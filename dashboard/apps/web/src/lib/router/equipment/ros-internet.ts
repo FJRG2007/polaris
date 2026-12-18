@@ -149,7 +149,10 @@ export function readUpnpMappings(
                 description: one.comment ?? ""
             };
         })
-        .sort((a, b) => a.clientIp.localeCompare(b.clientIp) || a.externalPort.localeCompare(b.externalPort));
+        .sort(
+            (a, b) =>
+                a.clientIp.localeCompare(b.clientIp) || a.externalPort.localeCompare(b.externalPort)
+        );
 }
 
 /** The interfaces a person may pick for UPnP: every enabled one the router has. */
@@ -172,11 +175,23 @@ export const connectionQuerySchema = z.object({
     routerId: z.string().uuid(),
     protocol: z.enum(CONNECTION_PROTOCOLS).nullable().default(null),
     /** A address, or the start of one: `10.0.0.`. */
-    src: z.string().trim().max(45).regex(/^[0-9a-f.:]*$/i, "badAddress").default(""),
-    dst: z.string().trim().max(45).regex(/^[0-9a-f.:]*$/i, "badAddress").default(""),
+    src: z
+        .string()
+        .trim()
+        .max(45)
+        .regex(/^[0-9a-f.:]*$/i, "badAddress")
+        .default(""),
+    dst: z
+        .string()
+        .trim()
+        .max(45)
+        .regex(/^[0-9a-f.:]*$/i, "badAddress")
+        .default(""),
     /** Part of a device's name from the Clients list, or its address. */
     client: z.string().trim().max(64).default(""),
-    offset: z.number().int().min(0).max(MAX_SCAN).default(0)
+    offset: z.number().int().min(0).max(MAX_SCAN).default(0),
+    /** Read the router again instead of the read a moment ago: the Refresh button. */
+    fresh: z.boolean().default(false)
 });
 export type ConnectionQuery = z.infer<typeof connectionQuerySchema>;
 
@@ -279,11 +294,16 @@ export function pageConnections(
     }
     const found = read
         .filter((one) => {
-            if (query.protocol === "other" ? kind(one) !== "other" : query.protocol && one.protocol !== query.protocol)
+            if (
+                query.protocol === "other"
+                    ? kind(one) !== "other"
+                    : query.protocol && one.protocol !== query.protocol
+            )
                 return false;
             if (query.src && !one.src.ip.startsWith(query.src)) return false;
             if (query.dst && !one.dst.ip.startsWith(query.dst)) return false;
-            if (client && !clientIps.has(one.src.ip) && !one.src.ip.startsWith(client)) return false;
+            if (client && !clientIps.has(one.src.ip) && !one.src.ip.startsWith(client))
+                return false;
             return true;
         })
         .sort((a, b) => b.bytes - a.bytes || a.id.localeCompare(b.id));
@@ -299,12 +319,17 @@ export function pageConnections(
 
 /** Every address a device is known by, to the name it carries in the Clients list. */
 export function namesByAddress(
-    clients: readonly { readonly name: string; readonly ip: string | null; readonly ips: readonly string[] }[]
+    clients: readonly {
+        readonly name: string;
+        readonly ip: string | null;
+        readonly ips: readonly string[];
+    }[]
 ): Map<string, string> {
     const names = new Map<string, string>();
     for (const one of clients) {
         if (!one.name) continue;
-        for (const ip of one.ip ? [one.ip, ...one.ips] : one.ips) if (!names.has(ip)) names.set(ip, one.name);
+        for (const ip of one.ip ? [one.ip, ...one.ips] : one.ips)
+            if (!names.has(ip)) names.set(ip, one.name);
     }
     return names;
 }

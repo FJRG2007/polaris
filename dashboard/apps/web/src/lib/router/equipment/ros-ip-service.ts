@@ -1,7 +1,8 @@
 /**
  * What the Router app reads from and writes to a RouterOS router's DNS, IP Cloud,
- * UPnP and connection table. The router is asked live every time: nothing here is
- * kept, so what a screen shows is what the router has.
+ * UPnP and connection table. The router is asked live every time; only a whole
+ * table (connections, the DNS cache) is held for a few seconds, so a search or a
+ * page does not read it again, and a change to it drops what was held.
  *
  * Server-only. `transport` is swapped in tests.
  */
@@ -10,19 +11,22 @@ import * as dns from "./ros-dns";
 import * as net from "./ros-internet";
 import { rootCertificates } from "node:tls";
 import type { Transport } from "./transport";
+import { X509Certificate } from "node:crypto";
 import { storedPlan } from "./network-service";
 import { readClients } from "./clients/service";
 import { findRouter, routerOf } from "./service";
-import { RouterOsError, type RouterOs } from "./routeros";
+import { RouterOsError, type RouterOs, type RosRecord } from "./routeros";
 
 export type IpRefusalCode =
     | "noCertificates"
     | "noNetworks"
     | "noServers"
+    | "forcedNeedsRemote"
     | "unknownNetwork"
     | "unknownInterface"
     | "notEditable"
     | "tooManyEntries"
+    | "listed"
     | "caInstallFailed";
 
 /** A refusal of ours, said in the reader's words by the screen. */
@@ -45,6 +49,31 @@ async function optional<T>(read: Promise<T>, otherwise: T): Promise<T> {
         if (error instanceof RouterOsError && error.code === "notFound") return otherwise;
         throw error;
     }
+}
+
+/** How long a whole-table read (connections, the DNS cache) answers a search or a page. */
+export const HELD_MS = 10_000;
+const held = new Map<string, { at: number; read: Promise<RosRecord[]> }>();
+
+/**
+ * A table read once and kept briefly, so typing a filter or turning a page does not
+ * pull the router's whole table again. `fresh` reads it anew.
+ */
+function heldRead(
+    key: string,
+    read: () => Promise<RosRecord[]>,
+    fresh = false
+): Promise<RosRecord[]> {
+    const now = Date.now();
+    for (const [one, entry] of held) if (now - entry.at > HELD_MS) held.delete(one);
+    const known = fresh ? undefined : held.get(key);
+    if (known) return known.read;
+    const reading = read();
+    held.set(key, { at: now, read: reading });
+    reading.catch(() => {
+        if (held.get(key)?.read === reading) held.delete(key);
+    });
+    return reading;
 }
 
 /* --------------------------------------------------------------------- DNS */
@@ -109,15 +138,21 @@ export async function readDns(routerId: string, transport?: Transport): Promise<
 export async function saveDnsSettings(input: unknown, transport?: Transport): Promise<void> {
     const parsed = dns.dnsSettingsSchema.parse(input);
     const router = await open(parsed.routerId, transport);
+    if (!parsed.allowRemote) {
+        const nat = await router.list("/ip/firewall/nat", NAT_FIELDS, { chain: "dstnat" });
+        // Forced DNS sends every device's queries to the router: it has to answer them.
+        if (dns.forcedNetworkIds(nat).length > 0) throw new IpRefusal("forcedNeedsRemote");
+    }
     if (parsed.doh.provider !== "off") {
-        const certificates = await optional(
-            router.list("/certificate", ["trusted", "private-key"]),
-            []
-        );
+        const [certificates, current] = await Promise.all([
+            optional(router.list("/certificate", ["trusted", "private-key"]), []),
+            router.one("/ip/dns")
+        ]);
         // The check is never turned off to make this work: no authorities, no DoH.
         if (!dns.hasTrustedAuthorities(certificates)) throw new IpRefusal("noCertificates");
-        // The router resolves the DoH server's own name through a plain upstream.
-        if (parsed.servers.length === 0) throw new IpRefusal("noServers");
+        // The router resolves the DoH server's own name through a plain upstream, its own or its line's.
+        const dynamic = dns.readDnsSettings(current).dynamicServers;
+        if (parsed.servers.length === 0 && dynamic.length === 0) throw new IpRefusal("noServers");
     }
     await router.command("/ip/dns/set", dns.dnsSettingsFields(parsed));
 }
@@ -125,20 +160,27 @@ export async function saveDnsSettings(input: unknown, transport?: Transport): Pr
 /**
  * Puts the public certificate authorities this server trusts (Node's own set, the
  * Mozilla one) on the router, as MikroTik's DNS over HTTPS guide has a person do by
- * hand. A run replaces what an earlier one installed; it never touches other certificates.
+ * hand. Only what the router does not hold yet is imported, and what an earlier run
+ * installed that left the set is removed only once the router trusts the new one, so
+ * a router already checking DoH servers is never left without authorities. Other
+ * certificates are never touched.
  */
 export async function installAuthorities(routerId: string, transport?: Transport): Promise<void> {
     const router = await open(routerId, transport);
-    const chunks = dns.chunkPems(dns.splitPem(rootCertificates.join("\n")));
-    if (chunks.length === 0) throw new IpRefusal("caInstallFailed");
+    const wanted = dns.splitPem(rootCertificates.join("\n")).map((pem) => ({
+        pem,
+        fingerprint: new X509Certificate(pem).fingerprint256
+    }));
+    if (wanted.length === 0) throw new IpRefusal("caInstallFailed");
     const [certificates, files] = await Promise.all([
-        router.list("/certificate", ["name"]),
-        router.list("/file", ["name"])
+        router.list("/certificate", [".id", "name", "fingerprint"]),
+        router.list("/file", [".id", "name"])
     ]);
-    for (const id of dns.leftoverIds(certificates)) await router.remove("/certificate", id);
     for (const id of dns.leftoverIds(files)) await router.remove("/file", id);
-    for (const [index, contents] of chunks.entries()) {
-        const name = dns.caFileName(index);
+    const { missing, stale } = dns.planAuthorities(certificates, wanted);
+    const run = Date.now().toString(36);
+    for (const [index, contents] of dns.chunkPems(missing).entries()) {
+        const name = dns.caFileName(index, run);
         const file = await router.add("/file", { name, contents });
         try {
             await router.command("/certificate/import", { "file-name": name, passphrase: "" });
@@ -149,6 +191,7 @@ export async function installAuthorities(routerId: string, transport?: Transport
     }
     const after = await router.list("/certificate", ["trusted", "private-key"]);
     if (!dns.hasTrustedAuthorities(after)) throw new IpRefusal("caInstallFailed");
+    for (const id of stale) await router.remove("/certificate", id);
 }
 
 /** Adds the entry, or changes the one `id` names; only the kinds the screen edits. */
@@ -160,21 +203,25 @@ export async function saveStaticEntry(
     const parsed = dns.staticEntrySchema.parse(input);
     const router = await open(parsed.routerId, transport);
     const fields = dns.staticFields(parsed);
+    const entries = dns.readStaticEntries(await router.list("/ip/dns/static"));
+    const key = dns.staticInputKey(parsed);
+    const repeated = entries.some(
+        (one) => one.id !== id && dns.staticEntryKey(one.type, one.name, one.value) === key
+    );
     if (id === null) {
-        const have = await router.list("/ip/dns/static", [".id"]);
-        if (have.length >= dns.MAX_STATIC) throw new IpRefusal("tooManyEntries");
+        if (entries.length >= dns.MAX_STATIC) throw new IpRefusal("tooManyEntries");
+        if (repeated) throw new IpRefusal("listed");
         await router.add("/ip/dns/static", fields);
         return;
     }
     // The kind of a record is not changed in place: remove it and add the other.
-    if ((await ownEntry(router, id)).type !== parsed.type) throw new IpRefusal("notEditable");
+    if (ownEntry(entries, id).type !== parsed.type) throw new IpRefusal("notEditable");
+    if (repeated) throw new IpRefusal("listed");
     await router.set("/ip/dns/static", id, fields);
 }
 
-async function ownEntry(router: RouterOs, id: string): Promise<dns.StaticEntry> {
-    const found = dns
-        .readStaticEntries(await router.list("/ip/dns/static"))
-        .find((one) => one.id === id);
+function ownEntry(entries: readonly dns.StaticEntry[], id: string): dns.StaticEntry {
+    const found = entries.find((one) => one.id === id);
     if (!found?.editable) throw new IpRefusal("notEditable");
     return found;
 }
@@ -185,24 +232,22 @@ export async function removeStaticEntry(
     transport?: Transport
 ): Promise<void> {
     const router = await open(routerId, transport);
-    await ownEntry(router, id);
+    ownEntry(dns.readStaticEntries(await router.list("/ip/dns/static")), id);
     await router.remove("/ip/dns/static", id);
 }
 
-export async function readDnsCache(
-    input: unknown,
-    transport?: Transport
-): Promise<dns.CachePage> {
+export async function readDnsCache(input: unknown, transport?: Transport): Promise<dns.CachePage> {
     const query = dns.cacheQuerySchema.parse(input);
     const router = await open(query.routerId, transport);
-    return dns.pageCache(
-        await router.list("/ip/dns/cache", ["name", "type", "data", "ttl"]),
-        query.search
+    const records = await heldRead(`dns-cache:${query.routerId}`, () =>
+        router.list("/ip/dns/cache", ["name", "type", "data", "ttl"])
     );
+    return dns.pageCache(records, query.search);
 }
 
 export async function flushDnsCache(routerId: string, transport?: Transport): Promise<void> {
     await (await open(routerId, transport)).command("/ip/dns/cache/flush", {});
+    held.delete(`dns-cache:${routerId}`);
 }
 
 /** Sends the DNS of the chosen networks (all, when none is named) through the router, or stops. */
@@ -224,7 +269,8 @@ export async function setForceDns(input: unknown, transport?: Transport): Promis
         wanted = dns.forceRules(chosen);
         // The rules point at the router: it has to answer devices to be of any use.
         const settings = dns.readDnsSettings(await router.one("/ip/dns"));
-        if (!settings.allowRemote) await router.command("/ip/dns/set", { "allow-remote-requests": "yes" });
+        if (!settings.allowRemote)
+            await router.command("/ip/dns/set", { "allow-remote-requests": "yes" });
     }
     const { add, remove } = dns.planForce(nat, wanted);
     for (const id of remove) await router.remove("/ip/firewall/nat", id);
@@ -266,13 +312,17 @@ export async function readInternet(routerId: string, transport?: Transport): Pro
 
 export async function setCloud(input: unknown, transport?: Transport): Promise<void> {
     const parsed = net.cloudSchema.parse(input);
-    await (await open(parsed.routerId, transport)).command("/ip/cloud/set", net.cloudFields(parsed.enabled));
+    await (
+        await open(parsed.routerId, transport)
+    ).command("/ip/cloud/set", net.cloudFields(parsed.enabled));
 }
 
 export async function setUpnp(input: unknown, transport?: Transport): Promise<void> {
     const parsed = net.upnpSchema.parse(input);
     const router = await open(parsed.routerId, transport);
-    const known = new Set(net.interfaceChoices(await router.list("/interface", ["name", "disabled"])));
+    const known = new Set(
+        net.interfaceChoices(await router.list("/interface", ["name", "disabled"]))
+    );
     for (const name of [...parsed.internal, ...(parsed.external ? [parsed.external] : [])])
         if (!known.has(name)) throw new IpRefusal("unknownInterface");
     const existing = await router.list("/ip/upnp/interfaces");
@@ -290,17 +340,24 @@ export async function readConnections(
 ): Promise<net.ConnectionPage> {
     const query = net.connectionQuerySchema.parse(input);
     const router = await open(query.routerId, transport);
-    // The router filters a protocol it names; the rest is filtered and paged here.
-    const where: Record<string, string> =
-        query.protocol && query.protocol !== "other" ? { protocol: query.protocol } : {};
-    const [records, held] = await Promise.all([
-        router.list("/ip/firewall/connection", net.CONNECTION_FIELDS, where),
+    // The whole table is read, so the totals count every connection; filters and pages reuse it.
+    const [records, clients] = await Promise.all([
+        heldRead(
+            `connections:${query.routerId}`,
+            async () =>
+                (await router.list("/ip/firewall/connection", net.CONNECTION_FIELDS)).slice(
+                    0,
+                    net.MAX_SCAN + 1
+                ),
+            query.fresh
+        ),
         readClients(query.routerId, { transport }).catch(() => null)
     ]);
-    return net.pageConnections(records, query, net.namesByAddress(held?.clients ?? []));
+    return net.pageConnections(records, query, net.namesByAddress(clients?.clients ?? []));
 }
 
 export async function killConnection(input: unknown, transport?: Transport): Promise<void> {
     const parsed = net.killSchema.parse(input);
     await (await open(parsed.routerId, transport)).remove("/ip/firewall/connection", parsed.id);
+    held.delete(`connections:${parsed.routerId}`);
 }

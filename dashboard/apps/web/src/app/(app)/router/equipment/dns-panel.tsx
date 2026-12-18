@@ -103,7 +103,9 @@ export function DnsPanel({ routerId }: { routerId: string }) {
             <ui.CardBody className="flex min-w-0 flex-col gap-5">
                 <ReadFailure error={read.error} onRetry={read.reload} />
                 {view === null ? (
-                    read.error ? null : <ui.Skeleton className="h-40 w-full" />
+                    read.error ? null : (
+                        <ui.Skeleton className="h-40 w-full" />
+                    )
                 ) : (
                     <>
                         <SettingsForm
@@ -112,6 +114,7 @@ export function DnsPanel({ routerId }: { routerId: string }) {
                             saved={view.settings}
                             busy={busy === "settings"}
                             authorities={view.authorities}
+                            forcing={view.force.networks.some((one) => one.forced)}
                             installing={busy === "authorities"}
                             onInstall={() => void install()}
                             onSave={(input) =>
@@ -173,6 +176,8 @@ export function DnsPanel({ routerId }: { routerId: string }) {
                 <EntryDialog
                     routerId={routerId}
                     entry={editing === "new" ? null : editing}
+                    entries={view?.entries ?? []}
+                    busy={busy === "entry"}
                     onClose={() => setEditing(null)}
                     onSave={async (input, id) => {
                         const ok = await run("entry", () =>
@@ -193,6 +198,7 @@ function SettingsForm({
     saved,
     busy,
     authorities,
+    forcing,
     installing,
     onInstall,
     onSave,
@@ -202,6 +208,8 @@ function SettingsForm({
     saved: DnsSettings;
     busy: boolean;
     authorities: boolean;
+    /** Some network's DNS is forced through the router, which then has to answer devices. */
+    forcing: boolean;
     installing: boolean;
     onInstall: () => void;
     onSave: (input: unknown) => void;
@@ -236,7 +244,11 @@ function SettingsForm({
     const serversError =
         issues?.issues.find((one) => one.path[0] === "servers") === undefined
             ? ""
-            : issueAt(t, issues, issues.issues.find((one) => one.path[0] === "servers")!.path.join("."));
+            : issueAt(
+                  t,
+                  issues,
+                  issues.issues.find((one) => one.path[0] === "servers")!.path.join(".")
+              );
     return (
         <form
             className="flex min-w-0 flex-col gap-3"
@@ -298,12 +310,21 @@ function SettingsForm({
             </div>
             <SwitchRow
                 label={t("ipServices.dns.allowRemote")}
-                hint={t("ipServices.dns.allowRemoteHint")}
+                hint={
+                    forcing && allowRemote
+                        ? t("ipServices.dns.allowRemoteForced")
+                        : t("ipServices.dns.allowRemoteHint")
+                }
                 value={allowRemote}
+                disabled={forcing && allowRemote}
                 onChange={setAllowRemote}
             />
             <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
-                <Field id="dns-doh" label={t("ipServices.dns.doh")} hint={t("ipServices.dns.dohHint")}>
+                <Field
+                    id="dns-doh"
+                    label={t("ipServices.dns.doh")}
+                    hint={t("ipServices.dns.dohHint")}
+                >
                     <ui.Select
                         id="dns-doh"
                         aria-label={t("ipServices.dns.doh")}
@@ -345,13 +366,19 @@ function SettingsForm({
                         aria-disabled={installing}
                         onClick={() => !installing && onInstall()}
                     >
-                        {installing ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
+                        {installing ? (
+                            <Loader2 className="size-4 animate-spin" aria-hidden />
+                        ) : null}
                         {t("ipServices.authorities.install")}
                     </ui.Button>
                 </div>
             ) : null}
             <div className="flex min-w-0 justify-end">
-                <ui.Button type="submit" size="sm" aria-disabled={!parsed.success || !dirty || busy}>
+                <ui.Button
+                    type="submit"
+                    size="sm"
+                    aria-disabled={!parsed.success || !dirty || busy}
+                >
                     {busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
                     {t("save")}
                 </ui.Button>
@@ -400,7 +427,9 @@ function ForceSection({
                                         onChange(next, next.size === networks.length);
                                     }}
                                 />
-                                <span className="min-w-0 truncate" title={one.name}>{one.name}</span>
+                                <span className="min-w-0 truncate" title={one.name}>
+                                    {one.name}
+                                </span>
                                 <span className="shrink-0 font-mono text-xs text-muted-foreground">
                                     {one.cidr}
                                 </span>

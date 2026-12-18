@@ -37,6 +37,8 @@ export function ConnectionsPanel({ routerId }: { routerId: string }) {
     /** Bumped to read again without a filter changing. */
     const [again, setAgain] = useState(0);
     const asking = useRef(0);
+    /** The next read asks the router again instead of reusing the last one. */
+    const fresh = useRef(false);
     const badAddress = !ADDRESS.test(src) || !ADDRESS.test(dst);
 
     useEffect(() => {
@@ -45,6 +47,8 @@ export function ConnectionsPanel({ routerId }: { routerId: string }) {
         const timer = setTimeout(
             () => {
                 setLoading(true);
+                const anew = fresh.current;
+                fresh.current = false;
                 actions
                     .readConnectionsAction({
                         routerId,
@@ -52,7 +56,8 @@ export function ConnectionsPanel({ routerId }: { routerId: string }) {
                         src,
                         dst,
                         client,
-                        offset
+                        offset,
+                        fresh: anew
                     })
                     .then((answer) => {
                         if (turn !== asking.current) return;
@@ -107,7 +112,11 @@ export function ConnectionsPanel({ routerId }: { routerId: string }) {
                         variant="outline"
                         aria-label={t("refresh")}
                         aria-disabled={loading}
-                        onClick={() => !loading && setAgain((now) => now + 1)}
+                        onClick={() => {
+                            if (loading) return;
+                            fresh.current = true;
+                            setAgain((now) => now + 1);
+                        }}
                     >
                         <RefreshCw className="size-4" aria-hidden />
                     </ui.Button>
@@ -167,7 +176,9 @@ export function ConnectionsPanel({ routerId }: { routerId: string }) {
                         ) : null}
                         <ReadFailure error={error} onRetry={() => setAgain((now) => now + 1)} />
                         {page === null ? (
-                            error ? null : <ui.Skeleton className="h-32 w-full" />
+                            error ? null : (
+                                <ui.Skeleton className="h-32 w-full" />
+                            )
                         ) : (
                             <>
                                 <p className="text-xs text-muted-foreground">

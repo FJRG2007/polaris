@@ -7,8 +7,17 @@ import * as ui from "@polaris/ui";
 import { issueAt } from "./ip-shared";
 import { Field } from "../router-field";
 import { Pencil, Trash2 } from "lucide-react";
+import { findListed } from "@/lib/list-entry";
 import type { useTranslations } from "@/components/i18n/i18n-provider";
 import {
+    AlreadyListed,
+    LISTED_ROW_FOCUS,
+    listedRowId,
+    useRevealListed
+} from "@/components/already-listed";
+import {
+    staticEntryKey,
+    staticInputKey,
     staticEntrySchema,
     DEFAULT_TTL,
     STATIC_TYPES,
@@ -17,6 +26,8 @@ import {
 } from "@/lib/router/equipment/ros-dns";
 
 type Translate = ReturnType<typeof useTranslations>;
+
+const entryRowId = (entry: StaticEntry) => listedRowId("dns-entry", entry.id);
 
 export function EntryRow({
     entry,
@@ -32,7 +43,11 @@ export function EntryRow({
     t: Translate;
 }) {
     return (
-        <li className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 py-2">
+        <li
+            id={entryRowId(entry)}
+            tabIndex={-1}
+            className={`flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 py-2 ${LISTED_ROW_FOCUS}`}
+        >
             <span className="w-14 shrink-0 font-mono text-xs text-muted-foreground">
                 {entry.type}
             </span>
@@ -78,16 +93,22 @@ export function EntryRow({
 export function EntryDialog({
     routerId,
     entry,
+    entries,
+    busy,
     onClose,
     onSave,
     t
 }: {
     routerId: string;
     entry: StaticEntry | null;
+    /** The router's entries as the page holds them: a repeat is refused as it is typed. */
+    entries: readonly StaticEntry[];
+    busy: boolean;
     onClose: () => void;
     onSave: (input: unknown, id: string | null) => void;
     t: Translate;
 }) {
+    const { reveal, onCloseAutoFocus } = useRevealListed();
     const [type, setType] = useState<StaticType>(
         STATIC_TYPES.find((one) => one === entry?.type) ?? "A"
     );
@@ -105,9 +126,21 @@ export function EntryDialog({
     });
     const issues = parsed.success ? undefined : parsed.error;
     const valueError = issueAt(t, issues, type === "CNAME" ? "cname" : "address");
+    const listed = parsed.success
+        ? findListed(
+              entries.filter((one) => one.id !== entry?.id),
+              staticInputKey(parsed.data),
+              (one) => staticEntryKey(one.type, one.name, one.value),
+              (key) => key
+          )
+        : null;
+    const ready = parsed.success && listed === null && !busy;
     return (
         <ui.Dialog open onOpenChange={(open) => !open && onClose()}>
-            <ui.DialogContent className="max-h-[90vh] overflow-y-auto overscroll-contain">
+            <ui.DialogContent
+                className="max-h-[90vh] overflow-y-auto overscroll-contain"
+                onCloseAutoFocus={onCloseAutoFocus}
+            >
                 <ui.DialogHeader>
                     <ui.DialogTitle>
                         {entry
@@ -120,7 +153,7 @@ export function EntryDialog({
                     className="contents"
                     onSubmit={(event) => {
                         event.preventDefault();
-                        if (parsed.success) onSave(parsed.data, entry?.id ?? null);
+                        if (ready) onSave(parsed.data, entry?.id ?? null);
                     }}
                 >
                     <div className="flex min-w-0 flex-col gap-3">
@@ -165,6 +198,15 @@ export function EntryDialog({
                                 onChange={(event) => setValue(event.target.value)}
                             />
                         </Field>
+                        {listed ? (
+                            <AlreadyListed
+                                name={`${listed.name} ${listed.value}`}
+                                onShow={() => {
+                                    reveal(entryRowId(listed));
+                                    onClose();
+                                }}
+                            />
+                        ) : null}
                         <Field
                             id="dns-entry-ttl"
                             label={t("ipServices.entries.ttl")}
@@ -195,7 +237,7 @@ export function EntryDialog({
                         <ui.Button type="button" variant="ghost" size="sm" onClick={onClose}>
                             {t("cancel")}
                         </ui.Button>
-                        <ui.Button type="submit" size="sm" aria-disabled={!parsed.success}>
+                        <ui.Button type="submit" size="sm" aria-disabled={!ready}>
                             {t("save")}
                         </ui.Button>
                     </ui.DialogFooter>

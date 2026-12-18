@@ -11,11 +11,12 @@ import * as ui from "@polaris/ui";
 import * as actions from "./ip-actions";
 import { SwitchRow } from "./ip-shared";
 import { Field } from "../router-field";
-import { Cloud, Loader2 } from "lucide-react";
+import { Cloud, Loader2, X } from "lucide-react";
 import { ReadFailure } from "../read-failure";
 import { useConfirm } from "@/components/confirm-dialog";
 import { useVpnRead } from "@/app/(app)/vpn/use-vpn-read";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import { MAX_INTERNAL } from "@/lib/router/equipment/ros-internet";
 import type { InternetView } from "@/lib/router/equipment/ros-ip-service";
 
 type Upnp = NonNullable<InternetView["upnp"]>;
@@ -39,7 +40,11 @@ export function InternetPanel({ routerId }: { routerId: string }) {
         read.reload();
     }
 
-    async function setUpnp(next: { enabled: boolean; internal: string[]; external: string | null }) {
+    async function setUpnp(next: {
+        enabled: boolean;
+        internal: string[];
+        external: string | null;
+    }) {
         if (next.enabled && !view?.upnp?.enabled) {
             const yes = await confirm({
                 title: t("ipServices.upnp.confirmTitle"),
@@ -62,7 +67,9 @@ export function InternetPanel({ routerId }: { routerId: string }) {
             <ui.CardBody className="flex min-w-0 flex-col gap-5">
                 <ReadFailure error={read.error} onRetry={read.reload} />
                 {view === null ? (
-                    read.error ? null : <ui.Skeleton className="h-32 w-full" />
+                    read.error ? null : (
+                        <ui.Skeleton className="h-32 w-full" />
+                    )
                 ) : (
                     <>
                         {view.cloud ? (
@@ -129,13 +136,15 @@ function UpnpSection({
     onSave: (next: { enabled: boolean; internal: string[]; external: string | null }) => void;
 }) {
     const t = useTranslations("router");
-    const [internal, setInternal] = useState(upnp.internal[0] ?? "");
+    const [internal, setInternal] = useState<string[]>(upnp.internal);
     const [external, setExternal] = useState(upnp.external ?? "");
     const choices = upnp.choices.map((one) => ({ value: one, label: one }));
-    const ready = internal !== "" && external !== "" && internal !== external;
-    const dirty = internal !== (upnp.internal[0] ?? "") || external !== (upnp.external ?? "");
-    const send = (enabled: boolean) =>
-        onSave({ enabled, internal: internal ? [internal] : [], external: external || null });
+    const addable = choices.filter((one) => !internal.includes(one.value));
+    const ready = internal.length > 0 && external !== "" && !internal.includes(external);
+    const dirty =
+        [...internal].sort().join(",") !== [...upnp.internal].sort().join(",") ||
+        external !== (upnp.external ?? "");
+    const send = (enabled: boolean) => onSave({ enabled, internal, external: external || null });
     return (
         <section className="flex min-w-0 flex-col gap-3">
             <SwitchRow
@@ -154,22 +163,59 @@ function UpnpSection({
                     label={`${t("ipServices.upnp.internal")} *`}
                     hint={t("ipServices.upnp.internalHint")}
                 >
-                    <ui.Select
-                        id="upnp-internal"
-                        aria-label={t("ipServices.upnp.internal")}
-                        value={internal}
-                        placeholder={t("ipServices.upnp.pick")}
-                        onValueChange={setInternal}
-                        options={choices}
-                    />
+                    <div className="flex min-w-0 flex-col gap-2">
+                        {internal.length > 0 ? (
+                            <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border">
+                                {internal.map((name) => (
+                                    <li
+                                        key={name}
+                                        className="flex min-w-0 items-center gap-2 py-1 ps-3 pe-1"
+                                    >
+                                        <span
+                                            className="min-w-0 flex-1 truncate font-mono text-sm"
+                                            title={name}
+                                        >
+                                            {name}
+                                        </span>
+                                        <ui.Button
+                                            type="button"
+                                            size="sm"
+                                            variant="ghost"
+                                            aria-label={t("ipServices.upnp.removeInternal", {
+                                                name
+                                            })}
+                                            title={t("ipServices.upnp.removeInternal", { name })}
+                                            onClick={() =>
+                                                setInternal((now) =>
+                                                    now.filter((one) => one !== name)
+                                                )
+                                            }
+                                        >
+                                            <X className="size-4" aria-hidden />
+                                        </ui.Button>
+                                    </li>
+                                ))}
+                            </ul>
+                        ) : null}
+                        {internal.length < MAX_INTERNAL && addable.length > 0 ? (
+                            <ui.Select
+                                id="upnp-internal"
+                                aria-label={t("ipServices.upnp.addInternal")}
+                                value=""
+                                placeholder={t("ipServices.upnp.addInternal")}
+                                onValueChange={(value) =>
+                                    value && setInternal((now) => [...now, value])
+                                }
+                                options={addable}
+                            />
+                        ) : null}
+                    </div>
                 </Field>
                 <Field
                     id="upnp-external"
                     label={`${t("ipServices.upnp.external")} *`}
                     hint={t("ipServices.upnp.externalHint")}
-                    error={
-                        internal !== "" && internal === external ? t("ipServices.upnp.same") : ""
-                    }
+                    error={internal.includes(external) ? t("ipServices.upnp.same") : ""}
                 >
                     <ui.Select
                         id="upnp-external"
@@ -204,7 +250,10 @@ function UpnpSection({
                         <ul className="flex min-w-0 flex-col divide-y divide-border">
                             {upnp.mappings.map((one) => (
                                 <li
-                                    key={one.id || `${one.protocol}:${one.externalPort}:${one.clientIp}`}
+                                    key={
+                                        one.id ||
+                                        `${one.protocol}:${one.externalPort}:${one.clientIp}`
+                                    }
                                     className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5 py-1.5"
                                 >
                                     <span className="w-24 shrink-0 font-mono text-xs">

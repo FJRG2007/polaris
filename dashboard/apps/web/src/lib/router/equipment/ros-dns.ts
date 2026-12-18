@@ -9,6 +9,7 @@
 
 import { z } from "zod";
 import type { RosRecord } from "./routeros";
+import { listEntryKey } from "@/lib/list-entry";
 import { durationSeconds } from "./firewall-time";
 
 const IPV4 = /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
@@ -94,7 +95,11 @@ export const dnsSettingsSchema = z.object({
     routerId: z.string().uuid(),
     servers: z.array(ipAddress).max(MAX_SERVERS, "tooMany"),
     allowRemote: z.boolean(),
-    cacheKiB: z.number().int("badCache").min(CACHE_KIB.min, "badCache").max(CACHE_KIB.max, "badCache"),
+    cacheKiB: z
+        .number()
+        .int("badCache")
+        .min(CACHE_KIB.min, "badCache")
+        .max(CACHE_KIB.max, "badCache"),
     cacheMaxTtl: ttl,
     doh: dohSchema
 });
@@ -177,7 +182,16 @@ export function hasTrustedAuthorities(certificates: readonly RosRecord[]): boole
 export const STATIC_TYPES = ["A", "AAAA", "CNAME"] as const;
 export type StaticType = (typeof STATIC_TYPES)[number];
 
-const entryBase = { routerId: z.string().uuid(), ttl: ttl.default(DEFAULT_TTL), comment: z.string().trim().max(64, "tooLong").regex(/^[^\p{Cc}]*$/u, "badText").default("") };
+const entryBase = {
+    routerId: z.string().uuid(),
+    ttl: ttl.default(DEFAULT_TTL),
+    comment: z
+        .string()
+        .trim()
+        .max(64, "tooLong")
+        .regex(/^[^\p{Cc}]*$/u, "badText")
+        .default("")
+};
 
 export const staticEntrySchema = z.discriminatedUnion("type", [
     z.object({
@@ -235,6 +249,23 @@ export function readStaticEntries(records: readonly RosRecord[]): StaticEntry[] 
     return records
         .flatMap((one) => readStaticEntry(one) ?? [])
         .sort((a, b) => a.name.localeCompare(b.name) || a.type.localeCompare(b.type));
+}
+
+/**
+ * When two static entries are the same record: one kind, one name and one answer.
+ * Two A records under one name are not a repeat, they are round robin.
+ */
+export function staticEntryKey(type: string, name: string, value: string): string {
+    return `${type.toUpperCase()} ${listEntryKey(name)} ${listEntryKey(value)}`;
+}
+
+/** The key of what a person typed, the same way a stored entry's is read. */
+export function staticInputKey(input: StaticEntryInput): string {
+    return staticEntryKey(
+        input.type,
+        input.name,
+        input.type === "CNAME" ? input.cname : input.address
+    );
 }
 
 /** The fields of a static entry as the router takes them. */
@@ -343,7 +374,16 @@ export function forcedNetworkIds(nat: readonly RosRecord[]): string[] {
     return [...ids];
 }
 
-const SAME = ["chain", "action", "protocol", "dst-port", "src-address", "dst-address", "to-addresses", "to-ports"] as const;
+const SAME = [
+    "chain",
+    "action",
+    "protocol",
+    "dst-port",
+    "src-address",
+    "dst-address",
+    "to-addresses",
+    "to-ports"
+] as const;
 
 /**
  * What to add and remove so the router's forcing rules are exactly `wanted`: a
@@ -380,7 +420,10 @@ export const forceSchema = z.object({
     routerId: z.string().uuid(),
     enabled: z.boolean(),
     /** Empty means every network. */
-    networkIds: z.array(z.string().regex(/^[a-z0-9-]{1,40}$/)).max(64).default([])
+    networkIds: z
+        .array(z.string().regex(/^[a-z0-9-]{1,40}$/))
+        .max(64)
+        .default([])
 });
 export type ForceInput = z.infer<typeof forceSchema>;
 
@@ -394,7 +437,9 @@ export const CA_CHUNK_BYTES = 3000;
 /** The certificates of a PEM bundle, each as a block of its own ending in a newline. */
 export function splitPem(bundle: string): string[] {
     return [
-        ...bundle.matchAll(/-----BEGIN CERTIFICATE-----[A-Za-z0-9+/=\s]+?-----END CERTIFICATE-----/g)
+        ...bundle.matchAll(
+            /-----BEGIN CERTIFICATE-----[A-Za-z0-9+/=\s]+?-----END CERTIFICATE-----/g
+        )
     ].map((one) => `${one[0].replace(/\r/g, "").trim()}\n`);
 }
 
@@ -413,7 +458,38 @@ export function chunkPems(pems: readonly string[], max = CA_CHUNK_BYTES): string
     return chunks;
 }
 
-export const caFileName = (index: number) => `${CA_PREFIX}${index + 1}.pem`;
+/** One run's files carry its own mark, so what it imports is never named like an earlier run's. */
+export const caFileName = (index: number, run: string) => `${CA_PREFIX}${run}-${index + 1}.pem`;
+
+/** A SHA-256 fingerprint as hex, however it is spelled: `AB:CD...` (Node) or `abcd...` (RouterOS). */
+export const fingerprintKey = (value: string | undefined) =>
+    (value ?? "").replace(/[^0-9a-f]/gi, "").toLowerCase();
+
+/**
+ * What to import (the authorities the router holds under no name) and which of an
+ * earlier run's certificates left the set. One whose fingerprint the router did not
+ * say is kept: it cannot be told apart from one still wanted.
+ */
+export function planAuthorities(
+    certificates: readonly RosRecord[],
+    wanted: readonly { pem: string; fingerprint: string }[]
+): { missing: string[]; stale: string[] } {
+    const held = new Set(
+        certificates.map((one) => fingerprintKey(one.fingerprint)).filter(Boolean)
+    );
+    const keep = new Set(wanted.map((one) => fingerprintKey(one.fingerprint)));
+    return {
+        missing: wanted
+            .filter((one) => !held.has(fingerprintKey(one.fingerprint)))
+            .map((one) => one.pem),
+        stale: leftoverIds(
+            certificates.filter((one) => {
+                const key = fingerprintKey(one.fingerprint);
+                return key !== "" && !keep.has(key);
+            })
+        )
+    };
+}
 
 /** The ids of what an earlier run left: its certificates and files, and nothing else. */
 export function leftoverIds(records: readonly RosRecord[]): string[] {

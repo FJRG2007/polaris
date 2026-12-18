@@ -65,7 +65,8 @@ describe("DNS settings", () => {
     });
 
     it("refuses what the router would", () => {
-        const bad = (patch: object) => dns.dnsSettingsSchema.safeParse({ ...input, ...patch }).success;
+        const bad = (patch: object) =>
+            dns.dnsSettingsSchema.safeParse({ ...input, ...patch }).success;
         expect(bad({})).toBe(true);
         expect(bad({ servers: ["not-an-address"] })).toBe(false);
         expect(bad({ servers: ["2001:db8::53"] })).toBe(true);
@@ -73,7 +74,9 @@ describe("DNS settings", () => {
         expect(bad({ cacheKiB: 100 })).toBe(false);
         expect(bad({ cacheMaxTtl: 604_801 })).toBe(false);
         expect(bad({ doh: { provider: "custom", url: "http://dns.example.test/q" } })).toBe(false);
-        expect(bad({ doh: { provider: "custom", url: "https://user:pw@dns.example.test/q" } })).toBe(false);
+        expect(
+            bad({ doh: { provider: "custom", url: "https://user:pw@dns.example.test/q" } })
+        ).toBe(false);
         expect(bad({ doh: { provider: "custom", url: "https://dns.example.test/q" } })).toBe(true);
     });
 
@@ -95,8 +98,17 @@ describe("static entries", () => {
             { ".id": "*6", name: "dyn.example.test", address: "10.0.0.9", dynamic: "true" }
         ]);
         const byId = Object.fromEntries(entries.map((one) => [one.id, one]));
-        expect(byId["*2"]).toMatchObject({ type: "A", value: "10.0.0.20", ttl: 86_400, editable: true });
-        expect(byId["*3"]).toMatchObject({ type: "CNAME", value: "nas.example.test", editable: true });
+        expect(byId["*2"]).toMatchObject({
+            type: "A",
+            value: "10.0.0.20",
+            ttl: 86_400,
+            editable: true
+        });
+        expect(byId["*3"]).toMatchObject({
+            type: "CNAME",
+            value: "nas.example.test",
+            editable: true
+        });
         expect(byId["*4"]!.editable).toBe(false);
         expect(byId["*5"]).toMatchObject({ type: "regexp", editable: false });
         expect(byId["*6"]!.editable).toBe(false);
@@ -164,7 +176,11 @@ describe("the DNS cache", () => {
 
     it("sorts, searches names and answers, and counts", () => {
         const all = dns.pageCache(records, "");
-        expect(all.rows.map((one) => one.name)).toEqual(["a.example.test", "b.example.test", "other.test"]);
+        expect(all.rows.map((one) => one.name)).toEqual([
+            "a.example.test",
+            "b.example.test",
+            "other.test"
+        ]);
         expect(all.rows[0]!.ttl).toBe(3600);
         const found = dns.pageCache(records, "EXAMPLE");
         expect(found).toMatchObject({ matching: 2, total: 3 });
@@ -172,7 +188,11 @@ describe("the DNS cache", () => {
     });
 
     it("shows one page of a large cache", () => {
-        const many = Array.from({ length: 500 }, (_, i) => ({ name: `h${i}.test`, type: "A", data: "10.0.0.1" }));
+        const many = Array.from({ length: 500 }, (_, i) => ({
+            name: `h${i}.test`,
+            type: "A",
+            data: "10.0.0.1"
+        }));
         const page = dns.pageCache(many, "");
         expect(page.rows).toHaveLength(dns.CACHE_PAGE);
         expect(page.total).toBe(500);
@@ -194,7 +214,10 @@ describe("forcing DNS through the router", () => {
             "to-ports": "53",
             comment: "polaris:dns-force:office:udp"
         });
-        expect(rules[1]).toMatchObject({ protocol: "tcp", comment: "polaris:dns-force:office:tcp" });
+        expect(rules[1]).toMatchObject({
+            protocol: "tcp",
+            comment: "polaris:dns-force:office:tcp"
+        });
     });
 
     it("reads which networks are forced, ignoring disabled rules and other rules", () => {
@@ -241,19 +264,29 @@ describe("forcing DNS through the router", () => {
     });
 
     it("takes the plan's networks, or else the DHCP servers'", () => {
-        expect(dns.lanNetworks([OFFICE], [{ address: "10.9.9.0/24", gateway: "10.9.9.1" }])).toEqual([OFFICE]);
         expect(
-            dns.lanNetworks([], [
-                { address: "10.0.2.0/24", gateway: "10.0.2.1" },
-                { address: "10.0.3.0/24" },
-                { address: "bad", gateway: "10.0.4.1" }
-            ])
-        ).toEqual([{ id: "10-0-2-0-24", name: "10.0.2.0/24", cidr: "10.0.2.0/24", gateway: "10.0.2.1" }]);
+            dns.lanNetworks([OFFICE], [{ address: "10.9.9.0/24", gateway: "10.9.9.1" }])
+        ).toEqual([OFFICE]);
+        expect(
+            dns.lanNetworks(
+                [],
+                [
+                    { address: "10.0.2.0/24", gateway: "10.0.2.1" },
+                    { address: "10.0.3.0/24" },
+                    { address: "bad", gateway: "10.0.4.1" }
+                ]
+            )
+        ).toEqual([
+            { id: "10-0-2-0-24", name: "10.0.2.0/24", cidr: "10.0.2.0/24", gateway: "10.0.2.1" }
+        ]);
     });
 
     it("accepts only well formed input", () => {
         expect(dns.forceSchema.safeParse({ routerId: ROUTER, enabled: true }).success).toBe(true);
-        expect(dns.forceSchema.safeParse({ routerId: ROUTER, enabled: true, networkIds: ["A b"] }).success).toBe(false);
+        expect(
+            dns.forceSchema.safeParse({ routerId: ROUTER, enabled: true, networkIds: ["A b"] })
+                .success
+        ).toBe(false);
         expect(dns.forceSchema.safeParse({ routerId: "nope", enabled: true }).success).toBe(false);
     });
 });
@@ -282,7 +315,13 @@ describe("IP Cloud", () => {
 describe("UPnP", () => {
     it("needs both interfaces to be on, and two different ones", () => {
         const parse = (patch: object) =>
-            net.upnpSchema.safeParse({ routerId: ROUTER, enabled: true, internal: ["bridge"], external: "ether1", ...patch });
+            net.upnpSchema.safeParse({
+                routerId: ROUTER,
+                enabled: true,
+                internal: ["bridge"],
+                external: "ether1",
+                ...patch
+            });
         expect(parse({}).success).toBe(true);
         expect(parse({ external: null }).success).toBe(false);
         expect(parse({ internal: [] }).success).toBe(false);
@@ -292,14 +331,11 @@ describe("UPnP", () => {
 
     it("reads the interfaces it works between", () => {
         expect(
-            net.readUpnp(
-                { enabled: "true" },
-                [
-                    { interface: "bridge", type: "internal" },
-                    { interface: "ether1", type: "external" },
-                    { interface: "old", type: "internal", disabled: "true" }
-                ]
-            )
+            net.readUpnp({ enabled: "true" }, [
+                { interface: "bridge", type: "internal" },
+                { interface: "ether1", type: "external" },
+                { interface: "old", type: "internal", disabled: "true" }
+            ])
         ).toEqual({ enabled: true, internal: ["bridge"], external: "ether1" });
     });
 
@@ -312,40 +348,112 @@ describe("UPnP", () => {
         const plan = net.planUpnpInterfaces(existing, ["bridge"], "ether1");
         expect(plan.remove.sort()).toEqual(["*2", "*3"]);
         expect(plan.add).toEqual([{ interface: "ether1", type: "external" }]);
-        expect(net.planUpnpInterfaces(existing.slice(0, 1), ["bridge"], null)).toEqual({ add: [], remove: [] });
+        expect(net.planUpnpInterfaces(existing.slice(0, 1), ["bridge"], null)).toEqual({
+            add: [],
+            remove: []
+        });
     });
 
     it("lists only mappings devices made, with the device's name", () => {
         const names = new Map([["10.0.0.20", "Office-Printer"]]);
         const mappings = net.readUpnpMappings(
             [
-                { ".id": "*A", dynamic: "true", chain: "dstnat", action: "dst-nat", protocol: "tcp", "dst-port": "8080", "to-addresses": "10.0.0.20", "to-ports": "80", comment: "upnp" },
-                { ".id": "*B", dynamic: "false", chain: "dstnat", action: "dst-nat", "to-addresses": "10.0.0.30" },
-                { ".id": "*C", dynamic: "true", chain: "dstnat", action: "dst-nat", comment: "Dummy rule" },
+                {
+                    ".id": "*A",
+                    dynamic: "true",
+                    chain: "dstnat",
+                    action: "dst-nat",
+                    protocol: "tcp",
+                    "dst-port": "8080",
+                    "to-addresses": "10.0.0.20",
+                    "to-ports": "80",
+                    comment: "upnp"
+                },
+                {
+                    ".id": "*B",
+                    dynamic: "false",
+                    chain: "dstnat",
+                    action: "dst-nat",
+                    "to-addresses": "10.0.0.30"
+                },
+                {
+                    ".id": "*C",
+                    dynamic: "true",
+                    chain: "dstnat",
+                    action: "dst-nat",
+                    comment: "Dummy rule"
+                },
                 { ".id": "*D", dynamic: "true", chain: "srcnat", action: "masquerade" }
             ],
             names
         );
         expect(mappings).toEqual([
-            { id: "*A", protocol: "tcp", externalPort: "8080", clientIp: "10.0.0.20", clientPort: "80", clientName: "Office-Printer", description: "upnp" }
+            {
+                id: "*A",
+                protocol: "tcp",
+                externalPort: "8080",
+                clientIp: "10.0.0.20",
+                clientPort: "80",
+                clientName: "Office-Printer",
+                description: "upnp"
+            }
         ]);
     });
 
     it("offers enabled interfaces by name", () => {
-        expect(net.interfaceChoices([{ name: "ether2" }, { name: "bridge" }, { name: "ether9", disabled: "true" }, {}])).toEqual(["bridge", "ether2"]);
+        expect(
+            net.interfaceChoices([
+                { name: "ether2" },
+                { name: "bridge" },
+                { name: "ether9", disabled: "true" },
+                {}
+            ])
+        ).toEqual(["bridge", "ether2"]);
     });
 });
 
 describe("connections", () => {
     const records = [
-        { ".id": "*1", protocol: "tcp", "src-address": "10.0.0.20:50000", "dst-address": "198.51.100.5:443", "tcp-state": "established", timeout: "1d", "orig-bytes": "1000", "repl-bytes": "9000" },
-        { ".id": "*2", protocol: "udp", "src-address": "10.0.0.21:5353", "dst-address": "10.0.0.1:53", timeout: "10s", "orig-bytes": "80", "repl-bytes": "120" },
-        { ".id": "*3", protocol: "icmp", "src-address": "10.0.1.7", "dst-address": "198.51.100.9", "orig-bytes": "84", "repl-bytes": "84" },
-        { ".id": "*4", protocol: "tcp", "src-address": "10.0.0.20:50001", "dst-address": "203.0.113.9:80", "orig-bytes": "10", "repl-bytes": "20" },
+        {
+            ".id": "*1",
+            protocol: "tcp",
+            "src-address": "10.0.0.20:50000",
+            "dst-address": "198.51.100.5:443",
+            "tcp-state": "established",
+            timeout: "1d",
+            "orig-bytes": "1000",
+            "repl-bytes": "9000"
+        },
+        {
+            ".id": "*2",
+            protocol: "udp",
+            "src-address": "10.0.0.21:5353",
+            "dst-address": "10.0.0.1:53",
+            timeout: "10s",
+            "orig-bytes": "80",
+            "repl-bytes": "120"
+        },
+        {
+            ".id": "*3",
+            protocol: "icmp",
+            "src-address": "10.0.1.7",
+            "dst-address": "198.51.100.9",
+            "orig-bytes": "84",
+            "repl-bytes": "84"
+        },
+        {
+            ".id": "*4",
+            protocol: "tcp",
+            "src-address": "10.0.0.20:50001",
+            "dst-address": "203.0.113.9:80",
+            "orig-bytes": "10",
+            "repl-bytes": "20"
+        },
         { protocol: "tcp", "src-address": "10.0.0.99:1", "dst-address": "10.0.0.2:1" }
     ];
     const names = new Map([["10.0.0.20", "Office-Laptop"]]);
-    const query = (patch: object = {}) => net.connectionQuerySchema.parse({ routerId: ROUTER, ...patch });
+    const query = (patch: object = {}) =>
+        net.connectionQuerySchema.parse({ routerId: ROUTER, ...patch });
 
     it("splits addresses with and without a port", () => {
         expect(net.splitEndpoint("10.0.0.20:50000")).toEqual({ ip: "10.0.0.20", port: "50000" });
@@ -358,11 +466,16 @@ describe("connections", () => {
         const page = net.pageConnections(records, query(), names);
         expect(page.rows.map((one) => one.id)).toEqual(["*1", "*2", "*3", "*4"]);
         expect(page.totals).toEqual({ all: 4, tcp: 2, udp: 1, other: 1, cut: false });
-        expect(page.rows[0]).toMatchObject({ clientName: "Office-Laptop", bytes: 10_000, timeoutSeconds: 86_400 });
+        expect(page.rows[0]).toMatchObject({
+            clientName: "Office-Laptop",
+            bytes: 10_000,
+            timeoutSeconds: 86_400
+        });
     });
 
     it("filters by protocol, source, destination and client", () => {
-        const ids = (patch: object) => net.pageConnections(records, query(patch), names).rows.map((one) => one.id);
+        const ids = (patch: object) =>
+            net.pageConnections(records, query(patch), names).rows.map((one) => one.id);
         expect(ids({ protocol: "udp" })).toEqual(["*2"]);
         expect(ids({ protocol: "other" })).toEqual(["*3"]);
         expect(ids({ src: "10.0.1." })).toEqual(["*3"]);
@@ -393,9 +506,15 @@ describe("connections", () => {
     });
 
     it("refuses odd filters and ids that are not a record", () => {
-        expect(net.connectionQuerySchema.safeParse({ routerId: ROUTER, src: "10.0.0.1; rm" }).success).toBe(false);
-        expect(net.connectionQuerySchema.safeParse({ routerId: ROUTER, protocol: "gre" }).success).toBe(false);
-        expect(net.connectionQuerySchema.safeParse({ routerId: ROUTER, offset: -1 }).success).toBe(false);
+        expect(
+            net.connectionQuerySchema.safeParse({ routerId: ROUTER, src: "10.0.0.1; rm" }).success
+        ).toBe(false);
+        expect(
+            net.connectionQuerySchema.safeParse({ routerId: ROUTER, protocol: "gre" }).success
+        ).toBe(false);
+        expect(net.connectionQuerySchema.safeParse({ routerId: ROUTER, offset: -1 }).success).toBe(
+            false
+        );
         expect(net.killSchema.safeParse({ routerId: ROUTER, id: "*1A" }).success).toBe(true);
         expect(net.killSchema.safeParse({ routerId: ROUTER, id: "1A/../x" }).success).toBe(false);
     });
@@ -412,7 +531,8 @@ describe("connections", () => {
 });
 
 describe("certificate authorities for DNS over HTTPS", () => {
-    const pem = (body: string) => `-----BEGIN CERTIFICATE-----\n${body}\n-----END CERTIFICATE-----\n`;
+    const pem = (body: string) =>
+        `-----BEGIN CERTIFICATE-----\n${body}\n-----END CERTIFICATE-----\n`;
 
     it("splits a bundle into its certificates and ignores what is between", () => {
         const found = dns.splitPem(`# note\n${pem("AAAA")}\r\ntext\n${pem("BBBB")}`);
@@ -426,7 +546,8 @@ describe("certificate authorities for DNS over HTTPS", () => {
         expect(found).toHaveLength(rootCertificates.length);
         const chunks = dns.chunkPems(found);
         expect(chunks.join("")).toBe(found.join(""));
-        for (const chunk of chunks) expect(Buffer.byteLength(chunk)).toBeLessThanOrEqual(dns.CA_CHUNK_BYTES * 2);
+        for (const chunk of chunks)
+            expect(Buffer.byteLength(chunk)).toBeLessThanOrEqual(dns.CA_CHUNK_BYTES * 2);
     });
 
     it("groups under the size and keeps an oversized one alone", () => {
@@ -438,7 +559,7 @@ describe("certificate authorities for DNS over HTTPS", () => {
     });
 
     it("names files and finds only what an earlier run left", () => {
-        expect(dns.caFileName(0)).toBe("polaris-ca-1.pem");
+        expect(dns.caFileName(0, "m1x")).toBe("polaris-ca-m1x-1.pem");
         expect(
             dns.leftoverIds([
                 { ".id": "*1", name: "polaris-ca-1.pem_0" },
@@ -447,5 +568,42 @@ describe("certificate authorities for DNS over HTTPS", () => {
                 { name: "polaris-ca-x" }
             ])
         ).toEqual(["*1", "*3"]);
+    });
+
+    it("imports only what the router lacks and retires only an earlier run's leftovers", () => {
+        const wanted = [
+            { pem: pem("AAAA"), fingerprint: "AB:CD:01" },
+            { pem: pem("BBBB"), fingerprint: "EF:01:02" }
+        ];
+        const plan = dns.planAuthorities(
+            [
+                { ".id": "*1", name: "polaris-ca-1.pem_0", fingerprint: "abcd01" },
+                { ".id": "*2", name: "polaris-ca-1.pem_1", fingerprint: "999999" },
+                { ".id": "*3", name: "my-own-ca", fingerprint: "888888" },
+                { ".id": "*4", name: "polaris-ca-2.pem_0" }
+            ],
+            wanted
+        );
+        expect(plan).toEqual({ missing: [pem("BBBB")], stale: ["*2"] });
+    });
+});
+
+describe("static entry repeats", () => {
+    it("is one record for one kind, name and answer, however it is typed", () => {
+        const typed = dns.staticEntrySchema.parse({
+            routerId: ROUTER,
+            type: "CNAME",
+            name: "Printer.Example.Test.",
+            cname: "nas.example.test"
+        });
+        expect(dns.staticInputKey(typed)).toBe(
+            dns.staticEntryKey("CNAME", "printer.example.test", "NAS.example.test.")
+        );
+        expect(dns.staticEntryKey("A", "x.test", "10.0.0.1")).not.toBe(
+            dns.staticEntryKey("A", "x.test", "10.0.0.2")
+        );
+        expect(dns.staticEntryKey("A", "x.test", "10.0.0.1")).not.toBe(
+            dns.staticEntryKey("AAAA", "x.test", "10.0.0.1")
+        );
     });
 });
