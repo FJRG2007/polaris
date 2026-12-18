@@ -38,9 +38,7 @@ export function SystemUsers({ routerId }: { routerId: string }) {
     const view = read.data?.view ?? null;
     const groups = view?.groups.map((one) => one.name) ?? [];
 
-    async function run(
-        call: Promise<{ error: string } | { error?: undefined; view: UsersView }>
-    ) {
+    async function run(call: Promise<{ error: string } | { error?: undefined; view: UsersView }>) {
         const answer = await call.catch(() => ({ error: t("errors.generic") }));
         if (answer.error !== undefined) return setNotice({ tone: "danger", text: answer.error });
         read.set({ view: answer.view });
@@ -84,7 +82,9 @@ export function SystemUsers({ routerId }: { routerId: string }) {
                             <span className="min-w-0 truncate font-mono text-sm" title={user.name}>
                                 {user.name}
                             </span>
-                            {user.self ? <ui.Badge>{t("equipment.system.polarisAccount")}</ui.Badge> : null}
+                            {user.self ? (
+                                <ui.Badge>{t("equipment.system.polarisAccount")}</ui.Badge>
+                            ) : null}
                             {user.disabled ? (
                                 <ui.Badge>{t("equipment.system.disabled")}</ui.Badge>
                             ) : null}
@@ -94,9 +94,17 @@ export function SystemUsers({ routerId }: { routerId: string }) {
                                     aria-label={t("equipment.system.group")}
                                     value={user.group}
                                     disabled={user.self}
-                                    title={user.self ? t("equipment.system.errors.self") : undefined}
+                                    title={
+                                        user.self ? t("equipment.system.errors.self") : undefined
+                                    }
                                     onValueChange={(group) =>
-                                        void run(actions.setUserGroupAction({ routerId, id: user.id, group }))
+                                        void run(
+                                            actions.setUserGroupAction({
+                                                routerId,
+                                                id: user.id,
+                                                group
+                                            })
+                                        )
                                     }
                                     options={[...new Set([user.group, ...groups])].map((name) => ({
                                         value: name,
@@ -123,7 +131,9 @@ export function SystemUsers({ routerId }: { routerId: string }) {
                                     variant="ghost"
                                     size="icon"
                                     aria-label={t("remove")}
-                                    title={user.self ? t("equipment.system.errors.self") : t("remove")}
+                                    title={
+                                        user.self ? t("equipment.system.errors.self") : t("remove")
+                                    }
                                     aria-disabled={user.self}
                                     onClick={() => !user.self && void remove(user)}
                                 >
@@ -233,7 +243,9 @@ function AddUserDialog({
                             onValueChange={setGroup}
                             options={groups.map((one) => ({
                                 value: one,
-                                label: KNOWN_GROUPS.has(one) ? t(`equipment.system.groups.${one}`) : one
+                                label: KNOWN_GROUPS.has(one)
+                                    ? t(`equipment.system.groups.${one}`)
+                                    : one
                             }))}
                         />
                     </Field>
@@ -254,7 +266,11 @@ function AddUserDialog({
                     <ui.Button variant="ghost" size="sm" onClick={onClose}>
                         {t("cancel")}
                     </ui.Button>
-                    <ui.Button size="sm" aria-disabled={!parsed.success || leaked || busy} onClick={() => void save()}>
+                    <ui.Button
+                        size="sm"
+                        aria-disabled={!parsed.success || leaked || busy}
+                        onClick={() => void save()}
+                    >
                         {t("equipment.system.addUser")}
                     </ui.Button>
                 </ui.DialogFooter>
@@ -330,7 +346,11 @@ function PasswordDialog({
                     <ui.Button variant="ghost" size="sm" onClick={onClose}>
                         {t("cancel")}
                     </ui.Button>
-                    <ui.Button size="sm" aria-disabled={!valid || leaked || busy} onClick={() => void save()}>
+                    <ui.Button
+                        size="sm"
+                        aria-disabled={!valid || leaked || busy}
+                        onClick={() => void save()}
+                    >
                         {t("save")}
                     </ui.Button>
                 </ui.DialogFooter>

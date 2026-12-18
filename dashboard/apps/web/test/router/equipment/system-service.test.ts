@@ -60,15 +60,24 @@ describe("users", () => {
 
     it("adds a user in an existing group, once, with a password that has not leaked", async () => {
         const transport = fx.replay(...users(), fx.on("PUT", "/rest/user", { body: {} }));
-        const input = { routerId: ROUTER_ID, name: "office", password: "fresh-passphrase-9", group: "read" };
+        const input = {
+            routerId: ROUTER_ID,
+            name: "office",
+            password: "fresh-passphrase-9",
+            group: "read"
+        };
         await service.addUser(input, transport);
         expect(JSON.parse(transport.sent.at(-1)!.body!)).toEqual({
             name: "office",
             password: "fresh-passphrase-9",
             group: "read"
         });
-        await expect(service.addUser({ ...input, group: "root" }, transport)).rejects.toMatchObject({ code: "noGroup" });
-        await expect(service.addUser({ ...input, name: "admin2" }, transport)).rejects.toMatchObject({ code: "exists" });
+        await expect(service.addUser({ ...input, group: "root" }, transport)).rejects.toMatchObject(
+            { code: "noGroup" }
+        );
+        await expect(
+            service.addUser({ ...input, name: "admin2" }, transport)
+        ).rejects.toMatchObject({ code: "exists" });
         await expect(
             service.addUser({ ...input, password: "breached-password-1" }, transport)
         ).rejects.toMatchObject({ code: "breached" });
@@ -77,7 +86,9 @@ describe("users", () => {
     it("does not read a password back", async () => {
         const transport = fx.replay(
             ...users().slice(0, 1),
-            fx.on("GET", "/rest/user", { body: [{ ".id": "*2", name: "admin2", group: "read", password: "x" }] })
+            fx.on("GET", "/rest/user", {
+                body: [{ ".id": "*2", name: "admin2", group: "read", password: "x" }]
+            })
         );
         const view = await service.readUsers(ROUTER_ID, transport);
         expect(JSON.stringify(view)).not.toContain('"password"');
@@ -86,7 +97,9 @@ describe("users", () => {
 
 describe("restarts", () => {
     it("treats the connection dropping after a reboot as sent", async () => {
-        const answers = fx.replay(fx.on("GET", "/rest/system/identity", { body: { name: "edge" } }));
+        const answers = fx.replay(
+            fx.on("GET", "/rest/system/identity", { body: { name: "edge" } })
+        );
         const dropped = Object.assign(
             async (request: Parameters<typeof answers>[0]) => {
                 if (request.method === "GET") return answers(request);
@@ -106,7 +119,9 @@ describe("restarts", () => {
             { sent: [] }
         );
         await expect(service.reboot(ROUTER_ID, offline)).rejects.toBeInstanceOf(UnreachableError);
-        await expect(service.installUpdate(ROUTER_ID, offline)).rejects.toBeInstanceOf(UnreachableError);
+        await expect(service.installUpdate(ROUTER_ID, offline)).rejects.toBeInstanceOf(
+            UnreachableError
+        );
     });
 
     it("still reports a refusal of the reboot", async () => {
@@ -114,7 +129,9 @@ describe("restarts", () => {
             fx.on("GET", "/rest/system/identity", { body: { name: "edge" } }),
             fx.on("POST", "/rest/system/reboot", { status: 403, body: { detail: "not allowed" } })
         );
-        await expect(service.reboot(ROUTER_ID, transport)).rejects.toMatchObject({ code: "forbidden" });
+        await expect(service.reboot(ROUTER_ID, transport)).rejects.toMatchObject({
+            code: "forbidden"
+        });
     });
 });
 
@@ -128,11 +145,19 @@ describe("backups", () => {
             })
         );
         const now = new Date("2026-12-18T09:05:03Z");
-        const files = await service.createBackup({ routerId: ROUTER_ID, kind: "backup" }, transport, now);
+        const files = await service.createBackup(
+            { routerId: ROUTER_ID, kind: "backup" },
+            transport,
+            now
+        );
         expect(files).toHaveLength(1);
-        expect(JSON.parse(transport.sent[0]!.body!)).toMatchObject({ name: "polaris-backup-20261218-090503" });
+        expect(JSON.parse(transport.sent[0]!.body!)).toMatchObject({
+            name: "polaris-backup-20261218-090503"
+        });
         await service.createBackup({ routerId: ROUTER_ID, kind: "export" }, transport, now);
-        expect(JSON.parse(transport.sent.find((one) => one.url.endsWith("/export"))!.body!)).toMatchObject({
+        expect(
+            JSON.parse(transport.sent.find((one) => one.url.endsWith("/export"))!.body!)
+        ).toMatchObject({
             file: "polaris-backup-20261218-090503"
         });
     });
@@ -146,13 +171,23 @@ describe("backups", () => {
         const transport = fx.replay(
             fx.on("POST", "/rest/export", { body: [] }),
             fx.on("GET", "/rest/file", {
-                body: [...stored, { ".id": "*F", name: "mine.rsc" }, { ".id": "*9", name: "polaris-backup-20261201-090503.backup" }]
+                body: [
+                    ...stored,
+                    { ".id": "*F", name: "mine.rsc" },
+                    { ".id": "*9", name: "polaris-backup-20261201-090503.backup" }
+                ]
             }),
-            (request) => (request.method === "DELETE" && request.url.includes("/rest/file/") ? {} : undefined)
+            (request) =>
+                request.method === "DELETE" && request.url.includes("/rest/file/") ? {} : undefined
         );
-        const files = await service.createBackup({ routerId: ROUTER_ID, kind: "export" }, transport);
+        const files = await service.createBackup(
+            { routerId: ROUTER_ID, kind: "export" },
+            transport
+        );
         expect(JSON.parse(transport.sent[0]!.body!)).not.toHaveProperty("show-sensitive");
-        const removed = transport.sent.filter((one) => one.method === "DELETE").map((one) => one.url.split("/").at(-1));
+        const removed = transport.sent
+            .filter((one) => one.method === "DELETE")
+            .map((one) => one.url.split("/").at(-1));
         expect(removed.sort()).toEqual(["*1", "*2"]);
         expect(files.filter((one) => one.kind === "export")).toHaveLength(5);
         expect(files.some((one) => one.kind === "backup")).toBe(true);

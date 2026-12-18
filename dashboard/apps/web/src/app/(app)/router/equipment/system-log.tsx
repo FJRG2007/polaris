@@ -102,7 +102,9 @@ export function SystemLog({ routerId }: { routerId: string }) {
                             <span className="shrink-0 font-mono text-xs text-muted-foreground tabular-nums">
                                 {entry.time}
                             </span>
-                            <span className="min-w-0 flex-1 break-words text-sm">{entry.message}</span>
+                            <span className="min-w-0 flex-1 break-words text-sm">
+                                {entry.message}
+                            </span>
                             <span
                                 className="min-w-0 truncate text-xs text-muted-foreground sm:max-w-40"
                                 title={entry.topics.join(", ")}
@@ -118,7 +120,9 @@ export function SystemLog({ routerId }: { routerId: string }) {
                     <ui.Button
                         size="sm"
                         variant="outline"
-                        onClick={() => setLimit((now) => Math.min(LOG_PAGE_MAX, now + LOG_PAGE_DEFAULT))}
+                        onClick={() =>
+                            setLimit((now) => Math.min(LOG_PAGE_MAX, now + LOG_PAGE_DEFAULT))
+                        }
                     >
                         {t("equipment.system.showMore")}
                     </ui.Button>

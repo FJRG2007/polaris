@@ -24,7 +24,10 @@ describe("health", () => {
     };
 
     it("reads the figures and derives used memory and disk", () => {
-        const health = system.readHealth(resource, [], { model: "RB5009UG+S+", "serial-number": "A1B2" });
+        const health = system.readHealth(resource, [], {
+            model: "RB5009UG+S+",
+            "serial-number": "A1B2"
+        });
         expect(health).toMatchObject({
             board: "RB5009UG+S+",
             cpuLoad: 7,
@@ -60,11 +63,13 @@ describe("health", () => {
 
 describe("identity and clock", () => {
     it("trims and refuses a name the router would not take", () => {
-        expect(system.identitySchema.parse({ routerId: ROUTER_ID, name: " Office-Router " }).name).toBe(
-            "Office-Router"
-        );
+        expect(
+            system.identitySchema.parse({ routerId: ROUTER_ID, name: " Office-Router " }).name
+        ).toBe("Office-Router");
         for (const name of ["", "-x", "a/b", "x".repeat(64)])
-            expect(system.identitySchema.safeParse({ routerId: ROUTER_ID, name }).success).toBe(false);
+            expect(system.identitySchema.safeParse({ routerId: ROUTER_ID, name }).success).toBe(
+                false
+            );
     });
 
     it("reads the servers from RouterOS' comma string", () => {
@@ -79,16 +84,38 @@ describe("identity and clock", () => {
 
     it("validates the time zone and the servers", () => {
         const base = { routerId: ROUTER_ID, ntpEnabled: true };
-        expect(system.clockSchema.safeParse({ ...base, timeZone: "Europe/Madrid", servers: ["10.0.0.2"] }).success).toBe(true);
-        expect(system.clockSchema.safeParse({ ...base, timeZone: "a b", servers: [] }).success).toBe(false);
-        expect(system.clockSchema.safeParse({ ...base, timeZone: "UTC", servers: ["x/y"] }).success).toBe(false);
-        expect(system.clockSchema.safeParse({ ...base, timeZone: "UTC", servers: ["a", "b", "c", "d", "e"] }).success).toBe(false);
+        expect(
+            system.clockSchema.safeParse({
+                ...base,
+                timeZone: "Europe/Madrid",
+                servers: ["10.0.0.2"]
+            }).success
+        ).toBe(true);
+        expect(
+            system.clockSchema.safeParse({ ...base, timeZone: "a b", servers: [] }).success
+        ).toBe(false);
+        expect(
+            system.clockSchema.safeParse({ ...base, timeZone: "UTC", servers: ["x/y"] }).success
+        ).toBe(false);
+        expect(
+            system.clockSchema.safeParse({
+                ...base,
+                timeZone: "UTC",
+                servers: ["a", "b", "c", "d", "e"]
+            }).success
+        ).toBe(false);
     });
 });
 
 describe("users", () => {
     const records = [
-        { ".id": "*1", name: "admin", group: "full", disabled: "false", "last-logged-in": "dec/18/2026 09:00:00" },
+        {
+            ".id": "*1",
+            name: "admin",
+            group: "full",
+            disabled: "false",
+            "last-logged-in": "dec/18/2026 09:00:00"
+        },
         { ".id": "*2", name: "admin2", group: "read", disabled: "true", password: "never-sent" }
     ];
 
@@ -113,7 +140,12 @@ describe("users", () => {
     });
 
     it("validates a new user and refuses a password that echoes the name", () => {
-        const good = { routerId: ROUTER_ID, name: "admin2", password: "t0ugh-Passphrase", group: "read" };
+        const good = {
+            routerId: ROUTER_ID,
+            name: "admin2",
+            password: "t0ugh-Passphrase",
+            group: "read"
+        };
         expect(system.addUserSchema.safeParse(good).success).toBe(true);
         expect(system.addUserSchema.safeParse({ ...good, password: "short" }).success).toBe(false);
         expect(system.addUserSchema.safeParse({ ...good, name: "bad name" }).success).toBe(false);
@@ -135,7 +167,12 @@ describe("updates", () => {
 
     it("says what is available for the system and the firmware", () => {
         const update = system.readUpdate(
-            { channel: "stable", "installed-version": "7.16.1", "latest-version": "7.16.2", status: "New version is available" },
+            {
+                channel: "stable",
+                "installed-version": "7.16.1",
+                "latest-version": "7.16.2",
+                status: "New version is available"
+            },
             { routerboard: "true", "current-firmware": "7.15", "upgrade-firmware": "7.16.2" }
         );
         expect(update).toMatchObject({
@@ -162,7 +199,11 @@ describe("backups", () => {
 
     it("lists only Polaris' own files, newest first", () => {
         const files = system.backupHistory([
-            { name: "polaris-backup-20261217-010000.backup", size: "1200", "creation-time": "dec/17/2026 01:00:00" },
+            {
+                name: "polaris-backup-20261217-010000.backup",
+                size: "1200",
+                "creation-time": "dec/17/2026 01:00:00"
+            },
             { name: "polaris-backup-20261218-090503.rsc", size: "800" },
             { name: "mine.backup", size: "5" },
             { name: "polaris-backup-20261218-090503.rsc/../x", size: "5" },
@@ -176,14 +217,22 @@ describe("backups", () => {
 
     it("refuses a file name that is not Polaris'", () => {
         for (const name of ["../x.backup", "mine.backup", "polaris-backup-1.rsc"])
-            expect(system.backupFileSchema.safeParse({ routerId: ROUTER_ID, name }).success).toBe(false);
+            expect(system.backupFileSchema.safeParse({ routerId: ROUTER_ID, name }).success).toBe(
+                false
+            );
     });
 
     it("serves a download only when the router returned the whole text export", () => {
         const name = "polaris-backup-20261218-090503.rsc";
         expect(system.wholeText({ name, size: "5", contents: "hello" })).toBe("hello");
         expect(system.wholeText({ name, size: "9000", contents: "hello" })).toBeNull();
-        expect(system.wholeText({ name: "polaris-backup-20261218-090503.backup", size: "5", contents: "hello" })).toBeNull();
+        expect(
+            system.wholeText({
+                name: "polaris-backup-20261218-090503.backup",
+                size: "5",
+                contents: "hello"
+            })
+        ).toBeNull();
     });
 });
 
@@ -191,7 +240,12 @@ describe("log", () => {
     const records = [
         { ".id": "*1", time: "09:00:00", topics: "system,info", message: "router rebooted" },
         { ".id": "*2", time: "09:01:00", topics: "dhcp,info", message: "10.0.0.20 assigned" },
-        { ".id": "*3", time: "09:02:00", topics: "system,error,critical", message: "login failure for user admin2" }
+        {
+            ".id": "*3",
+            time: "09:02:00",
+            topics: "system,error,critical",
+            message: "login failure for user admin2"
+        }
     ];
 
     it("answers newest first with every topic seen", () => {
@@ -202,9 +256,15 @@ describe("log", () => {
     });
 
     it("filters by topic and searches the message without case", () => {
-        expect(system.logPage(records, { topic: "dhcp", search: "", limit: 50 }).entries).toHaveLength(1);
-        expect(system.logPage(records, { topic: null, search: "LOGIN", limit: 50 }).entries[0]?.id).toBe("*3");
-        expect(system.logPage(records, { topic: "dhcp", search: "login", limit: 50 }).entries).toHaveLength(0);
+        expect(
+            system.logPage(records, { topic: "dhcp", search: "", limit: 50 }).entries
+        ).toHaveLength(1);
+        expect(
+            system.logPage(records, { topic: null, search: "LOGIN", limit: 50 }).entries[0]?.id
+        ).toBe("*3");
+        expect(
+            system.logPage(records, { topic: "dhcp", search: "login", limit: 50 }).entries
+        ).toHaveLength(0);
     });
 
     it("bounds the page and says when more match", () => {
@@ -216,7 +276,9 @@ describe("log", () => {
     it("refuses a page size beyond the cap", () => {
         const base = { routerId: ROUTER_ID };
         expect(system.logQuerySchema.parse(base).limit).toBe(system.LOG_PAGE_DEFAULT);
-        expect(system.logQuerySchema.safeParse({ ...base, limit: system.LOG_PAGE_MAX + 1 }).success).toBe(false);
+        expect(
+            system.logQuerySchema.safeParse({ ...base, limit: system.LOG_PAGE_MAX + 1 }).success
+        ).toBe(false);
         expect(system.logQuerySchema.safeParse({ ...base, topic: "a b" }).success).toBe(false);
     });
 });

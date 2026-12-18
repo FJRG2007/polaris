@@ -13,7 +13,15 @@ import type { RouterOs, RosRecord } from "./routeros";
 import { UnreachableError, type Transport } from "./transport";
 
 /** A reason the screen says in the reader's words. */
-export type SystemRefusalCode = "self" | "missing" | "noGroup" | "exists" | "unknownFile" | "tooBig" | "breached" | "echoesName";
+export type SystemRefusalCode =
+    | "self"
+    | "missing"
+    | "noGroup"
+    | "exists"
+    | "unknownFile"
+    | "tooBig"
+    | "breached"
+    | "echoesName";
 
 export class SystemRefusal extends Error {
     constructor(readonly code: SystemRefusalCode) {
@@ -217,7 +225,9 @@ export async function createBackup(
         await router.command("/system/backup/save", { name: stem, "dont-encrypt": "yes" });
     else await router.command("/export", { file: stem });
     const files = await router.list("/file");
-    const beyond = new Set(system.backupsBeyondKept(system.backupHistory(files)).map((one) => one.name));
+    const beyond = new Set(
+        system.backupsBeyondKept(system.backupHistory(files)).map((one) => one.name)
+    );
     for (const file of files)
         if (file[".id"] && beyond.has(file.name ?? "")) await router.remove("/file", file[".id"]);
     return system.backupHistory(files.filter((file) => !beyond.has(file.name ?? "")));

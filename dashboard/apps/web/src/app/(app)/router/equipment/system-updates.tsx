@@ -76,7 +76,9 @@ export function SystemUpdates({ routerId }: { routerId: string }) {
                         <dd className="flex min-w-0 flex-wrap items-center gap-2">
                             <span className="truncate font-mono">{update.latest || "-"}</span>
                             {update.available ? (
-                                <ui.Badge variant="primary">{t("equipment.system.newVersion")}</ui.Badge>
+                                <ui.Badge variant="primary">
+                                    {t("equipment.system.newVersion")}
+                                </ui.Badge>
                             ) : update.latest ? (
                                 <ui.Badge>{t("equipment.system.upToDate")}</ui.Badge>
                             ) : null}
@@ -86,7 +88,9 @@ export function SystemUpdates({ routerId }: { routerId: string }) {
                                 <dt className="text-xs text-muted-foreground">
                                     {t("equipment.system.channel")}
                                 </dt>
-                                <dd className="truncate" title={update.channel}>{update.channel}</dd>
+                                <dd className="truncate" title={update.channel}>
+                                    {update.channel}
+                                </dd>
                             </>
                         ) : null}
                         {update.firmware.supported ? (
@@ -125,10 +129,16 @@ export function SystemUpdates({ routerId }: { routerId: string }) {
                         <ui.Button
                             size="sm"
                             aria-disabled={!update.available || busy !== null}
-                            title={update.available ? undefined : t("equipment.system.nothingToInstall")}
+                            title={
+                                update.available
+                                    ? undefined
+                                    : t("equipment.system.nothingToInstall")
+                            }
                             onClick={() =>
                                 update.available &&
-                                void restart("install", () => actions.installUpdateAction({ routerId }))
+                                void restart("install", () =>
+                                    actions.installUpdateAction({ routerId })
+                                )
                             }
                         >
                             {t("equipment.system.install")}

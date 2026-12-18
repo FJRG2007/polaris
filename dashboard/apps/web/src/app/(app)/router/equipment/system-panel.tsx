@@ -19,7 +19,12 @@ import { SystemUpdates } from "./system-updates";
 import { SystemBackups } from "./system-backups";
 import { useVpnRead } from "@/app/(app)/vpn/use-vpn-read";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { clockSchema, identitySchema, MAX_NTP_SERVERS, type SystemHealth } from "@/lib/router/equipment/system";
+import {
+    clockSchema,
+    identitySchema,
+    MAX_NTP_SERVERS,
+    type SystemHealth
+} from "@/lib/router/equipment/system";
 
 const TABS = ["overview", "users", "updates", "backups", "log"] as const;
 type Tab = (typeof TABS)[number];
@@ -76,14 +81,12 @@ function Overview({ routerId }: { routerId: string }) {
                             routerId={routerId}
                             name={view.identity}
                             onSaved={(name) =>
-                                read.set((now) => (now ? { view: { ...now.view, identity: name } } : now!))
+                                read.set((now) =>
+                                    now ? { view: { ...now.view, identity: name } } : now!
+                                )
                             }
                         />
-                        <ClockForm
-                            routerId={routerId}
-                            clock={view.clock}
-                            onSaved={read.reload}
-                        />
+                        <ClockForm routerId={routerId} clock={view.clock} onSaved={read.reload} />
                     </div>
                 </>
             )}
@@ -91,7 +94,15 @@ function Overview({ routerId }: { routerId: string }) {
     );
 }
 
-function Figure({ label, value, percent }: { label: string; value: string; percent?: number | null }) {
+function Figure({
+    label,
+    value,
+    percent
+}: {
+    label: string;
+    value: string;
+    percent?: number | null;
+}) {
     return (
         <div className="flex min-w-0 flex-col px-3 py-2">
             <span className="text-xs text-muted-foreground">{label}</span>
@@ -110,7 +121,10 @@ function Figure({ label, value, percent }: { label: string; value: string; perce
     );
 }
 
-function ratio(used: number | null, total: number | null): { text: string; percent: number | null } {
+function ratio(
+    used: number | null,
+    total: number | null
+): { text: string; percent: number | null } {
     if (used === null || !total) return { text: "", percent: null };
     return { text: `${formatBytes(used)} / ${formatBytes(total)}`, percent: (used / total) * 100 };
 }
@@ -132,7 +146,10 @@ function HealthCard({ health }: { health: SystemHealth }) {
             <Figure label={t("equipment.memory")} value={memory.text} percent={memory.percent} />
             <Figure label={t("equipment.system.disk")} value={disk.text} percent={disk.percent} />
             {health.temperature !== null ? (
-                <Figure label={t("equipment.system.temperature")} value={`${health.temperature} °C`} />
+                <Figure
+                    label={t("equipment.system.temperature")}
+                    value={`${health.temperature} °C`}
+                />
             ) : null}
             {health.voltage !== null ? (
                 <Figure label={t("equipment.system.voltage")} value={`${health.voltage} V`} />
@@ -191,7 +208,11 @@ function IdentityForm({
                         aria-invalid={problem !== null}
                         onChange={(event) => setValue(event.target.value)}
                     />
-                    <ui.Button size="sm" aria-disabled={!dirty || !parsed.success || busy} onClick={() => void save()}>
+                    <ui.Button
+                        size="sm"
+                        aria-disabled={!dirty || !parsed.success || busy}
+                        onClick={() => void save()}
+                    >
                         {t("save")}
                     </ui.Button>
                 </div>
@@ -207,7 +228,13 @@ function ClockForm({
     onSaved
 }: {
     routerId: string;
-    clock: { timeZone: string; date: string; time: string; ntpEnabled: boolean; servers: readonly string[] };
+    clock: {
+        timeZone: string;
+        date: string;
+        time: string;
+        ntpEnabled: boolean;
+        servers: readonly string[];
+    };
     onSaved: () => void;
 }) {
     const t = useTranslations("router");
@@ -247,7 +274,10 @@ function ClockForm({
     return (
         <div className="flex min-w-0 flex-col gap-2">
             <p className="text-xs text-muted-foreground">
-                {t("equipment.system.clockNow", { date: clock.date || "-", time: clock.time || "-" })}
+                {t("equipment.system.clockNow", {
+                    date: clock.date || "-",
+                    time: clock.time || "-"
+                })}
             </p>
             <Field
                 id="system-zone"
@@ -288,7 +318,11 @@ function ClockForm({
                 />
             </Field>
             <div>
-                <ui.Button size="sm" aria-disabled={!dirty || !parsed.success || busy} onClick={() => void save()}>
+                <ui.Button
+                    size="sm"
+                    aria-disabled={!dirty || !parsed.success || busy}
+                    onClick={() => void save()}
+                >
                     {t("save")}
                 </ui.Button>
             </div>

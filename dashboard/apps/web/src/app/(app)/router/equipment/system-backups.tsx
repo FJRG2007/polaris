@@ -72,7 +72,9 @@ export function SystemBackups({ routerId }: { routerId: string }) {
 
     return (
         <div className="flex min-w-0 flex-col gap-3">
-            <p className="text-xs text-muted-foreground">{t("equipment.system.backupsHint", { kept: BACKUPS_KEPT })}</p>
+            <p className="text-xs text-muted-foreground">
+                {t("equipment.system.backupsHint", { kept: BACKUPS_KEPT })}
+            </p>
             <div className="flex min-w-0 flex-wrap gap-2">
                 <ui.Button
                     size="sm"
