@@ -287,6 +287,8 @@ describe("the work Polaris runs on a schedule", () => {
             "public-ip-follow",
             // Two dashboards during an update would uninstall the same app twice.
             "retired-apps",
+            // Two runners would announce the same drop twice.
+            "router-alerts",
             // Two passes would rewrite the same router, each inside the other's undo window.
             "router-device-policies",
             // Two runners would announce the same dish outage twice.

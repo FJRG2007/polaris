@@ -17,6 +17,7 @@ import * as native from "@/lib/router/equipment/inform/service";
 import { normalizeAddressInput } from "@/lib/router/equipment/inform/adopt-input";
 import type { WanPlan } from "@/lib/router/equipment/wan";
 import type { EquipmentSummary } from "@/lib/router/equipment/schema";
+import { readJoinChoices, reportApplyFailure, setJoinChoice } from "@/lib/router/alerts/service";
 import * as discovery from "@/lib/router/discovery/service";
 import { placeNewRouter } from "@/lib/router/sites-service";
 import { equipmentRef } from "@/lib/router/sites";
@@ -38,6 +39,17 @@ async function failed(
     } catch {
         console.error("polaris: a network equipment action failed:", error);
         return { error: t("errors.generic") };
+    }
+}
+
+/** A router's refusal of a change, told to the people who run it as well as shown here. */
+async function refused(error: unknown, routerId: unknown): Promise<void> {
+    const id = z.string().uuid().safeParse(routerId);
+    if (!id.success) return;
+    try {
+        await reportApplyFailure(id.data, service.refusalFrom(error).code);
+    } catch {
+        // Not a refusal from a router: nothing to announce.
     }
 }
 
@@ -158,6 +170,7 @@ export async function applyNetworkPlanAction(
         });
         return { result };
     } catch (error) {
+        await refused(error, (input as { routerId?: unknown } | null)?.routerId);
         return failed(error);
     }
 }
@@ -216,6 +229,7 @@ export async function applyWanPlanAction(input: unknown): Promise<Result> {
         });
         return {};
     } catch (error) {
+        await refused(error, (input as { routerId?: unknown } | null)?.routerId);
         return failed(error);
     }
 }
@@ -343,6 +357,35 @@ export async function deviceCommandAction(input: unknown): Promise<Result> {
             targetType: "network-equipment",
             targetId: parsed.mac
         });
+        return {};
+    } catch (error) {
+        return failed(error);
+    }
+}
+
+const joinChoiceSchema = z.object({
+    routerId: z.string().uuid(),
+    networkId: z.string().trim().min(1).max(64),
+    on: z.boolean()
+});
+
+export async function readJoinAlertsAction(
+    input: unknown
+): Promise<Result<{ choices: Record<string, boolean> }>> {
+    await requireAdmin();
+    try {
+        const { id } = idSchema.parse(input);
+        return { choices: await readJoinChoices(id) };
+    } catch (error) {
+        return failed(error);
+    }
+}
+
+export async function setJoinAlertAction(input: unknown): Promise<Result> {
+    await requireAdmin();
+    try {
+        const { routerId, networkId, on } = joinChoiceSchema.parse(input);
+        await setJoinChoice(routerId, networkId, on);
         return {};
     } catch (error) {
         return failed(error);
