@@ -66,7 +66,7 @@ function Outcome({
             return (
                 <div className="flex flex-col items-start gap-2">
                     <p className={settingType.error}>
-                        {t("uploads.network.impostor", {
+                        {t(outcome.unverified ? "uploads.network.unverified" : "uploads.network.impostor", {
                             address: outcome.address,
                             device: outcome.label ?? outcome.address
                         })}

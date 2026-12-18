@@ -26,7 +26,9 @@ const actions = vi.hoisted(() => ({
     readNetworkPlanAction: vi.fn(),
     applyNetworkPlanAction: vi.fn(),
     guessServerPortAction: vi.fn(),
-    guessTrunkPortsAction: vi.fn()
+    guessTrunkPortsAction: vi.fn(),
+    readJoinAlertsAction: vi.fn(async () => ({ choices: {} })),
+    setJoinAlertAction: vi.fn(async () => ({}))
 }));
 vi.mock("@/app/(app)/router/equipment/actions", () => actions);
 vi.mock("@/app/(app)/router/equipment/portal-dialog", () => ({ PortalDialog: () => null }));

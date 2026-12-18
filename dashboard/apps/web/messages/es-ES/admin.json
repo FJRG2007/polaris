@@ -3762,6 +3762,7 @@
             "followed": "Pasó de {from} a {to}, y Polaris lo sigue. Reserva {to} para {mac} en el router para que se quede ahí.",
             "followedNoMac": "Pasó de {from} a {to}, y Polaris lo sigue. Reserva {to} para él en el router para que se quede ahí.",
             "gone": "No está en {address} ni en ningún otro sitio de la red: está apagado o desconectado.",
+            "unverified": "{device} responde en {address}, pero Polaris no pudo comprobar que sea este dispositivo, así que su contraseña no se envía ahí. Si es el tuyo, confírmalo abajo.",
             "impostor": "Otro dispositivo responde en {address} ({device}), así que su contraseña no se envía ahí, y no aparece en ningún otro sitio de la red.",
             "thisIsMine": "Es mi {device}",
             "signInOk": "Sin problemas al iniciar sesión.",

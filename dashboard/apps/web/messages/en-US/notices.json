@@ -373,6 +373,7 @@
         "unreachableBody": "Polaris could not reach the storage {name}, so new uploads are being kept on this server, where they stay readable. Check that the device is on and connected, or point uploads at another storage.",
         "unreachableGone": "Polaris could not reach the storage {name}, and looked for it across the local network: it is not answering anywhere, so it is off or disconnected. New uploads are kept on this server meanwhile and move to it once it answers again.",
         "unreachableAnswering": "Polaris could not use the storage {name}. It answers at {address}, but would not take the file: check its sign-in and share in the storage settings. New uploads are kept on this server meanwhile and move to it once it takes them.",
+        "unreachableUnverified": "Polaris could not reach the storage {name}. {device} answers at {address}, but Polaris could not check that it is {name}, so its password is not sent there. If it is, confirm it on the uploads screen. New uploads are kept on this server meanwhile.",
         "unreachableImpostor": "Polaris could not reach the storage {name}. A different device answers at {address} ({device}), so the password of {name} is not sent there, and {name} was not found anywhere else on the network. Check the address on the uploads screen. New uploads are kept on this server meanwhile.",
         "unreachableCandidates": "Polaris could not reach the storage {name}. {count, plural, one {An SMB server answers} other {# SMB servers answer}} on the network, the first at {address} ({device}), but Polaris has no record of who {name} is, so it cannot tell whether that is it. If it is, choose it on the uploads screen. New uploads are kept on this server meanwhile.",
         "signInRefusedTitle": "Polaris cannot sign in to {name}",
@@ -700,5 +701,27 @@
         "mailLine": "Message receipt: {token}",
         "mailCheck": "Check it came from Polaris: {url}",
         "mailCheckLink": "Check it came from Polaris"
+    },
+    "routerAlerts": {
+        "lineDownTitle": "{count, plural, one {An internet line is down} other {# internet lines are down}}",
+        "lineDownBody": "{names} on {router} stopped answering.",
+        "lineUpTitle": "{count, plural, one {An internet line is back} other {# internet lines are back}}",
+        "lineUpBody": "{names} on {router} works again after {duration}.",
+        "apOfflineTitle": "{count, plural, one {An access point is offline} other {# access points are offline}}",
+        "apOfflineBody": "{names} stopped answering.",
+        "apOnlineTitle": "{count, plural, one {An access point is back} other {# access points are back}}",
+        "apOnlineBody": "{names} answers again after {duration}.",
+        "newDeviceTitle": "{count, plural, one {A new device joined} other {# new devices joined}}",
+        "newDeviceBody": "{count, plural, one {A device} other {# devices}} never seen before connected to {network}.",
+        "noNetwork": "a network",
+        "unreachableTitle": "{router} is not answering",
+        "unreachableBody": "Polaris cannot reach {router}. Check that it has power and is on the network.",
+        "applyFailedTitle": "{router} refused a change",
+        "andMore": "{names} and {others} more",
+        "duration": {
+            "seconds": "{value, plural, one {# second} other {# seconds}}",
+            "minutes": "{value, plural, one {# minute} other {# minutes}}",
+            "hours": "{value, plural, one {# hour} other {# hours}}"
+        }
     }
 }
