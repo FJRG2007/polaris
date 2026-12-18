@@ -31,6 +31,34 @@ export class RouterOsError extends Error {
     }
 }
 
+/** Field names whose values never reach a log. */
+const SECRET_FIELD = /pass|secret|key|token|script|contents/i;
+
+/** Menus where a field the pattern above does not catch is a credential: a voucher's code is a Hotspot user's `name`. */
+const SECRET_BY_MENU: Readonly<Record<string, readonly string[]>> = {
+    "/ip/hotspot/user": ["name"]
+};
+
+/** A request body as a log line: field names and values, secrets and file contents hidden. */
+export function loggable(body: unknown, path = ""): string {
+    if (typeof body !== "object" || body === null) return "";
+    const menu = path.replace(/\/\*[0-9A-F]+$/, "");
+    const secret = SECRET_BY_MENU[menu] ?? [];
+    return JSON.stringify(
+        Object.fromEntries(
+            Object.entries(body).map(([field, value]) => [
+                field,
+                SECRET_FIELD.test(field) || secret.includes(field)
+                    ? "[hidden]"
+                    : (typeof value === "object" ? JSON.stringify(value) : String(value)).slice(
+                          0,
+                          120
+                      )
+            ])
+        )
+    );
+}
+
 export interface RosTarget {
     readonly base: string;
     readonly username: string;
@@ -86,12 +114,21 @@ export class RouterOs {
             },
             body: body === undefined ? undefined : JSON.stringify(body)
         });
-        if (answer.status >= 300)
+        if (answer.status >= 300) {
+            // A write the router refused: the screen says so in one sentence, so the
+            // router's own reason is kept here, where it can be read.
+            if (method !== "GET")
+                console.error(
+                    `polaris: RouterOS refused ${method} ${path} (${answer.status}):`,
+                    errorDetail(answer.text) || "no reason given",
+                    loggable(body, path)
+                );
             throw new RouterOsError(
                 refusalOf(answer.status),
                 answer.status,
                 errorDetail(answer.text)
             );
+        }
         if (answer.text.trim() === "") return null;
         try {
             return JSON.parse(answer.text);

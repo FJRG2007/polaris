@@ -13,7 +13,7 @@ Security findings are not kept here; they live in
 To file a report, add one file and nothing else:
 
 1. Pick the folder it belongs to: `accounts-and-security`, `calls`, `chat`, `ci-and-releases`, `dashboard`, `desktop-and-clients`, `device-plugins`, `game-servers`, `hospitality`, `infrastructure`, `mail`, `polar`, `terminal-and-remote-desktops`. A report goes where its subject is, not where it was seen; with two areas, the first is the subject.
-2. Name it `docs/bugs/<folder>/BUG-NNNN-<slug>.md` with the next free number, which is **BUG-0417** on main. A pull request open at the same time may have taken it: look at the open ones first, and take the next if it did. A number is used once: a second report with the same one gets no row until it is renumbered.
+2. Name it `docs/bugs/<folder>/BUG-NNNN-<slug>.md` with the next free number, which is **BUG-0425** on main. A pull request open at the same time may have taken it: look at the open ones first, and take the next if it did. A number is used once: a second report with the same one gets no row until it is renumbered.
 3. Start it with the header the row is written from: `# BUG-NNNN: <title>`, then `- Area:`, `- Status:`, `- Reported:` and `- Where:` lines. A field left out is shown as `-`.
 
 The row is written once, on main. When a report's status changes, change its row by hand too.
@@ -414,5 +414,7 @@ A new folder is for a subject with several reports, never for one. A report left
 | [BUG-0415](chat/BUG-0415-polar-answers-without-the-exchange.md) | Polar answers a reply as if the exchange had just started | chat | Chat; Polar | Fixed, watching | dashboard/apps/web/src/lib/chat/polar-mention.ts, dashboard/apps/web/src/lib/polar/mention-answer.ts | 2026-12-17 |
 | [BUG-0416](infrastructure/BUG-0416-places-local-scans-miss-other-networks.md) | Places local scans only looked through the server's own network | infrastructure | Places; Router legs | Fixed, watching | dashboard/apps/places/src/lib/integrations/lan-unit.ts | 2026-12-17 |
 | [BUG-0418](infrastructure/BUG-0418-backup-blocks-the-dashboard.md) | A backup of Polaris's own database slows every dashboard page | infrastructure | Backups | Fixed, watching | dashboard/apps/web/src/lib/backups/sources/databases.ts, dashboard/apps/web/src/lib/backups/sources/polaris-snapshot-worker.ts, dashboard/apps/web/src/lib/backups/service.ts | 2026-12-18 |
+| [BUG-0420](infrastructure/BUG-0420-guest-network-refused-by-the-router.md) | A second network with a captive portal is refused by the router | infrastructure | Router; RouterOS; Captive portal | Fixed, watching | dashboard/apps/web/src/lib/router/portal/files.ts | 2026-12-18 |
+| [BUG-0424](infrastructure/BUG-0424-renamed-nas-never-recognized-without-its-hardware-address.md) | A NAS that renamed itself was refused until a person confirmed it | infrastructure | Storage; Network | Fixed, watching | dashboard/apps/web/src/lib/storage-whereabouts/follow.ts | 2026-12-18 |
 | ID | Title | Category | Area | Status | Location | Reported |
 | -- | ----- | -------- | ---- | ------ | -------- | -------- |
