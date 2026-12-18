@@ -395,6 +395,8 @@
         "networkBody": "Devices on this network get an address from the router and only reach what its role allows.",
         "vlanHint": "2 to 4094, different for each network.",
         "role": "Role",
+        "joinAlert": "Alert when a new device joins {name}",
+        "joinAlertShort": "New device alerts",
         "roles": {
             "trusted": "Trusted",
             "guest": "Guests",
