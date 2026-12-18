@@ -286,13 +286,13 @@ home automation role keeps its rule that only Polaris is reachable.
 
 ### 2.8 Monitoring and safety (cross-cutting)
 
-| Item                                                                                                          | Today                          |
-| ------------------------------------------------------------------------------------------------------------- | ------------------------------ |
-| Confirm-or-revert on every change (router-side undo job)                                                      | done                           |
-| Reachability probe of equipment                                                                               | partial (status per equipment) |
-| Backup of the router configuration before the first apply, download and restore (`/export`, `/system backup`) | no                             |
-| Audit log of who changed what                                                                                 | no                             |
-| Alerts: line down, AP offline, new device, router unreachable, change refused                                 | done                           |
+| Item                                                                                                          | Today                                                                                                                                                                         |
+| ------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Confirm-or-revert on every change (router-side undo job)                                                      | done                                                                                                                                                                          |
+| Reachability probe of equipment                                                                               | partial (status per equipment)                                                                                                                                                |
+| Backup of the router configuration before the first apply, download and restore (`/export`, `/system backup`) | partial (on-demand backup and export from System > Backups, kept on the router with a history list; not taken automatically before the first apply, and restore is not built) |
+| Audit log of who changed what                                                                                 | no                                                                                                                                                                            |
+| Alerts: line down, AP offline, new device, router unreachable, change refused                                 | done                                                                                                                                                                          |
 
 ### 2.9 Vendors
 
