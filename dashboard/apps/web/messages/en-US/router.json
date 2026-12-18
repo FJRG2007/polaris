@@ -44,6 +44,7 @@
     "forwards": "Open ports",
     "forwardsHint": "Let the internet reach a device. Everything else stays closed.",
     "addForward": "Open a port",
+    "editForward": "Edit open port",
     "forwardBody": "Only works on a line that takes visitors.",
     "protocol": "Protocol",
     "tcp": "TCP",

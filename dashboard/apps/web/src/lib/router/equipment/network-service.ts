@@ -148,21 +148,6 @@ function ipv6PoolOf(wan: WanPlan): string | null {
     return line ? prefixPool(line) : null;
 }
 
-/** Every public address of the router by interface, for the hairpin; empty when none is needed. */
-async function readAddresses(
-    router: RouterOs,
-    plans: readonly WanPlan[]
-): Promise<ReadonlyMap<string, string>> {
-    if (!plans.some((one) => one.hairpin && one.forwards.length > 0)) return new Map();
-    const addresses = new Map<string, string>();
-    for (const one of await router.list("/ip/address", ["interface", "address", "disabled"])) {
-        const address = one.address?.split("/")[0];
-        if (one.interface && address && one.disabled !== "true" && !addresses.has(one.interface))
-            addresses.set(one.interface, address);
-    }
-    return addresses;
-}
-
 async function storedPasswords(routerId: string): Promise<Record<string, string>> {
     const opened = openText(await getSetting(wifiKey(routerId)));
     if (!opened) return {};
@@ -282,10 +267,9 @@ export async function applyToRouter(
         clients
     );
     if (unready) throw new EquipmentRefusal("wanNoGateway", unready.name);
-    const addresses = await readAddresses(router, [wan, previous.wan]);
     const context = { polarisAddress, hasLanList, controllerAddress, portalMenus, fileRoot };
     const stateOf = (plans: AppliedPlans) => {
-        const lines = wanDesiredState(plans.wan, gateways, held, { secrets, addresses });
+        const lines = wanDesiredState(plans.wan, gateways, held, { secrets });
         return leaveNetworks
             ? linesOnly(lines)
             : mergeDesired(
@@ -297,7 +281,9 @@ export async function applyToRouter(
     const before = stateOf(previous);
     // A menu of an optional package is read only while a plan uses it, and once more
     // when the plan that used it goes away, so what Polaris added there is removed.
-    const leaving = before.menus.filter((menu) => isOptionalMenu(menu) && !next.menus.includes(menu));
+    const leaving = before.menus.filter(
+        (menu) => isOptionalMenu(menu) && !next.menus.includes(menu)
+    );
     const outcome = await applyDesired(
         router,
         {
@@ -683,9 +669,7 @@ export const applyWanSchema = z.object({
     routerId: z.string().uuid(),
     wan: z.unknown(),
     /** PPPoE passwords typed now, by line id; one left out keeps the stored one. */
-    pppoePasswords: z
-        .record(z.string().regex(/^[a-z0-9]{1,12}$/), z.string().max(128))
-        .default({}),
+    pppoePasswords: z.record(z.string().regex(/^[a-z0-9]{1,12}$/), z.string().max(128)).default({}),
     allowFiltering: z.boolean().default(false)
 });
 

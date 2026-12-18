@@ -65,9 +65,9 @@ describe("a PPPoE line", () => {
 
     it("keeps the session's TCP clamped and its menu listed", () => {
         const state = wanDesiredState(plan, new Map(), new Set());
-        expect(owned(state, "/ip/firewall/mangle").some((one) => one.key === "wan:office:mss")).toBe(
-            true
-        );
+        expect(
+            owned(state, "/ip/firewall/mangle").some((one) => one.key === "wan:office:mss")
+        ).toBe(true);
         expect(state.menus).toContain("/interface/pppoe-client");
     });
 
@@ -118,7 +118,12 @@ describe("IPv6", () => {
     it("stands the defaults ahead: replies, ICMPv6, then nothing else from the line", () => {
         const rules = wanIpv6Records(lines).filter((one) => one.menu === "/ipv6/firewall/filter");
         const forward = rules.filter((one) => one.fields.chain === "forward");
-        expect(forward.map((one) => one.fields.action)).toEqual(["accept", "drop", "accept", "drop"]);
+        expect(forward.map((one) => one.fields.action)).toEqual([
+            "accept",
+            "drop",
+            "accept",
+            "drop"
+        ]);
         expect(forward.at(-1)!.fields["in-interface"]).toBe("pppoe-office");
         expect(rules.some((one) => one.fields["dst-port"] === "546")).toBe(true);
     });
@@ -146,20 +151,53 @@ describe("IPv6", () => {
                 }
             ]
         });
-        const withPool = desiredState(
-            plan,
-            { polarisAddress: "172.16.0.2", hasLanList: true, ipv6Pool: "polaris-pd-office" } as any
-        );
+        const withPool = desiredState(plan, {
+            polarisAddress: "172.16.0.2",
+            hasLanList: true,
+            ipv6Pool: "polaris-pd-office"
+        } as any);
         const addresses = owned(withPool, "/ipv6/address") as any[];
         expect(addresses).toHaveLength(1);
-        expect(addresses[0].fields).toMatchObject({ "from-pool": "polaris-pd-office", advertise: "yes" });
+        expect(addresses[0].fields).toMatchObject({
+            "from-pool": "polaris-pd-office",
+            advertise: "yes"
+        });
         const rules = owned(withPool, "/ipv6/firewall/filter");
         expect(rules.some((one) => one.key === "fw6:guests:internet")).toBe(true);
 
-        const without = desiredState(
-            plan,
-            { polarisAddress: "172.16.0.2", hasLanList: true, ipv6Pool: null } as any
+        const trusted = networkPlanSchema.parse({
+            ...plan,
+            networks: [{ ...plan.networks[0], id: "staff", role: "trusted", internet: false }]
+        });
+        const trustedRules = owned(
+            desiredState(trusted, {
+                polarisAddress: "172.16.0.2",
+                hasLanList: true,
+                ipv6Pool: "polaris-pd-office"
+            } as any),
+            "/ipv6/firewall/filter"
         );
+        expect(trustedRules.map((one) => one.key)).toEqual(["fw6:staff:internet"]);
+        const open = networkPlanSchema.parse({
+            ...plan,
+            networks: [{ ...plan.networks[0], id: "staff", role: "trusted", internet: true }]
+        });
+        expect(
+            owned(
+                desiredState(open, {
+                    polarisAddress: "172.16.0.2",
+                    hasLanList: true,
+                    ipv6Pool: "polaris-pd-office"
+                } as any),
+                "/ipv6/firewall/filter"
+            )
+        ).toEqual([]);
+
+        const without = desiredState(plan, {
+            polarisAddress: "172.16.0.2",
+            hasLanList: true,
+            ipv6Pool: null
+        } as any);
         expect(owned(without, "/ipv6/address")).toEqual([]);
     });
 });
@@ -180,7 +218,7 @@ describe("open ports", () => {
     ];
 
     it("writes one rule per line, with the range carried over to the device", () => {
-        const records = forwardRecords([web], devices, false, new Map());
+        const records = forwardRecords([web], devices, false);
         const rules = records.filter((one) => one.menu === "/ip/firewall/nat");
         expect(rules.map((one) => one.key)).toEqual(["fwd:web:office", "fwd:web:backup"]);
         expect(rules[0]!.fields).toMatchObject({
@@ -193,23 +231,48 @@ describe("open ports", () => {
 
     it("listens on one line only when it names it", () => {
         const only = rosForwardSchema.parse({ ...web, wan: "backup" });
-        const keys = forwardRecords([only], devices, false, new Map()).map((one) => one.key);
+        const keys = forwardRecords([only], devices, false).map((one) => one.key);
         expect(keys).toEqual(["fwd:web:backup"]);
     });
 
-    it("adds the hairpin only for what is known: public address, masquerade and private ranges", () => {
-        const records = forwardRecords([web], devices, true, new Map([["pppoe-office", "203.0.113.7"]]));
-        const keys = records.map((one) => one.key);
-        expect(keys).toContain("fwd:web:office:hairpin");
-        // A line whose address is not known yet has no hairpin until it is.
-        expect(keys).not.toContain("fwd:web:backup:hairpin");
-        expect(keys).toContain("fwd:web:hairpin-src");
+    it("adds the hairpin on whatever public address the router holds, for dst-nat traffic only", () => {
+        const records = forwardRecords([web], devices, true);
+        const byKey = new Map(records.map((one) => [one.key, one]));
+        expect(byKey.get("fwd:web:hairpin")!.fields).toMatchObject({
+            chain: "dstnat",
+            "dst-port": "8000-8002",
+            "to-addresses": "10.0.0.20",
+            "src-address-list": "polaris-hairpin",
+            "dst-address-type": "local",
+            "dst-address-list": "!polaris-hairpin"
+        });
+        expect(byKey.get("fwd:web:hairpin")!.fields["dst-address"]).toBeUndefined();
+        expect(byKey.get("fwd:web:hairpin-src")!.fields).toMatchObject({
+            chain: "srcnat",
+            action: "masquerade",
+            "connection-nat-state": "dstnat",
+            "dst-address": "10.0.0.20",
+            "dst-port": "9000-9002"
+        });
         const ranges = records.filter((one) => one.menu === "/ip/firewall/address-list");
         expect(ranges.map((one) => one.fields.address)).toEqual([...PRIVATE_RANGES]);
     });
 
+    it("keeps every hairpin field writable, so the router is told all of it", () => {
+        const plan = wanPlanSchema.parse({
+            mode: "failover",
+            lines: [backup],
+            forwards: [web],
+            hairpin: true
+        });
+        const state = wanDesiredState(plan, new Map());
+        const writable = new Set(state.writable["/ip/firewall/nat"]);
+        for (const rule of owned(state, "/ip/firewall/nat") as any[])
+            for (const field of Object.keys(rule.fields)) expect(writable.has(field)).toBe(true);
+    });
+
     it("writes no hairpin at all when it is off", () => {
-        const records = forwardRecords([web], devices, false, new Map([["ether2", "203.0.113.9"]]));
+        const records = forwardRecords([web], devices, false);
         expect(records.some((one) => one.key.includes("hairpin"))).toBe(false);
         expect(records.some((one) => one.menu === "/ip/firewall/address-list")).toBe(false);
     });

@@ -342,7 +342,8 @@ export function homeAutomationNetwork(plan: NetworkPlan, name: string): RouterNe
         reservations: [],
         polarisReach: reachesByDefault("iot"),
         polarisAddress: null,
-        portal: null
+        portal: null,
+        ipv6: false
     };
 }
 
@@ -377,7 +378,8 @@ export function blankNetwork(
         dnsServers: [],
         domain: "",
         ntpServer: "",
-        reservations: []
+        reservations: [],
+        ipv6: false
     };
 }
 
@@ -636,7 +638,7 @@ export function desiredState(plan: NetworkPlan, context: RouterContext): Desired
         }
     // The same isolation the IPv4 firewall gives a guest or IoT network.
     for (const network of v6) {
-        if (!pool || network.role === "trusted") continue;
+        if (!pool || (network.role === "trusted" && network.internet)) continue;
         const { vlanInterface } = namesOf(network);
         const rule = (key: string, fields: Record<string, string>) =>
             owned.push({
@@ -644,15 +646,22 @@ export function desiredState(plan: NetworkPlan, context: RouterContext): Desired
                 key: `fw6:${network.id}:${key}`,
                 fields: { "in-interface": vlanInterface, ...fields }
             });
-        rule("dns", { chain: "input", protocol: "udp", "dst-port": "53,547", action: "accept" });
-        rule("icmp", { chain: "input", protocol: "icmpv6", action: "accept" });
-        rule("input", { chain: "input", "connection-state": "new", action: "drop" });
-        rule("lan", {
-            chain: "forward",
-            "out-interface-list": "LAN",
-            "connection-state": "new",
-            action: "drop"
-        });
+        if (network.role !== "trusted") {
+            rule("dns", {
+                chain: "input",
+                protocol: "udp",
+                "dst-port": "53,547",
+                action: "accept"
+            });
+            rule("icmp", { chain: "input", protocol: "icmpv6", action: "accept" });
+            rule("input", { chain: "input", "connection-state": "new", action: "drop" });
+            rule("lan", {
+                chain: "forward",
+                "out-interface-list": "LAN",
+                "connection-state": "new",
+                action: "drop"
+            });
+        }
         if (!network.internet)
             rule("internet", { chain: "forward", "out-interface-list": "!LAN", action: "drop" });
     }

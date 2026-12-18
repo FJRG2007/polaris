@@ -7,11 +7,7 @@ import * as ui from "@polaris/ui";
 import { Field } from "../router-field";
 import { newNetworkId } from "@/lib/router/equipment/networks";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import {
-    forwardsClash,
-    rosForwardSchema,
-    type RosForward
-} from "@/lib/router/equipment/forwards";
+import { forwardsClash, rosForwardSchema, type RosForward } from "@/lib/router/equipment/forwards";
 
 const EVERY_LINE = "all";
 
@@ -52,7 +48,8 @@ export function RosForwardDialog({
         toPort: portOf(toPort || port)
     });
     const taken = parsed.success && others.some((one) => forwardsClash(one, parsed.data));
-    const badRange = !parsed.success && parsed.error.issues.some((one) => one.message === "badRange");
+    const badRange =
+        !parsed.success && parsed.error.issues.some((one) => one.message === "badRange");
     const portBad = [port, portEnd, toPort].some(
         (text) => text.trim() !== "" && !(portOf(text) >= 1 && portOf(text) <= 65535)
     );
@@ -62,7 +59,7 @@ export function RosForwardDialog({
         <ui.Dialog open onOpenChange={(open) => !open && onClose()}>
             <ui.DialogContent>
                 <ui.DialogHeader>
-                    <ui.DialogTitle>{t("addForward")}</ui.DialogTitle>
+                    <ui.DialogTitle>{t(initial ? "editForward" : "addForward")}</ui.DialogTitle>
                     <ui.DialogDescription>{t("forwardBody")}</ui.DialogDescription>
                 </ui.DialogHeader>
                 <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">

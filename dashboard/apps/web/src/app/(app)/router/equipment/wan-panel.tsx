@@ -358,7 +358,7 @@ export function WanPanel({
                                                         },
                                                         {
                                                             value: "pppoe",
-                                                            label: t("pppoe")
+                                                            label: t("lineModes.pppoe")
                                                         }
                                                     ]}
                                                 />

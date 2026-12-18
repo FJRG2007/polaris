@@ -50,9 +50,7 @@ export function externalPorts(forward: Pick<RosForward, "port" | "portEnd">): st
 }
 
 /** The internal ports, as many as the external ones. */
-export function internalPorts(
-    forward: Pick<RosForward, "port" | "portEnd" | "toPort">
-): string {
+export function internalPorts(forward: Pick<RosForward, "port" | "portEnd" | "toPort">): string {
     return forward.portEnd === null
         ? String(forward.toPort)
         : `${forward.toPort}-${forward.toPort + (forward.portEnd - forward.port)}`;
@@ -82,20 +80,19 @@ interface ForwardLine {
 }
 
 /**
- * The records for `forwards`. With `hairpin`, devices inside reach a service through the
- * line's own address (`addresses`, by its interface): a line whose address is not known
- * yet has no hairpin until it is.
+ * The records for `forwards`. With `hairpin`, devices inside reach a service through any
+ * public address the router holds at the time, so a line whose address changes keeps it.
  */
 export function forwardRecords(
     forwards: readonly RosForward[],
     lines: readonly ForwardLine[],
-    hairpin: boolean,
-    addresses: ReadonlyMap<string, string>
+    hairpin: boolean
 ): OwnedRecord[] {
     const owned: OwnedRecord[] = [];
     const nat = "/ip/firewall/nat";
     for (const forward of forwards) {
-        const sources = forward.wan === null ? lines : lines.filter((one) => one.id === forward.wan);
+        const sources =
+            forward.wan === null ? lines : lines.filter((one) => one.id === forward.wan);
         const match = {
             chain: "dstnat",
             action: "dst-nat",
@@ -110,27 +107,33 @@ export function forwardRecords(
                 key: `fwd:${forward.id}:${line.id}`,
                 fields: { ...match, "in-interface": line.device }
             });
-            const address = addresses.get(line.device);
-            if (hairpin && address)
-                owned.push({
-                    menu: nat,
-                    key: `fwd:${forward.id}:${line.id}:hairpin`,
-                    fields: { ...match, "dst-address": address }
-                });
         }
-        if (hairpin)
-            owned.push({
-                menu: nat,
-                key: `fwd:${forward.id}:hairpin-src`,
-                fields: {
-                    chain: "srcnat",
-                    action: "masquerade",
-                    protocol: forward.protocol,
-                    "src-address-list": HAIRPIN_LIST,
-                    "dst-address": forward.address,
-                    "dst-port": internalPorts(forward)
+        if (hairpin && sources.length > 0)
+            owned.push(
+                {
+                    menu: nat,
+                    key: `fwd:${forward.id}:hairpin`,
+                    fields: {
+                        ...match,
+                        "src-address-list": HAIRPIN_LIST,
+                        "dst-address-type": "local",
+                        "dst-address-list": `!${HAIRPIN_LIST}`
+                    }
+                },
+                {
+                    menu: nat,
+                    key: `fwd:${forward.id}:hairpin-src`,
+                    fields: {
+                        chain: "srcnat",
+                        action: "masquerade",
+                        protocol: forward.protocol,
+                        "src-address-list": HAIRPIN_LIST,
+                        "connection-nat-state": "dstnat",
+                        "dst-address": forward.address,
+                        "dst-port": internalPorts(forward)
+                    }
                 }
-            });
+            );
     }
     if (hairpin && forwards.length > 0)
         for (const range of PRIVATE_RANGES)

@@ -359,8 +359,6 @@ export function wanDesiredState(
     held: ReadonlySet<string> = new Set(),
     extras: {
         readonly secrets?: WanSecrets;
-        /** Each line's public address by the interface it arrives on, for the hairpin. */
-        readonly addresses?: ReadonlyMap<string, string>;
     } = {}
 ): DesiredState {
     const owned: OwnedRecord[] = [];
@@ -530,9 +528,7 @@ export function wanDesiredState(
         ipv6: line.ipv6
     }));
     owned.push(...wanIpv6Records(devices));
-    owned.push(
-        ...forwardRecords(plan.forwards, devices, plan.hairpin, extras.addresses ?? new Map())
-    );
+    owned.push(...forwardRecords(plan.forwards, devices, plan.hairpin));
     const pppoe = lines.some((line) => line.addressing === "pppoe");
     const ipv6 = lines.some((line) => line.ipv6);
     return {
@@ -574,7 +570,10 @@ const WAN_WRITABLE: Readonly<Record<string, readonly string[]>> = {
         "protocol",
         "dst-port",
         "dst-address",
+        "dst-address-type",
+        "dst-address-list",
         "src-address-list",
+        "connection-nat-state",
         "to-addresses",
         "to-ports"
     ],
