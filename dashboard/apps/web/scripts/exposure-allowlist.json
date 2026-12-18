@@ -120,5 +120,6 @@
     "dashboard/apps/web/src/app/t/[token]/page.tsx": "share link page: token in the path is the credential",
     "dashboard/apps/web/src/app/tr/[token]/page.tsx": "share link page: token in the path is the credential",
     "dashboard/apps/web/src/app/vs/[id]/page.tsx": "visitor-sign page: id plus its own checks",
+    "dashboard/apps/web/src/app/w/[token]/page.tsx": "shared Wi-Fi page: token in the path is the credential, hashed at rest, limited per address",
     "dashboard/apps/web/src/app/wall/[[...path]]/page.tsx": "public wall display: display token"
 }

@@ -11,6 +11,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import * as ui from "@polaris/ui";
 import * as actions from "./actions";
 import { NetworkDialog } from "./network-dialog";
+import { WifiShareDialog, type ShareMode } from "../wifi/share-dialog";
 import { PortalDialog } from "./portal-dialog";
 import { Cable, DoorOpen, Pencil, Plus, Search, Trash2, Wifi } from "lucide-react";
 import { useVpnRead } from "@/app/(app)/vpn/use-vpn-read";
@@ -67,6 +68,9 @@ export function NetworksPanel({
     const [passwords, setPasswords] = useState<Record<string, string>>({});
     const [editing, setEditing] = useState<RouterNetwork | null>(null);
     const [portalOf, setPortalOf] = useState<RouterNetwork | null>(null);
+    const [sharing, setSharing] = useState<{ network: RouterNetwork; mode: ShareMode } | null>(
+        null
+    );
     const [finding, setFinding] = useState(false);
     const [found, setFound] = useState<"none" | "limited" | "update" | null>(null);
 
@@ -638,6 +642,25 @@ export function NetworksPanel({
                     passwordKept={kept.has(editing.id)}
                     onClose={() => setEditing(null)}
                     onSave={put}
+                    onShare={
+                        editing.wifi &&
+                        saved?.networks.some((one) => one.id === editing.id && one.wifi) &&
+                        (read.data?.passwordsKept ?? []).includes(editing.id)
+                            ? (mode) => {
+                                  setSharing({ network: editing, mode });
+                                  setEditing(null);
+                              }
+                            : undefined
+                    }
+                />
+            ) : null}
+            {sharing ? (
+                <WifiShareDialog
+                    routerId={routerId}
+                    networkId={sharing.network.id}
+                    name={sharing.network.wifi?.ssid ?? sharing.network.name}
+                    mode={sharing.mode}
+                    onClose={() => setSharing(null)}
                 />
             ) : null}
             {portalOf?.portal ? (

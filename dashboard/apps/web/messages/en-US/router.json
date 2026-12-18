@@ -714,6 +714,41 @@
             "invalid": "Check the name and try again."
         }
     },
+    "wifiShare": {
+        "column": "Share",
+        "show": "Show password",
+        "showNamed": "Show the password of {name}",
+        "share": "Share Wi-Fi",
+        "shareNamed": "Share {name}",
+        "title": "Password of {name}",
+        "shareTitle": "Share {name}",
+        "body": "Anyone who scans the code or reads the password can join this network.",
+        "close": "Close",
+        "errors": {
+            "invalid": "That request was not valid.",
+            "missing": "This network has no saved password to show.",
+            "tooMany": "This network has too many active links. Revoke one first.",
+            "generic": "Could not complete that. Try again."
+        },
+        "link": {
+            "title": "Link",
+            "body": "Anyone with the link sees the name and password until it expires or you revoke it.",
+            "expires": "Expires",
+            "ttl": {
+                "1h": "1 hour",
+                "1d": "1 day",
+                "7d": "7 days"
+            },
+            "oneTime": "Works once",
+            "create": "Create link",
+            "address": "link",
+            "shownOnce": "Copy it now: the address cannot be shown again.",
+            "none": "No active links.",
+            "until": "Until {when}",
+            "once": "works once",
+            "revoke": "Revoke"
+        }
+    },
     "wifiPage": {
         "intro": "Every Wi-Fi network of the router: its name, security and bands. Open one to change it.",
         "router": "Router",

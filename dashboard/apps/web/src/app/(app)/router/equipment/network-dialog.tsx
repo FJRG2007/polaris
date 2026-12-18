@@ -4,7 +4,7 @@
 
 import { useState } from "react";
 import * as ui from "@polaris/ui";
-import { Plus, Trash2 } from "lucide-react";
+import { KeyRound, Plus, Share2, Trash2 } from "lucide-react";
 import { Field } from "../router-field";
 import { PortMultiSelect } from "../port-select";
 import type { PortEntry } from "@/lib/router/ports";
@@ -65,7 +65,8 @@ export function NetworkDialog({
     ports,
     passwordKept,
     onClose,
-    onSave
+    onSave,
+    onShare
 }: {
     initial: RouterNetwork;
     /** The router's ports that can be dedicated to this network, with what each already does. */
@@ -73,6 +74,8 @@ export function NetworkDialog({
     passwordKept: boolean;
     onClose: () => void;
     onSave: (network: RouterNetwork, wifiPassword: string | null) => void;
+    /** Show or share the saved password; given only where Polaris keeps one. It closes this dialog. */
+    onShare?: (mode: "password" | "share") => void;
 }) {
     const t = useTranslations("router");
     const [name, setName] = useState(initial.name);
@@ -374,6 +377,28 @@ export function NetworkDialog({
                                         onChange={(event) => setPassword(event.target.value)}
                                     />
                                 </Field>
+                                {onShare ? (
+                                    <div className="flex min-w-0 flex-wrap gap-2">
+                                        <ui.Button
+                                            type="button"
+                                            size="sm"
+                                            variant="ghost"
+                                            onClick={() => onShare("password")}
+                                        >
+                                            <KeyRound className="size-4" aria-hidden />
+                                            {t("wifiShare.show")}
+                                        </ui.Button>
+                                        <ui.Button
+                                            type="button"
+                                            size="sm"
+                                            variant="ghost"
+                                            onClick={() => onShare("share")}
+                                        >
+                                            <Share2 className="size-4" aria-hidden />
+                                            {t("wifiShare.share")}
+                                        </ui.Button>
+                                    </div>
+                                ) : null}
                                 {password !== "" ? (
                                     <Field
                                         id="net-password-repeat"

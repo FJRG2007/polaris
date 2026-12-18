@@ -80,6 +80,7 @@ export const OUTSIDE_APP_PREFIXES: readonly string[] = [
     "/t",
     "/tr",
     "/vs",
+    "/w",
     "/wall"
 ];
 

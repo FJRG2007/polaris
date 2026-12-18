@@ -138,6 +138,19 @@
     "errors": {
         "unreachable": "Could not reach the server"
     },
+    "wifiShare": {
+        "name": "Network name",
+        "password": "Password",
+        "qrLabel": "QR code to join {name}",
+        "qrHint": "Point a phone camera at the code to join.",
+        "public": {
+            "title": "Wi-Fi network",
+            "gone": "This link has expired or was revoked.",
+            "busy": "Too many attempts. Try again in a minute.",
+            "oneTime": "This link works once. Show the network only when you are ready to join it.",
+            "show": "Show network"
+        }
+    },
     "publicShell": {
         "open": "Open Polaris",
         "signIn": "Sign in",
@@ -1926,6 +1939,10 @@
             "accountProfile": {
                 "title": "Confirm it is you",
                 "description": "This lowers the protection your account is held to, so it needs a fresh proof. It holds for up to two minutes."
+            },
+            "routerWifi": {
+                "title": "Confirm it is you",
+                "description": "This shows or shares a Wi-Fi password, so it needs a fresh proof. It holds for up to two minutes."
             }
         },
         "usePasskey": "Use passkey",
