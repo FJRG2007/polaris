@@ -709,20 +709,20 @@
         "outageTitle": "Starlink perdió la conexión",
         "outageBody": "La antena estuvo sin conexión {seconds} s por {cause}.",
         "causes": {
-            "unknown": "una causa desconocida",
-            "booting": "el arranque de la antena",
-            "stowed": "la antena recogida",
-            "thermalShutdown": "sobrecalentamiento",
-            "noSchedule": "sin planificación de satélites",
-            "noSats": "ningún satélite a la vista",
-            "obstructed": "una obstrucción",
-            "noDownlink": "sin enlace de bajada",
-            "noPings": "sin respuesta de Starlink",
-            "actuatorActivity": "el movimiento de la antena",
-            "cableTest": "una prueba de cable",
-            "sleeping": "el horario de reposo",
-            "skySearch": "la búsqueda de cielo",
-            "inhibitRf": "la transmisión inhibida"
+            "unknown": "sin causa clara",
+            "booting": "el arranque",
+            "stowed": "antena recogida",
+            "thermalShutdown": "calor",
+            "noSchedule": "sin plan",
+            "noSats": "sin satélites",
+            "obstructed": "obstrucción",
+            "noDownlink": "sin bajada",
+            "noPings": "sin respuesta",
+            "actuatorActivity": "movimiento",
+            "cableTest": "prueba cable",
+            "sleeping": "reposo",
+            "skySearch": "búsqueda",
+            "inhibitRf": "RF inhibida"
         }
     }
 }
