@@ -121,7 +121,7 @@ describe("road-warrior", () => {
         const text = wg.clientConfig({
             privateKey: FIXTURE_PEER_KEY,
             address: "10.99.0.2/32",
-            dns: "10.0.0.1",
+            dns: "10.20.30.1",
             routerPublicKey: FIXTURE_ROUTER_KEY,
             endpoint: "vpn.example.test",
             port: 51820,
@@ -133,7 +133,7 @@ describe("road-warrior", () => {
                 "[Interface]",
                 `PrivateKey = ${FIXTURE_PEER_KEY}`,
                 "Address = 10.99.0.2/32",
-                "DNS = 10.0.0.1",
+                "DNS = 10.20.30.1",
                 "",
                 "[Peer]",
                 `PublicKey = ${FIXTURE_ROUTER_KEY}`,
@@ -180,7 +180,7 @@ describe("road-warrior", () => {
     it("validates what the wizard sends", () => {
         const base = { routerId: ROUTER, interface: "wg0", label: "Phone", endpoint: "vpn.example.test", fullTunnel: false };
         expect(wg.roadWarriorSchema.safeParse(base).success).toBe(true);
-        expect(wg.roadWarriorSchema.safeParse({ ...base, dns: "10.0.0.1" }).success).toBe(true);
+        expect(wg.roadWarriorSchema.safeParse({ ...base, dns: "10.20.30.1" }).success).toBe(true);
         expect(wg.roadWarriorSchema.safeParse({ ...base, dns: "dns.example.test" }).success).toBe(false);
         expect(wg.roadWarriorSchema.safeParse({ ...base, endpoint: "a b" }).success).toBe(false);
         expect(wg.roadWarriorSchema.safeParse({ ...base, label: "" }).success).toBe(false);
@@ -191,7 +191,7 @@ describe("reading the router", () => {
     const interfaces = [
         { ".id": "*1", name: "wg0", "listen-port": "51820", "public-key": FIXTURE_ROUTER_KEY, running: "true", disabled: "false" }
     ];
-    const addresses = [{ address: "10.99.0.1/24", interface: "wg0" }, { address: "10.0.0.1/24", interface: "bridge" }];
+    const addresses = [{ address: "10.99.0.1/24", interface: "wg0" }, { address: "10.20.30.1/24", interface: "bridge" }];
     const rules = [{ chain: "input", action: "accept", protocol: "udp", "dst-port": "51820", disabled: "false" }];
 
     it("joins an interface with its address, its port rule and its peers' handshakes and traffic", () => {

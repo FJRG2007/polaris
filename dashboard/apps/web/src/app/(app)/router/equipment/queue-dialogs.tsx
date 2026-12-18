@@ -166,7 +166,7 @@ export function QueueDialog({
                             id="queue-targets"
                             className="font-mono"
                             value={targets}
-                            placeholder="10.0.0.0/24"
+                            placeholder="10.20.30.0/24"
                             onChange={(event) => setTargets(event.target.value)}
                         />
                     </Field>

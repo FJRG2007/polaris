@@ -1109,7 +1109,7 @@
         "badName": "Use letters, numbers, spaces, dots, dashes and underscores.",
         "targets": "Devices or network",
         "targetsHint": "Addresses or networks, separated by commas.",
-        "badTarget": "Enter IPv4 addresses such as 10.0.0.5 or 10.0.0.0/24.",
+        "badTarget": "Enter IPv4 addresses such as 10.20.30.5 or 10.20.30.0/24.",
         "down": "Download (Mbps)",
         "up": "Upload (Mbps)",
         "badRate": "Enter a whole number of at least 1.",

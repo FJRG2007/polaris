@@ -1109,7 +1109,7 @@
         "badName": "Usa letras, números, espacios, puntos, guiones y guiones bajos.",
         "targets": "Dispositivos o red",
         "targetsHint": "Direcciones o redes, separadas por comas.",
-        "badTarget": "Escribe direcciones IPv4 como 10.0.0.5 o 10.0.0.0/24.",
+        "badTarget": "Escribe direcciones IPv4 como 10.20.30.5 o 10.20.30.0/24.",
         "down": "Bajada (Mbps)",
         "up": "Subida (Mbps)",
         "badRate": "Escribe un número entero de al menos 1.",

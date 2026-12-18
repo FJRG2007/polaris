@@ -15,6 +15,7 @@
 import { z } from "zod";
 import { durationSeconds } from "./firewall-time";
 import { isWireGuardKey } from "@/lib/vpn/wireguard";
+import { PRIVATE_RANGES } from "./clients/rules";
 
 export const INTERFACES = "/interface/wireguard";
 export const PEERS = "/interface/wireguard/peers";
@@ -215,8 +216,6 @@ export function overlaps(first: string, second: string): boolean {
     return (toInt(one.octets) & mask) >>> 0 === (toInt(other.octets) & mask) >>> 0;
 }
 
-const PRIVATE = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"];
-
 /**
  * The router's own private networks other than its WireGuard ones: what a device on
  * a split tunnel needs to reach besides the tunnel. A dynamic address is a line's,
@@ -234,7 +233,7 @@ export function lanNetworks(
         const prefix = parseCidr(network ?? "")?.prefix ?? 0;
         const inside = (range: string) =>
             overlaps(range, network!) && prefix >= parseCidr(range)!.prefix;
-        if (network && PRIVATE.some(inside)) found.add(network);
+        if (network && PRIVATE_RANGES.some(inside)) found.add(network);
     }
     return [...found];
 }

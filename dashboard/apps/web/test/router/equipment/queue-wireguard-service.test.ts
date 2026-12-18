@@ -121,7 +121,7 @@ describe("the queue service", () => {
 
     it("refuses a name another queue on the router already has, writing nothing", async () => {
         const router = statefulRouter({
-            "/queue/simple": [{ ".id": "*5D", name: "Office", target: "10.0.0.0/24" }]
+            "/queue/simple": [{ ".id": "*5D", name: "Office", target: "10.20.30.0/24" }]
         });
         await expect(queues.saveCustom(custom(), router)).rejects.toMatchObject({
             code: "nameTaken"
@@ -133,7 +133,7 @@ describe("the queue service", () => {
         const full = Array.from({ length: 128 }, (_, index) => ({
             ".id": `*${(index + 1).toString(16).toUpperCase()}`,
             name: `q${index}`,
-            target: "10.0.0.1/32",
+            target: "10.20.30.1/32",
             comment: `polaris:queue:simple:q${String(index).padStart(6, "0")}`
         }));
         const router = statefulRouter({ "/queue/simple": full });
@@ -168,8 +168,8 @@ const PEER = {
 };
 const ADDRESSES = [
     { ".id": "*7A", address: "10.99.0.1/24", interface: "wg0", comment: "polaris-wg:addr:wg0" },
-    { ".id": "*7B", address: "192.168.88.1/24", interface: "bridge", dynamic: "false" },
-    { ".id": "*7C", address: "192.168.1.40/24", interface: "ether1", dynamic: "true" }
+    { ".id": "*7B", address: "10.20.40.1/24", interface: "bridge", dynamic: "false" },
+    { ".id": "*7C", address: "198.51.100.40/24", interface: "ether1", dynamic: "true" }
 ];
 
 const wgRouter = (peers: Record<string, string>[] = [PEER]) =>
@@ -209,7 +209,7 @@ describe("the WireGuard service", () => {
     });
 
     it("refuses an address inside a network the router already has, writing nothing", async () => {
-        for (const address of ["192.168.88.200/24", "192.168.0.1/16", "10.99.0.9/30"]) {
+        for (const address of ["10.20.40.200/24", "10.20.0.1/16", "10.99.0.9/30"]) {
             const router = wgRouter();
             await expect(
                 wireguard.createInterface({ ...input, address }, router)
@@ -279,7 +279,7 @@ describe("the WireGuard service", () => {
         const router = wgRouter();
         const made = await wireguard.addRoadWarrior({ ...device, fullTunnel: false }, router);
         expect(made.address).toBe("10.99.0.3/32");
-        expect(made.config).toContain("AllowedIPs = 10.99.0.0/24, 192.168.88.0/24");
+        expect(made.config).toContain("AllowedIPs = 10.99.0.0/24, 10.20.40.0/24");
         expect(made.config).toContain("Endpoint = vpn.example.test:51820");
         expect(router.menus.get("/interface/wireguard/peers")!.at(-1)).toMatchObject({
             "allowed-address": "10.99.0.3/32"

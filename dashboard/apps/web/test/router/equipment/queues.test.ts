@@ -16,7 +16,7 @@ const draft: queues.CustomQueue & { id: string } = {
     routerId: ROUTER,
     id: "abc123def0",
     name: "Guests",
-    targets: ["10.0.0.0/24"],
+    targets: ["10.20.30.0/24"],
     down: 20,
     up: 5,
     guaranteedDown: null,
@@ -90,7 +90,7 @@ describe("custom queues", () => {
         });
         expect(record.fields).toMatchObject({
             name: "Guests",
-            target: "10.0.0.0/24",
+            target: "10.20.30.0/24",
             "max-limit": "5M/20M",
             "limit-at": "2M/10M",
             "burst-limit": "10M/40M",
@@ -112,7 +112,7 @@ describe("custom queues", () => {
         expect(ok({})).toBe(true);
         expect(ok({ targets: [] })).toBe(false);
         expect(ok({ targets: ["not-an-address"] })).toBe(false);
-        expect(ok({ targets: ["10.0.0.999"] })).toBe(false);
+        expect(ok({ targets: ["10.20.30.999"] })).toBe(false);
         expect(ok({ guaranteedDown: 50 })).toBe(false);
         expect(ok({ burst: { down: 10, up: 5, seconds: 20 } })).toBe(false);
         expect(ok({ burst: { down: 40, up: 10, seconds: 0 } })).toBe(false);
@@ -130,7 +130,7 @@ describe("custom queues", () => {
                     {
                         ".id": "*1",
                         name: "polaris-aabbccddeeff",
-                        target: "10.0.0.5/32",
+                        target: "10.20.30.5/32",
                         "max-limit": "5M/20M",
                         comment: "polaris:client:limit:AA:BB:CC:DD:EE:FF"
                     }
@@ -153,12 +153,12 @@ describe("custom queues", () => {
             {
                 ".id": "*1",
                 name: "polaris-aabbccddeeff",
-                target: "10.0.0.5/32",
+                target: "10.20.30.5/32",
                 "max-limit": "5M/20M",
                 rate: "1500/3000000",
                 comment: "polaris:client:limit:AA:BB:CC:DD:EE:FF"
             },
-            { ".id": "*2", name: "operator", target: "10.0.0.0/24", "max-limit": "0/0" }
+            { ".id": "*2", name: "operator", target: "10.20.30.0/24", "max-limit": "0/0" }
         ]);
         expect(rows[0]).toMatchObject({
             kind: "client",
