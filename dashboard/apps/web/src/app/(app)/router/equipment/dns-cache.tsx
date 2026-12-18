@@ -85,7 +85,7 @@ export function CacheSection({
                         </p>
                     ) : (
                         <>
-                            <ul className="flex max-h-72 min-w-0 flex-col divide-y divide-border overflow-y-auto">
+                            <ul className="flex max-h-72 min-w-0 flex-col divide-y divide-border overflow-y-auto overscroll-contain">
                                 {cache.rows.map((row, index) => (
                                     <li
                                         key={`${row.name}:${row.type}:${row.data}:${index}`}
