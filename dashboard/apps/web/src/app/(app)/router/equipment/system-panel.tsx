@@ -177,9 +177,7 @@ function IdentityForm({
     const dirty = value.trim() !== name;
     const parsed = identitySchema.safeParse({ routerId, name: value });
     const problem =
-        value.trim() !== "" && !parsed.success
-            ? t(`equipment.system.problems.${parsed.error.issues[0]?.message ?? "badIdentity"}`)
-            : null;
+        value.trim() !== "" && !parsed.success ? t("equipment.system.problems.badIdentity") : null;
     async function save() {
         if (!dirty || !parsed.success || busy) return;
         setBusy(true);
@@ -297,7 +295,7 @@ function ClockForm({
             <label className="flex min-w-0 items-center gap-2 text-sm">
                 <ui.Switch
                     checked={ntpEnabled}
-                    onCheckedChange={setNtpEnabled}
+                    onChange={setNtpEnabled}
                     aria-label={t("equipment.system.ntp")}
                 />
                 {t("equipment.system.ntp")}

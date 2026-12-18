@@ -93,7 +93,7 @@ export function SystemLog({ routerId }: { routerId: string }) {
             ) : page.entries.length === 0 ? (
                 <p className="text-sm text-muted-foreground">{t("equipment.system.noLog")}</p>
             ) : (
-                <ul className="flex max-h-96 min-w-0 flex-col overflow-y-auto rounded-md border border-border">
+                <ul className="flex max-h-96 min-w-0 flex-col overflow-y-auto overscroll-contain rounded-md border border-border">
                     {page.entries.map((entry) => (
                         <li
                             key={entry.id}

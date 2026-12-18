@@ -18,7 +18,7 @@ const idSchema = z.object({ routerId: z.string().uuid() });
 const idOf = (input: unknown) => idSchema.parse(input).routerId;
 
 /** The messages a schema raises that have a sentence of their own. */
-const PROBLEMS = new Set([
+const PROBLEMS = [
     "badIdentity",
     "badTimeZone",
     "badServer",
@@ -27,14 +27,17 @@ const PROBLEMS = new Set([
     "shortPassword",
     "badPassword",
     "passwordIsName"
-]);
+] as const;
+
+const isProblem = (message: string): message is (typeof PROBLEMS)[number] =>
+    (PROBLEMS as readonly string[]).includes(message);
 
 async function failed(error: unknown): Promise<{ error: string }> {
     const t = await getTranslations("router");
     if (error instanceof z.ZodError) {
         const message = error.issues[0]?.message ?? "";
         return {
-            error: PROBLEMS.has(message)
+            error: isProblem(message)
                 ? t(`equipment.system.problems.${message}`)
                 : t("equipment.errors.invalid")
         };

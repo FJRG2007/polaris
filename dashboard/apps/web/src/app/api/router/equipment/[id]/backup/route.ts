@@ -9,6 +9,7 @@ import { NextResponse } from "next/server";
 import { backgroundUser } from "@/lib/session";
 import { recordAudit } from "@/lib/audit-service";
 import { readerWords } from "@/lib/i18n/reader-words";
+import { downloadTicketHeaders } from "@/lib/download-ticket";
 import { refusalFrom } from "@/lib/router/equipment/service";
 import { readBackupText, SystemRefusal } from "@/lib/router/equipment/system-service";
 
@@ -41,7 +42,8 @@ export async function GET(
                 "content-type": "text/plain; charset=utf-8",
                 "content-disposition": `attachment; filename="${file.name}"`,
                 "cache-control": "no-store",
-                "x-content-type-options": "nosniff"
+                "x-content-type-options": "nosniff",
+                ...downloadTicketHeaders(request)
             }
         });
     } catch (error) {

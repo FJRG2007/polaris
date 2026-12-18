@@ -22,7 +22,10 @@ import {
 } from "@/lib/router/equipment/system";
 
 /** The router's own groups, said plainly: `full`, `write` and `read` ship with every router. */
-const KNOWN_GROUPS = new Set(["full", "write", "read"]);
+const KNOWN_GROUPS = ["full", "write", "read"] as const;
+
+const isKnownGroup = (group: string): group is (typeof KNOWN_GROUPS)[number] =>
+    (KNOWN_GROUPS as readonly string[]).includes(group);
 
 export function SystemUsers({ routerId }: { routerId: string }) {
     const t = useTranslations("router");
@@ -89,30 +92,35 @@ export function SystemUsers({ routerId }: { routerId: string }) {
                                 <ui.Badge>{t("equipment.system.disabled")}</ui.Badge>
                             ) : null}
                             <div className="ms-auto flex min-w-0 items-center gap-1">
-                                <ui.Select
+                                <span
                                     className="w-36"
-                                    aria-label={t("equipment.system.group")}
-                                    value={user.group}
-                                    disabled={user.self}
                                     title={
                                         user.self ? t("equipment.system.errors.self") : undefined
                                     }
-                                    onValueChange={(group) =>
-                                        void run(
-                                            actions.setUserGroupAction({
-                                                routerId,
-                                                id: user.id,
-                                                group
+                                >
+                                    <ui.Select
+                                        aria-label={t("equipment.system.group")}
+                                        value={user.group}
+                                        disabled={user.self}
+                                        onValueChange={(group) =>
+                                            void run(
+                                                actions.setUserGroupAction({
+                                                    routerId,
+                                                    id: user.id,
+                                                    group
+                                                })
+                                            )
+                                        }
+                                        options={[...new Set([user.group, ...groups])].map(
+                                            (name) => ({
+                                                value: name,
+                                                label: isKnownGroup(name)
+                                                    ? t(`equipment.system.groups.${name}`)
+                                                    : name
                                             })
-                                        )
-                                    }
-                                    options={[...new Set([user.group, ...groups])].map((name) => ({
-                                        value: name,
-                                        label: KNOWN_GROUPS.has(name)
-                                            ? t(`equipment.system.groups.${name}`)
-                                            : name
-                                    }))}
-                                />
+                                        )}
+                                    />
+                                </span>
                                 <ui.Button
                                     variant="ghost"
                                     size="icon"
@@ -243,9 +251,7 @@ function AddUserDialog({
                             onValueChange={setGroup}
                             options={groups.map((one) => ({
                                 value: one,
-                                label: KNOWN_GROUPS.has(one)
-                                    ? t(`equipment.system.groups.${one}`)
-                                    : one
+                                label: isKnownGroup(one) ? t(`equipment.system.groups.${one}`) : one
                             }))}
                         />
                     </Field>
