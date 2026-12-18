@@ -28,6 +28,7 @@ import {
     blankNetwork,
     MAX_NETWORKS,
     planProblem,
+    needsWifiPassword,
     wifiWithoutTrunk,
     type NetworkPlan,
     type RouterNetwork
@@ -152,7 +153,7 @@ function WifiNetworks({
     const isKept = (id: string) => kept.includes(id) || passwords[id] !== undefined;
     const problem = pending ? planProblem(pending) : null;
     const retype = pending
-        ? pending.networks.filter((one) => one.wifi && !isKept(one.id)).map((one) => one.name)
+        ? pending.networks.filter((one) => needsWifiPassword(one.wifi) && !isKept(one.id)).map((one) => one.name)
         : [];
     const needsTrunk = plan !== null && wifiWithoutTrunk(plan);
     const router = useRouterPorts(routerId);
@@ -179,7 +180,7 @@ function WifiNetworks({
         if (applying || planProblem(next) !== null) return;
         if (
             next.networks.some(
-                (one) => one.wifi && typed[one.id] === undefined && !kept.includes(one.id)
+                (one) => needsWifiPassword(one.wifi) && typed[one.id] === undefined && !kept.includes(one.id)
             )
         )
             return;

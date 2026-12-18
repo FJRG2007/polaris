@@ -395,6 +395,8 @@
         "networkBody": "Los equipos de esta red reciben dirección del router y solo llegan a lo que su función permite.",
         "vlanHint": "De 2 a 4094, distinta para cada red.",
         "role": "Función",
+        "joinAlert": "Avisar cuando un dispositivo nuevo entre en {name}",
+        "joinAlertShort": "Nuevos dispositivos",
         "roles": {
             "trusted": "Privada",
             "guest": "Invitados",
@@ -418,7 +420,9 @@
         "securityHints": {
             "wpa2wpa3": "WPA3 donde el dispositivo lo admita, WPA2 en el resto.",
             "wpa3": "Solo dispositivos con WPA3. Muchos enchufes y bombillas inteligentes no lo tienen.",
-            "wpa2": "Para dispositivos domóticos antiguos que no conectan con WPA3 activo."
+            "wpa2": "Para dispositivos domóticos antiguos que no conectan con WPA3 activo.",
+            "open": "Cualquiera cerca puede unirse sin contraseña ni portal.",
+            "openPortal": "Cualquiera cerca puede conectarse y luego entra por el portal."
         },
         "wifiPasswordHint": "De 8 a 63 caracteres.",
         "applyBody": "Si Polaris no puede llegar al router después, el router deshace el cambio por sí solo en {seconds} segundos.",
@@ -472,7 +476,8 @@
         "securityNames": {
             "wpa2wpa3": "WPA2/WPA3",
             "wpa3": "WPA3",
-            "wpa2": "WPA2"
+            "wpa2": "WPA2",
+            "open": "Abierta (sin contraseña)"
         },
         "needsTrunk": "El Wi-Fi necesita el puerto hacia tu punto de acceso. Márcalo abajo.",
         "trunkFinding": "Buscando el puerto de tu punto de acceso",

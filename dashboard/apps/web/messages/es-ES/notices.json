@@ -373,6 +373,7 @@
         "unreachableBody": "Polaris no pudo llegar al almacenamiento {name}, así que las subidas nuevas se guardan en este servidor, donde siguen disponibles. Comprueba que el dispositivo esté encendido y conectado, o envía las subidas a otro almacenamiento.",
         "unreachableGone": "Polaris no pudo llegar al almacenamiento {name} y lo buscó en toda la red local: no responde en ningún sitio, así que está apagado o desconectado. Mientras, las subidas nuevas se guardan en este servidor y pasan a él cuando vuelva a responder.",
         "unreachableAnswering": "Polaris no pudo usar el almacenamiento {name}. Responde en {address}, pero no aceptó el archivo: revisa su inicio de sesión y su recurso compartido en los ajustes del almacenamiento. Mientras, las subidas nuevas se guardan en este servidor y pasan a él cuando las acepte.",
+        "unreachableUnverified": "Polaris no pudo llegar al almacenamiento {name}. {device} responde en {address}, pero Polaris no pudo comprobar que sea {name}, así que su contraseña no se envía ahí. Si lo es, confírmalo en la pantalla de subidas. Mientras, las subidas nuevas se guardan en este servidor.",
         "unreachableImpostor": "Polaris no pudo llegar al almacenamiento {name}. Otro dispositivo responde en {address} ({device}), así que la contraseña de {name} no se envía ahí, y {name} no aparece en ningún otro sitio de la red. Revisa la dirección en la pantalla de subidas. Mientras, las subidas nuevas se guardan en este servidor.",
         "unreachableCandidates": "Polaris no pudo llegar al almacenamiento {name}. {count, plural, one {Un servidor SMB responde} other {# servidores SMB responden}} en la red, el primero en {address} ({device}), pero Polaris no sabe quién es {name}, así que no puede saber si es ese. Si lo es, elígelo en la pantalla de subidas. Mientras, las subidas nuevas se guardan en este servidor.",
         "signInRefusedTitle": "Polaris no puede entrar en {name}",
@@ -700,5 +701,27 @@
         "mailLine": "Recibo del mensaje: {token}",
         "mailCheck": "Comprueba que lo envió Polaris: {url}",
         "mailCheckLink": "Comprueba que lo envió Polaris"
+    },
+    "routerAlerts": {
+        "lineDownTitle": "{count, plural, one {Una línea de internet está caída} other {# líneas de internet están caídas}}",
+        "lineDownBody": "{names} en {router} dejó de responder.",
+        "lineUpTitle": "{count, plural, one {Una línea de internet ha vuelto} other {# líneas de internet han vuelto}}",
+        "lineUpBody": "{names} en {router} funciona de nuevo tras {duration}.",
+        "apOfflineTitle": "{count, plural, one {Un punto de acceso está desconectado} other {# puntos de acceso están desconectados}}",
+        "apOfflineBody": "{names} dejó de responder.",
+        "apOnlineTitle": "{count, plural, one {Un punto de acceso ha vuelto} other {# puntos de acceso han vuelto}}",
+        "apOnlineBody": "{names} responde de nuevo tras {duration}.",
+        "newDeviceTitle": "{count, plural, one {Se ha conectado un dispositivo nuevo} other {Se han conectado # dispositivos nuevos}}",
+        "newDeviceBody": "{count, plural, one {Un dispositivo} other {# dispositivos}} nunca vistos se conectaron a {network}.",
+        "noNetwork": "una red",
+        "unreachableTitle": "{router} no responde",
+        "unreachableBody": "Polaris no puede llegar a {router}. Comprueba que tiene corriente y está en la red.",
+        "applyFailedTitle": "{router} rechazó un cambio",
+        "andMore": "{names} y {others} más",
+        "duration": {
+            "seconds": "{value, plural, one {# segundo} other {# segundos}}",
+            "minutes": "{value, plural, one {# minuto} other {# minutos}}",
+            "hours": "{value, plural, one {# hora} other {# horas}}"
+        }
     }
 }
