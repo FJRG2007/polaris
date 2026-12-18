@@ -20,10 +20,19 @@ vi.mock("@/lib/notifications/notice-words", () => ({
     wordsFor: async () => (key: string) => key
 }));
 vi.mock("@/lib/notifications/operators", () => ({ notifyOperators: vi.fn() }));
-vi.mock("@/lib/setting-store", () => ({ getSetting: async () => null, setSetting: async () => {} }));
-vi.mock("@/lib/router/equipment/inform/service", () => ({ nativeView: async () => ({ devices: [] }) }));
-vi.mock("@/lib/router/equipment/network-service", () => ({ storedPlan: async () => ({ networks: [] }) }));
-vi.mock("@/lib/router/equipment/clients/service", () => ({ readClients: async () => ({ clients: [] }) }));
+vi.mock("@/lib/setting-store", () => ({
+    getSetting: async () => null,
+    setSetting: async () => {}
+}));
+vi.mock("@/lib/router/equipment/inform/service", () => ({
+    nativeView: async () => ({ devices: [] })
+}));
+vi.mock("@/lib/router/equipment/network-service", () => ({
+    storedPlan: async () => ({ networks: [] })
+}));
+vi.mock("@/lib/router/equipment/clients/service", () => ({
+    readClients: async () => ({ clients: [] })
+}));
 vi.mock("@/lib/router/equipment/service", () => ({
     EquipmentRefusal: class EquipmentRefusal extends Error {},
     listEquipment: async () => state.equipment,

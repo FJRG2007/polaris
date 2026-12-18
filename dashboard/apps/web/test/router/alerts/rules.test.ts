@@ -179,7 +179,7 @@ describe("per-network choice", () => {
 
     it("reads a broken choice store as no choices", () => {
         expect(rules.parseChoices("[1]")).toEqual({});
-        expect(rules.parseChoices("{\"a\":true}")).toEqual({ a: true });
+        expect(rules.parseChoices('{"a":true}')).toEqual({ a: true });
     });
 });
 

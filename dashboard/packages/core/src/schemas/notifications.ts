@@ -1081,7 +1081,8 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         id: "network.routerNewDevice",
         group: "network",
         label: "A new device joins a network",
-        description: "A device never seen on a network connects. Chosen per network in Router; on for trusted networks, off for guest and IoT.",
+        description:
+            "A device never seen on a network connects. Chosen per network in Router; on for trusted networks, off for guest and IoT.",
         level: "info",
         target: "/router/clients",
         defaults: { inapp: true, email: false }
