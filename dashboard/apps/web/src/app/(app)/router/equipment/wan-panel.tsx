@@ -20,6 +20,9 @@ import { useConfirm } from "@/components/confirm-dialog";
 import { useVpnRead } from "@/app/(app)/vpn/use-vpn-read";
 import { newNetworkId } from "@/lib/router/equipment/networks";
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
+import { ForwardsList, PppoeAdvanced, PppoeFields } from "./wan-pppoe";
+import { RosForwardDialog } from "./forward-dialog";
+import type { RosForward } from "@/lib/router/equipment/forwards";
 import type { RosStatus, RosWan } from "@/lib/router/equipment/routeros";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { ROLLBACK_SECONDS } from "@/lib/router/equipment/reconcile";
@@ -56,6 +59,9 @@ export function WanPanel({
     );
     const [confirm, confirmElement] = useConfirm();
     const [applying, setApplying] = useState(false);
+    /** PPPoE passwords typed now, by line id. Never kept in the draft. */
+    const [typed, setTyped] = useState<Record<string, string>>({});
+    const [forwardOpen, setForwardOpen] = useState<RosForward | "new" | null>(null);
     const [notice, setNotice] = useState<{ tone: "success" | "danger"; text: string } | null>(null);
     const saved = read.data?.wan ?? null;
     const [draft, setDraft, , dropped] = usePlanDraft(
@@ -64,7 +70,14 @@ export function WanPanel({
         readWanDraft,
         read.confirmed
     );
-    const plan = draft ?? saved;
+    const shown = draft ?? saved;
+    // A copy read before ports could be opened has none.
+    const plan = shown && { ...shown, forwards: shown.forwards ?? [], hairpin: shown.hairpin ?? false };
+    const kept = read.data?.pppoeKept ?? [];
+    /** A PPPoE line with no password typed and none kept cannot be applied. */
+    const passwordMissing = (plan?.lines ?? []).some(
+        (one) => one.addressing === "pppoe" && !typed[one.id] && !kept.includes(one.id)
+    );
     const parsed = plan ? wanPlanSchema.safeParse(plan) : null;
     const dirty = draft !== null && JSON.stringify(draft) !== JSON.stringify(saved);
     /** A line as the router gets it: its place in the list is part of it. */
@@ -88,7 +101,16 @@ export function WanPanel({
     }, [status.ports, lineNames, uses, t]);
 
     function change(lines: RouterWanLine[], mode = plan?.mode ?? "failover") {
-        setDraft({ mode, lines });
+        const ids = new Set(lines.map((one) => one.id));
+        // A port open on a line that is gone listens on every line instead.
+        const forwards = (plan?.forwards ?? []).map((one) =>
+            one.wan !== null && !ids.has(one.wan) ? { ...one, wan: null } : one
+        );
+        setDraft({ mode, lines, forwards, hairpin: plan?.hairpin ?? false });
+    }
+
+    function changeForwards(forwards: RosForward[], hairpin = plan?.hairpin ?? false) {
+        if (plan) setDraft({ ...plan, forwards, hairpin });
     }
 
     /** `from` is a detected line to take over; without it, the first one not managed yet. */
@@ -118,7 +140,9 @@ export function WanPanel({
                 weight: 1,
                 distance: null,
                 clampMss: false,
-                peerDns: null
+                peerDns: null,
+                pppoe: null,
+                ipv6: false
             }
         ]);
     }
@@ -137,7 +161,7 @@ export function WanPanel({
     }
 
     async function apply() {
-        if (!draft || applying || !parsed?.success) return;
+        if (!draft || applying || !parsed?.success || passwordMissing) return;
         const yes = await confirm({
             title: t("applyTitle"),
             description: [
@@ -155,7 +179,16 @@ export function WanPanel({
         setNotice(null);
         try {
             const send = (allowFiltering: boolean) =>
-                actions.applyWanPlanAction({ routerId, wan: parsed.data, allowFiltering });
+                actions.applyWanPlanAction({
+                    routerId,
+                    wan: parsed.data,
+                    pppoePasswords: Object.fromEntries(
+                        parsed.data.lines
+                            .filter((one) => one.addressing === "pppoe" && typed[one.id])
+                            .map((one) => [one.id, typed[one.id]!])
+                    ),
+                    allowFiltering
+                });
             let answer = await send(false);
             if (answer.error !== undefined && answer.code === "filteringOff") {
                 const again = await confirm({
@@ -168,7 +201,17 @@ export function WanPanel({
             }
             if (answer.error !== undefined) setNotice({ tone: "danger", text: answer.error });
             else {
-                read.set({ wan: parsed.data });
+                read.set({
+                    wan: parsed.data,
+                    pppoeKept: parsed.data.lines
+                        .filter(
+                            (one) =>
+                                one.addressing === "pppoe" &&
+                                (typed[one.id] || kept.includes(one.id))
+                        )
+                        .map((one) => one.id)
+                });
+                setTyped({});
                 onApplied?.(parsed.data);
                 setDraft(null);
                 setNotice({ tone: "success", text: t("equipment.wanApplied") });
@@ -285,11 +328,23 @@ export function WanPanel({
                                                         edit(
                                                             index,
                                                             value === "static"
-                                                                ? { addressing: "static" }
-                                                                : {
-                                                                      addressing: "dhcp",
-                                                                      gateway: null
-                                                                  }
+                                                                ? { addressing: "static", pppoe: null }
+                                                                : value === "pppoe"
+                                                                  ? {
+                                                                        addressing: "pppoe",
+                                                                        gateway: null,
+                                                                        pppoe: line.pppoe ?? {
+                                                                            username: "",
+                                                                            service: null,
+                                                                            mtu: null,
+                                                                            mru: null
+                                                                        }
+                                                                    }
+                                                                  : {
+                                                                        addressing: "dhcp",
+                                                                        gateway: null,
+                                                                        pppoe: null
+                                                                    }
                                                         )
                                                     }
                                                     options={[
@@ -300,6 +355,10 @@ export function WanPanel({
                                                         {
                                                             value: "static",
                                                             label: t("equipment.staticGateway")
+                                                        },
+                                                        {
+                                                            value: "pppoe",
+                                                            label: t("pppoe")
                                                         }
                                                     ]}
                                                 />
@@ -321,6 +380,17 @@ export function WanPanel({
                                                         }
                                                     />
                                                 </Field>
+                                            ) : line.addressing === "pppoe" ? (
+                                                <PppoeFields
+                                                    line={line}
+                                                    kept={kept.includes(line.id)}
+                                                    password={typed[line.id] ?? ""}
+                                                    error={issue(index, "pppoe")}
+                                                    onPassword={(value) =>
+                                                        setTyped({ ...typed, [line.id]: value })
+                                                    }
+                                                    onChange={(pppoe) => edit(index, { pppoe })}
+                                                />
                                             ) : (
                                                 <Field
                                                     id={`wan-gw-${line.id}`}
@@ -437,6 +507,27 @@ export function WanPanel({
                                                     />
                                                 </Field>
                                             ) : null}
+                                            {line.addressing === "pppoe" && line.pppoe ? (
+                                                <PppoeAdvanced
+                                                    line={line}
+                                                    error={issue(index, "pppoe")}
+                                                    onChange={(pppoe) => edit(index, { pppoe })}
+                                                />
+                                            ) : null}
+                                            <label className="flex min-w-0 items-center gap-2 text-sm sm:col-span-2">
+                                                <ui.Checkbox
+                                                    checked={line.ipv6}
+                                                    onChange={(event) =>
+                                                        edit(index, { ipv6: event.target.checked })
+                                                    }
+                                                />
+                                                <span className="min-w-0">
+                                                    {t("equipment.lineIpv6")}
+                                                    <span className="block text-xs text-muted-foreground">
+                                                        {t("equipment.lineIpv6Hint")}
+                                                    </span>
+                                                </span>
+                                            </label>
                                             <label className="flex min-w-0 items-center gap-2 text-sm sm:col-span-2">
                                                 <ui.Checkbox
                                                     checked={line.clampMss}
@@ -545,6 +636,32 @@ export function WanPanel({
                     ) : null}
                 </>
             )}
+            {plan && plan.lines.length > 0 ? (
+                <ForwardsList
+                    plan={plan}
+                    onEdit={setForwardOpen}
+                    onChange={changeForwards}
+                />
+            ) : null}
+            {forwardOpen !== null && plan ? (
+                <RosForwardDialog
+                    initial={forwardOpen === "new" ? null : forwardOpen}
+                    lines={plan.lines.map((one) => ({ id: one.id, name: one.name }))}
+                    others={plan.forwards.filter(
+                        (one) => forwardOpen === "new" || one.id !== forwardOpen.id
+                    )}
+                    onClose={() => setForwardOpen(null)}
+                    onSave={(forward) => {
+                        const exists = plan.forwards.some((one) => one.id === forward.id);
+                        changeForwards(
+                            exists
+                                ? plan.forwards.map((one) => (one.id === forward.id ? forward : one))
+                                : [...plan.forwards, forward]
+                        );
+                        setForwardOpen(null);
+                    }}
+                />
+            ) : null}
             {dropped ? (
                 <p role="status" className="text-sm text-muted-foreground">
                     {t("equipment.draftDropped")}
@@ -569,7 +686,7 @@ export function WanPanel({
                     </ui.Button>
                     <ui.Button
                         size="sm"
-                        aria-disabled={applying || !parsed?.success}
+                        aria-disabled={applying || !parsed?.success || passwordMissing}
                         onClick={() => void apply()}
                     >
                         {applying ? t("applying") : t("apply")}
@@ -609,7 +726,10 @@ const WAN_PROBLEMS = [
     "badDistance",
     "distanceTaken",
     "probeTaken",
-    "portTaken"
+    "portTaken",
+    "badMtu",
+    "unknownLine",
+    "duplicate"
 ] as const;
 
 /** A line's share of new connections, against the others'. */

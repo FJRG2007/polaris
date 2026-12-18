@@ -145,4 +145,33 @@ describe("WanPanel", () => {
         expect(pickers[2]!.textContent).toContain("ether3");
         expect(screen.getAllByText("Not applied yet")).toHaveLength(1);
     });
+
+    it("says a PPPoE password is stored instead of asking for it again", async () => {
+        const line = {
+            id: "office",
+            name: "Office",
+            interface: "ether1",
+            addressing: "pppoe",
+            gateway: null,
+            probe: "1.0.0.1",
+            weight: 1,
+            distance: null,
+            clampMss: false,
+            peerDns: null,
+            pppoe: { username: "line-user", service: null, mtu: null, mru: null },
+            ipv6: false
+        };
+        vi.mocked(actions.readWanPlanAction).mockResolvedValue({
+            wan: { mode: "failover", lines: [line], forwards: [], hairpin: false },
+            pppoeKept: ["office"]
+        } as never);
+        render(<WanPanel routerId="r8" status={STATUS} uses={portRoles(null, [])} />, {
+            wrapper: MessagesWrapper
+        });
+        await screen.findByDisplayValue("line-user");
+        const box = screen.getByLabelText("Password") as HTMLInputElement;
+        expect(box.type).toBe("password");
+        expect(box.placeholder).toBe("Stored. Type to replace it.");
+        expect(box.value).toBe("");
+    });
 });

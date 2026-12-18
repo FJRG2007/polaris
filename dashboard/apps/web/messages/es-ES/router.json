@@ -388,7 +388,8 @@
             "clientSelf": "Es el dispositivo que usas. Confirma antes para dejarlo sin red.",
             "policyMissing": "Esa política ya no existe. Recarga e inténtalo de nuevo.",
             "policyTooMany": "Ya hay demasiadas políticas. Elimina una antes.",
-            "policyName": "Otra política ya tiene ese nombre."
+            "policyName": "Otra política ya tiene ese nombre.",
+            "pppoePassword": "Una línea PPPoE aún no tiene contraseña. Escríbela y aplica de nuevo."
         },
         "networksHint": "Cada red tiene su VLAN, sus direcciones y su DHCP en el router, y su Wi-Fi en cada controlador de puntos de acceso.",
         "networkTitle": "Red",
@@ -468,7 +469,12 @@
             "probeTaken": "Cada línea necesita su propia dirección de prueba.",
             "portTaken": "Otra línea usa este puerto.",
             "badDistance": "De 1 a 255.",
-            "distanceTaken": "Otra línea tiene esta distancia."
+            "distanceTaken": "Otra línea tiene esta distancia.",
+            "badMtu": "576 a 1500.",
+            "unknownLine": "Esa línea ya no existe.",
+            "duplicate": "Ya está en la lista.",
+            "forwardTaken": "Otro puerto abierto usa estos puertos en esta línea.",
+            "badRange": "El último puerto debe ser mayor que el primero y caber en el dispositivo."
         },
         "dhcpLabel": "DHCP",
         "starlinkName": "Starlink",
@@ -664,7 +670,20 @@
             "update": "El router está listo. Polaris necesita una actualización para unirse a las redes.",
             "failed": "El router está listo, pero Polaris no pudo unirse a las redes. Aplica de nuevo para reintentar."
         },
-        "legUpdate": "Actualizar"
+        "legUpdate": "Actualizar",
+        "pppoePasswordKept": "Guardada. Escribe para cambiarla.",
+        "pppoeService": "Nombre del servicio",
+        "pppoeServiceHint": "Vacío usa el concentrador que responda.",
+        "pppoeSizeHint": "576 a 1500. Vacío lo deja automático.",
+        "lineIpv6": "IPv6 en esta línea",
+        "lineIpv6Hint": "Pide un prefijo al operador. Cada red con IPv6 recibe un /64.",
+        "networkIpv6Hint": "Necesita una línea con IPv6. Invitados e IoT siguen aislados.",
+        "forwardLine": "Línea",
+        "forwardEveryLine": "Todas las líneas",
+        "forwardPortEnd": "Último puerto",
+        "forwardPortEndHint": "Vacío abre un solo puerto.",
+        "hairpin": "Acceder desde dentro",
+        "hairpinHint": "Los dispositivos de tus redes usan la dirección pública para llegar a estos puertos."
     },
     "tryAgain": "Reintentar",
     "sites": {

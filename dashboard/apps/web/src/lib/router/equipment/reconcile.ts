@@ -27,6 +27,11 @@ export interface OwnedRecord {
     readonly menu: string;
     readonly key: string;
     readonly fields: Readonly<Record<string, string>>;
+    /**
+     * Fields written only when the record is added, never compared: a secret the router
+     * does not read back, or an address it computes (an IPv6 address taken from a pool).
+     */
+    readonly onAdd?: Readonly<Record<string, string>>;
 }
 
 /** A field set on a record that is not Polaris's, found by a natural key. */
@@ -193,7 +198,7 @@ export function diff(desired: DesiredState, current: CurrentState): Op[] {
                     kind: "add",
                     menu,
                     key: one.key,
-                    fields: { ...one.fields, ...mark(menu, one.key) },
+                    fields: { ...one.fields, ...one.onAdd, ...mark(menu, one.key) },
                     ...anchor
                 });
             continue;
@@ -226,7 +231,7 @@ export function diff(desired: DesiredState, current: CurrentState): Op[] {
                     kind: "add",
                     menu,
                     key: one.key,
-                    fields: { ...one.fields, ...mark(menu, one.key) },
+                    fields: { ...one.fields, ...one.onAdd, ...mark(menu, one.key) },
                     ...anchor
                 });
             }
@@ -242,10 +247,11 @@ export function diff(desired: DesiredState, current: CurrentState): Op[] {
                     kind: "add",
                     menu,
                     key: one.key,
-                    fields: { ...one.fields, ...mark(menu, one.key) }
+                    fields: { ...one.fields, ...one.onAdd, ...mark(menu, one.key) }
                 });
             else if (differs(found, one.fields))
-                sets.push({
+                // A line given its own default route back gets it before Polaris's is removed.
+                (one.fields["add-default-route"] === "yes" ? returns : sets).push({
                     kind: "set",
                     menu,
                     id: found[".id"]!,
@@ -423,9 +429,13 @@ export function inverseScript(ops: readonly Op[]): string {
                 `:if ([:len [${menu} find ${pick(op.menu, key)}]] = 0) do={ ${placed} }`
             );
         } else {
+            // A password is never read back: putting "" there would blank the real one.
             const before = Object.fromEntries(
-                Object.keys(op.fields).map((field) => [field, op.before[field] ?? ""])
+                Object.keys(op.fields)
+                    .filter((field) => field !== "password")
+                    .map((field) => [field, op.before[field] ?? ""])
             );
+            if (Object.keys(before).length === 0) continue;
             const target = op.selector ? ` [find ${op.selector}]` : "";
             lines.push(`${menu} set${target} ${assignments(before)}`);
         }

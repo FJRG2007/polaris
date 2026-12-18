@@ -196,11 +196,13 @@ export async function guessTrunkPortsAction(
     }
 }
 
-export async function readWanPlanAction(input: unknown): Promise<Result<{ wan: WanPlan }>> {
+export async function readWanPlanAction(
+    input: unknown
+): Promise<Result<{ wan: WanPlan; pppoeKept: string[] }>> {
     await requireAdmin();
     try {
         const { id } = idSchema.parse(input);
-        return { wan: await networks.readWanPlan(id) };
+        return await networks.readWanView(id);
     } catch (error) {
         return failed(error);
     }

@@ -241,6 +241,8 @@ export interface RosStatusReplies {
     readonly routes: readonly RosRecord[];
     readonly dhcpClients: readonly RosRecord[];
     readonly listMembers: readonly RosRecord[];
+    /** The router's PPPoE sessions; a router that has none to show leaves it out. */
+    readonly pppoeClients?: readonly RosRecord[];
 }
 
 function number(value: string | undefined): number | null {
@@ -308,6 +310,22 @@ export function readStatus(replies: RosStatusReplies): RosStatus {
             active: defaults.some((route) => yes(route.active) && route.gateway === gateway)
         };
     });
+    for (const client of replies.pppoeClients ?? []) {
+        const name = client.name ?? "";
+        if (!client.interface || yes(client.disabled)) continue;
+        const address = addressesOf(name)[0] ?? null;
+        wans.push({
+            interface: client.interface,
+            status: yes(client.running) ? "bound" : "searching...",
+            address,
+            gateway: null,
+            active: defaults.some(
+                (route) =>
+                    yes(route.active) &&
+                    (route.gateway === name || (route["gateway-status"] ?? "").includes(name))
+            )
+        });
+    }
     for (const route of defaults) {
         if (yes(route.dynamic)) continue;
         const gateway = route.gateway ?? "";
@@ -352,14 +370,16 @@ export function wanPortsOf(members: readonly RosRecord[]): string[] {
 }
 
 export async function fetchStatus(router: RouterOs): Promise<RosStatus> {
-    const [resource, interfaces, addresses, routes, dhcpClients, listMembers] = await Promise.all([
+    const [resource, interfaces, addresses, routes, dhcpClients, listMembers, pppoeClients] =
+        await Promise.all([
         router.one("/system/resource"),
         router.list("/interface", ["name", "type", "running", "disabled", "comment"]),
         router.list("/ip/address", ["interface", "address", "disabled"]),
         router.list("/ip/route"),
         router.list("/ip/dhcp-client"),
         // Only marks ports: a router that will not answer this still has a status.
-        router.list("/interface/list/member").catch(() => [])
+        router.list("/interface/list/member").catch(() => []),
+        router.list("/interface/pppoe-client").catch(() => [])
     ]);
     return readStatus({
         resource,
@@ -367,6 +387,7 @@ export async function fetchStatus(router: RouterOs): Promise<RosStatus> {
         addresses,
         routes,
         dhcpClients,
-        listMembers
+        listMembers,
+        pppoeClients
     });
 }
