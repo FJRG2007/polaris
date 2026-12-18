@@ -50,7 +50,7 @@ import {
     wanKey,
     wifiKey
 } from "./service";
-import { stuckControllers } from "./wifi-drift-state";
+import { forgetDrift, stuckControllers } from "./wifi-drift-state";
 import { anyWifiPasswordBreached } from "../wifi-breach";
 import {
     EMPTY_WAN_PLAN,
@@ -480,7 +480,7 @@ export async function applyToController(
     }
     let stranded = false;
     for (const [networkId, ids] of Object.entries(map)) {
-        if (kept.has(networkId)) continue;
+        if (only || kept.has(networkId)) continue;
         if (ids.wlan && !(await removed(controller, "wlanconf", ids.wlan))) {
             stranded = true;
             continue;
@@ -631,6 +631,7 @@ export async function applyNetworkPlan(
         for (const controller of controllers) {
             try {
                 await applyToStoredController(stored.id, controller, plan, passwords, transport);
+                await forgetDrift(stored.id, controller.id);
             } catch (error) {
                 console.error(
                     "polaris: Wi-Fi networks could not be applied to a controller:",

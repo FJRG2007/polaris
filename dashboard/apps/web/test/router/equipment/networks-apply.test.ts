@@ -319,7 +319,8 @@ describe("applying Wi-Fi to a controller", () => {
             transport
         );
         const known = {
-            iot1: { network: "65a000000000000000000030", wlan: "65a000000000000000000031" }
+            iot1: { network: "65a000000000000000000030", wlan: "65a000000000000000000031" },
+            gone: { network: "65a000000000000000000040", wlan: "65a000000000000000000041" }
         };
         const map = await applyToController(
             controller,

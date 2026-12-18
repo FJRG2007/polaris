@@ -36,36 +36,31 @@ export async function reconcileSavedWifi(
     for (const router of all) {
         if (router.kind !== "routeros") continue;
         try {
-            const plan = await storedPlan(router.id);
-            if (!plan.networks.some((one) => one.wifi)) continue;
-            const [passwords, drift] = await Promise.all([
+            const [plan, passwords, drift] = await Promise.all([
+                storedPlan(router.id),
                 storedPasswords(router.id),
                 readDrift(router.id)
             ]);
+            if (!plan.networks.some((one) => one.wifi && passwords[one.id])) continue;
             for (const controller of controllers) {
                 if ((drift[controller.id]?.nextAt ?? 0) > now) continue;
-                const missing = await missingOn(router.id, controller, plan, passwords, transport);
-                if (!missing || missing.length === 0) continue;
-                try {
-                    await holdingRouter(router.id, () =>
-                        applyToStoredController(
-                            router.id,
-                            controller,
-                            plan,
-                            passwords,
-                            transport,
-                            new Set(missing)
-                        )
-                    );
-                    await noteAttempt(router.id, controller.id, controller.name, true, now);
-                    applied += 1;
-                } catch (error) {
-                    // A change in progress on this router is not a failure: next pass.
-                    if (error instanceof EquipmentRefusal && error.code === "locked") continue;
-                    console.error("polaris: saved Wi-Fi could not be put on a controller:", error);
-                    await noteAttempt(router.id, controller.id, controller.name, false, now);
-                    failed += 1;
-                }
+                const outcome = await reconcileOne(
+                    router.id,
+                    controller,
+                    plan,
+                    passwords,
+                    transport
+                );
+                if (outcome === "busy") continue;
+                await noteAttempt(
+                    router.id,
+                    controller.id,
+                    controller.name,
+                    outcome !== "failed",
+                    now
+                );
+                if (outcome === "applied") applied += 1;
+                if (outcome === "failed") failed += 1;
             }
         } catch (error) {
             console.error("polaris: saved Wi-Fi could not be checked:", error);
@@ -73,6 +68,47 @@ export async function reconcileSavedWifi(
         }
     }
     return { applied, failed };
+}
+
+/**
+ * Puts what one controller lacks on it. The plan is read again once the router is
+ * held, so an Apply that finished meanwhile is not written over with the old one.
+ */
+async function reconcileOne(
+    routerId: string,
+    controller: StoredEquipment,
+    plan: NetworkPlan,
+    passwords: Record<string, string>,
+    transport?: Transport
+): Promise<"applied" | "present" | "busy" | "failed"> {
+    const missing = await missingOn(routerId, controller, plan, passwords, transport);
+    if (!missing) return "failed";
+    if (missing.length === 0) return "present";
+    try {
+        return await holdingRouter(routerId, async () => {
+            const [current, kept] = await Promise.all([
+                storedPlan(routerId),
+                storedPasswords(routerId)
+            ]);
+            const still = await missingOn(routerId, controller, current, kept, transport);
+            if (!still) return "failed";
+            if (still.length === 0) return "present";
+            await applyToStoredController(
+                routerId,
+                controller,
+                current,
+                kept,
+                transport,
+                new Set(still)
+            );
+            return "applied";
+        });
+    } catch (error) {
+        // A change in progress on this router is not a failure: next pass.
+        if (error instanceof EquipmentRefusal && error.code === "locked") return "busy";
+        console.error("polaris: saved Wi-Fi could not be put on a controller:", error);
+        return "failed";
+    }
 }
 
 /** The saved networks the controller lacks, or null when it cannot be asked. */

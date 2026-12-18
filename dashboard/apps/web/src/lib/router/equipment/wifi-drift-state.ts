@@ -45,6 +45,11 @@ export async function noteAttempt(
     await setSetting(driftKey(routerId), Object.keys(state).length ? JSON.stringify(state) : null);
 }
 
+/** Forgets a controller's failures: its Wi-Fi got on, or it is gone. */
+export async function forgetDrift(routerId: string, controllerId: string): Promise<void> {
+    await noteAttempt(routerId, controllerId, "", true);
+}
+
 /** Controllers the saved Wi-Fi keeps failing to reach, by name. */
 export async function stuckControllers(routerId: string): Promise<string[]> {
     return Object.values(await readDrift(routerId))
