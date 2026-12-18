@@ -19,7 +19,7 @@ import { SystemUpdates } from "./system-updates";
 import { SystemBackups } from "./system-backups";
 import { useVpnRead } from "@/app/(app)/vpn/use-vpn-read";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { MAX_NTP_SERVERS, type SystemHealth } from "@/lib/router/equipment/system";
+import { clockSchema, identitySchema, MAX_NTP_SERVERS, type SystemHealth } from "@/lib/router/equipment/system";
 
 const TABS = ["overview", "users", "updates", "backups", "log"] as const;
 type Tab = (typeof TABS)[number];
@@ -158,8 +158,13 @@ function IdentityForm({
     const [busy, setBusy] = useState(false);
     const [notice, setNotice] = useState<Notice>(null);
     const dirty = value.trim() !== name;
+    const parsed = identitySchema.safeParse({ routerId, name: value });
+    const problem =
+        value.trim() !== "" && !parsed.success
+            ? t(`equipment.system.problems.${parsed.error.issues[0]?.message ?? "badIdentity"}`)
+            : null;
     async function save() {
-        if (!dirty || busy) return;
+        if (!dirty || !parsed.success || busy) return;
         setBusy(true);
         const answer = await actions
             .setIdentityAction({ routerId, name: value })
@@ -172,15 +177,21 @@ function IdentityForm({
     }
     return (
         <div className="flex min-w-0 flex-col gap-2">
-            <Field id="system-identity" label={t("equipment.system.identity")} hint={t("equipment.system.identityHint")}>
+            <Field
+                id="system-identity"
+                label={`${t("equipment.system.identity")} *`}
+                error={problem}
+                hint={t("equipment.system.identityHint")}
+            >
                 <div className="flex min-w-0 gap-2">
                     <ui.Input
                         id="system-identity"
                         value={value}
                         maxLength={63}
+                        aria-invalid={problem !== null}
                         onChange={(event) => setValue(event.target.value)}
                     />
-                    <ui.Button size="sm" aria-disabled={!dirty || busy} onClick={() => void save()}>
+                    <ui.Button size="sm" aria-disabled={!dirty || !parsed.success || busy} onClick={() => void save()}>
                         {t("save")}
                     </ui.Button>
                 </div>
@@ -213,8 +224,17 @@ function ClockForm({
         timeZone.trim() !== clock.timeZone ||
         ntpEnabled !== clock.ntpEnabled ||
         list.join(",") !== clock.servers.join(",");
+    const parsed = clockSchema.safeParse({ routerId, timeZone, ntpEnabled, servers: list });
+    const issues = parsed.success ? [] : parsed.error.issues;
+    const zoneProblem =
+        timeZone.trim() !== "" && issues.some((one) => one.path[0] === "timeZone")
+            ? t("equipment.system.problems.badTimeZone")
+            : null;
+    const serverProblem = issues.some((one) => one.path[0] === "servers")
+        ? t("equipment.system.problems.badServer")
+        : null;
     async function save() {
-        if (!dirty || busy) return;
+        if (!dirty || !parsed.success || busy) return;
         setBusy(true);
         const answer = await actions
             .setClockAction({ routerId, timeZone, ntpEnabled, servers: list })
@@ -229,12 +249,18 @@ function ClockForm({
             <p className="text-xs text-muted-foreground">
                 {t("equipment.system.clockNow", { date: clock.date || "-", time: clock.time || "-" })}
             </p>
-            <Field id="system-zone" label={t("equipment.system.timeZone")} hint={t("equipment.system.timeZoneHint")}>
+            <Field
+                id="system-zone"
+                label={`${t("equipment.system.timeZone")} *`}
+                error={zoneProblem}
+                hint={t("equipment.system.timeZoneHint")}
+            >
                 <ui.Input
                     id="system-zone"
                     className="font-mono"
-                    placeholder="Europe/Madrid"
+                    placeholder={t("equipment.system.timeZonePlaceholder")}
                     value={timeZone}
+                    aria-invalid={zoneProblem !== null}
                     onChange={(event) => setTimeZone(event.target.value)}
                 />
             </Field>
@@ -249,6 +275,7 @@ function ClockForm({
             <Field
                 id="system-ntp"
                 label={t("equipment.system.ntpServers")}
+                error={serverProblem}
                 hint={t("equipment.system.ntpHint", { max: MAX_NTP_SERVERS })}
             >
                 <ui.Input
@@ -256,11 +283,12 @@ function ClockForm({
                     className="font-mono"
                     placeholder="pool.ntp.org"
                     value={servers}
+                    aria-invalid={serverProblem !== null}
                     onChange={(event) => setServers(event.target.value)}
                 />
             </Field>
             <div>
-                <ui.Button size="sm" aria-disabled={!dirty || busy} onClick={() => void save()}>
+                <ui.Button size="sm" aria-disabled={!dirty || !parsed.success || busy} onClick={() => void save()}>
                     {t("save")}
                 </ui.Button>
             </div>

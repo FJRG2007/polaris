@@ -218,6 +218,8 @@ function AddUserDialog({
                         <ui.Input
                             id="user-password"
                             type="password"
+                            generate="account"
+                            onGenerate={setPassword}
                             autoComplete="new-password"
                             value={password}
                             onChange={(event) => setPassword(event.target.value)}
@@ -305,6 +307,8 @@ function PasswordDialog({
                     <ui.Input
                         id="user-new-password"
                         type="password"
+                        generate="account"
+                        onGenerate={setPassword}
                         autoComplete="new-password"
                         value={password}
                         onChange={(event) => setPassword(event.target.value)}

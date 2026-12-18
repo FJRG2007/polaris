@@ -86,17 +86,32 @@ describe("users", () => {
 
 describe("restarts", () => {
     it("treats the connection dropping after a reboot as sent", async () => {
+        const answers = fx.replay(fx.on("GET", "/rest/system/identity", { body: { name: "edge" } }));
         const dropped = Object.assign(
-            async () => {
+            async (request: Parameters<typeof answers>[0]) => {
+                if (request.method === "GET") return answers(request);
                 throw new UnreachableError(new Error("socket closed"));
             },
             { sent: [] }
         );
         await expect(service.reboot(ROUTER_ID, dropped)).resolves.toBeUndefined();
+        await expect(service.installUpdate(ROUTER_ID, dropped)).resolves.toBeUndefined();
+    });
+
+    it("reports a router that was unreachable before anything was sent", async () => {
+        const offline = Object.assign(
+            async () => {
+                throw new UnreachableError(new Error("connection refused"));
+            },
+            { sent: [] }
+        );
+        await expect(service.reboot(ROUTER_ID, offline)).rejects.toBeInstanceOf(UnreachableError);
+        await expect(service.installUpdate(ROUTER_ID, offline)).rejects.toBeInstanceOf(UnreachableError);
     });
 
     it("still reports a refusal of the reboot", async () => {
         const transport = fx.replay(
+            fx.on("GET", "/rest/system/identity", { body: { name: "edge" } }),
             fx.on("POST", "/rest/system/reboot", { status: 403, body: { detail: "not allowed" } })
         );
         await expect(service.reboot(ROUTER_ID, transport)).rejects.toMatchObject({ code: "forbidden" });
@@ -120,6 +135,27 @@ describe("backups", () => {
         expect(JSON.parse(transport.sent.find((one) => one.url.endsWith("/export"))!.body!)).toMatchObject({
             file: "polaris-backup-20261218-090503"
         });
+    });
+
+    it("exports without secrets and keeps only the newest of each kind", async () => {
+        const stored = Array.from({ length: 7 }, (_, at) => ({
+            ".id": `*${at + 1}`,
+            name: `polaris-backup-2026121${at}-090503.rsc`,
+            size: "10"
+        }));
+        const transport = fx.replay(
+            fx.on("POST", "/rest/export", { body: [] }),
+            fx.on("GET", "/rest/file", {
+                body: [...stored, { ".id": "*F", name: "mine.rsc" }, { ".id": "*9", name: "polaris-backup-20261201-090503.backup" }]
+            }),
+            (request) => (request.method === "DELETE" && request.url.includes("/rest/file/") ? {} : undefined)
+        );
+        const files = await service.createBackup({ routerId: ROUTER_ID, kind: "export" }, transport);
+        expect(JSON.parse(transport.sent[0]!.body!)).not.toHaveProperty("show-sensitive");
+        const removed = transport.sent.filter((one) => one.method === "DELETE").map((one) => one.url.split("/").at(-1));
+        expect(removed.sort()).toEqual(["*1", "*2"]);
+        expect(files.filter((one) => one.kind === "export")).toHaveLength(5);
+        expect(files.some((one) => one.kind === "backup")).toBe(true);
     });
 
     it("never removes a file Polaris did not make", async () => {

@@ -358,6 +358,16 @@ export function backupHistory(files: readonly RosRecord[]): BackupFile[] {
         .sort((a, b) => (a.name < b.name ? 1 : a.name > b.name ? -1 : 0));
 }
 
+/** How many of each kind Polaris keeps on the router; older ones go when a new one is made. */
+export const BACKUPS_KEPT = 5;
+
+/** Polaris' own files past the newest `BACKUPS_KEPT` of each kind. */
+export function backupsBeyondKept(history: readonly BackupFile[]): BackupFile[] {
+    return BACKUP_KINDS.flatMap((kind) =>
+        history.filter((one) => one.kind === kind).slice(BACKUPS_KEPT)
+    );
+}
+
 export const backupCreateSchema = z.object({
     routerId: routerIdSchema,
     kind: z.enum(BACKUP_KINDS)

@@ -4,6 +4,7 @@
  * served, and only when the router returns the whole file.
  */
 
+import { z } from "zod";
 import { NextResponse } from "next/server";
 import { backgroundUser } from "@/lib/session";
 import { recordAudit } from "@/lib/audit-service";
@@ -49,6 +50,8 @@ export async function GET(
                 { error: t(`equipment.system.errors.${error.code}`) },
                 { status: 404 }
             );
+        if (error instanceof z.ZodError)
+            return NextResponse.json({ error: t("equipment.errors.invalid") }, { status: 400 });
         try {
             const refusal = refusalFrom(error);
             return NextResponse.json(
@@ -56,7 +59,8 @@ export async function GET(
                 { status: 502 }
             );
         } catch {
-            return NextResponse.json({ error: t("equipment.errors.invalid") }, { status: 400 });
+            console.error("polaris: a router backup download failed:", error);
+            return NextResponse.json({ error: t("errors.generic") }, { status: 500 });
         }
     }
 }

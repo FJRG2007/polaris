@@ -29,11 +29,13 @@ async function open(routerId: string, transport?: Transport) {
 
 /**
  * A command that ends with the router going away (an install, a reboot): the
- * connection dropping is the expected answer, anything else is a real one.
+ * connection dropping is the expected answer, anything else is a real one. The
+ * router is read first, so one that was never reachable still reads as down.
  */
-async function endsConnection(run: () => Promise<unknown>): Promise<void> {
+async function endsConnection(router: RouterOs, menu: string): Promise<void> {
+    await router.one("/system/identity");
     try {
-        await run();
+        await router.command(menu, {});
     } catch (error) {
         if (!(error instanceof UnreachableError)) throw error;
     }
@@ -173,19 +175,19 @@ export async function checkUpdate(
 /** Downloads and installs; the router reboots on its own once it has the packages. */
 export async function installUpdate(routerId: string, transport?: Transport): Promise<void> {
     const { router } = await open(routerId, transport);
-    await endsConnection(() => router.command("/system/package/update/install", {}));
+    await endsConnection(router, "/system/package/update/install");
 }
 
 /** Writes the newer firmware, then reboots so the board runs it. */
 export async function upgradeFirmware(routerId: string, transport?: Transport): Promise<void> {
     const { router } = await open(routerId, transport);
     await router.command("/system/routerboard/upgrade", {});
-    await endsConnection(() => router.command("/system/reboot", {}));
+    await endsConnection(router, "/system/reboot");
 }
 
 export async function reboot(routerId: string, transport?: Transport): Promise<void> {
     const { router } = await open(routerId, transport);
-    await endsConnection(() => router.command("/system/reboot", {}));
+    await endsConnection(router, "/system/reboot");
 }
 
 /* ----------------------------------------------------------------- backups */
@@ -198,7 +200,11 @@ export async function listBackups(
     return system.backupHistory(await router.list("/file"));
 }
 
-/** Saves a backup or an export on the router, under a name only Polaris uses. */
+/**
+ * Saves a backup or an export on the router, under a name only Polaris uses, and
+ * drops the oldest of that kind past the ones kept. An export leaves out passwords
+ * and keys: its text is readable to any account that can list the router's files.
+ */
 export async function createBackup(
     input: unknown,
     transport?: Transport,
@@ -209,8 +215,12 @@ export async function createBackup(
     const stem = system.backupStem(now);
     if (kind === "backup")
         await router.command("/system/backup/save", { name: stem, "dont-encrypt": "yes" });
-    else await router.command("/export", { file: stem, "show-sensitive": "yes" });
-    return system.backupHistory(await router.list("/file"));
+    else await router.command("/export", { file: stem });
+    const files = await router.list("/file");
+    const beyond = new Set(system.backupsBeyondKept(system.backupHistory(files)).map((one) => one.name));
+    for (const file of files)
+        if (file[".id"] && beyond.has(file.name ?? "")) await router.remove("/file", file[".id"]);
+    return system.backupHistory(files.filter((file) => !beyond.has(file.name ?? "")));
 }
 
 export async function removeBackup(input: unknown, transport?: Transport): Promise<void> {

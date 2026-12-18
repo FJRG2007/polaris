@@ -10,7 +10,7 @@ import { ReadFailure } from "../read-failure";
 import { useConfirm } from "@/components/confirm-dialog";
 import { useVpnRead } from "@/app/(app)/vpn/use-vpn-read";
 import { NoticeLine, type Notice } from "./system-notice";
-import type { BackupKind } from "@/lib/router/equipment/system";
+import { BACKUPS_KEPT, type BackupKind } from "@/lib/router/equipment/system";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { Download, FileText, HardDrive, Trash2 } from "lucide-react";
 
@@ -72,7 +72,7 @@ export function SystemBackups({ routerId }: { routerId: string }) {
 
     return (
         <div className="flex min-w-0 flex-col gap-3">
-            <p className="text-xs text-muted-foreground">{t("equipment.system.backupsHint")}</p>
+            <p className="text-xs text-muted-foreground">{t("equipment.system.backupsHint", { kept: BACKUPS_KEPT })}</p>
             <div className="flex min-w-0 flex-wrap gap-2">
                 <ui.Button
                     size="sm"
