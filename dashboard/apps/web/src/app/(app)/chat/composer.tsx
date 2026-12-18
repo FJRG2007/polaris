@@ -1989,11 +1989,18 @@ export function Composer({
                                 setAttaching(true);
                             }}
                             aria-expanded={attaching}
-                            aria-label={t("attachSheet.title")}
-                            title={t("attachSheet.title")}
+                            aria-label={t(attaching ? "attachSheet.close" : "attachSheet.title")}
+                            title={t(attaching ? "attachSheet.close" : "attachSheet.title")}
                             className="me-1 grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors active:bg-muted active:text-foreground aria-expanded:text-foreground disabled:opacity-50 [-webkit-tap-highlight-color:transparent]"
                         >
-                            <Plus className="size-5" />
+                            {/* Turns into an x while the panel is open, the way Discord's does. */}
+                            <Plus
+                                aria-hidden
+                                className={cn(
+                                    "size-5 transition-transform duration-200 ease-out motion-reduce:transition-none",
+                                    attaching && "rotate-45"
+                                )}
+                            />
                         </button>
                     )}
                     {!editing && (
