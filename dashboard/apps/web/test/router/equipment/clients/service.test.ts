@@ -355,3 +355,34 @@ describe("trimKnown", () => {
         expect(trimmed["AA:00:00:00:00:01"]).toBeUndefined();
     });
 });
+
+describe("seenKnown on the internet side", () => {
+    const NOW = Date.parse("2026-12-16T12:00:00.000Z");
+    const mac = "B8:27:EB:00:00:09";
+    const was = {
+        name: "",
+        firstSeen: "2026-01-01T00:00:00.000Z",
+        lastSeen: "2026-01-02T00:00:00.000Z"
+    };
+    const seen = (line: boolean) => ({ mac, online: true, line }) as never;
+
+    it("never saves a device first seen on the line", () => {
+        expect(clients.seenKnown({}, [seen(true)], NOW)).toBeNull();
+    });
+
+    it("marks a device saved before the line was told apart, so it stays hidden once gone", () => {
+        expect(clients.seenKnown({ [mac]: was }, [seen(true)], NOW)?.[mac]).toEqual({
+            ...was,
+            line: true
+        });
+        expect(clients.seenKnown({ [mac]: { ...was, line: true } }, [seen(true)], NOW)).toBeNull();
+    });
+
+    it("drops the mark once it turns up inside", () => {
+        const next = clients.seenKnown({ [mac]: { ...was, line: true } }, [seen(false)], NOW)?.[
+            mac
+        ];
+        expect(next?.line).toBeUndefined();
+        expect(next?.lastSeen).toBe(new Date(NOW).toISOString());
+    });
+});
