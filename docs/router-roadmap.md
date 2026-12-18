@@ -69,7 +69,7 @@ Worth stating, because the base is wider than the list below suggests:
 | Port forwarding                                  | Partial | all                                                                          | Linux only (`R/plan.ts` `forwardSchema`, `A/forward-dialog.tsx`); RouterOS has none                                                                                                               |
 | UPnP / NAT-PMP, with a list of what opened       | Missing | UniFi, Omada, OPNsense, eero, Firewalla                                      | -                                                                                                                                                                                                 |
 | Static routes, policy-based routing              | Missing | UniFi, Omada, OPNsense, MikroTik, Meraki                                     | -                                                                                                                                                                                                 |
-| Smart queue / bufferbloat control (SQM)          | Missing | UniFi (Smart Queues), Firewalla (Smart Queue), OPNsense (FQ-CoDel), MikroTik | Per-device cap exists (section 4); no line-level queue                                                                                                                                            |
+| Smart queue / bufferbloat control (SQM)          | Partial | UniFi (Smart Queues), Firewalla (Smart Queue), OPNsense (FQ-CoDel), MikroTik | Per-line smart queue (CAKE or fq_codel) on RouterOS: `E/queues.ts`; not on the Linux plan or UniFi                                                                                                |
 | MAC clone, MTU, custom DNS per line              | Partial | all                                                                          | MSS clamp and peer DNS on RouterOS lines; no MAC clone or MTU field                                                                                                                               |
 
 ## 2. Networks, VLANs, DHCP and DNS
@@ -204,15 +204,15 @@ Worth stating, because the base is wider than the list below suggests:
 
 ## 8. VPN
 
-| Feature                                               | Status  | Competitors                                                      | Where / gap                                                                         |
-| ----------------------------------------------------- | ------- | ---------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| WireGuard nodes and profiles                          | Done    | UniFi, OPNsense, MikroTik, Firewalla                             | Separate VPN app (`lib/vpn/wireguard.ts`, `app/(app)/vpn`), not inside Router       |
-| Remote access to the home or office LAN               | Partial | UniFi (Teleport, WiFiman), Firewalla, Omada                      | VPN app reaches networks Polaris holds a leg on; no "this router is the VPN server" |
-| Site-to-site between two routers                      | Missing | UniFi (Site Magic), Omada, Meraki (Auto VPN), OPNsense, MikroTik | Sites exist (`R/sites.ts`) but are not linked                                       |
-| One-click remote access (Teleport-style)              | Missing | UniFi, Firewalla                                                 | -                                                                                   |
-| Send chosen devices or networks through a VPN or exit | Missing | UniFi, Firewalla, OPNsense, MikroTik                             | Own exit exists in the VPN app (`lib/vpn/own-exit.ts`)                              |
-| Router as OpenVPN/L2TP/IPsec server                   | Missing | UniFi, Omada, OPNsense, MikroTik                                 | Low priority: WireGuard covers it                                                   |
-| VPN client on the router                              | Missing | UniFi, Omada, OPNsense, MikroTik                                 | -                                                                                   |
+| Feature                                               | Status  | Competitors                                                      | Where / gap                                                                                                                    |
+| ----------------------------------------------------- | ------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| WireGuard nodes and profiles                          | Done    | UniFi, OPNsense, MikroTik, Firewalla                             | Separate VPN app (`lib/vpn/wireguard.ts`, `app/(app)/vpn`), not inside Router                                                  |
+| Remote access to the home or office LAN               | Partial | UniFi (Teleport, WiFiman), Firewalla, Omada                      | VPN app reaches networks Polaris holds a leg on; on RouterOS the router is its own WireGuard server (`E/wireguard-service.ts`) |
+| Site-to-site between two routers                      | Missing | UniFi (Site Magic), Omada, Meraki (Auto VPN), OPNsense, MikroTik | Sites exist (`R/sites.ts`) but are not linked                                                                                  |
+| One-click remote access (Teleport-style)              | Missing | UniFi, Firewalla                                                 | -                                                                                                                              |
+| Send chosen devices or networks through a VPN or exit | Missing | UniFi, Firewalla, OPNsense, MikroTik                             | Own exit exists in the VPN app (`lib/vpn/own-exit.ts`)                                                                         |
+| Router as OpenVPN/L2TP/IPsec server                   | Missing | UniFi, Omada, OPNsense, MikroTik                                 | Low priority: WireGuard covers it                                                                                              |
+| VPN client on the router                              | Missing | UniFi, Omada, OPNsense, MikroTik                                 | -                                                                                                                              |
 
 ## 9. Traffic and monitoring
 
@@ -370,7 +370,7 @@ per-device rules). `portal/` is `lib/router/portal/`.
 | VLAN | Has: `E/networks.ts` (`/interface/vlan`) | P1 | Simple: a network has a VLAN id. |
 | Bonding, LACP | Missing | P2 | |
 | EoIP, GRE, IPIP, VXLAN, 6to4 | Missing | P3 | Site-to-site tunnels; advanced only. |
-| WireGuard (interfaces, peers) | Missing | P1 | Simple: "remote access" with a QR and a peer list. Advanced: keys, allowed addresses, keepalive. Order step 20. |
+| WireGuard (interfaces, peers) | Has, unverified on a router: interfaces (key pair made by the router, never read), peers with handshake and traffic, device wizard with config and QR shown once, opt-in firewall input rule (`E/wireguard.ts`, `E/wireguard-service.ts`, `E/wireguard-keys.ts`, `A/equipment/wireguard-panel.tsx`, `wireguard-dialogs.tsx`, `wireguard-actions.ts`); no preshared keys, no IPv6 tunnel address, no peer edit or disable | P1 | Simple: "remote access" with a QR and a peer list. Advanced: keys, allowed addresses, keepalive. Order step 20. The Polaris VPN app (`lib/vpn`) is separate: it runs on machines Polaris installs, this is the router's own interface. |
 | PPPoE client | Missing on RouterOS | P1 | Simple: username and password on a line. |
 | PPPoE server, L2TP, SSTP, OpenVPN, PPTP clients and servers | Missing | P2 | |
 | VRRP | Missing | P3 | |
@@ -546,9 +546,9 @@ per-device rules). `portal/` is `lib/router/portal/`.
 
 | Item | Polaris today | Priority | Notes |
 | --- | --- | --- | --- |
-| Simple queues | Partial: per-device speed cap (`E/clients/rules.ts`, `/queue/simple`); no editor, no per-network cap or burst | P1 | Simple: a speed limit on a device or network. Advanced: target, max-limit, burst, priority, parent. |
+| Simple queues | Has, unverified on a router: editor with targets, max-limit, limit-at, burst, schedule and pause, list with live rates, and the Clients caps shown and changed in the same list through the same action (`E/queues.ts`, `E/queue-service.ts`, `A/equipment/queues-panel.tsx`, `queue-dialogs.tsx`, `queue-actions.ts`); no priority or parent | P1 | Simple: a speed limit on a device or network. Advanced: target, max-limit, burst, priority, parent. |
 | Queue tree | Missing | P2 | |
-| Queue types (PCQ, fq_codel, CAKE) | Missing | P1 | A "reduce lag under load" toggle is the simple form. |
+| Queue types (PCQ, fq_codel, CAKE) | Has for fq_codel and CAKE, unverified on a router: one smart queue per internet line with the line's download and upload (`E/queues.ts` `smartRecords`); no PCQ | P1 | A "reduce lag under load" toggle is the simple form. |
 | Interface queues | Missing | P3 | |
 
 ### Files, Log, RADIUS

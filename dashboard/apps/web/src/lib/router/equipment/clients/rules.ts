@@ -336,7 +336,9 @@ export function desiredRules(
         ordered: [],
         ahead: [RAW, QUEUE, ...(v6 ? [RAW6] : [])],
         lists: [ADDRESS_LIST, ...(v6 ? [ADDRESS_LIST6] : [])],
-        scope: { [ADDRESS_LIST]: PREFIX, [ADDRESS_LIST6]: PREFIX },
+        // The queues menu is shared with the Queues screen's own (`queue:`): a device's
+        // apply only ever reconciles the caps it owns.
+        scope: { [ADDRESS_LIST]: PREFIX, [ADDRESS_LIST6]: PREFIX, [QUEUE]: PREFIX },
         writable: WRITABLE
     };
 }

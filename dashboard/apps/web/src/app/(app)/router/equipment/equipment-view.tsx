@@ -17,6 +17,8 @@ import { useVpnRead } from "@/app/(app)/vpn/use-vpn-read";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useConfirm } from "@/components/confirm-dialog";
 import { WanPanel } from "./wan-panel";
+import { QueuesPanel } from "./queues-panel";
+import { WireguardPanel } from "./wireguard-panel";
 import { PortGrid } from "./port-grid";
 import { portRoles } from "@/lib/router/equipment/port-roles";
 import { CutNote, ShowMore, useVisible } from "../port-filter";
@@ -535,6 +537,8 @@ function RouterBody({
                 uses={uses}
                 onApplied={(applied) => wan.set({ wan: applied })}
             />
+            <QueuesPanel routerId={routerId} lines={lines} />
+            <WireguardPanel routerId={routerId} />
             <NetworksPanel
                 routerId={routerId}
                 ports={status.ports}
