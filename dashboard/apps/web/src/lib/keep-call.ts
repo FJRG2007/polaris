@@ -152,7 +152,13 @@ export function takeCarry(): boolean {
 export function navigateInApp(href: string): void {
     const url = internalPath(href, window.location.href);
     const path = url ? `${url.pathname}${url.search}${url.hash}` : null;
-    if (url && path && !url.pathname.startsWith("/api/") && !isOutsideApp(url.pathname) && routerPush) {
+    if (
+        url &&
+        path &&
+        !url.pathname.startsWith("/api/") &&
+        !isOutsideApp(url.pathname) &&
+        routerPush
+    ) {
         routerPush(path);
         return;
     }
@@ -219,7 +225,8 @@ export function linkVerdict(input: {
     if (input.routed) return "leave-alone";
     const here = new URL(input.base);
     // A jump within this same page is not a navigation at all.
-    if (url.hash && url.pathname === here.pathname && url.search === here.search) return "leave-alone";
+    if (url.hash && url.pathname === here.pathname && url.search === here.search)
+        return "leave-alone";
     return "route";
 }
 
@@ -236,7 +243,9 @@ export function useCallLinkGuard(active: boolean): void {
     useEffect(() => {
         if (!active) return;
         const read = (event: MouseEvent, routed: boolean) => {
-            const anchor = (event.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
+            const anchor = (event.target as Element | null)?.closest?.(
+                "a[href]"
+            ) as HTMLAnchorElement | null;
             if (!anchor) return null;
             const verdict = linkVerdict({
                 href: anchor.getAttribute("href"),

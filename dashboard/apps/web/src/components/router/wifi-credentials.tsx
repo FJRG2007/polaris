@@ -46,7 +46,9 @@ export function WifiCredentials({
                     >
                         <div className="min-w-0 flex-1">
                             <dt className="text-xs text-muted-foreground">{field.label}</dt>
-                            <dd className="break-all font-mono text-sm select-all">{field.value}</dd>
+                            <dd className="break-all font-mono text-sm select-all">
+                                {field.value}
+                            </dd>
                         </div>
                         <CopyButton value={field.value} label={field.label} className="shrink-0" />
                     </div>

@@ -147,7 +147,9 @@ export function WifiShareDialog({
                                         <label className="flex min-w-0 items-center gap-2 text-sm">
                                             <ui.Checkbox
                                                 checked={oneTime}
-                                                onChange={(event) => setOneTime(event.target.checked)}
+                                                onChange={(event) =>
+                                                    setOneTime(event.target.checked)
+                                                }
                                             />
                                             {t("wifiShare.link.oneTime")}
                                         </label>
@@ -157,7 +159,10 @@ export function WifiShareDialog({
                                             onClick={() => void make()}
                                         >
                                             {making ? (
-                                                <Loader2 className="size-4 animate-spin" aria-hidden />
+                                                <Loader2
+                                                    className="size-4 animate-spin"
+                                                    aria-hidden
+                                                />
                                             ) : (
                                                 <Link2 className="size-4" aria-hidden />
                                             )}
@@ -166,20 +171,20 @@ export function WifiShareDialog({
                                     </div>
                                     {made ? (
                                         <>
-                                        <div className="flex min-w-0 items-center gap-2 rounded-md border border-border px-3 py-2">
-                                            <span className="min-w-0 flex-1 break-all font-mono text-xs select-all">
-                                                {made}
-                                            </span>
-                                            <ui.CopyButton
-                                                value={made}
-                                                label={t("wifiShare.link.address")}
-                                                className="shrink-0"
-                                            />
-                                        </div>
+                                            <div className="flex min-w-0 items-center gap-2 rounded-md border border-border px-3 py-2">
+                                                <span className="min-w-0 flex-1 break-all font-mono text-xs select-all">
+                                                    {made}
+                                                </span>
+                                                <ui.CopyButton
+                                                    value={made}
+                                                    label={t("wifiShare.link.address")}
+                                                    className="shrink-0"
+                                                />
+                                            </div>
                                             <p className="text-xs text-muted-foreground">
                                                 {t("wifiShare.link.shownOnce")}
                                             </p>
-                                    </>
+                                        </>
                                     ) : null}
                                     {links === null ? (
                                         <ui.Skeleton className="h-10 w-full" />
