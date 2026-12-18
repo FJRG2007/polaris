@@ -39,8 +39,8 @@ Network `wlanconf` record.
 | DNS from the line, yes/no/leave                 | P1        | `/ip dhcp-client use-peer-dns`                                                                                            | Advanced, DHCP lines; given back on release                                                                                                                                                   |
 | Check interval and failure threshold            | remaining | `check-gateway=ping` has a fixed interval; custom values need `/tool netwatch` with up/down scripts that toggle the route | Reason: the scripts toggle a route state that the reconcile would fight on every apply, and the undo job cannot restore a state the router decided later. Needs its own design (phase 2, WAN) |
 | Several probes per line                         | remaining | one recursive route per probe, line down when all fail                                                                    | Needs the same Netwatch design; one probe is not a limit of RouterOS but of the current check                                                                                                 |
-| PPPoE                                           | remaining | `/interface pppoe-client` (user, password, `add-default-route=no`)                                                        | Needs a sealed secret per line like the router password; phase 2                                                                                                                              |
-| MTU per line                                    | remaining | `/interface ethernet mtu`, `/interface pppoe-client` `max-mtu`                                                            | Changes the physical link; needs the operator's confirmation flow; phase 2                                                                                                                    |
+| PPPoE                                           | done      | `/interface pppoe-client` (user, password, `add-default-route=no`)                                                        | Sealed password per line like the router password (`pppoeKey`); service name and MTU/MRU under Advanced                                                                                       |
+| MTU per line                                    | partial   | `/interface ethernet mtu`, `/interface pppoe-client` `max-mtu`                                                            | A PPPoE line's own `max-mtu`/`max-mru` done; the ethernet link's MTU on a DHCP or static line changes the physical link and needs the operator's confirmation flow; phase 2                   |
 | Outage history                                  | no        | Polaris-side probe log                                                                                                    | Phase 2                                                                                                                                                                                       |
 
 ### Networks (VLAN)
@@ -169,10 +169,10 @@ before the second vendor is started, not after.
 | Per-network ad and tracker blocking (a DNS blocklist applied to the DNS servers handed to that network; the router forwards to a Polaris resolver) | no                                       |
 | NTP service on the router itself (`/system ntp server`)                                                                                            | no                                       |
 | mDNS between chosen networks (reflector, see 2.7)                                                                                                  | no                                       |
-| Per-network IPv6 (prefix delegation, RA)                                                                                                           | no                                       |
+| Per-network IPv6 (prefix delegation, RA)                                                                                                           | done                                     |
 | Plan history and one-click restore of an earlier plan                                                                                              | no (the undo job covers one change only) |
 
-Order: local DNS names, NTP, ad blocking, mDNS, IPv6, history.
+Order: local DNS names, NTP, ad blocking, mDNS, history.
 
 ### 2.2 Clients and devices
 
@@ -205,16 +205,15 @@ traffic through the router, not between two devices on the same switch.
 | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
 | Failover, balance, probe, weight, static gateway or DHCP            | done                                                                                  |
 | Distance, MSS clamp, DNS from the line                              | P1                                                                                    |
-| PPPoE                                                               | no                                                                                    |
+| PPPoE                                                               | done                                                                                  |
 | Check interval, failure threshold, several probes (Netwatch design) | no                                                                                    |
-| Port forwards (`/ip firewall nat dst-nat`, with hairpin)            | partial (the Router app has a forward dialog for the Linux machine, not for RouterOS) |
+| Port forwards (`/ip firewall nat dst-nat`, with hairpin)            | done (same forward dialog as the Linux machine, now also for RouterOS)                |
 | UPnP / NAT-PMP (`/ip upnp`) with the list of active mappings        | no                                                                                    |
 | Dynamic DNS (provider update from Polaris, or `/ip cloud`)          | no                                                                                    |
 | VPN into the router (WireGuard server and peers)                    | partial (VPN app exists on its own; not bound to the router)                          |
 | Outage history and uptime per line                                  | no                                                                                    |
 
-Order: port forwards, PPPoE, Netwatch design (interval, threshold, probes), outage history,
-DDNS, UPnP, VPN.
+Order: Netwatch design (interval, threshold, probes), outage history, DDNS, UPnP, VPN.
 
 ### 2.4 Wi-Fi, access points and switches, pushed natively
 

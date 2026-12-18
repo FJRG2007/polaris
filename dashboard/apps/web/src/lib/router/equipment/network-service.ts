@@ -43,6 +43,7 @@ import {
     EquipmentRefusal,
     findEquipment,
     planKey,
+    pppoeKey,
     refusalFrom,
     routerOf,
     storedEquipment,
@@ -54,13 +55,16 @@ import { anyWifiPasswordBreached } from "../wifi-breach";
 import {
     EMPTY_WAN_PLAN,
     heldLines,
+    isOptionalMenu,
     linesOnly,
     mergeDesired,
     takeover,
     wanDesiredState,
     wanPlanSchema,
-    type WanPlan
+    type WanPlan,
+    type WanSecrets
 } from "./wan";
+import { prefixLine, prefixPool } from "./ipv6";
 import {
     desiredState,
     needsVlanFiltering,
@@ -124,6 +128,24 @@ async function unreadable(key: string, schema: z.ZodTypeAny): Promise<boolean> {
 /** The ports of the internet lines Polaris manages on this router. */
 async function linePorts(routerId: string): Promise<string[]> {
     return (await storedWan(routerId)).lines.map((one) => one.interface);
+}
+
+/** The PPPoE passwords of one router, by the id of the line each belongs to. */
+async function storedPppoe(routerId: string): Promise<Record<string, string>> {
+    const opened = openText(await getSetting(pppoeKey(routerId)));
+    if (!opened) return {};
+    try {
+        const parsed = z.record(z.string(), z.string()).safeParse(JSON.parse(opened));
+        return parsed.success ? parsed.data : {};
+    } catch {
+        return {};
+    }
+}
+
+/** What a plan writes as the pool its networks take their IPv6 prefix from. */
+function ipv6PoolOf(wan: WanPlan): string | null {
+    const line = prefixLine(wan.lines);
+    return line ? prefixPool(line) : null;
 }
 
 async function storedPasswords(routerId: string): Promise<Record<string, string>> {
@@ -214,7 +236,8 @@ export async function applyToRouter(
     previous: AppliedPlans = { plan: EMPTY_NETWORK_PLAN, wan: EMPTY_WAN_PLAN },
     controllerAddress: string | null = null,
     routerId: string | null = null,
-    leaveNetworks = false
+    leaveNetworks = false,
+    secrets: WanSecrets = { pppoe: new Map(), fresh: new Set() }
 ): Promise<RouterApplyOutcome> {
     const wasPortal = previous.plan.networks.some((one) => one.portal);
     // Portal pages go first: harmless until a Hotspot names them.
@@ -246,16 +269,29 @@ export async function applyToRouter(
     if (unready) throw new EquipmentRefusal("wanNoGateway", unready.name);
     const context = { polarisAddress, hasLanList, controllerAddress, portalMenus, fileRoot };
     const stateOf = (plans: AppliedPlans) => {
-        const lines = wanDesiredState(plans.wan, gateways, held);
+        const lines = wanDesiredState(plans.wan, gateways, held, { secrets });
         return leaveNetworks
             ? linesOnly(lines)
-            : mergeDesired(desiredState(plans.plan, context), lines);
+            : mergeDesired(
+                  desiredState(plans.plan, { ...context, ipv6Pool: ipv6PoolOf(plans.wan) }),
+                  lines
+              );
     };
     const next = stateOf({ plan, wan });
     const before = stateOf(previous);
+    // A menu of an optional package is read only while a plan uses it, and once more
+    // when the plan that used it goes away, so what Polaris added there is removed.
+    const leaving = before.menus.filter(
+        (menu) => isOptionalMenu(menu) && !next.menus.includes(menu)
+    );
     const outcome = await applyDesired(
         router,
-        { ...next, foreign: [...next.foreign, ...released(before, next)] },
+        {
+            ...next,
+            menus: [...next.menus, ...leaving],
+            writable: { ...before.writable, ...next.writable },
+            foreign: [...next.foreign, ...released(before, next)]
+        },
         reconnect
     );
     // Pages of a portal that went away are removed only once the change holds.
@@ -555,7 +591,11 @@ export async function applyNetworkPlan(
         throw refusalFrom(error);
     }
     return holdingRouter(stored.id, async () => {
-        const [previous, wan] = await Promise.all([storedPlan(stored.id), storedWan(stored.id)]);
+        const [previous, wan, pppoe] = await Promise.all([
+            storedPlan(stored.id),
+            storedWan(stored.id),
+            storedPppoe(stored.id)
+        ]);
         let outcome: RouterApplyOutcome;
         try {
             await keepsFiltering(
@@ -572,7 +612,9 @@ export async function applyNetworkPlan(
                 wan,
                 { plan: previous, wan },
                 await controllerAddress(),
-                stored.id
+                stored.id,
+                false,
+                { pppoe: new Map(Object.entries(pppoe)), fresh: new Set() }
             );
         } catch (error) {
             throw refusalFrom(error);
@@ -626,6 +668,8 @@ export async function applyNetworkPlan(
 export const applyWanSchema = z.object({
     routerId: z.string().uuid(),
     wan: z.unknown(),
+    /** PPPoE passwords typed now, by line id; one left out keeps the stored one. */
+    pppoePasswords: z.record(z.string().regex(/^[a-z0-9]{1,12}$/), z.string().max(128)).default({}),
     allowFiltering: z.boolean().default(false)
 });
 
@@ -644,6 +688,17 @@ export async function applyWanPlan(
     const leaveNetworks = await unreadable(planKey(stored.id), networkPlanSchema);
     if (leaveNetworks && !(await unreadable(wanKey(stored.id), wanPlanSchema)))
         throw new EquipmentRefusal("networksUnreadable");
+    const kept = await storedPppoe(stored.id);
+    const passwords: Record<string, string> = {};
+    const fresh = new Set<string>();
+    for (const line of wan.lines) {
+        if (line.addressing !== "pppoe") continue;
+        const typed = parsed.pppoePasswords[line.id];
+        const password = typed || kept[line.id];
+        if (!password) throw new EquipmentRefusal("pppoePassword", line.name);
+        passwords[line.id] = password;
+        if (typed && typed !== kept[line.id]) fresh.add(line.id);
+    }
     return holdingRouter(stored.id, async () => {
         const [plan, previous] = await Promise.all([storedPlan(stored.id), storedWan(stored.id)]);
         let outcome: RouterApplyOutcome;
@@ -658,12 +713,14 @@ export async function applyWanPlan(
                 { plan, wan: previous },
                 await controllerAddress(),
                 stored.id,
-                leaveNetworks
+                leaveNetworks,
+                { pppoe: new Map(Object.entries(passwords)), fresh }
             );
         } catch (error) {
             throw refusalFrom(error);
         }
         await setSetting(wanKey(stored.id), JSON.stringify(wan));
+        await setSetting(pppoeKey(stored.id), sealText(JSON.stringify(passwords)));
         return outcome;
     });
 }
@@ -672,6 +729,14 @@ export async function readWanPlan(routerId: string): Promise<WanPlan> {
     const router = await findEquipment(routerId);
     if (router.kind !== "routeros") throw new EquipmentRefusal("missing");
     return storedWan(routerId);
+}
+
+/** The lines and the ports open, with the lines whose PPPoE password is already kept. */
+export async function readWanView(
+    routerId: string
+): Promise<{ wan: WanPlan; pppoeKept: string[] }> {
+    const wan = await readWanPlan(routerId);
+    return { wan, pppoeKept: Object.keys(await storedPppoe(routerId)) };
 }
 
 /** The plan put on the bridge, or on the port, its networks ride on in this router. */

@@ -44,6 +44,7 @@
     "forwards": "Open ports",
     "forwardsHint": "Let the internet reach a device. Everything else stays closed.",
     "addForward": "Open a port",
+    "editForward": "Edit open port",
     "forwardBody": "Only works on a line that takes visitors.",
     "protocol": "Protocol",
     "tcp": "TCP",
@@ -388,7 +389,8 @@
             "clientSelf": "This is the device you are using. Confirm first to cut it off.",
             "policyMissing": "That policy no longer exists. Reload and try again.",
             "policyTooMany": "There are too many policies already. Delete one first.",
-            "policyName": "Another policy already has that name."
+            "policyName": "Another policy already has that name.",
+            "pppoePassword": "A PPPoE line has no password yet. Type it, then apply again."
         },
         "networksHint": "Each network gets its own VLAN, addresses and DHCP on the router, and its Wi-Fi on every access point controller.",
         "networkTitle": "Network",
@@ -468,7 +470,12 @@
             "probeTaken": "Each line needs its own probe address.",
             "portTaken": "Another line uses this port.",
             "badDistance": "1 to 255.",
-            "distanceTaken": "Another line has this distance."
+            "distanceTaken": "Another line has this distance.",
+            "badMtu": "576 to 1500.",
+            "unknownLine": "That line no longer exists.",
+            "duplicate": "Already listed.",
+            "forwardTaken": "Another open port uses these ports on this line.",
+            "badRange": "The last port must be above the first, and fit on the device."
         },
         "dhcpLabel": "DHCP",
         "starlinkName": "Starlink",
@@ -664,7 +671,20 @@
             "update": "The router is ready. Polaris needs an update to join the networks.",
             "failed": "The router is ready, but Polaris could not join the networks. Apply again to retry."
         },
-        "legUpdate": "Open updates"
+        "legUpdate": "Open updates",
+        "pppoePasswordKept": "Stored. Type to replace it.",
+        "pppoeService": "Service name",
+        "pppoeServiceHint": "Blank takes whichever concentrator answers.",
+        "pppoeSizeHint": "576 to 1500. Blank leaves it automatic.",
+        "lineIpv6": "IPv6 on this line",
+        "lineIpv6Hint": "Asks the provider for a prefix. Networks with IPv6 each get a /64 of it.",
+        "networkIpv6Hint": "Needs an internet line with IPv6. Guests and IoT stay isolated.",
+        "forwardLine": "Line",
+        "forwardEveryLine": "Every line",
+        "forwardPortEnd": "Last port",
+        "forwardPortEndHint": "Blank opens one port.",
+        "hairpin": "Reach it from inside",
+        "hairpinHint": "Devices on your networks use the public address to reach these ports."
     },
     "tryAgain": "Try again",
     "sites": {

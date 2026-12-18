@@ -676,7 +676,9 @@ describe("what a kept draft may hold", () => {
             weight: 1,
             distance: null,
             clampMss: false,
-            peerDns: null
+            peerDns: null,
+            pppoe: null,
+            ipv6: false
         };
         expect(readWanDraft({ ...EMPTY_WAN_PLAN, lines: [line] })?.lines).toEqual([line]);
         expect(readWanDraft({ mode: "failover", lines: [{ id: "a1" }] })).toBeNull();
