@@ -83,7 +83,11 @@ export function parseProgress(raw: string | null | undefined): JobProgress | nul
  * done yet, too little time to have a rate, or the run has passed the total
  * it was expected to be (the size it was told to expect was wrong).
  */
-export function estimateRemainingMs(elapsedMs: number, doneBytes: number, totalBytes: number | null): number | null {
+export function estimateRemainingMs(
+    elapsedMs: number,
+    doneBytes: number,
+    totalBytes: number | null
+): number | null {
     if (totalBytes === null || totalBytes <= 0) return null;
     if (doneBytes >= totalBytes) return null;
     if (doneBytes <= 0 || elapsedMs < MIN_ELAPSED_MS) return null;
@@ -106,13 +110,20 @@ export function viewProgress(
         return { ...progress, fraction: 1, remainingMs: 0, overdue: false };
     }
     if (job.status !== "running") {
-        return { ...progress, fraction: runningFraction(progress.doneBytes, progress.totalBytes), remainingMs: null, overdue: false };
+        return {
+            ...progress,
+            fraction: runningFraction(progress.doneBytes, progress.totalBytes),
+            remainingMs: null,
+            overdue: false
+        };
     }
     const elapsed = Math.max(0, now - job.startedAt);
     const overdue = progress.totalBytes !== null && progress.doneBytes >= progress.totalBytes;
     return {
         ...progress,
-        fraction: overdue ? RUNNING_CEILING : runningFraction(progress.doneBytes, progress.totalBytes),
+        fraction: overdue
+            ? RUNNING_CEILING
+            : runningFraction(progress.doneBytes, progress.totalBytes),
         remainingMs: estimateRemainingMs(elapsed, progress.doneBytes, progress.totalBytes),
         overdue
     };
@@ -130,7 +141,10 @@ export function withStep(
 }
 
 /** Pre-run expectation: reading, sealing and one copy per remote destination. */
-export function expectedWork(sourceBytes: number | null, remoteDestinations: number): number | null {
+export function expectedWork(
+    sourceBytes: number | null,
+    remoteDestinations: number
+): number | null {
     if (sourceBytes === null || sourceBytes <= 0) return null;
     return sourceBytes * (1 + 1 + remoteDestinations);
 }

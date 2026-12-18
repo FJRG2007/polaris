@@ -34,7 +34,9 @@ function verb(t: Words, type: string): string {
 }
 
 function statusWord(t: Words, status: string): string {
-    return STATUSES.has(status) ? t(`activity.statuses.${status}` as NamespaceKey<"backups">) : status;
+    return STATUSES.has(status)
+        ? t(`activity.statuses.${status}` as NamespaceKey<"backups">)
+        : status;
 }
 
 export function ActivityPanel() {
@@ -75,7 +77,9 @@ export function ActivityPanel() {
     if (jobs.length === 0) {
         return (
             <Card>
-                <p className="py-10 text-center text-sm text-muted-foreground">{t("activity.none")}</p>
+                <p className="py-10 text-center text-sm text-muted-foreground">
+                    {t("activity.none")}
+                </p>
             </Card>
         );
     }
@@ -87,17 +91,25 @@ export function ActivityPanel() {
                     <thead className="border-b border-border text-start text-xs text-muted-foreground">
                         <tr>
                             <th className="px-3 py-2 font-medium">{t("activity.columns.what")}</th>
-                            <th className="px-3 py-2 font-medium">{t("activity.columns.started")}</th>
+                            <th className="px-3 py-2 font-medium">
+                                {t("activity.columns.started")}
+                            </th>
                             <th className="px-3 py-2 font-medium">{t("activity.columns.took")}</th>
-                            <th className="px-3 py-2 text-end font-medium">{t("table.columns.size")}</th>
-                            <th className="px-3 py-2 font-medium">{t("activity.columns.result")}</th>
+                            <th className="px-3 py-2 text-end font-medium">
+                                {t("table.columns.size")}
+                            </th>
+                            <th className="px-3 py-2 font-medium">
+                                {t("activity.columns.result")}
+                            </th>
                         </tr>
                     </thead>
                     <tbody>
                         {jobs.map((job) => (
                             <tr key={job.id} className="border-b border-border last:border-0">
                                 <td className="px-3 py-2.5">
-                                    <span className="text-muted-foreground">{verb(t, job.type)} </span>
+                                    <span className="text-muted-foreground">
+                                        {verb(t, job.type)}{" "}
+                                    </span>
                                     {job.resourceId && job.resourceName ? (
                                         <Link
                                             href={`/apps/backups/${job.resourceId}`}
@@ -106,7 +118,9 @@ export function ActivityPanel() {
                                             {job.resourceName}
                                         </Link>
                                     ) : (
-                                        <span className="font-medium">{job.resourceName ?? t("activity.removed")}</span>
+                                        <span className="font-medium">
+                                            {job.resourceName ?? t("activity.removed")}
+                                        </span>
                                     )}
                                     <span className="ms-2 text-xs text-muted-foreground">
                                         {job.trigger === "scheduled"
@@ -120,7 +134,9 @@ export function ActivityPanel() {
                                     {job.status === "running" && job.progress ? (
                                         <BackupRunProgress job={job} compact />
                                     ) : null}
-                                    {job.error ? <p className="text-xs text-danger">{job.error}</p> : null}
+                                    {job.error ? (
+                                        <p className="text-xs text-danger">{job.error}</p>
+                                    ) : null}
                                 </td>
                                 <td className="px-3 py-2.5 text-muted-foreground">
                                     {format.dateTime(job.startedAt)}

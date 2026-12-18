@@ -196,7 +196,6 @@ describe("the database copy on its own thread", () => {
             )
         );
 
-        // eslint-disable-next-line no-console
         console.log(
             `event loop, ${ROWS} rows - on the server's thread: busy ${(inline.utilization * 100).toFixed(1)}%, ` +
                 `max delay ${inline.maxDelayMs.toFixed(1)} ms, p99 ${inline.p99DelayMs.toFixed(1)} ms, took ${inline.took} ms; ` +

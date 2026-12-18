@@ -10,12 +10,16 @@ const db = vi.hoisted(() => ({
     update: vi.fn(),
     findFirst: vi.fn()
 }));
-vi.mock("@polaris/db", () => ({ prisma: { backupJob: { update: db.update, findFirst: db.findFirst } } }));
+vi.mock("@polaris/db", () => ({
+    prisma: { backupJob: { update: db.update, findFirst: db.findFirst } }
+}));
 
 const { previousSize, reporterFor } = await import("@/lib/backups/progress-store");
 
 const written = (): ReturnType<typeof parseProgress>[] =>
-    db.update.mock.calls.map((call) => parseProgress((call[0] as { data: { progress: string } }).data.progress));
+    db.update.mock.calls.map((call) =>
+        parseProgress((call[0] as { data: { progress: string } }).data.progress)
+    );
 
 beforeEach(() => {
     vi.useFakeTimers();

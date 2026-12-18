@@ -18,7 +18,12 @@ import { Readable } from "node:stream";
 import { createGzip } from "node:zlib";
 import { createWriteStream } from "node:fs";
 import { parentPort, workerData } from "node:worker_threads";
-import { snapshotChunks, type SnapshotClient, type SnapshotModel, type SnapshotStats } from "./polaris-snapshot";
+import {
+    snapshotChunks,
+    type SnapshotClient,
+    type SnapshotModel,
+    type SnapshotStats
+} from "./polaris-snapshot";
 
 /** What the host hands the thread. */
 export interface SnapshotJob {
@@ -32,7 +37,12 @@ export interface SnapshotJob {
 /** What the thread says back. */
 export type SnapshotMessage =
     | { readonly type: "progress"; readonly bytes: number; readonly rows: number }
-    | { readonly type: "done"; readonly bytes: number; readonly rows: number; readonly models: number }
+    | {
+          readonly type: "done";
+          readonly bytes: number;
+          readonly rows: number;
+          readonly models: number;
+      }
     | { readonly type: "error"; readonly message: string };
 
 interface ClientModule {
@@ -48,13 +58,20 @@ async function run(job: SnapshotJob): Promise<void> {
     if (!port) throw new Error("This runs in a worker thread");
     const post = (message: SnapshotMessage): void => port.postMessage(message);
     const mod = require(job.client) as ClientModule;
-    const prisma = job.url ? new mod.PrismaClient({ datasources: { db: { url: job.url } } }) : new mod.PrismaClient();
+    const prisma = job.url
+        ? new mod.PrismaClient({ datasources: { db: { url: job.url } } })
+        : new mod.PrismaClient();
     const stats: SnapshotStats = { models: 0, rows: 0 };
     const file = createWriteStream(job.target);
-    const timer = setInterval(() => post({ type: "progress", bytes: file.bytesWritten, rows: stats.rows }), REPORT_EVERY_MS);
+    const timer = setInterval(
+        () => post({ type: "progress", bytes: file.bytesWritten, rows: stats.rows }),
+        REPORT_EVERY_MS
+    );
     try {
         await pipeline(
-            Readable.from(snapshotChunks(prisma, mod.Prisma.dmmf.datamodel.models, new Date(job.at), stats)),
+            Readable.from(
+                snapshotChunks(prisma, mod.Prisma.dmmf.datamodel.models, new Date(job.at), stats)
+            ),
             createGzip(),
             file
         );

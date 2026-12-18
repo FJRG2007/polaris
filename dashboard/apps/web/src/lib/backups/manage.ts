@@ -32,9 +32,19 @@ import { SourceUnavailableError, stageDir } from "./sources/types";
 import { parseProgress, viewProgress, type JobProgressView } from "./progress";
 
 /** A job's report of itself, or null for one that never made any. */
-function progressOf(job: { progress: string | null; status: string; startedAt: Date }): JobProgressView | null {
+function progressOf(job: {
+    progress: string | null;
+    status: string;
+    startedAt: Date;
+}): JobProgressView | null {
     const progress = parseProgress(job.progress);
-    return progress ? viewProgress(progress, { status: job.status, startedAt: job.startedAt.getTime() }, Date.now()) : null;
+    return progress
+        ? viewProgress(
+              progress,
+              { status: job.status, startedAt: job.startedAt.getTime() },
+              Date.now()
+          )
+        : null;
 }
 import {
     encodePointCursor,

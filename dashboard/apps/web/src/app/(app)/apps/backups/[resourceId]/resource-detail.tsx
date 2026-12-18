@@ -187,7 +187,10 @@ export function ResourceDetailView({ resourceId }: { resourceId: string }) {
                 </p>
             ) : null}
 
-            {latest && (running || (latest.finishedAt && Date.now() - new Date(latest.finishedAt).getTime() < LINGER_MS)) ? (
+            {latest &&
+            (running ||
+                (latest.finishedAt &&
+                    Date.now() - new Date(latest.finishedAt).getTime() < LINGER_MS)) ? (
                 <Card>
                     <CardBody>
                         <BackupRunProgress job={latest} />
