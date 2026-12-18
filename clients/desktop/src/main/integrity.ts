@@ -17,8 +17,8 @@ import type { Session, WebContents } from "electron";
 import {
     createIntegrityChecker,
     readFiles,
+    responseDigest,
     servedPath,
-    sriDigest,
     type IntegrityChecker,
     type PageVerdict
 } from "@polaris/core/integrity";
@@ -57,7 +57,7 @@ export async function checkPageFiles(
                     credentials: "omit",
                     cache: "force-cache"
                 });
-                return { path: file.path, digest: response.ok ? await sriDigest(await response.arrayBuffer()) : "" };
+                return { path: file.path, digest: await responseDigest(file.path, response) };
             } catch {
                 return file;
             }
