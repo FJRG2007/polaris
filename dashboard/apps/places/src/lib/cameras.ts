@@ -29,6 +29,8 @@ import { host } from "@polaris/app-host";
 import * as rooms from "./rooms";
 import { endCameraTalk } from "./talk";
 import { MATTER_VENDOR, leavesMatterBridge } from "./matter-code";
+import { sameMac } from "./address-follow";
+import { macsAt } from "./integrations/mac-locate";
 
 const { dropGrantsFor } = host.accessGrants;
 
@@ -371,11 +373,13 @@ export async function updateCamera(
             address: true,
             vendor: true,
             reachVia: true,
-            mainPath: true
+            mainPath: true,
+            hardwareAddress: true
         }
     });
     if (!existing) throw new HomeError("Camera not found");
     const moved = existing.address !== input.address || existing.vendor !== input.vendor;
+    const sameHardware = moved && (await stillAnswersAs(existing, input));
     const roomId = await settledRoom(installedAppId, input, existing.placeId);
     const vendor = cameraVendor(input.vendor);
     const rejoins = leavesMatterBridge(existing, input) && input.vendor === MATTER_VENDOR;
@@ -398,7 +402,8 @@ export async function updateCamera(
         where: { id },
         data: {
             ...(battery ? { offlineSince: null, offlineReportedAt: null } : {}),
-            ...(moved ? { controlPin: null, hardwareAddress: null } : {}),
+            ...(moved ? { controlPin: null, addressMovedFrom: null, addressMovedAt: null } : {}),
+            ...(moved && !sameHardware ? { hardwareAddress: null } : {}),
             placeId: input.placeId || null,
             name: input.name,
             zone: input.zone || null,
@@ -434,6 +439,19 @@ export async function updateCamera(
     });
     if (!input.enabled || moved || existing.reachVia !== input.reachVia) await endCameraTalk(id);
     return toView(row);
+}
+
+/** Whether the camera's new address is where its known MAC answers, as when the
+ *  owner takes the address it was found at by that MAC: the same unit, so what
+ *  identifies it is kept. */
+async function stillAnswersAs(
+    existing: { address: string; vendor: string; hardwareAddress: string | null },
+    input: CameraInput
+): Promise<boolean> {
+    if (!existing.hardwareAddress || existing.vendor !== input.vendor) return false;
+    const address = input.address.trim();
+    const macs = await macsAt([address]).catch(() => new Map<string, string>());
+    return sameMac(macs.get(address), existing.hardwareAddress);
 }
 
 /** Remove a camera and everything it recorded. The rows cascade; the files it

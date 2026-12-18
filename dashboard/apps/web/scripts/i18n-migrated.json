@@ -361,6 +361,7 @@
         "places/src/screens/camera-tile.tsx",
         "places/src/screens/camera-viewer.tsx",
         "places/src/screens/cameras/camera-dialog.tsx",
+        "places/src/screens/cameras/address-follow-notice.tsx",
         "places/src/screens/cameras/camera-routes.tsx",
         "places/src/screens/cameras/camera-sets-dialog.tsx",
         "places/src/screens/cameras/cameras-view.tsx",

@@ -3,7 +3,6 @@
         "address": "Dirección IP",
         "mac": "Dirección MAC",
         "failed": "No se pudieron leer los datos de red.",
-        "addressMoved": "Dirección actualizada a {address} (cambió de red).",
         "addressMovedFrom": "Dirección actualizada a {address} (cambió de red). Antes era {from}.",
         "addressSuggest": "Usar {address} (encontrada por su MAC)",
         "addressMissing": "Nada responde en esta dirección.",
@@ -11,8 +10,8 @@
         "addressFinding": "Buscando...",
         "addressFindNone": "No se encontró ningún dispositivo con el puerto de esta cámara abierto en las redes que Polaris alcanza.",
         "addressFindUse": "Usar",
-        "addressFindVendor": "Fabricante desconocido",
-        "addressFindNoMac": "MAC desconocida"
+        "addressFindVendor": "Marca desconocida",
+        "addressFindNoMac": "Sin MAC"
     },
     "camera": {
         "batteryNoPicture": "Sin imagen. Abre sus ajustes para probarla.",

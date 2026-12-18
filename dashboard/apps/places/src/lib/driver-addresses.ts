@@ -301,7 +301,6 @@ export function withAddresses(driver: DeviceDriver): DeviceDriver {
                     base[one.key] = to;
                     moved.delete(at);
                     changed = true;
-                    void announceMove(id, one.key, one.ip, to);
                 }
                 if (mac && base[one.key + MAC_SUFFIX] !== mac) {
                     base[one.key + MAC_SUFFIX] = mac;
@@ -325,15 +324,25 @@ export function withAddresses(driver: DeviceDriver): DeviceDriver {
     };
 }
 
-/** Say, in the audit trail, that a device was followed to a new address. */
-async function announceMove(connection: string, key: string, from: string, to: string) {
-    await host.auditService
-        .recordAudit({
-            actorId: null,
-            action: "places.device.address-followed",
-            targetType: "device-connection",
-            targetId: connection,
-            metadata: { field: key, from, to }
-        })
-        .catch(() => undefined);
+/** Say, in the audit trail, which address fields of an account a renewal
+ *  moved to where their MAC answers now. Never throws. */
+export async function announceMoves(
+    accountId: string,
+    connection: string,
+    before: Credentials,
+    after: Credentials
+): Promise<void> {
+    for (const one of followed(connection, before)) {
+        const to = after[one.key]?.trim();
+        if (!to || to === one.ip || !canonicalMac(after[one.key + MAC_SUFFIX])) continue;
+        await host.auditService
+            .recordAudit({
+                actorId: null,
+                action: "places.device.address-followed",
+                targetType: "place-device-account",
+                targetId: accountId,
+                metadata: { connection, field: one.key, from: one.ip, to }
+            })
+            .catch(() => undefined);
+    }
 }

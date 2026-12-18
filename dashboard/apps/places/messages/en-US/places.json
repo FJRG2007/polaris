@@ -3,7 +3,6 @@
         "address": "IP address",
         "mac": "MAC address",
         "failed": "Could not read the network details.",
-        "addressMoved": "Address updated to {address} (it moved networks).",
         "addressMovedFrom": "Address updated to {address} (it moved networks). It was {from}.",
         "addressSuggest": "Use {address} (found by its MAC)",
         "addressMissing": "Nothing answers at this address.",
