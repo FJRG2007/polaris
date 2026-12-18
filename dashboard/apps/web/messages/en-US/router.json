@@ -1057,5 +1057,97 @@
             "invalid": "Check the highlighted fields.",
             "gone": "That network no longer has a portal. Reload to see the current list."
         }
+    },
+    "tools": {
+        "intro": "Run checks from the router itself: reach a host, follow its route, watch an interface, see who is using it, and wake a device.",
+        "router": "Router",
+        "noRouter": "No MikroTik router yet",
+        "noRouterBody": "Add a MikroTik router under Network equipment to run these tools from it.",
+        "goEquipment": "Add a router",
+        "panels": {
+            "label": "Which tool",
+            "ping": "Ping",
+            "traceroute": "Traceroute",
+            "traffic": "Traffic",
+            "torch": "Top talkers",
+            "wake": "Wake on LAN"
+        },
+        "target": "Host or address",
+        "targetPlaceholder": "example.test or 10.0.0.1",
+        "count": "Probes",
+        "maxHops": "Max hops",
+        "source": "Leave from",
+        "sourceAuto": "Router's choice",
+        "sourceInterface": "Interface {name}",
+        "sourceAddress": "{address} on {interface}",
+        "interface": "Interface",
+        "run": "Run",
+        "running": "Running",
+        "stop": "Stop",
+        "noAnswer": "No response",
+        "ms": "{value} ms",
+        "ping": {
+            "empty": "Nothing run yet. Type a host and press Run.",
+            "summary": "{received} of {sent} answered, {loss}% lost.",
+            "rtt": "Round trip {min} / {avg} / {max} ms.",
+            "seq": "#",
+            "host": "From",
+            "time": "Time",
+            "ttl": "TTL"
+        },
+        "trace": {
+            "empty": "Nothing run yet. Type a host and press Run.",
+            "none": "The router returned no hops.",
+            "hop": "Hop",
+            "address": "Address",
+            "loss": "Loss",
+            "last": "Last",
+            "avg": "Average",
+            "best": "Best",
+            "worst": "Worst"
+        },
+        "traffic": {
+            "hint": "Updates every 2 seconds while this page is open.",
+            "rx": "Received",
+            "tx": "Sent"
+        },
+        "graphing": {
+            "on": "The router is graphing its interfaces",
+            "onBody": "Graphed: {interfaces}. Its stored history stays on the router; the charts above show this visit.",
+            "off": "Graphing is not enabled on the router",
+            "offBody": "Turn it on so the router starts keeping interface history of its own.",
+            "enable": "Turn on graphing",
+            "enableTitle": "Turn on graphing?",
+            "enableBody": "The router will start graphing every interface in its memory. Nothing else on it changes.",
+            "enabled": "Graphing is on."
+        },
+        "torch": {
+            "seconds": "Seconds",
+            "empty": "Nothing run yet. Pick an interface and press Run.",
+            "none": "No traffic was seen on that interface.",
+            "source": "From",
+            "destination": "To",
+            "protocol": "Protocol",
+            "sent": "Sent",
+            "received": "Received"
+        },
+        "wake": {
+            "search": "Search by name, address or MAC",
+            "none": "No devices match.",
+            "send": "Wake up",
+            "sent": "Wake-up sent to {name}.",
+            "noInterface": "The router has not learned which port this device is on."
+        },
+        "errors": {
+            "badTarget": "Type a host name or an IP address.",
+            "badCount": "Choose between 1 and 10 probes.",
+            "badHops": "Choose between 1 and 30 hops.",
+            "badTimeout": "That wait is out of range.",
+            "tooLong": "That would take too long. Use fewer hops.",
+            "badSource": "That source address is not valid.",
+            "badInterface": "That interface name is not valid.",
+            "badSeconds": "Choose between 1 and 10 seconds.",
+            "badMac": "That MAC address is not valid."
+        }
     }
 }
