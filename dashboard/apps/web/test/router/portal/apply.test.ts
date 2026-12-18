@@ -102,8 +102,19 @@ describe("applying a portal network", () => {
     });
 
     it("puts the pages under flash/ on a router that keeps its files there", async () => {
-        const { router, transport } = routerWith([{ ".id": "*1", name: "flash", type: "directory" }]);
-        await applyToRouter(router, plan({ mode: "voucher" }), null, () => router, undefined, undefined, null, ROUTER_ID);
+        const { router, transport } = routerWith([
+            { ".id": "*1", name: "flash", type: "directory" }
+        ]);
+        await applyToRouter(
+            router,
+            plan({ mode: "voucher" }),
+            null,
+            () => router,
+            undefined,
+            undefined,
+            null,
+            ROUTER_ID
+        );
         const names = transport.sent
             .filter((one) => one.method === "PUT" && one.url.endsWith("/rest/file"))
             .map((one) => JSON.parse(one.body!) as { name: string; type?: string })
@@ -119,7 +130,16 @@ describe("applying a portal network", () => {
 
     it("touches no file and no Hotspot menu for a network without a portal", async () => {
         const { router, transport } = routerWith();
-        await applyToRouter(router, plan(null), null, () => router, undefined, undefined, null, ROUTER_ID);
+        await applyToRouter(
+            router,
+            plan(null),
+            null,
+            () => router,
+            undefined,
+            undefined,
+            null,
+            ROUTER_ID
+        );
         expect(transport.sent.some((one) => one.url.includes("/rest/file"))).toBe(false);
         expect(transport.sent.some((one) => one.url.includes("/rest/ip/hotspot"))).toBe(false);
     });
