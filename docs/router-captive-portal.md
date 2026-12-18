@@ -49,8 +49,15 @@ The router holds only users in use. Vouchers and guests live in Polaris
 
 Records go through the normal apply flow (undo job first, canceled only once the router
 answers). The pages are written before it, since they are harmless until a Hotspot names them,
-and pages of a removed portal are deleted only after the change is confirmed. Hotspot menus
-are read only when a network has a portal, so a router without one is never asked.
+and pages of a removed portal are deleted only after the change is confirmed. The pages'
+directory (`polaris-portal-<id>/`) is created first, since RouterOS refuses a file whose
+directory does not exist; a router that already has it refuses the second attempt harmlessly.
+Hotspot menus are read only when a network has a portal, so a router without one is never asked.
+
+A write RouterOS or the controller refuses is logged server-side with the method, the path and
+the device's own reason, so "the device refused the request" on screen is not the last anyone
+sees of it. Passwords, passphrases, scripts and file contents never reach that log; a voucher's
+code, stored as the Hotspot user's name, is hidden the same way.
 
 ## Staff
 
