@@ -161,16 +161,16 @@ before the second vendor is started, not after.
 
 ### 2.1 Networks, VLAN, DHCP, DNS
 
-| Item                                                                                                                                               | Today                                    |
-| -------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
-| VLAN, subnet, role, DHCP, access and trunk ports                                                                                                   | done                                     |
-| Advanced DHCP (range, lease, DNS, domain, NTP, fixed addresses)                                                                                    | P1                                       |
+| Item                                                                                                                                               | Today                                                                                   |
+| -------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| VLAN, subnet, role, DHCP, access and trunk ports                                                                                                   | done                                                                                    |
+| Advanced DHCP (range, lease, DNS, domain, NTP, fixed addresses)                                                                                    | P1                                                                                      |
 | Local DNS names (`nas.home` to an address; static `/ip dns static`, owned records)                                                                 | partial: A, AAAA, CNAME add/edit/remove on the router's own DNS, not scoped per network |
-| Per-network ad and tracker blocking (a DNS blocklist applied to the DNS servers handed to that network; the router forwards to a Polaris resolver) | no                                       |
-| NTP service on the router itself (`/system ntp server`)                                                                                            | no                                       |
-| mDNS between chosen networks (reflector, see 2.7)                                                                                                  | no                                       |
-| Per-network IPv6 (prefix delegation, RA)                                                                                                           | no                                       |
-| Plan history and one-click restore of an earlier plan                                                                                              | no (the undo job covers one change only) |
+| Per-network ad and tracker blocking (a DNS blocklist applied to the DNS servers handed to that network; the router forwards to a Polaris resolver) | no                                                                                      |
+| NTP service on the router itself (`/system ntp server`)                                                                                            | no                                                                                      |
+| mDNS between chosen networks (reflector, see 2.7)                                                                                                  | no                                                                                      |
+| Per-network IPv6 (prefix delegation, RA)                                                                                                           | no                                                                                      |
+| Plan history and one-click restore of an earlier plan                                                                                              | no (the undo job covers one change only)                                                |
 
 Order: local DNS names, NTP, ad blocking, mDNS, IPv6, history.
 
@@ -208,8 +208,8 @@ traffic through the router, not between two devices on the same switch.
 | PPPoE                                                               | no                                                                                    |
 | Check interval, failure threshold, several probes (Netwatch design) | no                                                                                    |
 | Port forwards (`/ip firewall nat dst-nat`, with hairpin)            | partial (the Router app has a forward dialog for the Linux machine, not for RouterOS) |
-| UPnP / NAT-PMP (`/ip upnp`) with the list of active mappings        | done for UPnP (`/ip upnp`, mappings with the client name); no NAT-PMP               |
-| Dynamic DNS (provider update from Polaris, or `/ip cloud`)          | partial: `/ip cloud` DDNS name on/off, no provider update                           |
+| UPnP / NAT-PMP (`/ip upnp`) with the list of active mappings        | done for UPnP (`/ip upnp`, mappings with the client name); no NAT-PMP                 |
+| Dynamic DNS (provider update from Polaris, or `/ip cloud`)          | partial: `/ip cloud` DDNS name on/off, no provider update                             |
 | VPN into the router (WireGuard server and peers)                    | partial (VPN app exists on its own; not bound to the router)                          |
 | Outage history and uptime per line                                  | no                                                                                    |
 

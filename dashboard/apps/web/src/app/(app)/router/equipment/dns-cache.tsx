@@ -37,7 +37,9 @@ export function CacheSection({
     const read = useVpnRead<{ cache: CachePage }>(
         `router:equipment:dns-cache:${routerId}:${open}:${asked}`,
         () =>
-            open ? actions.readDnsCacheAction({ routerId, search: asked }) : Promise.resolve(CLOSED),
+            open
+                ? actions.readDnsCacheAction({ routerId, search: asked })
+                : Promise.resolve(CLOSED),
         t("errors.generic")
     );
     const cache = open ? (read.data?.cache ?? null) : null;
@@ -48,11 +50,7 @@ export function CacheSection({
                     {t("ipServices.cache.title")}
                     {usedKiB === null ? "" : ` - ${t("ipServices.cache.used", { kib: usedKiB })}`}
                 </h4>
-                <ui.Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => setOpen((now) => !now)}
-                >
+                <ui.Button size="sm" variant="outline" onClick={() => setOpen((now) => !now)}>
                     {open ? t("ipServices.cache.hide") : t("ipServices.cache.show")}
                 </ui.Button>
                 <ui.Button
@@ -78,7 +76,9 @@ export function CacheSection({
                     />
                     <ReadFailure error={read.error} onRetry={read.reload} />
                     {cache === null ? (
-                        read.error ? null : <ui.Skeleton className="h-24 w-full" />
+                        read.error ? null : (
+                            <ui.Skeleton className="h-24 w-full" />
+                        )
                     ) : cache.rows.length === 0 ? (
                         <p className="text-sm text-muted-foreground">
                             {t("ipServices.cache.empty")}

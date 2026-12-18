@@ -593,21 +593,21 @@ Each unit is meant to fit one PR. Prefer items that reuse what is already read.
 
 1. **Land the open PRs** (#1701, #1702, #1703, #1705, #1707) - nothing below
    should start on the same files before they merge.
-1a. **Router management basics (WinBox System, P1)** - health card, identity,
+   1a. **Router management basics (WinBox System, P1)** - health card, identity,
    clock and NTP, admin password and users, services check (close winbox,
    telnet, ftp, www), reboot, firmware upgrade, backup and export (M).
 2. **Starlink line status** (dish state, obstruction, outage) on the WAN panel,
    finishing the in-progress work (M).
 3. **WAN health history and speed test** - keep probe latency and loss per line,
    graph it, on-demand and scheduled speed test (M).
-3a. **Router diagnostics (WinBox Log and Tools, P1)** - log viewer with topics,
+   3a. **Router diagnostics (WinBox Log and Tools, P1)** - log viewer with topics,
    ping, traceroute, Wake on LAN, interface and queue graphs (M).
 4. **PPPoE and IPv6 on RouterOS lines** - brings RouterOS to the Linux level (M).
-4a. **WinBox Interfaces and IP gaps, P1** - Ethernet and PoE settings,
+   4a. **WinBox Interfaces and IP gaps, P1** - Ethernet and PoE settings,
    interface enable/disable with counters, address and static-route editors,
    DHCP client options, hotspot walled-garden hostnames (M).
 5. **Port forwards on RouterOS**, same dialog as Linux (M).
-5a. **DNS, DDNS and UPnP (WinBox IP, P1)** - static DNS entries, DoH, cache
+   5a. **DNS, DDNS and UPnP (WinBox IP, P1)** - static DNS entries, DoH, cache
    flush, IP Cloud/DDNS hostname, UPnP toggle and mappings, live Connections
    table with kill (M). **Done**, REST field names not yet checked on a device.
    5b. **Queues (WinBox Queues, P1)** - simple-queue editor per device and network,
@@ -625,7 +625,7 @@ Each unit is meant to fit one PR. Prefer items that reuse what is already read.
     DoH endpoints) (M).
 12. **Config history, diff and restore, scheduled router backups** (M).
 13. **UniFi firmware status and upgrade, AP restart and locate** (M).
-13a. **Wi-Fi on RouterOS radios (WinBox WiFi, P1)** - SSID, password, band,
+    13a. **Wi-Fi on RouterOS radios (WinBox WiFi, P1)** - SSID, password, band,
     channel and power through the `wifi` package, the same dialog as UniFi, and
     radio clients merged into Clients (L).
 14. **Channel, width and power per AP, band steering and minimum RSSI** (L).
