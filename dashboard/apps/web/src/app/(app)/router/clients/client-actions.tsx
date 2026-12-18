@@ -17,7 +17,7 @@ import * as actions from "./actions";
 import { Field } from "../router-field";
 import { useEffect, useState } from "react";
 import { RestrictionFields } from "./restriction-fields";
-import { useConfirm } from "@/components/confirm-dialog";
+import { useClientRun } from "./use-client-run";
 import { usePolicies } from "./policy-dialog";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { Client } from "@/lib/router/equipment/clients/merge";
@@ -31,29 +31,28 @@ import {
     type Draft
 } from "./restriction-draft";
 
-type Local = Partial<Pick<Client, "blocked" | "restriction" | "limit" | "policy" | "fixed">>;
-
 const NO_POLICY = "none";
 
 export function ClientActions({
     routerId,
     client,
     onChanged,
-    onManagePolicies
+    onManagePolicies,
+    focus = null
 }: {
     routerId: string;
     client: Client;
+    /** Where to take the reader on opening: the name field, or the access controls. */
+    focus?: "name" | "access" | null;
     /** Called once a change has been made, so the list reads the router again. */
     onChanged: () => void;
     /** Opens the policies dialog in place of this sheet: one modal at a time. */
     onManagePolicies: () => void;
 }) {
     const t = useTranslations("router");
-    const toast = ui.useToast();
-    const [confirm, confirmElement] = useConfirm();
-    const [busy, setBusy] = useState<string | null>(null);
+    const { busy, local, setLocal, run, confirmElement, confirmSelf, block, unblock, fix } =
+        useClientRun(routerId, onChanged);
     const [name, setName] = useState(client.customName);
-    const [local, setLocal] = useState<Local>({});
     const policies = usePolicies(routerId);
     // What is true now, as far as this sheet knows: the row, with what was just asked on top.
     const shown = { ...client, ...local };
@@ -65,86 +64,15 @@ export function ClientActions({
     // The list read the router again: its answer is the truth, whatever was asked.
     useEffect(() => setLocal({}), [client]);
 
-    /**
-     * Applies `patch` at once; puts it back if the call fails, or answers null because
-     * the reader said no. Returns whether it held.
-     */
-    async function run(
-        key: string,
-        patch: Local,
-        call: () => Promise<{ error?: string } | null>,
-        done: string
-    ): Promise<boolean> {
-        setBusy(key);
-        setLocal((current) => ({ ...current, ...patch }));
-        const answer = await call().catch(() => ({ error: t("errors.generic") }));
-        setBusy(null);
-        if (answer === null) {
-            setLocal({});
-            return false;
-        }
-        if (answer.error !== undefined) {
-            setLocal({});
-            await confirm({ title: answer.error, alert: true });
-        } else toast.show({ title: done });
-        onChanged();
-        return answer.error === undefined;
-    }
-
-    /** The extra yes cutting off the machine the operator is on needs. */
-    async function confirmSelf(body: string): Promise<boolean> {
-        if (!client.self) return true;
-        return confirm({
-            title: t("devices.self.title"),
-            description: body,
-            confirmLabel: t("devices.self.confirm"),
-            danger: true
-        });
-    }
-
-    async function block() {
-        const yes = client.self
-            ? await confirmSelf(t("devices.self.blockBody"))
-            : await confirm({
-                  title: t("devices.actions.blockTitle"),
-                  description: t("devices.actions.blockBody"),
-                  confirmLabel: t("devices.actions.block"),
-                  danger: true
-              });
-        if (yes)
-            await run(
-                "block",
-                { blocked: true },
-                () =>
-                    actions.blockClientAction({
-                        routerId,
-                        mac: client.mac,
-                        blocked: true,
-                        confirmSelf: client.self
-                    }),
-                t("devices.actions.blocked")
-            );
-    }
-
-    async function fix(fixed: boolean) {
-        const send = (allowFiltering: boolean) =>
-            actions.fixedClientAction({ routerId, mac: client.mac, fixed, allowFiltering });
-        await run(
-            "fixed",
-            { fixed },
-            async () => {
-                const answer = await send(false);
-                if (answer.error === undefined || answer.code !== "filteringOff") return answer;
-                const again = await confirm({
-                    title: t("applyTitle"),
-                    description: t("equipment.filteringAgain"),
-                    confirmLabel: t("apply")
-                });
-                return again ? send(true) : null;
-            },
-            fixed ? t("devices.actions.fixedMade") : t("devices.actions.fixedReleased")
-        );
-    }
+    // Opened from a row's menu for one of these: land on it once the sheet has settled.
+    useEffect(() => {
+        if (focus === null) return;
+        const timer = setTimeout(() => {
+            if (focus === "name") document.getElementById("client-name")?.focus();
+            else document.getElementById("client-access")?.scrollIntoView({ block: "start" });
+        }, 150);
+        return () => clearTimeout(timer);
+    }, [focus]);
 
     const restriction = restrictionOf(draft);
     const limit = limitOf(draft);
@@ -160,7 +88,7 @@ export function ClientActions({
     async function applyAccess() {
         if (!restriction.ok || !limit.ok) return;
         const cutsOff = restriction.value !== null && restriction.value.scope !== "destinations";
-        if (restrictionChanged && cutsOff && !(await confirmSelf(t("devices.self.restrictBody"))))
+        if (restrictionChanged && cutsOff && !(await confirmSelf(client, t("devices.self.restrictBody"))))
             return;
         if (restrictionChanged) {
             const done = await run(
@@ -212,7 +140,7 @@ export function ClientActions({
     async function assign(policyId: string | null) {
         const policy = policies.data?.items.find((one) => one.id === policyId) ?? null;
         const cutsOff = policy?.restriction && policy.restriction.scope !== "destinations";
-        if (cutsOff && !(await confirmSelf(t("devices.self.restrictBody")))) return;
+        if (cutsOff && !(await confirmSelf(client, t("devices.self.restrictBody")))) return;
         await run(
             "policy",
             // Its own restriction and cap stay: a policy adds to them, it never replaces them.
@@ -274,7 +202,7 @@ export function ClientActions({
                 </Field>
             </form>
 
-            <div className="flex min-w-0 flex-col gap-2">
+            <div id="client-access" className="flex min-w-0 flex-col gap-2">
                 <h4 className="text-sm font-medium">{t("devices.access.title")}</h4>
                 <Field
                     id="client-policy"
@@ -378,19 +306,7 @@ export function ClientActions({
                             size="sm"
                             variant="outline"
                             disabled={working}
-                            onClick={() =>
-                                void run(
-                                    "block",
-                                    { blocked: false },
-                                    () =>
-                                        actions.blockClientAction({
-                                            routerId,
-                                            mac: client.mac,
-                                            blocked: false
-                                        }),
-                                    t("devices.actions.unblocked")
-                                )
-                            }
+                            onClick={() => void unblock(client)}
                         >
                             {busy === "block" ? (
                                 spinner
@@ -404,7 +320,7 @@ export function ClientActions({
                             size="sm"
                             variant="outline"
                             disabled={working}
-                            onClick={() => void block()}
+                            onClick={() => void block(client)}
                         >
                             {busy === "block" ? spinner : <Ban className="size-4" aria-hidden />}
                             {t("devices.actions.block")}
@@ -414,7 +330,7 @@ export function ClientActions({
                         size="sm"
                         variant="outline"
                         disabled={working}
-                        onClick={() => void fix(!shown.fixed)}
+                        onClick={() => void fix(client, !shown.fixed)}
                     >
                         {busy === "fixed" ? spinner : <Pin className="size-4" aria-hidden />}
                         {shown.fixed

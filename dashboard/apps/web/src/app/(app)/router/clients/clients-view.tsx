@@ -23,12 +23,30 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { RelativeTime } from "@/components/relative-time";
 import { useVpnRead } from "@/app/(app)/vpn/use-vpn-read";
 import { DeviceIcon, deviceKindText } from "./device-icon";
+import { useClientRun } from "./use-client-run";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { networkLabel } from "@/lib/router/equipment/clients/network-label";
 import { useDisplayFormat } from "@/components/display-format";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { Client } from "@/lib/router/equipment/clients/merge";
 import { NO_FILTERS, useClientPages, type ClientFilters } from "./use-client-pages";
-import { Cable, Loader2, MonitorSmartphone, RefreshCw, Search, Users, Wifi } from "lucide-react";
+import {
+    Ban,
+    Cable,
+    Copy,
+    Gauge,
+    Loader2,
+    MonitorSmartphone,
+    MoreHorizontal,
+    PanelRight,
+    Pencil,
+    Pin,
+    RefreshCw,
+    Search,
+    ShieldCheck,
+    Users,
+    Wifi
+} from "lucide-react";
 
 /** How long typing pauses before the search is sent. */
 const TYPING_MS = 250;
@@ -125,9 +143,14 @@ function Devices({
     const [text, setText] = useState("");
     const [filters, setFilters] = useState<ClientFilters>(NO_FILTERS);
     const [opened, setOpened] = useState<string | null>(null);
+    const [focus, setFocus] = useState<"name" | "access" | null>(null);
     const [policiesOpen, setPoliciesOpen] = useState(false);
     const read = useClientPages(routerId, filters);
     const state = read.state;
+    // One set of answers for every row's menu: a confirm survives its row scrolling away.
+    const rowRun = useClientRun(routerId ?? "", read.reload);
+    const toast = ui.useToast();
+    const { copy } = ui.useCopied();
 
     useEffect(() => {
         const timer = setTimeout(() => {
@@ -142,8 +165,20 @@ function Devices({
         filters.q !== "" ||
         filters.network !== "" ||
         filters.online !== "all" ||
-        filters.via !== "all";
+        filters.via !== "all" ||
+        filters.internet;
     const networks = state?.meta.networks ?? [];
+
+    function openSheet(mac: string, where: "name" | "access" | null = null) {
+        setFocus(where);
+        setOpened(mac);
+    }
+
+    function copyValue(value: string, label: string) {
+        void copy(value).then((done) => {
+            if (done) toast.show({ title: t("devices.menu.copied", { what: label }) });
+        });
+    }
 
     function clear() {
         setText("");
@@ -186,7 +221,10 @@ function Devices({
                     }
                     options={[
                         { value: ALL, label: t("devices.networkAll") },
-                        ...networks.map((one) => ({ value: one.id, label: one.name }))
+                        ...networks.map((one) => ({
+                            value: one.id,
+                            label: networkLabel(one, t("devices.ownNetwork"))
+                        }))
                     ]}
                     className="w-44"
                 />
@@ -236,6 +274,16 @@ function Devices({
                         { value: "wifi", label: t("devices.via.wifi") }
                     ]}
                 />
+                <label className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+                    <ui.Switch
+                        checked={filters.internet}
+                        onChange={(internet) => setFilters({ ...filters, internet })}
+                        aria-label={t("devices.internetSide.show")}
+                    />
+                    <span className="min-w-0 truncate" title={t("devices.internetSide.hint")}>
+                        {t("devices.internetSide.show")}
+                    </span>
+                </label>
                 {state ? (
                     <p className="min-w-0 text-xs text-muted-foreground">
                         {t("devices.counts", {
@@ -287,15 +335,19 @@ function Devices({
                         loadingMore={read.more}
                         failed={read.error !== null}
                         onMore={read.showMore}
-                        onOpen={setOpened}
+                        onOpen={openSheet}
+                        run={rowRun}
+                        onCopy={copyValue}
                     />
                 )}
             </div>
             {routerId ? (
                 <>
+                    {rowRun.confirmElement}
                     <ClientSheet
                         routerId={routerId}
                         client={open}
+                        focus={focus}
                         onClose={() => setOpened(null)}
                         onChanged={read.reload}
                         onManagePolicies={() => {
@@ -322,7 +374,9 @@ function DeviceList({
     loadingMore,
     failed,
     onMore,
-    onOpen
+    onOpen,
+    run,
+    onCopy
 }: {
     items: readonly Client[];
     hasMore: boolean;
@@ -330,7 +384,9 @@ function DeviceList({
     /** The last read failed: the next page waits for one that works, or for "Try again". */
     failed: boolean;
     onMore: () => void;
-    onOpen: (mac: string) => void;
+    onOpen: (mac: string, where?: "name" | "access") => void;
+    run: ReturnType<typeof useClientRun>;
+    onCopy: (value: string, label: string) => void;
 }) {
     const scroller = useRef<HTMLDivElement>(null);
     const rows = useVirtualizer({
@@ -363,7 +419,7 @@ function DeviceList({
                             className="absolute inset-x-0 top-0 min-w-0 border-b border-border last:border-b-0"
                             style={{ transform: `translateY(${row.start}px)` }}
                         >
-                            <DeviceRow client={client} onOpen={() => onOpen(client.mac)} />
+                            <DeviceRow client={client} onOpen={onOpen} run={run} onCopy={onCopy} />
                         </li>
                     );
                 })}
@@ -378,7 +434,17 @@ function DeviceList({
     );
 }
 
-function DeviceRow({ client, onOpen }: { client: Client; onOpen: () => void }) {
+function DeviceRow({
+    client,
+    onOpen,
+    run,
+    onCopy
+}: {
+    client: Client;
+    onOpen: (mac: string, where?: "name" | "access") => void;
+    run: ReturnType<typeof useClientRun>;
+    onCopy: (value: string, label: string) => void;
+}) {
     const t = useTranslations("router");
     const format = useDisplayFormat();
     const path = client.path;
@@ -386,92 +452,187 @@ function DeviceRow({ client, onOpen }: { client: Client; onOpen: () => void }) {
         client.vendor ?? (client.privateMac ? t("devices.privateMac") : t("devices.unknownMaker"));
     const kind = deviceKindText(t, client);
     return (
-        <button
-            type="button"
-            onClick={onOpen}
-            className={`${ROW} transition-colors hover:bg-muted/50`}
-        >
-            <span className="flex min-w-0 items-center gap-3">
-                <DeviceIcon guess={client.device} title={kind} />
-                <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="flex min-w-0 items-center gap-2">
-                        <span
-                            className={`size-2 shrink-0 rounded-full ${client.online ? "bg-success" : "bg-muted-foreground/40"}`}
-                            aria-hidden
-                        />
-                        <span className="min-w-0 truncate text-sm font-medium">
-                            {client.name || t("devices.unnamed")}
+        <div className="flex min-w-0 items-center">
+            <button
+                type="button"
+                onClick={() => onOpen(client.mac)}
+                className={`${ROW} flex-1 transition-colors hover:bg-muted/50`}
+            >
+                <span className="flex min-w-0 items-center gap-3">
+                    <DeviceIcon guess={client.device} title={kind} />
+                    <span className="flex min-w-0 flex-1 flex-col">
+                        <span className="flex min-w-0 items-center gap-2">
+                            <span
+                                className={`size-2 shrink-0 rounded-full ${client.online ? "bg-success" : "bg-muted-foreground/40"}`}
+                                aria-hidden
+                            />
+                            <span className="min-w-0 truncate text-sm font-medium">
+                                {client.name || t("devices.unnamed")}
+                            </span>
+                            {client.self ? (
+                                <ui.Badge variant="primary">{t("devices.thisDevice")}</ui.Badge>
+                            ) : null}
+                            {client.blocked ? (
+                                <ui.Badge variant="danger">{t("devices.blockedBadge")}</ui.Badge>
+                            ) : null}
+                            {client.restriction ? (
+                                <ui.Badge variant="warning">{t("devices.restrictedBadge")}</ui.Badge>
+                            ) : null}
+                            {client.limit ? (
+                                <ui.Badge variant="warning">{t("devices.limitedBadge")}</ui.Badge>
+                            ) : null}
+                            {client.line ? (
+                                <ui.Badge variant="neutral">{t("devices.internetSide.badge")}</ui.Badge>
+                            ) : null}
                         </span>
-                        {client.self ? (
-                            <ui.Badge variant="primary">{t("devices.thisDevice")}</ui.Badge>
-                        ) : null}
-                        {client.blocked ? (
-                            <ui.Badge variant="danger">{t("devices.blockedBadge")}</ui.Badge>
-                        ) : null}
-                        {client.restriction ? (
-                            <ui.Badge variant="warning">{t("devices.restrictedBadge")}</ui.Badge>
-                        ) : null}
-                        {client.limit ? (
-                            <ui.Badge variant="warning">{t("devices.limitedBadge")}</ui.Badge>
-                        ) : null}
-                    </span>
-                    <span className="min-w-0 truncate text-xs text-muted-foreground" title={maker}>
-                        {client.device.kind === "unknown" ? maker : `${kind} - ${maker}`}
+                        <span className="min-w-0 truncate text-xs text-muted-foreground" title={maker}>
+                            {client.device.kind === "unknown" ? maker : `${kind} - ${maker}`}
+                        </span>
                     </span>
                 </span>
-            </span>
-            <span className="min-w-0 truncate font-mono text-xs">
-                {client.ip ?? (
-                    <span className="font-sans text-muted-foreground">
-                        {t("devices.noAddress")}
+                <span className="min-w-0 truncate font-mono text-xs">
+                    {client.ip ?? (
+                        <span className="font-sans text-muted-foreground">
+                            {t("devices.noAddress")}
+                        </span>
+                    )}
+                    <span className="block truncate text-muted-foreground" title={client.mac}>
+                        {client.mac}
                     </span>
-                )}
-                <span className="block truncate text-muted-foreground" title={client.mac}>
-                    {client.mac}
                 </span>
-            </span>
-            <span className="min-w-0 truncate text-xs text-muted-foreground">
-                {client.network?.name ?? "-"}
-            </span>
-            <span className="flex min-w-0 items-center gap-1.5 text-xs">
-                {path?.kind === "wifi" ? (
-                    <>
-                        <Wifi className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-                        <span className="min-w-0 truncate">
-                            {t("devices.wifiOn", {
-                                ssid: path.ssid || "-",
-                                ap: path.ap || path.apMac
-                            })}
-                            {path.band ? ` - ${BAND_NAMES[path.band]}` : ""}
-                            {path.signal !== null
-                                ? ` - ${t("devices.signal", { dbm: path.signal })}`
-                                : ""}
+                <span
+                    className="min-w-0 truncate text-xs text-muted-foreground"
+                    title={client.network?.native ? client.network.name : undefined}
+                >
+                    {client.network ? networkLabel(client.network, t("devices.ownNetwork")) : "-"}
+                </span>
+                <span className="flex min-w-0 items-center gap-1.5 text-xs">
+                    {path?.kind === "wifi" ? (
+                        <>
+                            <Wifi className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+                            <span className="min-w-0 truncate">
+                                {t("devices.wifiOn", {
+                                    ssid: path.ssid || "-",
+                                    ap: path.ap || path.apMac
+                                })}
+                                {path.band ? ` - ${BAND_NAMES[path.band]}` : ""}
+                                {path.signal !== null
+                                    ? ` - ${t("devices.signal", { dbm: path.signal })}`
+                                    : ""}
+                            </span>
+                        </>
+                    ) : path?.kind === "wired" ? (
+                        <>
+                            <Cable className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+                            <span className="min-w-0 truncate">
+                                {t("devices.wiredOn", { port: path.port || "-" })}
+                            </span>
+                        </>
+                    ) : (
+                        <span className="min-w-0 truncate text-muted-foreground">
+                            {t("devices.notConnected")}
                         </span>
-                    </>
-                ) : path?.kind === "wired" ? (
-                    <>
-                        <Cable className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-                        <span className="min-w-0 truncate">
-                            {t("devices.wiredOn", { port: path.port || "-" })}
+                    )}
+                </span>
+                <span className="min-w-0 text-xs md:text-end">
+                    {client.online ? (
+                        <ui.Badge variant="success">{t("devices.online")}</ui.Badge>
+                    ) : (
+                        <span className="block truncate text-muted-foreground">
+                            {client.lastSeen
+                                ? t("devices.lastSeen", { when: format.dateTime(client.lastSeen) })
+                                : t("devices.neverSeen")}
                         </span>
-                    </>
+                    )}
+                </span>
+            </button>
+            <RowMenu client={client} run={run} onOpen={onOpen} onCopy={onCopy} />
+        </div>
+    );
+}
+
+/** The three dots on a row; a right-click on the row opens the same menu. */
+function RowMenu({
+    client,
+    run,
+    onOpen,
+    onCopy
+}: {
+    client: Client;
+    run: ReturnType<typeof useClientRun>;
+    onOpen: (mac: string, where?: "name" | "access") => void;
+    onCopy: (value: string, label: string) => void;
+}) {
+    const t = useTranslations("router");
+    const label = client.name || client.mac;
+    const working = run.busy !== null;
+    return (
+        <ui.DropdownMenu>
+            <ui.DropdownMenuTrigger asChild>
+                <ui.Button
+                    size="icon"
+                    variant="ghost"
+                    className="me-2 shrink-0"
+                    aria-label={t("devices.menu.for", { name: label })}
+                    title={t("devices.menu.more")}
+                >
+                    <MoreHorizontal className="size-4" aria-hidden />
+                </ui.Button>
+            </ui.DropdownMenuTrigger>
+            <ui.DropdownMenuContent align="end" className="w-56">
+                <ui.DropdownMenuItem onSelect={() => onOpen(client.mac)}>
+                    <PanelRight className="size-3.5" aria-hidden />
+                    {t("devices.menu.details")}
+                </ui.DropdownMenuItem>
+                <ui.DropdownMenuItem onSelect={() => onOpen(client.mac, "name")}>
+                    <Pencil className="size-3.5" aria-hidden />
+                    {t("devices.menu.rename")}
+                </ui.DropdownMenuItem>
+                <ui.DropdownMenuItem
+                    disabled={client.ip === null}
+                    onSelect={() => client.ip && onCopy(client.ip, t("devices.detail.address"))}
+                >
+                    <Copy className="size-3.5" aria-hidden />
+                    {t("devices.menu.copyIp")}
+                </ui.DropdownMenuItem>
+                <ui.DropdownMenuItem onSelect={() => onCopy(client.mac, t("devices.detail.mac"))}>
+                    <Copy className="size-3.5" aria-hidden />
+                    {t("devices.menu.copyMac")}
+                </ui.DropdownMenuItem>
+                <ui.DropdownMenuSeparator />
+                <ui.DropdownMenuItem onSelect={() => onOpen(client.mac, "access")}>
+                    <Gauge className="size-3.5" aria-hidden />
+                    {t("devices.menu.access")}
+                </ui.DropdownMenuItem>
+                <ui.DropdownMenuItem
+                    disabled={working}
+                    onSelect={() => void run.fix(client, !client.fixed)}
+                >
+                    <Pin className="size-3.5" aria-hidden />
+                    {client.fixed
+                        ? t("devices.actions.fixedRelease")
+                        : t("devices.actions.fixedMake")}
+                </ui.DropdownMenuItem>
+                <ui.DropdownMenuSeparator />
+                {client.blocked ? (
+                    <ui.DropdownMenuItem
+                        disabled={working}
+                        onSelect={() => void run.unblock(client)}
+                    >
+                        <ShieldCheck className="size-3.5" aria-hidden />
+                        {t("devices.actions.unblock")}
+                    </ui.DropdownMenuItem>
                 ) : (
-                    <span className="min-w-0 truncate text-muted-foreground">
-                        {t("devices.notConnected")}
-                    </span>
+                    <ui.DropdownMenuItem
+                        variant="danger"
+                        disabled={working}
+                        onSelect={() => void run.block(client)}
+                    >
+                        <Ban className="size-3.5" aria-hidden />
+                        {t("devices.actions.block")}
+                    </ui.DropdownMenuItem>
                 )}
-            </span>
-            <span className="min-w-0 text-xs md:text-end">
-                {client.online ? (
-                    <ui.Badge variant="success">{t("devices.online")}</ui.Badge>
-                ) : (
-                    <span className="block truncate text-muted-foreground">
-                        {client.lastSeen
-                            ? t("devices.lastSeen", { when: format.dateTime(client.lastSeen) })
-                            : t("devices.neverSeen")}
-                    </span>
-                )}
-            </span>
-        </button>
+            </ui.DropdownMenuContent>
+        </ui.DropdownMenu>
     );
 }

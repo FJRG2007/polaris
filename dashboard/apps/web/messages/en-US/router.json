@@ -782,6 +782,22 @@
         "notConnected": "Not connected",
         "lastSeen": "Last seen {when}",
         "neverSeen": "Never seen",
+        "ownNetwork": "Main network",
+        "internetSide": {
+            "show": "Show internet side",
+            "hint": "Devices only seen on the port facing your provider, such as the provider's own router. They are not clients of this router.",
+            "badge": "Internet side"
+        },
+        "menu": {
+            "for": "Actions for {name}",
+            "more": "More actions",
+            "details": "Open details",
+            "rename": "Rename",
+            "copyIp": "Copy IP address",
+            "copyMac": "Copy MAC address",
+            "copied": "{what} copied",
+            "access": "Limit speed or restrict access"
+        },
         "refresh": "Refresh",
         "refreshing": "Refreshing",
         "empty": "No devices yet",

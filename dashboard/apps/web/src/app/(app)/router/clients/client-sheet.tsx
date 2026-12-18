@@ -14,6 +14,7 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import { ClientActions } from "./client-actions";
 import { DeviceIcon, deviceKindText } from "./device-icon";
 import { labelOf } from "@/lib/router/equipment/clients/label";
+import { networkLabel } from "@/lib/router/equipment/clients/network-label";
 import type { Client } from "@/lib/router/equipment/clients/merge";
 
 /** A band's own name, the same in every language. */
@@ -54,10 +55,12 @@ export function ClientSheet({
     client,
     onClose,
     onChanged,
-    onManagePolicies
+    onManagePolicies,
+    focus = null
 }: {
     routerId: string;
     client: Client | null;
+    focus?: "name" | "access" | null;
     onClose: () => void;
     onChanged: () => void;
     onManagePolicies: () => void;
@@ -72,6 +75,7 @@ export function ClientSheet({
                         client={client}
                         onChanged={onChanged}
                         onManagePolicies={onManagePolicies}
+                        focus={focus}
                     />
                 ) : null}
             </ui.SheetContent>
@@ -83,12 +87,14 @@ function Body({
     routerId,
     client,
     onChanged,
-    onManagePolicies
+    onManagePolicies,
+    focus
 }: {
     routerId: string;
     client: Client;
     onChanged: () => void;
     onManagePolicies: () => void;
+    focus: "name" | "access" | null;
 }) {
     const t = useTranslations("router");
     const format = useDisplayFormat();
@@ -136,6 +142,7 @@ function Body({
                     client={client}
                     onChanged={onChanged}
                     onManagePolicies={onManagePolicies}
+                    focus={focus}
                 />
                 <Section title={t("devices.detail.identity")}>
                     <Row label={t("devices.detail.name")}>
@@ -198,7 +205,7 @@ function Body({
                     <Row label={t("devices.detail.networkName")}>
                         {client.network ? (
                             <>
-                                {client.network.name}
+                                {networkLabel(client.network, t("devices.ownNetwork"))}
                                 {client.network.vlan !== null ? (
                                     <span className="text-muted-foreground">
                                         {" - "}

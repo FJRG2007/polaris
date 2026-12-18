@@ -6,6 +6,7 @@
 
 import { describe, expect, it } from "vitest";
 import * as merge from "@/lib/router/equipment/clients/merge";
+import { networkLabel } from "@/lib/router/equipment/clients/network-label";
 import { durationSeconds } from "@/lib/router/equipment/firewall-time";
 
 const NOW = Date.parse("2026-12-16T12:00:00.000Z");
@@ -366,5 +367,94 @@ describe("holdsAddress", () => {
             expect(merge.holdsAddress(client, address)).toBe(true);
         for (const address of ["10.99.20.7", "2001:db8:1::21", "", null, undefined])
             expect(merge.holdsAddress(client, address)).toBe(false);
+    });
+});
+
+describe("the router's internet side", () => {
+    const arp = (address: string, mac: string, iface: string) => ({
+        address,
+        "mac-address": mac,
+        interface: iface,
+        status: "reachable"
+    });
+    const wired = input({
+        outside: ["ether2"],
+        bridges: ["bridge-lan"],
+        leases: [lease("b8:27:eb:00:00:01", "192.0.2.20")],
+        arp: [
+            arp("192.0.2.20", "B8:27:EB:00:00:01", "bridge-lan"),
+            arp("198.51.100.1", "B8:27:EB:00:00:09", "ether2"),
+            arp("198.51.100.7", "B8:27:EB:00:00:0A", "ether2")
+        ],
+        hosts: [{ "mac-address": "B8:27:EB:00:00:01", "on-interface": "ether4" }]
+    });
+
+    it("marks what is only seen on a provider-facing port", () => {
+        const all = merge.mergeClients(wired);
+        const line = all.filter((one) => one.line).map((one) => one.mac);
+        expect(line.sort()).toEqual(["B8:27:EB:00:00:09", "B8:27:EB:00:00:0A"]);
+        expect(all.find((one) => one.mac === "B8:27:EB:00:00:01")?.line).toBe(false);
+    });
+
+    it("never calls a device on a port of the router's own a line device", () => {
+        const all = merge.mergeClients({ ...wired, hosts: [{ "mac-address": "B8:27:EB:00:00:09", "on-interface": "ether3" }] });
+        expect(all.find((one) => one.mac === "B8:27:EB:00:00:09")?.line).toBe(false);
+    });
+
+    it("leaves them out of the page unless asked, and out of the counts", () => {
+        const all = merge.mergeClients(wired);
+        const query = (internet: string) => merge.clientQuerySchema.parse({ internet });
+        const hidden = merge.pageClients(all, query("false"));
+        expect(hidden.items.map((one) => one.mac)).toEqual(["B8:27:EB:00:00:01"]);
+        expect(hidden).toMatchObject({ total: 1, matching: 1, online: 1 });
+        const shown = merge.pageClients(all, query("true"));
+        expect(shown).toMatchObject({ total: 3, matching: 3 });
+        expect(merge.clientQuerySchema.parse({}).internet).toBe(false);
+    });
+
+    it("offers no network for the line in the filter", () => {
+        const names = merge.networkChoices(merge.mergeClients(wired)).map((one) => one.id);
+        expect(names).toEqual(["home"]);
+    });
+
+    it("never says a device is online and not connected at once", () => {
+        for (const one of merge.mergeClients(wired)) expect(one.online && one.path === null).toBe(false);
+    });
+
+    it("works out the provider-facing ports from the lines, the WAN list and DHCP clients", () => {
+        expect(
+            merge.outsidePorts({
+                lines: ["ether1"],
+                members: [
+                    { list: "WAN", interface: "ether2" },
+                    { list: "wan", interface: "ether5", disabled: "true" },
+                    { list: "LAN", interface: "ether3" }
+                ],
+                dhcpClients: [
+                    { interface: "ether6" },
+                    { interface: "ether7", disabled: "true" }
+                ]
+            }).sort()
+        ).toEqual(["ether1", "ether2", "ether6"]);
+    });
+});
+
+describe("a network's name", () => {
+    const own = "Main network";
+    const arp = [
+        { address: "10.77.0.5", "mac-address": "B8:27:EB:00:00:05", interface: "bridge-lan", status: "reachable" },
+        { address: "10.78.0.5", "mac-address": "B8:27:EB:00:00:06", interface: "vlan78", status: "reachable" }
+    ];
+
+    it("names the router's own bridge for people and keeps the interface beside it", () => {
+        const [lan, other] = merge.mergeClients(input({ arp, bridges: ["bridge-lan"] }));
+        expect(lan!.network).toMatchObject({ id: "if:bridge-lan", name: "bridge-lan", native: true });
+        expect(networkLabel(lan!.network!, own)).toBe(own);
+        expect(other!.network?.native).toBeUndefined();
+        expect(networkLabel(other!.network!, own)).toBe("vlan78");
+    });
+
+    it("keeps a plan network's own name", () => {
+        expect(networkLabel(NETWORKS[0]!, own)).toBe("Home");
     });
 });
