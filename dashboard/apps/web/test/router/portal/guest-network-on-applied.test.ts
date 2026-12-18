@@ -28,12 +28,25 @@ const main = {
     homeAutomation: true,
     polarisReach: true
 };
-const guest = {
-    id: "guest1",
-    name: "PLR_GUEST",
+const iot = {
+    id: "iot1",
+    name: "PLR_IOT",
     vlan: 10,
     cidr: "10.77.0.0/24",
     gateway: "10.77.0.1",
+    dhcp: true,
+    role: "iot",
+    internet: true,
+    accessPorts: [],
+    wifi: { ssid: "Things", security: "wpa2" },
+    polarisReach: true
+};
+const guest = {
+    id: "guest1",
+    name: "PLR_GUEST",
+    vlan: 20,
+    cidr: "10.88.0.0/24",
+    gateway: "10.88.0.1",
     dhcp: true,
     role: "guest",
     internet: true,
@@ -43,8 +56,8 @@ const guest = {
     portal: { mode: "both" }
 };
 const base = { bridge: "bridge-lan", trunkPorts: ["ether9"], serverPort: "ether9" };
-const previous = networkPlanSchema.parse({ ...base, networks: [main] });
-const next = networkPlanSchema.parse({ ...base, networks: [main, guest] });
+const previous = networkPlanSchema.parse({ ...base, networks: [main, iot] });
+const next = networkPlanSchema.parse({ ...base, networks: [main, iot, guest] });
 
 /** A router that, like RouterOS 7, refuses a file whose directory is missing. */
 function strictRouter() {
@@ -87,7 +100,7 @@ function strictRouter() {
 
 afterEach(() => vi.restoreAllMocks());
 
-describe("adding PLR_GUEST on top of an applied PLR_MAIN", () => {
+describe("adding PLR_GUEST (portal) on top of an applied PLR_MAIN and PLR_IOT", () => {
     it("makes the portal directory before writing a page into it", async () => {
         const { router, transport } = strictRouter();
         const outcome = await applyToRouter(
