@@ -14,7 +14,13 @@ const FIXTURE_ROUTER_KEY = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
 const FIXTURE_PEER_KEY = "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=";
 
 describe("interface input", () => {
-    const base = { routerId: ROUTER, name: "wg0", port: 51820, address: "10.99.0.1/24", openFirewall: true };
+    const base = {
+        routerId: ROUTER,
+        name: "wg0",
+        port: 51820,
+        address: "10.99.0.1/24",
+        openFirewall: true
+    };
     const ok = (extra: object) => wg.interfaceInputSchema.safeParse({ ...base, ...extra }).success;
 
     it("takes a name, a port, a tunnel address and an explicit yes or no to the firewall", () => {
@@ -26,7 +32,9 @@ describe("interface input", () => {
         expect(ok({ address: "10.99.0.1" })).toBe(false);
         expect(ok({ address: "10.99.0.300/24" })).toBe(false);
         expect(ok({ address: "10.99.0.1/31" })).toBe(false);
-        expect(wg.interfaceInputSchema.safeParse({ ...base, openFirewall: undefined }).success).toBe(false);
+        expect(
+            wg.interfaceInputSchema.safeParse({ ...base, openFirewall: undefined }).success
+        ).toBe(false);
     });
 
     it("writes the address and the input rule with tags only Polaris's own code reads", () => {
@@ -82,13 +90,17 @@ describe("peer input", () => {
             "persistent-keepalive": "25s",
             comment: "polaris-wg:peer:Branch"
         });
-        expect(wg.peerFields(wg.peerInputSchema.parse(base))).not.toHaveProperty("endpoint-address");
+        expect(wg.peerFields(wg.peerInputSchema.parse(base))).not.toHaveProperty(
+            "endpoint-address"
+        );
     });
 
     it("never carries a private key", () => {
         const fields = wg.peerFields(wg.peerInputSchema.parse(base));
         expect(Object.keys(fields).some((name) => name.includes("private"))).toBe(false);
-        expect([...wg.INTERFACE_FIELDS, ...wg.PEER_FIELDS].some((name) => name.includes("private"))).toBe(false);
+        expect(
+            [...wg.INTERFACE_FIELDS, ...wg.PEER_FIELDS].some((name) => name.includes("private"))
+        ).toBe(false);
         expect(wg.PEER_FIELDS).not.toContain("preshared-key");
     });
 });
@@ -102,11 +114,15 @@ describe("tunnel addresses", () => {
                 { allowedAddress: ["10.99.0.3/32", "10.0.5.0/24"] }
             ])
         ).toBe("10.99.0.4/32");
-        expect(wg.nextFreeAddress("10.99.0.1/24", [{ allowedAddress: ["10.99.0.2"] }])).toBe("10.99.0.3/32");
+        expect(wg.nextFreeAddress("10.99.0.1/24", [{ allowedAddress: ["10.99.0.2"] }])).toBe(
+            "10.99.0.3/32"
+        );
     });
 
     it("says none when the network is full", () => {
-        expect(wg.nextFreeAddress("10.99.0.1/30", [{ allowedAddress: ["10.99.0.2/32"] }])).toBeNull();
+        expect(
+            wg.nextFreeAddress("10.99.0.1/30", [{ allowedAddress: ["10.99.0.2/32"] }])
+        ).toBeNull();
         expect(wg.nextFreeAddress("not an address", [])).toBeNull();
     });
 
@@ -166,22 +182,32 @@ describe("road-warrior", () => {
         const second = newKeyPair();
         for (const key of [first.privateKey, first.publicKey])
             expect(Buffer.from(key, "base64")).toHaveLength(32);
-        expect(wg.peerInputSchema.safeParse({
-            routerId: ROUTER,
-            interface: "wg0",
-            label: "Phone",
-            publicKey: first.publicKey,
-            allowedAddress: ["10.99.0.2/32"]
-        }).success).toBe(true);
+        expect(
+            wg.peerInputSchema.safeParse({
+                routerId: ROUTER,
+                interface: "wg0",
+                label: "Phone",
+                publicKey: first.publicKey,
+                allowedAddress: ["10.99.0.2/32"]
+            }).success
+        ).toBe(true);
         expect(first.privateKey).not.toBe(second.privateKey);
         expect(first.publicKey).not.toBe(first.privateKey);
     });
 
     it("validates what the wizard sends", () => {
-        const base = { routerId: ROUTER, interface: "wg0", label: "Phone", endpoint: "vpn.example.test", fullTunnel: false };
+        const base = {
+            routerId: ROUTER,
+            interface: "wg0",
+            label: "Phone",
+            endpoint: "vpn.example.test",
+            fullTunnel: false
+        };
         expect(wg.roadWarriorSchema.safeParse(base).success).toBe(true);
         expect(wg.roadWarriorSchema.safeParse({ ...base, dns: "10.20.30.1" }).success).toBe(true);
-        expect(wg.roadWarriorSchema.safeParse({ ...base, dns: "dns.example.test" }).success).toBe(false);
+        expect(wg.roadWarriorSchema.safeParse({ ...base, dns: "dns.example.test" }).success).toBe(
+            false
+        );
         expect(wg.roadWarriorSchema.safeParse({ ...base, endpoint: "a b" }).success).toBe(false);
         expect(wg.roadWarriorSchema.safeParse({ ...base, label: "" }).success).toBe(false);
     });
@@ -189,10 +215,28 @@ describe("road-warrior", () => {
 
 describe("reading the router", () => {
     const interfaces = [
-        { ".id": "*1", name: "wg0", "listen-port": "51820", "public-key": FIXTURE_ROUTER_KEY, running: "true", disabled: "false" }
+        {
+            ".id": "*1",
+            name: "wg0",
+            "listen-port": "51820",
+            "public-key": FIXTURE_ROUTER_KEY,
+            running: "true",
+            disabled: "false"
+        }
     ];
-    const addresses = [{ address: "10.99.0.1/24", interface: "wg0" }, { address: "10.20.30.1/24", interface: "bridge" }];
-    const rules = [{ chain: "input", action: "accept", protocol: "udp", "dst-port": "51820", disabled: "false" }];
+    const addresses = [
+        { address: "10.99.0.1/24", interface: "wg0" },
+        { address: "10.20.30.1/24", interface: "bridge" }
+    ];
+    const rules = [
+        {
+            chain: "input",
+            action: "accept",
+            protocol: "udp",
+            "dst-port": "51820",
+            disabled: "false"
+        }
+    ];
 
     it("joins an interface with its address, its port rule and its peers' handshakes and traffic", () => {
         const [one] = wg.readWireguard(
@@ -209,13 +253,31 @@ describe("reading the router", () => {
                     "persistent-keepalive": "25s",
                     comment: "polaris-wg:peer:Phone"
                 },
-                { ".id": "*B", interface: "wg0", "public-key": FIXTURE_ROUTER_KEY, "allowed-address": "10.99.0.3/32", "last-handshake": "1d2h", comment: "Laptop" },
-                { ".id": "*C", interface: "wg0", "public-key": FIXTURE_ROUTER_KEY, "allowed-address": "10.99.0.4/32" }
+                {
+                    ".id": "*B",
+                    interface: "wg0",
+                    "public-key": FIXTURE_ROUTER_KEY,
+                    "allowed-address": "10.99.0.3/32",
+                    "last-handshake": "1d2h",
+                    comment: "Laptop"
+                },
+                {
+                    ".id": "*C",
+                    interface: "wg0",
+                    "public-key": FIXTURE_ROUTER_KEY,
+                    "allowed-address": "10.99.0.4/32"
+                }
             ],
             addresses,
             rules
         );
-        expect(one).toMatchObject({ name: "wg0", port: 51820, address: "10.99.0.1/24", portOpen: true, running: true });
+        expect(one).toMatchObject({
+            name: "wg0",
+            port: 51820,
+            address: "10.99.0.1/24",
+            portOpen: true,
+            running: true
+        });
         expect(one!.peers[0]).toMatchObject({
             id: "*A",
             label: "Phone",
@@ -226,14 +288,25 @@ describe("reading the router", () => {
             tx: 2048,
             keepalive: 25
         });
-        expect(one!.peers[1]).toMatchObject({ label: "Laptop", own: false, handshakeAgo: 93_600, connected: false });
+        expect(one!.peers[1]).toMatchObject({
+            label: "Laptop",
+            own: false,
+            handshakeAgo: 93_600,
+            connected: false
+        });
         expect(one!.peers[2]).toMatchObject({ handshakeAgo: null, connected: false, rx: 0 });
     });
 
     it("sees the port closed without a matching rule or when it is disabled", () => {
         expect(wg.readWireguard(interfaces, [], addresses, [])[0]!.portOpen).toBe(false);
-        expect(wg.readWireguard(interfaces, [], addresses, [{ ...rules[0]!, disabled: "true" }])[0]!.portOpen).toBe(false);
-        expect(wg.readWireguard(interfaces, [], addresses, [{ ...rules[0]!, "dst-port": "1194" }])[0]!.portOpen).toBe(false);
+        expect(
+            wg.readWireguard(interfaces, [], addresses, [{ ...rules[0]!, disabled: "true" }])[0]!
+                .portOpen
+        ).toBe(false);
+        expect(
+            wg.readWireguard(interfaces, [], addresses, [{ ...rules[0]!, "dst-port": "1194" }])[0]!
+                .portOpen
+        ).toBe(false);
     });
 
     it("phrases a handshake age in its largest whole unit", () => {

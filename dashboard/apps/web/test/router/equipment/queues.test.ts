@@ -43,7 +43,10 @@ function asCurrent(desired: reconcile.DesiredState): reconcile.CurrentState {
 
 describe("smart queue", () => {
     it("is a queue type per kind and one queue per line, download first on the interface", () => {
-        const records = queues.smartRecords([line, { ...line, interface: "ether2", kind: "fq_codel" }]);
+        const records = queues.smartRecords([
+            line,
+            { ...line, interface: "ether2", kind: "fq_codel" }
+        ]);
         expect(records.filter((one) => one.menu === queues.TYPE).map((one) => one.fields)).toEqual([
             { name: "polaris-cake", kind: "cake" },
             { name: "polaris-fq-codel", kind: "fq-codel" }
@@ -60,13 +63,23 @@ describe("smart queue", () => {
     it("reads back as download then upload, whichever way the router counts", () => {
         const state = queues.desiredQueues(none, { kind: "smart", lines: [line] });
         const [row] = queues.readQueues(asCurrent(state).get(queues.SIMPLE)!);
-        expect(row).toMatchObject({ kind: "smart", id: "ether1", maxDown: 500e6, maxUp: 40e6, smart: "cake" });
+        expect(row).toMatchObject({
+            kind: "smart",
+            id: "ether1",
+            maxDown: 500e6,
+            maxUp: 40e6,
+            smart: "cake"
+        });
     });
 
     it("refuses a second smart queue on one line and nonsense rates", () => {
-        expect(queues.smartInputSchema.safeParse({ routerId: ROUTER, lines: [line, line] }).success).toBe(false);
+        expect(
+            queues.smartInputSchema.safeParse({ routerId: ROUTER, lines: [line, line] }).success
+        ).toBe(false);
         expect(queues.smartLineSchema.safeParse({ ...line, down: 0 }).success).toBe(false);
-        expect(queues.smartLineSchema.safeParse({ ...line, interface: "eth 1;" }).success).toBe(false);
+        expect(queues.smartLineSchema.safeParse({ ...line, interface: "eth 1;" }).success).toBe(
+            false
+        );
         expect(queues.smartLineSchema.safeParse({ ...line, up: 1.5 }).success).toBe(false);
     });
 
@@ -108,7 +121,8 @@ describe("custom queues", () => {
     });
 
     it("validates targets, guarantees, bursts and schedules", () => {
-        const ok = (extra: object) => queues.customQueueSchema.safeParse({ ...draft, ...extra }).success;
+        const ok = (extra: object) =>
+            queues.customQueueSchema.safeParse({ ...draft, ...extra }).success;
         expect(ok({})).toBe(true);
         expect(ok({ targets: [] })).toBe(false);
         expect(ok({ targets: ["not-an-address"] })).toBe(false);
@@ -140,12 +154,15 @@ describe("custom queues", () => {
         const state = queues.desiredQueues(withClient, { kind: "save", queue: draft });
         expect(state.owned.some((one) => one.key.startsWith("client:"))).toBe(false);
         expect(reconcile.diff(state, withClient).some((op) => op.kind === "remove")).toBe(false);
-        const theirs = rules.desiredRules(
-            asCurrent(state),
-            { kind: "limit", mac: "AA:BB:CC:DD:EE:FF", limit: null }
-        );
+        const theirs = rules.desiredRules(asCurrent(state), {
+            kind: "limit",
+            mac: "AA:BB:CC:DD:EE:FF",
+            limit: null
+        });
         expect(theirs.scope?.[rules.QUEUE]).toBe("client:");
-        expect(reconcile.diff(theirs, asCurrent(state)).some((op) => op.kind === "remove")).toBe(false);
+        expect(reconcile.diff(theirs, asCurrent(state)).some((op) => op.kind === "remove")).toBe(
+            false
+        );
     });
 
     it("lists a device cap as a client row with its MAC", () => {
@@ -205,7 +222,9 @@ describe("order", () => {
     it("is one step when editing a queue that exists or when there is no smart queue", () => {
         expect(queues.queuePhases(none, { kind: "save", queue: draft })).toHaveLength(1);
         const current = asCurrent(queues.desiredQueues(none, { kind: "save", queue: draft }));
-        expect(queues.queuePhases(current, { kind: "save", queue: { ...draft, down: 30 } })).toHaveLength(1);
+        expect(
+            queues.queuePhases(current, { kind: "save", queue: { ...draft, down: 30 } })
+        ).toHaveLength(1);
     });
 
     it("applying the same state twice changes nothing", () => {
@@ -224,8 +243,12 @@ describe("limits", () => {
                     queue: { ...draft, id: `q${String(index).padStart(5, "0")}` }
                 })
             );
-        expect(queues.overLimit(current, { kind: "save", queue: { ...draft, id: "newone1234" } })).toBe(true);
-        expect(queues.overLimit(current, { kind: "save", queue: { ...draft, id: "q00001" } })).toBe(false);
+        expect(
+            queues.overLimit(current, { kind: "save", queue: { ...draft, id: "newone1234" } })
+        ).toBe(true);
+        expect(queues.overLimit(current, { kind: "save", queue: { ...draft, id: "q00001" } })).toBe(
+            false
+        );
     });
 });
 
