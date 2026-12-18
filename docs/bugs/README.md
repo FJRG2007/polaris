@@ -413,5 +413,6 @@ A new folder is for a subject with several reports, never for one. A report left
 | [BUG-0414](infrastructure/BUG-0414-first-wifi-refused-by-the-controller.md) | The first Wi-Fi network is refused by the controller | infrastructure | Router; UniFi; Host daemon | Fixed, watching | dashboard/apps/web/src/lib/router/equipment/network-service.ts | 2026-12-17 |
 | [BUG-0415](chat/BUG-0415-polar-answers-without-the-exchange.md) | Polar answers a reply as if the exchange had just started | chat | Chat; Polar | Fixed, watching | dashboard/apps/web/src/lib/chat/polar-mention.ts, dashboard/apps/web/src/lib/polar/mention-answer.ts | 2026-12-17 |
 | [BUG-0416](infrastructure/BUG-0416-places-local-scans-miss-other-networks.md) | Places local scans only looked through the server's own network | infrastructure | Places; Router legs | Fixed, watching | dashboard/apps/places/src/lib/integrations/lan-unit.ts | 2026-12-17 |
+| [BUG-0424](infrastructure/BUG-0424-renamed-nas-never-recognized-without-its-hardware-address.md) | A NAS that renamed itself was refused until a person confirmed it | infrastructure | Storage; Network | Fixed, watching | dashboard/apps/web/src/lib/storage-whereabouts/follow.ts | 2026-12-18 |
 | ID | Title | Category | Area | Status | Location | Reported |
 | -- | ----- | -------- | ---- | ------ | -------- | -------- |
