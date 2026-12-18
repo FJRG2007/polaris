@@ -55,7 +55,10 @@ export function AddressFollowNotice({
 
     const find = async () => {
         setFinding(true);
-        const result = await runAction(() => actions.findCameraAction(camera.id), () => undefined);
+        const result = await runAction(
+            () => actions.findCameraAction(camera.id),
+            () => undefined
+        );
         setFinding(false);
         setFound(result?.found ?? []);
     };
@@ -88,7 +91,13 @@ export function AddressFollowNotice({
             {hint?.state === "missing" && unchanged ? (
                 <div className="flex flex-wrap items-center gap-2">
                     <p className={`${NOTE} min-w-0 flex-1`}>{t("network.addressMissing")}</p>
-                    <Button type="button" variant="outline" size="sm" onClick={find} disabled={finding}>
+                    <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={find}
+                        disabled={finding}
+                    >
                         {finding ? <Loader2 className="size-4 shrink-0 animate-spin" /> : null}
                         {finding ? t("network.addressFinding") : t("network.addressFind")}
                     </Button>

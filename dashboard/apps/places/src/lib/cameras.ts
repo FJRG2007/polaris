@@ -177,7 +177,11 @@ function toView(row: NonNullable<CameraRow>): CameraView {
 /** The cameras as somebody who may not manage them is told about them: where a
  *  camera sits on the network stays with whoever manages it. */
 export function addressesFor(list: readonly CameraView[], canManage: boolean): CameraView[] {
-    return list.map((camera) => (canManage ? camera : { ...camera, address: "", addressMovedFrom: null, hardwareAddress: null }));
+    return list.map((camera) =>
+        canManage
+            ? camera
+            : { ...camera, address: "", addressMovedFrom: null, hardwareAddress: null }
+    );
 }
 
 /**

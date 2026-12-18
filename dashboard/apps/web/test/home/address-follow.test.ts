@@ -28,15 +28,7 @@ describe("MAC normalization", () => {
     });
 
     it("refuses what is not twelve hex digits", () => {
-        for (const bad of [
-            "",
-            "   ",
-            null,
-            undefined,
-            "aa:bb:cc",
-            "zz:bb:cc:00:11:22",
-            "10.0.0.1"
-        ])
+        for (const bad of ["", "   ", null, undefined, "aa:bb:cc", "zz:bb:cc:00:11:22", "10.0.0.1"])
             expect(canonicalMac(bad)).toBeNull();
     });
 

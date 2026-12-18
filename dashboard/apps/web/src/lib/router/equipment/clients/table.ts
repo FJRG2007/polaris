@@ -74,7 +74,8 @@ export async function routerClientTable(): Promise<Map<string, string>> {
         routers.map((stored) => withinWait(readClients(stored.id).then((held) => held.clients)))
     );
     const table = new Map<string, string>();
-    for (const list of lists) if (list) for (const [ip, mac] of clientTable(list)) table.set(ip, mac);
+    for (const list of lists)
+        if (list) for (const [ip, mac] of clientTable(list)) table.set(ip, mac);
     return table;
 }
 

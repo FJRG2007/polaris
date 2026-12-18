@@ -181,9 +181,7 @@ export async function cameraAddressHintAction(id: unknown): Promise<{
         const camera = await cameras.getCamera(install.id, parsed.data);
         return camera ? cameraFind.addressHint(camera) : null;
     });
-    return result.error || !result.value
-        ? { error: result.error }
-        : { hint: result.value };
+    return result.error || !result.value ? { error: result.error } : { hint: result.value };
 }
 
 /** Devices on the reached networks with a camera's port open, for one whose
