@@ -22,7 +22,10 @@ vi.mock("@/lib/tls/managed-certificates", () => ({
 }));
 vi.mock("@/lib/router/equipment/clients/service", () => ({
     readClients: async () => ({
-        clients: [{ name: "Laptop", ips: ["10.0.0.20"], ip6: [] }, { name: "", ips: ["10.0.0.21"], ip6: [] }]
+        clients: [
+            { name: "Laptop", ips: ["10.0.0.20"], ip6: [] },
+            { name: "", ips: ["10.0.0.21"], ip6: [] }
+        ]
     })
 }));
 
@@ -71,23 +74,46 @@ describe("ping", () => {
         const transport = fx.replay(
             fx.on("POST", "/rest/tool/ping", {
                 body: [
-                    { seq: "0", host: "10.0.0.9", ttl: "64", size: "56", time: "2ms", sent: "1", received: "1", "packet-loss": "0" }
+                    {
+                        seq: "0",
+                        host: "10.0.0.9",
+                        ttl: "64",
+                        size: "56",
+                        time: "2ms",
+                        sent: "1",
+                        received: "1",
+                        "packet-loss": "0"
+                    }
                 ]
             })
         );
         const result = await tools.runPing(
-            { routerId: id, target: "example.test", count: 1, source: { kind: "interface", name: "ether1" } },
+            {
+                routerId: id,
+                target: "example.test",
+                count: 1,
+                source: { kind: "interface", name: "ether1" }
+            },
             { transport }
         );
         expect(transport.sent[0]?.url).toContain("/rest/tool/ping");
-        expect(body(transport)).toEqual({ address: "example.test", count: "1", interface: "ether1" });
+        expect(body(transport)).toEqual({
+            address: "example.test",
+            count: "1",
+            interface: "ether1"
+        });
         expect(result.summary).toMatchObject({ sent: 1, received: 1, avgMs: 2 });
     });
 
     it("sends a source address as src-address and refuses a target that is not one", async () => {
         const transport = fx.replay(fx.on("POST", "/rest/tool/ping", { body: [] }));
         await tools.runPing(
-            { routerId: id, target: "10.0.0.9", count: 2, source: { kind: "address", address: "10.0.0.1" } },
+            {
+                routerId: id,
+                target: "10.0.0.9",
+                count: 2,
+                source: { kind: "address", address: "10.0.0.1" }
+            },
             { transport }
         );
         expect(body(transport)).toMatchObject({ "src-address": "10.0.0.1" });
@@ -104,7 +130,11 @@ describe("ping", () => {
         const transport = fx.replay(
             fx.on("POST", "/rest/tool/ping", {
                 status: 400,
-                body: { error: 400, message: "Bad Request", detail: "input does not match any value of interface" }
+                body: {
+                    error: 400,
+                    message: "Bad Request",
+                    detail: "input does not match any value of interface"
+                }
             })
         );
         await expect(
@@ -119,7 +149,16 @@ describe("traceroute", () => {
             fx.on("POST", "/rest/tool/traceroute", {
                 body: [
                     { ".section": "0", address: "10.0.0.2", loss: "0%", sent: "1", last: "1" },
-                    { ".section": "1", address: "10.0.0.2", loss: "0%", sent: "1", last: "2", avg: "2", best: "2", worst: "2" }
+                    {
+                        ".section": "1",
+                        address: "10.0.0.2",
+                        loss: "0%",
+                        sent: "1",
+                        last: "2",
+                        avg: "2",
+                        best: "2",
+                        worst: "2"
+                    }
                 ]
             })
         );
@@ -153,7 +192,15 @@ describe("torch", () => {
     it("asks for the duration and names the clients it knows", async () => {
         const transport = fx.replay(
             fx.on("POST", "/rest/tool/torch", {
-                body: [{ "src-address": "10.0.0.20", "dst-address": "203.0.113.5", "ip-protocol": "tcp", tx: "100", rx: "900" }]
+                body: [
+                    {
+                        "src-address": "10.0.0.20",
+                        "dst-address": "203.0.113.5",
+                        "ip-protocol": "tcp",
+                        tx: "100",
+                        rx: "900"
+                    }
+                ]
             })
         );
         const rows = await tools.runTorch(
@@ -166,7 +213,10 @@ describe("torch", () => {
 
     it("refuses a duration over its cap", async () => {
         await expect(
-            tools.runTorch({ routerId: id, interface: "bridge", seconds: 60 }, { transport: fx.replay() })
+            tools.runTorch(
+                { routerId: id, interface: "bridge", seconds: 60 },
+                { transport: fx.replay() }
+            )
         ).rejects.toThrow();
     });
 });
@@ -175,10 +225,15 @@ describe("traffic and graphing", () => {
     it("reads each interface once", async () => {
         const transport = fx.replay(
             fx.on("POST", "/rest/interface/monitor-traffic", {
-                body: [{ name: "ether1", "rx-bits-per-second": "1000", "tx-bits-per-second": "2000" }]
+                body: [
+                    { name: "ether1", "rx-bits-per-second": "1000", "tx-bits-per-second": "2000" }
+                ]
             })
         );
-        const rows = await tools.readTraffic({ routerId: id, interfaces: ["ether1"] }, { transport });
+        const rows = await tools.readTraffic(
+            { routerId: id, interfaces: ["ether1"] },
+            { transport }
+        );
         expect(body(transport)).toEqual({ interface: "ether1", once: "" });
         expect(rows[0]).toMatchObject({ rxBps: 1000, txBps: 2000 });
     });
@@ -192,12 +247,19 @@ describe("traffic and graphing", () => {
                     : undefined,
             (request) => {
                 if (request.method !== "PUT") return undefined;
-                const entry = { ".id": `*${entries.length + 1}`, interface: "all", disabled: "false" };
+                const entry = {
+                    ".id": `*${entries.length + 1}`,
+                    interface: "all",
+                    disabled: "false"
+                };
                 entries = [...entries, entry];
                 return { body: entry };
             }
         );
-        expect(await tools.readGraphing(id, { transport })).toEqual({ enabled: false, interfaces: [] });
+        expect(await tools.readGraphing(id, { transport })).toEqual({
+            enabled: false,
+            interfaces: []
+        });
         expect(await tools.enableGraphing(id, { transport })).toMatchObject({ enabled: true });
         const added = () => transport.sent.filter((one) => one.method === "PUT");
         expect(added().map((one) => JSON.parse(String(one.body))["allow-address"])).toEqual([
@@ -213,14 +275,20 @@ describe("traffic and graphing", () => {
 describe("wake on LAN", () => {
     it("sends the magic packet for a normalized MAC out of the named interface", async () => {
         const transport = fx.replay(fx.on("POST", "/rest/tool/wol", { body: [] }));
-        await tools.wakeDevice({ routerId: id, mac: "02:00:00:00:00:0a", interface: "bridge" }, { transport });
+        await tools.wakeDevice(
+            { routerId: id, mac: "02:00:00:00:00:0a", interface: "bridge" },
+            { transport }
+        );
         expect(body(transport)).toEqual({ mac: "02:00:00:00:00:0A", interface: "bridge" });
     });
 
     it("refuses a bad MAC before the router is asked", async () => {
         const transport = fx.replay();
         await expect(
-            tools.wakeDevice({ routerId: id, mac: "02:00:00:00:00", interface: "bridge" }, { transport })
+            tools.wakeDevice(
+                { routerId: id, mac: "02:00:00:00:00", interface: "bridge" },
+                { transport }
+            )
         ).rejects.toThrow();
         expect(transport.sent).toHaveLength(0);
     });

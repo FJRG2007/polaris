@@ -60,16 +60,16 @@ export async function readSources(routerId: string, options: Options = {}): Prom
             })),
         addresses: addresses
             .filter((one) => one.address && one.disabled !== "true")
-            .map((one) => ({ address: one.address!.split("/")[0]!, interface: one.interface ?? "" }))
+            .map((one) => ({
+                address: one.address!.split("/")[0]!,
+                interface: one.interface ?? ""
+            }))
     };
 }
 
 /* ------------------------------------------------------------ ping, trace */
 
-export async function runPing(
-    input: unknown,
-    options: Options = {}
-): Promise<parse.PingResult> {
+export async function runPing(input: unknown, options: Options = {}): Promise<parse.PingResult> {
     const request = shapes.pingSchema.parse(input);
     const router = await routerFor(request.routerId, options);
     const reply = await router.command("/tool/ping", {
@@ -154,7 +154,10 @@ export interface GraphingState {
 }
 
 /** The router's graphing is on when at least one of its entries is. */
-export async function readGraphing(routerId: string, options: Options = {}): Promise<GraphingState> {
+export async function readGraphing(
+    routerId: string,
+    options: Options = {}
+): Promise<GraphingState> {
     const router = await routerFor(routerId, options);
     const interfaces = parse.graphedInterfaces(await router.list("/tool/graphing/interface"));
     return { enabled: interfaces.length > 0, interfaces };

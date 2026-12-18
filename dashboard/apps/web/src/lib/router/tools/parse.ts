@@ -142,17 +142,16 @@ function lastPass(records: readonly RosRecord[]): RosRecord[] {
 }
 
 export function readTraceroute(records: readonly RosRecord[]): TraceHop[] {
-    return lastPass(records)
-        .map((one, index) => ({
-            hop: index + 1,
-            address: one.address ?? "",
-            lossPercent: percent(one.loss),
-            sent: whole(one.sent),
-            lastMs: parseRosTime(one.last),
-            avgMs: parseRosTime(one.avg),
-            bestMs: parseRosTime(one.best),
-            worstMs: parseRosTime(one.worst)
-        }));
+    return lastPass(records).map((one, index) => ({
+        hop: index + 1,
+        address: one.address ?? "",
+        lossPercent: percent(one.loss),
+        sent: whole(one.sent),
+        lastMs: parseRosTime(one.last),
+        avgMs: parseRosTime(one.avg),
+        bestMs: parseRosTime(one.best),
+        worstMs: parseRosTime(one.worst)
+    }));
 }
 
 /* ------------------------------------------------------------------- torch */

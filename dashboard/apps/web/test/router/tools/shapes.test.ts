@@ -12,7 +12,17 @@ describe("isTarget", () => {
     });
 
     it("refuses what is neither", () => {
-        for (const one of ["", "10.0.0.256", "999.1.1.1", "-bad.test", "a b.test", "x;reset", "ex_ample.test", "http://example.test", "a".repeat(254)])
+        for (const one of [
+            "",
+            "10.0.0.256",
+            "999.1.1.1",
+            "-bad.test",
+            "a b.test",
+            "x;reset",
+            "ex_ample.test",
+            "http://example.test",
+            "a".repeat(254)
+        ])
             expect(shapes.isTarget(one), one).toBe(false);
     });
 });
@@ -34,7 +44,8 @@ describe("pingSchema", () => {
     });
 
     it("checks the source", () => {
-        const source = (value: unknown) => shapes.pingSchema.safeParse({ ...base, source: value }).success;
+        const source = (value: unknown) =>
+            shapes.pingSchema.safeParse({ ...base, source: value }).success;
         expect(source({ kind: "interface", name: "ether1" })).toBe(true);
         expect(source({ kind: "address", address: "10.0.0.2" })).toBe(true);
         expect(source({ kind: "address", address: "10.0.0.2; /system reset" })).toBe(false);
@@ -50,14 +61,18 @@ describe("tracerouteSchema", () => {
         const long = shapes.tracerouteSchema.safeParse({ ...base, maxHops: 30 });
         expect(long.success).toBe(false);
         expect(long.error?.issues[0]?.message).toBe("tooLong");
-        expect(shapes.tracerouteSchema.safeParse({ ...base, count: 3, maxHops: 10 }).success).toBe(false);
+        expect(shapes.tracerouteSchema.safeParse({ ...base, count: 3, maxHops: 10 }).success).toBe(
+            false
+        );
     });
 
     it("names the most hops that fit the budget", () => {
         const most = shapes.traceHopsLimit(1, 1000);
         expect(most).toBe(14);
         expect(shapes.tracerouteSchema.safeParse({ ...base, maxHops: most }).success).toBe(true);
-        expect(shapes.tracerouteSchema.safeParse({ ...base, maxHops: most + 1 }).success).toBe(false);
+        expect(shapes.tracerouteSchema.safeParse({ ...base, maxHops: most + 1 }).success).toBe(
+            false
+        );
         expect(shapes.traceHopsLimit(1, 200)).toBe(shapes.TRACE_HOPS.max);
     });
 });
@@ -65,7 +80,8 @@ describe("tracerouteSchema", () => {
 describe("torchSchema", () => {
     it("caps the duration", () => {
         const torch = (seconds: number) =>
-            shapes.torchSchema.safeParse({ routerId: ROUTER, interface: "ether1", seconds }).success;
+            shapes.torchSchema.safeParse({ routerId: ROUTER, interface: "ether1", seconds })
+                .success;
         expect(torch(10)).toBe(true);
         expect(torch(11)).toBe(false);
         expect(torch(0)).toBe(false);

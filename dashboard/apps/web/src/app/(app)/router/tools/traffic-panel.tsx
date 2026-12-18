@@ -168,13 +168,13 @@ function GraphingCard({ routerId }: { routerId: string }) {
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-lg border border-border p-3">
             <div className="min-w-0">
                 <p className="text-sm font-medium">
-                    {state.data.enabled
-                        ? t("tools.graphing.on")
-                        : t("tools.graphing.off")}
+                    {state.data.enabled ? t("tools.graphing.on") : t("tools.graphing.off")}
                 </p>
                 <p className="text-xs text-muted-foreground">
                     {state.data.enabled
-                        ? t("tools.graphing.onBody", { interfaces: state.data.interfaces.join(", ") })
+                        ? t("tools.graphing.onBody", {
+                              interfaces: state.data.interfaces.join(", ")
+                          })
                         : t("tools.graphing.offBody")}
                 </p>
             </div>

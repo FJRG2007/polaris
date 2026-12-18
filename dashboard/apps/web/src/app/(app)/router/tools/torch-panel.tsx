@@ -15,7 +15,15 @@ import type { ProbeSources } from "@/lib/router/tools/service";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { formatBps, type TorchRow } from "@/lib/router/tools/parse";
 
-function Endpoint({ address, name, port }: { address: string; name: string | null; port: number | null }) {
+function Endpoint({
+    address,
+    name,
+    port
+}: {
+    address: string;
+    name: string | null;
+    port: number | null;
+}) {
     const text = port === null ? address : `${address}:${port}`;
     return (
         <td className="max-w-56 px-3 py-1.5" title={name ? `${name} (${text})` : text}>
@@ -48,7 +56,11 @@ export function TorchPanel({
         setRunning(true);
         setError(null);
         try {
-            const answer = await actions.torchAction({ routerId, interface: name, seconds: wanted });
+            const answer = await actions.torchAction({
+                routerId,
+                interface: name,
+                seconds: wanted
+            });
             if (answer.error !== undefined) setError(answer.error);
             else setRows(answer.rows);
         } catch {
@@ -104,23 +116,41 @@ export function TorchPanel({
                     <table className="w-full text-sm">
                         <thead className="text-xs text-muted-foreground">
                             <tr>
-                                {(["source", "destination", "protocol", "sent", "received"] as const).map(
-                                    (key) => (
-                                        <th key={key} className="px-3 py-2 text-start">
-                                            {t(`tools.torch.${key}`)}
-                                        </th>
-                                    )
-                                )}
+                                {(
+                                    [
+                                        "source",
+                                        "destination",
+                                        "protocol",
+                                        "sent",
+                                        "received"
+                                    ] as const
+                                ).map((key) => (
+                                    <th key={key} className="px-3 py-2 text-start">
+                                        {t(`tools.torch.${key}`)}
+                                    </th>
+                                ))}
                             </tr>
                         </thead>
                         <tbody>
                             {rows.map((one, index) => (
                                 <tr key={index} className="border-t border-border">
-                                    <Endpoint address={one.src} name={one.srcName} port={one.srcPort} />
-                                    <Endpoint address={one.dst} name={one.dstName} port={one.dstPort} />
+                                    <Endpoint
+                                        address={one.src}
+                                        name={one.srcName}
+                                        port={one.srcPort}
+                                    />
+                                    <Endpoint
+                                        address={one.dst}
+                                        name={one.dstName}
+                                        port={one.dstPort}
+                                    />
                                     <td className="px-3 py-1.5">{one.protocol}</td>
-                                    <td className="px-3 py-1.5 tabular-nums">{formatBps(one.txBps)}</td>
-                                    <td className="px-3 py-1.5 tabular-nums">{formatBps(one.rxBps)}</td>
+                                    <td className="px-3 py-1.5 tabular-nums">
+                                        {formatBps(one.txBps)}
+                                    </td>
+                                    <td className="px-3 py-1.5 tabular-nums">
+                                        {formatBps(one.rxBps)}
+                                    </td>
                                 </tr>
                             ))}
                         </tbody>

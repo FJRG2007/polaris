@@ -11,7 +11,11 @@ import { MessagesWrapper } from "../../setup/i18n";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
-const ROUTER = { id: "0b6f1c0e-5a3d-4c1e-9d7a-000000000001", kind: "routeros", name: "Core router" };
+const ROUTER = {
+    id: "0b6f1c0e-5a3d-4c1e-9d7a-000000000001",
+    kind: "routeros",
+    name: "Core router"
+};
 
 vi.mock("@/app/(app)/router/equipment/actions", () => ({
     listEquipmentAction: vi.fn(async () => ({ items: [ROUTER] }))
@@ -159,7 +163,13 @@ describe("Wake on LAN", () => {
     it("searches the router's clients and wakes the one picked", async () => {
         wakeTargetsAction.mockResolvedValue({
             items: [
-                { mac: "AA:BB:CC:00:11:22", name: "Office PC", ip: "10.0.0.20", interface: "ether1", online: false }
+                {
+                    mac: "AA:BB:CC:00:11:22",
+                    name: "Office PC",
+                    ip: "10.0.0.20",
+                    interface: "ether1",
+                    online: false
+                }
             ]
         });
         open();

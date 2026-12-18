@@ -37,7 +37,9 @@ async function failed(error: unknown): Promise<Failure> {
     if (error instanceof z.ZodError) {
         const code = error.issues.map((one) => one.message).find((one) => SHAPE_CODES.has(one));
         return {
-            error: t(code ? `tools.errors.${code}` : "equipment.errors.invalid", { max: TRACE_HOPS.max })
+            error: t(code ? `tools.errors.${code}` : "equipment.errors.invalid", {
+                max: TRACE_HOPS.max
+            })
         };
     }
     try {
@@ -45,7 +47,8 @@ async function failed(error: unknown): Promise<Failure> {
         const base = t(`equipment.errors.${refusal.code}`);
         // The router's own reason ("no such interface") helps a probe that was refused.
         return {
-            error: refusal.code === "rejected" && refusal.detail ? `${base} ${refusal.detail}` : base,
+            error:
+                refusal.code === "rejected" && refusal.detail ? `${base} ${refusal.detail}` : base,
             code: refusal.code
         };
     } catch {
@@ -63,17 +66,33 @@ async function guarded<T extends object>(run: () => Promise<T>): Promise<Result<
     }
 }
 
-export async function readSourcesAction(routerId: string) { return guarded<tools.ProbeSources>(() => tools.readSources(routerSchema.parse({ routerId }).routerId)); }
+export async function readSourcesAction(routerId: string) {
+    return guarded<tools.ProbeSources>(() =>
+        tools.readSources(routerSchema.parse({ routerId }).routerId)
+    );
+}
 
-export async function pingAction(input: unknown) { return guarded(async () => ({ result: await tools.runPing(input) })); }
+export async function pingAction(input: unknown) {
+    return guarded(async () => ({ result: await tools.runPing(input) }));
+}
 
-export async function tracerouteAction(input: unknown) { return guarded(async () => ({ hops: await tools.runTraceroute(input) })); }
+export async function tracerouteAction(input: unknown) {
+    return guarded(async () => ({ hops: await tools.runTraceroute(input) }));
+}
 
-export async function torchAction(input: unknown) { return guarded(async () => ({ rows: await tools.runTorch(input) })); }
+export async function torchAction(input: unknown) {
+    return guarded(async () => ({ rows: await tools.runTorch(input) }));
+}
 
-export async function trafficAction(input: unknown) { return guarded(async () => ({ interfaces: await tools.readTraffic(input) })); }
+export async function trafficAction(input: unknown) {
+    return guarded(async () => ({ interfaces: await tools.readTraffic(input) }));
+}
 
-export async function graphingAction(routerId: string) { return guarded<tools.GraphingState>(() => tools.readGraphing(routerSchema.parse({ routerId }).routerId)); }
+export async function graphingAction(routerId: string) {
+    return guarded<tools.GraphingState>(() =>
+        tools.readGraphing(routerSchema.parse({ routerId }).routerId)
+    );
+}
 
 export async function enableGraphingAction(routerId: string): Promise<Result<tools.GraphingState>> {
     const user = await requireAdmin();

@@ -74,7 +74,16 @@ export function PingPanel({
             const first = answer.result.replies[0];
             setReplies((now) => [
                 ...now,
-                { ...(first ?? { host: "", ttl: null, size: null, timeMs: null, status: "timeout" }), seq }
+                {
+                    ...(first ?? {
+                        host: "",
+                        ttl: null,
+                        size: null,
+                        timeMs: null,
+                        status: "timeout"
+                    }),
+                    seq
+                }
             ]);
         }
         if (current.current === mine) setRunning(false);
@@ -163,7 +172,10 @@ export function PingPanel({
                                 {replies.map((one) => (
                                     <tr key={one.seq} className="border-t border-border">
                                         <td className="px-3 py-1.5 tabular-nums">{one.seq + 1}</td>
-                                        <td className="max-w-56 truncate px-3 py-1.5" title={one.host}>
+                                        <td
+                                            className="max-w-56 truncate px-3 py-1.5"
+                                            title={one.host}
+                                        >
                                             {one.host || target.trim()}
                                         </td>
                                         <td className="px-3 py-1.5 tabular-nums">
@@ -171,7 +183,9 @@ export function PingPanel({
                                                 ? t("tools.noAnswer")
                                                 : t("tools.ms", { value: one.timeMs })}
                                         </td>
-                                        <td className="px-3 py-1.5 tabular-nums">{one.ttl ?? ""}</td>
+                                        <td className="px-3 py-1.5 tabular-nums">
+                                            {one.ttl ?? ""}
+                                        </td>
                                     </tr>
                                 ))}
                             </tbody>

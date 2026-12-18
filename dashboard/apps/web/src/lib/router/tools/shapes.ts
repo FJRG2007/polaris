@@ -79,16 +79,8 @@ export const tracerouteSchema = z
     .object({
         routerId,
         target,
-        count: z
-            .number()
-            .int()
-            .min(TRACE_COUNT.min, "badCount")
-            .max(TRACE_COUNT.max, "badCount"),
-        maxHops: z
-            .number()
-            .int()
-            .min(TRACE_HOPS.min, "badHops")
-            .max(TRACE_HOPS.max, "badHops"),
+        count: z.number().int().min(TRACE_COUNT.min, "badCount").max(TRACE_COUNT.max, "badCount"),
+        maxHops: z.number().int().min(TRACE_HOPS.min, "badHops").max(TRACE_HOPS.max, "badHops"),
         timeoutMs: z
             .number()
             .int()
@@ -114,7 +106,10 @@ export type TrafficRequest = z.infer<typeof trafficSchema>;
 
 /** A MAC address in any common case or separator, held as `AA:BB:CC:DD:EE:FF`. */
 export function normalizeMac(value: string): string | null {
-    const digits = value.trim().replace(/[:\-.]/g, "").toUpperCase();
+    const digits = value
+        .trim()
+        .replace(/[:\-.]/g, "")
+        .toUpperCase();
     if (!/^[0-9A-F]{12}$/.test(digits)) return null;
     return digits.match(/../g)!.join(":");
 }

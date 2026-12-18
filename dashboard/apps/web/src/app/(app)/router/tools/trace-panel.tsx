@@ -121,30 +121,43 @@ export function TracePanel({
                     <table className="w-full text-sm">
                         <thead className="text-xs text-muted-foreground">
                             <tr>
-                                {(["hop", "address", "loss", "last", "avg", "best", "worst"] as const).map(
-                                    (key) => (
-                                        <th key={key} className="px-3 py-2 text-start">
-                                            {t(`tools.trace.${key}`)}
-                                        </th>
-                                    )
-                                )}
+                                {(
+                                    [
+                                        "hop",
+                                        "address",
+                                        "loss",
+                                        "last",
+                                        "avg",
+                                        "best",
+                                        "worst"
+                                    ] as const
+                                ).map((key) => (
+                                    <th key={key} className="px-3 py-2 text-start">
+                                        {t(`tools.trace.${key}`)}
+                                    </th>
+                                ))}
                             </tr>
                         </thead>
                         <tbody>
                             {rows.map((one) => (
                                 <tr key={one.hop} className="border-t border-border">
                                     <td className="px-3 py-1.5 tabular-nums">{one.hop}</td>
-                                    <td className="max-w-56 truncate px-3 py-1.5" title={one.address}>
+                                    <td
+                                        className="max-w-56 truncate px-3 py-1.5"
+                                        title={one.address}
+                                    >
                                         {one.address || t("tools.noAnswer")}
                                     </td>
                                     <td className="px-3 py-1.5 tabular-nums">
                                         {one.lossPercent === null ? "" : `${one.lossPercent}%`}
                                     </td>
-                                    {[one.lastMs, one.avgMs, one.bestMs, one.worstMs].map((ms, index) => (
-                                        <td key={index} className="px-3 py-1.5 tabular-nums">
-                                            {ms === null ? "" : t("tools.ms", { value: ms })}
-                                        </td>
-                                    ))}
+                                    {[one.lastMs, one.avgMs, one.bestMs, one.worstMs].map(
+                                        (ms, index) => (
+                                            <td key={index} className="px-3 py-1.5 tabular-nums">
+                                                {ms === null ? "" : t("tools.ms", { value: ms })}
+                                            </td>
+                                        )
+                                    )}
                                 </tr>
                             ))}
                         </tbody>

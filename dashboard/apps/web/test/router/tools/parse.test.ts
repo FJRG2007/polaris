@@ -26,7 +26,16 @@ describe("parseRosTime", () => {
 
 describe("readPing", () => {
     const records = [
-        { seq: "0", host: "10.0.0.9", size: "56", ttl: "64", time: "1ms200us", sent: "1", received: "1", "packet-loss": "0" },
+        {
+            seq: "0",
+            host: "10.0.0.9",
+            size: "56",
+            ttl: "64",
+            time: "1ms200us",
+            sent: "1",
+            received: "1",
+            "packet-loss": "0"
+        },
         { seq: "1", status: "timeout", sent: "2", received: "1", "packet-loss": "50" },
         {
             seq: "2",
@@ -88,17 +97,51 @@ describe("summarizeReplies", () => {
             { seq: 2, host: "10.0.0.9", ttl: 64, size: 56, timeMs: 8, status: "" },
             { seq: 3, host: "10.0.0.9", ttl: 64, size: 56, timeMs: 6, status: "" }
         ]);
-        expect(summary).toMatchObject({ sent: 4, received: 3, lossPercent: 25, minMs: 4, avgMs: 6, maxMs: 8 });
+        expect(summary).toMatchObject({
+            sent: 4,
+            received: 3,
+            lossPercent: 25,
+            minMs: 4,
+            avgMs: 6,
+            maxMs: 8
+        });
     });
 });
 
 describe("readTraceroute", () => {
     it("keeps only the router's last pass of the table", () => {
         const hops = parse.readTraceroute([
-            { ".section": "0", address: "10.0.0.1", loss: "0%", sent: "1", last: "1.1", avg: "1.1", best: "1.1", worst: "1.1" },
-            { ".section": "1", address: "10.0.0.1", loss: "0%", sent: "2", last: "1.3", avg: "1.2", best: "1.1", worst: "1.3" },
+            {
+                ".section": "0",
+                address: "10.0.0.1",
+                loss: "0%",
+                sent: "1",
+                last: "1.1",
+                avg: "1.1",
+                best: "1.1",
+                worst: "1.1"
+            },
+            {
+                ".section": "1",
+                address: "10.0.0.1",
+                loss: "0%",
+                sent: "2",
+                last: "1.3",
+                avg: "1.2",
+                best: "1.1",
+                worst: "1.3"
+            },
             { ".section": "1", address: "", loss: "100%", sent: "2" },
-            { ".section": "1", address: "10.0.0.7", loss: "0%", sent: "2", last: "9ms", avg: "9", best: "8", worst: "10" }
+            {
+                ".section": "1",
+                address: "10.0.0.7",
+                loss: "0%",
+                sent: "2",
+                last: "9ms",
+                avg: "9",
+                best: "8",
+                worst: "10"
+            }
         ]);
         expect(hops.map((one) => one.hop)).toEqual([1, 2, 3]);
         expect(hops[0]).toMatchObject({ address: "10.0.0.1", sent: 2, avgMs: 1.2, worstMs: 1.3 });
@@ -107,22 +150,43 @@ describe("readTraceroute", () => {
     });
 
     it("takes records without sections as one pass", () => {
-        expect(parse.readTraceroute([{ address: "10.0.0.1" }, { address: "10.0.0.2" }])).toHaveLength(2);
+        expect(
+            parse.readTraceroute([{ address: "10.0.0.1" }, { address: "10.0.0.2" }])
+        ).toHaveLength(2);
         expect(parse.readTraceroute([])).toEqual([]);
     });
 });
 
 describe("readTorch", () => {
     const records = [
-        { "src-address": "10.0.0.20", "dst-address": "203.0.113.5", "ip-protocol": "tcp", "src-port": "50000", "dst-port": "443", tx: "1000", rx: "9000" },
-        { "src-address": "10.0.0.21", "dst-address": "203.0.113.6", "ip-protocol": "udp", tx: "5000000", rx: "100" },
+        {
+            "src-address": "10.0.0.20",
+            "dst-address": "203.0.113.5",
+            "ip-protocol": "tcp",
+            "src-port": "50000",
+            "dst-port": "443",
+            tx: "1000",
+            rx: "9000"
+        },
+        {
+            "src-address": "10.0.0.21",
+            "dst-address": "203.0.113.6",
+            "ip-protocol": "udp",
+            tx: "5000000",
+            rx: "100"
+        },
         { "mac-protocol": "arp", tx: "0", rx: "0" }
     ];
 
     it("orders flows by what they moved and names the clients it knows", () => {
         const rows = parse.readTorch(records, new Map([["10.0.0.20", "Laptop"]]));
         expect(rows.map((one) => one.src)).toEqual(["10.0.0.21", "10.0.0.20"]);
-        expect(rows[1]).toMatchObject({ srcName: "Laptop", dstName: null, dstPort: 443, rxBps: 9000 });
+        expect(rows[1]).toMatchObject({
+            srcName: "Laptop",
+            dstName: null,
+            dstPort: 443,
+            rxBps: 9000
+        });
         expect(rows[0]?.srcPort).toBeNull();
     });
 
@@ -139,12 +203,22 @@ describe("readTorch", () => {
     });
 
     it("reads only the last pass of a torch that refreshed", () => {
-        const flow = { "src-address": "10.0.0.20", "dst-address": "203.0.113.5", "ip-protocol": "tcp" };
+        const flow = {
+            "src-address": "10.0.0.20",
+            "dst-address": "203.0.113.5",
+            "ip-protocol": "tcp"
+        };
         const rows = parse.readTorch([
             { ".section": "0", ...flow, tx: "100", rx: "0" },
             { ".section": "1", ...flow, tx: "300", rx: "0" },
             { ".section": "2", ...flow, tx: "200", rx: "0" },
-            { ".section": "2", "src-address": "10.0.0.21", "dst-address": "203.0.113.6", tx: "50", rx: "0" }
+            {
+                ".section": "2",
+                "src-address": "10.0.0.21",
+                "dst-address": "203.0.113.6",
+                tx: "50",
+                rx: "0"
+            }
         ]);
         expect(rows.map((one) => [one.src, one.txBps])).toEqual([
             ["10.0.0.20", 200],
@@ -156,10 +230,18 @@ describe("readTorch", () => {
 describe("readTraffic and formatBps", () => {
     it("reads the rates of each interface", () => {
         const rows = parse.readTraffic([
-            { name: "ether1", "rx-bits-per-second": "12300000", "tx-bits-per-second": "800", "rx-packets-per-second": "10", "tx-packets-per-second": "2" },
+            {
+                name: "ether1",
+                "rx-bits-per-second": "12300000",
+                "tx-bits-per-second": "800",
+                "rx-packets-per-second": "10",
+                "tx-packets-per-second": "2"
+            },
             { "rx-bits-per-second": "1" }
         ]);
-        expect(rows).toEqual([{ name: "ether1", rxBps: 12_300_000, txBps: 800, rxPps: 10, txPps: 2 }]);
+        expect(rows).toEqual([
+            { name: "ether1", rxBps: 12_300_000, txBps: 800, rxPps: 10, txPps: 2 }
+        ]);
     });
 
     it("says a rate in the largest unit that keeps it short", () => {
