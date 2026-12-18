@@ -847,6 +847,8 @@
     "router.equipment.networks": "Cambió las redes Wi-Fi",
     "router.equipment.remove": "Quitó equipo de red",
     "router.equipment.wan": "Cambió la conexión a internet",
+    "router.equipment.graphing.enable": "Activó las gráficas de tráfico de un router",
+    "router.equipment.wake": "Encendió un dispositivo de la red",
     "router.portal.guest-deleted": "Eliminó un invitado del portal cautivo",
     "router.portal.guest-revoked": "Cortó el acceso de un invitado del portal cautivo",
     "router.portal.session-revoked": "Desconectó una sesión del portal cautivo",
