@@ -90,7 +90,9 @@ export function AddressFollowNotice({
             ) : null}
             {hint?.state === "missing" && unchanged ? (
                 <div className="flex flex-wrap items-center gap-2">
-                    <p className={`${NOTE} min-w-0 flex-1`}>{t("network.addressMissing")}</p>
+                    <p className={`${NOTE} min-w-0 flex-[1_1_16rem]`}>
+                        {t("network.addressMissing")}
+                    </p>
                     <Button
                         type="button"
                         variant="outline"
@@ -113,7 +115,10 @@ export function AddressFollowNotice({
                             key={device.address}
                             className="flex flex-wrap items-center gap-2 text-[0.8125rem]"
                         >
-                            <span className="min-w-0 flex-1 truncate" title={device.address}>
+                            <span
+                                className="min-w-0 flex-[1_1_16rem] truncate"
+                                title={device.address}
+                            >
                                 <span className="font-medium">{device.address}</span>
                                 <span className="text-muted-foreground">
                                     {" - "}

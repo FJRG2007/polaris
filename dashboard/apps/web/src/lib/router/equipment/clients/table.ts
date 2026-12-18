@@ -89,6 +89,6 @@ export async function readLanTable(): Promise<Map<string, string>> {
 }
 
 /** The maker of a hardware address, or null. */
-export function vendorOfMac(mac: string): string | null {
+export async function vendorOfMac(mac: string): Promise<string | null> {
     return vendorOf(mac);
 }
