@@ -34,16 +34,26 @@ export class RouterOsError extends Error {
 /** Field names whose values never reach a log. */
 const SECRET_FIELD = /pass|secret|key|token|script|contents/i;
 
+/** Menus where a field the pattern above does not catch is a credential: a voucher's code is a Hotspot user's `name`. */
+const SECRET_BY_MENU: Readonly<Record<string, readonly string[]>> = {
+    "/ip/hotspot/user": ["name"]
+};
+
 /** A request body as a log line: field names and values, secrets and file contents hidden. */
-export function loggable(body: unknown): string {
+export function loggable(body: unknown, path = ""): string {
     if (typeof body !== "object" || body === null) return "";
+    const menu = path.replace(/\/\*[0-9A-F]+$/, "");
+    const secret = SECRET_BY_MENU[menu] ?? [];
     return JSON.stringify(
         Object.fromEntries(
             Object.entries(body).map(([field, value]) => [
                 field,
-                SECRET_FIELD.test(field)
+                SECRET_FIELD.test(field) || secret.includes(field)
                     ? "[hidden]"
-                    : (typeof value === "object" ? JSON.stringify(value) : String(value)).slice(0, 120)
+                    : (typeof value === "object" ? JSON.stringify(value) : String(value)).slice(
+                          0,
+                          120
+                      )
             ])
         )
     );
@@ -111,7 +121,7 @@ export class RouterOs {
                 console.error(
                     `polaris: RouterOS refused ${method} ${path} (${answer.status}):`,
                     errorDetail(answer.text) || "no reason given",
-                    loggable(body)
+                    loggable(body, path)
                 );
             throw new RouterOsError(
                 refusalOf(answer.status),

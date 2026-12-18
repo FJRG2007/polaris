@@ -59,8 +59,50 @@ const base = { bridge: "bridge-lan", trunkPorts: ["ether9"], serverPort: "ether9
 const previous = networkPlanSchema.parse({ ...base, networks: [main, iot] });
 const next = networkPlanSchema.parse({ ...base, networks: [main, iot, guest] });
 
+type Stored = Record<string, string>;
+
+/** Every menu's records, kept the way the router would: added, set and removed by id. */
+function recordStore() {
+    const menus = new Map<string, Stored[]>();
+    let next = 0x100;
+    const route: fx.Route = (request) => {
+        const url = new URL(request.url);
+        const path = url.pathname.replace(/^\/rest/, "");
+        const id = /\/(\*[0-9A-F]+)$/.exec(path)?.[1];
+        const menu = id ? path.slice(0, -id.length - 1) : path;
+        const records = menus.get(menu) ?? [];
+        menus.set(menu, records);
+        if (request.method === "GET") {
+            const where = [...url.searchParams].filter(([field]) => field !== ".proplist");
+            return {
+                body: records.filter((one) => where.every(([field, value]) => one[field] === value))
+            };
+        }
+        if (request.method === "PUT") {
+            const record = {
+                ...(JSON.parse(request.body!) as Stored),
+                ".id": `*${(next++).toString(16).toUpperCase()}`
+            };
+            records.push(record);
+            return { status: 201, body: record };
+        }
+        const at = records.findIndex((one) => one[".id"] === id);
+        if (at < 0) return undefined;
+        if (request.method === "PATCH") {
+            Object.assign(records[at]!, JSON.parse(request.body!) as Stored);
+            return { body: records[at] };
+        }
+        if (request.method === "DELETE") {
+            records.splice(at, 1);
+            return { status: 204 };
+        }
+        return undefined;
+    };
+    return { menus, route };
+}
+
 /** A router that, like RouterOS 7, refuses a file whose directory is missing. */
-function strictRouter() {
+function strictRouter(store = recordStore()) {
     const files: Record<string, string>[] = [];
     const transport = fx.replay(
         fx.on("POST", "/rest/execute", { body: { ret: "*2F" } }),
@@ -77,7 +119,11 @@ function strictRouter() {
                     status: 400,
                     body: { error: 400, message: "Bad Request", detail: "no such directory" }
                 };
-            files.push({ ".id": `*${files.length + 1}`, name: body.name, type: body.type ?? "file" });
+            files.push({
+                ".id": `*${files.length + 1}`,
+                name: body.name,
+                type: body.type ?? "file"
+            });
             return { status: 201, body: { ".id": "*9" } };
         },
         fx.on("GET", "/rest/interface/list", { body: [{ ".id": "*2000010", name: "LAN" }] }),
@@ -85,24 +131,48 @@ function strictRouter() {
             body: [{ ".id": "*20", name: "bridge-lan", "vlan-filtering": "true" }]
         }),
         fx.on("GET", "/rest/ip/dns", { body: { "allow-remote-requests": "true" } }),
-        (request) => (request.method === "GET" ? { body: [] } : undefined),
-        (request) =>
-            request.method === "PUT" ? { status: 201, body: { ".id": "*99" } } : undefined,
-        (request) => (request.method === "PATCH" ? { body: {} } : undefined),
-        (request) => (request.method === "DELETE" ? { status: 204 } : undefined)
+        store.route
     );
     const router = new RouterOs(
         { base: "https://192.0.2.1:443", username: "admin", password: "x" },
         transport
     );
-    return { router, transport };
+    return { router, transport, store };
+}
+
+/** Rules the router keeps in order: any change places all of Polaris's again, unchanged. */
+const RULES = "/ip/firewall/filter";
+
+/** Each stored record of one network, by menu and id, as it stands now. */
+function recordsOf(menus: Map<string, Stored[]>, network: string) {
+    return [...menus].flatMap(([menu, records]) =>
+        records
+            .filter((one) => (one.comment ?? "").includes(`:${network}`))
+            .map((one) => ({ menu, record: { ...one } }))
+    );
 }
 
 afterEach(() => vi.restoreAllMocks());
 
 describe("adding PLR_GUEST (portal) on top of an applied PLR_MAIN and PLR_IOT", () => {
     it("makes the portal directory before writing a page into it", async () => {
-        const { router, transport } = strictRouter();
+        const store = recordStore();
+        const first = strictRouter(store);
+        expect(
+            await applyToRouter(
+                first.router,
+                previous,
+                "192.0.2.10",
+                () => first.router,
+                undefined,
+                undefined,
+                null,
+                ROUTER_ID
+            )
+        ).toBe("applied");
+        const applied = [...recordsOf(store.menus, "main1"), ...recordsOf(store.menus, "iot1")];
+        expect(applied.length).toBeGreaterThan(0);
+        const { router, transport } = strictRouter(store);
         const outcome = await applyToRouter(
             router,
             next,
@@ -119,6 +189,20 @@ describe("adding PLR_GUEST (portal) on top of an applied PLR_MAIN and PLR_IOT", 
             .map((one) => JSON.parse(one.body!) as { name: string; type?: string });
         expect(writes[0]).toEqual({ name: "polaris-portal-guest1", type: "directory" });
         expect(writes.length).toBeGreaterThan(1);
+        const ids = new Set(
+            applied.filter((one) => one.menu !== RULES).map((one) => one.record[".id"])
+        );
+        const touched = transport.sent.filter(
+            (one) =>
+                (one.method === "PATCH" || one.method === "DELETE") &&
+                ids.has(one.url.split("/").pop())
+        );
+        expect(touched).toEqual([]);
+        const contents = (list: typeof applied) =>
+            list.map(({ menu, record: { ".id": _id, ...fields } }) => ({ menu, fields }));
+        expect(
+            contents([...recordsOf(store.menus, "main1"), ...recordsOf(store.menus, "iot1")])
+        ).toEqual(contents(applied));
     });
 });
 
@@ -134,17 +218,25 @@ describe("a refused write", () => {
             transport
         );
         await expect(
-            router.add("/ip/hotspot/user", { name: "a", password: "hunter2" })
+            router.add("/ip/hotspot/user", { name: "K7QX-29MD", password: "hunter2" })
+        ).rejects.toMatchObject({ code: "rejected" });
+        await expect(
+            router.set("/ip/hotspot/user", "*1A", { name: "K7QX-29MD" })
         ).rejects.toMatchObject({ code: "rejected" });
         const line = logged.mock.calls.flat().join(" ");
         expect(line).toContain("PUT /ip/hotspot/user");
+        expect(line).toContain("PATCH /ip/hotspot/user/*1A");
         expect(line).toContain("already have such entry");
         expect(line).not.toContain("hunter2");
+        expect(line).not.toContain("K7QX-29MD");
     });
 
     it("hides secrets in a body", () => {
         expect(loggable({ name: "x", x_passphrase: "p", script: "s" })).toBe(
             '{"name":"x","x_passphrase":"[hidden]","script":"[hidden]"}'
+        );
+        expect(loggable({ name: "x", server: "polaris-guest1" }, "/ip/hotspot/user")).toBe(
+            '{"name":"[hidden]","server":"polaris-guest1"}'
         );
     });
 });
