@@ -20,7 +20,7 @@ type Failure = { error: string; code?: service.EquipmentRefusalCode };
 type Result<T = object> = Failure | ({ error?: undefined } & T);
 
 /** The codes a shape's own refusals carry, each with a sentence under `tools.errors`. */
-const SHAPE_CODES = new Set([
+const SHAPE_CODES = [
     "badTarget",
     "badCount",
     "badHops",
@@ -30,12 +30,16 @@ const SHAPE_CODES = new Set([
     "badInterface",
     "badSeconds",
     "badMac"
-]);
+] as const;
+
+function isShapeCode(value: string): value is (typeof SHAPE_CODES)[number] {
+    return (SHAPE_CODES as readonly string[]).includes(value);
+}
 
 async function failed(error: unknown): Promise<Failure> {
     const t = await getTranslations("router");
     if (error instanceof z.ZodError) {
-        const code = error.issues.map((one) => one.message).find((one) => SHAPE_CODES.has(one));
+        const code = error.issues.map((one) => one.message).find(isShapeCode);
         return {
             error: t(code ? `tools.errors.${code}` : "equipment.errors.invalid", {
                 max: TRACE_HOPS.max
