@@ -32,6 +32,7 @@ import {
 import { usePlacesT } from "../use-places-t";
 import { MachinePicker } from "../machine-picker";
 import { CameraRoutes } from "./camera-routes";
+import { AddressFollowNotice } from "./address-follow-notice";
 import {
     MATTER_VENDOR,
     leavesMatterBridge,
@@ -661,6 +662,13 @@ export function CameraDialog({
                                 </Field>
                             ) : null}
                         </div>
+                        {camera && usesRtsp ? (
+                            <AddressFollowNotice
+                                camera={camera}
+                                typed={form.address}
+                                onUse={(address) => set("address", address)}
+                            />
+                        ) : null}
                         {camera ? (
                             <LanDetailsRegion
                                 load={async () => {

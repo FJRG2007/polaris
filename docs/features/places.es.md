@@ -125,6 +125,16 @@ llega a Polaris y, si lo permites, a internet, y nada más: un punto de acceso
 UniFi la emite como Wi-Fi, o se queda solo por cable sin uno. Abrirla requiere
 permisos de administrador, porque cambia el router.
 
+Los dispositivos y cámaras con una IP fija se siguen por su dirección física
+(MAC), así que moverlos a otra red no los deja en "no responde". Polaris
+aprende la MAC la primera vez que el dispositivo responde (con lo que ve el
+propio servidor y con los clientes que lista tu router) y, cuando calla, la
+busca de nuevo, mueve la dirección guardada a donde responde ahora y lo anota
+en el registro de auditoría. En el campo Dirección de una cámara, Polaris
+propone la dirección en la que responde su MAC, o lista con **Buscarla** los
+dispositivos con el puerto de la cámara abierto cuando aún no conoce la MAC. No
+se cambia nada en el router.
+
 ## Automatizaciones de dispositivos
 
 Lo que un lugar hace por sí solo: apagar algo pasado un rato, funcionar con un

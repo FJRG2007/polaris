@@ -15,11 +15,22 @@
  * new address. That is what keeps a device given by MAC working through a DHCP
  * change with nobody touching anything.
  *
+ * An address field that holds an IP rather than a MAC is followed the same way,
+ * once its MAC is known. The first call that succeeds against an IP records the
+ * MAC it answers as (from the neighbor table, which includes what the routers
+ * list), kept beside the address in the sealed credentials under `<key>@mac`;
+ * when a later call finds the device silent, that MAC is looked up, the call
+ * repeated at the new address, and the stored address replaced by the next
+ * `renew`. Nothing is written on the router, and a device is looked for at most
+ * every few minutes.
+ *
  * Server-only.
  */
 
+import { host } from "@polaris/app-host";
 import * as registry from "./device-connections";
-import { forgetMac, locateMac, type OwnLookup } from "./integrations/mac-locate";
+import { canonicalMac, mayRediscover } from "./address-follow";
+import { forgetMac, locateMac, macsAt, type OwnLookup } from "./integrations/mac-locate";
 import {
     DriverError,
     type Credentials,
@@ -32,6 +43,52 @@ interface Located {
     readonly key: string;
     readonly mac: string;
     readonly address: string;
+}
+
+/** The suffix of the credential key that holds the MAC an IP-valued address
+ *  field answered as. */
+export const MAC_SUFFIX = "@mac";
+
+const IPV4 = /^(?:\d{1,3}\.){3}\d{1,3}$/;
+
+/** One address field that holds an IP, and the MAC it is known by if any. */
+interface Followed {
+    readonly key: string;
+    readonly ip: string;
+    readonly mac: string | null;
+}
+
+/** What `run` learned or moved, kept until the next `renew` writes it down. */
+const learned = new Map<string, string>();
+const moved = new Map<string, string>();
+const tried = new Map<string, number>();
+
+/** For tests. */
+export function resetFollowing(): void {
+    learned.clear();
+    moved.clear();
+    tried.clear();
+}
+
+const tag = (connection: string, key: string, ip: string) => `${connection}|${key}|${ip}`;
+
+/** The credentials without the bookkeeping keys, which no driver reads. */
+function bare(credentials: Credentials): Credentials {
+    return Object.fromEntries(
+        Object.entries(credentials).filter(([key]) => !key.endsWith(MAC_SUFFIX))
+    );
+}
+
+/** The address fields of a connection that hold an IPv4 address. */
+function followed(connection: string, credentials: Credentials): Followed[] {
+    const declared = registry.deviceConnection(connection)?.fields ?? [];
+    return declared.flatMap((field) => {
+        const value = credentials[field.key]?.trim();
+        if (field.address !== true || !value || !IPV4.test(value)) return [];
+        return [
+            { key: field.key, ip: value, mac: canonicalMac(credentials[field.key + MAC_SUFFIX]) }
+        ];
+    });
 }
 
 /** The sentence for a MAC nothing answers as. Shaped in `refusal-text.ts`. */
@@ -97,24 +154,64 @@ async function run<T>(
     own: OwnLookup | undefined,
     call: (resolved: Credentials) => Promise<T>
 ): Promise<{ value: T; located: Located[] }> {
-    const first = await locate(connection, credentials, own);
+    const stored = bare(credentials);
+    const ips = followed(connection, credentials);
+    const first = await locate(connection, stored, own);
     try {
-        return { value: await call(first.credentials), located: first.located };
+        const value = await call(first.credentials);
+        void learn(connection, ips);
+        return { value, located: first.located };
     } catch (caught) {
-        if (
-            first.located.length === 0 ||
-            !(caught instanceof DriverError) ||
-            caught.kind !== "unreachable"
-        ) {
-            throw caught;
-        }
+        if (!(caught instanceof DriverError) || caught.kind !== "unreachable") throw caught;
+        const known = ips.filter((one) => one.mac !== null);
+        if (first.located.length === 0 && known.length === 0) throw caught;
         for (const { mac } of first.located) forgetMac(mac);
-        const again = await locate(connection, credentials, own, first.located).catch(() => null);
-        const moved = again?.located.some(
-            (entry, index) => entry.address !== first.located[index]?.address
-        );
-        if (!again || !moved) throw caught;
-        return { value: await call(again.credentials), located: again.located };
+        const again = await locate(connection, stored, own, first.located).catch(() => null);
+        const next: Record<string, string> = { ...(again?.credentials ?? first.credentials) };
+        const followedTo: Followed[] = [];
+        for (const one of known) {
+            const look = `look|${tag(connection, one.key, one.ip)}`;
+            if (!mayRediscover(tried.get(look), Date.now())) continue;
+            tried.set(look, Date.now());
+            const address = await locateMac(one.mac!, { fresh: true, avoid: one.ip }).catch(
+                () => null
+            );
+            if (address && address !== one.ip && IPV4.test(address)) {
+                next[one.key] = address;
+                followedTo.push(one);
+            }
+        }
+        const changed =
+            followedTo.length > 0 ||
+            again?.located.some((entry, index) => entry.address !== first.located[index]?.address);
+        if (!changed) throw caught;
+        const value = await call(next);
+        // The call worked at the new address: it is where the device is now.
+        for (const one of followedTo)
+            moved.set(tag(connection, one.key, one.ip), next[one.key] as string);
+        return { value, located: again?.located ?? first.located };
+    }
+}
+
+/** Record the MAC of each IP-valued address field that just answered and has no
+ *  MAC yet, at most every few minutes per address. Never throws. */
+async function learn(connection: string, ips: readonly Followed[]): Promise<void> {
+    const unknown = ips.filter(
+        (one) =>
+            one.mac === null &&
+            !learned.has(tag(connection, one.key, one.ip)) &&
+            mayRediscover(tried.get(tag(connection, one.key, one.ip)), Date.now())
+    );
+    if (unknown.length === 0) return;
+    for (const one of unknown) tried.set(tag(connection, one.key, one.ip), Date.now());
+    try {
+        const macs = await macsAt(unknown.map((one) => one.ip));
+        for (const one of unknown) {
+            const mac = macs.get(one.ip);
+            if (mac) learned.set(tag(connection, one.key, one.ip), mac);
+        }
+    } catch {
+        // The neighbor table could not be read: tried again later.
     }
 }
 
@@ -189,16 +286,31 @@ export function withAddresses(driver: DeviceDriver): DeviceDriver {
                       ).value
               }
             : {}),
-        ...(driver.renew
-            ? {
-                  async renew(credentials: Credentials) {
-                      const { value, located } = await run(id, credentials, own, (resolved) =>
-                          driver.renew!(resolved)
-                      );
-                      return restore(value, located) ?? null;
-                  }
-              }
-            : {}),
+        async renew(credentials: Credentials) {
+            const renewed = driver.renew
+                ? await run(id, credentials, own, (resolved) => driver.renew!(resolved))
+                : null;
+            const renewal = renewed ? (restore(renewed.value, renewed.located) ?? null) : null;
+            const base: Record<string, string> = { ...(renewal ?? credentials) };
+            let changed = renewal !== null;
+            for (const one of followed(id, credentials)) {
+                const at = tag(id, one.key, one.ip);
+                const to = moved.get(at);
+                const mac = canonicalMac(learned.get(at)) ?? one.mac;
+                if (to && one.mac) {
+                    base[one.key] = to;
+                    moved.delete(at);
+                    changed = true;
+                    void announceMove(id, one.key, one.ip, to);
+                }
+                if (mac && base[one.key + MAC_SUFFIX] !== mac) {
+                    base[one.key + MAC_SUFFIX] = mac;
+                    changed = true;
+                }
+                learned.delete(at);
+            }
+            return changed ? base : null;
+        },
         ...(driver.forget
             ? {
                   forget: async (credentials: Credentials) =>
@@ -211,4 +323,17 @@ export function withAddresses(driver: DeviceDriver): DeviceDriver {
         ...(driver.discover ? { discover: driver.discover.bind(driver) } : {}),
         ...(driver.locate ? { locate: driver.locate.bind(driver) } : {})
     };
+}
+
+/** Say, in the audit trail, that a device was followed to a new address. */
+async function announceMove(connection: string, key: string, from: string, to: string) {
+    await host.auditService
+        .recordAudit({
+            actorId: null,
+            action: "places.device.address-followed",
+            targetType: "device-connection",
+            targetId: connection,
+            metadata: { field: key, from, to }
+        })
+        .catch(() => undefined);
 }

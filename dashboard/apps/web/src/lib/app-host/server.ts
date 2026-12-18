@@ -173,6 +173,7 @@ const load = {
     networkLegs: once(() => import("@/lib/router/equipment/leg-service")),
     serverOptions: once(() => import("@/lib/server-options")),
     neighbors: once(() => import("@/lib/storage-whereabouts/neighbors")),
+    lanTable: once(() => import("@/lib/router/equipment/clients/table")),
     i18nLocaleService: once(() => import("@/lib/i18n/locale-service")),
     i18nRequest: once(() => import("@/lib/i18n/request")),
     mcpActingUser: once(() => import("@/lib/mcp/acting-user")),
@@ -607,9 +608,13 @@ export const serverHost = {
     // given a device by its MAC and has to find the address it was lent. Empty
     // where it cannot be read (no host daemon, no host-network container).
     hostNetwork: {
-        readNeighborTable: later(load.neighbors, "readNeighborTable"),
+        // The host's table plus what the managed routers list, so a device on a
+        // network the server holds no leg on is still found by its MAC.
+        readNeighborTable: later(load.lanTable, "readLanTable"),
         /** @deprecated The British spelling, kept for apps built before the rename. enigma:allow-british */
-        readNeighbourTable: later(load.neighbors, "readNeighborTable")
+        readNeighbourTable: later(load.lanTable, "readLanTable"),
+        /** The maker a hardware address belongs to, or null. */
+        vendorOf: later(load.lanTable, "vendorOfMac")
     },
     // Which language to write in. An app ships its own catalogs and formats
     // them with `defineCatalogs` from @polaris/core; what it needs from here is

@@ -27,6 +27,7 @@ import * as events from "../lib/events";
 import * as alerts from "../lib/alerts";
 import * as places from "../lib/places";
 import type { Coordinate, LanDetails } from "@polaris/core";
+import * as cameraFind from "../lib/camera-find";
 import { addressDetails, listAccountNetworks, type AccountNetwork } from "../lib/network-details";
 import { assignRoom, listPlaceHardware } from "../lib/place-hardware";
 import { HARDWARE_KINDS, type HardwareView } from "../lib/device-list";
@@ -134,7 +135,7 @@ const ptzPresetSchema = zod.object({
 /** Presses per minute, per person and camera. A siren is a few presses a
  *  minute at most; arrows are held and tapped, so they get room. Talking is
  *  started and stopped by hand, a few times a minute at the most. */
-const CONTROL_LIMITS = { siren: 6, ptz: 120, setting: 30, talk: 10 } as const;
+const CONTROL_LIMITS = { siren: 6, ptz: 120, setting: 30, talk: 10, hint: 20, find: 4 } as const;
 
 async function withinControlLimit(
     kind: keyof typeof CONTROL_LIMITS,
@@ -163,6 +164,44 @@ export async function cameraNetworkAction(id: unknown): Promise<{
         return camera ? addressDetails(camera.address) : null;
     });
     return result.error ? { error: result.error } : { details: result.value };
+}
+
+/** Whether a camera's stored address answers and, when it does not, where its
+ *  MAC answers now. `home.manage`: it dials the network. */
+export async function cameraAddressHintAction(id: unknown): Promise<{
+    hint?: cameraFind.AddressHint;
+    error?: string;
+}> {
+    const { user, install } = await requireHome("home.manage");
+    const parsed = cameraIdSchema.safeParse(id);
+    if (!parsed.success) return { error: await say("actions.someWrong") };
+    if (!(await withinControlLimit("hint", user.id, parsed.data)))
+        return { error: await say("refusals.linkTooMany") };
+    const result = await guard(async () => {
+        const camera = await cameras.getCamera(install.id, parsed.data);
+        return camera ? cameraFind.addressHint(camera) : null;
+    });
+    return result.error || !result.value
+        ? { error: result.error }
+        : { hint: result.value };
+}
+
+/** Devices on the reached networks with a camera's port open, for one whose
+ *  MAC is not known. */
+export async function findCameraAction(id: unknown): Promise<{
+    found?: cameraFind.FoundDevice[];
+    error?: string;
+}> {
+    const { user, install } = await requireHome("home.manage");
+    const parsed = cameraIdSchema.safeParse(id);
+    if (!parsed.success) return { error: await say("actions.someWrong") };
+    if (!(await withinControlLimit("find", user.id, parsed.data)))
+        return { error: await say("refusals.linkTooMany") };
+    const result = await guard(async () => {
+        const camera = await cameras.getCamera(install.id, parsed.data);
+        return camera ? cameraFind.findByPort(camera.rtspPort, camera.address) : [];
+    });
+    return result.error ? { error: result.error } : { found: result.value };
 }
 
 /** Where each account reached on the network is. One with no address gives

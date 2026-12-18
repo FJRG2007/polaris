@@ -48,6 +48,12 @@ export interface CameraView {
      *  connection to this camera at all. */
     readonly power: string;
     readonly address: string;
+    /** Where it was before it was found again by its hardware address at
+     *  `address`, and when (ISO). Null when it has never moved. */
+    readonly addressMovedFrom: string | null;
+    readonly addressMovedAt: string | null;
+    /** Its hardware address when known, for the address field's suggestion. */
+    readonly hardwareAddress: string | null;
     readonly rtspPort: number;
     readonly onvifPort: number | null;
     readonly mainPath: string;
@@ -135,6 +141,9 @@ function toView(row: NonNullable<CameraRow>): CameraView {
         modelId: row.modelId ?? "",
         power: row.power,
         address: row.address,
+        addressMovedFrom: row.addressMovedFrom,
+        addressMovedAt: row.addressMovedAt?.toISOString() ?? null,
+        hardwareAddress: row.hardwareAddress,
         rtspPort: row.rtspPort,
         onvifPort: row.onvifPort,
         mainPath: row.mainPath ?? "",
@@ -166,7 +175,7 @@ function toView(row: NonNullable<CameraRow>): CameraView {
 /** The cameras as somebody who may not manage them is told about them: where a
  *  camera sits on the network stays with whoever manages it. */
 export function addressesFor(list: readonly CameraView[], canManage: boolean): CameraView[] {
-    return list.map((camera) => (canManage ? camera : { ...camera, address: "" }));
+    return list.map((camera) => (canManage ? camera : { ...camera, address: "", addressMovedFrom: null, hardwareAddress: null }));
 }
 
 /**

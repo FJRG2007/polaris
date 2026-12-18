@@ -100,6 +100,10 @@ vi.mock("@polaris-app/places/src/lib/cameras", () => ({
     }
 }));
 
+vi.mock("@polaris-app/places/src/lib/discovery", () => ({
+    portOpen: async (address: string) => [...answeringAt.values()].includes(address)
+}));
+
 vi.mock("@polaris-app/places/src/lib/talk", () => ({
     endCameraTalk: async (id: string) => talkEnded(id)
 }));
@@ -111,6 +115,7 @@ vi.mock("@/lib/notifications/preferences", () => ({
 vi.mock("@/lib/chat/live", () => ({ publishChatChange: () => undefined }));
 
 const { sweepCameraReachability } = await import("@polaris-app/places/src/lib/reachability");
+const { resetRediscovery } = await import("@polaris-app/places/src/lib/camera-addresses");
 
 const MAC = "AA:BB:CC:00:11:22";
 
@@ -140,6 +145,7 @@ beforeEach(() => {
     published.mockClear();
     located.mockClear();
     talkEnded.mockClear();
+    resetRediscovery();
 });
 
 describe("camera rediscovery by hardware address", () => {
@@ -180,6 +186,32 @@ describe("camera rediscovery by hardware address", () => {
         expect(talkEnded).toHaveBeenCalledWith("door");
         expect(cameras[0]!.offlineSince).toBeNull();
         expect(sweep.probed).toBe(1);
+    });
+
+    it("remembers where a moved camera was, for the notice on it", async () => {
+        cameras = [camera({ hardwareAddress: MAC })];
+        answeringAt.set("door", "10.0.0.7");
+        neighbours.set("10.0.0.7", MAC);
+        await sweepCameraReachability();
+        const row = cameras[0] as CameraRow & { addressMovedFrom?: string; addressMovedAt?: Date };
+        expect(row.addressMovedFrom).toBe("192.168.1.20");
+        expect(row.addressMovedAt).toBeInstanceOf(Date);
+    });
+
+    it("does not move to an address whose camera ports are closed", async () => {
+        cameras = [camera({ hardwareAddress: MAC })];
+        // The MAC is seen at 10.0.0.7, but nothing is listening there.
+        neighbours.set("10.0.0.7", MAC);
+        await sweepCameraReachability();
+        expect(cameras[0]!.address).toBe("192.168.1.20");
+        expect(published).not.toHaveBeenCalled();
+    });
+
+    it("looks for a quiet camera once per window, not on every pass", async () => {
+        cameras = [camera({ hardwareAddress: MAC })];
+        await sweepCameraReachability();
+        await sweepCameraReachability();
+        expect(located).toHaveBeenCalledTimes(1);
     });
 
     it("starts the outage clock when the MAC is nowhere", async () => {

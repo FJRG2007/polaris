@@ -14159,6 +14159,11 @@ model Camera {
     /// what finds the camera again after DHCP or a move hands it another IP.
     /// Null until then, and always on a camera reached through another server.
     hardwareAddress String?
+    /// Where it was before it was found again by `hardwareAddress` at a new
+    /// address, and when. Shown on the camera as a notice; null when it has
+    /// never moved.
+    addressMovedFrom String?
+    addressMovedAt   DateTime?
     rtspPort        Int     @default(554)
     /// The ONVIF service port when it speaks ONVIF: 80 on most, 2020 on Tapo.
     /// Null when it does not, which is what makes the movement controls absent
