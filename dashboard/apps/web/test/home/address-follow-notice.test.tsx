@@ -100,7 +100,7 @@ describe("a camera already relocated", () => {
         await painted();
 
         expect(
-            screen.getByText(/Address updated to 10\.77\.0\.102.*It was 192\.168\.1\.20/)
+            screen.getByText(/Address updated to 10\.20\.0\.102.*It was 192\.168\.50\.20/)
         ).toBeDefined();
     });
 });
