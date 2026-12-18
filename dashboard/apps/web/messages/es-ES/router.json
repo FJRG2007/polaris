@@ -715,10 +715,10 @@
         }
     },
     "wifiShare": {
-        "column": "Compartir",
+        "column": "Enviar",
         "show": "Ver contraseña",
         "showNamed": "Ver la contraseña de {name}",
-        "share": "Compartir Wi-Fi",
+        "share": "Enviar Wi-Fi",
         "shareNamed": "Compartir {name}",
         "title": "Contraseña de {name}",
         "shareTitle": "Compartir {name}",
@@ -739,13 +739,13 @@
                 "1d": "1 día",
                 "7d": "7 días"
             },
-            "oneTime": "Funciona una vez",
+            "oneTime": "Un solo uso",
             "create": "Crear enlace",
             "address": "enlace",
             "shownOnce": "Cópialo ahora: la dirección no se puede volver a mostrar.",
             "none": "No hay enlaces activos.",
             "until": "Hasta {when}",
-            "once": "funciona una vez",
+            "once": "un solo uso",
             "revoke": "Revocar"
         }
     },

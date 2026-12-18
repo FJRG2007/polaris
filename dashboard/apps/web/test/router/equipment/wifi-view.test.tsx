@@ -76,6 +76,18 @@ vi.mock("@/app/(app)/router/equipment/actions", () => ({
     applyNetworkPlanAction: (input: unknown) => applied(input)
 }));
 
+// Sharing a network is a server action that reads the session; the table only opens its dialog.
+vi.mock("@/app/(app)/router/wifi/share-actions", () => ({
+    revealWifiAction: vi.fn(),
+    listWifiLinksAction: vi.fn(async () => ({ links: [] })),
+    createWifiLinkAction: vi.fn(),
+    revokeWifiLinkAction: vi.fn()
+}));
+
+vi.mock("@/app/(app)/account/step-up-actions", () => ({
+    proveStepUpAction: vi.fn()
+}));
+
 // The dialog has its own tests: here it is the way a row's network is edited and saved.
 vi.mock("@/app/(app)/router/equipment/network-dialog", () => ({
     NetworkDialog: ({

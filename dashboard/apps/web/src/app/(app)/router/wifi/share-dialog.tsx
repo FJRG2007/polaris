@@ -20,7 +20,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { WifiCredentials } from "@/components/router/wifi-credentials";
 import type { WifiLinkSummary, WifiShareCredentials } from "@/lib/router/wifi-share";
-import { DEFAULT_WIFI_LINK_TTL, WIFI_LINK_TTLS } from "@/lib/router/wifi-share-options";
+import { DEFAULT_WIFI_LINK_TTL, type WifiLinkTtl } from "@/lib/router/wifi-share-options";
 
 export type ShareMode = "password" | "share";
 
@@ -139,10 +139,11 @@ export function WifiShareDialog({
                                             aria-label={t("wifiShare.link.expires")}
                                             value={ttl}
                                             onValueChange={setTtl}
-                                            options={Object.keys(WIFI_LINK_TTLS).map((key) => ({
-                                                value: key,
-                                                label: t(`wifiShare.link.ttl.${key}`)
-                                            }))}
+                                            options={[
+                                                { value: "1h", label: t("wifiShare.link.ttl.1h") },
+                                                { value: "1d", label: t("wifiShare.link.ttl.1d") },
+                                                { value: "7d", label: t("wifiShare.link.ttl.7d") }
+                                            ] satisfies { value: WifiLinkTtl; label: string }[]}
                                         />
                                         <label className="flex min-w-0 items-center gap-2 text-sm">
                                             <ui.Checkbox

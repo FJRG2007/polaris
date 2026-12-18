@@ -23,8 +23,7 @@ export async function generateMetadata(): Promise<Metadata> {
     const t = await getTranslations("components");
     return {
         title: t("wifiShare.public.title"),
-        robots: { index: false, follow: false, nocache: true },
-        referrer: "no-referrer"
+        robots: { index: false, follow: false, nocache: true }
     };
 }
 

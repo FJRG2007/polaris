@@ -91,7 +91,8 @@ export const TOKEN_PATH_PREFIXES = [
     "sa",
     "t",
     "tr",
-    "vs"
+    "vs",
+    "w"
 ];
 
 /** The CLI protocol versions this server speaks, oldest-newest. Written out
