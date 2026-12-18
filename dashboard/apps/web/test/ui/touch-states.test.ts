@@ -54,11 +54,8 @@ describe("touch states", () => {
 
     it("leave the phone composer's + bare at rest and fill it only while pressed", () => {
         const composer = readFileSync(resolve(WEB, "src/app/(app)/chat/composer.tsx"), "utf8");
-        // The label may switch with the sheet (title/close), so match any
-        // aria-label expression that names the attach sheet's title.
-        const label = composer.match(/aria-label=\{t\([^}\n]*"attachSheet\.title"[^}\n]*\}/);
-        expect(label, "the composer's + button with the attach sheet's label").not.toBeNull();
-        const button = composer.slice(label!.index);
+        const label = `aria-label={t(attaching ? "attachSheet.close" : "attachSheet.title")}`;
+        const button = composer.slice(composer.indexOf(label));
         const className = button.match(/className="([^"]*)"/)?.[1] ?? "";
         expect(className).toContain("rounded-full");
         const classes = className.split(/\s+/);
