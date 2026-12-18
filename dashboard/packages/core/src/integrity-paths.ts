@@ -57,7 +57,9 @@ export function servedPath(path: string): string {
 /** The SRI form of a SHA-256, as the manifest writes it. */
 export async function sriDigest(bytes: ArrayBuffer | Uint8Array): Promise<string> {
     const view = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
-    const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", view as Uint8Array<ArrayBuffer>));
+    const hash = new Uint8Array(
+        await crypto.subtle.digest("SHA-256", view as Uint8Array<ArrayBuffer>)
+    );
     let binary = "";
     for (const byte of hash) binary += String.fromCharCode(byte);
     return `sha256-${btoa(binary)}`;
@@ -95,6 +97,12 @@ export async function responseDigest(path: string, response: Response): Promise<
     const bytes = await response.arrayBuffer();
     const declared = Number(response.headers.get("content-length"));
     // Only comparable when the body was not decoded on the way (a compressed one is longer on the wire).
-    if (!response.headers.get("content-encoding") && Number.isFinite(declared) && declared > 0 && declared !== bytes.byteLength) return "";
+    if (
+        !response.headers.get("content-encoding") &&
+        Number.isFinite(declared) &&
+        declared > 0 &&
+        declared !== bytes.byteLength
+    )
+        return "";
     return sriDigest(bytes);
 }

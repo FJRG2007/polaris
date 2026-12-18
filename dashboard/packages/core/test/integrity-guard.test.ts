@@ -24,40 +24,62 @@ function page(build: string | null, ...chunks: string[]): void {
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 function asker(verdict: (build: string | null) => PageVerdict) {
-    return vi.fn(async (_files: unknown, build: string | null): Promise<GuardReply> => ({ ...TEXT, verdict: verdict(build) }));
+    return vi.fn(async (_files: unknown, build: string | null): Promise<GuardReply> => ({
+        ...TEXT,
+        verdict: verdict(build)
+    }));
 }
 
 afterEach(() => {
-    document.documentElement.querySelectorAll("[id^=polaris-integrity]").forEach((node) => node.remove());
+    document.documentElement
+        .querySelectorAll("[id^=polaris-integrity]")
+        .forEach((node) => node.remove());
     vi.unstubAllGlobals();
 });
 
 describe("page code watcher", () => {
     // Every test, not only the first: `afterEach` takes the stubs away.
     beforeEach(() => {
-        vi.stubGlobal("fetch", async () => new Response("code", { headers: { "content-type": "application/javascript" } }));
+        vi.stubGlobal(
+            "fetch",
+            async () =>
+                new Response("code", { headers: { "content-type": "application/javascript" } })
+        );
     });
 
     it("names the build the document says served it", async () => {
         page(OWN, "a.js");
         const ask = asker((build) => ({ kind: "verified", build: build ?? CURRENT, checked: 1 }));
         watchPageCode(ask);
-        await vi.waitFor(() => expect(ask).toHaveBeenCalledWith([expect.objectContaining({ path: "/_next/static/chunks/a.js" })], OWN));
+        await vi.waitFor(() =>
+            expect(ask).toHaveBeenCalledWith(
+                [expect.objectContaining({ path: "/_next/static/chunks/a.js" })],
+                OWN
+            )
+        );
     });
 
     it("offers a reload for a page of an earlier build, with no warning and no locked fields", async () => {
         page(OWN, "b.js");
         document.body.innerHTML = '<input type="password">';
-        watchPageCode(asker(() => ({ kind: "outdated", build: OWN, current: CURRENT, checked: 1 })));
-        await vi.waitFor(() => expect(document.getElementById("polaris-integrity-outdated")).not.toBeNull());
+        watchPageCode(
+            asker(() => ({ kind: "outdated", build: OWN, current: CURRENT, checked: 1 }))
+        );
+        await vi.waitFor(() =>
+            expect(document.getElementById("polaris-integrity-outdated")).not.toBeNull()
+        );
         expect(document.getElementById("polaris-integrity-warning")).toBeNull();
         expect(document.querySelector<HTMLInputElement>("input")?.readOnly).toBe(false);
     });
 
     it("warns over a changed page", async () => {
         page(OWN, "c.js");
-        watchPageCode(asker(() => ({ kind: "changed", build: OWN, paths: ["/_next/static/chunks/c.js"] })));
-        await vi.waitFor(() => expect(document.getElementById("polaris-integrity-warning")).not.toBeNull());
+        watchPageCode(
+            asker(() => ({ kind: "changed", build: OWN, paths: ["/_next/static/chunks/c.js"] }))
+        );
+        await vi.waitFor(() =>
+            expect(document.getElementById("polaris-integrity-warning")).not.toBeNull()
+        );
         expect(document.getElementById("polaris-integrity-outdated")).toBeNull();
     });
 
@@ -91,13 +113,29 @@ describe("page code watcher", () => {
 
 describe("hashPath", () => {
     it("hashes only a response that is really that file", async () => {
-        vi.stubGlobal("fetch", async () => new Response("<html></html>", { headers: { "content-type": "text/html" } }));
+        vi.stubGlobal(
+            "fetch",
+            async () => new Response("<html></html>", { headers: { "content-type": "text/html" } })
+        );
         expect(await hashPath("/_next/static/chunks/a.js")).toBe("");
-        vi.stubGlobal("fetch", async () => new Response("x", { status: 503, headers: { "content-type": "application/javascript" } }));
+        vi.stubGlobal(
+            "fetch",
+            async () =>
+                new Response("x", {
+                    status: 503,
+                    headers: { "content-type": "application/javascript" }
+                })
+        );
         expect(await hashPath("/_next/static/chunks/a.js")).toBe("");
-        vi.stubGlobal("fetch", async () => new Response("x", { headers: { "content-type": "application/javascript" } }));
+        vi.stubGlobal(
+            "fetch",
+            async () => new Response("x", { headers: { "content-type": "application/javascript" } })
+        );
         expect(await hashPath("/_next/static/chunks/a.js")).toMatch(/^sha256-/);
-        vi.stubGlobal("fetch", async () => new Response("x", { headers: { "content-type": "text/css" } }));
+        vi.stubGlobal(
+            "fetch",
+            async () => new Response("x", { headers: { "content-type": "text/css" } })
+        );
         expect(await hashPath("/_next/static/css/a.css")).toMatch(/^sha256-/);
     });
 });

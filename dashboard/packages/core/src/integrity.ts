@@ -15,10 +15,19 @@
 import { z } from "zod";
 import { responseDigest, servedPath, type CheckedFile } from "./integrity-paths";
 
-export { CODE_EXTENSIONS, checkedPath, isCodeResponse, responseDigest, servedPath, sriDigest, type CheckedFile } from "./integrity-paths";
+export {
+    CODE_EXTENSIONS,
+    checkedPath,
+    isCodeResponse,
+    responseDigest,
+    servedPath,
+    sriDigest,
+    type CheckedFile
+} from "./integrity-paths";
 
 /** Where CI publishes the manifests (`.github/workflows/dashboard-publish.yml`). */
-export const MANIFEST_BASE = "https://raw.githubusercontent.com/FJRG2007/polaris/integrity/manifests/";
+export const MANIFEST_BASE =
+    "https://raw.githubusercontent.com/FJRG2007/polaris/integrity/manifests/";
 /** The most of a manifest that is read. A build lists a few thousand files. */
 export const MANIFEST_MAX_BYTES = 4 * 1024 * 1024;
 
@@ -34,11 +43,14 @@ export const integrityManifestSchema = z.object({
 
 export type IntegrityManifest = z.infer<typeof integrityManifestSchema>;
 
-
 export type IntegrityVerdict =
     | { readonly kind: "verified"; readonly build: string; readonly checked: number }
     | { readonly kind: "changed"; readonly build: string; readonly paths: readonly string[] }
-    | { readonly kind: "unverifiable"; readonly reason: "no-stamp" | "no-manifest" | "nothing-loaded" | "fetch-failed" | "stale-cache" };
+    | {
+          readonly kind: "unverifiable";
+          readonly reason:
+              "no-stamp" | "no-manifest" | "nothing-loaded" | "fetch-failed" | "stale-cache";
+      };
 
 /**
  * What a checker answers for a page. Besides a verdict on its code, "outdated":
@@ -49,7 +61,12 @@ export type IntegrityVerdict =
  */
 export type PageVerdict =
     | IntegrityVerdict
-    | { readonly kind: "outdated"; readonly build: string; readonly current: string; readonly checked: number };
+    | {
+          readonly kind: "outdated";
+          readonly build: string;
+          readonly current: string;
+          readonly checked: number;
+      };
 
 /** The build stamp, when it is one; `/api/version` answers null on a source build. */
 export function readStamp(value: unknown): string | null {
@@ -91,11 +108,16 @@ export function judge(
     files: readonly CheckedFile[]
 ): IntegrityVerdict {
     if (!stamp) return { kind: "unverifiable", reason: "no-stamp" };
-    if (!manifest || manifest.build !== stamp) return { kind: "unverifiable", reason: "no-manifest" };
+    if (!manifest || manifest.build !== stamp)
+        return { kind: "unverifiable", reason: "no-manifest" };
     const checked = files.filter((file) => accountable(manifest, file.path));
     if (checked.length === 0) return { kind: "unverifiable", reason: "nothing-loaded" };
     const paths = [
-        ...new Set(checked.filter((file) => manifest.files[file.path] !== file.digest).map((file) => file.path))
+        ...new Set(
+            checked
+                .filter((file) => manifest.files[file.path] !== file.digest)
+                .map((file) => file.path)
+        )
     ].sort();
     return paths.length > 0
         ? { kind: "changed", build: stamp, paths }
@@ -151,7 +173,10 @@ export function memoryBuilds(): BuildMemory {
 
 /** `builds` with `stamp` first, without repeats, cut to {@link BUILDS_KEPT}. */
 export function withBuild(builds: readonly string[], stamp: string): string[] {
-    return [stamp, ...builds.filter((build) => build !== stamp && readStamp(build))].slice(0, BUILDS_KEPT);
+    return [stamp, ...builds.filter((build) => build !== stamp && readStamp(build))].slice(
+        0,
+        BUILDS_KEPT
+    );
 }
 
 async function readCapped(response: Response, max: number): Promise<string | null> {
@@ -208,7 +233,8 @@ export function createIntegrityChecker(
         missing.delete(stamp);
         manifests.delete(stamp);
         manifests.set(stamp, manifest);
-        while (manifests.size > CACHE_ENTRIES) manifests.delete(manifests.keys().next().value as string);
+        while (manifests.size > CACHE_ENTRIES)
+            manifests.delete(manifests.keys().next().value as string);
     };
     const stamp = async (origin: string): Promise<string | null> => {
         const response = await fetcher(`${origin}/api/version`, {
@@ -240,7 +266,8 @@ export function createIntegrityChecker(
         if (response.status === 404) {
             missing.delete(build);
             missing.set(build, now());
-            while (missing.size > CACHE_ENTRIES) missing.delete(missing.keys().next().value as string);
+            while (missing.size > CACHE_ENTRIES)
+                missing.delete(missing.keys().next().value as string);
             return null;
         }
         if (!response.ok) throw new Error(`manifest answered ${response.status}`);
@@ -250,7 +277,10 @@ export function createIntegrityChecker(
         return found;
     };
     /** The builds `origin` has answered lately, newest first, `current` included. */
-    const recentBuilds = async (origin: string, current: string | null): Promise<readonly string[]> => {
+    const recentBuilds = async (
+        origin: string,
+        current: string | null
+    ): Promise<readonly string[]> => {
         const known = await builds.read(origin).catch(() => []);
         if (!current || known[0] === current) return known;
         const updated = withBuild(known, current);
@@ -282,36 +312,49 @@ export function createIntegrityChecker(
         let from: string | null = null;
         for (const path of verdict.paths) {
             const digests = files.filter((file) => file.path === path).map((file) => file.digest);
-            const owner = others.find((other) => digests.every((digest) => other.files[path] === digest));
+            const owner = others.find((other) =>
+                digests.every((digest) => other.files[path] === digest)
+            );
             if (!owner) return verdict;
             from ??= owner.build;
         }
-        return from ? { kind: "outdated", build: from, current: verdict.build, checked: files.length } : verdict;
+        return from
+            ? { kind: "outdated", build: from, current: verdict.build, checked: files.length }
+            : verdict;
     };
-    const run = async (origin: string, files: readonly CheckedFile[], pageBuild?: unknown): Promise<PageVerdict> => {
-            const current = await stamp(origin).catch(() => null);
-            const recent = await recentBuilds(origin, current);
-            const own = readStamp(pageBuild);
-            if (own && own !== current) {
-                let ownManifest: IntegrityManifest | null;
-                try {
-                    ownManifest = await manifest(own);
-                } catch {
-                    return judge(own, null, files);
-                }
-                // A build GitHub has no manifest for buys nothing: the page is
-                // judged against the build the server runs, as one that names
-                // none, so a made-up build is never a quieter verdict.
-                if (ownManifest) {
-                    const verdict = await acrossBuilds(judge(own, ownManifest, files), ownManifest, files, recent);
-                    return verdict.kind === "verified" && current
-                        ? { kind: "outdated", build: own, current, checked: verdict.checked }
-                        : verdict;
-                }
+    const run = async (
+        origin: string,
+        files: readonly CheckedFile[],
+        pageBuild?: unknown
+    ): Promise<PageVerdict> => {
+        const current = await stamp(origin).catch(() => null);
+        const recent = await recentBuilds(origin, current);
+        const own = readStamp(pageBuild);
+        if (own && own !== current) {
+            let ownManifest: IntegrityManifest | null;
+            try {
+                ownManifest = await manifest(own);
+            } catch {
+                return judge(own, null, files);
             }
-            if (!current) return judge(null, null, files);
-            const currentManifest = await manifest(current).catch(() => null);
-            return acrossBuilds(judge(current, currentManifest, files), currentManifest, files, recent);
+            // A build GitHub has no manifest for buys nothing: the page is
+            // judged against the build the server runs, as one that names
+            // none, so a made-up build is never a quieter verdict.
+            if (ownManifest) {
+                const verdict = await acrossBuilds(
+                    judge(own, ownManifest, files),
+                    ownManifest,
+                    files,
+                    recent
+                );
+                return verdict.kind === "verified" && current
+                    ? { kind: "outdated", build: own, current, checked: verdict.checked }
+                    : verdict;
+            }
+        }
+        if (!current) return judge(null, null, files);
+        const currentManifest = await manifest(current).catch(() => null);
+        return acrossBuilds(judge(current, currentManifest, files), currentManifest, files, recent);
     };
     /**
      * A fresh copy of each differing file, never from a cache: the digest a page
@@ -342,23 +385,37 @@ export function createIntegrityChecker(
             const queue = [...verdict.paths];
             let failed = false;
             const worker = async (): Promise<void> => {
-                for (let path = queue.shift(); path !== undefined && !failed; path = queue.shift()) {
+                for (
+                    let path = queue.shift();
+                    path !== undefined && !failed;
+                    path = queue.shift()
+                ) {
                     const digest = await fresh(origin, path);
                     if (digest) digests.set(path, digest);
                     else failed = true;
                 }
             };
-            await Promise.all(Array.from({ length: Math.min(FRESH_CONCURRENCY, queue.length) }, worker));
+            await Promise.all(
+                Array.from({ length: Math.min(FRESH_CONCURRENCY, queue.length) }, worker)
+            );
             if (failed) return { kind: "unverifiable", reason: "fetch-failed" };
-            const contradicted = files.some((file) => digests.has(file.path) && digests.get(file.path) !== file.digest);
+            const contradicted = files.some(
+                (file) => digests.has(file.path) && digests.get(file.path) !== file.digest
+            );
             if (!contradicted) return verdict;
             const again = await run(
                 origin,
-                files.map((file) => (digests.has(file.path) ? { path: file.path, digest: digests.get(file.path) as string } : file)),
+                files.map((file) =>
+                    digests.has(file.path)
+                        ? { path: file.path, digest: digests.get(file.path) as string }
+                        : file
+                ),
                 pageBuild
             );
             // The page ran bytes the server does not serve now: never vouched for, never a warning.
-            return again.kind === "verified" || again.kind === "outdated" ? { kind: "unverifiable", reason: "stale-cache" } : again;
+            return again.kind === "verified" || again.kind === "outdated"
+                ? { kind: "unverifiable", reason: "stale-cache" }
+                : again;
         },
         forget: () => manifests.clear()
     };

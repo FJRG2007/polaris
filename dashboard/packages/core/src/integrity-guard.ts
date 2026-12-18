@@ -56,7 +56,9 @@ export function documentBuild(): string | null {
  * the server was updated is judged against that page's own build, never against
  * the newer build the server runs by then (docs/bugs/BUG-0039).
  */
-export function watchPageCode(ask: (files: CheckedFile[], build: string | null) => Promise<GuardReply | null>): void {
+export function watchPageCode(
+    ask: (files: CheckedFile[], build: string | null) => Promise<GuardReply | null>
+): void {
     const sent = new Set<string>();
     let build = documentBuild();
     const check = async (): Promise<void> => {
@@ -82,7 +84,12 @@ export function loadedPaths(skip: ReadonlySet<string> = new Set()): string[] {
     const urls = [
         ...performance.getEntriesByType("resource").map((entry) => entry.name),
         ...Array.from(document.scripts, (script) => script.src),
-        ...Array.from(document.querySelectorAll<HTMLLinkElement>("link[rel=stylesheet], link[rel=modulepreload]"), (link) => link.href)
+        ...Array.from(
+            document.querySelectorAll<HTMLLinkElement>(
+                "link[rel=stylesheet], link[rel=modulepreload]"
+            ),
+            (link) => link.href
+        )
     ];
     const paths = new Set<string>();
     for (const url of urls) {
@@ -101,7 +108,10 @@ export function loadedPaths(skip: ReadonlySet<string> = new Set()): string[] {
 export async function hashPath(path: string): Promise<string> {
     if (!globalThis.crypto?.subtle) return "";
     try {
-        const response = await fetch(servedPath(path), { cache: "force-cache", credentials: "same-origin" });
+        const response = await fetch(servedPath(path), {
+            cache: "force-cache",
+            credentials: "same-origin"
+        });
         return await responseDigest(path, response);
     } catch {
         return "";
@@ -126,7 +136,10 @@ export function onNewFiles(run: () => void, settleMs = 400): void {
 }
 
 /** Cover the page with the warning and lock its password fields. */
-export function warnChanged(verdict: Extract<IntegrityVerdict, { kind: "changed" }>, words: IntegrityWords): void {
+export function warnChanged(
+    verdict: Extract<IntegrityVerdict, { kind: "changed" }>,
+    words: IntegrityWords
+): void {
     blockPasswords();
     document.getElementById(WARNING_ID)?.remove();
     document.getElementById(OUTDATED_ID)?.remove();
@@ -185,7 +198,8 @@ export function offerReload(words: OutdatedWords): void {
     if (document.getElementById(OUTDATED_ID) || document.getElementById(WARNING_ID)) return;
     const host = document.createElement("div");
     host.id = OUTDATED_ID;
-    host.style.cssText = "position:fixed;right:16px;bottom:16px;left:16px;z-index:2147483646;display:flex;justify-content:flex-end;pointer-events:none;";
+    host.style.cssText =
+        "position:fixed;right:16px;bottom:16px;left:16px;z-index:2147483646;display:flex;justify-content:flex-end;pointer-events:none;";
     const shadow = host.attachShadow({ mode: "closed" });
     const panel = document.createElement("div");
     panel.setAttribute("role", "status");
@@ -212,7 +226,10 @@ export function offerReload(words: OutdatedWords): void {
         element.addEventListener("click", run);
         return element;
     };
-    actions.append(button(words.later, () => host.remove()), button(words.reload, () => location.reload()));
+    actions.append(
+        button(words.later, () => host.remove()),
+        button(words.reload, () => location.reload())
+    );
     panel.append(body, actions);
     shadow.append(panel);
     document.documentElement.append(host);

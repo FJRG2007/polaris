@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
-import { MISSING_MANIFEST_TTL_MS, createIntegrityChecker, memoryBuilds, readFiles } from "../src/integrity";
+import {
+    MISSING_MANIFEST_TTL_MS,
+    createIntegrityChecker,
+    memoryBuilds,
+    readFiles
+} from "../src/integrity";
 
 const ORIGIN = "https://polaris.example";
 const SHA = "0123456789abcdef0123456789abcdef01234567";
@@ -18,7 +23,10 @@ function fetcher(answers: Record<string, Response | Error>) {
     return vi.fn(async (url: string) => {
         const answer = Object.entries(answers).find(([key]) => url.endsWith(key))?.[1];
         // A file the server serves right now: the bytes that hash to B, unless a test says otherwise.
-        if (!answer) return url.endsWith(".js") ? new Response("b", { headers: { "content-type": "application/javascript" } }) : new Response("", { status: 404 });
+        if (!answer)
+            return url.endsWith(".js")
+                ? new Response("b", { headers: { "content-type": "application/javascript" } })
+                : new Response("", { status: 404 });
         if (answer instanceof Error) throw answer;
         return answer.clone();
     });
@@ -27,10 +35,14 @@ function fetcher(answers: Record<string, Response | Error>) {
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status });
 
 describe("shared integrity checker", () => {
-
     it("verifies a page that matches its build's manifest", async () => {
-        const fetch = fetcher({ "/api/version": json({ build: STAMP }), [`${STAMP}.json`]: json(MANIFEST) });
-        const verdict = await createIntegrityChecker(fetch).check(ORIGIN, [{ path: "/_next/static/chunks/a.js", digest: A }]);
+        const fetch = fetcher({
+            "/api/version": json({ build: STAMP }),
+            [`${STAMP}.json`]: json(MANIFEST)
+        });
+        const verdict = await createIntegrityChecker(fetch).check(ORIGIN, [
+            { path: "/_next/static/chunks/a.js", digest: A }
+        ]);
         expect(verdict).toEqual({ kind: "verified", build: STAMP, checked: 1 });
         // Taken from GitHub, never from the server it is checking.
         const manifestCall = fetch.mock.calls.find(([url]) => url.endsWith(`${STAMP}.json`));
@@ -38,21 +50,40 @@ describe("shared integrity checker", () => {
     });
 
     it("reports a changed file", async () => {
-        const fetch = fetcher({ "/api/version": json({ build: STAMP }), [`${STAMP}.json`]: json(MANIFEST) });
-        const verdict = await createIntegrityChecker(fetch).check(ORIGIN, [{ path: "/_next/static/chunks/a.js", digest: B }]);
+        const fetch = fetcher({
+            "/api/version": json({ build: STAMP }),
+            [`${STAMP}.json`]: json(MANIFEST)
+        });
+        const verdict = await createIntegrityChecker(fetch).check(ORIGIN, [
+            { path: "/_next/static/chunks/a.js", digest: B }
+        ]);
         expect(verdict.kind).toBe("changed");
     });
 
     it("cannot verify an old server without a stamp, nor a build with no manifest", async () => {
-        expect(await createIntegrityChecker(fetcher({ "/api/version": json({ build: null }) })).check(ORIGIN, [])).toEqual({
+        expect(
+            await createIntegrityChecker(fetcher({ "/api/version": json({ build: null }) })).check(
+                ORIGIN,
+                []
+            )
+        ).toEqual({
             kind: "unverifiable",
             reason: "no-stamp"
         });
-        expect(await createIntegrityChecker(fetcher({ "/api/version": new Response("", { status: 404 }) })).check(ORIGIN, [])).toMatchObject({
+        expect(
+            await createIntegrityChecker(
+                fetcher({ "/api/version": new Response("", { status: 404 }) })
+            ).check(ORIGIN, [])
+        ).toMatchObject({
             reason: "no-stamp"
         });
         const files = [{ path: "/_next/static/chunks/a.js", digest: A }];
-        expect(await createIntegrityChecker(fetcher({ "/api/version": json({ build: STAMP }) })).check(ORIGIN, files)).toEqual({
+        expect(
+            await createIntegrityChecker(fetcher({ "/api/version": json({ build: STAMP }) })).check(
+                ORIGIN,
+                files
+            )
+        ).toEqual({
             kind: "unverifiable",
             reason: "no-manifest"
         });
@@ -60,12 +91,20 @@ describe("shared integrity checker", () => {
 
     it("treats a network failure as cannot verify, not as changed", async () => {
         const files = [{ path: "/_next/static/chunks/a.js", digest: B }];
-        const fetch = fetcher({ "/api/version": json({ build: STAMP }), [`${STAMP}.json`]: new Error("offline") });
-        expect((await createIntegrityChecker(fetch).check(ORIGIN, files)).kind).toBe("unverifiable");
+        const fetch = fetcher({
+            "/api/version": json({ build: STAMP }),
+            [`${STAMP}.json`]: new Error("offline")
+        });
+        expect((await createIntegrityChecker(fetch).check(ORIGIN, files)).kind).toBe(
+            "unverifiable"
+        );
     });
 
     it("asks GitHub once per build", async () => {
-        const fetch = fetcher({ "/api/version": json({ build: STAMP }), [`${STAMP}.json`]: json(MANIFEST) });
+        const fetch = fetcher({
+            "/api/version": json({ build: STAMP }),
+            [`${STAMP}.json`]: json(MANIFEST)
+        });
         const files = [{ path: "/_next/static/chunks/a.js", digest: A }];
         const checker = createIntegrityChecker(fetch);
         await checker.check(ORIGIN, files);
@@ -79,7 +118,8 @@ describe("shared integrity checker", () => {
         let published = false;
         const fetch = vi.fn(async (url: string) => {
             if (url.endsWith("/api/version")) return json({ build: STAMP });
-            if (url.endsWith(`${STAMP}.json`)) return published ? json(MANIFEST) : new Response("", { status: 404 });
+            if (url.endsWith(`${STAMP}.json`))
+                return published ? json(MANIFEST) : new Response("", { status: 404 });
             return new Response("", { status: 404 });
         });
         let clock = 0;
@@ -91,7 +131,11 @@ describe("shared integrity checker", () => {
         clock += MISSING_MANIFEST_TTL_MS - 1;
         expect((await checker.check(ORIGIN, files)).kind).toBe("unverifiable");
         clock += 1;
-        expect(await checker.check(ORIGIN, files)).toEqual({ kind: "verified", build: STAMP, checked: 1 });
+        expect(await checker.check(ORIGIN, files)).toEqual({
+            kind: "verified",
+            build: STAMP,
+            checked: 1
+        });
         expect(fetch.mock.calls.filter(([url]) => url.endsWith(`${STAMP}.json`))).toHaveLength(2);
     });
 
@@ -99,7 +143,9 @@ describe("shared integrity checker", () => {
         expect(readFiles([{ path: "/a.js", digest: A }])).toEqual([{ path: "/a.js", digest: A }]);
         expect(readFiles([{ path: "a.js", digest: A }])).toBeNull();
         expect(readFiles("x")).toBeNull();
-        expect(readFiles(Array.from({ length: 5_000 }, () => ({ path: "/a.js", digest: A })))).toBeNull();
+        expect(
+            readFiles(Array.from({ length: 5_000 }, () => ({ path: "/a.js", digest: A })))
+        ).toBeNull();
     });
 });
 
@@ -125,13 +171,29 @@ describe("a page judged against its own build (BUG-0039)", () => {
     it("calls a genuine page of the previous build outdated, not changed", async () => {
         const checker = createIntegrityChecker(updated());
         // Without the page's build this is the false alarm the owner saw.
-        expect(await checker.check(ORIGIN, [oldChunk])).toMatchObject({ kind: "changed", build: STAMP });
-        expect(await checker.check(ORIGIN, [oldChunk], OLD)).toEqual({ kind: "outdated", build: OLD, current: STAMP, checked: 1 });
+        expect(await checker.check(ORIGIN, [oldChunk])).toMatchObject({
+            kind: "changed",
+            build: STAMP
+        });
+        expect(await checker.check(ORIGIN, [oldChunk], OLD)).toEqual({
+            kind: "outdated",
+            build: OLD,
+            current: STAMP,
+            checked: 1
+        });
     });
 
     it("still warns about a changed file in the current build", async () => {
-        const verdict = await createIntegrityChecker(updated()).check(ORIGIN, [{ path: "/_next/static/chunks/a.js", digest: B }], STAMP);
-        expect(verdict).toEqual({ kind: "changed", build: STAMP, paths: ["/_next/static/chunks/a.js"] });
+        const verdict = await createIntegrityChecker(updated()).check(
+            ORIGIN,
+            [{ path: "/_next/static/chunks/a.js", digest: B }],
+            STAMP
+        );
+        expect(verdict).toEqual({
+            kind: "changed",
+            build: STAMP,
+            paths: ["/_next/static/chunks/a.js"]
+        });
     });
 
     it("still warns about a changed file on a page that claims an older build", async () => {
@@ -142,7 +204,13 @@ describe("a page judged against its own build (BUG-0039)", () => {
             paths: ["/_next/static/chunks/97829.old.js"]
         });
         // A file the old build never had, under a prefix it owns whole.
-        expect(await checker.check(ORIGIN, [oldChunk, { path: "/_next/static/chunks/extra.js", digest: A }], OLD)).toMatchObject({
+        expect(
+            await checker.check(
+                ORIGIN,
+                [oldChunk, { path: "/_next/static/chunks/extra.js", digest: A }],
+                OLD
+            )
+        ).toMatchObject({
             kind: "changed",
             paths: ["/_next/static/chunks/extra.js"]
         });
@@ -150,24 +218,46 @@ describe("a page judged against its own build (BUG-0039)", () => {
 
     it("judges a page naming a build with no manifest against the server's build", async () => {
         const checker = createIntegrityChecker(updated());
-        expect(await checker.check(ORIGIN, [oldChunk], UNKNOWN)).toMatchObject({ kind: "changed", build: STAMP });
-        expect(await checker.check(ORIGIN, [{ path: "/_next/static/chunks/a.js", digest: A }], UNKNOWN)).toEqual({
+        expect(await checker.check(ORIGIN, [oldChunk], UNKNOWN)).toMatchObject({
+            kind: "changed",
+            build: STAMP
+        });
+        expect(
+            await checker.check(ORIGIN, [{ path: "/_next/static/chunks/a.js", digest: A }], UNKNOWN)
+        ).toEqual({
             kind: "verified",
             build: STAMP,
             checked: 1
         });
         // Not a stamp at all: as a page that names none.
-        expect(await checker.check(ORIGIN, [oldChunk], "../../etc")).toMatchObject({ kind: "changed", build: STAMP });
+        expect(await checker.check(ORIGIN, [oldChunk], "../../etc")).toMatchObject({
+            kind: "changed",
+            build: STAMP
+        });
     });
 
     it("cannot verify when its own build's manifest cannot be fetched", async () => {
-        const fetch = fetcher({ "/api/version": json({ build: STAMP }), [`${STAMP}.json`]: json(MANIFEST), [`${OLD}.json`]: new Error("offline") });
-        expect(await createIntegrityChecker(fetch).check(ORIGIN, [oldChunk], OLD)).toEqual({ kind: "unverifiable", reason: "no-manifest" });
+        const fetch = fetcher({
+            "/api/version": json({ build: STAMP }),
+            [`${STAMP}.json`]: json(MANIFEST),
+            [`${OLD}.json`]: new Error("offline")
+        });
+        expect(await createIntegrityChecker(fetch).check(ORIGIN, [oldChunk], OLD)).toEqual({
+            kind: "unverifiable",
+            reason: "no-manifest"
+        });
     });
 
     it("verifies the offline copy against its own build when the server answers no build", async () => {
-        const fetch = fetcher({ "/api/version": new Error("down"), [`${OLD}.json`]: json(OLD_MANIFEST) });
-        expect(await createIntegrityChecker(fetch).check(ORIGIN, [oldChunk], OLD)).toEqual({ kind: "verified", build: OLD, checked: 1 });
+        const fetch = fetcher({
+            "/api/version": new Error("down"),
+            [`${OLD}.json`]: json(OLD_MANIFEST)
+        });
+        expect(await createIntegrityChecker(fetch).check(ORIGIN, [oldChunk], OLD)).toEqual({
+            kind: "verified",
+            build: OLD,
+            checked: 1
+        });
     });
 });
 
@@ -185,16 +275,25 @@ describe("a page handed files of two builds while an update overlaps them (BUG-0
     /** The edge serving both containers: `/api/version` answers each build in turn. */
     function overlapping(...builds: string[]) {
         let turn = 0;
-        const manifests = fetcher({ [`${STAMP}.json`]: json(MANIFEST), [`${OLD}.json`]: json(OLD_MANIFEST) });
+        const manifests = fetcher({
+            [`${STAMP}.json`]: json(MANIFEST),
+            [`${OLD}.json`]: json(OLD_MANIFEST)
+        });
         return vi.fn(async (url: string, init: RequestInit) =>
-            url.endsWith("/api/version") ? json({ build: builds[Math.min(turn++, builds.length - 1)] }) : manifests(url, init)
+            url.endsWith("/api/version")
+                ? json({ build: builds[Math.min(turn++, builds.length - 1)] })
+                : manifests(url, init)
         );
     }
 
     it("calls a new-build page that loaded a genuine chunk of the old build outdated, not changed", async () => {
         const checker = createIntegrityChecker(overlapping(OLD, STAMP));
         // Before the update: the server ran the old build.
-        expect(await checker.check(ORIGIN, [oldChunk])).toEqual({ kind: "verified", build: OLD, checked: 1 });
+        expect(await checker.check(ORIGIN, [oldChunk])).toEqual({
+            kind: "verified",
+            build: OLD,
+            checked: 1
+        });
         // After it: a page of the new build, given the old container's answer, loaded the old chunk.
         expect(await checker.check(ORIGIN, [newChunk, oldChunk], STAMP)).toEqual({
             kind: "outdated",
@@ -208,7 +307,10 @@ describe("a page handed files of two builds while an update overlaps them (BUG-0
         const builds = memoryBuilds();
         await createIntegrityChecker(overlapping(OLD), builds).check(ORIGIN, [oldChunk]);
         const restarted = createIntegrityChecker(overlapping(STAMP), builds);
-        expect(await restarted.check(ORIGIN, [newChunk, oldChunk], STAMP)).toMatchObject({ kind: "outdated", build: OLD });
+        expect(await restarted.check(ORIGIN, [newChunk, oldChunk], STAMP)).toMatchObject({
+            kind: "outdated",
+            build: OLD
+        });
         expect(await builds.read(ORIGIN)).toEqual([STAMP, OLD]);
     });
 
@@ -223,10 +325,23 @@ describe("a page handed files of two builds while an update overlaps them (BUG-0
     });
 
     it("still warns about a file the page's build lists with other bytes, even if another build has them", async () => {
-        const both = { ...OLD_MANIFEST, files: { ...OLD_MANIFEST.files, "/_next/static/chunks/a.js": C } };
-        const fetch = fetcher({ "/api/version": json({ build: STAMP }), [`${STAMP}.json`]: json(MANIFEST), [`${OLD}.json`]: json(both) });
+        const both = {
+            ...OLD_MANIFEST,
+            files: { ...OLD_MANIFEST.files, "/_next/static/chunks/a.js": C }
+        };
+        const fetch = fetcher({
+            "/api/version": json({ build: STAMP }),
+            [`${STAMP}.json`]: json(MANIFEST),
+            [`${OLD}.json`]: json(both)
+        });
         const swapped = { path: "/_next/static/chunks/a.js", digest: C };
-        expect(await createIntegrityChecker(fetch, await seeded(OLD)).check(ORIGIN, [swapped, oldChunk], STAMP)).toMatchObject({
+        expect(
+            await createIntegrityChecker(fetch, await seeded(OLD)).check(
+                ORIGIN,
+                [swapped, oldChunk],
+                STAMP
+            )
+        ).toMatchObject({
             kind: "changed",
             paths: ["/_next/static/chunks/86435-old.js", "/_next/static/chunks/a.js"]
         });
@@ -235,7 +350,10 @@ describe("a page handed files of two builds while an update overlaps them (BUG-0
     it("still warns about a build this server never answered", async () => {
         // Only the new build was ever seen: nothing vouches for the old chunk.
         const checker = createIntegrityChecker(overlapping(STAMP));
-        expect(await checker.check(ORIGIN, [newChunk, oldChunk], STAMP)).toMatchObject({ kind: "changed", paths: [oldChunk.path] });
+        expect(await checker.check(ORIGIN, [newChunk, oldChunk], STAMP)).toMatchObject({
+            kind: "changed",
+            paths: [oldChunk.path]
+        });
     });
 
     async function seeded(...builds: string[]) {
@@ -246,8 +364,12 @@ describe("a page handed files of two builds while an update overlaps them (BUG-0
 
     describe("a fresh look before any changed verdict (BUG-0421)", () => {
         const path = "/_next/static/chunks/a.js";
-        const js = (body: string) => new Response(body, { headers: { "content-type": "application/javascript" } });
-        const base = () => ({ "/api/version": json({ build: STAMP }), [`${STAMP}.json`]: json(MANIFEST) });
+        const js = (body: string) =>
+            new Response(body, { headers: { "content-type": "application/javascript" } });
+        const base = () => ({
+            "/api/version": json({ build: STAMP }),
+            [`${STAMP}.json`]: json(MANIFEST)
+        });
         const files = [{ path, digest: B }];
 
         it("is unverifiable, never verified, when the page's bytes differ from a fresh, genuine copy", async () => {
@@ -259,7 +381,9 @@ describe("a page handed files of two builds while an update overlaps them (BUG-0
         });
 
         it("is still changed when a fresh, valid file differs", async () => {
-            const verdict = await createIntegrityChecker(fetcher({ ...base(), [path]: js("tampered") })).check(ORIGIN, files);
+            const verdict = await createIntegrityChecker(
+                fetcher({ ...base(), [path]: js("tampered") })
+            ).check(ORIGIN, files);
             expect(verdict).toEqual({ kind: "changed", build: STAMP, paths: [path] });
         });
 
@@ -271,7 +395,10 @@ describe("a page handed files of two builds while an update overlaps them (BUG-0
         });
 
         it("fetches many differing files a few at a time and stops on the first failure", async () => {
-            const many = Array.from({ length: 40 }, (_, index) => ({ path: `/_next/static/chunks/m${index}.js`, digest: B }));
+            const many = Array.from({ length: 40 }, (_, index) => ({
+                path: `/_next/static/chunks/m${index}.js`,
+                digest: B
+            }));
             let open = 0;
             let peak = 0;
             const inner = fetcher({ ...base(), "m3.js": new Error("reset") });
@@ -285,19 +412,41 @@ describe("a page handed files of two builds while an update overlaps them (BUG-0
             const verdict = await createIntegrityChecker(fetch).check(ORIGIN, many);
             expect(verdict).toEqual({ kind: "unverifiable", reason: "fetch-failed" });
             expect(peak).toBeLessThanOrEqual(6);
-            expect(fetch.mock.calls.filter(([url]) => url.includes("/chunks/m")).length).toBeLessThan(many.length);
+            expect(
+                fetch.mock.calls.filter(([url]) => url.includes("/chunks/m")).length
+            ).toBeLessThan(many.length);
         });
 
         it("is not changed when the fresh answer is HTML with a 200", async () => {
-            const html = new Response("<html></html>", { headers: { "content-type": "text/html" } });
-            const verdict = await createIntegrityChecker(fetcher({ ...base(), [path]: html })).check(ORIGIN, files);
+            const html = new Response("<html></html>", {
+                headers: { "content-type": "text/html" }
+            });
+            const verdict = await createIntegrityChecker(
+                fetcher({ ...base(), [path]: html })
+            ).check(ORIGIN, files);
             expect(verdict).toEqual({ kind: "unverifiable", reason: "fetch-failed" });
         });
 
         it("is not changed when the fresh fetch fails or answers 5xx during a restart", async () => {
-            expect((await createIntegrityChecker(fetcher({ ...base(), [path]: new Error("reset") })).check(ORIGIN, files)).kind).toBe("unverifiable");
-            const down = new Response("bad gateway", { status: 502, headers: { "content-type": "application/javascript" } });
-            expect((await createIntegrityChecker(fetcher({ ...base(), [path]: down })).check(ORIGIN, files)).kind).toBe("unverifiable");
+            expect(
+                (
+                    await createIntegrityChecker(
+                        fetcher({ ...base(), [path]: new Error("reset") })
+                    ).check(ORIGIN, files)
+                ).kind
+            ).toBe("unverifiable");
+            const down = new Response("bad gateway", {
+                status: 502,
+                headers: { "content-type": "application/javascript" }
+            });
+            expect(
+                (
+                    await createIntegrityChecker(fetcher({ ...base(), [path]: down })).check(
+                        ORIGIN,
+                        files
+                    )
+                ).kind
+            ).toBe("unverifiable");
         });
     });
 });
