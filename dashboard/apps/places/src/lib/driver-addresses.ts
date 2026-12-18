@@ -209,6 +209,7 @@ export function withAddresses(driver: DeviceDriver): DeviceDriver {
         ...(pair ? { pair } : {}),
         ...(driver.identity ? { identity: driver.identity.bind(driver) } : {}),
         ...(driver.discover ? { discover: driver.discover.bind(driver) } : {}),
-        ...(driver.locate ? { locate: driver.locate.bind(driver) } : {})
+        ...(driver.locate ? { locate: driver.locate.bind(driver) } : {}),
+        ...(driver.carryIds ? { carryIds: driver.carryIds.bind(driver) } : {})
     };
 }
