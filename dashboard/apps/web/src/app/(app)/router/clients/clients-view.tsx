@@ -485,16 +485,23 @@ function DeviceRow({
                                 <ui.Badge variant="danger">{t("devices.blockedBadge")}</ui.Badge>
                             ) : null}
                             {client.restriction ? (
-                                <ui.Badge variant="warning">{t("devices.restrictedBadge")}</ui.Badge>
+                                <ui.Badge variant="warning">
+                                    {t("devices.restrictedBadge")}
+                                </ui.Badge>
                             ) : null}
                             {client.limit ? (
                                 <ui.Badge variant="warning">{t("devices.limitedBadge")}</ui.Badge>
                             ) : null}
                             {client.line ? (
-                                <ui.Badge variant="neutral">{t("devices.internetSide.badge")}</ui.Badge>
+                                <ui.Badge variant="neutral">
+                                    {t("devices.internetSide.badge")}
+                                </ui.Badge>
                             ) : null}
                         </span>
-                        <span className="min-w-0 truncate text-xs text-muted-foreground" title={maker}>
+                        <span
+                            className="min-w-0 truncate text-xs text-muted-foreground"
+                            title={maker}
+                        >
                             {client.device.kind === "unknown" ? maker : `${kind} - ${maker}`}
                         </span>
                     </span>
@@ -532,7 +539,10 @@ function DeviceRow({
                         </>
                     ) : path?.kind === "wired" ? (
                         <>
-                            <Cable className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+                            <Cable
+                                className="size-3.5 shrink-0 text-muted-foreground"
+                                aria-hidden
+                            />
                             <span className="min-w-0 truncate">
                                 {t("devices.wiredOn", { port: path.port || "-" })}
                             </span>
@@ -625,7 +635,9 @@ function RowMenu({
         },
         {
             key: "fixed",
-            label: client.fixed ? t("devices.actions.fixedRelease") : t("devices.actions.fixedMake"),
+            label: client.fixed
+                ? t("devices.actions.fixedRelease")
+                : t("devices.actions.fixedMake"),
             icon: <Pin className={icon} aria-hidden />,
             manage: true,
             disabled: working,

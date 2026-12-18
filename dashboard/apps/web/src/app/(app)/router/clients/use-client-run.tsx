@@ -78,17 +78,17 @@ export function useClientRun(routerId: string, onChanged: () => void) {
         if (!yes) return;
         setTarget(client.mac);
         await run(
-                "block",
-                { blocked: true },
-                () =>
-                    actions.blockClientAction({
-                        routerId,
-                        mac: client.mac,
-                        blocked: true,
-                        confirmSelf: client.self
-                    }),
-                t("devices.actions.blocked")
-            );
+            "block",
+            { blocked: true },
+            () =>
+                actions.blockClientAction({
+                    routerId,
+                    mac: client.mac,
+                    blocked: true,
+                    confirmSelf: client.self
+                }),
+            t("devices.actions.blocked")
+        );
     }
 
     async function unblock(client: Client) {

@@ -88,7 +88,11 @@ export function ClientActions({
     async function applyAccess() {
         if (!restriction.ok || !limit.ok) return;
         const cutsOff = restriction.value !== null && restriction.value.scope !== "destinations";
-        if (restrictionChanged && cutsOff && !(await confirmSelf(client, t("devices.self.restrictBody"))))
+        if (
+            restrictionChanged &&
+            cutsOff &&
+            !(await confirmSelf(client, t("devices.self.restrictBody")))
+        )
             return;
         if (restrictionChanged) {
             const done = await run(
