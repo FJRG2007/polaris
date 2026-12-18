@@ -23,17 +23,19 @@ import { nativeView } from "@/lib/router/equipment/inform/service";
 import { storedPlan } from "@/lib/router/equipment/network-service";
 import { readClients } from "@/lib/router/equipment/clients/service";
 import type { EquipmentRefusalCode, EquipmentReading } from "@/lib/router/equipment/service";
-import { listEquipment, observedReading, readEquipment } from "@/lib/router/equipment/service";
+import {
+    EquipmentRefusal,
+    listEquipment,
+    observedReading,
+    readEquipment
+} from "@/lib/router/equipment/service";
 
 const WATCH_KEY = "router.alerts.state";
 const NATIVE_SCOPE = "native";
 /** A status read this recently, by anyone, is what the pass uses. */
-const FRESH_MS = 90_000;
+const FRESH_MS = 30_000;
 const EQUIPMENT_HREF = "/router/equipment";
 const CLIENTS_HREF = "/router/clients";
-
-export const joinsKey = (routerId: string) => `router.alerts.joins.${routerId}`;
-const devicesKey = (routerId: string) => `router.alerts.devices.${routerId}`;
 
 type Words = (t: NamespaceTranslator<"notices">) => { title: string; body: string };
 
@@ -41,7 +43,11 @@ interface Context {
     readonly routerName: string;
 }
 
-function listed(t: NamespaceTranslator<"notices">, names: readonly string[], count: number): string {
+function listed(
+    t: NamespaceTranslator<"notices">,
+    names: readonly string[],
+    count: number
+): string {
     const shown = names.join(", ");
     return count > names.length
         ? t("routerAlerts.andMore", { names: shown, others: count - names.length })
@@ -171,7 +177,7 @@ async function observe(now: number): Promise<Seen> {
                 if (name === "") continue;
                 const state = wan.status.toLowerCase();
                 const key = rules.lineKey(one.id, name);
-                seen.up.set(key, state === "bound" || state === "static");
+                seen.up.set(key, state === "static" ? wan.unreachable !== true : state === "bound");
                 seen.names.set(key, name);
             }
             continue;
@@ -202,8 +208,8 @@ async function watchDevices(now: number): Promise<rules.Notice[]> {
             const [held, plan, choices, memory] = await Promise.all([
                 readClients(one.id, { now }),
                 storedPlan(one.id),
-                getSetting(joinsKey(one.id)).then(rules.parseChoices),
-                getSetting(devicesKey(one.id)).then(rules.parseMemory)
+                getSetting(rules.joinsKey(one.id)).then(rules.parseChoices),
+                getSetting(rules.devicesKey(one.id)).then(rules.parseMemory)
             ]);
             const networks = new Map(plan.networks.map((network) => [network.id, network]));
             const present = held.clients
@@ -213,12 +219,10 @@ async function watchDevices(now: number): Promise<rules.Notice[]> {
                 const network = id === null ? undefined : networks.get(id);
                 return network !== undefined && rules.announcesJoins(choices, network);
             });
-            await setSetting(devicesKey(one.id), JSON.stringify(found.memory));
+            await setSetting(rules.devicesKey(one.id), JSON.stringify(found.memory));
             notices.push(
-                ...rules.groupJoined(
-                    one.id,
-                    found.joined,
-                    (id) => (id === null ? null : (networks.get(id)?.name ?? null))
+                ...rules.groupJoined(one.id, found.joined, (id) =>
+                    id === null ? null : (networks.get(id)?.name ?? null)
                 )
             );
         } catch {
@@ -242,7 +246,9 @@ export async function watchRouters(now = Date.now()): Promise<number> {
     const notices = [
         ...rules.groupChanges(changes, (key) => seen.names.get(key) ?? key),
         ...changes
-            .filter((change) => change.to === "down" && rules.keyOf(change.key)?.subject === "router")
+            .filter(
+                (change) => change.to === "down" && rules.keyOf(change.key)?.subject === "router"
+            )
             .map((change) => ({
                 event: "network.routerUnreachable" as const,
                 routerId: rules.keyOf(change.key)!.scope,
@@ -263,14 +269,16 @@ export async function watchRouters(now = Date.now()): Promise<number> {
 /** The same refusal on the same router is told once in this long. */
 const APPLY_QUIET_MS = 10 * 60_000;
 const toldApply = new Map<string, number>();
-/** Refusals of what was typed: the form already says them to the one who typed. */
-const TYPED_CODES: ReadonlySet<EquipmentRefusalCode> = new Set([
-    "wifiPassword",
-    "wifiBreached",
-    "duplicate",
-    "limit",
-    "missing",
-    "needsFingerprint"
+/** Refusals that came from the router or the way to it; Polaris's own checks of a draft are said only on the screen. */
+const DEVICE_CODES: ReadonlySet<EquipmentRefusalCode> = new Set([
+    "unreachable",
+    "certificateChanged",
+    "auth",
+    "forbidden",
+    "rejected",
+    "notFound",
+    "unexpected",
+    "unconfirmed"
 ]);
 
 /**
@@ -283,7 +291,7 @@ export async function reportApplyFailure(
     code: EquipmentRefusalCode,
     now = Date.now()
 ): Promise<void> {
-    if (TYPED_CODES.has(code)) return;
+    if (!DEVICE_CODES.has(code)) return;
     const key = `${routerId}:${code}`;
     if (now - (toldApply.get(key) ?? 0) < APPLY_QUIET_MS) return;
     toldApply.set(key, now);
@@ -315,7 +323,7 @@ export async function reportApplyFailure(
 
 /** The networks' own choices; a network without one follows its role. */
 export async function readJoinChoices(routerId: string): Promise<Record<string, boolean>> {
-    return rules.parseChoices(await getSetting(joinsKey(routerId)));
+    return rules.parseChoices(await getSetting(rules.joinsKey(routerId)));
 }
 
 let choosing: Promise<unknown> = Promise.resolve();
@@ -323,8 +331,17 @@ let choosing: Promise<unknown> = Promise.resolve();
 /** Turns the new-device notice on or off for one network. One change at a time. */
 export function setJoinChoice(routerId: string, networkId: string, on: boolean): Promise<void> {
     const run = async () => {
-        const choices = await readJoinChoices(routerId);
-        await setSetting(joinsKey(routerId), JSON.stringify({ ...choices, [networkId]: on }));
+        const [choices, plan] = await Promise.all([
+            readJoinChoices(routerId),
+            storedPlan(routerId)
+        ]);
+        const networks = new Set(plan.networks.map((network) => network.id));
+        if (!networks.has(networkId)) throw new EquipmentRefusal("missing");
+        const kept = Object.entries(choices).filter(([id]) => networks.has(id));
+        await setSetting(
+            rules.joinsKey(routerId),
+            JSON.stringify({ ...Object.fromEntries(kept), [networkId]: on })
+        );
     };
     const next = choosing.then(run, run);
     choosing = next.catch(() => undefined);

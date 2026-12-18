@@ -65,6 +65,11 @@ export function NetworksPanel({
         () => actions.readNetworkPlanAction({ id: routerId }),
         t("errors.generic")
     );
+    const joins = useVpnRead(
+        `router:equipment:joins:${routerId}`,
+        () => actions.readJoinAlertsAction({ id: routerId }),
+        t("errors.generic")
+    );
     const [passwords, setPasswords] = useState<Record<string, string>>({});
     const [editing, setEditing] = useState<RouterNetwork | null>(null);
     const [portalOf, setPortalOf] = useState<RouterNetwork | null>(null);
@@ -429,7 +434,11 @@ export function NetworksPanel({
                                 <ui.Badge variant="primary">{t("portal.badge")}</ui.Badge>
                             ) : null}
                             {saved?.networks.some((one) => one.id === network.id) ? (
-                                <JoinAlertSwitch routerId={routerId} network={network} />
+                                <JoinAlertSwitch
+                                    routerId={routerId}
+                                    network={network}
+                                    joins={joins}
+                                />
                             ) : null}
                             <div className="ms-auto flex shrink-0 flex-wrap gap-1">
                                 {network.portal ? (

@@ -19,6 +19,11 @@ export const MAX_SEEN_DEVICES = 8192;
 /** Devices waiting to be confirmed as new at once. */
 const MAX_PENDING_DEVICES = 512;
 
+/** Each network's own new-device choice, per router. */
+export const joinsKey = (routerId: string) => `router.alerts.joins.${routerId}`;
+/** The devices a router's networks have already been seen with. */
+export const devicesKey = (routerId: string) => `router.alerts.devices.${routerId}`;
+
 const watchSchema = z.object({
     up: z.boolean(),
     /** When the current state was confirmed. */

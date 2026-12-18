@@ -478,7 +478,7 @@
             "description": "El punto de acceso responde de nuevo, con el tiempo que estuvo desconectado."
         },
         "networkRouterNewDevice": {
-            "label": "Un dispositivo nuevo entra en una red",
+            "label": "Un dispositivo nuevo en una red",
             "description": "Se conecta un dispositivo que nunca se había visto en una red. Se elige por red en Router; activado en redes de confianza, desactivado en invitados e IoT."
         },
         "networkRouterApplyFailed": {

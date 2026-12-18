@@ -13,6 +13,7 @@
 import { z } from "zod";
 import { randomUUID } from "node:crypto";
 import { getSetting, setSetting } from "@/lib/setting-store";
+import { devicesKey, joinsKey } from "@/lib/router/alerts/rules";
 import { openText, sealText } from "@/lib/tls/managed-certificates";
 import { RouterOs, RouterOsError, fetchStatus, type RosStatus } from "./routeros";
 import {
@@ -356,7 +357,15 @@ export async function removeEquipment(id: string): Promise<StoredEquipment> {
             );
         const owned =
             found.kind === "routeros"
-                ? [planKey(id), wanKey(id), wifiKey(id), clientsKey(id), policiesKey(id)]
+                ? [
+                      planKey(id),
+                      wanKey(id),
+                      wifiKey(id),
+                      clientsKey(id),
+                      policiesKey(id),
+                      joinsKey(id),
+                      devicesKey(id)
+                  ]
                 : [];
         await Promise.all([...owned, ...maps].map((key) => setSetting(key, null)));
         return found;
@@ -370,7 +379,11 @@ export type EquipmentReading =
 const observed = new Map<string, { readonly at: number; readonly reading: EquipmentReading }>();
 
 /** The last status read of a device, when it is younger than `maxAgeMs`: what alerts reuse instead of asking again. */
-export function observedReading(id: string, now: number, maxAgeMs: number): EquipmentReading | null {
+export function observedReading(
+    id: string,
+    now: number,
+    maxAgeMs: number
+): EquipmentReading | null {
     const found = observed.get(id);
     return found && now - found.at < maxAgeMs ? found.reading : null;
 }
