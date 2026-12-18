@@ -26,6 +26,18 @@ export interface SnapshotResult {
     readonly models: number;
 }
 
+/**
+ * The thread failed before it reported any progress: the generated client or
+ * its engine may not load in a thread on this install, so the caller can still
+ * copy on the server's own thread.
+ */
+export class SnapshotThreadUnavailable extends Error {
+    constructor(cause: unknown) {
+        super(cause instanceof Error ? cause.message : String(cause), { cause });
+        this.name = "SnapshotThreadUnavailable";
+    }
+}
+
 const WORKER_FILE = "backup-snapshot-worker.bundle.cjs";
 
 /** The Next server runs from `apps/web`; a checkout runs from the repository. */
@@ -55,7 +67,8 @@ export function threadUrl(raw: string | undefined): string | null {
     if (!raw) return null;
     try {
         const url = new URL(raw);
-        if (!url.searchParams.has("connection_limit")) url.searchParams.set("connection_limit", "1");
+        if (!url.searchParams.has("connection_limit"))
+            url.searchParams.set("connection_limit", "1");
         return url.toString();
     } catch {
         return raw;
@@ -69,33 +82,51 @@ export function runSnapshotThread(
     onProgress: (bytes: number, rows: number) => void
 ): Promise<SnapshotResult> {
     return new Promise<SnapshotResult>((resolve, reject) => {
-        const data: SnapshotJob = { client: files.client, url: job.url, target: job.target, at: job.at.toISOString() };
+        const data: SnapshotJob = {
+            client: files.client,
+            url: job.url,
+            target: job.target,
+            at: job.at.toISOString()
+        };
         // Only what Prisma needs reaches the thread: no secret of the server's own.
         const env: Record<string, string> = {};
         for (const [key, value] of Object.entries(process.env)) {
-            if (value !== undefined && (key === "PATH" || key === "HOME" || key.startsWith("PRISMA_") || key === "POLARIS_DATABASE_URL")) {
+            if (
+                value !== undefined &&
+                (key === "PATH" ||
+                    key === "HOME" ||
+                    key.startsWith("PRISMA_") ||
+                    key === "POLARIS_DATABASE_URL")
+            ) {
                 env[key] = value;
             }
         }
         let settled = false;
+        let reported = false;
         const settle = (finish: () => void): void => {
             if (settled) return;
             settled = true;
             finish();
         };
-        const worker = new Worker(files.worker, { workerData: data, env, execArgv: [], stdout: true, stderr: true });
+        const fail = (error: Error): void =>
+            settle(() => reject(reported ? error : new SnapshotThreadUnavailable(error)));
+        const worker = new Worker(files.worker, { workerData: data, env, execArgv: [] });
         worker.unref();
         worker.on("message", (message: SnapshotMessage) => {
-            if (message.type === "progress") onProgress(message.bytes, message.rows);
-            else if (message.type === "done") {
-                settle(() => resolve({ bytes: message.bytes, rows: message.rows, models: message.models }));
+            if (message.type === "progress") {
+                reported = true;
+                onProgress(message.bytes, message.rows);
+            } else if (message.type === "done") {
+                settle(() =>
+                    resolve({ bytes: message.bytes, rows: message.rows, models: message.models })
+                );
                 void worker.terminate();
             } else {
-                settle(() => reject(new Error(message.message)));
+                fail(new Error(message.message));
                 void worker.terminate();
             }
         });
-        worker.on("error", (error) => settle(() => reject(error)));
-        worker.on("exit", (code) => settle(() => reject(new Error(`The copy thread stopped (${code})`))));
+        worker.on("error", (error) => fail(error));
+        worker.on("exit", (code) => fail(new Error(`The copy thread stopped (${code})`)));
     });
 }

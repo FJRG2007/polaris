@@ -23,7 +23,14 @@ import {
     type SnapshotModel,
     type SnapshotStats
 } from "./polaris-snapshot";
-import { locateWorker, runSnapshotThread, threadUrl, type SnapshotResult } from "./polaris-snapshot-run";
+import {
+    locateWorker,
+    runSnapshotThread,
+    SnapshotThreadUnavailable,
+    threadUrl,
+    type SnapshotResult,
+    type WorkerFiles
+} from "./polaris-snapshot-run";
 import { createWriteStream } from "node:fs";
 import { prisma, Prisma } from "@polaris/db";
 import { pipeline } from "node:stream/promises";
@@ -159,11 +166,7 @@ export const polarisDatabaseSource: BackupSource = {
         // checkout, an older image) the same copy runs here, as it did before.
         const files = locateWorker();
         const written = files
-            ? await runSnapshotThread(
-                  files,
-                  { url: threadUrl(process.env.POLARIS_DATABASE_URL), target, at },
-                  (bytes) => hooks?.onBytes(bytes)
-              )
+            ? await snapshotOnThread(files, target, at, hooks)
             : await snapshotHere(target, at, hooks);
         return stagedFrom(dir, target, fileName, {
             format: "polaris-backup",
@@ -174,9 +177,39 @@ export const polarisDatabaseSource: BackupSource = {
     }
 };
 
+/** The copy on its own thread, or here when the thread could not start it. */
+async function snapshotOnThread(
+    files: WorkerFiles,
+    target: string,
+    at: Date,
+    hooks: ProduceHooks | undefined
+): Promise<SnapshotResult> {
+    try {
+        return await runSnapshotThread(
+            files,
+            { url: threadUrl(process.env.POLARIS_DATABASE_URL), target, at },
+            (bytes) => hooks?.onBytes(bytes)
+        );
+    } catch (error) {
+        if (!(error instanceof SnapshotThreadUnavailable)) throw error;
+        console.warn(
+            `polaris: the backup thread could not start (${error.message}); copying the database on the server's thread`
+        );
+        return snapshotHere(target, at, hooks, false);
+    }
+}
+
 /** The copy on the server's own thread: the fallback when there is no worker file. */
-async function snapshotHere(target: string, at: Date, hooks: ProduceHooks | undefined): Promise<SnapshotResult> {
-    console.warn("polaris: the backup thread is not installed; copying the database on the server's thread");
+async function snapshotHere(
+    target: string,
+    at: Date,
+    hooks: ProduceHooks | undefined,
+    warn = true
+): Promise<SnapshotResult> {
+    if (warn)
+        console.warn(
+            "polaris: the backup thread is not installed; copying the database on the server's thread"
+        );
     const stats: SnapshotStats = { models: 0, rows: 0 };
     const file = createWriteStream(target);
     const timer = setInterval(() => hooks?.onBytes(file.bytesWritten), 1_000);

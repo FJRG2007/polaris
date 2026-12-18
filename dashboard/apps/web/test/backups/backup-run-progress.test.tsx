@@ -15,7 +15,11 @@ afterEach(cleanup);
 
 const steps = [
     { at: Date.parse("2026-12-18T12:00:00Z"), code: "started" as const },
-    { at: Date.parse("2026-12-18T12:00:02Z"), code: "reading" as const, params: { name: "Polaris database" } }
+    {
+        at: Date.parse("2026-12-18T12:00:02Z"),
+        code: "reading" as const,
+        params: { name: "Polaris database" }
+    }
 ];
 
 const running = {
@@ -76,10 +80,34 @@ describe("BackupRunProgress", () => {
             finishedAt: "2026-12-18T12:05:00.000Z",
             error: "NAS: connect ECONNREFUSED 10.0.0.2:445"
         });
-        render(<BackupRunProgress job={failed} />, { wrapper: MessagesWrapper });
+        const atNas = {
+            ...running,
+            steps: [
+                ...steps,
+                {
+                    at: Date.parse("2026-12-18T12:01:00Z"),
+                    code: "copyFailed" as const,
+                    params: { destination: "NAS" }
+                }
+            ]
+        };
+        render(<BackupRunProgress job={{ ...failed, progress: atNas }} />, {
+            wrapper: MessagesWrapper
+        });
         expect(screen.getByText("Backup failed")).toBeTruthy();
         expect(screen.getByText(/could not reach the place the copy was going to/)).toBeTruthy();
         expect(screen.getByText(/ECONNREFUSED/)).toBeTruthy();
+    });
+
+    it("does not send the reader to Destinations when the source was the one out of reach", () => {
+        const failed = job({
+            status: "failed",
+            finishedAt: "2026-12-18T12:05:00.000Z",
+            error: "connect ECONNREFUSED 10.0.0.2:5432"
+        });
+        render(<BackupRunProgress job={failed} />, { wrapper: MessagesWrapper });
+        expect(screen.getByText(/could not reach what it was backing up/)).toBeTruthy();
+        expect(screen.queryByText(/Destinations tab/)).toBeNull();
     });
 
     it("says it in Spanish", () => {

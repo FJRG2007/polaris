@@ -29,7 +29,10 @@ export function remainingText(t: Words, progress: NonNullable<JobRow["progress"]
 function amountText(t: Words, progress: NonNullable<JobRow["progress"]>): string {
     const done = formatBytes(BigInt(Math.round(progress.doneBytes)));
     if (progress.totalBytes === null) return t("progress.doneOnly", { done });
-    return t("progress.done", { done, total: formatBytes(BigInt(Math.round(progress.totalBytes))) });
+    return t("progress.done", {
+        done,
+        total: formatBytes(BigInt(Math.round(progress.totalBytes)))
+    });
 }
 
 export function BackupRunProgress({ job, compact = false }: { job: JobRow; compact?: boolean }) {
@@ -38,12 +41,23 @@ export function BackupRunProgress({ job, compact = false }: { job: JobRow; compa
     const failed = job.status === "failed";
     const running = job.status === "running";
     const percent =
-        job.status === "succeeded" ? 100 : progress?.fraction == null ? null : Math.floor(progress.fraction * 100);
+        job.status === "succeeded"
+            ? 100
+            : progress?.fraction == null
+              ? null
+              : Math.floor(progress.fraction * 100);
     const hint = running && progress ? remainingText(t, progress) : null;
     const lines = (progress?.steps ?? [])
-        .map((step) => `${new Date(step.at).toISOString()} ${t(`progress.steps.${step.code}` as NamespaceKey<"backups">, step.params ?? {})}`)
+        .map(
+            (step) =>
+                `${new Date(step.at).toISOString()} ${t(`progress.steps.${step.code}` as NamespaceKey<"backups">, step.params ?? {})}`
+        )
         .join("\n");
-    const title = running ? t("progress.running") : failed ? t("progress.failed") : t("progress.succeeded");
+    const title = running
+        ? t("progress.running")
+        : failed
+          ? t("progress.failed")
+          : t("progress.succeeded");
 
     if (compact) {
         return (
@@ -57,7 +71,11 @@ export function BackupRunProgress({ job, compact = false }: { job: JobRow; compa
                     aria-valuetext={hint ?? title}
                     value={percent}
                 />
-                <p className={settingType.hint}>{hint ? `${amountText(t, progress as NonNullable<typeof progress>)} - ${hint}` : title}</p>
+                <p className={settingType.hint}>
+                    {hint
+                        ? `${amountText(t, progress as NonNullable<typeof progress>)} - ${hint}`
+                        : title}
+                </p>
             </div>
         );
     }
@@ -67,7 +85,9 @@ export function BackupRunProgress({ job, compact = false }: { job: JobRow; compa
             <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
                 <p className="min-w-0 text-sm font-medium">{title}</p>
                 {progress && (running || percent !== null) ? (
-                    <p className={`${settingType.hint} min-w-0 tabular-nums`}>{amountText(t, progress)}</p>
+                    <p className={`${settingType.hint} min-w-0 tabular-nums`}>
+                        {amountText(t, progress)}
+                    </p>
                 ) : null}
             </div>
             <div className="flex flex-col gap-1" aria-live="polite">
@@ -78,7 +98,9 @@ export function BackupRunProgress({ job, compact = false }: { job: JobRow; compa
                     aria-label={t("progress.label")}
                     aria-valuemin={0}
                     aria-valuemax={100}
-                    aria-valuenow={running && percent === null ? undefined : (percent ?? (failed ? 0 : 100))}
+                    aria-valuenow={
+                        running && percent === null ? undefined : (percent ?? (failed ? 0 : 100))
+                    }
                     aria-valuetext={hint ?? title}
                     value={running ? percent : failed ? (percent ?? 0) : 100}
                 />
@@ -86,7 +108,11 @@ export function BackupRunProgress({ job, compact = false }: { job: JobRow; compa
             </div>
             {failed ? (
                 <div className="flex flex-col gap-1">
-                    <p className={settingType.error}>{t(`progress.failure.${failureKind(job.error)}` as NamespaceKey<"backups">)}</p>
+                    <p className={settingType.error}>
+                        {t(
+                            `progress.failure.${failureKind(job.error, progress?.steps)}` as NamespaceKey<"backups">
+                        )}
+                    </p>
                     {job.error ? (
                         <p className="break-words text-xs text-muted-foreground">
                             {t("progress.detail")}: {job.error}
@@ -100,7 +126,9 @@ export function BackupRunProgress({ job, compact = false }: { job: JobRow; compa
                     name="backup-run"
                     className="h-40"
                     emptyText={t("progress.logEmpty")}
-                    header={<span className="font-medium text-foreground">{t("progress.log")}</span>}
+                    header={
+                        <span className="font-medium text-foreground">{t("progress.log")}</span>
+                    }
                 />
             ) : null}
         </div>

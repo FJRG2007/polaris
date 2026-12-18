@@ -327,7 +327,9 @@ async function produceAndReplicate(
     const remote = destinations.filter((destination) => !isSourceLocal(destination));
     // What this run should weigh is what the last one did: the bar and the time
     // left need a total, and nothing else knows one before the copy exists.
-    reporter.total(expectedWork(await previousSize(row.id), remote.length));
+    reporter.total(
+        remote.length > 0 ? expectedWork(await previousSize(row.id), remote.length) : null
+    );
     reporter.step("started");
 
     for (const destination of inPlaceTargets) {

@@ -413,10 +413,10 @@
         "stoppedEarly": "Se detuvo antes de terminar"
     },
     "progress": {
-        "label": "Progreso de la copia",
+        "label": "Progreso de copia",
         "log": "Pasos",
         "logEmpty": "Esperando el primer paso...",
-        "running": "Haciendo la copia",
+        "running": "Copiando",
         "succeeded": "Copia terminada",
         "failed": "La copia falló",
         "left": "Faltan unos {minutes, plural, one {# minuto} other {# minutos}}",
@@ -444,7 +444,9 @@
             "disk": "No quedaba espacio para guardar la copia. Libera espacio o elige un destino con más sitio y vuelve a hacerla.",
             "memory": "Los datos eran demasiado grandes para el servidor de una vez. Vuelve a hacerla; si sigue fallando, actualiza Polaris.",
             "network": "Polaris no pudo llegar al lugar donde iba la copia o se cortó la conexión. Revisa ese destino en la pestaña Destinos y vuelve a hacerla.",
+            "networkSource": "Polaris no pudo llegar a lo que estaba copiando o se cortó la conexión. Comprueba que está en marcha y vuelve a hacerla.",
             "denied": "El destino rechazó el acceso de Polaris. Revisa sus datos de acceso en la pestaña Destinos y vuelve a hacerla.",
+            "deniedSource": "Polaris no tuvo acceso al leer o preparar la copia. Vuelve a hacerla; los detalles de abajo dicen qué lo rechazó.",
             "other": "Algo falló y la copia no pudo terminar. Vuelve a hacerla; los detalles de abajo dicen qué se informó."
         }
     }

@@ -52,13 +52,23 @@ describe("runningFraction and viewProgress", () => {
     });
 
     it("says overdue, not done, when it outgrows the size it was told to expect", () => {
-        const view = viewProgress({ ...base, doneBytes: 450 }, { status: "running", startedAt: 0 }, 40_000);
+        const view = viewProgress(
+            { ...base, doneBytes: 450 },
+            { status: "running", startedAt: 0 },
+            40_000
+        );
         expect(view).toMatchObject({ fraction: 0.99, remainingMs: null, overdue: true });
     });
 
     it("draws a finished job full and a failed one where it stopped", () => {
-        expect(viewProgress(base, { status: "succeeded", startedAt: 0 }, 1)).toMatchObject({ fraction: 1, remainingMs: 0 });
-        expect(viewProgress(base, { status: "failed", startedAt: 0 }, 1)).toMatchObject({ fraction: 0.5, remainingMs: null });
+        expect(viewProgress(base, { status: "succeeded", startedAt: 0 }, 1)).toMatchObject({
+            fraction: 1,
+            remainingMs: 0
+        });
+        expect(viewProgress(base, { status: "failed", startedAt: 0 }, 1)).toMatchObject({
+            fraction: 0.5,
+            remainingMs: null
+        });
     });
 });
 
@@ -82,7 +92,8 @@ describe("stored progress", () => {
 
     it("keeps only the newest steps", () => {
         let steps = withStep([], "started", 0);
-        for (let at = 1; at < MAX_STEPS + 10; at++) steps = withStep(steps, "copying", at, { destination: "NAS" });
+        for (let at = 1; at < MAX_STEPS + 10; at++)
+            steps = withStep(steps, "copying", at, { destination: "NAS" });
         expect(steps).toHaveLength(MAX_STEPS);
         expect(steps[steps.length - 1]?.at).toBe(MAX_STEPS + 9);
     });
@@ -97,6 +108,30 @@ describe("failureKind", () => {
         expect(failureKind("Stopped before it finished")).toBe("stopped");
         expect(failureKind("something odd")).toBe("other");
         expect(failureKind(null)).toBe("other");
+    });
+
+    it("says a source's trouble as the source's, not a destination's", () => {
+        const reading = [
+            { code: "started" as const },
+            { code: "reading" as const },
+            { code: "failed" as const }
+        ];
+        const copying = [
+            { code: "sealed" as const },
+            { code: "copyFailed" as const },
+            { code: "pruning" as const },
+            { code: "failed" as const }
+        ];
+        expect(failureKind("connect ECONNREFUSED 10.0.0.2:5432", reading)).toBe("networkSource");
+        expect(
+            failureKind("EACCES: permission denied, open '/stage/x'", [
+                { code: "sealing" },
+                { code: "failed" }
+            ])
+        ).toBe("deniedSource");
+        expect(failureKind("connect ECONNREFUSED 10.0.0.2:445", copying)).toBe("network");
+        expect(failureKind("NAS: 403 Forbidden", copying)).toBe("denied");
+        expect(failureKind("ENOSPC: no space left on device", reading)).toBe("disk");
     });
 
     it("does not read a number inside a size as a refusal", () => {

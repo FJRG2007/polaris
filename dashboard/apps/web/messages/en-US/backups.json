@@ -444,7 +444,9 @@
             "disk": "There was no room left to store the copy. Free some space or pick a destination with more room, then back up again.",
             "memory": "The data was too large for the server to handle at once. Back up again; if it keeps failing, update Polaris.",
             "network": "Polaris could not reach the place the copy was going to, or the connection dropped. Check that destination in the Destinations tab and back up again.",
+            "networkSource": "Polaris could not reach what it was backing up, or the connection dropped. Check that it is running and back up again.",
             "denied": "The destination refused Polaris's access. Check its sign-in details in the Destinations tab and back up again.",
+            "deniedSource": "Polaris was refused access while reading or preparing the copy. Back up again; the details below say what refused it.",
             "other": "Something went wrong and the backup could not finish. Back up again; the details below say what was reported."
         }
     }

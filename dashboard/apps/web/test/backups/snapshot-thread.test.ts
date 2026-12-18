@@ -17,8 +17,17 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createReadStream, createWriteStream } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { monitorEventLoopDelay, performance } from "node:perf_hooks";
-import { locateWorker, runSnapshotThread, threadUrl } from "@/lib/backups/sources/polaris-snapshot-run";
-import { snapshotChunks, type SnapshotClient, type SnapshotModel } from "@/lib/backups/sources/polaris-snapshot";
+import {
+    locateWorker,
+    runSnapshotThread,
+    SnapshotThreadUnavailable,
+    threadUrl
+} from "@/lib/backups/sources/polaris-snapshot-run";
+import {
+    snapshotChunks,
+    type SnapshotClient,
+    type SnapshotModel
+} from "@/lib/backups/sources/polaris-snapshot";
 
 const ROWS = Number(process.env.POLARIS_THREAD_TEST_ROWS ?? 40_000);
 
@@ -60,7 +69,9 @@ beforeAll(async () => {
     dir = await mkdtemp(join(tmpdir(), "polaris-thread-test-"));
     const worker = join(dir, "backup-snapshot-worker.bundle.cjs");
     await build({
-        entryPoints: [resolve(__dirname, "../../src/lib/backups/sources/polaris-snapshot-worker.ts")],
+        entryPoints: [
+            resolve(__dirname, "../../src/lib/backups/sources/polaris-snapshot-worker.ts")
+        ],
         bundle: true,
         platform: "node",
         format: "cjs",
@@ -86,10 +97,18 @@ async function measured<T>(work: () => Promise<T>) {
     const took = Date.now() - started;
     delay.disable();
     const used = performance.eventLoopUtilization(before);
-    return { value, took, utilization: used.utilization, maxDelayMs: delay.max / 1e6, p99DelayMs: delay.percentile(99) / 1e6 };
+    return {
+        value,
+        took,
+        utilization: used.utilization,
+        maxDelayMs: delay.max / 1e6,
+        p99DelayMs: delay.percentile(99) / 1e6
+    };
 }
 
-async function readBack(path: string): Promise<{ tables: { LogLine: { id: number; line: string }[] } }> {
+async function readBack(
+    path: string
+): Promise<{ tables: { LogLine: { id: number; line: string }[] } }> {
     const parts: Buffer[] = [];
     await pipeline(
         createReadStream(path),
@@ -124,10 +143,28 @@ describe("the database copy on its own thread", () => {
 
     it("fails with the thread's own reason, not a silent empty file", async () => {
         const broken = join(dir, "broken.cjs");
-        await writeFile(broken, "exports.PrismaClient = class { constructor() { throw new Error('cannot connect'); } };");
+        await writeFile(
+            broken,
+            "exports.PrismaClient = class { constructor() { throw new Error('cannot connect'); } };"
+        );
         await expect(
-            runSnapshotThread({ ...files!, client: broken }, { url: null, target: join(dir, "x.gz"), at: new Date() }, () => undefined)
+            runSnapshotThread(
+                { ...files!, client: broken },
+                { url: null, target: join(dir, "x.gz"), at: new Date() },
+                () => undefined
+            )
         ).rejects.toThrow("cannot connect");
+    }, 30_000);
+
+    it("says the thread never got going when it fails before any progress, so the caller can copy in place", async () => {
+        const missing = join(dir, "no-such-client.cjs");
+        await expect(
+            runSnapshotThread(
+                { ...files!, client: missing },
+                { url: null, target: join(dir, "y.gz"), at: new Date() },
+                () => undefined
+            )
+        ).rejects.toBeInstanceOf(SnapshotThreadUnavailable);
     }, 30_000);
 
     it("keeps the server's event loop idle where the same work on its thread does not", async () => {
@@ -138,14 +175,25 @@ describe("the database copy on its own thread", () => {
             };
             const stats = { models: 0, rows: 0 };
             await pipeline(
-                Readable.from(snapshotChunks(new PrismaClient(), Prisma.dmmf.datamodel.models, new Date(0), stats)),
+                Readable.from(
+                    snapshotChunks(
+                        new PrismaClient(),
+                        Prisma.dmmf.datamodel.models,
+                        new Date(0),
+                        stats
+                    )
+                ),
                 createGzip(),
                 createWriteStream(join(dir, "inline.json.gz"))
             );
             return stats;
         });
         const threaded = await measured(() =>
-            runSnapshotThread(files!, { url: null, target: join(dir, "thread2.json.gz"), at: new Date(0) }, () => undefined)
+            runSnapshotThread(
+                files!,
+                { url: null, target: join(dir, "thread2.json.gz"), at: new Date(0) },
+                () => undefined
+            )
         );
 
         // eslint-disable-next-line no-console
@@ -169,8 +217,12 @@ describe("locateWorker and threadUrl", () => {
     });
 
     it("gives the thread one connection unless the url chose a number", () => {
-        expect(threadUrl("postgres://u:p@db/polaris")).toBe("postgres://u:p@db/polaris?connection_limit=1");
-        expect(threadUrl("postgres://u:p@db/polaris?connection_limit=5")).toBe("postgres://u:p@db/polaris?connection_limit=5");
+        expect(threadUrl("postgres://u:p@db/polaris")).toBe(
+            "postgres://u:p@db/polaris?connection_limit=1"
+        );
+        expect(threadUrl("postgres://u:p@db/polaris?connection_limit=5")).toBe(
+            "postgres://u:p@db/polaris?connection_limit=5"
+        );
         expect(threadUrl(undefined)).toBeNull();
     });
 });
