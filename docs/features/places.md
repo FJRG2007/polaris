@@ -103,6 +103,12 @@ an account arrives without a place, so it is listed on every place until you
 open it and say which one it belongs to. Connecting devices needs the right to
 administer Places; everybody else sees and uses what is connected.
 
+A Matter light, plug, switch or remote is added with the pairing code or QR
+its own app shares - nothing goes through the cloud. A remote's button
+presses show in its history and can start automations; a device that needs
+Thread rather than Wi-Fi needs a Thread border router already on your
+network, and the screen says so by name if none answers.
+
 Rename a device in its maker's own app and Places follows, next time it syncs.
 Rename it here instead, and that name stays, whatever the maker's app calls it
 after.

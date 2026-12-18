@@ -1,12 +1,14 @@
 /**
- * The Matter bridge: the controller a Matter camera joins, one per server, next
- * to that server's camera relay.
+ * The Matter bridge: the controller a Matter camera, light, plug, switch or
+ * remote joins, one per server, next to that server's camera relay.
  *
- * Installed on demand like the relay - the first Matter camera brings it up on
- * the machine that camera is reached from - and dialed the same way. Polaris
- * asks it to add a camera with the code the camera's own app shares, and the
- * relay watches the camera through it, so the camera holds one WebRTC session
- * however many people watch.
+ * Installed on demand like the relay - the first Matter device brings it up on
+ * the machine that device is reached from - and dialed the same way. Polaris
+ * asks it to add a device with the code its own app shares. A camera is
+ * watched by the relay through it, so it holds one WebRTC session however many
+ * people watch; a light, plug, switch or remote is read and commanded over the
+ * bridge's own HTTP API instead, below the `lights, plugs, switches and
+ * remotes` line.
  *
  * Server-only.
  */

@@ -174,10 +174,13 @@ network or from anywhere, and lists its steps.
 | Nuki Web account                 | From anywhere | An API token from Nuki Web that may see and operate your locks                                                                                                                                                                                                        |
 | Nuki on your own network         | Same network  | The address and credentials of the MQTT broker you entered in the Nuki app                                                                                                                                                                                            |
 | A broker on your own network     | Same network  | The address and credentials of an MQTT broker that devices announce themselves on                                                                                                                                                                                     |
+| Matter light, plug, switch or remote | Same network | The 11-digit pairing code, or the QR text starting with `MT:`, from the device's own app (share with another app); its address only if Polaris cannot find it by itself |
 
 Give a device a fixed address in your router where you can, so it keeps
 answering at the address you typed. Hue Bluetooth bulbs and Philips TVs are
-listed but cannot be connected; the screen says why.
+listed but cannot be connected; the screen says why. A Matter device that
+needs Thread rather than Wi-Fi also needs a Thread border router already on
+your network; the screen names that if none answers.
 
 ## Linear and Jira
 

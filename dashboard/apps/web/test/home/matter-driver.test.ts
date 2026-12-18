@@ -41,6 +41,7 @@ vi.mock("@polaris-app/places/src/lib/matter-bridge", () => ({
 }));
 
 const { matterDriver } = await import("@polaris-app/places/src/lib/drivers/matter");
+const { withAddresses } = await import("@polaris-app/places/src/lib/driver-addresses");
 const { describeEvent } = await import("@polaris-app/places/src/lib/device-kinds");
 const { placesTIn } = await import("@polaris-app/places/src/lib/i18n");
 
@@ -164,5 +165,16 @@ describe("a reconnect", () => {
         expect(carry?.("70:1")).toBeNull();
         expect(matterDriver.carryIds!({ nodeId: "7" }, { nodeId: "7" })).toBeNull();
         expect(matterDriver.carryIds!({}, { nodeId: "42" })).toBeNull();
+    });
+
+    it("still carries the same devices through the account layer's address wrapper", () => {
+        // driverFor() in device-accounts.ts never hands out matterDriver itself,
+        // only withAddresses(matterDriver) - a wrapper that forgot to forward
+        // carryIds would pass this file's other test while leaving a real
+        // reconnect unable to carry anything.
+        const wrapped = withAddresses(matterDriver);
+        const carry = wrapped.carryIds!({ nodeId: "7" }, { nodeId: "42" });
+        expect(carry?.("7:1")).toBe("42:1");
+        expect(carry?.("7")).toBe("42");
     });
 });
