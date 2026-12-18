@@ -702,6 +702,30 @@
         "mailCheck": "Comprueba que lo envió Polaris: {url}",
         "mailCheckLink": "Comprueba que lo envió Polaris"
     },
+    "starlink": {
+        "offlineTitle": "La antena Starlink no responde",
+        "offlineBody": "Polaris no alcanza la antena que vigilaba. Comprueba que tiene corriente y que el router de Starlink está encendido.",
+        "obstructionTitle": "La antena Starlink está bloqueada",
+        "obstructionBody": "El {percent}% de la vista del cielo de la antena lleva varios minutos bloqueado. Busca un árbol, un borde de tejado o algo nuevo en su camino.",
+        "outageTitle": "Starlink perdió la conexión",
+        "outageBody": "La antena estuvo sin conexión {seconds} s por {cause}.",
+        "causes": {
+            "unknown": "sin causa clara",
+            "booting": "el arranque",
+            "stowed": "antena recogida",
+            "thermalShutdown": "calor",
+            "noSchedule": "sin plan",
+            "noSats": "sin satélites",
+            "obstructed": "obstrucción",
+            "noDownlink": "sin bajada",
+            "noPings": "sin respuesta",
+            "actuatorActivity": "movimiento",
+            "cableTest": "prueba cable",
+            "sleeping": "reposo",
+            "skySearch": "búsqueda",
+            "inhibitRf": "RF inhibida"
+        }
+    },
     "routerAlerts": {
         "lineDownTitle": "{count, plural, one {Una línea de internet está caída} other {# líneas de internet están caídas}}",
         "lineDownBody": "{names} en {router} dejó de responder.",

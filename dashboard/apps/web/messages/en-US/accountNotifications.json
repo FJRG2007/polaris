@@ -676,6 +676,18 @@
         "orgMemberDeviceLost": {
             "label": "A member reported a lost device",
             "description": "A member of an organization you run reported a device lost. Review the keys and secrets they can reach."
+        },
+        "networkStarlinkOffline": {
+            "label": "The Starlink dish goes offline",
+            "description": "Polaris can no longer reach the dish it was watching."
+        },
+        "networkStarlinkObstruction": {
+            "label": "The Starlink dish is blocked",
+            "description": "Something has been blocking part of the dish's view of the sky."
+        },
+        "networkStarlinkOutage": {
+            "label": "The Starlink dish records an outage",
+            "description": "The dish lost the satellites for a minute or more, with the cause it gives."
         }
     },
     "groups": {

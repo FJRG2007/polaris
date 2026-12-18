@@ -17,7 +17,9 @@ import { useState, useTransition } from "react";
 import * as rules from "@/lib/connectivity/line-samples";
 import { useDisplayFormat } from "@/components/display-format";
 import { useLiveResource } from "@/components/use-live-resource";
-import type { LineReport } from "@/lib/connectivity/line-samples";
+import { formatSpan } from "@/lib/connectivity/outages";
+import type { NamespaceTranslator } from "@/lib/i18n/types";
+import type { LineReport, PublicIpChangeView } from "@/lib/connectivity/line-samples";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { createAutomationAction } from "@/app/(app)/automations/actions";
 import {
@@ -141,6 +143,19 @@ function LineNow({ now }: { now: NonNullable<LineReport["now"]> }) {
     );
 }
 
+/** What the dish was doing when the address changed, in words. */
+function starlinkWords(
+    label: NonNullable<PublicIpChangeView["starlink"]>,
+    t: NamespaceTranslator<"watch">
+): string {
+    if (label.kind === "reboot") return t("connectivity.line.ips.starlink.reboot");
+    if (label.kind === "none") return t("connectivity.line.ips.starlink.none");
+    return t("connectivity.line.ips.starlink.outage", {
+        cause: t(`connectivity.line.ips.starlink.causes.${label.cause}` as Parameters<typeof t>[0]),
+        duration: formatSpan(label.seconds * 1000, (form, values) => t(`span.${form}`, values))
+    });
+}
+
 function IpHistory({ changes }: { changes: NonNullable<LineReport["ipChanges"]> }) {
     const t = useTranslations("watch");
     const format = useDisplayFormat();
@@ -149,6 +164,11 @@ function IpHistory({ changes }: { changes: NonNullable<LineReport["ipChanges"]> 
             <h3 id="connectivity-ip-history" className="text-sm font-medium">
                 {t("connectivity.line.ips.title")}
             </h3>
+            {changes.some((change) => change.starlink) ? (
+                <p className="text-xs text-muted-foreground">
+                    {t("connectivity.line.ips.starlink.why")}
+                </p>
+            ) : null}
             {changes.length === 0 ? (
                 <p className="text-xs text-muted-foreground">{t("connectivity.line.ips.empty")}</p>
             ) : (
@@ -174,6 +194,11 @@ function IpHistory({ changes }: { changes: NonNullable<LineReport["ipChanges"]> 
                                 >
                                     {format.dateTime(Date.parse(change.at))}
                                 </time>
+                                {change.starlink ? (
+                                    <span className="basis-full text-xs text-muted-foreground">
+                                        {starlinkWords(change.starlink, t)}
+                                    </span>
+                                ) : null}
                             </li>
                         );
                     })}

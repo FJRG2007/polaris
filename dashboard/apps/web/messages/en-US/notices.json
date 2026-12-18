@@ -702,6 +702,30 @@
         "mailCheck": "Check it came from Polaris: {url}",
         "mailCheckLink": "Check it came from Polaris"
     },
+    "starlink": {
+        "offlineTitle": "The Starlink dish is not answering",
+        "offlineBody": "Polaris cannot reach the dish it was watching. Check that it has power and that the Starlink router is on.",
+        "obstructionTitle": "The Starlink dish is blocked",
+        "obstructionBody": "{percent}% of the dish's view of the sky has been blocked for several minutes. Look for a tree, a roof edge or anything new in its way.",
+        "outageTitle": "Starlink lost the connection",
+        "outageBody": "The dish was offline for {seconds} s because of {cause}.",
+        "causes": {
+            "unknown": "an unknown cause",
+            "booting": "the dish starting up",
+            "stowed": "the dish being stowed",
+            "thermalShutdown": "overheating",
+            "noSchedule": "no satellite schedule",
+            "noSats": "no satellites in view",
+            "obstructed": "an obstruction",
+            "noDownlink": "no downlink",
+            "noPings": "no replies from Starlink",
+            "actuatorActivity": "the dish moving",
+            "cableTest": "a cable test",
+            "sleeping": "sleep schedule",
+            "skySearch": "searching the sky",
+            "inhibitRf": "transmission being inhibited"
+        }
+    },
     "routerAlerts": {
         "lineDownTitle": "{count, plural, one {An internet line is down} other {# internet lines are down}}",
         "lineDownBody": "{names} on {router} stopped answering.",

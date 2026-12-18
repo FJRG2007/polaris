@@ -17,6 +17,7 @@ import { useVpnRead } from "@/app/(app)/vpn/use-vpn-read";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useConfirm } from "@/components/confirm-dialog";
 import { WanPanel } from "./wan-panel";
+import { StarlinkPanel } from "./starlink-panel";
 import { PortGrid } from "./port-grid";
 import { portRoles } from "@/lib/router/equipment/port-roles";
 import { CutNote, ShowMore, useVisible } from "../port-filter";
@@ -183,6 +184,7 @@ export function EquipmentSection() {
                 />
             </div>
             {view ? <ControllerPanel view={view} onView={onView} /> : null}
+            <StarlinkPanel />
             <ReadFailure error={list.error} onRetry={list.reload} />
             {items === null ? (
                 list.error ? null : (

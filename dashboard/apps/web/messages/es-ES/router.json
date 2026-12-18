@@ -477,7 +477,7 @@
             "wpa2wpa3": "WPA2/WPA3",
             "wpa3": "WPA3",
             "wpa2": "WPA2",
-            "open": "Abierta (sin contraseña)"
+            "open": "Abierta (sin clave)"
         },
         "needsTrunk": "El Wi-Fi necesita el puerto hacia tu punto de acceso. Márcalo abajo.",
         "trunkFinding": "Buscando el puerto de tu punto de acceso",
@@ -664,7 +664,83 @@
             "update": "El router está listo. Polaris necesita una actualización para unirse a las redes.",
             "failed": "El router está listo, pero Polaris no pudo unirse a las redes. Aplica de nuevo para reintentar."
         },
-        "legUpdate": "Actualizar"
+        "legUpdate": "Actualizar",
+        "starlink": {
+            "title": "Starlink",
+            "description": "La antena, leída desde su propia dirección en la red del router de Starlink.",
+            "stale": "La antena no responde. Se muestra lo que dijo {time}.",
+            "state": "Estado",
+            "states": {
+                "connected": "Conectada",
+                "searching": "Buscando satélites"
+            },
+            "uptime": "En marcha",
+            "firmware": "Firmware",
+            "hardware": "Hardware",
+            "obstruction": "Obstrucción",
+            "obstructedNow": "bloqueo actual",
+            "latency": "Latencia",
+            "drop": "Pérdida",
+            "down": "Bajada",
+            "up": "Subida",
+            "ethernet": "Enlace Ethernet",
+            "alerts": "Avisos",
+            "noAlerts": "La antena no tiene avisos.",
+            "alertNames": {
+                "motorsStuck": "Motor atascado",
+                "thermalShutdown": "Apagada por calor",
+                "thermalThrottle": "Limitada por calor",
+                "unexpectedLocation": "Fuera de su ubicación",
+                "mastNotNearVertical": "Mástil no vertical",
+                "slowEthernetSpeeds": "Enlace Ethernet lento",
+                "slowEthernetSpeeds100": "Ethernet a 100 Mbps",
+                "roaming": "Itinerante",
+                "installPending": "Instalación pendiente",
+                "isHeating": "Derrite nieve",
+                "powerSupplyThermalThrottle": "Fuente demasiado caliente",
+                "isPowerSaveIdle": "En reposo de ahorro",
+                "dbfTelemStale": "Haz sin datos",
+                "lowMotorCurrent": "Motor sin fuerza",
+                "lowerSignalThanPredicted": "Señal menor de la esperada",
+                "obstructionMapReset": "Mapa reiniciado",
+                "dishWaterDetected": "Agua en la antena",
+                "routerWaterDetected": "Agua en el router",
+                "upsuRouterPortSlow": "Puerto lento",
+                "noEthernetLink": "Sin enlace Ethernet"
+            },
+            "outages": "Cortes y reinicios",
+            "outagesEmpty": "La antena no ha registrado ningún corte desde que Polaris la vigila.",
+            "outage": "Corte: {cause}",
+            "reboot": "Reiniciada",
+            "causes": {
+                "unknown": "sin causa clara",
+                "booting": "el arranque",
+                "stowed": "antena recogida",
+                "thermalShutdown": "calor",
+                "noSchedule": "sin plan",
+                "noSats": "sin satélites",
+                "obstructed": "obstrucción",
+                "noDownlink": "sin bajada",
+                "noPings": "sin respuesta",
+                "actuatorActivity": "movimiento",
+                "cableTest": "prueba cable",
+                "sleeping": "reposo",
+                "skySearch": "búsqueda",
+                "inhibitRf": "RF inhibida"
+            },
+            "span": {
+                "seconds": "{seconds} s",
+                "minutes": "{minutes} min",
+                "minutesSeconds": "{minutes} min {seconds} s",
+                "hours": "{hours} h",
+                "hoursMinutes": "{hours} h {minutes} min",
+                "days": "{days} d",
+                "daysHours": "{days} d {hours} h"
+            },
+            "mbps": "{value} Mbps",
+            "ms": "{value} ms",
+            "percent": "{value}%"
+        }
     },
     "tryAgain": "Reintentar",
     "sites": {

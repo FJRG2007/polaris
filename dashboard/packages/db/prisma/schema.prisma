@@ -7446,6 +7446,24 @@ model PublicIpChange {
 
     @@index([at])
 }
+// What the Starlink dish itself says happened: an outage it recorded (cause,
+// start, length) or a reboot Polaris saw as its uptime starting over. Read back
+// to say which of them a public-address change belongs to. `dishKey` is the
+// dish's own start stamp, so listing the same outage on every pass updates one
+// row instead of adding another. Bounded by the same retention as the address history.
+model StarlinkEvent {
+    id         String   @id @default(uuid(7)) @db.Uuid
+    // outage | reboot
+    kind       String
+    // The dish's name for why: noSats, obstructed, booting... null for a reboot.
+    cause      String?
+    startedAt  DateTime
+    durationMs Int      @default(0)
+    didSwitch  Boolean  @default(false)
+    dishKey    String   @unique
+
+    @@index([startedAt])
+}
 // ---------------------------------------------------------------------------
 // Organizations and teams
 // ---------------------------------------------------------------------------
