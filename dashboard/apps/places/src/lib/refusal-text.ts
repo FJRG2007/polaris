@@ -69,6 +69,41 @@ const EXACT: ReadonlyMap<string, PlacesKey> = new Map<string, PlacesKey>([
     ["The camera relay is still starting", "refusals.relayStarting"],
     ["The Matter bridge was installed but is not answering yet", "refusals.matterBridgeSilent"],
     ["The Matter bridge is still starting", "refusals.matterBridgeStarting"],
+    ["Type the pairing code the device shows", "refusals.matterDeviceMissing"],
+    ["That pairing code is not one a Matter device gives", "refusals.matterDeviceInvalid"],
+    [
+        "The device refused that pairing code. Share it again from its app",
+        "refusals.matterDeviceRefused"
+    ],
+    [
+        "That device needs a Thread border router on this network and none answered. Set one up, then add the device again",
+        "refusals.matterDeviceThread"
+    ],
+    [
+        "The device did not answer. If it is a Thread device, a Thread border router has to be on this network. Share its code again and add it within a few minutes",
+        "refusals.matterDeviceNoAnswer"
+    ],
+    [
+        "The device could not prove it is a certified Matter device",
+        "refusals.matterDeviceNotCertified"
+    ],
+    [
+        "The device could not be added. Share its code again from its app and try once more",
+        "refusals.matterDeviceAddFailed"
+    ],
+    [
+        "This Matter device was never added. Remove it and add it with its pairing code.",
+        "refusals.matterDeviceNeverAdded"
+    ],
+    [
+        "The Matter bridge is not running. Remove this device and add it again.",
+        "refusals.matterBridgeGone"
+    ],
+    ["The Matter bridge did not answer for this device", "refusals.matterBridgeNoDevice"],
+    ["The Matter bridge did not answer", "refusals.matterBridgeNoAnswer"],
+    ["The device did not take that", "refusals.matterDeviceNoTake"],
+    ["A Matter remote cannot be told to do that", "refusals.matterRemoteNoAct"],
+    ["A Matter device cannot be told to do that", "refusals.matterDeviceNoAct"],
     ["Type the pairing code the camera's app shared", "refusals.matterCodeMissing"],
     ["This Matter camera has not been added yet", "refusals.matterNotAdded"],
     ["That pairing code is not one a Matter camera gives", "refusals.matterCodeInvalid"],

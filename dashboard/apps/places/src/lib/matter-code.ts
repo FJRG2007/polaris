@@ -102,6 +102,26 @@ export function matterRelaySource(bridgeUrl: string, path: string, token: string
     return `webrtc:${ws}${path}/webrtc?${new URLSearchParams({ token }).toString()}`;
 }
 
+/** The bridge's reason for a device it could not add, as a sentence for the
+ *  person who typed the code. Exported for its test. */
+export function deviceCommissionSentence(reason: unknown): string {
+    switch (reason) {
+        case "invalid-payload":
+            return "That pairing code is not one a Matter device gives";
+        case "passcode-mismatch":
+            return "The device refused that pairing code. Share it again from its app";
+        case "thread-only":
+            return "That device needs a Thread border router on this network and none answered. Set one up, then add the device again";
+        case "not-discovered":
+        case "timeout":
+            return "The device did not answer. If it is a Thread device, a Thread border router has to be on this network. Share its code again and add it within a few minutes";
+        case "attestation-rejected":
+            return "The device could not prove it is a certified Matter device";
+        default:
+            return "The device could not be added. Share its code again from its app and try once more";
+    }
+}
+
 /** The machine whose bridge a camera reached this way is commissioned on. */
 function bridgeMachineOf(reachVia: string): string {
     return reachVia.startsWith("server:") ? reachVia.slice("server:".length) : "local";

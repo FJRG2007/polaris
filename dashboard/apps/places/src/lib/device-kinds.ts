@@ -79,6 +79,7 @@ export const DEVICE_KINDS = [
     "switch",
     "outlet",
     "light",
+    "remote",
     "sensor",
     "appliance",
     "litter",
@@ -97,6 +98,7 @@ export const DEVICE_KIND_LABELS: Readonly<Record<DeviceKind, string>> = {
     switch: en("devices.kinds.switch"),
     outlet: en("devices.kinds.outlet"),
     light: en("devices.kinds.light"),
+    remote: en("devices.kinds.remote"),
     sensor: en("devices.kinds.sensor"),
     appliance: en("devices.kinds.appliance"),
     litter: en("devices.kinds.litter"),
@@ -115,6 +117,7 @@ export const DEVICE_GROUP_LABELS: Readonly<Record<DeviceKind, string>> = {
     switch: en("devices.groups.switch"),
     outlet: en("devices.groups.outlet"),
     light: en("devices.groups.light"),
+    remote: en("devices.groups.remote"),
     sensor: en("devices.groups.sensor"),
     appliance: en("devices.groups.appliance"),
     litter: en("devices.groups.litter"),
@@ -212,7 +215,12 @@ export function readingLine(reading: DeviceReading | null, t: PlacesTranslator =
     // A word a driver wrote for an on/off sensor reads in the reader's language;
     // a value the device sent itself is shown as it came.
     const known = READING_KEYS[reading.value];
-    const value = known ? t(known) : reading.value;
+    const press = /^button-(\d{1,2})-(short|double|triple|long)$/.exec(reading.value);
+    const value = press
+        ? t(`devices.presses.${press[2] as "short"}`, { button: press[1] ?? "" })
+        : known
+          ? t(known)
+          : reading.value;
     if (!reading.unit) return value;
     const closed = /^[%\u00b0]/.test(reading.unit);
     return closed ? `${value}${reading.unit}` : `${value} ${reading.unit}`;
@@ -429,6 +437,8 @@ const KIND_ACTIONS: Readonly<Record<DeviceKind, readonly DeviceAction[]>> = {
     // A light dims, warms and colors only where the bulb can: what one lacks,
     // `lightCommandIssue` refuses.
     light: ["turn-on", "turn-off", "set-brightness", "set-color-temp", "set-color"],
+    // A remote is pressed by somebody else; what it did is its history.
+    remote: [],
     // A sensor is not done, it is read. Nothing to press, and a row that offered
     // something would be offering to change the weather.
     sensor: [],
@@ -883,6 +893,8 @@ export function badgeText(device: DeviceView, t: PlacesTranslator = en): string 
     if (!device.online) return t("devices.states.unknown");
     const kind = deviceKind(device.kind);
     if (kind === "sensor") return readingLine(device.reading, t) || t("devicesView.nothingRead");
+    // A remote says its last press, or that nothing has been pressed yet.
+    if (kind === "remote") return readingLine(device.reading, t) || t("devicesView.nothingPressed");
     // An appliance says what it is doing: "Cooking" rather than "On".
     if (kind === "appliance" && device.appliance?.status) {
         return applianceStatusText(device.appliance.status, t);
