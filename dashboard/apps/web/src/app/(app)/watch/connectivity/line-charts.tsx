@@ -151,7 +151,7 @@ function starlinkWords(
     if (label.kind === "reboot") return t("connectivity.line.ips.starlink.reboot");
     if (label.kind === "none") return t("connectivity.line.ips.starlink.none");
     return t("connectivity.line.ips.starlink.outage", {
-        cause: t(`connectivity.line.ips.starlink.causes.${label.cause}`),
+        cause: t(`connectivity.line.ips.starlink.causes.${label.cause}` as Parameters<typeof t>[0]),
         duration: formatSpan(label.seconds * 1000, (form, values) => t(`span.${form}`, values))
     });
 }

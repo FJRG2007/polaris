@@ -44,7 +44,7 @@ function wordsOf(notice: rules.StarlinkNotice): Words {
             return (t) => ({
                 title: t("starlink.outageTitle"),
                 body: t("starlink.outageBody", {
-                    cause: t(`starlink.causes.${notice.cause}`),
+                    cause: t(`starlink.causes.${notice.cause}` as Parameters<typeof t>[0]),
                     seconds: notice.seconds
                 })
             });

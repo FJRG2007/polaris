@@ -65,7 +65,7 @@ export function StarlinkPanel() {
     const stateWords = status
         ? status.state === "connected" || status.state === "searching"
             ? t(`equipment.starlink.states.${status.state}`)
-            : t(`equipment.starlink.causes.${status.state}`)
+            : t(`equipment.starlink.causes.${status.state}` as Parameters<typeof t>[0])
         : null;
     const alerts = status?.alerts ?? [];
 
@@ -156,7 +156,7 @@ export function StarlinkPanel() {
                             {alerts.map((alert) => (
                                 <li key={alert}>
                                     <ui.Badge variant="warning">
-                                        {t(`equipment.starlink.alertNames.${alert}`)}
+                                        {t(`equipment.starlink.alertNames.${alert}` as Parameters<typeof t>[0])}
                                     </ui.Badge>
                                 </li>
                             ))}
@@ -177,7 +177,7 @@ export function StarlinkPanel() {
                                         ? t("equipment.starlink.reboot")
                                         : t("equipment.starlink.outage", {
                                               cause: t(
-                                                  `equipment.starlink.causes.${event.cause ?? "unknown"}`
+                                                  `equipment.starlink.causes.${event.cause ?? "unknown"}` as Parameters<typeof t>[0]
                                               )
                                           });
                                 return (
