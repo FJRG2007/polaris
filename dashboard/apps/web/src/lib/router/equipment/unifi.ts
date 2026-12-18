@@ -12,6 +12,7 @@
  * Server-only; the parsing below is pure and asserted against recorded replies.
  */
 
+import { loggable } from "./routeros";
 import type { Transport, TransportAnswer } from "./transport";
 
 export type UnifiRefusal = "auth" | "notFound" | "rejected" | "unexpected";
@@ -225,7 +226,17 @@ export class UnifiController {
             },
             body: body === undefined ? undefined : JSON.stringify(body)
         });
-        return unwrap(answer);
+        try {
+            return unwrap(answer);
+        } catch (error) {
+            if (method !== "GET" && error instanceof UnifiError && error.code !== "auth")
+                console.error(
+                    `polaris: UniFi refused ${method} ${path} (${answer.status}):`,
+                    error.detail || "no reason given",
+                    loggable(body)
+                );
+            throw error;
+        }
     }
 
     private site(path: string): string {
