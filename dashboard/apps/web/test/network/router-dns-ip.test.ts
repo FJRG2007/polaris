@@ -410,3 +410,42 @@ describe("connections", () => {
         expect(found.has("10.0.0.30")).toBe(false);
     });
 });
+
+describe("certificate authorities for DNS over HTTPS", () => {
+    const pem = (body: string) => `-----BEGIN CERTIFICATE-----\n${body}\n-----END CERTIFICATE-----\n`;
+
+    it("splits a bundle into its certificates and ignores what is between", () => {
+        const found = dns.splitPem(`# note\n${pem("AAAA")}\r\ntext\n${pem("BBBB")}`);
+        expect(found).toEqual([pem("AAAA"), pem("BBBB")]);
+        expect(dns.splitPem("nothing here")).toEqual([]);
+    });
+
+    it("splits the set Node trusts, with every certificate kept whole", async () => {
+        const { rootCertificates } = await import("node:tls");
+        const found = dns.splitPem(rootCertificates.join("\n"));
+        expect(found).toHaveLength(rootCertificates.length);
+        const chunks = dns.chunkPems(found);
+        expect(chunks.join("")).toBe(found.join(""));
+        for (const chunk of chunks) expect(Buffer.byteLength(chunk)).toBeLessThanOrEqual(dns.CA_CHUNK_BYTES * 2);
+    });
+
+    it("groups under the size and keeps an oversized one alone", () => {
+        const small = pem("A".repeat(1000));
+        const big = pem("B".repeat(5000));
+        const chunks = dns.chunkPems([small, small, small, big, small], 2500);
+        expect(chunks).toEqual([small + small, small, big, small]);
+        expect(dns.chunkPems([])).toEqual([]);
+    });
+
+    it("names files and finds only what an earlier run left", () => {
+        expect(dns.caFileName(0)).toBe("polaris-ca-1.pem");
+        expect(
+            dns.leftoverIds([
+                { ".id": "*1", name: "polaris-ca-1.pem_0" },
+                { ".id": "*2", name: "my-own-ca" },
+                { ".id": "*3", name: "polaris-ca-9.pem" },
+                { name: "polaris-ca-x" }
+            ])
+        ).toEqual(["*1", "*3"]);
+    });
+});

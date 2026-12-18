@@ -383,3 +383,41 @@ export const forceSchema = z.object({
     networkIds: z.array(z.string().regex(/^[a-z0-9-]{1,40}$/)).max(64).default([])
 });
 export type ForceInput = z.infer<typeof forceSchema>;
+
+/* ------------------------------------------------------ certificate authorities */
+
+/** Every certificate Polaris puts on a router starts with this, so a later run replaces them. */
+export const CA_PREFIX = "polaris-ca-";
+/** One file per this many bytes of PEM: a REST write carries a small text, not a bundle. */
+export const CA_CHUNK_BYTES = 3000;
+
+/** The certificates of a PEM bundle, each as a block of its own ending in a newline. */
+export function splitPem(bundle: string): string[] {
+    return [
+        ...bundle.matchAll(/-----BEGIN CERTIFICATE-----[A-Za-z0-9+/=\s]+?-----END CERTIFICATE-----/g)
+    ].map((one) => `${one[0].replace(/\r/g, "").trim()}\n`);
+}
+
+/** Groups certificates into texts of at most `max` bytes; one larger than that stays alone. */
+export function chunkPems(pems: readonly string[], max = CA_CHUNK_BYTES): string[] {
+    const chunks: string[] = [];
+    let current = "";
+    for (const pem of pems) {
+        if (current !== "" && Buffer.byteLength(current + pem) > max) {
+            chunks.push(current);
+            current = "";
+        }
+        current += pem;
+    }
+    if (current !== "") chunks.push(current);
+    return chunks;
+}
+
+export const caFileName = (index: number) => `${CA_PREFIX}${index + 1}.pem`;
+
+/** The ids of what an earlier run left: its certificates and files, and nothing else. */
+export function leftoverIds(records: readonly RosRecord[]): string[] {
+    return records.flatMap((one) =>
+        (one.name ?? "").startsWith(CA_PREFIX) && one[".id"] ? [one[".id"]] : []
+    );
+}

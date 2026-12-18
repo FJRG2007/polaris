@@ -830,6 +830,7 @@
     "role.view-as.stop": "Stopped viewing as a role",
     "router.apply": "Applied the router settings",
     "router.equipment.dns": "Changed the router DNS settings",
+    "router.equipment.dns-authorities": "Installed trusted certificate authorities on the router",
     "router.equipment.dns-entry": "Changed a router DNS entry",
     "router.equipment.dns-flush": "Flushed the router DNS cache",
     "router.equipment.dns-force": "Changed forcing devices through the router DNS",

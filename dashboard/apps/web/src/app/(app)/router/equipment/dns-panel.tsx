@@ -72,6 +72,15 @@ export function DnsPanel({ routerId }: { routerId: string }) {
         );
     }
 
+    async function install() {
+        const yes = await confirm({
+            title: t("ipServices.authorities.confirmTitle"),
+            description: t("ipServices.authorities.confirmBody"),
+            confirmLabel: t("ipServices.authorities.confirm")
+        });
+        if (yes) await run("authorities", () => actions.installAuthoritiesAction({ routerId }));
+    }
+
     async function remove(entry: StaticEntry) {
         const yes = await confirm({
             title: t("ipServices.entries.removeTitle", { name: entry.name }),
@@ -102,6 +111,9 @@ export function DnsPanel({ routerId }: { routerId: string }) {
                             routerId={routerId}
                             saved={view.settings}
                             busy={busy === "settings"}
+                            authorities={view.authorities}
+                            installing={busy === "authorities"}
+                            onInstall={() => void install()}
                             onSave={(input) =>
                                 run("settings", () => actions.saveDnsSettingsAction(input))
                             }
@@ -180,12 +192,18 @@ function SettingsForm({
     routerId,
     saved,
     busy,
+    authorities,
+    installing,
+    onInstall,
     onSave,
     t
 }: {
     routerId: string;
     saved: DnsSettings;
     busy: boolean;
+    authorities: boolean;
+    installing: boolean;
+    onInstall: () => void;
     onSave: (input: unknown) => void;
     t: Translate;
 }) {
@@ -315,6 +333,23 @@ function SettingsForm({
                     </Field>
                 ) : null}
             </div>
+            {provider !== "off" && !authorities ? (
+                <div className="flex min-w-0 flex-wrap items-center gap-2 rounded-md border border-border p-3">
+                    <p className="min-w-0 flex-1 basis-64 text-sm">
+                        {t("ipServices.authorities.missing")}
+                    </p>
+                    <ui.Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        aria-disabled={installing}
+                        onClick={() => !installing && onInstall()}
+                    >
+                        {installing ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
+                        {t("ipServices.authorities.install")}
+                    </ui.Button>
+                </div>
+            ) : null}
             <div className="flex min-w-0 justify-end">
                 <ui.Button type="submit" size="sm" aria-disabled={!parsed.success || !dirty || busy}>
                     {busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}

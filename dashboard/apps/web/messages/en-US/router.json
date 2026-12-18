@@ -1058,13 +1058,14 @@
     "ipServices": {
         "errors": {
             "invalid": "Check the highlighted fields.",
-            "noCertificates": "This router has no trusted certificate authorities, so it cannot check a DNS over HTTPS server's certificate. Polaris does not turn that check off.",
+            "noCertificates": "This router has no trusted certificate authorities, so it cannot check a DNS over HTTPS server's certificate. Install them from the DNS settings first.",
             "noNetworks": "No network with a router address was found to send DNS through.",
             "noServers": "DNS over HTTPS needs at least one upstream server to find the resolver by name.",
             "unknownNetwork": "That network is no longer on the router. Refresh the page.",
             "unknownInterface": "That interface is no longer on the router. Refresh the page.",
             "notEditable": "The router manages that entry itself. Polaris cannot change it.",
-            "tooManyEntries": "That is the most DNS entries Polaris adds to one router."
+            "tooManyEntries": "That is the most DNS entries Polaris adds to one router.",
+            "caInstallFailed": "The certificate authorities could not be installed on the router. Try again."
         },
         "fieldErrors": {
             "invalid": "Check this value.",
@@ -1197,6 +1198,13 @@
             "end": "End connection",
             "previous": "Previous page",
             "next": "Next page"
+        },
+        "authorities": {
+            "missing": "This router trusts no certificate authority, so it cannot check a DNS over HTTPS server. Install the public set first.",
+            "install": "Install trusted certificate authorities",
+            "confirmTitle": "Install trusted certificate authorities?",
+            "confirmBody": "Puts the public certificate authorities Polaris itself trusts (the Mozilla set) on the router. It takes up to a minute. A later run replaces them.",
+            "confirm": "Install"
         }
     }
 }

@@ -83,6 +83,12 @@ export async function removeStaticEntryAction(input: unknown): Promise<Result> {
     });
 }
 
+export async function installAuthoritiesAction(input: unknown): Promise<Result> {
+    return change("router.equipment.dns-authorities", idOf(input), () =>
+        ip.installAuthorities(routerSchema.parse(input).routerId)
+    );
+}
+
 export async function readDnsCacheAction(input: unknown): Promise<Result<{ cache: CachePage }>> {
     await requireAdmin();
     try {

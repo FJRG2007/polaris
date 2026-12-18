@@ -1058,13 +1058,14 @@
     "ipServices": {
         "errors": {
             "invalid": "Revisa los campos marcados.",
-            "noCertificates": "Este router no tiene autoridades de certificación de confianza, así que no puede comprobar el certificado de un servidor DNS sobre HTTPS. Polaris no desactiva esa comprobación.",
+            "noCertificates": "Este router no tiene autoridades de certificación de confianza y no puede comprobar el certificado de un servidor DNS sobre HTTPS. Instálalas antes desde los ajustes de DNS.",
             "noNetworks": "No se encontró ninguna red con dirección de router por la que enviar el DNS.",
             "noServers": "DNS sobre HTTPS necesita al menos un servidor de salida para encontrar el resolutor por nombre.",
             "unknownNetwork": "Esa red ya no está en el router. Actualiza la página.",
             "unknownInterface": "Esa interfaz ya no está en el router. Actualiza la página.",
             "notEditable": "El router gestiona esa entrada él mismo. Polaris no puede cambiarla.",
-            "tooManyEntries": "Es el máximo de entradas DNS que Polaris añade a un router."
+            "tooManyEntries": "Es el máximo de entradas DNS que Polaris añade a un router.",
+            "caInstallFailed": "No se pudieron instalar las autoridades de certificación en el router. Inténtalo de nuevo."
         },
         "fieldErrors": {
             "invalid": "Revisa este valor.",
@@ -1197,6 +1198,13 @@
             "end": "Cerrar conexión",
             "previous": "Anterior",
             "next": "Siguiente"
+        },
+        "authorities": {
+            "missing": "Este router no confía en ninguna autoridad de certificación y no puede comprobar un servidor DNS sobre HTTPS. Instala antes el conjunto público.",
+            "install": "Instalar autoridades de certificación de confianza",
+            "confirmTitle": "¿Instalar autoridades de certificación de confianza?",
+            "confirmBody": "Pone en el router las autoridades de certificación públicas en las que confía Polaris (el conjunto de Mozilla). Tarda hasta un minuto. Una nueva instalación las reemplaza.",
+            "confirm": "Instalar"
         }
     }
 }

@@ -8,6 +8,7 @@
 
 import * as dns from "./ros-dns";
 import * as net from "./ros-internet";
+import { rootCertificates } from "node:tls";
 import type { Transport } from "./transport";
 import { storedPlan } from "./network-service";
 import { readClients } from "./clients/service";
@@ -21,7 +22,8 @@ export type IpRefusalCode =
     | "unknownNetwork"
     | "unknownInterface"
     | "notEditable"
-    | "tooManyEntries";
+    | "tooManyEntries"
+    | "caInstallFailed";
 
 /** A refusal of ours, said in the reader's words by the screen. */
 export class IpRefusal extends Error {
@@ -55,6 +57,8 @@ export interface DnsView {
     readonly settings: dns.DnsSettings;
     readonly entries: dns.StaticEntry[];
     readonly force: ForceView;
+    /** The router trusts at least one certificate authority: DNS over HTTPS can check a server. */
+    readonly authorities: boolean;
 }
 
 async function lanOf(router: RouterOs, routerId: string): Promise<dns.LanNetwork[]> {
@@ -86,17 +90,19 @@ const NAT_FIELDS = [
 
 export async function readDns(routerId: string, transport?: Transport): Promise<DnsView> {
     const router = await open(routerId, transport);
-    const [settings, entries, networks, nat] = await Promise.all([
+    const [settings, entries, networks, nat, certificates] = await Promise.all([
         router.one("/ip/dns"),
         router.list("/ip/dns/static"),
         lanOf(router, routerId),
-        router.list("/ip/firewall/nat", NAT_FIELDS, { chain: "dstnat" })
+        router.list("/ip/firewall/nat", NAT_FIELDS, { chain: "dstnat" }),
+        optional(router.list("/certificate", ["trusted", "private-key"]), [])
     ]);
     const forced = new Set(dns.forcedNetworkIds(nat));
     return {
         settings: dns.readDnsSettings(settings),
         entries: dns.readStaticEntries(entries),
-        force: { networks: networks.map((one) => ({ ...one, forced: forced.has(one.id) })) }
+        force: { networks: networks.map((one) => ({ ...one, forced: forced.has(one.id) })) },
+        authorities: dns.hasTrustedAuthorities(certificates)
     };
 }
 
@@ -114,6 +120,35 @@ export async function saveDnsSettings(input: unknown, transport?: Transport): Pr
         if (parsed.servers.length === 0) throw new IpRefusal("noServers");
     }
     await router.command("/ip/dns/set", dns.dnsSettingsFields(parsed));
+}
+
+/**
+ * Puts the public certificate authorities this server trusts (Node's own set, the
+ * Mozilla one) on the router, as MikroTik's DNS over HTTPS guide has a person do by
+ * hand. A run replaces what an earlier one installed; it never touches other certificates.
+ */
+export async function installAuthorities(routerId: string, transport?: Transport): Promise<void> {
+    const router = await open(routerId, transport);
+    const chunks = dns.chunkPems(dns.splitPem(rootCertificates.join("\n")));
+    if (chunks.length === 0) throw new IpRefusal("caInstallFailed");
+    const [certificates, files] = await Promise.all([
+        router.list("/certificate", ["name"]),
+        router.list("/file", ["name"])
+    ]);
+    for (const id of dns.leftoverIds(certificates)) await router.remove("/certificate", id);
+    for (const id of dns.leftoverIds(files)) await router.remove("/file", id);
+    for (const [index, contents] of chunks.entries()) {
+        const name = dns.caFileName(index);
+        const file = await router.add("/file", { name, contents });
+        try {
+            await router.command("/certificate/import", { "file-name": name, passphrase: "" });
+        } finally {
+            // The file is only the way in; the certificates stay.
+            if (file[".id"]) await router.remove("/file", file[".id"]).catch(() => undefined);
+        }
+    }
+    const after = await router.list("/certificate", ["trusted", "private-key"]);
+    if (!dns.hasTrustedAuthorities(after)) throw new IpRefusal("caInstallFailed");
 }
 
 /** Adds the entry, or changes the one `id` names; only the kinds the screen edits. */

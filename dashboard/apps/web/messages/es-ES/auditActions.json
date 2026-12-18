@@ -830,6 +830,7 @@
     "role.view-as.stop": "Dejó de ver como un rol",
     "router.apply": "Aplicó los ajustes del router",
     "router.equipment.dns": "Cambió los ajustes de DNS del router",
+    "router.equipment.dns-authorities": "Instaló autoridades de certificación de confianza en el router",
     "router.equipment.dns-entry": "Cambió una entrada DNS del router",
     "router.equipment.dns-flush": "Vació la caché DNS del router",
     "router.equipment.dns-force": "Cambió el forzado del DNS de los dispositivos por el router",
