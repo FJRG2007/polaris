@@ -39,18 +39,25 @@ The router holds only users in use. Vouchers and guests live in Polaris
 
 ## What Polaris writes on the router
 
-| Menu | Record | Key |
-| --- | --- | --- |
-| `/ip/hotspot/profile` | `polaris-<id>`: `hotspot-address` the router's address, `html-directory`, `login-by=http-pap`, no RADIUS | `polaris:hs:<id>` |
-| `/ip/hotspot` | `polaris-<id>` on the VLAN interface, `address-pool=none` (the network's DHCP stays) | `polaris:hs:<id>` |
-| `/ip/hotspot/walled-garden/ip` | accept `dst-address=<Polaris address>`, TCP 80, for that server | `polaris:hs:<id>` |
-| `/file` | `polaris-portal-<id>/{login,rlogin,redirect,logout,alogin,status,error}.html`, under `flash/` where the router keeps its files there | by name prefix |
-| `/ip/hotspot/user` | one per code in use or registered guest, comment `polaris-portal:v:<id>` or `:g:<id>` | by comment |
+| Menu                           | Record                                                                                                                               | Key               |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ | ----------------- |
+| `/ip/hotspot/profile`          | `polaris-<id>`: `hotspot-address` the router's address, `html-directory`, `login-by=http-pap`, no RADIUS                             | `polaris:hs:<id>` |
+| `/ip/hotspot`                  | `polaris-<id>` on the VLAN interface, `address-pool=none` (the network's DHCP stays)                                                 | `polaris:hs:<id>` |
+| `/ip/hotspot/walled-garden/ip` | accept `dst-address=<Polaris address>`, TCP 80, for that server                                                                      | `polaris:hs:<id>` |
+| `/file`                        | `polaris-portal-<id>/{login,rlogin,redirect,logout,alogin,status,error}.html`, under `flash/` where the router keeps its files there | by name prefix    |
+| `/ip/hotspot/user`             | one per code in use or registered guest, comment `polaris-portal:v:<id>` or `:g:<id>`                                                | by comment        |
 
 Records go through the normal apply flow (undo job first, canceled only once the router
 answers). The pages are written before it, since they are harmless until a Hotspot names them,
-and pages of a removed portal are deleted only after the change is confirmed. Hotspot menus
-are read only when a network has a portal, so a router without one is never asked.
+and pages of a removed portal are deleted only after the change is confirmed. The pages'
+directory (`polaris-portal-<id>/`) is created first, since RouterOS refuses a file whose
+directory does not exist; a router that already has it refuses the second attempt harmlessly.
+Hotspot menus are read only when a network has a portal, so a router without one is never asked.
+
+A write RouterOS or the controller refuses is logged server-side with the method, the path and
+the device's own reason, so "the device refused the request" on screen is not the last anyone
+sees of it. Passwords, passphrases, scripts and file contents never reach that log; a voucher's
+code, stored as the Hotspot user's name, is hidden the same way.
 
 ## Staff
 
