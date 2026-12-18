@@ -23776,3 +23776,33 @@ model RouterPortalGuest {
     @@index([createdAt])
     @@index([expiresAt])
 }
+
+// A device a router has seen and the name an operator gave it, one row per device
+// instead of one document per router, so a building's tens of thousands of devices
+// are written and read a row at a time.
+model RouterKnownClient {
+    id        String   @id @default(uuid(7)) @db.Uuid
+    routerId  String   @db.Uuid
+    mac       String
+    name      String   @default("")
+    firstSeen DateTime
+    lastSeen  DateTime
+
+    @@unique([routerId, mac])
+    @@index([routerId, lastSeen, id])
+}
+
+// Which addresses a device held and when: the IP history of a device.
+model RouterClientAddress {
+    id        String   @id @default(uuid(7)) @db.Uuid
+    routerId  String   @db.Uuid
+    mac       String
+    address   String
+    network   String   @default("")
+    firstSeen DateTime
+    lastSeen  DateTime
+
+    @@unique([routerId, mac, address])
+    @@index([routerId, address, lastSeen])
+    @@index([lastSeen])
+}

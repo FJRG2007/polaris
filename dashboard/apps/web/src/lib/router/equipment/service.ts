@@ -358,6 +358,9 @@ export async function removeEquipment(id: string): Promise<StoredEquipment> {
                 ? [planKey(id), wanKey(id), wifiKey(id), clientsKey(id), policiesKey(id)]
                 : [];
         await Promise.all([...owned, ...maps].map((key) => setSetting(key, null)));
+        // Loaded here: the store reads this module's keys.
+        if (found.kind === "routeros")
+            await (await import("./clients/known-store")).forgetKnown(id).catch(() => undefined);
         return found;
     });
 }
