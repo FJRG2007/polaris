@@ -613,6 +613,7 @@
             "nvmeCritical": "{disk} lanzó un aviso crítico propio (código {value}).",
             "spareLow": "{disk} casi no tiene capacidad de reserva ({value}%), así que ya no puede repararse.",
             "mediaErrors": "{disk} tiene datos que no pudo leer bien ({value} errores).",
+            "mediaErrorsSteady": "{disk} falló una vez al leer datos ({value} errores) y no ha vuelto a pasar.",
             "wornOut": "{disk} ha gastado el {value}% de su vida útil.",
             "wearHigh": "{disk} ha gastado el {value}% de su vida útil y habrá que cambiarlo pronto.",
             "badSectors": "{disk} tiene {value} zonas dañadas que no puede leer.",
