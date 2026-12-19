@@ -27,9 +27,11 @@ import {
     announcedFrom,
     assessDisks,
     isNews,
+    nextCounters,
     shouldBackupNow,
     worstLevel,
     type Announced,
+    type CounterHistory,
     type DiskFinding,
     type FindingLevel
 } from "./assess";
@@ -50,6 +52,24 @@ export interface DiskHealthReading {
     readonly announced: Announced | null;
     /** When the last emergency copy was started because of this machine. */
     readonly backupAt: number | null;
+    /** Lifetime error counts and when each last grew. Missing on readings kept before it existed. */
+    readonly counters?: CounterHistory;
+}
+
+/**
+ * The counts a kept reading stands for. One kept before counts were recorded
+ * still names the ones it found: those were already there, so they count as
+ * old rather than as growing now.
+ */
+function keptCounters(kept: DiskHealthReading | undefined): CounterHistory {
+    if (!kept) return {};
+    if (kept.counters) return kept.counters;
+    const carried: Record<string, { value: number; changedAt: number }> = {};
+    for (const one of kept.findings) {
+        if (one.code === "mediaErrors" && one.subject && one.value)
+            carried[`mediaErrors:${one.subject}`] = { value: one.value, changedAt: 0 };
+    }
+    return carried;
 }
 
 export async function lastDiskHealth(): Promise<DiskHealthReading[]> {
@@ -119,7 +139,8 @@ async function watchOne(
 ): Promise<DiskHealthReading | null> {
     const report = await machine.read().catch(() => null);
     if (!report) return kept ?? null;
-    const findings = assessDisks(report);
+    const counters = nextCounters(report, keptCounters(kept), now);
+    const findings = assessDisks(report, counters, now);
     const level = worstLevel(findings);
     let reading: DiskHealthReading = {
         machine: machine.id,
@@ -129,7 +150,8 @@ async function watchOne(
         disks: report.disks.map((one) => ({ device: one.device, model: one.model })),
         checkedAt: new Date(now).toISOString(),
         announced: kept?.announced ?? null,
-        backupAt: kept?.backupAt ?? null
+        backupAt: kept?.backupAt ?? null,
+        counters
     };
     const local = machine.id === LOCAL_MACHINE;
     // Polaris's own data is on this machine's disk: copy it off before the

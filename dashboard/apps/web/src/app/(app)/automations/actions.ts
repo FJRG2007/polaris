@@ -608,8 +608,38 @@ export async function rerunAction(input: unknown): Promise<Result<{ runId: strin
 
 const testRunInput = z.object({
     automationId: id,
+    triggerNodeId: z.string().min(1).max(64).optional(),
+    /** The trigger data the editor showed and the person may have changed. */
+    data: z
+        .record(z.string(), z.unknown())
+        .refine((value) => core.byteLength(JSON.stringify(value)) <= core.AUTOMATION_LIMITS.pinBytes)
+        .optional()
+});
+
+const testInputRequest = z.object({
+    automationId: id,
     triggerNodeId: z.string().min(1).max(64).optional()
 });
+
+/** What "Run test" would start the trigger with and where that came from, for the editor to show first. */
+export async function testInputAction(
+    input: unknown
+): Promise<Result<{ input: history.TestInputView }>> {
+    const parsed = testInputRequest.safeParse(input);
+    if (!parsed.success) return invalid();
+    try {
+        return {
+            ok: true,
+            input: await history.testInputFor(
+                await actor(),
+                parsed.data.automationId,
+                parsed.data.triggerNodeId
+            )
+        };
+    } catch (caught) {
+        return failure(caught);
+    }
+}
 
 export async function startTestRunAction(input: unknown): Promise<Result<{ runId: string }>> {
     const parsed = testRunInput.safeParse(input);
@@ -618,7 +648,8 @@ export async function startTestRunAction(input: unknown): Promise<Result<{ runId
         const answer = await history.startTestRun(
             await actor(),
             parsed.data.automationId,
-            parsed.data.triggerNodeId
+            parsed.data.triggerNodeId,
+            parsed.data.data
         );
         if ("problems" in answer)
             return {

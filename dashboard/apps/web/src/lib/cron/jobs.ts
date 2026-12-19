@@ -38,6 +38,7 @@ import { sweepDueBackups } from "@/lib/backups/service";
 import { sweepRetention } from "@/lib/retention-service";
 import { syncAllPolicies } from "@/lib/router/equipment/clients/policies";
 import { reconcileSavedWifi } from "@/lib/router/equipment/wifi-reconcile";
+import { watchRouters } from "@/lib/router/alerts/service";
 import { runAnnouncementClock } from "@/lib/announcements/service";
 import { compactOutages } from "@/lib/connectivity/outage-tracker";
 import { sampleConnectivity } from "@/lib/connectivity/line-sampler";
@@ -277,6 +278,18 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         // Reaches into the operator's controllers.
         heavy: true,
         run: () => reconcileSavedWifi()
+    },
+    {
+        key: "router-alerts",
+        // Every minute: a state must hold for three passes before it is announced.
+        everyMs: MINUTE,
+        // Leased: two runners would announce the same drop twice.
+        leaseMs: 2 * MINUTE,
+        // Reaches into the operator's routers.
+        heavy: true,
+        // Reuses the status and the device list Router already reads; a router that
+        // does not answer is itself the news, and the rest keep their state.
+        run: () => watchRouters()
     },
     {
         key: "connectivity-outages",

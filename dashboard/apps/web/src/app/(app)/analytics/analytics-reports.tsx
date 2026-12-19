@@ -57,6 +57,7 @@ import type { AnalyticsScope } from "./site-catalog";
 import { REPORT_TABS, type AnalyticsTab } from "./analytics-tabs";
 import { RankList } from "./analytics-sections";
 import { SessionsPanel } from "./sessions-panel";
+import { HeatmapsPanel } from "./heatmaps-panel";
 import { grouped } from "./analytics-format";
 
 
@@ -474,6 +475,8 @@ export function ReportPanel(props: PanelProps & { tab: Exclude<AnalyticsTab, "ov
     switch (props.tab) {
         case "sessions":
             return <SessionsPanel {...props} />;
+        case "heatmaps":
+            return <HeatmapsPanel {...props} />;
         case "events":
             return <EventsPanel {...props} />;
         case "funnels":

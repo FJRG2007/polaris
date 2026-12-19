@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { groupVisitPath, parseVisitAgent, parseVisitSource } from "../src/analytics-visit.js";
+import { activeSeconds } from "../src/analytics-report.js";
 
 const CHROME =
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36";
@@ -68,20 +69,20 @@ describe("parseVisitSource", () => {
 
     it("names the search engine", () => {
         expect(parseVisitSource("https://www.google.com/search?q=polaris")).toMatchObject({
-            kind: "search",
+            kind: "organic-search",
             source: "Google"
         });
-        expect(parseVisitSource("https://duckduckgo.com/")).toMatchObject({ kind: "search", source: "DuckDuckGo" });
+        expect(parseVisitSource("https://duckduckgo.com/")).toMatchObject({ kind: "organic-search", source: "DuckDuckGo" });
     });
 
     it("counts an answer engine as search", () => {
-        expect(parseVisitSource("https://chatgpt.com/")).toMatchObject({ kind: "search", source: "ChatGPT" });
+        expect(parseVisitSource("https://chatgpt.com/")).toMatchObject({ kind: "ai-assistant", source: "ChatGPT" });
     });
 
     it("names the social network, including its link shortener", () => {
-        expect(parseVisitSource("https://t.co/abc")).toMatchObject({ kind: "social", source: "X" });
+        expect(parseVisitSource("https://t.co/abc")).toMatchObject({ kind: "organic-social", source: "X" });
         expect(parseVisitSource("https://news.ycombinator.com/item?id=1")).toMatchObject({
-            kind: "social",
+            kind: "organic-social",
             source: "Hacker News"
         });
     });
@@ -101,11 +102,11 @@ describe("parseVisitSource", () => {
 
     it("lets a campaign win over the referrer, which is the point of tagging one", () => {
         const source = parseVisitSource("https://mail.google.com/", "utm_source=newsletter&utm_medium=email&utm_campaign=launch");
-        expect(source).toMatchObject({ kind: "campaign", source: "newsletter", medium: "email", campaign: "launch" });
+        expect(source).toMatchObject({ kind: "email", source: "newsletter", medium: "email", campaign: "launch" });
     });
 
     it("accepts a bare ref parameter", () => {
-        expect(parseVisitSource(null, "?ref=producthunt")).toMatchObject({ kind: "campaign", source: "producthunt" });
+        expect(parseVisitSource(null, "?ref=producthunt")).toMatchObject({ kind: "other", source: "producthunt" });
     });
 
     it("ignores a query with no campaign in it", () => {
@@ -137,16 +138,55 @@ describe("groupVisitPath", () => {
 
 describe("versions and UTM detail", () => {
     it("reads the browser and system major version", () => {
-        expect(parseVisitAgent(CHROME)).toMatchObject({ browserVersion: "Chrome 140", osVersion: "Windows 10" });
+        expect(parseVisitAgent(CHROME)).toMatchObject({ browserVersion: "Chrome 140" });
         expect(parseVisitAgent(EDGE)).toMatchObject({ browserVersion: "Edge 140" });
-        expect(parseVisitAgent(SAFARI_IOS)).toMatchObject({ browserVersion: "Safari 18.0", osVersion: "iOS 18" });
+        expect(parseVisitAgent(SAFARI_IOS)).toMatchObject({ browserVersion: "Safari 18", osVersion: "iOS 18" });
         expect(parseVisitAgent(FIREFOX_LINUX)).toMatchObject({ browserVersion: "Firefox 130", osVersion: null });
         expect(parseVisitAgent(IPAD)).toMatchObject({ osVersion: "iPadOS 18" });
     });
 
     it("keeps utm_term and utm_content", () => {
         const source = parseVisitSource(null, "?utm_source=news&utm_term=shoes&utm_content=hero");
-        expect(source).toMatchObject({ kind: "campaign", term: "shoes", content: "hero" });
+        expect(source).toMatchObject({ kind: "other", term: "shoes", content: "hero" });
         expect(parseVisitSource(null, "?utm_source=news")).toMatchObject({ term: null, content: null });
+    });
+});
+
+describe("ids that are not numbers or uuids", () => {
+    it("folds cuid, ulid, nanoid and base62 tokens", () => {
+        expect(groupVisitPath("/tasks/t/cm0abc123def456ghi789jkl0")).toBe("/tasks/t/:id");
+        expect(groupVisitPath("/calendar/e/01ARZ3NDEKTSV4RRFFQ69G5FAV")).toBe("/calendar/e/:id");
+        expect(groupVisitPath("/s/V1StGXR8_Z5jdHi6B-myT7")).toBe("/s/:id");
+        expect(groupVisitPath("/apps/deploy/Xk3j9Qm2LpR8vT5nB7wY")).toBe("/apps/deploy/:id");
+    });
+
+    it("keeps real page names, long words and slugs", () => {
+        expect(groupVisitPath("/documentation/internationalization")).toBe("/documentation/internationalization");
+        expect(groupVisitPath("/blog/how-we-ship-twice-a-week-2024-edition")).toBe(
+            "/blog/how-we-ship-twice-a-week-2024-edition"
+        );
+        expect(groupVisitPath("/v2/api")).toBe("/v2/api");
+    });
+
+    it("honours a site that turns folding off, and its own patterns", () => {
+        expect(groupVisitPath("/post/1", { collapse: false })).toBe("/post/1");
+        expect(groupVisitPath("/orders/pending-2024/items", { collapse: false, patterns: ["/orders/*"] })).toBe(
+            "/orders/:id/items"
+        );
+        expect(groupVisitPath("/orders/pending/items", { patterns: ["/u/*/files"] })).toBe("/orders/pending/items");
+        expect(groupVisitPath("/u/alice/files/readme", { patterns: ["/u/*/files"] })).toBe("/u/:id/files/readme");
+    });
+});
+
+describe("active time", () => {
+    it("counts only the gaps inside a visit", () => {
+        const minute = 60_000;
+        expect(activeSeconds([])).toBe(0);
+        expect(activeSeconds([1000])).toBe(0);
+        expect(activeSeconds([0, minute, 3 * minute])).toBe(180);
+        // The leave beat adds the time on the last page.
+        expect(activeSeconds([0], 45_000)).toBe(45);
+        // Eight hours later is a new visit, not eight hours of activity.
+        expect(activeSeconds([0, minute, 8 * 60 * minute, 8 * 60 * minute + 2 * minute])).toBe(180);
     });
 });

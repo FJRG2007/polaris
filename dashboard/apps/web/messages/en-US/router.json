@@ -162,6 +162,9 @@
     "untagged": "Untagged",
     "tagged": "VLAN",
     "vlanChip": "VLAN {vlan}",
+    "networkPick": "Pick a network",
+    "networkSearch": "Search by name, VLAN or subnet",
+    "networkEmpty": "No network by that name",
     "vlanNumberHint": "A number from 2 to 4094. The switch port or modem on this cable must use the same tag.",
     "lineVlanHint": "Leave untagged unless your provider gave you a VLAN number for this line.",
     "lanVlanHint": "Untagged for devices plugged straight in or into a plain switch.",
@@ -395,6 +398,8 @@
         "networkBody": "Devices on this network get an address from the router and only reach what its role allows.",
         "vlanHint": "2 to 4094, different for each network.",
         "role": "Role",
+        "joinAlert": "Alert when a new device joins {name}",
+        "joinAlertShort": "New device alerts",
         "roles": {
             "trusted": "Trusted",
             "guest": "Guests",
@@ -418,7 +423,9 @@
         "securityHints": {
             "wpa2wpa3": "WPA3 where the device supports it, WPA2 otherwise.",
             "wpa3": "Only devices with WPA3. Many smart plugs and bulbs do not have it.",
-            "wpa2": "For older smart home devices that fail to join with WPA3 on."
+            "wpa2": "For older smart home devices that fail to join with WPA3 on.",
+            "open": "Anyone nearby can join without a password or a portal.",
+            "openPortal": "Anyone nearby can connect, then signs in through the portal."
         },
         "wifiPasswordHint": "8 to 63 characters.",
         "applyBody": "If Polaris cannot reach the router afterwards, the router undoes the change by itself within {seconds} seconds.",
@@ -473,7 +480,8 @@
         "securityNames": {
             "wpa2wpa3": "WPA2/WPA3",
             "wpa3": "WPA3",
-            "wpa2": "WPA2"
+            "wpa2": "WPA2",
+            "open": "Open (no password)"
         },
         "needsTrunk": "Wi-Fi needs the port to your access point. Check it below.",
         "trunkFinding": "Looking for your access point's port",

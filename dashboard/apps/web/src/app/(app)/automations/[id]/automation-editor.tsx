@@ -11,7 +11,15 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import {
+    useCallback,
+    useContext,
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
+    useTransition
+} from "react";
 import * as polls from "../automations-polls";
 import {
     ArrowDown,
@@ -96,6 +104,15 @@ import { NodeFields, configValid, newNode } from "./node-fields";
 import { TestRunStarted } from "./webhook-fields";
 import { FailureFields, WhenFields } from "./flow-fields";
 import { isTriggerType, pickedNode } from "./node-catalog";
+import { StepPanel, StepSelectionContext } from "./step-panel";
+import { TestInputDialog } from "./test-input-dialog";
+import {
+    canPublish,
+    editorState,
+    hasUnpublishedChanges,
+    lastStepByNode,
+    stepFailed
+} from "./editor-state";
 import { AssistPrepare, PolarAssist, PolarAutomationMenu } from "../polar-assist";
 import { usePolarChanges } from "@/lib/polar/tool-changes";
 
@@ -234,6 +251,10 @@ function Loaded({
     );
     const [chosen, setChosen] = useState<View | null>(null);
     const [testRunId, setTestRunId] = useState<string | null>(detail.lastTestRunId);
+    const [testOpen, setTestOpen] = useState(false);
+    const [selected, setSelected] = useState<string | null>(null);
+    const [slot, setSlot] = useState<HTMLElement | null>(null);
+    const beside = useWide("(min-width: 1024px)");
     const testRun = useTestRun(testRunId);
     const flow = useMemo(() => core.listFromGraph(graph), [graph]);
     const dirty = JSON.stringify(graph) !== saved;
@@ -272,7 +293,8 @@ function Loaded({
         naming !== null && core.automationSettingsSchema.shape.name.safeParse(naming).success;
 
     useEffect(() => setChosen(readView()), []);
-    const view: View = !flow ? "canvas" : (chosen ?? (wide ? "canvas" : "list"));
+    // The step list is where it starts; the canvas is the view somebody chose.
+    const view: View = !flow ? "canvas" : (chosen ?? "list");
     const choose = (next: View) => {
         setChosen(next);
         try {
@@ -288,6 +310,7 @@ function Loaded({
             if (step.output !== null && step.output !== undefined) out[step.nodeId] = step.output;
         return out;
     }, [testRun]);
+    const stepsByNode = useMemo(() => lastStepByNode(testRun?.steps ?? []), [testRun]);
     const states = useMemo(() => {
         if (!testRun) return undefined;
         const out: Record<string, string> = {};
@@ -394,9 +417,32 @@ function Loaded({
         draft.change((current) => withList(current, { ...flow, ...change }), { group: true });
     const hasManual = graph.nodes.some((node) => node.type === "core.manual");
     const differs = core.draftDiffers(graph, detail.publishedVersion?.graph ?? null);
+    const stateInput = {
+        published: detail.published,
+        enabled: detail.enabled,
+        draftDiffers: differs,
+        unsaved: dirty
+    };
+    const state = editorState(stateInput);
+    const unpublished = hasUnpublishedChanges(stateInput);
+    const triggerChoices = core.triggerNodes(graph).map((node) => ({
+        id: node.id,
+        label: nodeLabel(t, node)
+    }));
     const testing =
         testRun !== null && !core.runFinished(testRun.status) && testRun.id === testRunId;
 
+    const panel = useMemo(
+        () => ({
+            selected,
+            select: setSelected,
+            slot,
+            beside,
+            steps: stepsByNode,
+            runId: testRun?.id ?? null
+        }),
+        [selected, slot, beside, stepsByNode, testRun?.id]
+    );
     const editorGraph = useMemo(
         () => ({
             graph,
@@ -498,14 +544,9 @@ function Loaded({
                                         title={t("canvas.testHint")}
                                         onClick={() =>
                                             act(async () => {
+                                                // The dialog reads the saved draft's trigger, so save first.
                                                 if (dirty && !(await save())) return;
-                                                const answer = await startTestRunAction({
-                                                    automationId: detail.id
-                                                });
-                                                if (!answer.ok)
-                                                    return void toast.show({ title: answer.error });
-                                                setTestRunId(answer.runId);
-                                                toast.show({ title: t("canvas.testStarted") });
+                                                setTestOpen(true);
                                             })
                                         }
                                     >
@@ -513,9 +554,15 @@ function Loaded({
                                         {testing ? t("canvas.testing") : t("canvas.test")}
                                     </Button>
                                     <Button
-                                        disabled={pending || publishBlocked}
+                                        disabled={
+                                            pending || publishBlocked || !canPublish(stateInput)
+                                        }
                                         title={
-                                            publishBlocked ? t("issues.publishBlocked") : undefined
+                                            publishBlocked
+                                                ? t("issues.publishBlocked")
+                                                : !canPublish(stateInput)
+                                                  ? t("editorState.nothingToPublish")
+                                                  : undefined
                                         }
                                         onClick={() =>
                                             act(async () => {
@@ -530,7 +577,9 @@ function Loaded({
                                             })
                                         }
                                     >
-                                        {t("editor.publish")}
+                                        {unpublished
+                                            ? t("editorState.publishChanges")
+                                            : t("editor.publish")}
                                     </Button>
                                     <Button
                                         variant="secondary"
@@ -574,8 +623,20 @@ function Loaded({
                         }
                     />
                     <div className="flex flex-wrap items-center gap-2">
+                        <Badge
+                            variant={
+                                state === "draft" || state === "paused"
+                                    ? "neutral"
+                                    : state === "live"
+                                      ? "success"
+                                      : "warning"
+                            }
+                            title={t("editorState.stateLabel")}
+                        >
+                            {t(`editorState.${state}`)}
+                        </Badge>
                         {detail.publishedVersion ? (
-                            <Badge variant={differs ? "warning" : "success"}>
+                            <span className="min-w-0 truncate text-xs text-muted-foreground">
                                 {differs
                                     ? t("versions.draftDiffers", {
                                           number: detail.publishedVersion.number
@@ -583,10 +644,8 @@ function Loaded({
                                     : t("versions.draftSame", {
                                           number: detail.publishedVersion.number
                                       })}
-                            </Badge>
-                        ) : (
-                            <Badge variant="neutral">{t("versions.notPublished")}</Badge>
-                        )}
+                            </span>
+                        ) : null}
                         <Button variant="ghost" size="sm" onClick={() => setVersionsOpen(true)}>
                             <History aria-hidden="true" />
                             {t("versions.title")}
@@ -619,6 +678,22 @@ function Loaded({
                     </div>
                     {readOnly ? (
                         <p className="text-sm text-muted-foreground">{t("editor.readOnly")}</p>
+                    ) : null}
+                    {!readOnly ? (
+                        <p
+                            role="status"
+                            className={`rounded-md border px-3 py-2 text-sm ${
+                                state === "liveChanged"
+                                    ? "border-warning-edge bg-warning-soft text-warning-ink"
+                                    : "border-border bg-muted text-muted-foreground"
+                            }`}
+                        >
+                            {state === "live" || state === "liveChanged"
+                                ? t("editorState.bannerLive")
+                                : state === "paused"
+                                  ? t("editorState.bannerPaused")
+                                  : t("editorState.bannerDraft")}
+                        </p>
                     ) : null}
                     {!flow ? (
                         <p className="text-xs text-muted-foreground">
@@ -687,73 +762,97 @@ function Loaded({
                             }
                         />
                     ) : flow ? (
-                        <div className="mx-auto w-full max-w-4xl space-y-6">
-                            <p className="text-xs text-muted-foreground">
-                                {t("editor.references", { example: "{{trigger.body.name}}" })}
-                            </p>
-                            <Section
-                                title={t("editor.when")}
-                                hint={
-                                    flow.when && flow.when.kind !== "any"
-                                        ? t("flow.whenCombined")
-                                        : t("editor.whenHint")
-                                }
+                        <StepSelectionContext.Provider value={panel}>
+                            <div
+                                className={`mx-auto w-full gap-6 ${
+                                    selected && beside
+                                        ? "max-w-7xl lg:grid lg:grid-cols-[minmax(0,1fr)_26rem] lg:items-start"
+                                        : "max-w-4xl"
+                                }`}
                             >
-                                <WhenFields
-                                    when={flow.when ?? { kind: "any" }}
-                                    triggers={flow.triggers.length}
-                                    readOnly={!detail.canEdit}
-                                    onChange={(when) => update({ when })}
-                                />
-                                <NodeList
-                                    nodes={flow.triggers.map((node) => ({ node }))}
-                                    onChange={(steps) =>
-                                        update({ triggers: steps.map((step) => step.node) })
-                                    }
-                                    only="triggers"
-                                    addLabel={t("editor.addTrigger")}
-                                    onAdded={onAdded}
-                                    detail={detail}
-                                    secrets={secrets}
-                                    readOnly={readOnly}
-                                    onChanged={onChanged}
-                                />
-                            </Section>
-                            <Section title={t("editor.steps")} hint={t("editor.stepsHint")}>
-                                <NodeList
-                                    nodes={flow.steps}
-                                    onChange={(steps) => update({ steps })}
-                                    only="steps"
-                                    addLabel={t("editor.addStep")}
-                                    detail={detail}
-                                    secrets={secrets}
-                                    readOnly={readOnly}
-                                    onChanged={onChanged}
-                                />
-                            </Section>
-                            <Section title={t("editor.always")} hint={t("editor.alwaysHint")}>
-                                <NodeList
-                                    nodes={flow.finally}
-                                    onChange={(steps) => update({ finally: steps })}
-                                    only="steps"
-                                    addLabel={t("editor.addStep")}
-                                    detail={detail}
-                                    secrets={secrets}
-                                    readOnly={readOnly}
-                                    onChanged={onChanged}
-                                />
-                                <label className="flex items-center gap-2 text-sm">
-                                    <Checkbox
-                                        checked={flow.finallyOnCancel}
-                                        disabled={readOnly}
-                                        onChange={(event) =>
-                                            update({ finallyOnCancel: event.target.checked })
+                                <div className="min-w-0 space-y-6">
+                                    <p className="text-xs text-muted-foreground">
+                                        {t("editor.references", {
+                                            example: "{{trigger.body.name}}"
+                                        })}
+                                    </p>
+                                    <Section
+                                        title={t("editor.when")}
+                                        hint={
+                                            flow.when && flow.when.kind !== "any"
+                                                ? t("flow.whenCombined")
+                                                : t("editor.whenHint")
                                         }
+                                    >
+                                        <WhenFields
+                                            when={flow.when ?? { kind: "any" }}
+                                            triggers={flow.triggers.length}
+                                            readOnly={!detail.canEdit}
+                                            onChange={(when) => update({ when })}
+                                        />
+                                        <NodeList
+                                            nodes={flow.triggers.map((node) => ({ node }))}
+                                            onChange={(steps) =>
+                                                update({ triggers: steps.map((step) => step.node) })
+                                            }
+                                            only="triggers"
+                                            addLabel={t("editor.addTrigger")}
+                                            onAdded={onAdded}
+                                            detail={detail}
+                                            secrets={secrets}
+                                            readOnly={readOnly}
+                                            onChanged={onChanged}
+                                        />
+                                    </Section>
+                                    <Section title={t("editor.steps")} hint={t("editor.stepsHint")}>
+                                        <NodeList
+                                            nodes={flow.steps}
+                                            onChange={(steps) => update({ steps })}
+                                            only="steps"
+                                            addLabel={t("editor.addStep")}
+                                            detail={detail}
+                                            secrets={secrets}
+                                            readOnly={readOnly}
+                                            onChanged={onChanged}
+                                        />
+                                    </Section>
+                                    <Section
+                                        title={t("editor.always")}
+                                        hint={t("editor.alwaysHint")}
+                                    >
+                                        <NodeList
+                                            nodes={flow.finally}
+                                            onChange={(steps) => update({ finally: steps })}
+                                            only="steps"
+                                            addLabel={t("editor.addStep")}
+                                            detail={detail}
+                                            secrets={secrets}
+                                            readOnly={readOnly}
+                                            onChanged={onChanged}
+                                        />
+                                        <label className="flex items-center gap-2 text-sm">
+                                            <Checkbox
+                                                checked={flow.finallyOnCancel}
+                                                disabled={readOnly}
+                                                onChange={(event) =>
+                                                    update({
+                                                        finallyOnCancel: event.target.checked
+                                                    })
+                                                }
+                                            />
+                                            {t("editor.alsoOnCancel")}
+                                        </label>
+                                    </Section>
+                                </div>
+                                {selected && beside ? (
+                                    <aside
+                                        ref={setSlot}
+                                        aria-label={t("stepPanel.settings")}
+                                        className="min-w-0 lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto lg:overscroll-contain"
                                     />
-                                    {t("editor.alsoOnCancel")}
-                                </label>
-                            </Section>
-                        </div>
+                                ) : null}
+                            </div>
+                        </StepSelectionContext.Provider>
                     ) : null}
 
                     <div className="mx-auto w-full max-w-4xl space-y-6">
@@ -780,6 +879,26 @@ function Loaded({
                         </section>
                     </div>
 
+                    <TestInputDialog
+                        open={testOpen}
+                        onOpenChange={setTestOpen}
+                        automationId={detail.id}
+                        triggers={triggerChoices}
+                        running={pending || testing}
+                        onRun={(triggerNodeId, data) =>
+                            act(async () => {
+                                const answer = await startTestRunAction({
+                                    automationId: detail.id,
+                                    triggerNodeId,
+                                    data
+                                });
+                                if (!answer.ok) return void toast.show({ title: answer.error });
+                                setTestOpen(false);
+                                setTestRunId(answer.runId);
+                                toast.show({ title: t("canvas.testStarted") });
+                            })
+                        }
+                    />
                     <VersionsDialog
                         open={versionsOpen}
                         onOpenChange={setVersionsOpen}
@@ -1304,6 +1423,7 @@ interface ListProps {
 
 export function NodeList({ nodes, onChange, only, addLabel, onAdded, ...rest }: ListProps) {
     const [picking, setPicking] = useState(false);
+    const { select } = useContext(StepSelectionContext);
     const replaceAt = (index: number, step: core.ListStep | null) =>
         onChange(
             step
@@ -1318,6 +1438,8 @@ export function NodeList({ nodes, onChange, only, addLabel, onAdded, ...rest }: 
         const fresh = picked.config === undefined ? node : { ...node, config: picked.config };
         onChange([...nodes, core.listStepFor(fresh)]);
         onAdded?.(picked.type);
+        // A new step opens its panel: it has settings to fill in.
+        select(fresh.id);
     };
     return (
         <div className="space-y-2">
@@ -1394,7 +1516,10 @@ function NodeCard({
     last: boolean;
 }) {
     const t = useTranslations("automations");
-    const [open, setOpen] = useState(() => !configValid(step.node));
+    const { selected, select, steps } = useContext(StepSelectionContext);
+    const open = selected === step.node.id;
+    const ran = steps[step.node.id];
+    const failed = stepFailed(ran);
     const valid = configValid(step.node);
     // Nested lists follow their output when a Choose case or a lane is added or removed.
     const setNode = (change: Partial<core.GraphNode>) => {
@@ -1410,20 +1535,33 @@ function NodeCard({
     };
     const setConfig = (config: unknown) => setNode({ config });
     return (
-        <div className="rounded-lg border border-border bg-card">
+        <div
+            className={`rounded-lg border bg-card ${
+                failed ? "border-danger" : open ? "border-primary" : "border-border"
+            }`}
+            data-failed={failed ? "true" : undefined}
+        >
             <div className="flex items-center gap-2 p-3">
                 <NodeIcon type={step.node.type} />
-                <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium">{nodeTitle(t, step.node.type)}</p>
-                    {open ? null : (
-                        <p className="truncate text-xs text-muted-foreground">
-                            {nodeHint(t, step.node.type)}
-                        </p>
-                    )}
+                <button
+                    type="button"
+                    className="min-w-0 flex-1 text-start"
+                    aria-expanded={open}
+                    onClick={() => select(open ? null : step.node.id)}
+                >
+                    <span className="block truncate text-sm font-medium">
+                        {nodeTitle(t, step.node.type)}
+                    </span>
+                    <span className="block truncate text-xs text-muted-foreground">
+                        {nodeHint(t, step.node.type)}
+                    </span>
                     {!valid ? (
-                        <p className="text-xs text-warning-ink">{t("runErrors.badConfig")}</p>
+                        <span className="block text-xs text-warning-ink">
+                            {t("runErrors.badConfig")}
+                        </span>
                     ) : null}
-                </div>
+                </button>
+                {failed ? <Badge variant="danger">{t("stepPanel.failedBadge")}</Badge> : null}
                 {readOnly ? null : (
                     <div className="flex shrink-0 gap-1">
                         <Button
@@ -1451,7 +1589,7 @@ function NodeCard({
                             size="icon-sm"
                             aria-label={open ? t("editor.done") : t("editor.edit")}
                             title={open ? t("editor.done") : t("editor.edit")}
-                            onClick={() => setOpen(!open)}
+                            onClick={() => select(open ? null : step.node.id)}
                         >
                             <Pencil aria-hidden="true" />
                         </Button>
@@ -1467,20 +1605,26 @@ function NodeCard({
                     </div>
                 )}
             </div>
-            {open || readOnly ? (
-                <fieldset disabled={readOnly} className="space-y-3 border-t border-border p-3">
-                    <ReferenceScope nodeId={step.node.id}>
-                        <NodeFields
-                            node={step.node}
-                            setConfig={setConfig}
-                            detail={detail}
-                            secrets={secrets}
-                            onChanged={onChanged}
-                        />
-                    </ReferenceScope>
-                    <FailureFields node={step.node} onChange={setNode} allowPort={false} />
-                </fieldset>
-            ) : null}
+            <StepPanel
+                nodeId={step.node.id}
+                nodeType={step.node.type}
+                title={nodeTitle(t, step.node.type)}
+                isTrigger={core.nodeRole(step.node.type) === "trigger"}
+                settings={
+                    <fieldset disabled={readOnly} className="min-w-0 space-y-3">
+                        <ReferenceScope nodeId={step.node.id}>
+                            <NodeFields
+                                node={step.node}
+                                setConfig={setConfig}
+                                detail={detail}
+                                secrets={secrets}
+                                onChanged={onChanged}
+                            />
+                        </ReferenceScope>
+                        <FailureFields node={step.node} onChange={setNode} allowPort={false} />
+                    </fieldset>
+                }
+            />
             {step.branches ? (
                 <div className="space-y-3 border-t border-border p-3 ps-4 sm:ps-6">
                     {core.nodePorts(step.node.type, step.node).map((port, at) => (

@@ -69,6 +69,7 @@ import {
     EMPTY_NETWORK_PLAN,
     MAX_PLAN_PORTS,
     WIFI_PASSWORD,
+    needsWifiPassword,
     wifiWithoutTrunk,
     type NetworkPlan,
     type RouterNetwork
@@ -346,18 +347,26 @@ const DEFAULT_BANDS = ["2g", "5g"];
 
 function wlanBody(network: RouterNetwork, networkconfId: string, password: string | undefined) {
     const security = network.wifi!.security;
+    // UniFi's `security` is "open", "wpapsk" or "wpaeap"; an open one carries no
+    // passphrase and no WPA flags.
+    const mode =
+        security === "open"
+            ? { security: "open", wpa3_support: false, wpa3_transition: false }
+            : {
+                  security: "wpapsk",
+                  wpa_mode: "wpa2",
+                  wpa3_support: security !== "wpa2",
+                  wpa3_transition: security === "wpa2wpa3"
+              };
     return {
         name: network.wifi!.ssid,
         enabled: true,
-        security: "wpapsk",
-        wpa_mode: "wpa2",
-        wpa3_support: security !== "wpa2",
-        wpa3_transition: security === "wpa2wpa3",
+        ...mode,
         wlan_bands: network.wifi!.bands.length ? network.wifi!.bands : DEFAULT_BANDS,
         hide_ssid: network.wifi!.hidden,
         l2_isolation: network.wifi!.isolation,
         networkconf_id: networkconfId,
-        ...(password ? { x_passphrase: password } : {})
+        ...(password && security !== "open" ? { x_passphrase: password } : {})
     };
 }
 
@@ -570,7 +579,7 @@ export async function applyNetworkPlan(
     // Only a password typed now is asked about; one kept from before was checked
     // when it was set.
     const typed = Object.entries(parsed.wifiPasswords)
-        .filter(([id]) => plan.networks.some((one) => one.id === id && one.wifi))
+        .filter(([id]) => plan.networks.some((one) => one.id === id && needsWifiPassword(one.wifi)))
         .map(([, password]) => password);
     if (await anyWifiPasswordBreached(typed)) throw new EquipmentRefusal("wifiBreached");
     const stored = await findEquipment(parsed.routerId);
@@ -579,8 +588,9 @@ export async function applyNetworkPlan(
         throw new EquipmentRefusal("linesUnreadable");
     const passwords = { ...(await storedPasswords(stored.id)), ...parsed.wifiPasswords };
     for (const key of Object.keys(passwords))
-        if (!plan.networks.some((one) => one.id === key && one.wifi)) delete passwords[key];
-    if (plan.networks.some((one) => one.wifi && !passwords[one.id]))
+        if (!plan.networks.some((one) => one.id === key && needsWifiPassword(one.wifi)))
+            delete passwords[key];
+    if (plan.networks.some((one) => needsWifiPassword(one.wifi) && !passwords[one.id]))
         throw new EquipmentRefusal("wifiPassword");
     if (wifiWithoutTrunk(plan)) plan = await withTrunkPorts(plan, stored, transport);
     if (wifiWithoutTrunk(plan)) throw new EquipmentRefusal("wifiNeedsTrunk");

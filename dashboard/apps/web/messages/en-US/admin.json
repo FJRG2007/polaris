@@ -3762,6 +3762,7 @@
             "followed": "Moved from {from} to {to}, and Polaris follows it. Reserve {to} for {mac} in your router so it stays there.",
             "followedNoMac": "Moved from {from} to {to}, and Polaris follows it. Reserve {to} for it in your router so it stays there.",
             "gone": "Not at {address} and not anywhere else on the network: it is off or disconnected.",
+            "unverified": "{device} answers at {address}, but Polaris could not check that it is this device, so its password is not sent there. If it is yours, confirm it below.",
             "impostor": "A different device answers at {address} ({device}), so its password is not sent there, and it was not found anywhere else on the network.",
             "thisIsMine": "This is my {device}",
             "signInOk": "No sign-in problems.",
@@ -3858,9 +3859,33 @@
             "limited": "limited",
             "expires": "Expires {expires}",
             "expiresEmailed": "Expires {expires} - emailed {sent}",
-            "revokeLabel": "Revoke the invite for {email}",
             "revoke": "Revoke",
-            "noMail": "No email channel is nominated, so Polaris cannot send invites itself."
+            "noMail": "No email channel is nominated, so Polaris cannot send invites itself.",
+            "revokeTitle": "Revoke the invite for {email}?",
+            "search": "Search invites by email or role",
+            "noMatch": "No invite matches.",
+            "fromOrg": "organization",
+            "expired": "Expired",
+            "emailed": "Emailed",
+            "pending": "Waiting",
+            "actionsFor": "Actions for the invite for {email}",
+            "changeRole": "Change role",
+            "changeRoleIntro": "{email} joins with this role. The link or code already sent keeps working.",
+            "extend": "Give it another week",
+            "extended": "The invite for {email} now lasts another week.",
+            "resend": "Send again",
+            "resent": "The invite was sent to {email} again, under a new link.",
+            "roleChanged": "{email} now joins as {role}.",
+            "changeFailed": "That change did not save. Try again.",
+            "cancel": "Cancel",
+            "save": "Save",
+            "columns": {
+                "email": "Email",
+                "role": "Role",
+                "status": "Status",
+                "expires": "Expires",
+                "actions": "Actions"
+            }
         },
         "ban": {
             "lengths": {
@@ -3934,6 +3959,20 @@
             "checkDays": "Check the number of days.",
             "checkSettings": "Check the settings and try again",
             "alreadyDecided": "That request has already been decided."
+        },
+        "tabs": {
+            "label": "People and invites",
+            "people": "People ({count})",
+            "invites": "Invites ({count})"
+        },
+        "counts": {
+            "total": "Accounts",
+            "activeToday": "Active today",
+            "newThisMonth": "New in 30 days",
+            "admins": "Administrators",
+            "limited": "Limited",
+            "banned": "Suspended",
+            "invites": "Pending invites"
         }
     },
     "usersDetail": {

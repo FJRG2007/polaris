@@ -17,6 +17,7 @@
 import { z } from "zod";
 import * as kinds from "./device-kinds";
 import { parseTarget } from "./privacy-kinds";
+import { PRESS_KINDS, parsePressWord } from "./matter-devices";
 import {
     automationsListHref,
     automationNodeId,
@@ -75,7 +76,8 @@ export const BATTERY_LINE_LIMITS = { min: 1, max: 99 } as const;
 const KIND_LINES: Partial<Readonly<Record<DeviceKind, number>>> = {
     lock: 30,
     opener: 30,
-    switch: 15
+    switch: 15,
+    remote: 15
 };
 
 /** The safety sensors, by the words their drivers read them in. */
@@ -157,6 +159,7 @@ const WATCHED_STATES: Readonly<Record<DeviceKind, readonly kinds.DeviceState[]>>
     switch: ["on", "off"],
     outlet: ["on", "off"],
     light: ["on", "off"],
+    remote: [],
     sensor: [],
     // On while it is cooking, set or paused; off in standby.
     appliance: ["on", "off"],
@@ -175,7 +178,7 @@ export function watchedStates(kind: string): readonly kinds.DeviceState[] {
 /** What a kind of device does, before whether it answers and its battery. */
 function ownAttributes(kind: string): readonly AutomationAttribute[] {
     const which = kinds.deviceKind(kind);
-    if (which === "sensor") return ["reading"];
+    if (which === "sensor" || which === "remote") return ["reading"];
     if (which === "equipment") return [];
     if (which === "lock" || which === "opener") return ["state", "door"];
     if (which === "climate") return ["state", "mode"];
@@ -294,6 +297,8 @@ export const READING_PAIRS: readonly (readonly [string, string])[] = [
 /** The words worth offering for a sensor reading this now, or none when it is a
  *  number or a word nobody paired. */
 export function readingWordsFor(reading: string): readonly string[] {
+    const press = parsePressWord(reading);
+    if (press) return PRESS_KINDS.map((how) => `button-${press.button}-${how}`);
     const found = READING_PAIRS.filter((pair) => pair.includes(reading));
     return [...new Set(found.flat())];
 }

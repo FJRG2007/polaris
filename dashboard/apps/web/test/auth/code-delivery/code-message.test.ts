@@ -8,7 +8,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/domain-service", () => ({ appBaseUrl: async () => "https://polaris.example.test" }));
-vi.mock("@/lib/analytics-geoip", () => ({ countryForIp: (ip: string) => (ip === "198.51.100.7" ? "ES" : null) }));
+vi.mock("@/lib/ip-location", () => ({ countryOf: (ip: string) => (ip === "198.51.100.7" ? "ES" : null) }));
 vi.mock("@/lib/i18n/locale-service", () => ({ getUserLocale: async () => "es-ES" }));
 
 const { composeCodeMessage, codeContext, codeMessageFor, isAddingAccount, plainFact } = await import("@/lib/code-message");

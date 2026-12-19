@@ -114,7 +114,15 @@ export async function planPolarTurn(
         if (typeof attempt !== "string") others.push(attempt);
     }
     const keptToPick = routing !== null && !routing.pinnedFallsBack;
-    return { resolved: followedBy(userId, resolved, others), choice, fellBackFrom, keptToPick };
+    // A model picked by hand and kept to itself is still handed on when it is
+    // rate limited or overloaded, after it was retried: it could not answer at
+    // all, and the answer says who did and why.
+    const whenBusy: ResolvedModel[] = [];
+    if (keptToPick && !keepsToList && !resolved.automatic) {
+        const stand = await resolve(automaticChoice(choice.intelligence));
+        if (typeof stand !== "string") whenBusy.push(stand);
+    }
+    return { resolved: followedBy(userId, resolved, others, whenBusy), choice, fellBackFrom, keptToPick };
 }
 
 /**

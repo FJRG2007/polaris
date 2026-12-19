@@ -1480,5 +1480,51 @@
         "connectionToken": "Se guarda como secreto de tipo token.",
         "connectionBasic": "Se guarda como secreto de usuario y contraseña.",
         "credentialHelp": "Consíguelo en {name}"
+    },
+    "editorState": {
+        "draft": "Borrador - no activo",
+        "live": "Activa",
+        "liveChanged": "Activa, con cambios sin publicar",
+        "paused": "Publicada, apagada",
+        "bannerDraft": "Esta automatización no se ejecuta. Publícala para activarla.",
+        "bannerLive": "Estás editando una automatización activa. Los cambios no se ejecutan hasta que los publiques.",
+        "bannerPaused": "Esta automatización está publicada pero apagada. Enciéndela desde la lista para que se ejecute.",
+        "publishChanges": "Publicar cambios",
+        "nothingToPublish": "Nada nuevo que publicar",
+        "stateLabel": "Estado"
+    },
+    "testInput": {
+        "title": "Probar con datos de muestra",
+        "description": "El disparador empieza con estos datos. Edítalos como quieras; no se guarda nada.",
+        "trigger": "Disparador",
+        "data": "Datos",
+        "sourcePinned": "Muestra fijada",
+        "sourceLastRun": "Último disparo",
+        "sourceSample": "Ejemplo",
+        "sourceBare": "Sin datos aún",
+        "hintPinned": "Tomados de la muestra fijada en este disparador.",
+        "hintLastRun": "Tomados de la última vez que este disparador se activó de verdad.",
+        "hintSample": "Datos de ejemplo para este tipo de disparador.",
+        "hintBare": "No hay nada que rellenar, así que la prueba empieza con un disparador vacío.",
+        "restore": "Restaurar",
+        "run": "Probar",
+        "loading": "Cargando los datos de prueba...",
+        "loadFailed": "No se pudieron cargar los datos de prueba.",
+        "notObject": "Los datos deben ser un objeto JSON."
+    },
+    "stepPanel": {
+        "input": "Entrada",
+        "settings": "Ajustes",
+        "output": "Salida",
+        "close": "Cerrar panel",
+        "noInput": "Haz una prueba para ver qué recibe este paso.",
+        "noOutput": "Haz una prueba para ver qué da este paso.",
+        "notReached": "Este paso no se ejecutó en la última prueba.",
+        "failedBadge": "Falló en la prueba",
+        "failedWith": "Falló en la última prueba: {error}",
+        "openRun": "Abrir ejecución",
+        "pickerHint": "El botón de llaves ofrece los valores de la última prueba.",
+        "fromRun": "De la última prueba",
+        "select": "Abrir los detalles de este paso"
     }
 }

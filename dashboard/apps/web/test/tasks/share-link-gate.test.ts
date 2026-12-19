@@ -16,7 +16,7 @@ vi.mock("@polaris/db", () => ({ prisma: { taskShare: { findUnique } } }));
 let ip: string | undefined = "198.51.100.7";
 vi.mock("@/lib/request-context", () => ({ clientIp: async () => ip }));
 vi.mock("@/lib/dymo-service", () => ({ dymoIpAllowed: async () => ({ allowed: true }) }));
-vi.mock("@/lib/geo-service", () => ({ geoAllowedForIp: async () => true }));
+vi.mock("@/lib/ip-location", () => ({ geoAllowedForIp: async () => true }));
 
 let cookie: string | undefined;
 vi.mock("next/headers", () => ({

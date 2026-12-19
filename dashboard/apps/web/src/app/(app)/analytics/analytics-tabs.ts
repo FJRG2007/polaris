@@ -19,6 +19,7 @@ export const ANALYTICS_TABS = [
     "pages",
     "sources",
     "geography",
+    "heatmaps",
     "sessions",
     "events",
     "funnels",
@@ -51,6 +52,7 @@ const SECTION_PATH: Readonly<Record<Exclude<AnalyticsTab, ReportTab>, string>> =
     pages: "/analytics/pages",
     sources: "/analytics/sources",
     geography: "/analytics/geography",
+    heatmaps: "/analytics/heatmaps",
     sessions: "/analytics/sessions",
     events: "/analytics/events",
     site: "/analytics/settings"

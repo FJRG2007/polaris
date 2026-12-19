@@ -19,7 +19,7 @@
 
 import * as core from "@polaris/core";
 import { ipAllowed } from "@polaris/core";
-import { geoAllowedForIp } from "@/lib/geo-service";
+import { geoAllowedForIp } from "@/lib/ip-location";
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 
 /** The limits every link carries, whatever it points at. */

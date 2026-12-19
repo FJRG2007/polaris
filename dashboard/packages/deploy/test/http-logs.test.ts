@@ -214,3 +214,60 @@ describe("credentials in a logged address", () => {
         expect(parsed!.path).toBe("/search?q=token&page=2");
     });
 });
+
+describe("request headers the edge keeps", () => {
+    it("reads language and client hints, with the query string kept in the path", () => {
+        const [entry] = parseHttpLogs(
+            JSON.stringify({
+                ClientHost: "203.0.113.9",
+                RequestMethod: "GET",
+                RequestPath: "/pricing?utm_source=news&gclid=abc",
+                RequestHost: "app.example.com",
+                DownstreamStatus: 200,
+                "request_Accept-Language": "es-ES,es;q=0.9",
+                "request_Sec-Ch-Ua": '"Chromium";v="140", "Not;A=Brand";v="24"',
+                "request_Sec-Ch-Ua-Mobile": "?1",
+                "request_Sec-Ch-Ua-Platform": '"Android"',
+                StartUTC: "2026-07-21T12:40:00Z"
+            })
+        );
+        expect(entry?.path).toBe("/pricing?utm_source=news&gclid=abc");
+        expect(entry?.acceptLanguage).toBe("es-ES,es;q=0.9");
+        expect(entry?.clientHints).toMatchObject({ mobile: "?1", platform: "\"Android\"" });
+        expect(entry?.clientHints?.brands).toContain("Chromium");
+    });
+
+    it("reads how the request was made and what answered it", () => {
+        const [entry] = parseHttpLogs(
+            JSON.stringify({
+                ClientHost: "203.0.113.9",
+                RequestMethod: "GET",
+                RequestPath: "/tasks/t/abc?_rsc=1x2y",
+                DownstreamStatus: 200,
+                "request_Sec-Fetch-Dest": "empty",
+                "request_Sec-Fetch-Mode": "cors",
+                "request_Rsc": "1",
+                "request_Next-Router-Prefetch": "1",
+                "request_Accept": "*/*",
+                "downstream_Content-Type": "text/x-component",
+                StartUTC: "2026-07-21T12:40:00Z"
+            })
+        );
+        expect(entry?.fetch).toEqual({
+            "sec-fetch-dest": "empty",
+            "sec-fetch-mode": "cors",
+            rsc: "1",
+            "next-router-prefetch": "1",
+            accept: "*/*",
+            "content-type": "text/x-component"
+        });
+    });
+
+    it("leaves them out when the edge dropped the headers", () => {
+        const [entry] = parseHttpLogs(
+            JSON.stringify({ ClientHost: "203.0.113.9", RequestMethod: "GET", RequestPath: "/", DownstreamStatus: 200, StartUTC: "2026-07-21T12:40:00Z" })
+        );
+        expect(entry?.acceptLanguage ?? null).toBeNull();
+        expect(entry?.clientHints ?? null).toBeNull();
+    });
+});

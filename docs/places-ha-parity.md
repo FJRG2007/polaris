@@ -35,8 +35,8 @@ that make.
 | `zha` (Zigbee) | via HA bridge | No Zigbee coordinator support of our own. Zigbee2MQTT devices arrive through MQTT discovery (switch, light, lock only). | P1 |
 | `mqtt` | partial | `mqtt-discovery` reads Home Assistant discovery topics for switch, light and lock; no sensor, cover, climate, fan. | P1 |
 | `zwave_js` (Z-Wave) | via HA bridge | Needs a Z-Wave JS server client. | P1 |
-| `matter` | missing | No Matter controller. Covers IKEA, Aqara, Eve, Nanoleaf, SwitchBot hubs and most new devices. | P1 |
-| `thread` / `otbr` | missing | Only meaningful together with Matter. | P2 |
+| `matter` | partial | `matter` (`drivers/matter.ts`): lights, plugs, switches and remotes, plus cameras, paired by code or QR through the Matter bridge. Covers IKEA, Aqara, Eve, Nanoleaf, SwitchBot hubs and most new devices for those kinds; locks, sensors, covers, fans and other Matter device types are not read yet. | P1 |
+| `thread` / `otbr` | missing | Places runs no Thread border router of its own; a Thread-only device needs one already on the network, and pairing refuses by name when none answers. | P2 |
 | `homekit_controller` | missing | Local HomeKit Accessory Protocol pairing (Eve, Aqara, Nanoleaf, Meross...). | P2 |
 | `esphome` | partial | Only through MQTT discovery when the node is configured for MQTT; the native API is not spoken. | P1 |
 | `tasmota` | partial | Only when the device publishes Home Assistant MQTT discovery; Tasmota's own discovery format is not read. | P2 |
@@ -147,6 +147,8 @@ that make.
    in those domains moves to at least partial without a new driver.
 2. MQTT discovery for sensors, covers and climate: Zigbee2MQTT, Tasmota and
    ESPHome houses get their whole inventory.
-3. A Matter controller: the one protocol most new devices of every make ship with.
+3. More Matter device types on the bridge already in place (locks, sensors,
+   covers, fans) and a Thread border router of our own, which would close the
+   `thread`/`otbr` row too.
 4. Direct drivers for the P1 makes still missing: Roborock, Xiaomi Mi Home,
    eWeLink, Daikin, LG ThinQ, SmartThings, UniFi Protect, Ring.

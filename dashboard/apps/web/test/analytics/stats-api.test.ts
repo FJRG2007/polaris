@@ -33,7 +33,7 @@ vi.mock("@/lib/api-key-auth", () => ({
 vi.mock("@/lib/api-usage/recorder", () => ({ withKeyUsage: (handler: unknown) => handler }));
 vi.mock("@/lib/i18n/reader-words", () => ({ readerWords: async () => (key: string) => key }));
 vi.mock("@/app/(app)/analytics/site-access", () => ({ siteAccess: (...args: unknown[]) => siteAccess(...(args as [])) }));
-vi.mock("@/lib/analytics-geoip", () => ({ countryForIp: () => null }));
+vi.mock("@/lib/ip-location", () => ({ countryOf: () => null }));
 vi.mock("@/lib/access/forget", () => ({ forgetSubject: async () => undefined }));
 vi.mock("@/lib/setting-store", () => ({ getSetting: async () => null, setSetting: async () => undefined }));
 

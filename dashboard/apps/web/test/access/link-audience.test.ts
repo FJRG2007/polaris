@@ -97,7 +97,7 @@ vi.mock("@/lib/rate-limit-service", () => ({
     }
 }));
 vi.mock("@/lib/i18n/request", () => ({ getTranslations: async () => (key: string) => key }));
-vi.mock("@/lib/geo-service", () => ({ geoAllowedForIp: async () => true }));
+vi.mock("@/lib/ip-location", () => ({ geoAllowedForIp: async () => true }));
 vi.mock("@/lib/session", () => ({ guardedUser: async () => viewer }));
 vi.mock("@/lib/access/sharing-service", () => ({
     requireMayShare: async () => {
