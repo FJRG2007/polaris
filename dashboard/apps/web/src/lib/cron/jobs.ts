@@ -37,6 +37,7 @@ import { resumePurges } from "@/lib/backups/purge";
 import { sweepDueBackups } from "@/lib/backups/service";
 import { sweepRetention } from "@/lib/retention-service";
 import { syncAllPolicies } from "@/lib/router/equipment/clients/policies";
+import { reconcileSavedWifi } from "@/lib/router/equipment/wifi-reconcile";
 import { watchRouters } from "@/lib/router/alerts/service";
 import { runAnnouncementClock } from "@/lib/announcements/service";
 import { compactOutages } from "@/lib/connectivity/outage-tracker";
@@ -265,6 +266,18 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         // Only the routers that have devices in a policy, and one that does not
         // answer is skipped until the next pass.
         run: () => syncAllPolicies()
+    },
+    {
+        key: "router-saved-wifi",
+        // Every two minutes: saved Wi-Fi that a failed apply left off the controller
+        // is put on without anybody pressing Apply. A pass that finds nothing missing
+        // only lists the controller's Wi-Fi networks, and a failing one backs off.
+        everyMs: 2 * MINUTE,
+        // Leased: two runners would each create the same missing network.
+        leaseMs: 5 * MINUTE,
+        // Reaches into the operator's controllers.
+        heavy: true,
+        run: () => reconcileSavedWifi()
     },
     {
         key: "router-alerts",

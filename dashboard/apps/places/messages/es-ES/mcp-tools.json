@@ -1,6 +1,8 @@
 {
     "places_devices": "Dispositivos y su estado",
     "places_device_control": "Usar un dispositivo",
+    "places_light_groups": "Grupos de luces",
+    "places_light_group_control": "Usar un grupo de luces",
     "places_routines": "Ver rutinas",
     "places_routine_run": "Lanzar una rutina",
     "places_camera_snapshot": "Foto de una cámara",

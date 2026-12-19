@@ -2214,6 +2214,62 @@ export function appTemplateView(
 }
 
 /**
+ * A template an app builds in its own screens (it starts from a device or a
+ * room only the app can pick): in the gallery beside the others, and picking it
+ * opens `href`, a path inside the app, instead of creating a graph here.
+ */
+export interface AppTemplateLinkDefinition {
+    /** `<name>`, offered as `<app id>.<name>`. */
+    readonly key: string;
+    /** A path inside the app, opened when the template is picked. */
+    readonly href: string;
+    /** What the reader needs to hold for it to be offered. */
+    readonly permission: string;
+    /** Its words in every language the manifest has, `en-US` always among them. */
+    readonly words: Readonly<Record<string, { name: string; description: string }>>;
+}
+
+interface RegisteredTemplateLink extends AppTemplateLinkDefinition {
+    readonly app: string;
+}
+
+const templateLinkRegistry = ((globalThis as Record<symbol, unknown>)[Symbol.for("polaris.automation.app-template-links")] ??=
+    new Map()) as Map<string, RegisteredTemplateLink>;
+
+/** A path inside the app: one slash, no host, no traversal, an optional plain query. */
+const TEMPLATE_HREF = /^\/[a-zA-Z0-9][a-zA-Z0-9/_-]*(\?[a-zA-Z0-9=&_-]*)?$/;
+
+/** Register (or replace) the templates an app opens in its own screens. */
+export function registerAppTemplateLinks(app: string, definitions: readonly AppTemplateLinkDefinition[]): void {
+    for (const [key, link] of templateLinkRegistry) if (link.app === app) templateLinkRegistry.delete(key);
+    for (const definition of definitions) {
+        if (!TEMPLATE_NAME.test(definition.key) || !definition.words["en-US"] || !TEMPLATE_HREF.test(definition.href)) continue;
+        templateLinkRegistry.set(`${app}.${definition.key}`, { ...definition, app });
+    }
+}
+
+/** Forget every app's template links except those of `keep`. */
+export function retainAppTemplateLinks(keep: Iterable<string>): void {
+    const kept = new Set(keep);
+    for (const [key, link] of templateLinkRegistry) if (!kept.has(link.app)) templateLinkRegistry.delete(key);
+}
+
+/** The template links of installed apps in `locale` (English where a language has none), with the permission each asks. */
+export function appTemplateLinks(locale: string): {
+    key: string;
+    app: string;
+    href: string;
+    permission: string;
+    name: string;
+    description: string;
+}[] {
+    return [...templateLinkRegistry].map(([key, link]) => {
+        const words = link.words[locale] ?? link.words["en-US"]!;
+        return { key, app: link.app, href: link.href, permission: link.permission, ...words };
+    });
+}
+
+/**
  * The templates that fit here, in gallery order: the built-in ones whose parts
  * of Polaris are all in `apps`, then each app template whose event is in
  * `events` (its app installed and its trigger offered to this reader) and whose

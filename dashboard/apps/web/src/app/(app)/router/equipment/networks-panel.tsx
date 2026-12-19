@@ -29,6 +29,7 @@ import {
     planProblem,
     readNetworkDraft,
     wifiWithoutTrunk,
+    needsWifiPassword,
     MAX_NETWORKS,
     MAX_PLAN_PORTS,
     type NetworkPlan,
@@ -119,7 +120,7 @@ export function NetworksPanel({
     const needsTrunk = plan !== null && wifiWithoutTrunk(plan);
     /** Networks whose Wi-Fi password was typed before the screen was left. */
     const retype =
-        dirty && draft ? draft.networks.filter((one) => one.wifi && !kept.has(one.id)) : [];
+        dirty && draft ? draft.networks.filter((one) => needsWifiPassword(one.wifi) && !kept.has(one.id)) : [];
     const savedText = new Map(saved?.networks.map((one) => [one.id, JSON.stringify(one)]));
     const waiting = (network: RouterNetwork) =>
         dirty && savedText.get(network.id) !== JSON.stringify(network);
@@ -591,6 +592,11 @@ export function NetworksPanel({
             {dropped ? (
                 <p role="status" className="text-sm text-muted-foreground">
                     {t("equipment.draftDropped")}
+                </p>
+            ) : null}
+            {!notice && read.data?.wifiStuck?.length ? (
+                <p role="alert" className="text-sm text-danger">
+                    {t("equipment.wifiStuck", { names: read.data.wifiStuck.join(", ") })}
                 </p>
             ) : null}
             {notice ? (

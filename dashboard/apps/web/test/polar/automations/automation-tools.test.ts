@@ -193,6 +193,37 @@ describe("automations tools", () => {
         expect(saved.nodes.every((node) => node.position)).toBe(true);
     });
 
+    it("says a created automation is only a draft, so it cannot be reported as done", async () => {
+        const result = await call("automations_create", GOOD);
+        expect(result.content[0]!.text).toMatch(/^DRAFT ONLY, NOT RUNNING/);
+        expect(result.structuredContent).toMatchObject({ state: "draft", live: false });
+        expect(mocks.publishAutomation).not.toHaveBeenCalled();
+    });
+
+    it("publishes right after saving when asked, and says it is live", async () => {
+        mocks.publishAutomation.mockResolvedValue([]);
+        const result = await call("automations_create", { ...GOOD, publish: true });
+        expect(mocks.publishAutomation).toHaveBeenCalledTimes(1);
+        expect(result.content[0]!.text).toMatch(/^LIVE/);
+        expect(result.structuredContent).toMatchObject({ state: "live", live: true });
+    });
+
+    it("keeps the draft and says it is not live when publishing finds problems", async () => {
+        mocks.publishAutomation.mockResolvedValue([
+            { severity: "error", code: "badConfig", node: "tell" }
+        ]);
+        const result = await call("automations_create", { ...GOOD, publish: true });
+        expect(result.isError).toBeFalsy();
+        expect(result.content[0]!.text).toMatch(/^DRAFT ONLY/);
+        expect(result.content[0]!.text).toContain("not published");
+        expect(result.structuredContent.live).toBe(false);
+    });
+
+    it("tells Polar in its prompt that only a LIVE result means done", async () => {
+        const { polarSystemPrompt } = await import("@/lib/polar/prompt");
+        expect(polarSystemPrompt("Ana")).toMatch(/LIVE/);
+    });
+
     it("saves nothing for a graph the editor would refuse, and says what to fix", async () => {
         const noTrigger = await call("automations_create", {
             ...GOOD,

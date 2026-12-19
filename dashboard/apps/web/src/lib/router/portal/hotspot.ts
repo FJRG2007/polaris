@@ -109,8 +109,15 @@ export interface PortalFile {
     readonly contents: string;
 }
 
+/** The sign-in page's look, cut to what fits a file the router serves. */
+const STYLE =
+    "body{margin:0;min-height:100vh;display:grid;place-items:center;font:15px/1.5 system-ui,sans-serif;background:#0f1115;color:#e8eaee}" +
+    "main{text-align:center;padding:1.5rem}a{display:inline-block;padding:.7rem 1.6rem;border-radius:8px;background:#6c8cff;color:#0b0d12;font-weight:600;text-decoration:none}";
+
+/** Titled, so the phone's sign-in window says whose network it is for the moment
+ *  it shows this page instead of naming it after the router. */
 const page = (head: string, body: string) =>
-    `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${head}</head><body>${body}</body></html>`;
+    `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Polaris</title><style>${STYLE}</style>${head}</head><body><main>${body}</main></body></html>`;
 
 /** The login URL on the Polaris side, with the Hotspot's own variables in it. */
 export function portalLoginUrl(router: string, network: PortalTarget): string {

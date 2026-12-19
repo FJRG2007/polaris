@@ -162,6 +162,9 @@
     "untagged": "Sin VLAN",
     "tagged": "VLAN",
     "vlanChip": "VLAN {vlan}",
+    "networkPick": "Elige una red",
+    "networkSearch": "Busca por nombre, VLAN o subred",
+    "networkEmpty": "Ninguna red con ese nombre",
     "vlanNumberHint": "Un número de 2 a 4094. El puerto del switch o el módem de este cable debe usar la misma.",
     "lineVlanHint": "Déjala sin etiqueta salvo que tu proveedor te dé un número de VLAN.",
     "lanVlanHint": "Sin etiqueta para equipos conectados directo o a un switch normal.",
@@ -420,13 +423,16 @@
         "securityHints": {
             "wpa2wpa3": "WPA3 donde el dispositivo lo admita, WPA2 en el resto.",
             "wpa3": "Solo dispositivos con WPA3. Muchos enchufes y bombillas inteligentes no lo tienen.",
-            "wpa2": "Para dispositivos domóticos antiguos que no conectan con WPA3 activo."
+            "wpa2": "Para dispositivos domóticos antiguos que no conectan con WPA3 activo.",
+            "open": "Cualquiera cerca puede unirse sin contraseña ni portal.",
+            "openPortal": "Cualquiera cerca puede conectarse y luego entra por el portal."
         },
         "wifiPasswordHint": "De 8 a 63 caracteres.",
         "applyBody": "Si Polaris no puede llegar al router después, el router deshace el cambio por sí solo en {seconds} segundos.",
         "applyFilters": "Dar a una red su propio puerto puede cortar toda la red por cable un momento.",
         "filteringAgain": "El router ha dejado de filtrar las redes por puerto. Aplicar lo vuelve a activar y puede cortar toda la red por cable un momento.",
         "applied": "Aplicado. El router y el Wi-Fi están al día.",
+        "wifiStuck": "El Wi-Fi guardado para este router aún no está en {names}. Polaris sigue reintentando; si sigue así, comprueba que el controlador responde.",
         "wifiFailed": "El router se actualizó, pero el Wi-Fi no pudo actualizarse en: {names}. Aplica de nuevo para reintentar.",
         "wifiPending": "El router se actualizó, pero el controlador UniFi aún no está listo, así que el Wi-Fi no llegó a los puntos de acceso. Aplica de nuevo en un minuto.",
         "homeAutomationName": "Domótica",
@@ -474,7 +480,8 @@
         "securityNames": {
             "wpa2wpa3": "WPA2/WPA3",
             "wpa3": "WPA3",
-            "wpa2": "WPA2"
+            "wpa2": "WPA2",
+            "open": "Abierta (sin clave)"
         },
         "needsTrunk": "El Wi-Fi necesita el puerto hacia tu punto de acceso. Márcalo abajo.",
         "trunkFinding": "Buscando el puerto de tu punto de acceso",
@@ -779,11 +786,27 @@
         "privateMacHint": "Este dispositivo usa una dirección inventada, así que no se sabe quién lo fabrica.",
         "noAddress": "Sin dirección",
         "wiredOn": "Puerto {port}",
+        "seenOn": "En {network}",
         "wifiOn": "{ssid} en {ap}",
         "signal": "{dbm} dBm",
         "notConnected": "Sin conexión",
         "lastSeen": "Visto {when}",
         "neverSeen": "Nunca visto",
+        "ownNetwork": "Red principal",
+        "internetSide": {
+            "show": "Ver lado de internet",
+            "hint": "Dispositivos vistos solo en el puerto que da al proveedor, como el router del propio proveedor. No son clientes de este router.",
+            "badge": "Lado de internet"
+        },
+        "menu": {
+            "for": "Acciones de {name}",
+            "details": "Abrir detalles",
+            "rename": "Renombrar",
+            "copyIp": "Copiar dirección IP",
+            "copyMac": "Copiar dirección MAC",
+            "copied": "{what} copiada",
+            "access": "Limitar velocidad o restringir acceso"
+        },
         "refresh": "Actualizar",
         "refreshing": "Actualizando",
         "empty": "Sin dispositivos",
@@ -844,6 +867,7 @@
             "fixedNo": "No, la dirección puede cambiar",
             "connection": "Conexión",
             "port": "Puerto",
+            "portUnknown": "Sin informar; responde en {network}",
             "accessPoint": "Punto de acceso",
             "wifiName": "Wi-Fi",
             "band": "Banda",

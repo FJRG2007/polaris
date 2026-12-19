@@ -5,12 +5,24 @@
 //! The security boundary is a *structured* deploy spec, not free-form compose
 //! YAML. The web container sends a JSON `DeploySpec` (serde, `deny_unknown_fields`)
 //! that can only express safe shapes - there is no `privileged`, `cap_add`,
-//! `network_mode: host` (only `service:<sibling>`), or arbitrary bind field to
-//! smuggle - and this daemon validates every value and renders the compose file
+//! `network_mode: host` (only `service:<sibling>`, with ONE exception below), or
+//! arbitrary bind field to smuggle - and this daemon validates every value and renders the compose file
 //! itself. Bind mounts are
 //! confined under the volume root; images, names, env, and labels are charset-
 //! checked. Even a fully compromised web container can therefore deploy only
 //! Polaris-shaped containers, never escalate to host root.
+//!
+//! The one exception is the Matter bridge: Matter discovery is mDNS multicast,
+//! which an isolated container network never sees, so Polaris's own bridge image
+//! (and only it) may run with `network_mode: host`. The grant is anchored twice.
+//! `validate_spec` is pure and accepts `host` only for the exact registry
+//! reference `ghcr.io/fjrg2007/polaris-matter-bridge:<tag>` with nothing else that
+//! reaches the network or the host (see `validate_host_network`). A name alone can
+//! be forged - a release is kept as `polaris-release/<anything>:<hash>` and an
+//! archive loaded with that tag - so `verify_host_network_image` then pulls the
+//! reference itself and requires the image to carry a `RepoDigests` entry for
+//! that repository, which only a pull from the registry (never a build, a load
+//! or a retag) can create. Swarm stacks never get it.
 
 use std::collections::BTreeMap;
 use std::io::{self, Read};
@@ -343,7 +355,9 @@ pub fn validate_spec(spec: &DeploySpec, config: &Config) -> Result<(), String> {
                 }
             }
         }
-        if let Some(mode) = &service.network_mode {
+        if service.network_mode.as_deref() == Some(HOST_NETWORK) {
+            validate_host_network(service)?;
+        } else if let Some(mode) = &service.network_mode {
             let sibling = mode.strip_prefix("service:").unwrap_or("");
             let known = spec
                 .services
@@ -433,6 +447,126 @@ pub fn validate_spec(spec: &DeploySpec, config: &Config) -> Result<(), String> {
 
 /// The device nodes and groups of one service: only the allow-listed nodes, each
 /// once, and groups only beside them.
+/// The network mode that shares the host's network stack.
+pub const HOST_NETWORK: &str = "host";
+
+/// The repository Polaris's Matter bridge is published under. The only image
+/// that may run on the host's network.
+pub const MATTER_BRIDGE_REPOSITORY: &str = "ghcr.io/fjrg2007/polaris-matter-bridge";
+
+/// Whether `image` is `ghcr.io/fjrg2007/polaris-matter-bridge:<tag>` exactly: a
+/// plain tag, no digest, no other registry, no path tricks.
+pub fn is_matter_bridge_image(image: &str) -> bool {
+    match image
+        .strip_prefix(MATTER_BRIDGE_REPOSITORY)
+        .and_then(|rest| rest.strip_prefix(':'))
+    {
+        Some(tag) => {
+            !tag.is_empty()
+                && tag.len() <= 64
+                && tag
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+        }
+        None => false,
+    }
+}
+
+/// The one service that may share the host's network, and only in this shape:
+/// the Matter bridge, with nothing published, no network, name or host entry of
+/// its own, no command or entrypoint override, no device, and only named volumes.
+fn validate_host_network(service: &ServiceSpec) -> Result<(), String> {
+    if !is_matter_bridge_image(&service.image) {
+        return Err(format!(
+            "{} cannot share the host's network: only Polaris's Matter bridge may",
+            service.name
+        ));
+    }
+    let bare = service.networks.is_empty()
+        && service.ports.is_empty()
+        && service.aliases.is_empty()
+        && service.network_aliases.is_empty()
+        && service.extra_hosts.is_empty()
+        && service.command.is_empty()
+        && service.entrypoint.is_empty()
+        && service.devices.is_empty()
+        && service.group_add.is_empty()
+        && service.gpus.is_none()
+        && service.depends_on.is_empty();
+    if !bare {
+        return Err(format!(
+            "{} shares the host's network and cannot have networks, ports, names, devices or overrides of its own",
+            service.name
+        ));
+    }
+    if service.volumes.iter().any(|volume| volume.kind != "volume") {
+        return Err(format!(
+            "{} shares the host's network and can only mount named volumes",
+            service.name
+        ));
+    }
+    Ok(())
+}
+
+/// Whether any service of the spec shares the host's network.
+pub fn uses_host_network(spec: &DeploySpec) -> bool {
+    spec.services
+        .iter()
+        .any(|service| service.network_mode.as_deref() == Some(HOST_NETWORK))
+}
+
+/// Whether `docker image inspect`'s `RepoDigests` (a JSON array) holds a digest of
+/// the Matter bridge's repository. Pure so it can be tested.
+pub fn has_bridge_repo_digest(raw: &[u8]) -> bool {
+    let Ok(serde_json::Value::Array(items)) = serde_json::from_slice::<serde_json::Value>(raw)
+    else {
+        return false;
+    };
+    let prefix = format!("{MATTER_BRIDGE_REPOSITORY}@sha256:");
+    items
+        .iter()
+        .filter_map(|item| item.as_str())
+        .any(|digest| digest.starts_with(&prefix))
+}
+
+/// Pull each host-network service's image and refuse it unless the registry
+/// itself vouches for it (a `RepoDigests` entry). Blocking; the pull's output is
+/// discarded. Called before compose runs, so an image that only claims the name
+/// never starts on the host's network.
+pub fn verify_host_network_image(spec: &DeploySpec) -> Result<(), String> {
+    for service in spec
+        .services
+        .iter()
+        .filter(|service| service.network_mode.as_deref() == Some(HOST_NETWORK))
+    {
+        let pulled = Command::new("docker")
+            .arg("pull")
+            .arg("--quiet")
+            .arg(&service.image)
+            .stdin(Stdio::null())
+            .output()
+            .map_err(|_| "could not pull the Matter bridge image".to_string())?;
+        if !pulled.status.success() {
+            return Err("could not pull the Matter bridge image".into());
+        }
+        let inspected = Command::new("docker")
+            .arg("image")
+            .arg("inspect")
+            .arg(&service.image)
+            .arg("--format")
+            .arg("{{json .RepoDigests}}")
+            .stdin(Stdio::null())
+            .output()
+            .map_err(|_| "could not inspect the Matter bridge image".to_string())?;
+        if !inspected.status.success() || !has_bridge_repo_digest(&inspected.stdout) {
+            return Err(format!(
+                "{} is not the registry's Matter bridge image, so it cannot share the host's network",
+                service.name
+            ));
+        }
+    }
+    Ok(())
+}
 fn validate_devices(service: &ServiceSpec) -> Result<(), String> {
     if service.devices.len() > MAX_DEVICES {
         return Err(format!("too many devices for {}", service.name));
@@ -2202,6 +2336,69 @@ mod tests {
             r#"{"project":"p","services":[{"name":"api","image":"nginx"},{"name":"api-p80","image":"alpine/socat","networkMode":"service:api","ports":[{"host":8080,"container":80}]}]}"#,
         );
         assert!(validate_spec(&own_ports, &config).is_err());
+    }
+
+    #[test]
+    fn only_the_matter_bridge_shares_the_host_network() {
+        let config = test_config();
+        let bridge = "ghcr.io/fjrg2007/polaris-matter-bridge:latest";
+        let build = |extra: &str, image: &str| {
+            spec(&format!(
+                r#"{{"project":"p","services":[{{"name":"bridge","image":"{image}","networkMode":"host"{extra}}}]}}"#
+            ))
+        };
+        let ok = build(
+            r#","volumes":[{"source":"data","target":"/data","kind":"volume"}]"#,
+            bridge,
+        );
+        assert!(validate_spec(&ok, &config).is_ok());
+        assert!(uses_host_network(&ok));
+        assert!(render_compose(&ok, &config).contains("    network_mode: \"host\"\n"));
+        // A name that only looks like it, or a release kept under any name.
+        for image in [
+            "nginx",
+            "polaris-release/marketplace-matter-bridge-ab12:0123456789ab",
+            "ghcr.io/fjrg2007/polaris-matter-bridge-evil:latest",
+            "ghcr.io/fjrg2007/polaris-matter-bridge",
+            "ghcr.io/fjrg2007/polaris-matter-bridge@sha256:0123",
+            "evil.io/ghcr.io/fjrg2007/polaris-matter-bridge:latest",
+            "ghcr.io/fjrg2007/polaris-matter-bridge:",
+        ] {
+            assert!(
+                validate_spec(&build("", image), &config).is_err(),
+                "{image}"
+            );
+        }
+        // Anything that reaches the network or the host beyond that.
+        for extra in [
+            r#","ports":[{"host":8080,"container":80}]"#,
+            r#","networks":["polaris-proxy"]"#,
+            r#","aliases":["bridge"]"#,
+            r#","extraHosts":["host.docker.internal:host-gateway"]"#,
+            r#","command":["sh"]"#,
+            r#","entrypoint":["sh"]"#,
+            r#","devices":["/dev/dri"]"#,
+            r#","volumes":[{"source":"data","target":"/data","kind":"bind"}]"#,
+            r#","volumes":[{"source":"data","target":"/data","kind":"nas"}]"#,
+        ] {
+            assert!(
+                validate_spec(&build(extra, bridge), &config).is_err(),
+                "{extra}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_registry_must_vouch_for_the_bridge_image() {
+        assert!(has_bridge_repo_digest(
+            br#"["ghcr.io/fjrg2007/polaris-matter-bridge@sha256:0123abcd"]"#
+        ));
+        assert!(!has_bridge_repo_digest(b"[]"));
+        assert!(!has_bridge_repo_digest(b"null"));
+        assert!(!has_bridge_repo_digest(b"not json"));
+        assert!(!has_bridge_repo_digest(
+            br#"["ghcr.io/other/polaris-matter-bridge@sha256:0123","docker.io/x@sha256:1"]"#
+        ));
     }
 
     #[test]

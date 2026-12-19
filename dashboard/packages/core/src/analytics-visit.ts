@@ -2,20 +2,23 @@
  * Turning what a request carries into what a person reading analytics wants to know:
  * which browser, which system, which kind of device, where the visit came from.
  *
- * Deliberately small and dependency-free. A user-agent library is a monthly update
- * treadmill for a result nobody checks, and the long tail it buys is a rounding error
- * next to Chrome, Safari, Firefox and Edge. What matters far more is that the common
- * cases are right and that bots are recognized, because a bot counted as a visitor is
- * the thing that makes a whole dashboard untrustworthy.
+ * The browser and system are read by the same code the account's device lists use
+ * (`describeClientDetailed`, client-hints aware, with the ua-parser/uap-core rules
+ * behind the long tail), so one browser has one name everywhere. What this file adds
+ * is the part only analytics needs: telling a crawler from a visitor, and grouping
+ * a visit's referrer and campaign tags into a channel.
  *
  * Pure: given the strings, produce the facts.
  */
 
-export const DEVICE_KINDS = ["desktop", "mobile", "tablet", "bot", "unknown"] as const;
+import { describeClientDetailed, type ClientHints } from "./user-agent.js";
+import { classifyChannel, readClickId, type Channel } from "./analytics-channels.js";
+
+export const DEVICE_KINDS = ["desktop", "mobile", "tablet", "tv", "console", "bot", "unknown"] as const;
 export type DeviceKind = (typeof DEVICE_KINDS)[number];
 
-export const REFERRER_KINDS = ["direct", "search", "social", "referral", "campaign"] as const;
-export type ReferrerKind = (typeof REFERRER_KINDS)[number];
+/** A visit's channel, or one of the values stored before channels existed. */
+export type ReferrerKind = Channel | "search" | "social" | "campaign" | "referral" | "direct";
 
 export interface VisitAgent {
     readonly browser: string;
@@ -23,8 +26,20 @@ export interface VisitAgent {
     readonly device: DeviceKind;
     /** "Chrome 131"; null when the agent names no version. */
     readonly browserVersion?: string | null;
-    /** "Android 14", "Windows 10"; null when the agent names no version. */
+    /** "Android 14", "Windows 11"; null when the agent names no version. */
     readonly osVersion?: string | null;
+    /** "Samsung", "Apple"; null when the agent names none. */
+    readonly brand?: string | null;
+    /** "Galaxy S24", "iPhone"; null when the agent names none. */
+    readonly model?: string | null;
+}
+
+/** The client hints a request or the tracker supplied alongside the user agent. */
+export interface VisitAgentHints extends ClientHints {
+    /** `Sec-CH-UA`. */
+    readonly brands?: string | null;
+    /** `Sec-CH-UA-Platform`. */
+    readonly platform?: string | null;
 }
 
 export interface VisitSource {
@@ -73,50 +88,10 @@ const BOT_MARKERS = [
     "postman"
 ];
 
-/** Browsers, most specific first: Edge claims Chrome, Chrome claims Safari, and
- *  every one of them claims Mozilla. */
-const BROWSERS: readonly (readonly [string, string])[] = [
-    ["edg/", "Edge"],
-    ["edga/", "Edge"],
-    ["edgios/", "Edge"],
-    ["opr/", "Opera"],
-    ["opera", "Opera"],
-    ["vivaldi", "Vivaldi"],
-    ["brave", "Brave"],
-    ["samsungbrowser", "Samsung Internet"],
-    ["yabrowser", "Yandex"],
-    ["duckduckgo", "DuckDuckGo"],
-    ["firefox/", "Firefox"],
-    ["fxios/", "Firefox"],
-    ["chrome/", "Chrome"],
-    ["crios/", "Chrome"],
-    ["chromium", "Chromium"],
-    ["safari/", "Safari"]
-];
-
-/** Systems, most specific first: Android says Linux, iPadOS says Mac. */
-const SYSTEMS: readonly (readonly [string, string])[] = [
-    ["windows nt 10", "Windows"],
-    ["windows nt 11", "Windows"],
-    ["windows", "Windows"],
-    ["android", "Android"],
-    ["cros", "ChromeOS"],
-    ["iphone", "iOS"],
-    ["ipad", "iPadOS"],
-    ["ipod", "iOS"],
-    ["mac os x", "macOS"],
-    ["macintosh", "macOS"],
-    ["ubuntu", "Ubuntu"],
-    ["fedora", "Fedora"],
-    ["freebsd", "FreeBSD"],
-    ["openbsd", "OpenBSD"],
-    ["linux", "Linux"]
-];
-
 const UNKNOWN_AGENT: VisitAgent = { browser: "Unknown", os: "Unknown", device: "unknown" };
 
-/** What a user agent says about the client. */
-export function parseVisitAgent(userAgent: string | null | undefined): VisitAgent {
+/** What a user agent, and the hints that came with it, say about the client. */
+export function parseVisitAgent(userAgent: string | null | undefined, hints: VisitAgentHints = {}): VisitAgent {
     if (!userAgent || userAgent.trim() === "" || userAgent === "-") return UNKNOWN_AGENT;
     const lower = userAgent.toLowerCase();
 
@@ -124,52 +99,28 @@ export function parseVisitAgent(userAgent: string | null | undefined): VisitAgen
         return { browser: botName(userAgent), os: "Unknown", device: "bot" };
     }
 
-    const browser = BROWSERS.find(([token]) => lower.includes(token))?.[1] ?? "Unknown";
-    const os = SYSTEMS.find(([token]) => lower.includes(token))?.[1] ?? "Unknown";
+    const client = describeClientDetailed(userAgent, hints.brands, hints.platform, hints);
+    if (client.deviceType === "bot") return { browser: botName(userAgent), os: "Unknown", device: "bot" };
 
-    // A tablet says so, or is an iPad. Everything else with "mobile" in it is a phone.
-    let device: DeviceKind = "desktop";
-    if (lower.includes("ipad") || lower.includes("tablet") || (lower.includes("android") && !lower.includes("mobile"))) {
-        device = "tablet";
-    } else if (lower.includes("mobile") || lower.includes("iphone") || lower.includes("ipod")) {
-        device = "mobile";
-    } else if (os === "Unknown" && browser === "Unknown") {
-        device = "unknown";
-    }
+    const browser = client.browser === "Browser" ? "Unknown" : client.browser;
+    // An iPad says iOS in the account lists; analytics keeps the two apart.
+    const os = client.os === "Unknown OS" ? "Unknown" : client.os === "iOS" && /iPad/.test(userAgent) ? "iPadOS" : client.os;
     return {
         browser,
         os,
-        device,
-        browserVersion: versioned(browser, browserVersion(lower, browser)),
-        osVersion: versioned(os, systemVersion(lower, os))
+        device: client.deviceType,
+        browserVersion: versioned(browser, client.browserVersion),
+        osVersion: versioned(os, client.osVersion),
+        brand: client.deviceBrand,
+        model: client.deviceModel
     };
 }
 
 function versioned(name: string, version: string | null): string | null {
-    return version && name !== "Unknown" ? `${name} ${version}` : null;
-}
-
-/** The browser's major version, read after the token that named it. Safari keeps
- *  its own in `Version/`; its `Safari/` number is the WebKit build. */
-function browserVersion(lower: string, browser: string): string | null {
-    if (browser === "Safari") return /version\/(\d+(?:\.\d)?)/.exec(lower)?.[1] ?? null;
-    const token = BROWSERS.find(([marker, name]) => name === browser && lower.includes(marker))?.[0];
-    if (!token || !token.endsWith("/")) return null;
-    const at = lower.indexOf(token) + token.length;
-    return /^(\d+)/.exec(lower.slice(at))?.[1] ?? null;
-}
-
-/** Windows NT kernel numbers as the releases people know. NT 10.0 is both 10
- *  and 11: the user agent stopped telling them apart. */
-const WINDOWS_NT: Readonly<Record<string, string>> = { "10.0": "10", "6.3": "8.1", "6.2": "8", "6.1": "7" };
-
-function systemVersion(lower: string, os: string): string | null {
-    if (os === "Windows") return WINDOWS_NT[/windows nt (\d+\.\d+)/.exec(lower)?.[1] ?? ""] ?? null;
-    if (os === "Android") return /android (\d+)/.exec(lower)?.[1] ?? null;
-    if (os === "iOS" || os === "iPadOS") return /os (\d+)[_.]\d+/.exec(lower)?.[1] ?? null;
-    if (os === "macOS") return /mac os x (\d+)[_.](\d+)/.exec(lower)?.slice(1, 3).join(".") ?? null;
-    if (os === "ChromeOS") return /cros \S+ (\d+)/.exec(lower)?.[1] ?? null;
-    return null;
+    if (!version || name === "Unknown") return null;
+    // Phones move a major version a year; the minor splits one release into rows.
+    const shown = /^(?:iOS|iPadOS|Android)$/.test(name) ? (version.split(".")[0] ?? version) : version;
+    return `${name} ${shown}`;
 }
 
 /** The bot's own name where it gives one, so the breakdown says "Googlebot" rather
@@ -181,121 +132,152 @@ function botName(userAgent: string): string {
     return tool?.[1] ?? "Bot";
 }
 
-/** Hosts that are a search engine rather than a site that linked to you. */
-const SEARCH_HOSTS: readonly (readonly [string, string])[] = [
-    ["google.", "Google"],
-    ["bing.com", "Bing"],
-    ["duckduckgo.com", "DuckDuckGo"],
-    ["search.yahoo", "Yahoo"],
-    ["yandex.", "Yandex"],
-    ["baidu.com", "Baidu"],
-    ["ecosia.org", "Ecosia"],
-    ["brave.com", "Brave Search"],
-    ["startpage.com", "Startpage"],
-    ["qwant.com", "Qwant"],
-    ["perplexity.ai", "Perplexity"],
-    ["chatgpt.com", "ChatGPT"],
-    ["chat.openai.com", "ChatGPT"],
-    ["claude.ai", "Claude"]
-];
-
-const SOCIAL_HOSTS: readonly (readonly [string, string])[] = [
-    ["t.co", "X"],
-    ["twitter.com", "X"],
-    ["x.com", "X"],
-    ["facebook.com", "Facebook"],
-    ["fb.me", "Facebook"],
-    ["instagram.com", "Instagram"],
-    ["linkedin.com", "LinkedIn"],
-    ["lnkd.in", "LinkedIn"],
-    ["reddit.com", "Reddit"],
-    ["news.ycombinator.com", "Hacker News"],
-    ["youtube.com", "YouTube"],
-    ["youtu.be", "YouTube"],
-    ["t.me", "Telegram"],
-    ["discord.com", "Discord"],
-    ["mastodon", "Mastodon"],
-    ["bsky.app", "Bluesky"],
-    ["tiktok.com", "TikTok"],
-    ["pinterest.", "Pinterest"],
-    ["whatsapp.com", "WhatsApp"]
-];
-
 const DIRECT: VisitSource = { kind: "direct", source: null, medium: null, campaign: null };
 
+/** A hostname as a site is compared: lower case, no `www.`. */
+function plainHost(host: string): string {
+    return host.toLowerCase().replace(/^www\./, "");
+}
+
+/** Whether `host` is the site itself or one of its subdomains (or its parent). */
+function isInternal(host: string, self: string): boolean {
+    if (host === self) return true;
+    const longer = host.length > self.length ? host : self;
+    const shorter = longer === host ? self : host;
+    // Both need a dot: `com` is nobody's parent site.
+    return shorter.includes(".") && longer.endsWith(`.${shorter}`);
+}
+
 /**
- * Where a visit came from.
+ * Where a visit came from, as a channel.
  *
- * A campaign wins over the referrer, because that is the point of tagging one: a
- * newsletter link opened from Gmail is the newsletter, not Gmail. `self` is the site's
- * own hostname, so its internal links are not counted as referrals from itself.
+ * A campaign tag wins over the referrer, because that is the point of tagging one:
+ * a newsletter link opened from Gmail is the newsletter, not Gmail. `self` is the
+ * site's own hostname, so links from it and from its subdomains are not counted as
+ * referrals from itself.
  */
 export function parseVisitSource(
     referrer: string | null | undefined,
     query?: string | null,
     self?: string | null
 ): VisitSource {
-    const utm = parseUtm(query);
-    if (utm) return utm;
-    if (!referrer || referrer === "-" || referrer.trim() === "") return DIRECT;
+    const params = readParams(query);
+    const utmSource = (params?.get("utm_source") ?? params?.get("ref") ?? "").trim().slice(0, 120) || null;
+    const utmMedium = (params?.get("utm_medium") ?? "").trim().slice(0, 120) || null;
+    const campaign = (params?.get("utm_campaign") ?? "").trim().slice(0, 120) || null;
+    const clickId = params ? readClickId(params) : null;
 
-    let host: string;
-    try {
-        host = new URL(referrer).hostname.toLowerCase().replace(/^www\./, "");
-    } catch {
-        return DIRECT;
+    let host: string | null = null;
+    if (referrer && referrer !== "-" && referrer.trim() !== "") {
+        try {
+            host = plainHost(new URL(referrer).hostname) || null;
+        } catch {
+            host = null;
+        }
     }
-    if (host === "") return DIRECT;
-    if (self && host === self.toLowerCase().replace(/^www\./, "")) return DIRECT;
+    if (host !== null && self && isInternal(host, plainHost(self))) host = null;
 
-    const search = SEARCH_HOSTS.find(([token]) => host.includes(token));
-    if (search) return { kind: "search", source: search[1], medium: "organic", campaign: null };
+    if (!utmSource && !utmMedium && !campaign && !clickId && host === null) return DIRECT;
 
-    const social = SOCIAL_HOSTS.find(([token]) => host === token || host.endsWith(`.${token}`) || host.includes(token));
-    if (social) return { kind: "social", source: social[1], medium: "social", campaign: null };
-
-    return { kind: "referral", source: host, medium: "referral", campaign: null };
+    const { channel, sender } = classifyChannel({ referrerHost: host, utmSource, utmMedium, clickId });
+    const tagged = Boolean(utmSource || utmMedium || campaign);
+    return {
+        kind: channel,
+        source: utmSource ?? sender?.name ?? clickId?.source ?? host,
+        medium: utmMedium ?? (tagged ? null : (clickId?.medium ?? impliedMedium(channel))),
+        campaign,
+        term: tagged ? params?.get("utm_term")?.slice(0, 120) || null : null,
+        content: tagged ? params?.get("utm_content")?.slice(0, 120) || null : null
+    };
 }
 
-function parseUtm(query: string | null | undefined): VisitSource | null {
+/** The medium an untagged visit is filed under, as a tag would have named it. */
+function impliedMedium(channel: Channel): string | null {
+    switch (channel) {
+        case "organic-search":
+        case "ai-assistant":
+            return "organic";
+        case "organic-social":
+        case "organic-video":
+            return "social";
+        case "email":
+            return "email";
+        case "referral":
+            return "referral";
+        default:
+            return null;
+    }
+}
+
+function readParams(query: string | null | undefined): URLSearchParams | null {
     if (!query) return null;
-    let params: URLSearchParams;
     try {
-        params = new URLSearchParams(query.startsWith("?") ? query.slice(1) : query);
+        return new URLSearchParams(query.startsWith("?") ? query.slice(1) : query);
     } catch {
         return null;
     }
-    const source = params.get("utm_source") ?? params.get("ref");
-    const medium = params.get("utm_medium");
-    const campaign = params.get("utm_campaign");
-    if (!source && !medium && !campaign) return null;
-    return {
-        kind: "campaign",
-        source: source?.slice(0, 120) ?? null,
-        medium: medium?.slice(0, 120) ?? null,
-        campaign: campaign?.slice(0, 120) ?? null,
-        term: params.get("utm_term")?.slice(0, 120) || null,
-        content: params.get("utm_content")?.slice(0, 120) || null
-    };
+}
+/** How a site folds the ids in its paths. Both fields are optional so a caller that knows nothing gets the default. */
+export interface PathGrouping {
+    /** Replace id-like segments with `:id`. On unless a site says otherwise. */
+    readonly collapse?: boolean;
+    /** The site's own patterns: a path prefix where `*` stands for one segment to fold. */
+    readonly patterns?: readonly string[];
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const ALNUM_TOKEN = /^[A-Za-z0-9]{16,}$/;
+const URL_TOKEN = /^[A-Za-z0-9_-]{22,}$/;
+
+/**
+ * Whether one path segment is an identifier rather than a page name: a number, a
+ * uuid, a long hex string, or an opaque token (cuid, ULID, nanoid, base62/64). A token
+ * must mix letters and digits, so a long word is never folded; the one with `-` or `_`
+ * must also mix upper and lower case, so a long slug is never folded.
+ */
+export function isIdSegment(segment: string): boolean {
+    if (segment === "") return false;
+    if (/^\d+$/.test(segment)) return true;
+    if (UUID.test(segment)) return true;
+    if (/^[0-9a-f]{16,}$/i.test(segment)) return true;
+    const hasDigit = /\d/.test(segment);
+    const hasLetter = /[A-Za-z]/.test(segment);
+    if (ALNUM_TOKEN.test(segment)) return hasDigit && hasLetter;
+    if (URL_TOKEN.test(segment)) return hasDigit && /[a-z]/.test(segment) && /[A-Z]/.test(segment);
+    return false;
+}
+
+/** Whether a custom pattern ("/orders/*") folds the segment at `index` of `segments`. */
+function patternFolds(pattern: string, segments: readonly string[], index: number): boolean {
+    const parts = pattern.split("/").filter((part) => part !== "");
+    if (parts.length === 0 || parts.length > segments.length - 1) return false;
+    const offset = 1;
+    for (let at = 0; at < parts.length; at += 1) {
+        const part = parts[at]!;
+        const actual = segments[at + offset]!;
+        if (part !== "*" && part.toLowerCase() !== actual.toLowerCase()) return false;
+        if (at + offset === index && part !== "*") return false;
+    }
+    return index - offset < parts.length && parts[index - offset] === "*";
 }
 
 /**
  * A path reduced to the route it belongs to, so /post/1 and /post/2 are one row.
  *
- * Only the segments that are obviously an identifier are replaced - a number, a uuid,
- * a long hex or slug-with-hash. Guessing harder than that turns /about into a
- * placeholder, and a breakdown that hides the page names is worse than one with a few
- * extra rows in it.
+ * Only the segments that are obviously an identifier are replaced (see
+ * `isIdSegment`). Guessing harder than that turns /about into a placeholder, and a
+ * breakdown that hides the page names is worse than one with a few extra rows in it.
  */
-export function groupVisitPath(path: string): string {
-    const clean = (path.split("?")[0] ?? "/").replace(/\/+$/, "") || "/";
-    const grouped = clean
-        .split("/")
-        .map((segment) => {
+export function groupVisitPath(path: string, grouping: PathGrouping = {}): string {
+    const clean = (path.split(/[?#]/)[0] ?? "/").replace(/\/+$/, "") || "/";
+    const segments = clean.split("/");
+    const collapse = grouping.collapse !== false;
+    const patterns = grouping.patterns ?? [];
+    const grouped = segments
+        .map((segment, index) => {
             if (segment === "") return segment;
-            if (/^\d+$/.test(segment)) return ":id";
-            if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(segment)) return ":id";
-            if (/^[0-9a-f]{16,}$/i.test(segment)) return ":id";
+            if (patterns.some((pattern) => patternFolds(pattern, segments, index))) return ":id";
+            if (collapse && isIdSegment(segment)) return ":id";
             return segment;
         })
         .join("/");

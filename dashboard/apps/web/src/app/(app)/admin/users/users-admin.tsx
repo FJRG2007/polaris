@@ -22,6 +22,8 @@
 import { useRouter } from "next/navigation";
 import { Avatar } from "@/components/avatar";
 import { InviteDialog } from "./invite-dialog";
+import { InvitesTable } from "./invites-table";
+import type { DirectoryCounts } from "@/lib/user-admin-service";
 import { SuspendDialog } from "./suspend-dialog";
 import type { RoleOption } from "@/lib/role-service";
 import { RecoveryRequests } from "./recovery-requests";
@@ -44,14 +46,12 @@ import type { RecoveryRequestView } from "@/lib/account-recovery-service";
 import {
     deleteUserAction,
     listUserDirectoryAction,
-    revokeInviteAction,
     setContactVerifiedAction,
     unbanUserAction
 } from "./actions";
 import {
     Ban,
     Eye,
-    Mail,
     MailCheck,
     MapPin,
     PhoneCall,
@@ -64,8 +64,6 @@ import {
 import {
     Badge,
     Button,
-    Card,
-    CardBody,
     ContextMenu,
     ContextMenuContent,
     ContextMenuItem,
@@ -73,6 +71,7 @@ import {
     ContextMenuTrigger,
     Input,
     MenuShortcut,
+    SegmentedControl,
     Select,
     ShortcutHint,
     cn,
@@ -112,6 +111,8 @@ function hasLimits(user: DirectoryUser): boolean {
 
 export function UsersAdmin({
     first,
+    counts,
+    inviteCounts,
     invites,
     recoveries,
     groups,
@@ -122,6 +123,9 @@ export function UsersAdmin({
 }: {
     /** The top of the directory, unnarrowed, as the server rendered it. */
     first: Page<DirectoryUser>;
+    counts: DirectoryCounts;
+    /** Every invitation nobody has claimed, and those still working - past the ones held. */
+    inviteCounts: { waiting: number; live: number };
     invites: InviteListItem[];
     recoveries: RecoveryRequestView[];
     groups: AccessGroupOption[];
@@ -141,6 +145,7 @@ export function UsersAdmin({
     const [search, setSearch] = useState("");
     const [filter, setFilter] = useState<DirectoryFilter>("all");
     const [inviting, setInviting] = useState(false);
+    const [view, setView] = useState<"people" | "invites">("people");
     const [confirm, confirmElement] = useConfirm();
     /** Who is being shut out. Held here rather than in the row's own menu: the
      *  menu is unmounted the moment an item is chosen, and a dialog opened by
@@ -154,19 +159,6 @@ export function UsersAdmin({
     useEffect(() => {
         if (openUserId) router.replace(`/admin/users/${openUserId}`);
     }, [openUserId, router]);
-
-    // Who is here changes while this page is open, and the rows were whatever the
-    // server said when it was rendered - so an operator watching the directory saw
-    // an account go stale and never come back. The clock ages the "Online" mark on
-    // its own; this asks the server for newer activity, and only while the tab is
-    // actually being looked at, so a directory left open in a background tab costs
-    // nothing.
-    useEffect(() => {
-        const timer = setInterval(() => {
-            if (document.visibilityState === "visible") router.refresh();
-        }, 30_000);
-        return () => clearInterval(timer);
-    }, [router]);
 
     /** Leave the operator screens behind and carry on as this person. The root
      *  resolves where their own access starts, which is rarely where you are. */
@@ -262,6 +254,19 @@ export function UsersAdmin({
         load: loadDirectory
     });
     const shown = list.items;
+
+    // Who is here changes while this page is open, so the rows on screen are read
+    // again every half minute while the tab is looked at - in place, the rows
+    // only. Refreshing the whole page did that by drawing everything again, the
+    // forms under it included, which jumped the screen and threw away whatever
+    // was being typed into them.
+    const { refresh: refreshRows } = list;
+    useEffect(() => {
+        const timer = setInterval(() => {
+            if (document.visibilityState === "visible") void refreshRows();
+        }, 30_000);
+        return () => clearInterval(timer);
+    }, [refreshRows]);
     const narrowed = search !== "" || filter !== "all";
 
     return (
@@ -273,166 +278,92 @@ export function UsersAdmin({
                 </p>
             )}
 
-            {/* Above the directory, which loads more as it is scrolled and so has
-                no end to put anything under. Absent when there is nothing to say. */}
-            {invites.length > 0 || !canSendMail ? (
-                <Card>
-                    <CardBody className="flex flex-col gap-3">
-                        <div>
-                            <h2 className="text-sm font-medium">{t("users.invites.title")}</h2>
-                            <p className={settingType.hint}>
-                                {t("users.invites.hint")}
-                            </p>
-                        </div>
-                        {invites.length === 0 ? (
-                            <p className={cn(settingType.body, "text-muted-foreground")}>
-                                {t("users.invites.none")}
-                            </p>
-                        ) : (
-                            invites.map((invite) => (
-                                <div
-                                    key={invite.id}
-                                    className="flex items-center justify-between gap-3 border-t border-border pt-3 first:border-t-0 first:pt-0"
-                                >
-                                    <div className="min-w-0">
-                                        <p className={cn(settingType.body, "flex flex-wrap items-center gap-1.5")}>
-                                            <span className="truncate">{invite.email}</span>
-                                            <Badge>{t(`users.methods.${invite.method}`)}</Badge>
-                                            {invite.role ? <Badge>{invite.role}</Badge> : null}
-                                            {invite.needsPassword ? (
-                                                <Badge variant="warning">
-                                                    {t("users.invites.oneTimePassword")}
-                                                </Badge>
-                                            ) : null}
-                                            {invite.restricted ? (
-                                                <Badge variant="warning">
-                                                    {t("users.invites.limited")}
-                                                </Badge>
-                                            ) : null}
-                                        </p>
-                                        <p className={settingType.hint}>
-                                            {invite.sentAt
-                                                ? t("users.invites.expiresEmailed", {
-                                                      expires: format.dateTime(invite.expiresAt),
-                                                      sent: format.dateTime(invite.sentAt)
-                                                  })
-                                                : t("users.invites.expires", {
-                                                      expires: format.dateTime(invite.expiresAt)
-                                                  })}
-                                        </p>
-                                    </div>
-                                    <Button
-                                        size="icon"
-                                        variant="ghost"
-                                        aria-label={t("users.invites.revokeLabel", {
-                                            email: invite.email
-                                        })}
-                                        title={t("users.invites.revoke")}
-                                        onClick={() =>
-                                            void revokeInviteAction(invite.id).then(() =>
-                                                router.refresh()
-                                            )
-                                        }
-                                    >
-                                        <Trash2 className="size-4" />
-                                    </Button>
-                                </div>
-                            ))
-                        )}
-                        {!canSendMail ? (
-                            <p className={cn(settingType.hint, "flex items-center gap-1.5")}>
-                                <Mail className="size-3.5" />
-                                {t("users.invites.noMail")}
-                            </p>
-                        ) : null}
-                    </CardBody>
-                </Card>
-            ) : null}
+            <CountsStrip counts={counts} invites={inviteCounts.live} />
 
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                <div className="relative flex-1">
-                    <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                    <Input
-                        className="ps-9"
-                        placeholder={t("users.directory.searchPlaceholder")}
-                        aria-label={t("users.directory.searchLabel")}
-                        value={query}
-                        onChange={(event) => setQuery(event.target.value)}
-                    />
-                </div>
-                <Select
-                    className="sm:w-48"
-                    aria-label={t("users.directory.filterLabel")}
-                    value={filter}
-                    onValueChange={(value) => setFilter(value as DirectoryFilter)}
-                    options={DIRECTORY_FILTERS.map((value) => ({
-                        value,
-                        label: t(`users.filters.${value}`)
-                    }))}
+            <SegmentedControl
+                aria-label={t("users.tabs.label")}
+                value={view}
+                onValueChange={setView}
+                options={[
+                    { value: "people", label: t("users.tabs.people", { count: counts.total }) },
+                    {
+                        value: "invites",
+                        label: t("users.tabs.invites", { count: inviteCounts.waiting })
+                    }
+                ]}
+                className="w-fit"
+            />
+
+            {view === "invites" ? (
+                <InvitesTable
+                    invites={invites}
+                    waiting={inviteCounts.waiting}
+                    roles={roles}
+                    canSendMail={canSendMail}
+                    now={now}
                 />
-                <Button onClick={() => setInviting(true)}>
-                    <UserPlus className="size-4" />
-                    {t("users.directory.invite")}
-                </Button>
-            </div>
+            ) : (
+                <>
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                        <div className="relative flex-1">
+                            <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                            <Input
+                                className="ps-9"
+                                placeholder={t("users.directory.searchPlaceholder")}
+                                aria-label={t("users.directory.searchLabel")}
+                                value={query}
+                                onChange={(event) => setQuery(event.target.value)}
+                            />
+                        </div>
+                        <Select
+                            className="sm:w-48"
+                            aria-label={t("users.directory.filterLabel")}
+                            value={filter}
+                            onValueChange={(value) => setFilter(value as DirectoryFilter)}
+                            options={DIRECTORY_FILTERS.map((value) => ({
+                                value,
+                                label: t(`users.filters.${value}`)
+                            }))}
+                        />
+                        <Button onClick={() => setInviting(true)}>
+                            <UserPlus className="size-4" />
+                            {t("users.directory.invite")}
+                        </Button>
+                    </div>
 
-            <div className="overflow-hidden rounded-lg border border-border">
-                <table className={cn(settingType.body, "w-full")}>
-                    <thead className={cn(settingType.small, "bg-surface/60 text-start text-muted-foreground")}>
-                        <tr>
-                            <th className="w-full max-w-0 px-3 py-2 font-medium">
-                                {t("users.directory.columns.person")}
-                            </th>
-                            <th className="hidden px-3 py-2 font-medium sm:table-cell">
-                                {t("users.directory.columns.access")}
-                            </th>
-                            <th className="hidden px-3 py-2 font-medium lg:table-cell">
-                                {t("users.directory.columns.lastSeen")}
-                            </th>
-                            <th className="hidden px-3 py-2 font-medium lg:table-cell">
-                                {t("users.directory.columns.joined")}
-                            </th>
-                        </tr>
-                    </thead>
-                    {shown.length === 0 ? (
-                        <tbody>
-                            <tr>
-                                <td
-                                    colSpan={4}
-                                    className="px-3 py-8 text-center text-muted-foreground"
-                                >
-                                    {list.loading ? (
-                                        t("users.directory.loading")
-                                    ) : list.error ? (
-                                        <span className="inline-flex items-center gap-2">
-                                            {t("users.directory.loadFailed")}
-                                            <Button size="sm" variant="ghost" onClick={list.retry}>
-                                                {t("users.directory.retry")}
-                                            </Button>
-                                        </span>
-                                    ) : narrowed ? (
-                                        t("users.directory.noMatch")
-                                    ) : (
-                                        t("users.directory.empty")
-                                    )}
-                                </td>
-                            </tr>
-                        </tbody>
-                    ) : (
-                        <VirtualTableBody
-                            items={shown}
-                            estimate={ROW_ESTIMATE}
-                            colSpan={4}
-                            getKey={(user) => user.id}
-                            onNearEnd={list.loadMore}
-                            footer={
-                                list.loading || list.error ? (
-                                    <tr className="border-t border-border">
+                    <div className="overflow-hidden rounded-lg border border-border">
+                        <table className={cn(settingType.body, "w-full")}>
+                            <thead
+                                className={cn(
+                                    settingType.small,
+                                    "bg-surface/60 text-start text-muted-foreground"
+                                )}
+                            >
+                                <tr>
+                                    <th className="w-full max-w-0 px-3 py-2 font-medium">
+                                        {t("users.directory.columns.person")}
+                                    </th>
+                                    <th className="hidden px-3 py-2 font-medium sm:table-cell">
+                                        {t("users.directory.columns.access")}
+                                    </th>
+                                    <th className="hidden px-3 py-2 font-medium lg:table-cell">
+                                        {t("users.directory.columns.lastSeen")}
+                                    </th>
+                                    <th className="hidden px-3 py-2 font-medium lg:table-cell">
+                                        {t("users.directory.columns.joined")}
+                                    </th>
+                                </tr>
+                            </thead>
+                            {shown.length === 0 ? (
+                                <tbody>
+                                    <tr>
                                         <td
                                             colSpan={4}
-                                            className={cn(settingType.hint, "px-3 py-3 text-center")}
+                                            className="px-3 py-8 text-center text-muted-foreground"
                                         >
-                                            {list.error ? (
+                                            {list.loading ? (
+                                                t("users.directory.loading")
+                                            ) : list.error ? (
                                                 <span className="inline-flex items-center gap-2">
                                                     {t("users.directory.loadFailed")}
                                                     <Button
@@ -443,148 +374,230 @@ export function UsersAdmin({
                                                         {t("users.directory.retry")}
                                                     </Button>
                                                 </span>
+                                            ) : narrowed ? (
+                                                t("users.directory.noMatch")
                                             ) : (
-                                                t("users.directory.loadingMore")
+                                                t("users.directory.empty")
                                             )}
                                         </td>
                                     </tr>
-                                ) : null
-                            }
-                            renderRow={(user, row) => (
-                                <ContextMenu key={user.id}>
-                                    <ContextMenuTrigger asChild>
-                                        <tr
-                                            {...row}
-                                            tabIndex={0}
-                                            role="button"
-                                            aria-label={t("users.directory.open", {
-                                                name: user.name
-                                            })}
-                                            onClick={() => router.push(`/admin/users/${user.id}`)}
-                                            onKeyDown={(event) => {
-                                                if (event.key === "Enter" || event.key === " ") {
-                                                    event.preventDefault();
-                                                    router.push(`/admin/users/${user.id}`);
-                                                } else if (
-                                                    event.target === event.currentTarget &&
-                                                    user.id !== viewerId &&
-                                                    shortcutPressed(
-                                                        event.nativeEvent,
-                                                        "general.delete"
-                                                    )
-                                                ) {
-                                                    // Asks first, as the menu's own item does.
-                                                    event.preventDefault();
-                                                    void remove(user);
-                                                }
-                                            }}
-                                            className={cn(
-                                                "cursor-pointer border-t border-border hover:bg-card-hover",
-                                                user.banned && "opacity-60"
-                                            )}
-                                        >
-                                            <td className="w-full max-w-0 px-3 py-2">
-                                                {/* The plate goes on this rather than on
+                                </tbody>
+                            ) : (
+                                <VirtualTableBody
+                                    items={shown}
+                                    estimate={ROW_ESTIMATE}
+                                    colSpan={4}
+                                    getKey={(user) => user.id}
+                                    onNearEnd={list.loadMore}
+                                    footer={
+                                        list.loading || list.error ? (
+                                            <tr className="border-t border-border">
+                                                <td
+                                                    colSpan={4}
+                                                    className={cn(
+                                                        settingType.hint,
+                                                        "px-3 py-3 text-center"
+                                                    )}
+                                                >
+                                                    {list.error ? (
+                                                        <span className="inline-flex items-center gap-2">
+                                                            {t("users.directory.loadFailed")}
+                                                            <Button
+                                                                size="sm"
+                                                                variant="ghost"
+                                                                onClick={list.retry}
+                                                            >
+                                                                {t("users.directory.retry")}
+                                                            </Button>
+                                                        </span>
+                                                    ) : (
+                                                        t("users.directory.loadingMore")
+                                                    )}
+                                                </td>
+                                            </tr>
+                                        ) : null
+                                    }
+                                    renderRow={(user, row) => (
+                                        <ContextMenu key={user.id}>
+                                            <ContextMenuTrigger asChild>
+                                                <tr
+                                                    {...row}
+                                                    tabIndex={0}
+                                                    role="button"
+                                                    aria-label={t("users.directory.open", {
+                                                        name: user.name
+                                                    })}
+                                                    onClick={() =>
+                                                        router.push(`/admin/users/${user.id}`)
+                                                    }
+                                                    onKeyDown={(event) => {
+                                                        if (
+                                                            event.key === "Enter" ||
+                                                            event.key === " "
+                                                        ) {
+                                                            event.preventDefault();
+                                                            router.push(`/admin/users/${user.id}`);
+                                                        } else if (
+                                                            event.target === event.currentTarget &&
+                                                            user.id !== viewerId &&
+                                                            shortcutPressed(
+                                                                event.nativeEvent,
+                                                                "general.delete"
+                                                            )
+                                                        ) {
+                                                            // Asks first, as the menu's own item does.
+                                                            event.preventDefault();
+                                                            void remove(user);
+                                                        }
+                                                    }}
+                                                    className={cn(
+                                                        "cursor-pointer border-t border-border hover:bg-card-hover",
+                                                        user.banned && "opacity-60"
+                                                    )}
+                                                >
+                                                    <td className="w-full max-w-0 px-3 py-2">
+                                                        {/* The plate goes on this rather than on
                                             the row: a table row painted edge to
                                             edge is a band across the whole
                                             directory, not somebody's nameplate. */}
-                                                <PersonRow
-                                                    personId={user.id}
-                                                    className="flex items-center gap-3 rounded-md px-1.5 py-0.5"
-                                                >
-                                                    <Avatar person={user} size={36} />
-                                                    <div className="min-w-0">
-                                                        <p
-                                                            className="flex items-center gap-1.5 font-medium"
-                                                            title={user.name}
+                                                        <PersonRow
+                                                            personId={user.id}
+                                                            className="flex items-center gap-3 rounded-md px-1.5 py-0.5"
                                                         >
-                                                            <span className="min-w-0 truncate">
-                                                                <PersonName
-                                                                    id={user.id}
-                                                                    name={user.name}
+                                                            <Avatar person={user} size={36} />
+                                                            <div className="min-w-0">
+                                                                <p
+                                                                    className="flex items-center gap-1.5 font-medium"
+                                                                    title={user.name}
+                                                                >
+                                                                    <span className="min-w-0 truncate">
+                                                                        <PersonName
+                                                                            id={user.id}
+                                                                            name={user.name}
+                                                                        />
+                                                                    </span>
+                                                                    {user.id === viewerId ? (
+                                                                        <span
+                                                                            className={cn(
+                                                                                settingType.hint,
+                                                                                "min-w-0 max-w-full shrink-0 truncate"
+                                                                            )}
+                                                                            title={t(
+                                                                                "users.directory.you"
+                                                                            )}
+                                                                        >
+                                                                            {t(
+                                                                                "users.directory.you"
+                                                                            )}
+                                                                        </span>
+                                                                    ) : null}
+                                                                </p>
+                                                                <p
+                                                                    className={cn(
+                                                                        settingType.hint,
+                                                                        "truncate"
+                                                                    )}
+                                                                >
+                                                                    {user.email}
+                                                                </p>
+                                                            </div>
+                                                        </PersonRow>
+                                                    </td>
+                                                    <td className="hidden px-3 py-2 sm:table-cell">
+                                                        <TagList>
+                                                            {user.isAdmin ? (
+                                                                <Badge variant="primary">
+                                                                    <Shield className="size-3" />
+                                                                    {t(
+                                                                        "users.directory.badges.admin"
+                                                                    )}
+                                                                </Badge>
+                                                            ) : null}
+                                                            {user.roles.map((role) => (
+                                                                <Badge key={role}>{role}</Badge>
+                                                            ))}
+                                                            {hasLimits(user) ? (
+                                                                <Badge variant="warning">
+                                                                    <MapPin className="size-3" />
+                                                                    {t(
+                                                                        "users.directory.badges.limited"
+                                                                    )}
+                                                                </Badge>
+                                                            ) : null}
+                                                            {user.banned ? (
+                                                                <Badge variant="danger">
+                                                                    <Ban className="size-3" />
+                                                                    {t(
+                                                                        "users.directory.badges.banned"
+                                                                    )}
+                                                                </Badge>
+                                                            ) : null}
+                                                            {user.twoFactorEnabled ? (
+                                                                <Badge variant="success">2FA</Badge> // i18n-ignore: the same abbreviation in every language
+                                                            ) : null}
+                                                        </TagList>
+                                                    </td>
+                                                    <td
+                                                        className={cn(
+                                                            settingType.hint,
+                                                            "hidden whitespace-nowrap px-3 py-2 lg:table-cell"
+                                                        )}
+                                                    >
+                                                        {isOnline(user.lastSeenAt, now) ? (
+                                                            <span
+                                                                className="inline-flex items-center gap-1.5 text-success"
+                                                                title={
+                                                                    user.lastSeenAt
+                                                                        ? format.dateTime(
+                                                                              user.lastSeenAt
+                                                                          )
+                                                                        : undefined
+                                                                }
+                                                            >
+                                                                <OnlineDot />
+                                                                {t("users.directory.online")}
+                                                            </span>
+                                                        ) : user.lastSeenAt ? (
+                                                            <span
+                                                                title={format.dateTime(
+                                                                    user.lastSeenAt
+                                                                )}
+                                                            >
+                                                                <RelativeTime
+                                                                    iso={user.lastSeenAt}
                                                                 />
                                                             </span>
-                                                            {user.id === viewerId ? (
-                                                                <span className={cn(settingType.hint, "min-w-0 max-w-full shrink-0 truncate")} title={t("users.directory.you")}>
-                                                                    {t("users.directory.you")}
-                                                                </span>
-                                                            ) : null}
-                                                        </p>
-                                                        <p className={cn(settingType.hint, "truncate")}>
-                                                            {user.email}
-                                                        </p>
-                                                    </div>
-                                                </PersonRow>
-                                            </td>
-                                            <td className="hidden px-3 py-2 sm:table-cell">
-                                                <TagList>
-                                                    {user.isAdmin ? (
-                                                        <Badge variant="primary">
-                                                            <Shield className="size-3" />
-                                                            {t("users.directory.badges.admin")}
-                                                        </Badge>
-                                                    ) : null}
-                                                    {user.roles.map((role) => (
-                                                        <Badge key={role}>{role}</Badge>
-                                                    ))}
-                                                    {hasLimits(user) ? (
-                                                        <Badge variant="warning">
-                                                            <MapPin className="size-3" />
-                                                            {t("users.directory.badges.limited")}
-                                                        </Badge>
-                                                    ) : null}
-                                                    {user.banned ? (
-                                                        <Badge variant="danger">
-                                                            <Ban className="size-3" />
-                                                            {t("users.directory.badges.banned")}
-                                                        </Badge>
-                                                    ) : null}
-                                                    {user.twoFactorEnabled ? (
-                                                        <Badge variant="success">2FA</Badge> // i18n-ignore: the same abbreviation in every language
-                                                    ) : null}
-                                                </TagList>
-                                            </td>
-                                            <td className={cn(settingType.hint, "hidden whitespace-nowrap px-3 py-2 lg:table-cell")}>
-                                                {isOnline(user.lastSeenAt, now) ? (
-                                                    <span
-                                                        className="inline-flex items-center gap-1.5 text-success"
-                                                        title={
-                                                            user.lastSeenAt
-                                                                ? format.dateTime(user.lastSeenAt)
-                                                                : undefined
-                                                        }
+                                                        ) : (
+                                                            t("users.directory.never")
+                                                        )}
+                                                        {user.lastCountry
+                                                            ? t("users.directory.country", {
+                                                                  country: user.lastCountry
+                                                              })
+                                                            : ""}
+                                                    </td>
+                                                    <td
+                                                        className={cn(
+                                                            settingType.hint,
+                                                            "hidden whitespace-nowrap px-3 py-2 lg:table-cell"
+                                                        )}
                                                     >
-                                                        <OnlineDot />
-                                                        {t("users.directory.online")}
-                                                    </span>
-                                                ) : user.lastSeenAt ? (
-                                                    <span title={format.dateTime(user.lastSeenAt)}>
-                                                        <RelativeTime iso={user.lastSeenAt} />
-                                                    </span>
-                                                ) : (
-                                                    t("users.directory.never")
-                                                )}
-                                                {user.lastCountry
-                                                    ? t("users.directory.country", {
-                                                          country: user.lastCountry
-                                                      })
-                                                    : ""}
-                                            </td>
-                                            <td className={cn(settingType.hint, "hidden whitespace-nowrap px-3 py-2 lg:table-cell")}>
-                                                {format.date(user.createdAt)}
-                                            </td>
-                                        </tr>
-                                    </ContextMenuTrigger>
-                                    <ContextMenuContent>
-                                        <ContextMenuItem
-                                            onSelect={() => router.push(`/admin/users/${user.id}`)}
-                                        >
-                                            <Shield className="size-4" />
-                                            {t("users.menu.openRecord")}
-                                            <MenuShortcut keys="Enter" />
-                                        </ContextMenuItem>
-                                        <ContextMenuSeparator />
-                                        {/* Asserting it rather than proving it,
+                                                        {format.date(user.createdAt)}
+                                                    </td>
+                                                </tr>
+                                            </ContextMenuTrigger>
+                                            <ContextMenuContent>
+                                                <ContextMenuItem
+                                                    onSelect={() =>
+                                                        router.push(`/admin/users/${user.id}`)
+                                                    }
+                                                >
+                                                    <Shield className="size-4" />
+                                                    {t("users.menu.openRecord")}
+                                                    <MenuShortcut keys="Enter" />
+                                                </ContextMenuItem>
+                                                <ContextMenuSeparator />
+                                                {/* Asserting it rather than proving it,
                                             which is what an administrator is
                                             for here: an address on a domain
                                             this instance cannot deliver to, or
@@ -595,78 +608,88 @@ export function UsersAdmin({
                                             because that is the difference
                                             anybody later asking how we know
                                             needs to see. */}
-                                        <ContextMenuItem
-                                            onSelect={() =>
-                                                void verify(user, "email", !user.emailVerified)
-                                            }
-                                        >
-                                            <MailCheck className="size-4" />
-                                            {user.emailVerified
-                                                ? t("users.menu.emailUnverify")
-                                                : t("users.menu.emailVerify")}
-                                        </ContextMenuItem>
-                                        {/* Nothing to verify where there is no
+                                                <ContextMenuItem
+                                                    onSelect={() =>
+                                                        void verify(
+                                                            user,
+                                                            "email",
+                                                            !user.emailVerified
+                                                        )
+                                                    }
+                                                >
+                                                    <MailCheck className="size-4" />
+                                                    {user.emailVerified
+                                                        ? t("users.menu.emailUnverify")
+                                                        : t("users.menu.emailVerify")}
+                                                </ContextMenuItem>
+                                                {/* Nothing to verify where there is no
                                             number: a factor confirmed and absent
                                             is a state nobody can get out of. */}
-                                        {user.phone && (
-                                            <ContextMenuItem
-                                                onSelect={() =>
-                                                    void verify(user, "phone", !user.phoneVerified)
-                                                }
-                                            >
-                                                <PhoneCall className="size-4" />
-                                                {user.phoneVerified
-                                                    ? t("users.menu.phoneUnverify")
-                                                    : t("users.menu.phoneVerify")}
-                                            </ContextMenuItem>
-                                        )}
-                                        {/* Not offered on your own row: viewing
+                                                {user.phone && (
+                                                    <ContextMenuItem
+                                                        onSelect={() =>
+                                                            void verify(
+                                                                user,
+                                                                "phone",
+                                                                !user.phoneVerified
+                                                            )
+                                                        }
+                                                    >
+                                                        <PhoneCall className="size-4" />
+                                                        {user.phoneVerified
+                                                            ? t("users.menu.phoneUnverify")
+                                                            : t("users.menu.phoneVerify")}
+                                                    </ContextMenuItem>
+                                                )}
+                                                {/* Not offered on your own row: viewing
                                             as yourself does nothing, and the
                                             three below are all refused by the
                                             service anyway - an administrator
                                             cannot shut or delete themselves. */}
-                                        {user.id !== viewerId && (
-                                            <>
-                                                <ContextMenuItem
-                                                    onSelect={() => void openAccount(user)}
-                                                >
-                                                    <Eye className="size-4" />
-                                                    {t("users.menu.openAccount")}
-                                                </ContextMenuItem>
-                                                <ContextMenuSeparator />
-                                                {user.banned ? (
-                                                    <ContextMenuItem
-                                                        onSelect={() => void liftBan(user)}
-                                                    >
-                                                        <Undo2 className="size-4" />
-                                                        {t("users.menu.liftSuspension")}
-                                                    </ContextMenuItem>
-                                                ) : (
-                                                    <ContextMenuItem
-                                                        variant="danger"
-                                                        onSelect={() => setSuspending(user)}
-                                                    >
-                                                        <Ban className="size-4" />
-                                                        {t("users.menu.suspend")}
-                                                    </ContextMenuItem>
+                                                {user.id !== viewerId && (
+                                                    <>
+                                                        <ContextMenuItem
+                                                            onSelect={() => void openAccount(user)}
+                                                        >
+                                                            <Eye className="size-4" />
+                                                            {t("users.menu.openAccount")}
+                                                        </ContextMenuItem>
+                                                        <ContextMenuSeparator />
+                                                        {user.banned ? (
+                                                            <ContextMenuItem
+                                                                onSelect={() => void liftBan(user)}
+                                                            >
+                                                                <Undo2 className="size-4" />
+                                                                {t("users.menu.liftSuspension")}
+                                                            </ContextMenuItem>
+                                                        ) : (
+                                                            <ContextMenuItem
+                                                                variant="danger"
+                                                                onSelect={() => setSuspending(user)}
+                                                            >
+                                                                <Ban className="size-4" />
+                                                                {t("users.menu.suspend")}
+                                                            </ContextMenuItem>
+                                                        )}
+                                                        <ContextMenuItem
+                                                            variant="danger"
+                                                            onSelect={() => void remove(user)}
+                                                        >
+                                                            <Trash2 className="size-4" />
+                                                            {t("users.menu.delete")}
+                                                            <ShortcutHint id="general.delete" />
+                                                        </ContextMenuItem>
+                                                    </>
                                                 )}
-                                                <ContextMenuItem
-                                                    variant="danger"
-                                                    onSelect={() => void remove(user)}
-                                                >
-                                                    <Trash2 className="size-4" />
-                                                    {t("users.menu.delete")}
-                                                    <ShortcutHint id="general.delete" />
-                                                </ContextMenuItem>
-                                            </>
-                                        )}
-                                    </ContextMenuContent>
-                                </ContextMenu>
+                                            </ContextMenuContent>
+                                        </ContextMenu>
+                                    )}
+                                />
                             )}
-                        />
-                    )}
-                </table>
-            </div>
+                        </table>
+                    </div>
+                </>
+            )}
 
             <SuspendDialog
                 person={suspending}
@@ -683,5 +706,34 @@ export function UsersAdmin({
                 />
             ) : null}
         </div>
+    );
+}
+
+/** The figures over the directory: how many accounts, and of what kind. */
+function CountsStrip({ counts, invites }: { counts: DirectoryCounts; invites: number }) {
+    const t = useTranslations("admin");
+    const format = useDisplayFormat();
+    const figures = [
+        { key: "total", value: counts.total },
+        { key: "activeToday", value: counts.activeToday },
+        { key: "newThisMonth", value: counts.newThisMonth },
+        { key: "admins", value: counts.admins },
+        { key: "limited", value: counts.limited },
+        { key: "banned", value: counts.banned },
+        { key: "invites", value: invites }
+    ] as const;
+    return (
+        <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
+            {figures.map((figure) => (
+                <div key={figure.key} className="min-w-0 rounded-lg border border-border px-3 py-2">
+                    <dt className={cn(settingType.small, "truncate text-muted-foreground")}>
+                        {t(`users.counts.${figure.key}`)}
+                    </dt>
+                    <dd className={cn(settingType.title, "font-semibold tabular-nums")}>
+                        {format.number(figure.value)}
+                    </dd>
+                </div>
+            ))}
+        </dl>
     );
 }

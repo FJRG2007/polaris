@@ -19,7 +19,7 @@ import { z } from "zod";
 import { RouterOsError, type RosRecord } from "../routeros";
 import type { Transport } from "../transport";
 import { nativeView } from "../inform/service";
-import { storedPlan } from "../network-service";
+import { storedPlan, storedWan } from "../network-service";
 import { getSetting, setSetting } from "@/lib/setting-store";
 import { clientsKey, findRouter, refusalFrom, routerOf } from "../service";
 import * as merge from "./merge";
@@ -40,7 +40,8 @@ const knownSchema = z.record(
     z.object({
         name: z.string().max(64).default(""),
         firstSeen: z.string(),
-        lastSeen: z.string()
+        lastSeen: z.string(),
+        line: z.boolean().optional()
     })
 );
 
@@ -86,10 +87,21 @@ export function seenKnown(
     const next: Record<string, merge.KnownClient> = { ...known };
     let changed = false;
     for (const client of clients) {
-        if (!client.online) continue;
         const was = known[client.mac];
+        if (client.line) {
+            if (was && !was.line) {
+                next[client.mac] = { ...was, line: true };
+                changed = true;
+            }
+            continue;
+        }
+        if (!client.online) continue;
         const stamp = new Date(now).toISOString();
-        if (!was) {
+        if (was?.line) {
+            const { line: _line, ...rest } = was;
+            next[client.mac] = { ...rest, lastSeen: stamp };
+            changed = true;
+        } else if (!was) {
             next[client.mac] = { name: "", firstSeen: stamp, lastSeen: stamp };
             changed = true;
         } else if (now - Date.parse(was.lastSeen) >= SEEN_EVERY_MS) {
@@ -162,10 +174,34 @@ export function forgetClients(routerId: string): void {
     held.delete(routerId);
 }
 
+/**
+ * Which ports face the provider and which interfaces are bridges. Only marks rows: a
+ * router that will not answer these still has its devices, with nothing set aside.
+ */
+async function readSides(
+    router: Pick<ReturnType<typeof routerOf>, "list">,
+    routerId: string
+): Promise<{ outside: string[]; bridges: string[] }> {
+    const [members, dhcpClients, interfaces, wan] = await Promise.all([
+        router.list("/interface/list/member", ["list", "interface", "disabled"]).catch(() => []),
+        router.list("/ip/dhcp-client", ["interface", "disabled"]).catch(() => []),
+        router.list("/interface", ["name", "type"]).catch(() => []),
+        storedWan(routerId).catch(() => null)
+    ]);
+    return {
+        outside: merge.outsidePorts({
+            lines: wan?.lines.map((one) => one.interface) ?? [],
+            members,
+            dhcpClients
+        }),
+        bridges: interfaces.filter((one) => one.type === "bridge").map((one) => one.name ?? "")
+    };
+}
+
 async function readFromRouter(routerId: string, transport?: Transport, now = Date.now()) {
     const router = routerOf(await findRouter(routerId), transport);
     const names = Object.keys(SOURCES) as (keyof typeof SOURCES)[];
-    const [answers, plan, known, stations, policies] = await Promise.all([
+    const [answers, plan, known, stations, policies, sides] = await Promise.all([
         Promise.allSettled(
             names.map((name) =>
                 name === "leases"
@@ -179,7 +215,8 @@ async function readFromRouter(routerId: string, transport?: Transport, now = Dat
         storedPlan(routerId),
         readKnown(routerId),
         accessPointStations(now),
-        memberPolicies(routerId).catch(() => ({}))
+        memberPolicies(routerId).catch(() => ({})),
+        readSides(router, routerId)
     ]);
     const refused = names.flatMap((name, index) => {
         const answer = answers[index]!;
@@ -214,6 +251,8 @@ async function readFromRouter(routerId: string, transport?: Transport, now = Dat
         networks,
         known,
         policies,
+        outside: sides.outside,
+        bridges: sides.bridges,
         now
     });
     const next = seenKnown(known, clients, now);

@@ -11,7 +11,7 @@ import { appAutomationNodeSlots } from "@/lib/app-extensions/registry";
 import { z } from "zod";
 import * as core from "@polaris/core";
 import { revalidatePath } from "next/cache";
-import { requirePermission } from "@/lib/session";
+import { requirePermission, sessionCan } from "@/lib/session";
 import { getTranslations } from "@/lib/i18n/request";
 import { translate } from "@/lib/i18n/translate";
 import * as service from "@/lib/automations/service";
@@ -172,6 +172,11 @@ export interface AppTemplateCard {
     readonly description: string;
 }
 
+/** A template an installed app builds on its own screens, as the gallery shows it: picking it opens `href`. */
+export interface LinkedTemplateCard extends AppTemplateCard {
+    readonly href: string;
+}
+
 /**
  * The shelves this account may create an automation on (its own, and the
  * organizations it administers), and the templates it may start from.
@@ -183,6 +188,8 @@ export async function creatableShelvesAction(): Promise<
         templates: core.AutomationTemplate[];
         /** The templates installed apps bring, worded here; their keys are in `templates` too. */
         appTemplates: AppTemplateCard[];
+        /** The templates an installed app builds on its own screens, worded here; picking one opens it. */
+        linkedTemplates: LinkedTemplateCard[];
     }>
 > {
     try {
@@ -193,13 +200,22 @@ export async function creatableShelvesAction(): Promise<
             availableTemplates()
         ]);
         const locale = await getLocale();
+        // The ones an installed app builds itself, only for somebody who may use that app.
+        const user = await requirePermission("automations.use");
+        const linkedTemplates: LinkedTemplateCard[] = [];
+        for (const link of core.appTemplateLinks(locale)) {
+            if (!(await sessionCan(user, link.permission as core.Permission).catch(() => false)))
+                continue;
+            const { permission: _permission, ...card } = link;
+            linkedTemplates.push(card);
+        }
         const appTemplates = templates.flatMap((key) => {
             const view = core.appTemplateView(key, locale);
             return view
                 ? [{ key, app: view.app, name: view.name, description: view.description }]
                 : [];
         });
-        return { ok: true, orgs, openOrgId, templates, appTemplates };
+        return { ok: true, orgs, openOrgId, templates, appTemplates, linkedTemplates };
     } catch (caught) {
         return failure(caught);
     }
@@ -608,8 +624,40 @@ export async function rerunAction(input: unknown): Promise<Result<{ runId: strin
 
 const testRunInput = z.object({
     automationId: id,
+    triggerNodeId: z.string().min(1).max(64).optional(),
+    /** The trigger data the editor showed and the person may have changed. */
+    data: z
+        .record(z.string(), z.unknown())
+        .refine(
+            (value) => core.byteLength(JSON.stringify(value)) <= core.AUTOMATION_LIMITS.pinBytes
+        )
+        .optional()
+});
+
+const testInputRequest = z.object({
+    automationId: id,
     triggerNodeId: z.string().min(1).max(64).optional()
 });
+
+/** What "Run test" would start the trigger with and where that came from, for the editor to show first. */
+export async function testInputAction(
+    input: unknown
+): Promise<Result<{ input: history.TestInputView }>> {
+    const parsed = testInputRequest.safeParse(input);
+    if (!parsed.success) return invalid();
+    try {
+        return {
+            ok: true,
+            input: await history.testInputFor(
+                await actor(),
+                parsed.data.automationId,
+                parsed.data.triggerNodeId
+            )
+        };
+    } catch (caught) {
+        return failure(caught);
+    }
+}
 
 export async function startTestRunAction(input: unknown): Promise<Result<{ runId: string }>> {
     const parsed = testRunInput.safeParse(input);
@@ -618,7 +666,8 @@ export async function startTestRunAction(input: unknown): Promise<Result<{ runId
         const answer = await history.startTestRun(
             await actor(),
             parsed.data.automationId,
-            parsed.data.triggerNodeId
+            parsed.data.triggerNodeId,
+            parsed.data.data
         );
         if ("problems" in answer)
             return {

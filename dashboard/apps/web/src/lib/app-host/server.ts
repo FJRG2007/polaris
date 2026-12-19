@@ -158,6 +158,7 @@ const load = {
     cronPass: once(() => import("@/lib/cron/job-context")),
     deckLive: once(() => import("@/lib/deck/live")),
     deployDial: once(() => import("@/lib/deploy/dial")),
+    deployHostNetwork: once(() => import("@/lib/deploy/host-network")),
     deployReleases: once(() => import("@/lib/deploy/releases")),
     deployRuntime: once(() => import("@/lib/deploy/runtime")),
     sidecarSwitch: once(() => import("@/lib/sidecar-switch")),
@@ -173,6 +174,7 @@ const load = {
     networkLegs: once(() => import("@/lib/router/equipment/leg-service")),
     serverOptions: once(() => import("@/lib/server-options")),
     neighbors: once(() => import("@/lib/storage-whereabouts/neighbors")),
+    lanTable: once(() => import("@/lib/router/equipment/clients/table")),
     i18nLocaleService: once(() => import("@/lib/i18n/locale-service")),
     i18nRequest: once(() => import("@/lib/i18n/request")),
     mcpActingUser: once(() => import("@/lib/mcp/acting-user")),
@@ -194,7 +196,7 @@ const load = {
     requestContext: once(() => import("@/lib/request-context")),
     safeFetch: once(() => import("@/lib/safe-fetch")),
     seasonalService: once(() => import("@/lib/seasonal-service")),
-    geoip: once(() => import("@/lib/analytics-geoip")),
+    geoip: once(() => import("@/lib/ip-location")),
     serverMetricsService: once(() => import("@/lib/server-metrics-service")),
     peopleSearch: once(() => import("@/lib/people-search")),
     session: once(() => import("@/lib/session")),
@@ -538,6 +540,10 @@ export const serverHost = {
     deployDial: {
         localDialHost: later(load.deployDial, "localDialHost")
     },
+    deployHostNetwork: {
+        reconcileHostNetwork: later(load.deployHostNetwork, "reconcileHostNetwork"),
+        runsOnHostNetwork: later(load.deployHostNetwork, "runsOnHostNetwork")
+    },
     deployReleases: {
         currentReleaseRef: later(load.deployReleases, "currentReleaseRef"),
         serviceRef: later(load.deployReleases, "serviceRef")
@@ -607,9 +613,13 @@ export const serverHost = {
     // given a device by its MAC and has to find the address it was lent. Empty
     // where it cannot be read (no host daemon, no host-network container).
     hostNetwork: {
-        readNeighborTable: later(load.neighbors, "readNeighborTable"),
+        // The host's table plus what the managed routers list, so a device on a
+        // network the server holds no leg on is still found by its MAC.
+        readNeighborTable: later(load.lanTable, "readLanTable"),
         /** @deprecated The British spelling, kept for apps built before the rename. enigma:allow-british */
-        readNeighbourTable: later(load.neighbors, "readNeighborTable")
+        readNeighbourTable: later(load.lanTable, "readLanTable"),
+        /** The maker a hardware address belongs to, or null. */
+        vendorOf: later(load.lanTable, "vendorOfMac")
     },
     // Which language to write in. An app ships its own catalogs and formats
     // them with `defineCatalogs` from @polaris/core; what it needs from here is

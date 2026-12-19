@@ -16,6 +16,7 @@ import {
     clientFamily,
     describeClient,
     describeDevice,
+    polarisAppName,
     userAgentAllowed,
     userAgentMatches
 } from "../src/user-agent.js";
@@ -363,5 +364,25 @@ describe("the program family behind an API call", () => {
         expect(clientFamily(undefined)).toBe(NO_CLIENT);
         expect(clientFamily("  ")).toBe(NO_CLIENT);
         expect(clientFamily("my-deploy-script/1.0")).toBe(OTHER_CLIENT);
+    });
+});
+
+describe("polarisAppName", () => {
+    it("names the desktop app, whose brand hints would say Chrome", () => {
+        expect(
+            polarisAppName(
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Polaris/0.1.15 Chrome/134.0.6998.205 Electron/35.7.5 Safari/537.36"
+            )
+        ).toBe("Polaris Desktop");
+    });
+
+    it("names the phone app, and nothing for a browser", () => {
+        expect(
+            polarisAppName(
+                "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36 PolarisMobile/1.2.0"
+            )
+        ).toBe("Polaris Mobile");
+        expect(polarisAppName(CHROME_WINDOWS)).toBeNull();
+        expect(polarisAppName("Mozilla/5.0 Polaris/1.0 Chrome/131.0.0.0")).toBeNull();
     });
 });

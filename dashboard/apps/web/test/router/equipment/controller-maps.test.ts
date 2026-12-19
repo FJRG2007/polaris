@@ -29,6 +29,8 @@ vi.mock("@/lib/host-address", () => ({ getHostLanIp: async () => "192.168.88.10"
 const service = await import("@/lib/router/equipment/service");
 const { applyNetworkPlan, applyWanPlan, guessTrunkPorts } =
     await import("@/lib/router/equipment/network-service");
+const { reconcileSavedWifi } = await import("@/lib/router/equipment/wifi-reconcile");
+const drift = await import("@/lib/router/equipment/wifi-drift-state");
 
 const PIN = Array.from({ length: 32 }, () => "AB")
     .join(":")
@@ -402,5 +404,98 @@ describe("one controller, two routers", () => {
         await service.removeEquipment(controller.id);
         expect(settings.has(secondMap)).toBe(false);
         expect(settings.has(`router.equipment.networks.${second.id}`)).toBe(true);
+    });
+});
+
+describe("saved Wi-Fi the controller lacks", () => {
+    let listed: object[] = [];
+    let down = false;
+    const wlanconf: fx.Route = (request) => {
+        if (!onController(request) || request.method !== "GET") return undefined;
+        if (!request.url.split("?")[0]!.endsWith("/rest/wlanconf")) return undefined;
+        return down ? { status: 500, body: "" } : { body: fx.enveloped(listed) };
+    };
+    const setup = async () => {
+        listed = [];
+        down = false;
+        const transport = lan(wlanconf);
+        const controller = await service.addEquipment(
+            deviceInput("unifi", CONTROLLER_HOST),
+            transport
+        );
+        const router = await service.addEquipment(
+            deviceInput("routeros", "192.168.88.1"),
+            transport
+        );
+        const input = {
+            routerId: router.id,
+            plan: planWith("a1", 30),
+            wifiPasswords: { a1: "a-long-passphrase" }
+        };
+        await applyNetworkPlan(input, transport);
+        const mapKey = `router.equipment.unifi-map.${router.id}.${controller.id}`;
+        const map = JSON.parse(settings.get(mapKey)!) as Record<string, { wlan: string }>;
+        listed = [{ _id: map.a1!.wlan, name: "SSID 30" }];
+        const stuck = () =>
+            settings.set(
+                drift.driftKey(router.id),
+                JSON.stringify({ [controller.id]: { name: controller.name, fails: 3, nextAt: 0 } })
+            );
+        return { transport, controller, router, input, stuck };
+    };
+    const writesTo = (transport: ReturnType<typeof lan>, from: number) =>
+        transport.sent.slice(from).filter((one) => onController(one) && one.method !== "GET");
+
+    it("stops being reported once the controller has it, without writing to it", async () => {
+        const { transport, router, stuck } = await setup();
+        stuck();
+        const before = transport.sent.length;
+        await expect(reconcileSavedWifi(transport)).resolves.toEqual({ applied: 0, failed: 0 });
+        expect(writesTo(transport, before)).toEqual([]);
+        expect(await drift.stuckControllers(router.id)).toEqual([]);
+    });
+
+    it("stops being reported once an Apply puts it on", async () => {
+        const { transport, router, input, stuck } = await setup();
+        stuck();
+        await applyNetworkPlan(input, transport);
+        expect(settings.has(drift.driftKey(router.id))).toBe(false);
+    });
+
+    it("counts a controller that cannot be listed as a failure, and waits before asking again", async () => {
+        const { transport, router, controller } = await setup();
+        down = true;
+        const now = 1_000_000;
+        await expect(reconcileSavedWifi(transport, now)).resolves.toEqual({
+            applied: 0,
+            failed: 1
+        });
+        expect((await drift.readDrift(router.id))[controller.id]).toEqual({
+            name: controller.name,
+            fails: 1,
+            nextAt: now + 120_000
+        });
+        const before = transport.sent.length;
+        await reconcileSavedWifi(transport, now + 1000);
+        expect(transport.sent.slice(before).filter(onController)).toEqual([]);
+    });
+
+    it("puts back only the missing Wi-Fi and forgets the failures", async () => {
+        const { transport, router, stuck } = await setup();
+        stuck();
+        listed = [];
+        const before = transport.sent.length;
+        await expect(reconcileSavedWifi(transport)).resolves.toEqual({ applied: 1, failed: 0 });
+        const writes = writesTo(transport, before);
+        expect(writes.some((one) => one.url.includes("/rest/wlanconf"))).toBe(true);
+        expect(writes.filter((one) => one.method === "DELETE")).toEqual([]);
+        expect(await drift.stuckControllers(router.id)).toEqual([]);
+    });
+
+    it("is forgotten when the controller is removed", async () => {
+        const { router, controller, stuck } = await setup();
+        stuck();
+        await service.removeEquipment(controller.id);
+        expect(settings.has(drift.driftKey(router.id))).toBe(false);
     });
 });

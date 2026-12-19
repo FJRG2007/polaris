@@ -35,6 +35,8 @@
     "dashboard/apps/web/src/app/api/alerts/[id]/[token]/route.ts": "alert publish address: the address secret is the credential (resolveAddress)",
     "dashboard/apps/web/src/app/api/alerts/[id]/route.ts": "alert publish address: the address secret is the credential (resolveAddress)",
     "dashboard/apps/web/src/app/api/analytics/collect/route.ts": "tracker beacon from visitors' browsers: site key, limited per address",
+    "dashboard/apps/web/src/app/api/analytics/heatmap/route.ts": "heatmap beacon from visitors' browsers: site key and the site's switch, limited per address",
+    "dashboard/apps/web/src/app/api/analytics/replay/route.ts": "replay beacon from visitors' browsers: site key and the site's switch, limited per address, size capped",
     "dashboard/apps/web/src/app/api/app-bundles/[app]/[version]/[...file]/route.ts": "app bundle files addressed by digest; the server half is never served",
     "dashboard/apps/web/src/app/api/app-bundles/action/route.ts": "app server actions: each action checks its caller; origin check and body cap here",
     "dashboard/apps/web/src/app/api/automations/hooks/[token]/route.ts": "automation webhook: capability URL, hashed token, trigger checks, delivery log",
