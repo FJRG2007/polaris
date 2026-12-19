@@ -18,6 +18,8 @@
 
 import { WebSocketServer } from "ws";
 import { createServer } from "node:http";
+import { createServer as createSocketServer } from "node:net";
+import { networkInterfaces } from "node:os";
 import { spawn } from "node:child_process";
 import { randomUUID, timingSafeEqual } from "node:crypto";
 import {
@@ -375,4 +377,52 @@ function relaySession(ws, target) {
     });
 }
 
-http.listen(PORT, "0.0.0.0", () => console.log(`Matter bridge listening on ${PORT}`));
+/**
+ * Where the API answers.
+ *
+ * On a container network, everywhere: that network is the only thing that can
+ * reach it. On the host's own network (BRIDGE_HOST_NETWORK, set by Polaris so
+ * device discovery sees the machine's networks) "everywhere" would include the
+ * LAN, so it listens only on loopback and on the addresses of container
+ * bridges (`docker0`, `br-*`), which is where Polaris and the camera relay come
+ * from. The account in front of it stays on either way. The set is read again
+ * every half minute, because a bridge network can appear after the bridge starts.
+ */
+const HOST_NETWORK = process.env.BRIDGE_HOST_NETWORK === "1";
+
+function privateAddresses() {
+    const found = new Set(["127.0.0.1"]);
+    for (const [name, entries] of Object.entries(networkInterfaces())) {
+        if (name !== "docker0" && !name.startsWith("br-")) continue;
+        for (const entry of entries ?? []) if (entry.family === "IPv4") found.add(entry.address);
+    }
+    return found;
+}
+
+if (!HOST_NETWORK) {
+    http.listen(PORT, "0.0.0.0", () => console.log(`Matter bridge listening on ${PORT}`));
+} else {
+    const open = new Map();
+    const reconcile = () => {
+        const wanted = privateAddresses();
+        for (const [address, listener] of open) {
+            if (wanted.has(address)) continue;
+            listener.close();
+            open.delete(address);
+        }
+        for (const address of wanted) {
+            if (open.has(address)) continue;
+            // Each address gets a plain socket server that hands its connections to
+            // the one HTTP server, so requests and upgrades are handled in one place.
+            const listener = createSocketServer((socket) => http.emit("connection", socket));
+            listener.on("error", (error) => {
+                console.error(`Matter bridge cannot listen on ${address}:${PORT} (${error.code ?? error.message})`);
+                open.delete(address);
+            });
+            listener.listen(PORT, address, () => console.log(`Matter bridge listening on ${address}:${PORT}`));
+            open.set(address, listener);
+        }
+    };
+    reconcile();
+    setInterval(reconcile, 30_000).unref();
+}

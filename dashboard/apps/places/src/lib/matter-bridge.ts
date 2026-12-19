@@ -31,6 +31,7 @@ import { assertServer, findService, serviceUrls, type ServiceUrls } from "./side
 
 const { installApp } = host.appsInstallService;
 const { installEnvSecret, installEnvValue } = host.appsInstallSecret;
+const { reconcileHostNetwork } = host.deployHostNetwork;
 
 const BRIDGE_APP = "matter-bridge";
 
@@ -42,6 +43,10 @@ export interface BridgeEndpoint extends ServiceUrls {
 export async function matterBridge(serverId: string): Promise<BridgeEndpoint | null> {
     const bridge = await findService(BRIDGE_APP, serverId);
     if (!bridge) return null;
+    // A bridge installed before it ran on the host's network moves onto it, once,
+    // the next time anything asks for it: a redeploy that keeps its fabric. Not
+    // waited for, and never a reason for this call to fail.
+    void reconcileHostNetwork(bridge.applicationId, bridge.ownerId).catch(() => undefined);
     const [urls, username, password] = await Promise.all([
         serviceUrls(bridge.applicationId, bridge.ownerId),
         installEnvValue(bridge.applicationId, bridge.ownerId, "BRIDGE_USERNAME", "polaris"),

@@ -52,6 +52,7 @@ import { VPN_ENGINE_APP } from "./vpn/settings";
 import { projectEntryWhere } from "./deploy-project-access";
 import { releaseEnvFor, releaseImageFor } from "./app-extensions/registry";
 import { findApp } from "@/lib/apps/catalog";
+import { hostNetworkImageFor } from "@/lib/deploy/host-network";
 import { dropGrantsOfGoneDomains } from "@/lib/access/grants";
 import { forgetSubject } from "@/lib/access/forget";
 import { speaksHttp } from "@/lib/deploy/portless";
@@ -156,6 +157,7 @@ import {
     shortHash,
     slugify,
     type AppDeployPlan,
+    hostNetworkPlan,
     type DeployResult,
     type HttpLogEntry,
     type HttpMetricPoint,
@@ -3513,6 +3515,12 @@ async function buildAppPlan(
               }
             : {})
     };
+    // The Matter bridge alone runs on the host's own network (see
+    // `deploy/host-network.ts`): nothing published, no route, no names. Never a
+    // kept or overlapping release, which would be a second copy on the same ports.
+    const hostImage = kept || cutover ? null : await hostNetworkImageFor(app);
+    const finalPlan =
+        hostImage && planned.build.imageRef === hostImage ? hostNetworkPlan(planned) : planned;
     let gitSource: GitSource | undefined;
     if (typeof source.repoUrl === "string" && source.repoUrl) {
         gitSource = {
@@ -3571,14 +3579,14 @@ async function buildAppPlan(
               }
             : undefined;
     return {
-        plan: planned,
+        plan: finalPlan,
         target: app.target,
         gitSource,
         uploadArchive,
         buildConfig: app.buildConfig,
         buildCommands,
         keepsHistory: deployReleases.keepsReleases(app),
-        liveNames: names.enabled && !kept ? names.live : null,
+        liveNames: names.enabled && !kept && !finalPlan.hostNetwork ? names.live : null,
         cutover: release ? cutover : await changesOver(app, ownerId),
         closesPort,
         unresolved: references.unresolved,
