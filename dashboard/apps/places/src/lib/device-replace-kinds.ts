@@ -11,10 +11,9 @@ import { deviceKind, type DeviceView } from "./device-kinds";
 const LABELS_PER_DEVICE = 20;
 
 /**
- * Why `old` cannot be replaced by `next`, or null when it can. A device that is
- * still working is not a replacement candidate: a reset lamp leaves its old
- * entry gone or silent, and replacing a lamp that answers would remove one that
- * is still in use.
+ * Why `old` cannot be replaced by `next`, or null when it can. One that still
+ * reports online is allowed: a reset lamp's old entry often does, and the
+ * picker sorts it after the gone and silent ones (`replaceable`).
  */
 export function replaceIssue(
     next: Pick<DeviceView, "id" | "kind" | "gone" | "placeId">,
@@ -24,7 +23,6 @@ export function replaceIssue(
     if (next.gone) return "That device is no longer connected";
     if (deviceKind(next.kind) !== deviceKind(old.kind))
         return "A device can only replace one of the same kind";
-    if (!old.gone && old.online) return "That device is still working";
     if (next.placeId && old.placeId && next.placeId !== old.placeId)
         return "Those devices are at different places";
     return null;
@@ -35,7 +33,11 @@ export function replaceable(
     next: Pick<DeviceView, "id" | "kind" | "gone" | "placeId">,
     all: readonly DeviceView[]
 ): DeviceView[] {
-    return all.filter((old) => replaceIssue(next, old) === null);
+    // Gone first, then silent, then the ones still answering.
+    const rank = (device: DeviceView) => (device.gone ? 0 : device.online ? 2 : 1);
+    return all
+        .filter((old) => replaceIssue(next, old) === null)
+        .sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
 }
 
 /** The labels the new device ends up with: its own, then the old one's, within

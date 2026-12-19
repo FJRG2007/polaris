@@ -20,6 +20,7 @@ let grants: Row[] = [];
 let createdLabels: Row[] = [];
 let deleted: string[] = [];
 let announced: unknown[] = [];
+let moves: { table: string; from: string; to: string }[] = [];
 
 /** A statement as text, with the identifiers put in and the bound values apart. */
 function flat(query: { strings: string[]; values: unknown[] }) {
@@ -68,6 +69,11 @@ const tx = {
     },
     $executeRaw: async (query: any) => {
         const { text, params } = flat(query);
+        if (text.startsWith("UPDATE") && text.includes('SET "deviceId"')) {
+            const table = text.match(/UPDATE "(\w+)"/)![1]!;
+            moves.push({ table, to: params[0] as string, from: params[1] as string });
+            return;
+        }
         const table = Object.keys(documents).find((name) => text.includes(`"${name}"`))!;
         const [json, id] = params as [string, string];
         documents[table]!.find((doc) => doc.id === id)!.value = JSON.parse(json);
@@ -141,6 +147,7 @@ beforeEach(() => {
     createdLabels = [];
     deleted = [];
     announced = [];
+    moves = [];
 });
 
 describe("which device can replace which", () => {
@@ -152,12 +159,13 @@ describe("which device can replace which", () => {
         expect(replaceIssue(next, { ...old, online: true, gone: "away" })).toBeNull();
     });
 
-    it("refuses itself, another kind, one that still works, and another place", () => {
+    it("refuses itself, another kind and another place", () => {
         expect(replaceIssue(next, { ...old, id: "n" })).toBe("Choose another device to replace");
         expect(replaceIssue(next, { ...old, kind: "lock" })).toBe(
             "A device can only replace one of the same kind"
         );
-        expect(replaceIssue(next, { ...old, online: true })).toBe("That device is still working");
+        // One that still reports online is allowed: a reset lamp's old entry may.
+        expect(replaceIssue(next, { ...old, online: true })).toBeNull();
         expect(replaceIssue(next, { ...old, placeId: "p2" })).toBe(
             "Those devices are at different places"
         );
@@ -214,10 +222,27 @@ describe("replacing a device", () => {
         expect((announced[0] as unknown[])[2]).toEqual(["old"]);
     });
 
-    it("refuses a working device and changes nothing", async () => {
+    it("replaces one that still reports online", async () => {
         devices.find((each) => each.id === "old")!.online = true;
+        await replaceDevice("install", "new", "old");
+        expect(deleted).toEqual(["old"]);
+    });
+
+    it("moves the old device's history to the new one before removing it", async () => {
+        await replaceDevice("install", "new", "old");
+        expect(moves.map((move) => move.table).sort()).toEqual([
+            "PlaceDeviceEvent",
+            "PlaceDeviceReading",
+            "PlaceDeviceReadingHour"
+        ]);
+        expect(moves.every((move) => move.from === "old" && move.to === "new")).toBe(true);
+        expect(deleted).toEqual(["old"]);
+    });
+
+    it("refuses another kind and changes nothing", async () => {
+        devices.find((each) => each.id === "old")!.kind = "lock";
         await expect(replaceDevice("install", "new", "old")).rejects.toThrow(
-            "That device is still working"
+            "A device can only replace one of the same kind"
         );
         expect(deleted).toEqual([]);
         expect(devices.find((each) => each.id === "new")!.name).toBe("Lamp 2");

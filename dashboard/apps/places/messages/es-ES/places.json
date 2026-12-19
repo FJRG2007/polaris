@@ -503,7 +503,6 @@
         "groupNone": "Ninguna luz pudo hacerlo",
         "replaceSelf": "Elige otro dispositivo a reemplazar",
         "replaceKind": "Un dispositivo solo puede reemplazar a otro del mismo tipo",
-        "replaceWorking": "Ese dispositivo sigue funcionando",
         "replacePlaces": "Esos dispositivos están en lugares distintos",
         "linkClosed": "Este enlace no abre nada ahora mismo",
         "linkTooMany": "Demasiadas pulsaciones. Espera un minuto y vuelve a probar",
@@ -2301,7 +2300,7 @@
     "deviceDialog": {
         "replaces": "Reemplaza a",
         "replacesNone": "Nada",
-        "replacesHint": "Elige la entrada antigua de una lámpara que reiniciaste o cambiaste. Su nombre, sala, grupos, automatizaciones y accesos compartidos pasan a este, y la entrada antigua se elimina.",
+        "replacesHint": "Elige la entrada antigua de una lámpara que reiniciaste o cambiaste. Su nombre, sala, grupos, automatizaciones, accesos compartidos e historial pasan a este, y la entrada antigua se elimina.",
         "replaceConfirm": "Reemplazarlo",
         "replacing": "Reemplazando",
         "sourceName": "En la app del fabricante se llama \"{name}\".",

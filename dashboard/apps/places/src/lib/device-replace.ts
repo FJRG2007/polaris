@@ -6,8 +6,9 @@
  * Carried over: the name, the area, the place and room, whether it may be
  * operated, its battery line, which readings are kept, its labels (so its
  * groups), the automations and wall panels that name it - Places' own and the
- * central ones - and what was lent of it. Not carried: its history, which goes
- * with the old entry, since it was another device's readings.
+ * central ones - what was lent of it, and its history (events and readings),
+ * which is moved rather than lost: a row the new device already has is kept as
+ * it is and the old duplicate goes with the old entry.
  *
  * All or nothing: one transaction, so a failure leaves both devices as they were.
  *
@@ -52,6 +53,23 @@ const REFERENCES = [
     ["Automation", "draft"],
     ["AutomationVersion", "graph"]
 ] as const;
+
+/** The tables that hold a device's history, with the columns that make a row
+ *  the same row (what a move must not collide with). */
+const HISTORY = [
+    ["PlaceDeviceEvent", `"externalId" IS NOT NULL AND e."externalId" = "PlaceDeviceEvent"."externalId"`],
+    ["PlaceDeviceReading", `e."measure" = "PlaceDeviceReading"."measure" AND e."at" = "PlaceDeviceReading"."at"`],
+    ["PlaceDeviceReadingHour", `e."measure" = "PlaceDeviceReadingHour"."measure" AND e."hour" = "PlaceDeviceReadingHour"."hour"`]
+] as const;
+
+/** Move a device's history onto another, additively: nothing is deleted here. */
+async function moveHistory(tx: Tx, from: string, to: string): Promise<void> {
+    for (const [table, same] of HISTORY) {
+        await tx.$executeRaw(
+            Prisma.sql`UPDATE ${Prisma.raw(`"${table}"`)} SET "deviceId" = ${to}::uuid WHERE "deviceId" = ${from}::uuid AND NOT EXISTS (SELECT 1 FROM ${Prisma.raw(`"${table}"`)} e WHERE e."deviceId" = ${to}::uuid AND ${Prisma.raw(same)})`
+        );
+    }
+}
 
 /** Point every document of one JSON column that names `from` at `to`. */
 async function rewrite(
@@ -131,6 +149,7 @@ export async function replaceDevice(
             where: { subjectType: "place.device", subjectId: old.id },
             data: { subjectId: next.id }
         });
+        await moveHistory(tx, old.id, next.id);
         await tx.placeDevice.delete({ where: { id: old.id } });
     });
     // Nothing is left pointing at the old one, but a grant made while this ran

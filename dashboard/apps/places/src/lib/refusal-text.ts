@@ -208,7 +208,6 @@ const EXACT: ReadonlyMap<string, PlacesKey> = new Map<string, PlacesKey>([
     ["None of the lights could do that", "refusals.groupNone"],
     ["Choose another device to replace", "refusals.replaceSelf"],
     ["A device can only replace one of the same kind", "refusals.replaceKind"],
-    ["That device is still working", "refusals.replaceWorking"],
     ["Those devices are at different places", "refusals.replacePlaces"],
     ["This place has all the labels it can", "refusals.labelsFull"],
     ["That label is at another place", "refusals.labelElsewhere"],

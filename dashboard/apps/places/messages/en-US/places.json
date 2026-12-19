@@ -503,7 +503,6 @@
         "groupNone": "None of the lights could do that",
         "replaceSelf": "Choose another device to replace",
         "replaceKind": "A device can only replace one of the same kind",
-        "replaceWorking": "That device is still working",
         "replacePlaces": "Those devices are at different places",
         "linkClosed": "This link does not open anything right now",
         "linkTooMany": "Too many presses. Wait a minute and try again",
@@ -2301,7 +2300,7 @@
     "deviceDialog": {
         "replaces": "Replaces",
         "replacesNone": "Nothing",
-        "replacesHint": "Pick the old entry of a lamp you reset or swapped. Its name, room, groups, automations and shared access move here, and the old entry is removed.",
+        "replacesHint": "Pick the old entry of a lamp you reset or swapped. Its name, room, groups, automations, shared access and history move here, and the old entry is removed.",
         "replaceConfirm": "Replace it",
         "replacing": "Replacing",
         "sourceName": "Its maker's app calls it \"{name}\".",
