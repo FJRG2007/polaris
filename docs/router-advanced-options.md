@@ -201,20 +201,20 @@ traffic through the router, not between two devices on the same switch.
 
 ### 2.3 Internet and inbound
 
-| Item                                                                | Today                                                                                 |
-| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| Failover, balance, probe, weight, static gateway or DHCP            | done                                                                                  |
-| Distance, MSS clamp, DNS from the line                              | P1                                                                                    |
-| PPPoE                                                               | no                                                                                    |
-| Check interval, failure threshold, several probes (Netwatch design) | no                                                                                    |
-| Port forwards (`/ip firewall nat dst-nat`, with hairpin)            | partial (the Router app has a forward dialog for the Linux machine, not for RouterOS) |
-| UPnP / NAT-PMP (`/ip upnp`) with the list of active mappings        | no                                                                                    |
-| Dynamic DNS (provider update from Polaris, or `/ip cloud`)          | no                                                                                    |
-| VPN into the router (WireGuard server and peers)                    | partial (VPN app exists on its own; not bound to the router)                          |
-| Outage history and uptime per line                                  | no                                                                                    |
+| Item                                                                | Today                                                                                                                                                                  |
+| ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Failover, balance, probe, weight, static gateway or DHCP            | done                                                                                                                                                                   |
+| Distance, MSS clamp, DNS from the line                              | P1                                                                                                                                                                     |
+| PPPoE                                                               | no                                                                                                                                                                     |
+| Check interval, failure threshold, several probes (Netwatch design) | no                                                                                                                                                                     |
+| Port forwards (`/ip firewall nat dst-nat`, with hairpin)            | partial (the Router app has a forward dialog for the Linux machine, not for RouterOS)                                                                                  |
+| UPnP / NAT-PMP (`/ip upnp`) with the list of active mappings        | no                                                                                                                                                                     |
+| Dynamic DNS (provider update from Polaris, or `/ip cloud`)          | no                                                                                                                                                                     |
+| VPN into the router (WireGuard server and peers)                    | done for RouterOS: interfaces, road-warrior peers, device wizard with a QR shown once (`E/wireguard.ts`, `E/wireguard-service.ts`); the separate VPN app is unaffected |
+| Outage history and uptime per line                                  | no                                                                                                                                                                     |
 
 Order: port forwards, PPPoE, Netwatch design (interval, threshold, probes), outage history,
-DDNS, UPnP, VPN.
+DDNS, UPnP.
 
 ### 2.4 Wi-Fi, access points and switches, pushed natively
 
