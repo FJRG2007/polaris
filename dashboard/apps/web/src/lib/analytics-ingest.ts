@@ -16,6 +16,8 @@
  * supplies it.
  */
 
+import { pruneHeatmaps } from "@/lib/analytics-heatmap";
+import { pruneReplays } from "@/lib/analytics-replay";
 import { pruneRejections } from "@/lib/analytics-rejections";
 import { pruneAnonymousVisitors } from "@/lib/analytics-visitors";
 import { prisma } from "@polaris/db";
@@ -448,6 +450,11 @@ export async function pruneAnalytics(
     // A browser that was only ever recognized, never named, goes with its visits.
     await pruneAnonymousVisitors(new Date(cutoff));
     await pruneRejections(now);
+    // Recordings and heatmap counts have their own windows, and one failing to be
+    // pruned must not stop the other, or the sessions above, from aging out.
+    await Promise.all([pruneHeatmaps(now), pruneReplays(now)]).catch((error) =>
+        console.error("polaris: could not prune recordings and heatmaps:", error)
+    );
     return { days, sessions: removed.count };
 }
 

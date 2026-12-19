@@ -43,6 +43,7 @@ import {
 } from "@polaris/ui";
 import { LoadMore } from "./load-more";
 import { RowLabel } from "./analytics-sections";
+import { ReplaysPanel } from "./replays-panel";
 import { avatarShape } from "./session-face";
 import type { AnalyticsReportAnswer } from "./actions";
 import { grouped, duration } from "./analytics-format";
@@ -143,7 +144,7 @@ function deviceLabel(t: Translate, device: string): string {
 }
 
 /** A country's name in the reader's own language. */
-function useCountryName() {
+export function useCountryName() {
     const t = useTranslations("analytics");
     const language = useDisplayFormat().preferences.language;
     const names = useMemo(() => {
@@ -166,7 +167,7 @@ function useCountryName() {
     );
 }
 
-function Labelled({ icon, children, title }: { icon: ReactNode; children: ReactNode; title?: string }) {
+export function Labelled({ icon, children, title }: { icon: ReactNode; children: ReactNode; title?: string }) {
     return (
         <span className="flex min-w-0 items-center gap-2" title={title}>
             {icon}
@@ -175,7 +176,7 @@ function Labelled({ icon, children, title }: { icon: ReactNode; children: ReactN
     );
 }
 
-function Flag({ code }: { code: string | null }) {
+export function Flag({ code }: { code: string | null }) {
     return flagKey(code) ? (
         <CountryFlag code={code} />
     ) : (
@@ -190,15 +191,16 @@ export function SessionsPanel(props: PanelProps) {
     const params = useSearchParams();
     const pathname = usePathname();
     const router = useRouter();
-    const [tab, setTab] = useState<"activity" | "properties">("activity");
+    const [tab, setTab] = useState<"activity" | "properties" | "recordings">("activity");
     useEffect(() => {
         try {
-            if (window.localStorage.getItem(TAB_KEY) === "properties") setTab("properties");
+            const kept = window.localStorage.getItem(TAB_KEY);
+            if (kept === "properties" || kept === "recordings") setTab(kept);
         } catch {
             // No storage: the first tab.
         }
     }, []);
-    const choose = (next: "activity" | "properties") => {
+    const choose = (next: "activity" | "properties" | "recordings") => {
         setTab(next);
         try {
             window.localStorage.setItem(TAB_KEY, next);
@@ -240,13 +242,16 @@ export function SessionsPanel(props: PanelProps) {
                         aria-label={t("sessions.title")}
                         options={[
                             { value: "activity", label: t("sessions.tabActivity") },
-                            { value: "properties", label: t("sessions.tabProperties") }
+                            { value: "properties", label: t("sessions.tabProperties") },
+                            { value: "recordings", label: t("sessions.tabRecordings") }
                         ]}
                     />
                 </CardHeader>
                 <CardBody className="min-w-0 pt-0">
                     {tab === "activity" ? (
                         <SessionsTable {...props} hrefFor={hrefFor} />
+                    ) : tab === "recordings" ? (
+                        <ReplaysPanel {...props} />
                     ) : (
                         <SessionProperties {...props} />
                     )}

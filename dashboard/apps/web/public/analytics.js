@@ -45,6 +45,8 @@
  *                                them once per page load, when the first page is left
  *   data-visitor-id="false"    - do not recognize returning browsers (the default is on)
  *   data-consent="required"    - hold the visitor id until polaris.consent(true) is called
+ *   data-heatmaps="true"       - collect click and scroll heatmaps (also switchable for the site in Polaris)
+ *   data-replay="true"         - record sessions for replay (likewise; inputs are always masked)
  *   data-before-send="fnName"  - a global function that sees every beat first and
  *                                returns it (changed or not), or a falsy value to drop it
  *   data-prop-<name>="value"   - a property sent with every page view of this tag
@@ -125,6 +127,8 @@
      *  visitor can opt out without reloading. */
     function silenced() {
         try {
+            // The dashboard's heatmap preview is the team looking at the page, not a visit.
+            if (/[?&]polaris-heatmap=preview(&|$)/.test(location.search)) return true;
             if (domains.length && !domains.includes(location.hostname.toLowerCase())) return true;
             if (flag("data-do-not-track")) {
                 const dnt = navigator.doNotTrack || window.doNotTrack || navigator.msDoNotTrack;
@@ -218,6 +222,28 @@
             else setTimeout(run, 0);
         } catch {
             run();
+        }
+    }
+
+    /**
+     * Heatmaps and session replay are separate files, fetched only when the site
+     * (or the tag, with data-heatmaps / data-replay) switches them on. They share this
+     * script's key, address, tag and silencing rules through one object.
+     */
+    function loadRecorders(options) {
+        for (const [name, file] of [
+            ["data-heatmaps", "analytics-heatmap.js"],
+            ["data-replay", "analytics-replay.js"]
+        ]) {
+            const on = script.hasAttribute(name) ? script.getAttribute(name) === "true" : options[name] === true;
+            if (!on || document.querySelector(`script[data-polaris-recorder="${file}"]`)) continue;
+            window.polarisRecorder = window.polarisRecorder || { key, host, tag: script, silenced, options: {} };
+            Object.assign(window.polarisRecorder.options, options);
+            const loader = document.createElement("script");
+            loader.src = `${host}/${file}`;
+            loader.async = true;
+            loader.setAttribute("data-polaris-recorder", file);
+            document.head.appendChild(loader);
         }
     }
 
@@ -433,7 +459,20 @@
         else fp = null;
     }
 
-    window.polaris = { view, event, track: event, identify, consent: setConsent };
+    window.polaris = {
+        view,
+        event,
+        track: event,
+        identify,
+        consent: setConsent,
+        // Read by the heatmap and replay recorders: null until the page answers.
+        get consented() {
+            return consent;
+        },
+        get consentRequired() {
+            return consentRequired();
+        }
+    };
 
     // Events declared in the markup, and links that leave the site. One listener
     // on the document, in the capture phase, so a page that stops propagation on
@@ -528,6 +567,7 @@
                     startVitals();
                     startFingerprint();
                     readDetail();
+                    loadRecorders(options);
                 })
                 .catch(() => {
                     /* the tag's own attributes are all there is */

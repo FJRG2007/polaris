@@ -14,6 +14,10 @@
  * `consentRequired` holds that id back in the browser until the page grants
  * consent; `storeIp` keeps the whole address instead of its network; and
  * `deviceDetail` asks the browser for the model and the exact system version.
+ * Heatmaps and session replay are two more switches, both off until a site turns
+ * them on. They load their own scripts (public/analytics-heatmap.js and
+ * analytics-replay.js) only when the site's answer says so, and the server checks
+ * the same switch again before it stores anything.
  */
 
 import { z } from "zod";
@@ -32,6 +36,20 @@ export const trackerOptionsSchema = z
         consentRequired: z.boolean().default(false),
         storeIp: z.boolean().default(false),
         deviceDetail: z.boolean().default(false)
+        heatmaps: z.boolean().default(false),
+        /** Pages heatmaps are collected on, `*` as a trailing prefix; empty is every page. */
+        heatmapPaths: z.array(z.string().trim().min(1).max(200)).max(50).default([]),
+        /** Sampled pointer positions, on top of clicks and scroll depth. */
+        heatmapMoves: z.boolean().default(false),
+        replay: z.boolean().default(false),
+        /** Replace every text with placeholders, not only form fields. */
+        replayMaskText: z.boolean().default(false),
+        /** Share of visits recorded, in percent. */
+        replaySample: z.number().int().min(1).max(100).default(100),
+        /** How long recordings are kept. */
+        replayRetentionDays: z.number().int().min(1).max(365).default(30),
+        /** The most recordings may hold for this site; the oldest go first. */
+        replayCapMb: z.number().int().min(50).max(102_400).default(2048)
     })
     .strict();
 export type TrackerOptions = z.infer<typeof trackerOptionsSchema>;
@@ -62,8 +80,8 @@ export function parseTrackerOptions(raw: string | null | undefined): TrackerOpti
 }
 
 /** What the script is told: only the switches that are on, as the tag's attribute names. */
-export function scriptOptions(options: TrackerOptions): Record<string, true> {
-    const out: Record<string, true> = {};
+export function scriptOptions(options: TrackerOptions): Record<string, unknown> {
+    const out: Record<string, unknown> = {};
     if (options.outbound) out["data-outbound"] = true;
     if (options.downloads) out["data-downloads"] = true;
     if (options.forms) out["data-forms"] = true;
@@ -72,6 +90,16 @@ export function scriptOptions(options: TrackerOptions): Record<string, true> {
     if (options.visitorId) out["data-visitor-id"] = true;
     if (options.consentRequired) out["data-consent-required"] = true;
     if (options.deviceDetail) out["data-device-detail"] = true;
+    if (options.heatmaps) {
+        out["data-heatmaps"] = true;
+        if (options.heatmapPaths.length) out["data-heatmap-paths"] = options.heatmapPaths;
+        if (options.heatmapMoves) out["data-heatmap-moves"] = true;
+    }
+    if (options.replay) {
+        out["data-replay"] = true;
+        out["data-replay-sample"] = options.replaySample;
+        if (options.replayMaskText) out["data-replay-mask-text"] = true;
+    }
     return out;
 }
 
