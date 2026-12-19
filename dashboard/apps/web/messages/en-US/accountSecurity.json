@@ -1036,6 +1036,7 @@
         "info": "Messages Polaris sends to your account end with a receipt. Paste it here to confirm Polaris sent it to you. Nothing is saved.",
         "open": "Verify",
         "dialogIntro": "Paste the receipt from the end of the message.",
+        "notAReceipt": "This is not a receipt. A receipt starts with plr_.",
         "field": "Receipt",
         "check": "Check it",
         "checking": "Checking...",

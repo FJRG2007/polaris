@@ -1036,6 +1036,7 @@
         "info": "Los mensajes que Polaris envía a tu cuenta terminan con un recibo. Pégalo aquí para confirmar que te lo envió Polaris. No se guarda nada.",
         "open": "Verificar",
         "dialogIntro": "Pega el recibo del final del mensaje.",
+        "notAReceipt": "Esto no es un recibo. Un recibo empieza por plr_.",
         "field": "Recibo",
         "check": "Comprobar",
         "checking": "Comprobando...",
