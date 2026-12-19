@@ -7260,6 +7260,46 @@ model MetricRollup {
     @@index([bucket])
 }
 
+// What a database's Activity charts are drawn from. One row per reading, so a
+// chart of the last day is a read of our own table and never a query against
+// the user's database. `subject` names what is sampled ("c:<connection id>" for
+// a saved connection, "m:<database id>" for one Polaris runs), and is a bare
+// string rather than a foreign key so a connection that is deleted leaves rows
+// that age out by retention instead of blocking the delete.
+//
+// resolution "raw" is a reading every minute holding the engine's cumulative
+// counters, kept two days. resolution "hour" is one row per UTC hour holding how
+// far each counter advanced inside it, kept ninety days. Both are bounded by the
+// collector's own pruning, so the table cannot grow without limit.
+model DatabaseSample {
+    subject    String
+    resolution String
+    ts         DateTime
+    values     Json
+
+    @@id([subject, resolution, ts])
+    @@index([resolution, ts])
+}
+
+// Which databases the collector reads. A database is watched from the moment
+// somebody opens its Activity and for two weeks after the last time they did,
+// so Polaris never holds a connection open to a database nobody looks at.
+// `userId` is the account whose access the collector re-resolves the address
+// with on every reading, so losing access stops the collection.
+model DatabaseWatch {
+    subject       String    @id
+    // connection | managed
+    kind          String
+    userId        String    @db.Uuid
+    ownerId       String    @db.Uuid
+    lastViewedAt  DateTime  @default(now())
+    lastSampledAt DateTime?
+    // Consecutive readings that failed. The collector backs off past a few.
+    failures      Int       @default(0)
+
+    @@index([lastViewedAt])
+}
+
 // ---------------------------------------------------------------------------
 // Watch (monitoring and alerting)
 // ---------------------------------------------------------------------------

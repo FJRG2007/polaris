@@ -81,6 +81,11 @@ export async function registerNode(): Promise<void> {
     const { startMetricsCollector } = await import("./lib/metrics-collector-service");
     void afterPredecessor().then(startMetricsCollector);
 
+    // The history behind each database's Activity charts: the databases somebody
+    // has opened Activity on, read once a minute. Nothing else is dialed.
+    const { startDatabaseSampler } = await import("./lib/data/analytics/sampler");
+    void afterPredecessor().then(startDatabaseSampler);
+
     // Watch every UPS: its history, its alerts and the shutdown of the machines
     // it protects. After the predecessor, like the collector, so an update's
     // overlap never sends one shutdown twice.
