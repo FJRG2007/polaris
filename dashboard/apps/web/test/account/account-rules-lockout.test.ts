@@ -32,7 +32,7 @@ vi.mock("@/lib/request-context", () => ({
 }));
 vi.mock("@polaris/db", () => ({ prisma: {} }));
 vi.mock("@polaris/auth", () => ({ resolveEnforcedRules: async () => null }));
-vi.mock("@/lib/geo-service", () => ({ resolveGeo: async () => ({ countryCode: "ES" }) }));
+vi.mock("@/lib/ip-location", () => ({ locate: async () => ({ countryCode: "ES" }) }));
 vi.mock("@/lib/integrations/dymo", () => ({ verifyIp: async () => null }));
 vi.mock("@/lib/network-rules", () => ({ evaluateNetworkRules: async () => null }));
 vi.mock("@/lib/integrations/provider-pause", () => ({ takeServedLookup: async () => null }));

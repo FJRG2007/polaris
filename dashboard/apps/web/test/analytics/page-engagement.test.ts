@@ -25,7 +25,7 @@ vi.mock("@polaris/db", () => ({
     }
 }));
 vi.mock("@/lib/setting-store", () => ({ getSetting: async () => "salt", setSetting: async () => undefined }));
-vi.mock("@/lib/analytics-geoip", () => ({ countryForIp: () => null }));
+vi.mock("@/lib/ip-location", () => ({ countryOf: () => null }));
 vi.mock("@/lib/access/forget", () => ({ forgetSubject: async () => undefined }));
 vi.mock("@/app/(app)/analytics/analytics-reports", () => ({ Empty: () => null, Failure: () => null, Rows: () => null, useReport: () => ({}) }));
 

@@ -36,7 +36,7 @@ vi.mock("@/lib/storage-target", () => ({
 }));
 vi.mock("@/lib/chat/attachments", () => ({ removeStoredFiles: storage.removeStoredFiles }));
 vi.mock("@/lib/analytics-service", () => ({ dailySalt: async () => "salt" }));
-vi.mock("@/lib/analytics-geoip", () => ({ countryForIp: () => null }));
+vi.mock("@/lib/ip-location", () => ({ countryOf: () => null }));
 
 import * as replays from "@/lib/analytics-replay";
 import * as model from "@/lib/analytics-replay-model";

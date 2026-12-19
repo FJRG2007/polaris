@@ -15,7 +15,7 @@
 
 import { appBaseUrl } from "@/lib/domain-service";
 import { translatorFor } from "@/lib/i18n/translate";
-import { countryForIp } from "@/lib/analytics-geoip";
+import { countryOf } from "@/lib/ip-location";
 import { getUserLocale } from "@/lib/i18n/locale-service";
 import {
     describeDevice,
@@ -129,7 +129,7 @@ export function composeCodeMessage(
 
 /** The country an address is in, named in the reader's language. */
 function countryName(ip: string | undefined, locale: Locale): string | null {
-    const code = countryForIp(ip);
+    const code = countryOf(ip);
     if (!code) return null;
     try {
         return new Intl.DisplayNames([locale], { type: "region" }).of(code) ?? code;

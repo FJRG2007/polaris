@@ -5,7 +5,7 @@
  * visit never waits for anything else. This runs afterwards, in the background and a
  * bounded step at a time: the distinct network addresses of recent sessions that were
  * not looked up yet go through the same cached resolver every other part of Polaris
- * uses (`resolveGeo`), so an address seen before costs a read, not a request.
+ * uses (`locate`), so an address seen before costs a read, not a request.
  *
  * Only a site whose options allow it is looked up, because the resolver asks outside
  * providers and the address leaves the server (see `placeLookupOn`). An empty string
@@ -13,7 +13,7 @@
  */
 
 import { prisma } from "@polaris/db";
-import { resolveGeo } from "@/lib/geo-service";
+import { locate } from "@/lib/ip-location";
 import { placeLookupOn, readTrackerOptions } from "@/lib/analytics-tracker-options";
 
 /** Sessions read per pass, and addresses resolved per pass. */
@@ -52,7 +52,7 @@ export async function enrichSessionPlaces(now = Date.now()): Promise<{ placed: n
     }
     let placed = 0;
     for (const [stored, ids] of [...addresses].slice(0, ADDRESSES_PER_PASS)) {
-        const place = await resolveGeo(lookupAddress(stored)).catch(() => null);
+        const place = await locate(lookupAddress(stored)).catch(() => null);
         const result = await prisma.analyticsSession.updateMany({
             where: { id: { in: ids }, city: null },
             data: { city: place?.city ?? "", region: place?.region ?? "" }

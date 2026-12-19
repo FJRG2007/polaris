@@ -15,7 +15,7 @@ let enforced = { allowedCidrs: [] as string[], allowedCountries: [] as string[],
 let country: string | null = null;
 
 vi.mock("@polaris/auth", () => ({ resolveEnforcedRules: async () => enforced }));
-vi.mock("@/lib/geo-service", () => ({ resolveGeo: async () => ({ countryCode: country }) }));
+vi.mock("@/lib/ip-location", () => ({ locate: async () => ({ countryCode: country }) }));
 
 const { evaluateAccountAccess, evaluateNetworkRules } = await import("../../src/lib/network-rules");
 
