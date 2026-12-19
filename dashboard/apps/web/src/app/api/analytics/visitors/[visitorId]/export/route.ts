@@ -7,6 +7,7 @@
 import { z } from "zod";
 import { NextResponse } from "next/server";
 import { userHasManage } from "@/lib/session";
+import { downloadTicketHeaders } from "@/lib/download-ticket";
 import { exportVisitor } from "@/lib/analytics-visitor-reads";
 import { siteAccess } from "@/app/(app)/analytics/site-access";
 import { requireAnalyticsReader } from "@/app/(app)/analytics/reader";
@@ -36,7 +37,8 @@ export async function GET(request: Request, context: { params: Promise<{ visitor
         headers: {
             "Content-Type": "application/json; charset=utf-8",
             "Content-Disposition": `attachment; filename="visitor-${id.data}.json"`,
-            "Cache-Control": "no-store"
+            "Cache-Control": "no-store",
+            ...downloadTicketHeaders(request)
         }
     });
 }

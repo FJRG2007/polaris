@@ -290,7 +290,7 @@ export function ReplayPlayer({
                         <p className="text-sm font-medium">{t("replays.deleteTitle")}</p>
                         <p className="text-sm text-muted-foreground">{t("replays.deleteBody")}</p>
                         {problem ? <p className="text-sm text-danger-ink">{problem}</p> : null}
-                        <div className="flex justify-end gap-2">
+                        <div className="flex flex-wrap justify-end gap-2">
                             <Button type="button" variant="ghost" disabled={deleting} onClick={() => setConfirming(false)}>
                                 {t("replays.cancel")}
                             </Button>
