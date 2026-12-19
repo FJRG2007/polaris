@@ -442,7 +442,12 @@
         "homeNoRouter": "Añade primero tu router",
         "homeNoRouterBody": "La red de domótica va en su propia VLAN del router, y tus puntos de acceso la emiten.",
         "homeNoUnifi": "Aún no hay controlador de puntos de acceso: la red funciona por cable, pero nada emite su Wi-Fi.",
-        "homeAutomationHint": "Los dispositivos de aquí llegan a Polaris y, si lo permites, a internet; nunca a tus móviles ni ordenadores. El puerto hacia tu punto de acceso se elige en Router > Equipos de red.",
+        "homeAutomationHint": "La red a la que se conectan tus dispositivos domóticos. Llegan a Polaris y, si lo permites, a internet; nunca a tus móviles ni ordenadores.",
+        "homeServerPortMissing": "Polaris aún no sabe a qué puerto del router está conectado, así que no llega a esta red.",
+        "chooseServerPort": "Elígelo en Router",
+        "homeNetworkPick": "Red de los dispositivos",
+        "homeNetworkNone": "Elige una red",
+        "homeNetworkTrusted": "{name} es una red de confianza: sus dispositivos llegan a tus móviles y ordenadores. Elige la red que usan tus dispositivos.",
         "wanTitle": "Líneas de internet",
         "wanMode": "Cómo se usan las líneas",
         "wanModes": {

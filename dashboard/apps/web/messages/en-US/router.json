@@ -442,7 +442,12 @@
         "homeNoRouter": "Add your router first",
         "homeNoRouterBody": "The home automation network lives on its own VLAN of the router, and your access points broadcast it.",
         "homeNoUnifi": "No access point controller yet: the network works on cable, but nothing broadcasts its Wi-Fi.",
-        "homeAutomationHint": "Devices here reach Polaris and, if you allow it, the internet; never your phones or computers. The port to your access point is set in Router > Network equipment.",
+        "homeAutomationHint": "The network your smart home devices join. Devices on it reach Polaris and, if you allow it, the internet, never your phones or computers.",
+        "homeServerPortMissing": "Polaris does not know which router port it is plugged into yet, so it cannot reach this network.",
+        "chooseServerPort": "Choose it in Router",
+        "homeNetworkPick": "Network for home devices",
+        "homeNetworkNone": "Choose a network",
+        "homeNetworkTrusted": "{name} is a trusted network: devices on it can reach your phones and computers. Choose the network your smart devices use.",
         "wanTitle": "Internet lines",
         "wanMode": "How lines are used",
         "wanModes": {
