@@ -79,9 +79,13 @@ where copies of keys are kept outside the instance, and the organization's own p
   the session is asked for the second factor again and then enrolls a new key. Other
   signals - a private window, a new device or network, a changed browser
   fingerprint, use from two places at once - only raise a risk score that shortens the
-  session, the remembered-device pass and the step-up window, always within the security
-  profile. They never end a session on their own. Every decision is recorded with its
-  reasons in the audit trail and shown under My account > Security.
+  remembered-device pass and the step-up window, always within the security profile. How
+  long the session itself lasts is set only by what the sign-in showed (a private window,
+  a new or flagged device, a jump between countries) and by the account's, the
+  organization's and the instance's limits, never by a change noticed while it is in use.
+  None of these signals ends a session on its own. A session that reaches its time limit
+  leaves an entry in the owner's activity. Every decision is recorded with its reasons in
+  the audit trail and shown under My account > Security.
 
 ### Purpose of the session risk data
 

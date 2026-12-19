@@ -21,7 +21,8 @@ vi.mock("@polaris/db", () => ({
         installedApp: { findMany: async () => [] },
         protectedResource: { findMany: async () => [] },
         setting: { create: async () => ({}), updateMany: async () => ({ count: 0 }) }
-    }
+    },
+    VISIBLE_USER: { bannedAt: null, disabledAt: null }
 }));
 
 const { SCHEDULED_JOBS: CORE_JOBS } = await import("../../src/lib/cron/jobs");
@@ -160,6 +161,10 @@ describe("the work Polaris runs on a schedule", () => {
             "deploy-automations",
             // Two passes would each purge the same expired rows and volumes.
             "deploy-recycle-bin",
+            // Two passes would each read the same server over SSH or the host
+            // daemon at once, and two findings would each start their own
+            // emergency copy of Polaris's own data.
+            "disk-health",
             // Two passes would each sweep the same low disk at once.
             "disk-watch",
             // Two passes would each redeploy the network filter's DNS server after a
@@ -267,6 +272,9 @@ describe("the work Polaris runs on a schedule", () => {
             // Two passes would race for the same due rows; each row is claimed on
             // its own, so this saves the time, not a duplicate.
             "outbound-webhooks",
+            // Two passes racing to set up the first NAS plan would each create
+            // their own destination and plan for the same administrator.
+            "own-data-protection",
             // Two runners would probe the same stored keys twice, and race each
             // other's writes of what the provider said.
             "polar-key-budgets",
@@ -279,6 +287,10 @@ describe("the work Polaris runs on a schedule", () => {
             "public-ip-follow",
             // Two dashboards during an update would uninstall the same app twice.
             "retired-apps",
+            // Two runners would announce the same drop twice.
+            "router-alerts",
+            // Two passes would rewrite the same router, each inside the other's undo window.
+            "router-device-policies",
             // A capture stores the lines after the newest one it has; two at once
             // would both read the same newest line and store what follows twice.
             "runtime-logs",
@@ -306,5 +318,13 @@ describe("the work Polaris runs on a schedule", () => {
             if (job.leaseMs === null) continue;
             expect(job.leaseMs).toBeGreaterThan(job.everyMs);
         }
+    });
+});
+
+describe("the router policy pass", () => {
+    it("runs every minute under a lease, so a moved device is back in its policy within one", () => {
+        const job = SCHEDULED_JOBS.find((one) => one.key === "router-device-policies");
+        expect(job?.everyMs).toBe(60_000);
+        expect(job?.leaseMs).toBeGreaterThan(60_000);
     });
 });

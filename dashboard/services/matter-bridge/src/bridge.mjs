@@ -6,8 +6,9 @@
  * reach the fabric, and puts two things in front of it:
  *
  * - A small HTTP API for Polaris (account and password set at install): add a
- *   camera with the pairing code its own app shares, read what it can do, and
- *   take it off this fabric again.
+ *   camera, light, plug or remote with the pairing code its own app shares,
+ *   read what it can do and how it is set, send it on/off, level and color,
+ *   read the presses a remote has had, and take it off this fabric again.
  * - A WebSocket per camera that speaks go2rtc's own WebRTC signalling. The relay
  *   holds the one WebRTC connection to the camera through it and re-serves it as
  *   it does every other camera, so a viewer only ever gets a Polaris address.
@@ -25,10 +26,15 @@ import {
     cameraPath,
     candidateArgs,
     commissionRefusal,
+    deviceCommandArgs,
     firstMid,
+    nodeAttributes,
+    nodePath,
     parseRelayMessage,
     relayMessagesFor,
-    startStreamArgs
+    startStreamArgs,
+    switchPress,
+    threadOnly
 } from "./signaling.mjs";
 
 const PORT = 5590;
@@ -38,6 +44,7 @@ const PASSWORD = process.env.BRIDGE_PASSWORD || "";
 const REQUEST_TIMEOUT_MS = 30_000;
 const COMMISSION_TIMEOUT_MS = 180_000;
 const MAX_BODY_BYTES = 4096;
+const MAX_PRESSES = 100;
 
 if (PASSWORD.length < 16) {
     console.error("BRIDGE_PASSWORD is missing; refusing to start with an open API");
@@ -89,6 +96,9 @@ function connect() {
         }
         if (frame && "fabric_id" in frame && "schema_version" in frame) {
             server.ready = true;
+            // Events (a remote's presses) are only sent to a client that asked
+            // to listen; the answer is the node list, which is not kept.
+            void command("start_listening", {});
             return;
         }
         if (frame?.message_id && server.pending.has(frame.message_id)) {
@@ -98,7 +108,11 @@ function connect() {
             resolve(frame);
             return;
         }
-        if (frame?.event) for (const listener of server.listeners) listener(frame);
+        if (frame?.event) {
+            const seen = switchPress(frame);
+            if (seen) rememberPress(seen.nodeId, seen.press);
+            for (const listener of server.listeners) listener(frame);
+        }
     });
     socket.addEventListener("close", () => {
         server.ready = false;
@@ -112,6 +126,18 @@ function connect() {
     socket.addEventListener("error", () => socket.close());
 }
 setTimeout(connect, 1000);
+
+/** The latest presses of each remote, oldest first, kept in memory: Polaris
+ *  reads them often, and a press older than the last hundred is gone. */
+const presses = new Map();
+
+function rememberPress(nodeId, press) {
+    const list = presses.get(nodeId) ?? [];
+    if (list.some((known) => known.number === press.number)) return;
+    list.push(press);
+    if (list.length > MAX_PRESSES) list.shift();
+    presses.set(nodeId, list);
+}
 
 /** One command; answers the server's frame, error or not. */
 function command(name, args, timeoutMs = REQUEST_TIMEOUT_MS) {
@@ -167,6 +193,9 @@ async function readJson(request) {
  * found.
  */
 async function commission(body) {
+    // A camera unless the caller says it is some other device: a light, a plug
+    // or a remote is kept on the fabric whatever it turns out to be.
+    const anyDevice = body?.kind === "device";
     const code = typeof body?.code === "string" ? body.code.replace(/[\s-]/g, "") : "";
     const address = typeof body?.address === "string" ? body.address.trim() : "";
     if (!/^(\d{11}|\d{21}|MT:[0-9A-Z.-]{19,})$/.test(code))
@@ -196,17 +225,37 @@ async function commission(body) {
         },
         COMMISSION_TIMEOUT_MS
     );
-    if (answer.error_code !== undefined)
-        return { status: 502, body: { error: commissionRefusal(answer.reason) } };
+    if (answer.error_code !== undefined) {
+        const reason = commissionRefusal(answer.reason);
+        // A code that says the device is not on the network at all is a device
+        // that needs a Thread border router (or Bluetooth) to be reached.
+        const thread = anyDevice && threadOnly(payload) && reason === "not-discovered";
+        return { status: 502, body: { error: thread ? "thread-only" : reason } };
+    }
     const nodeId = answer.result?.node_id;
-    const endpointId = cameraEndpoint(answer.result?.attributes);
     if (typeof nodeId !== "number") return { status: 502, body: { error: "failed" } };
+    if (anyDevice) return { status: 200, body: { nodeId, endpointId: 0 } };
+    const endpointId = cameraEndpoint(answer.result?.attributes);
     if (endpointId === null) {
         // Not a camera: taken off this fabric again rather than kept.
         await command("remove_node", { node_id: nodeId });
         return { status: 422, body: { error: "not-a-camera" } };
     }
     return { status: 200, body: { nodeId, endpointId } };
+}
+
+/** What a paired device reports, cut to the clusters Polaris reads. */
+async function readNode(nodeId) {
+    const answer = await command("get_node", { node_id: nodeId });
+    if (answer.error_code !== undefined || !answer.result)
+        return { status: 502, body: { error: "unreachable" } };
+    return {
+        status: 200,
+        body: {
+            available: answer.result.available !== false,
+            attributes: nodeAttributes(answer.result.attributes)
+        }
+    };
 }
 
 async function capabilities(target) {
@@ -227,6 +276,25 @@ const http = createServer(async (request, response) => {
     if (request.method === "POST" && url.pathname === "/commission") {
         const result = await commission(await readJson(request));
         return reply(response, result.status, result.body);
+    }
+    const node = nodePath(url.pathname);
+    if (node && request.method === "GET" && node.rest === "") {
+        const result = await readNode(node.nodeId);
+        return reply(response, result.status, result.body);
+    }
+    if (node && request.method === "GET" && node.rest === "/events") {
+        return reply(response, 200, { events: presses.get(node.nodeId) ?? [] });
+    }
+    if (node && request.method === "POST" && node.rest === "/command") {
+        const args = deviceCommandArgs(node.nodeId, await readJson(request));
+        if (!args) return reply(response, 400, { error: "invalid-payload" });
+        const answer = await command("device_command", args);
+        return reply(response, answer.error_code === undefined ? 200 : 502, {});
+    }
+    if (node && request.method === "DELETE" && node.rest === "") {
+        const answer = await command("remove_node", { node_id: node.nodeId });
+        presses.delete(node.nodeId);
+        return reply(response, answer.error_code === undefined ? 200 : 502, {});
     }
     const target = cameraPath(url.pathname);
     if (target && request.method === "GET" && target.rest === "/capabilities") {

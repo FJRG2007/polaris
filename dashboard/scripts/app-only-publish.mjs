@@ -22,7 +22,9 @@
  *    the core schema (`catalog.coreTables`: only the image carries their migrations);
  *  - its package.json changed in nothing but its version, and that version went
  *    up - a published build is kept over the image's only while it is newer, and
- *    a new host API, dependency or catalogue field is the image's to bring.
+ *    a new host API, dependency or catalogue field is the image's to bring. The
+ *    sections and texts a split manifest keeps under `manifest/` count as that
+ *    manifest (app-package.mjs reads them from nowhere else).
  * The version bump itself touches three files outside the app (the lockfile's
  * workspace entry, the dashboard's pin and the generated shell metadata); those
  * are accepted when they differ in exactly those fields and nothing else.
@@ -84,7 +86,8 @@ export function nativeAppIds(source) {
     return [...block[1].matchAll(/["']([a-z0-9-]+)["']\s*:/g)].map((match) => match[1]);
 }
 
-const samePath = (left, right) => left.length === right.length && left.every((key, index) => key === right[index]);
+const samePath = (left, right) =>
+    left.length === right.length && left.every((key, index) => key === right[index]);
 
 /**
  * The verdict for one push. `apps` maps each app folder a changed file sits in to
@@ -95,13 +98,15 @@ const samePath = (left, right) => left.length === right.length && left.every((ke
 export function classify({ files, apps = {}, json = {}, native }) {
     const all = (why) => ({ all: why });
     if (!Array.isArray(files) || files.length === 0) return all("no changed file to judge");
-    if (!Array.isArray(native) || native.length === 0) return all("the native apps could not be read");
+    if (!Array.isArray(native) || native.length === 0)
+        return all("the native apps could not be read");
     const special = new Set([LOCKFILE, WEB_PACKAGE, BUNDLED]);
     const dirs = new Set();
     for (const file of files) {
         if (special.has(file)) continue;
         const match = APP_FILE.exec(file);
         if (!match || NOT_BUNDLES.has(match[1])) return all(`${file} is part of Polaris itself`);
+        if (match[2].startsWith("manifest/")) return all(`${file} is part of the app's manifest`);
         dirs.add(match[1]);
     }
     if (dirs.size === 0) return all("no app's own files changed");
@@ -109,7 +114,8 @@ export function classify({ files, apps = {}, json = {}, native }) {
     const touched = [];
     for (const dir of [...dirs].sort()) {
         const { before, after } = apps[dir] ?? {};
-        if (!isObject(before) || !isObject(after)) return all(`dashboard/apps/${dir} is new or gone`);
+        if (!isObject(before) || !isObject(after))
+            return all(`dashboard/apps/${dir} is new or gone`);
         const id = after.polaris?.id;
         if (typeof id !== "string" || !APP_ID.test(id) || before.polaris?.id !== id)
             return all(`dashboard/apps/${dir} has no stable app id`);
@@ -132,21 +138,33 @@ export function classify({ files, apps = {}, json = {}, native }) {
                 ["packages", "apps/web", "devDependencies", name],
                 ["packages", "apps/web", "dependencies", name]
             ]),
-        [WEB_PACKAGE]: () => touched.flatMap(({ name }) => [["devDependencies", name], ["dependencies", name]]),
+        [WEB_PACKAGE]: () =>
+            touched.flatMap(({ name }) => [
+                ["devDependencies", name],
+                ["dependencies", name]
+            ]),
         [BUNDLED]: ({ before, after }) =>
             Array.isArray(before) && Array.isArray(after)
                 ? before.flatMap((entry, index) =>
-                      touched.some(({ id }) => entry?.id === id && after[index]?.id === id) ? [[index, "version"]] : []
+                      touched.some(({ id }) => entry?.id === id && after[index]?.id === id)
+                          ? [[index, "version"]]
+                          : []
                   )
                 : []
     };
     for (const file of files) {
         if (!special.has(file)) continue;
         const pair = json[file];
-        if (!pair || pair.before === undefined || pair.after === undefined) return all(`${file} could not be read`);
+        if (!pair || pair.before === undefined || pair.after === undefined)
+            return all(`${file} could not be read`);
         const accepted = allowed[file](pair);
-        const extra = diffPaths(pair.before, pair.after).find((path) => !accepted.some((ok) => samePath(ok, path)));
-        if (extra) return all(`${file} changed beyond the apps' versions (${extra.join(".") || "the whole file"})`);
+        const extra = diffPaths(pair.before, pair.after).find(
+            (path) => !accepted.some((ok) => samePath(ok, path))
+        );
+        if (extra)
+            return all(
+                `${file} changed beyond the apps' versions (${extra.join(".") || "the whole file"})`
+            );
     }
     return { apps: touched.map(({ id, dir }) => ({ id, dir })) };
 }
@@ -154,7 +172,12 @@ export function classify({ files, apps = {}, json = {}, native }) {
 /** A file's contents at a commit, or null when it is not there. */
 function show(commit, path) {
     try {
-        return execFileSync("git", ["show", `${commit}:${path}`], { windowsHide: true, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"] });
+        return execFileSync("git", ["show", `${commit}:${path}`], {
+            windowsHide: true,
+            encoding: "utf8",
+            maxBuffer: 64 * 1024 * 1024,
+            stdio: ["ignore", "pipe", "ignore"]
+        });
     } catch {
         return null;
     }
@@ -166,8 +189,12 @@ function parse(text) {
 
 function main() {
     const [base, sha, list] = process.argv.slice(2);
-    if (!base || !sha || !list) throw new Error("usage: app-only-publish.mjs <base> <sha> <files.txt>");
-    const files = readFileSync(list, "utf8").split("\n").map((line) => line.trim()).filter(Boolean);
+    if (!base || !sha || !list)
+        throw new Error("usage: app-only-publish.mjs <base> <sha> <files.txt>");
+    const files = readFileSync(list, "utf8")
+        .split("\n")
+        .map((line) => line.trim())
+        .filter(Boolean);
     const apps = {};
     const json = {};
     for (const file of files) {
@@ -177,7 +204,10 @@ function main() {
             apps[match[1]] = { before: parse(show(base, path)), after: parse(show(sha, path)) };
         }
         if ([LOCKFILE, WEB_PACKAGE, BUNDLED].includes(file)) {
-            json[file] = { before: parse(show(base, file)) ?? undefined, after: parse(show(sha, file)) ?? undefined };
+            json[file] = {
+                before: parse(show(base, file)) ?? undefined,
+                after: parse(show(sha, file)) ?? undefined
+            };
         }
     }
     const native = nativeAppIds(show(sha, NATIVE_SOURCE));

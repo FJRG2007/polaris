@@ -3762,6 +3762,7 @@
             "followed": "Moved from {from} to {to}, and Polaris follows it. Reserve {to} for {mac} in your router so it stays there.",
             "followedNoMac": "Moved from {from} to {to}, and Polaris follows it. Reserve {to} for it in your router so it stays there.",
             "gone": "Not at {address} and not anywhere else on the network: it is off or disconnected.",
+            "unverified": "{device} answers at {address}, but Polaris could not check that it is this device, so its password is not sent there. If it is yours, confirm it below.",
             "impostor": "A different device answers at {address} ({device}), so its password is not sent there, and it was not found anywhere else on the network.",
             "thisIsMine": "This is my {device}",
             "signInOk": "No sign-in problems.",
@@ -4138,7 +4139,6 @@
                 "hint": "Tell them this password. They must change it when they next sign in, and every device is signed out.",
                 "label": "Temporary password",
                 "placeholder": "At least 10 characters",
-                "generate": "Generate password",
                 "copy": "Copy password",
                 "set": "Set password",
                 "done": "{name} must change it at next sign-in."
@@ -4354,6 +4354,7 @@
             "serving": "The new build is serving - reloading...",
             "complete": "Update complete - reloading...",
             "doneInCall": "Update installed. You are in a call, so this page does not reload by itself: press Reload on the update notice when it suits you, and you stay in the call.",
+            "doneHeld": "Update installed. Something on this page is not finished or not saved. The page reloads by itself when it is.",
             "failed": "Update failed (exit code {code}). See the log below.",
             "failedUnknown": "Update failed (exit code unknown). See the log below."
         },

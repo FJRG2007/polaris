@@ -98,6 +98,9 @@ export const placesExtension: AppExtension = {
     // What a moved automation ran before the move, read from the Places tables.
     automationHistory: async (legacyRef) =>
         (await import("./automation-move")).legacyRuns(legacyRef),
+    // A ring of automations that would keep setting each other off, said in the editor.
+    automationWarnings: async (input) =>
+        (await import("./automation-loop-check")).loopWarnings(input),
     // The central list narrowed to its automations: the chips' names, its New
     // menu and what has not moved yet.
     automationsFilter: async (ref) => (await import("./automation-filter")).automationsFilter(ref),
@@ -164,7 +167,8 @@ export const placesExtension: AppExtension = {
 
     // What a person reads for each of those tools, in their language.
     mcpToolLabels: async (locale) =>
-        (await import("../../messages")).placesCatalogs.pick(locale, ["mcpTools"]).mcpTools as Readonly<Record<string, string>>,
+        (await import("../../messages")).placesCatalogs.pick(locale, ["mcpTools"])
+            .mcpTools as Readonly<Record<string, string>>,
 
     // How `polaris_search` finds its devices, cameras, places, rooms and
     // routines, by the same rules.

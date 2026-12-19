@@ -93,6 +93,20 @@ export async function recordItemCreator(
     });
 }
 
+/** Which of these items this account is recorded as having put there. */
+export async function itemsCreatedBy(
+    userId: string,
+    connectionId: string,
+    paths: readonly string[]
+): Promise<Set<string>> {
+    if (paths.length === 0 || !isUuid(connectionId)) return new Set();
+    const rows = await prisma.driveItemMeta.findMany({
+        where: { connectionId, path: { in: [...paths] }, creatorId: userId },
+        select: { path: true }
+    });
+    return new Set(rows.map((row) => row.path));
+}
+
 /** Resolve a set of user ids to a display-name map (for showing item owners). */
 export async function resolveUserNames(userIds: string[]): Promise<Map<string, string>> {
     const unique = [...new Set(userIds.filter(Boolean))];

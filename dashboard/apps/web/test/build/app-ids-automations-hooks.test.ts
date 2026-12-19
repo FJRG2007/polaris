@@ -65,7 +65,7 @@ const ALLOWED: Readonly<Record<string, string>> = {
     "packages/core/src/shortcuts.ts":
         "not an app: Tasks' own calendar view (`tasks.calendar.*`) reads like the Calendar app's id; the Calendar and Places keys come from their manifests",
 
-    // Not moved yet (docs/bugs/BUG-0231, parts 1 to 3, say why).
+    // Not moved yet (docs/bugs/dashboard/BUG-0231, parts 1 to 3, say why).
     "apps/web/src/lib/presence-activity/service.ts":
         "games played together in a call or lobby, read from the activity-session tables that stay in chat until arcade-in-chat moves",
     "apps/web/src/lib/presence-activity/recent.ts": "the same, for recent activity",

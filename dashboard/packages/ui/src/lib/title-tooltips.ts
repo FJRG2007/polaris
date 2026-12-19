@@ -1,3 +1,4 @@
+// enigma:tooltip-layer - mounted once per app: <TitleTooltips /> in apps/web layout, listenForTitles() in each extension entrypoint.
 /**
  * Polaris's own tooltip for every `title` on the page, in place of the
  * browser's gray box (which Electron draws as the system's, unstyled). One

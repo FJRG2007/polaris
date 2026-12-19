@@ -133,6 +133,14 @@ gestiona Polaris, sin que lo pidas:
 - **Acceso SSH.** La revisión lista cada llave que seguirá entrando, por cuenta
   y huella, y marca la que usa Polaris. El acceso con contraseña solo se apaga
   si una llave sigue entrando, y se deshace solo si no.
+- **Salud del disco.** Los discos de esta máquina y los de cada servidor se
+  revisan en busca de señales de que están fallando: salud NVMe, los propios
+  errores de E/S del kernel, un sistema de archivos que pasó a solo lectura.
+  Un aviso muestra un banner y una notificación a los administradores; cuando
+  es el disco de esta misma máquina, Polaris copia sus propios datos fuera de
+  él al momento. Con un NAS conectado y nada que ya copie esos datos a otro
+  sitio, Polaris también crea por defecto una copia diaria hacia él, para que
+  un disco que muere no la pierda.
 
 Cada aviso abre el ajuste exacto del que habla. Si la máquina donde corre
 Polaris necesita una actualización de Polaris para algo de esto, la pantalla lo

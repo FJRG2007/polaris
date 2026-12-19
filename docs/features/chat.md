@@ -47,8 +47,9 @@ it takes the whole screen.
 
 Pictures, documents, video and recorded calls are sent from the composer and
 play or preview in the conversation. A forwarded message keeps who wrote it and
-where. How many files a message carries, and how large, is set in the rules
-below.
+where. Sending a file you already sent before goes through at once instead of
+uploading it again. How many files a message carries, and how large, is set in
+the rules below.
 
 ## Polls, scheduled messages and edits
 

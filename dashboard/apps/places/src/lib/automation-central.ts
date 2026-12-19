@@ -26,7 +26,12 @@ import { parseTarget } from "./privacy-kinds";
 import { targetScope } from "./automation-scope";
 import { host, type AppHostTypes } from "@polaris/app-host";
 import { automationEngine, mayOperate } from "./automation-runtime";
-import { MAX_DEPTH, RECHECK_MS, type AutomationRecord } from "./automation-engine";
+import {
+    MAX_DEPTH,
+    RECHECK_MS,
+    type AutomationRecord,
+    type CentralBurst
+} from "./automation-engine";
 
 type AnyServerNode = Awaited<
     ReturnType<NonNullable<AppHostTypes["AppExtension"]["automationNodes"]>>
@@ -124,7 +129,8 @@ export async function fireCentral(
     automation: AutomationRecord,
     firingKey: string,
     cause: auto.RunCause,
-    depth: number
+    depth: number,
+    burst?: CentralBurst
 ): Promise<boolean> {
     const central = automation.central;
     if (!central) return false;
@@ -140,7 +146,8 @@ export async function fireCentral(
         nodeId: cause.triggerId,
         firingKey,
         cause: { ...cause },
-        depth
+        depth,
+        ...(burst ? { burst } : {})
     });
 }
 
@@ -241,7 +248,12 @@ const deviceNode: ServerNode<DeviceConfig> = {
             await placeScope(record)
         );
         io.recordInput({ do: step.do, devices: auto.deviceTargets(step) });
-        const outcome = await automationEngine().actFor(record, io.depth, step);
+        const outcome = await automationEngine().actFor(
+            record,
+            io.depth,
+            step,
+            causeOf(context.trigger)
+        );
         if (outcome.outcome === "refused") throw new StepRefusal(outcome.code ?? "placesOwner");
         if (outcome.outcome !== "ok")
             throw new StepError(outcome.code ?? "placesDeviceRefused", {

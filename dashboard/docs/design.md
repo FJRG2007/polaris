@@ -151,7 +151,7 @@ Cancel/Share pair and its Copy link/History group on one line each
 width, a larger text size, zoom or a longer translation the buttons ran past
 the dialog's edge and under Done - `min-w-0` let the group shrink below its
 own buttons' width on top of it. The write-up is
-`docs/bugs/BUG-0380-dialog-footer-buttons-spill.md`.
+`docs/bugs/dashboard/BUG-0380-dialog-footer-buttons-spill.md`.
 
 - An end-aligned row of buttons (`justify-end`) or a spread footer ruled off
   with `border-t` that opens with a button, a button group or a labeled
@@ -161,7 +161,7 @@ own buttons' width on top of it. The write-up is
 - The exception is a table row's own actions (a switch, edit, a menu) inside
   a `<td>`: the column is as wide as they are, so wrapping stacked them one on
   top of the other and made every row three times taller
-  (`docs/bugs/BUG-0385-table-row-actions-stacked.md`). Those rows carry
+  (`docs/bugs/dashboard/BUG-0385-table-row-actions-stacked.md`). Those rows carry
   `flex-nowrap` instead.
 
 `apps/web/test/design/action-rows-wrap.test.ts` scans every app and package

@@ -68,6 +68,9 @@ describe("product marks where another product is named", () => {
         });
         expect(marked.sort()).toEqual(expected.sort());
         expect(marked).toEqual(expect.arrayContaining(["apps", "home", "router", "chat", "polar"]));
-        expect(container.querySelectorAll("[data-group-mark]")).toHaveLength(2);
+        // Polaris itself, the account's people, and its security.
+        const own = groups.filter((group) => notificationGroupMark(group).kind !== "app");
+        expect(own).toHaveLength(3);
+        expect(container.querySelectorAll("[data-group-mark]")).toHaveLength(own.length);
     });
 });

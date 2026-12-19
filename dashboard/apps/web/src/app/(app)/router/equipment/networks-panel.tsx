@@ -7,34 +7,56 @@
  */
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import * as ui from "@polaris/ui";
 import * as actions from "./actions";
 import { NetworkDialog } from "./network-dialog";
-import { useConfirm } from "@/components/confirm-dialog";
-import { Pencil, Plus, Trash2, Wifi } from "lucide-react";
+import { PortalDialog } from "./portal-dialog";
+import { Cable, DoorOpen, Pencil, Plus, Search, Trash2, Wifi } from "lucide-react";
 import { useVpnRead } from "@/app/(app)/vpn/use-vpn-read";
-import { suggestCidr, firstHost } from "@/lib/vpn/networks";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { ROLLBACK_SECONDS } from "@/lib/router/equipment/reconcile";
+import { PortGrid } from "./port-grid";
+import { JoinAlertSwitch } from "./join-alert-switch";
 import { ReadFailure } from "../read-failure";
+import { usePlanDraft } from "./plan-draft";
+import { useApplyNetworks } from "./use-apply-networks";
+import { serverPortApart } from "@/lib/router/equipment/carrier";
+import type { RosPort, RosRecord } from "@/lib/router/equipment/routeros";
+import { isRosPortName, portRoles, rosPortEntries } from "@/lib/router/equipment/port-roles";
 import {
     homeAutomationNetwork,
+    blankNetwork,
     planProblem,
-    newNetworkId,
+    readNetworkDraft,
     wifiWithoutTrunk,
+    needsWifiPassword,
     MAX_NETWORKS,
+    MAX_PLAN_PORTS,
     type NetworkPlan,
     type RouterNetwork
 } from "@/lib/router/equipment/networks";
 
+const NO_LINES: readonly string[] = [];
+
+/** Whether a network of the plan has the port as its own. */
+const hasOwnPort = (plan: NetworkPlan, port: string) =>
+    plan.networks.some((one) => one.accessPorts.includes(port));
+
 export function NetworksPanel({
     routerId,
     ports,
+    board,
+    lines = NO_LINES,
+    onApplied,
     homeAutomationOnly = false
 }: {
     routerId: string;
-    ports: readonly string[];
+    ports: readonly RosPort[];
+    /** The router's board name, so the port pickers follow its front panel. */
+    board?: string;
+    /** The ports that carry the internet, so the pickers do not call them free. */
+    lines?: readonly string[];
+    onApplied?: (plan: NetworkPlan) => void;
     /** Places' view: only the home automation network, nothing else of the router's. */
     homeAutomationOnly?: boolean;
 }) {
@@ -44,94 +66,283 @@ export function NetworksPanel({
         () => actions.readNetworkPlanAction({ id: routerId }),
         t("errors.generic")
     );
-    const [confirm, confirmElement] = useConfirm();
-    const [draft, setDraft] = useState<NetworkPlan | null>(null);
+    const joins = useVpnRead(
+        `router:equipment:joins:${routerId}`,
+        () => actions.readJoinAlertsAction({ id: routerId }),
+        t("errors.generic")
+    );
     const [passwords, setPasswords] = useState<Record<string, string>>({});
     const [editing, setEditing] = useState<RouterNetwork | null>(null);
-    const [applying, setApplying] = useState(false);
-    const [notice, setNotice] = useState<{ tone: "success" | "danger"; text: string } | null>(null);
+    const [portalOf, setPortalOf] = useState<RouterNetwork | null>(null);
+    const [finding, setFinding] = useState(false);
+    const [found, setFound] = useState<"none" | "limited" | "update" | null>(null);
+
+    /** Where the last search saw the server, with the ports the router joins. */
+    const [seen, setSeen] = useState<{ port: string; members: readonly RosRecord[] } | null>(null);
 
     const saved = read.data?.plan ?? null;
+    const [draft, setDraft, typed, dropped] = usePlanDraft(
+        `${homeAutomationOnly ? "home-networks" : "networks"}:${routerId}`,
+        saved,
+        readNetworkDraft,
+        read.confirmed
+    );
     const plan = draft ?? saved;
-    const kept = new Set([...(read.data?.passwordsKept ?? []), ...Object.keys(passwords)]);
+    const {
+        apply: send,
+        applying,
+        notice,
+        legNote,
+        confirmElement
+    } = useApplyNetworks({
+        routerId,
+        read,
+        saved,
+        onApplied: (applied) => {
+            onApplied?.(applied);
+            endDraft();
+        }
+    });
+    async function apply(
+        target: NetworkPlan | null = draft,
+        typedNow: Record<string, string> = passwords,
+        typedIds: readonly string[] = typed,
+        ask = true
+    ) {
+        await send(target, typedNow, typedIds, ask);
+    }
+    const kept = new Set([
+        ...(read.data?.passwordsKept ?? []).filter((id) => !typed.includes(id)),
+        ...typed.filter((id) => passwords[id] !== undefined)
+    ]);
     const shown = (plan?.networks ?? []).filter((one) => !homeAutomationOnly || one.homeAutomation);
     const dirty = draft !== null && JSON.stringify(draft) !== JSON.stringify(saved);
     const needsTrunk = plan !== null && wifiWithoutTrunk(plan);
-    const noTrunk = plan !== null && plan.trunkPorts.length === 0;
+    /** Networks whose Wi-Fi password was typed before the screen was left. */
+    const retype =
+        dirty && draft ? draft.networks.filter((one) => needsWifiPassword(one.wifi) && !kept.has(one.id)) : [];
+    const savedText = new Map(saved?.networks.map((one) => [one.id, JSON.stringify(one)]));
+    const waiting = (network: RouterNetwork) =>
+        dirty && savedText.get(network.id) !== JSON.stringify(network);
     const problem = dirty && draft ? planProblem(draft) : null;
+    const reaching = plan !== null && plan.networks.some((one) => one.polarisReach);
 
-    function blank(): RouterNetwork {
-        const taken = plan?.networks ?? [];
-        const cidr = suggestCidr(taken.map((one) => one.cidr));
-        let vlan = 10;
-        while (taken.some((one) => one.vlan === vlan)) vlan += 10;
-        return {
-            id: newNetworkId(),
-            name: "",
-            vlan,
-            cidr,
-            gateway: firstHost(cidr),
-            dhcp: true,
-            role: "trusted",
-            internet: true,
-            accessPorts: [],
-            wifi: null,
-            homeAutomation: false
-        };
+    // What is on screen by the time a port search answers, not when it was asked.
+    const latest = useRef(plan);
+    latest.current = plan;
+    const changing = useRef(dirty);
+    changing.current = dirty;
+    function amend(change: (now: NetworkPlan) => NetworkPlan) {
+        if (!latest.current) return;
+        latest.current = change(latest.current);
+        setDraft(latest.current);
     }
 
+    /** The searches in flight, so one need never asks the router twice at once. */
+    const searching = useRef({ trunk: false, server: false });
+    /** The ports somebody unchecked by hand: never filled in again unless asked. */
+    const unchecked = useRef({ trunk: false, server: false });
+    const [trunkSearch, setTrunkSearch] = useState<"looking" | "none" | null>(null);
+    const [trunkFound, setTrunkFound] = useState<readonly string[]>([]);
+    /** The server's port nobody chose: dropped again if the plan's ports stop fitting it. */
+    const filled = useRef<string | null>(null);
+    /** Goes up when somebody chooses the server's port: a search started before is older. */
+    const choices = useRef(0);
+    const apart =
+        plan !== null &&
+        seen !== null &&
+        serverPortApart({ ...plan, serverPort: seen.port }, seen.members);
+
+    /** A draft thrown away or applied takes what was found for it along. */
+    function endDraft() {
+        setDraft(null);
+        setPasswords({});
+        unchecked.current = { trunk: false, server: false };
+        setTrunkSearch((now) => (now === "looking" ? now : null));
+        setTrunkFound([]);
+        setFound(null);
+        setSeen(null);
+        filled.current = null;
+        choices.current += 1;
+    }
+
+    /** Asks for the port the access points are behind; a port found is only proposed. */
+    async function findTrunkPorts(unasked = false) {
+        if (searching.current.trunk) return;
+        searching.current.trunk = true;
+        setTrunkSearch("looking");
+        let missed = false;
+        try {
+            const answer = await actions.guessTrunkPortsAction(routerId);
+            const now = latest.current;
+            if (!now || !wifiWithoutTrunk(now)) return;
+            // Found by itself, it only joins a change already being made.
+            if (unasked && (!changing.current || unchecked.current.trunk)) return;
+            const free =
+                answer.error === undefined
+                    ? answer.ports.filter((port) => !hasOwnPort(now, port))
+                    : [];
+            missed = free.length === 0;
+            if (missed) return;
+            amend((one) => ({ ...one, trunkPorts: free }));
+            setTrunkFound(free);
+        } catch {
+            missed = true;
+        } finally {
+            searching.current.trunk = false;
+            setTrunkSearch(missed ? "none" : null);
+        }
+    }
+
+    /** Asks the router which port the server is behind; a port found is only proposed. */
+    async function findServerPort(unasked = false) {
+        if (searching.current.server) return;
+        searching.current.server = true;
+        setFinding(true);
+        setFound(null);
+        const before = choices.current;
+        try {
+            const answer = await actions.guessServerPortAction(routerId);
+            const now = latest.current;
+            // Nothing needs the port any more: there would be no picker to clear it with.
+            if (!now?.networks.some((one) => one.polarisReach)) return;
+            // Found by itself, it only joins a change already being made.
+            if (unasked && (!changing.current || unchecked.current.server)) return;
+            if (answer.error !== undefined) return setFound("none");
+            const { port, state, members } = answer.guess;
+            if (state !== "ok") return setFound(state);
+            if (!port) return setFound("none");
+            setSeen({ port, members });
+            if (serverPortApart({ ...now, serverPort: port }, members)) return;
+            // Nobody chose it, so it never clashes with a port a network has as its own.
+            if (unasked && hasOwnPort(now, port)) return;
+            // A port chosen while the search ran is the newer answer.
+            if (choices.current !== before) return;
+            filled.current = unasked ? port : null;
+            amend((one) => ({ ...one, serverPort: port }));
+        } catch {
+            setFound("none");
+        } finally {
+            searching.current.server = false;
+            setFinding(false);
+        }
+    }
+
+    // Each search starts when its port starts being needed, and reads the plan when it answers.
+    const missingTrunk = dirty && needsTrunk;
+    useEffect(() => {
+        if (missingTrunk && !unchecked.current.trunk) void findTrunkPorts(true);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [missingTrunk]);
+    const missingServer = dirty && reaching && !plan?.serverPort;
+    useEffect(() => {
+        if (missingServer && !unchecked.current.server) void findServerPort(true);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [missingServer]);
+    const misplaced = apart && dirty && plan?.serverPort === seen?.port;
+    useEffect(() => {
+        if (!misplaced || filled.current !== latest.current?.serverPort) return;
+        filled.current = null;
+        amend((one) => ({ ...one, serverPort: null }));
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [misplaced]);
+
+    const trunked = plan?.trunkPorts;
+    const networks = plan?.networks;
+    const serverPort = plan?.serverPort ?? null;
+    const trunksFull = (trunked?.length ?? 0) >= MAX_PLAN_PORTS;
+    const badName = (name: string) =>
+        isRosPortName(name) ? null : t("equipment.portNameUnusable");
+    const serverPicked = useMemo(() => (serverPort ? [serverPort] : []), [serverPort]);
+    const asTrunk = useMemo(
+        () => ({ role: "trunk" as const, vlans: (networks ?? []).map((one) => one.vlan) }),
+        [networks]
+    );
+    // What each port does in the draft, leaving out what the picker itself is choosing.
+    const trunkUses = useMemo(
+        () => portRoles({ trunkPorts: [], serverPort, networks: networks ?? [] }, lines),
+        [networks, serverPort, lines]
+    );
+    const serverUses = useMemo(
+        () =>
+            portRoles(
+                { trunkPorts: trunked ?? [], serverPort: null, networks: networks ?? [] },
+                lines
+            ),
+        [networks, trunked, lines]
+    );
+    const editingId = editing?.id;
+    // The ports a network can still take, with what each already does.
+    const dedicated = useMemo(() => {
+        const trunk = new Set(trunked ?? []);
+        const others = (networks ?? []).filter((one) => one.id !== editingId);
+        return rosPortEntries(
+            ports.filter(
+                (port) => !port.disabled && !trunk.has(port.name) && isRosPortName(port.name)
+            ),
+            portRoles({ trunkPorts: [], serverPort, networks: others }, lines),
+            (role) => t(`equipment.portRoles.${role}`)
+        );
+    }, [ports, trunked, networks, serverPort, lines, editingId, t]);
+
+    /** Saving a network in its dialog is applying it: the dialog was the confirmation. */
     function put(network: RouterNetwork, password: string | null) {
         if (!plan) return;
         const exists = plan.networks.some((one) => one.id === network.id);
-        setDraft({
+        const next = {
             ...plan,
             networks: exists
                 ? plan.networks.map((one) => (one.id === network.id ? network : one))
                 : [...plan.networks, network]
-        });
-        if (password) setPasswords((now) => ({ ...now, [network.id]: password }));
+        };
+        setDraft(next, password ? network.id : undefined);
+        const typedNow = password ? { ...passwords, [network.id]: password } : passwords;
+        if (password) setPasswords(typedNow);
         setEditing(null);
+        if (planProblem(next) === null)
+            void apply(next, typedNow, password ? [...typed, network.id] : typed, false);
     }
 
-    async function apply() {
-        if (!draft || applying || needsTrunk) return;
-        const yes = await confirm({
-            title: t("applyTitle"),
-            description: t("equipment.applyBody", { seconds: ROLLBACK_SECONDS }),
-            confirmLabel: t("apply")
-        });
-        if (!yes) return;
-        setApplying(true);
-        setNotice(null);
-        try {
-            const answer = await actions.applyNetworkPlanAction({
-                routerId,
-                plan: draft,
-                wifiPasswords: passwords
-            });
-            if (answer.error !== undefined) {
-                setNotice({ tone: "danger", text: answer.error });
-                return;
-            }
-            read.set({ plan: draft, passwordsKept: [...kept] });
-            setDraft(null);
-            setPasswords({});
-            setNotice(
-                answer.result.wifiFailed.length
-                    ? {
-                          tone: "danger",
-                          text: t("equipment.wifiFailed", {
-                              names: answer.result.wifiFailed.join(", ")
-                          })
-                      }
-                    : { tone: "success", text: t("equipment.applied") }
-            );
-        } catch {
-            setNotice({ tone: "danger", text: t("errors.generic") });
-        } finally {
-            setApplying(false);
-        }
-    }
+    const trunkStatus = needsTrunk ? (
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <p role="status" className="min-w-0 text-xs text-warning">
+                {trunkSearch === "looking" ? (
+                    t("equipment.trunkFinding")
+                ) : homeAutomationOnly ? (
+                    <>
+                        {t("equipment.homeNeedsTrunk")}{" "}
+                        <Link className="underline" href="/router/equipment">
+                            {t("equipment.choosePort")}
+                        </Link>
+                    </>
+                ) : (
+                    t("equipment.needsTrunk")
+                )}
+            </p>
+            <ui.Button
+                size="sm"
+                variant="outline"
+                aria-disabled={trunkSearch === "looking"}
+                onClick={() => void findTrunkPorts()}
+            >
+                <Search className="size-4" aria-hidden />
+                {trunkSearch === "looking"
+                    ? t("equipment.serverPortFinding")
+                    : t("equipment.serverPortFind")}
+            </ui.Button>
+            {trunkSearch === "none" ? (
+                <span className="text-xs text-muted-foreground">
+                    {t("equipment.trunkNotFound")}
+                </span>
+            ) : null}
+        </div>
+    ) : plan &&
+      trunkFound.length > 0 &&
+      trunkFound.every((port) => plan.trunkPorts.includes(port)) ? (
+        <p role="status" className="text-xs text-success">
+            {t("equipment.trunkFound", { ports: trunkFound.join(", ") })}
+        </p>
+    ) : null;
 
     return (
         <section className="flex min-w-0 flex-col gap-2">
@@ -144,13 +355,9 @@ export function NetworksPanel({
                         <ui.Button
                             size="sm"
                             variant="outline"
-                            aria-disabled={
-                                plan.networks.length >= MAX_NETWORKS ||
-                                (homeAutomationOnly && noTrunk)
-                            }
+                            aria-disabled={plan.networks.length >= MAX_NETWORKS}
                             onClick={() =>
                                 plan.networks.length < MAX_NETWORKS &&
-                                !(homeAutomationOnly && noTrunk) &&
                                 setEditing(
                                     homeAutomationNetwork(plan, t("equipment.homeAutomationName"))
                                 )
@@ -166,7 +373,9 @@ export function NetworksPanel({
                             variant="outline"
                             aria-disabled={!plan || plan.networks.length >= MAX_NETWORKS}
                             onClick={() =>
-                                plan && plan.networks.length < MAX_NETWORKS && setEditing(blank())
+                                plan &&
+                                plan.networks.length < MAX_NETWORKS &&
+                                setEditing(blankNetwork(plan))
                             }
                         >
                             <Plus className="size-4" aria-hidden />
@@ -180,14 +389,7 @@ export function NetworksPanel({
                     ? t("equipment.homeAutomationHint")
                     : t("equipment.networksHint")}
             </p>
-            {homeAutomationOnly && noTrunk ? (
-                <p className="text-sm text-warning">
-                    {t("equipment.homeNeedsTrunk")}{" "}
-                    <Link className="underline" href="/router/equipment">
-                        {t("equipment.choosePort")}
-                    </Link>
-                </p>
-            ) : null}
+            {homeAutomationOnly ? trunkStatus : null}
             <ReadFailure error={read.error} onRetry={read.reload} />
             {plan === null ? (
                 read.error ? null : (
@@ -210,6 +412,9 @@ export function NetworksPanel({
                             >
                                 {network.name}
                             </button>
+                            {waiting(network) ? (
+                                <ui.Badge variant="warning">{t("equipment.notApplied")}</ui.Badge>
+                            ) : null}
                             <ui.Badge>{t("equipment.vlanBadge", { vlan: network.vlan })}</ui.Badge>
                             <span className="font-mono text-xs text-muted-foreground">
                                 {network.cidr}
@@ -226,7 +431,37 @@ export function NetworksPanel({
                                 </span>
                             ) : null}
                             {!network.internet ? <ui.Badge>{t("noInternet")}</ui.Badge> : null}
-                            <div className="ms-auto flex shrink-0 gap-1">
+                            {network.portal ? (
+                                <ui.Badge variant="primary">{t("portal.badge")}</ui.Badge>
+                            ) : null}
+                            {saved?.networks.some((one) => one.id === network.id) ? (
+                                <JoinAlertSwitch
+                                    routerId={routerId}
+                                    network={network}
+                                    joins={joins}
+                                />
+                            ) : null}
+                            <div className="ms-auto flex shrink-0 flex-wrap gap-1">
+                                {network.portal ? (
+                                    <ui.Button
+                                        variant="ghost"
+                                        size="sm"
+                                        aria-disabled={
+                                            !saved?.networks.some(
+                                                (one) => one.id === network.id && one.portal
+                                            )
+                                        }
+                                        onClick={() => {
+                                            const live = saved?.networks.find(
+                                                (one) => one.id === network.id && one.portal
+                                            );
+                                            if (live) setPortalOf(live);
+                                        }}
+                                    >
+                                        <DoorOpen aria-hidden />
+                                        {t("portal.manage")}
+                                    </ui.Button>
+                                ) : null}
                                 <ui.Button
                                     variant="ghost"
                                     size="icon-sm"
@@ -258,34 +493,106 @@ export function NetworksPanel({
                 </ul>
             )}
             {plan && !homeAutomationOnly ? (
-                <fieldset className="flex min-w-0 flex-col gap-1">
+                <fieldset className="flex min-w-0 flex-col gap-2">
                     <legend className="text-sm font-medium">{t("equipment.trunkPorts")}</legend>
                     <p className="text-xs text-muted-foreground">{t("equipment.trunkPortsHint")}</p>
-                    {needsTrunk ? (
-                        <p className="text-xs text-warning">{t("equipment.needsTrunk")}</p>
+                    {trunkStatus}
+                    {trunksFull ? (
+                        <p className="text-xs text-warning">
+                            {t("equipment.portsFull", { count: MAX_PLAN_PORTS })}
+                        </p>
                     ) : null}
-                    <div className="flex min-w-0 flex-wrap gap-x-4 gap-y-1">
-                        {ports.map((port) => (
-                            <label
-                                key={port}
-                                className="flex items-center gap-1.5 font-mono text-xs"
-                            >
-                                <ui.Checkbox
-                                    checked={plan.trunkPorts.includes(port)}
-                                    onChange={(event) =>
-                                        setDraft({
-                                            ...plan,
-                                            trunkPorts: event.target.checked
-                                                ? [...plan.trunkPorts, port]
-                                                : plan.trunkPorts.filter((one) => one !== port)
-                                        })
-                                    }
-                                />
-                                {port}
-                            </label>
-                        ))}
+                    <PortGrid
+                        ports={ports}
+                        board={board}
+                        roles={trunkUses.roles}
+                        vlans={trunkUses.vlans}
+                        pickedUse={asTrunk}
+                        refusalOf={(name) =>
+                            trunksFull
+                                ? t("equipment.portsFull", { count: MAX_PLAN_PORTS })
+                                : badName(name)
+                        }
+                        label={t("equipment.trunkPorts")}
+                        selected={plan.trunkPorts}
+                        onToggle={(port) => {
+                            const checked = plan.trunkPorts.includes(port);
+                            if (checked) unchecked.current.trunk = true;
+                            setDraft({
+                                ...plan,
+                                trunkPorts: checked
+                                    ? plan.trunkPorts.filter((one) => one !== port)
+                                    : [...plan.trunkPorts, port]
+                            });
+                        }}
+                    />
+                </fieldset>
+            ) : null}
+            {reaching && plan ? (
+                <fieldset className="flex min-w-0 flex-col gap-2">
+                    <legend className="text-sm font-medium">{t("equipment.serverPort")}</legend>
+                    <p className="text-xs text-muted-foreground">{t("equipment.serverPortHint")}</p>
+                    {apart && seen ? (
+                        <p role="status" className="text-xs text-warning">
+                            {t("equipment.serverPortApart", { port: seen.port })}
+                        </p>
+                    ) : !plan.serverPort ? (
+                        <p className="text-xs text-warning">{t("equipment.serverPortMissing")}</p>
+                    ) : null}
+                    <PortGrid
+                        ports={ports}
+                        board={board}
+                        label={t("equipment.serverPort")}
+                        roles={serverUses.roles}
+                        vlans={serverUses.vlans}
+                        pickedUse={null}
+                        refusalOf={badName}
+                        selected={serverPicked}
+                        onToggle={(port) => {
+                            const checked = plan.serverPort === port;
+                            choices.current += 1;
+                            if (checked) unchecked.current.server = true;
+                            filled.current = null;
+                            setDraft({ ...plan, serverPort: checked ? null : port });
+                        }}
+                    />
+                    <div className="flex min-w-0 flex-wrap items-center gap-2">
+                        <ui.Button
+                            size="sm"
+                            variant="outline"
+                            aria-disabled={finding}
+                            onClick={() => void findServerPort()}
+                        >
+                            <Search className="size-4" aria-hidden />
+                            {finding
+                                ? t("equipment.serverPortFinding")
+                                : t("equipment.serverPortFind")}
+                        </ui.Button>
+                        {found ? (
+                            <span className="text-xs text-muted-foreground">
+                                {t(`equipment.serverPortFound.${found}`)}
+                            </span>
+                        ) : null}
                     </div>
                 </fieldset>
+            ) : null}
+            {legNote ? (
+                <p role="status" className="flex min-w-0 items-start gap-1.5 text-sm text-warning">
+                    <Cable className="mt-0.5 size-4 shrink-0" aria-hidden />
+                    <span className="min-w-0">
+                        {t(`equipment.legStates.${legNote.state}`, { names: legNote.names })}{" "}
+                        {legNote.state === "update" ? (
+                            <Link className="underline" href="/admin/updates">
+                                {t("equipment.legUpdate")}
+                            </Link>
+                        ) : null}
+                    </span>
+                </p>
+            ) : null}
+            {dropped ? (
+                <p role="status" className="text-sm text-muted-foreground">
+                    {t("equipment.draftDropped")}
+                </p>
             ) : null}
             {notice ? (
                 <p
@@ -303,21 +610,36 @@ export function NetworksPanel({
                     {t(`equipment.planProblems.${problem.code}`, { name: problem.name })}
                 </p>
             ) : null}
+            {retype.length > 0 ? (
+                <p role="alert" className="text-sm text-warning">
+                    {t("equipment.wifiRetype", {
+                        names: retype.map((one) => one.name).join(", ")
+                    })}
+                </p>
+            ) : null}
             {dirty ? (
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
                     <span className="text-xs text-muted-foreground">{t("unsaved")}</span>
-                    <ui.Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => (setDraft(null), setPasswords({}))}
-                    >
+                    <ui.Button size="sm" variant="ghost" onClick={endDraft}>
                         {t("discard")}
                     </ui.Button>
                     <ui.Button
                         size="sm"
-                        aria-disabled={applying || needsTrunk || problem !== null}
-                        title={needsTrunk ? t("equipment.needsTrunk") : undefined}
-                        onClick={() => !needsTrunk && problem === null && void apply()}
+                        aria-disabled={
+                            applying || needsTrunk || retype.length > 0 || problem !== null
+                        }
+                        title={
+                            needsTrunk
+                                ? t(
+                                      homeAutomationOnly
+                                          ? "equipment.homeNeedsTrunk"
+                                          : "equipment.needsTrunk"
+                                  )
+                                : undefined
+                        }
+                        onClick={() =>
+                            !needsTrunk && retype.length === 0 && problem === null && void apply()
+                        }
                     >
                         {applying ? t("applying") : t("apply")}
                     </ui.Button>
@@ -326,10 +648,19 @@ export function NetworksPanel({
             {editing ? (
                 <NetworkDialog
                     initial={editing}
-                    ports={ports.filter((port) => !(plan?.trunkPorts ?? []).includes(port))}
+                    ports={dedicated}
                     passwordKept={kept.has(editing.id)}
                     onClose={() => setEditing(null)}
                     onSave={put}
+                />
+            ) : null}
+            {portalOf?.portal ? (
+                <PortalDialog
+                    routerId={routerId}
+                    networkId={portalOf.id}
+                    networkName={portalOf.name}
+                    mode={portalOf.portal.mode}
+                    onClose={() => setPortalOf(null)}
                 />
             ) : null}
             {confirmElement}

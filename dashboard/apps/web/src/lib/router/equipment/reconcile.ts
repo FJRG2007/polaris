@@ -14,10 +14,13 @@
  */
 
 import type { RosRecord } from "./routeros";
+import { normalizeTime } from "./firewall-time";
 
 export const OWNED_PREFIX = "polaris:";
 /** How long a change has to be confirmed before the router undoes it. */
 export const ROLLBACK_SECONDS = 120;
+/** The most changes made under one such window, when the change can be made in steps. */
+export const BATCH_OPS = 100;
 
 /** A record Polaris owns: found again by its key. */
 export interface OwnedRecord {
@@ -45,6 +48,22 @@ export interface DesiredState {
     readonly foreign: readonly ForeignSet[];
     /** Menus where order matters: every Polaris record is placed before the operator's. */
     readonly ordered: readonly string[];
+    /**
+     * Menus where every Polaris record stands ahead of the operator's but their order
+     * among themselves means nothing: only the records that differ are written.
+     */
+    readonly ahead?: readonly string[];
+    /**
+     * Menus of entries the other menus' records match against. Naming them makes the
+     * change one that can be applied a batch at a time (`inBatches`).
+     */
+    readonly lists?: readonly string[];
+    /**
+     * Per menu, the key prefix of the records that are this state's, for a menu two
+     * kinds of Polaris record share (the WAN's address lists, a device's): neither
+     * one's apply empties the menu of the other's.
+     */
+    readonly scope?: Readonly<Record<string, string>>;
     /** The fields Polaris writes in each menu: all that is written back when undoing a remove. */
     readonly writable: Readonly<Record<string, readonly string[]>>;
 }
@@ -82,6 +101,39 @@ export function ownedKey(record: RosRecord): string | null {
     return comment.startsWith(OWNED_PREFIX) ? comment.slice(OWNED_PREFIX.length) : null;
 }
 
+/**
+ * Menus whose records have no `comment` property (RouterOS answers 400 "unknown
+ * parameter comment"), so Polaris's own are recognized by a name prefix instead:
+ * the record named `<prefix><id>` is the one with key `<keyPrefix><id>`.
+ */
+export const COMMENTLESS: Readonly<Record<string, { namePrefix: string; keyPrefix: string }>> = {
+    "/ip/hotspot/profile": { namePrefix: "polaris-", keyPrefix: "hs:" },
+    "/ip/hotspot": { namePrefix: "polaris-", keyPrefix: "hs:" }
+};
+
+/** The key of a record Polaris owns in `menu`, by comment or, for a comment-less menu, by name. */
+export function ownedKeyIn(menu: string, record: RosRecord): string | null {
+    const named = COMMENTLESS[menu];
+    if (!named) return ownedKey(record);
+    const name = record.name ?? "";
+    return name.startsWith(named.namePrefix)
+        ? `${named.keyPrefix}${name.slice(named.namePrefix.length)}`
+        : null;
+}
+
+/** What an add carries to mark the record as Polaris's: nothing in a comment-less menu. */
+function mark(menu: string, key: string): Record<string, string> {
+    return COMMENTLESS[menu] ? {} : { comment: `${OWNED_PREFIX}${key}` };
+}
+
+/** The `find` condition (or set selector) that picks Polaris's record `key` in `menu`. */
+function pick(menu: string, key: string): string {
+    const named = COMMENTLESS[menu];
+    if (named && key.startsWith(named.keyPrefix))
+        return `name=${quote(`${named.namePrefix}${key.slice(named.keyPrefix.length)}`)}`;
+    return `comment=${quote(`${OWNED_PREFIX}${key}`)}`;
+}
+
 /** RouterOS reads `yes`/`true` and `no`/`false` alike; compare them as one. A
  *  field it leaves out of a reply is empty, which is what an empty wanted value is. */
 function same(current: string | undefined, wanted: string): boolean {
@@ -91,18 +143,38 @@ function same(current: string | undefined, wanted: string): boolean {
     return fold(current) === fold(wanted);
 }
 
+export { normalizeTime };
+
 function differs(current: RosRecord, wanted: Readonly<Record<string, string>>): boolean {
-    return Object.entries(wanted).some(([field, value]) => !same(current[field], value));
+    return Object.entries(wanted).some(([field, value]) =>
+        field === "time"
+            ? normalizeTime(current[field]) !== normalizeTime(value)
+            : !same(current[field], value)
+    );
+}
+
+/** A field Polaris writes that the record holds and the wanted one leaves out. */
+function holdsMore(
+    current: RosRecord,
+    wanted: Readonly<Record<string, string>>,
+    writable: readonly string[]
+): boolean {
+    return writable.some((field) => wanted[field] === undefined && (current[field] ?? "") !== "");
 }
 
 /** The changes that bring `current` to `desired`, in the order they can be applied. */
 export function diff(desired: DesiredState, current: CurrentState): Op[] {
     const adds: Op[] = [];
     const sets: Op[] = [];
+    const returns: Op[] = [];
     const removes: Op[] = [];
     for (const menu of desired.menus) {
         const records = current.get(menu) ?? [];
-        const ours = records.filter((one) => ownedKey(one) !== null);
+        const ours = records.filter((one) => {
+            const key = ownedKeyIn(menu, one);
+            const prefix = desired.scope?.[menu];
+            return key !== null && (prefix === undefined || key.startsWith(prefix));
+        });
         const wanted = desired.owned.filter((one) => one.menu === menu);
         if (desired.ordered.includes(menu)) {
             // Rules are compared as a sequence: any difference replaces all of ours, so
@@ -111,10 +183,10 @@ export function diff(desired: DesiredState, current: CurrentState): Op[] {
                 ours.length === wanted.length &&
                 wanted.every(
                     (one, index) =>
-                        ownedKey(ours[index]!) === one.key && !differs(ours[index]!, one.fields)
+                        ownedKeyIn(menu, ours[index]!) === one.key && !differs(ours[index]!, one.fields)
                 );
             if (same) continue;
-            const first = records.find((one) => ownedKey(one) === null && one.dynamic !== "true");
+            const first = records.find((one) => ownedKeyIn(menu, one) === null && one.dynamic !== "true");
             const anchor = first?.[".id"] ? { placeBefore: first[".id"] } : {};
             for (const one of ours) removes.push({ ...removal(desired, menu, one), ...anchor });
             for (const one of wanted)
@@ -122,19 +194,56 @@ export function diff(desired: DesiredState, current: CurrentState): Op[] {
                     kind: "add",
                     menu,
                     key: one.key,
-                    fields: { ...one.fields, comment: `${OWNED_PREFIX}${one.key}` },
+                    fields: { ...one.fields, ...mark(menu, one.key) },
                     ...anchor
                 });
             continue;
         }
+        const byKey = new Map<string, RosRecord>();
+        for (const record of ours) {
+            const key = ownedKeyIn(menu, record)!;
+            if (!byKey.has(key)) byKey.set(key, record);
+        }
+        if (desired.ahead?.includes(menu)) {
+            const first = records.findIndex(
+                (one) => ownedKeyIn(menu, one) === null && one.dynamic !== "true"
+            );
+            const anchorId = records[first]?.[".id"];
+            const anchor = anchorId ? { placeBefore: anchorId } : {};
+            const standing = new Set(first === -1 ? records : records.slice(0, first));
+            const kept = new Set<RosRecord>();
+            for (const one of wanted) {
+                const found = byKey.get(one.key);
+                if (
+                    found &&
+                    standing.has(found) &&
+                    !differs(found, one.fields) &&
+                    !holdsMore(found, one.fields, desired.writable[menu] ?? [])
+                ) {
+                    kept.add(found);
+                    continue;
+                }
+                adds.push({
+                    kind: "add",
+                    menu,
+                    key: one.key,
+                    fields: { ...one.fields, ...mark(menu, one.key) },
+                    ...anchor
+                });
+            }
+            for (const one of ours)
+                if (!kept.has(one)) removes.push({ ...removal(desired, menu, one), ...anchor });
+            continue;
+        }
+        const wantedKeys = new Set(wanted.map((one) => one.key));
         for (const one of wanted) {
-            const found = ours.find((record) => ownedKey(record) === one.key);
+            const found = byKey.get(one.key);
             if (!found)
                 adds.push({
                     kind: "add",
                     menu,
                     key: one.key,
-                    fields: { ...one.fields, comment: `${OWNED_PREFIX}${one.key}` }
+                    fields: { ...one.fields, ...mark(menu, one.key) }
                 });
             else if (differs(found, one.fields))
                 sets.push({
@@ -143,12 +252,11 @@ export function diff(desired: DesiredState, current: CurrentState): Op[] {
                     id: found[".id"]!,
                     fields: one.fields,
                     before: found,
-                    selector: `comment=${quote(`${OWNED_PREFIX}${one.key}`)}`
+                    selector: pick(menu, one.key)
                 });
         }
         for (const one of ours)
-            if (!wanted.some((record) => record.key === ownedKey(one)))
-                removes.push(removal(desired, menu, one));
+            if (!wantedKeys.has(ownedKeyIn(menu, one)!)) removes.push(removal(desired, menu, one));
     }
     for (const set of desired.foreign) {
         const records = current.get(set.menu) ?? [];
@@ -156,7 +264,7 @@ export function diff(desired: DesiredState, current: CurrentState): Op[] {
         const found = by === null ? records[0] : records.find((one) => one[by] === set.value);
         if (!found || !differs(found, set.fields)) continue;
         if (by !== null && !found[".id"]) continue;
-        sets.push({
+        (set.fields["add-default-route"] === "yes" ? returns : sets).push({
             kind: "set",
             menu: set.menu,
             id: by === null ? "" : found[".id"]!,
@@ -165,10 +273,54 @@ export function diff(desired: DesiredState, current: CurrentState): Op[] {
             selector: by === null ? "" : `${by}=${quote(set.value)}`
         });
     }
+    // A line given its own default route back gets it before Polaris's is removed, so
+    // the router is not left without one in between.
     // Removes first frees names and addresses the adds reuse; foreign sets last, so a
     // bridge starts filtering only once every VLAN it needs exists.
     // Removes go newest menu first, so nothing is left pointing at a removed interface.
-    return [...removes.reverse(), ...adds, ...sets];
+    return [...returns, ...removes.reverse(), ...adds, ...sets];
+}
+
+/**
+ * `ops` in batches that each fit one undo window, so that stopping after any of them
+ * leaves nothing looser than before: entries are added to a list ahead of the rules
+ * that match it and taken out behind them, and a record being replaced is removed and
+ * added back in the same batch.
+ */
+export function inBatches(ops: readonly Op[], lists: readonly string[], size = BATCH_OPS): Op[][] {
+    const identity = (op: Op) => {
+        const fields = op.kind === "remove" ? op.before : op.fields;
+        if (lists.includes(op.menu)) return `${op.menu} ${fields.list} ${fields.address}`;
+        return `${op.menu} ${op.kind === "add" ? op.key : ownedKeyIn(op.menu, op.before)}`;
+    };
+    const adds = new Map<string, Op>();
+    for (const op of ops) if (op.kind === "add") adds.set(identity(op), op);
+    const twins = new Map<Op, Op>();
+    const paired = new Set<Op>();
+    for (const op of ops) {
+        const twin = op.kind === "remove" ? adds.get(identity(op)) : undefined;
+        if (!twin || paired.has(twin)) continue;
+        twins.set(op, twin);
+        paired.add(twin);
+    }
+    const entries: Op[][] = [];
+    const rules: Op[][] = [];
+    const leftovers: Op[][] = [];
+    for (const op of ops) {
+        if (paired.has(op)) continue;
+        const twin = twins.get(op);
+        const step = twin ? [op, twin] : [op];
+        if (!lists.includes(op.menu)) rules.push(step);
+        else if (op.kind === "remove" && !twin) leftovers.push(step);
+        else entries.push(step);
+    }
+    const batches: Op[][] = [];
+    for (const step of [...entries, ...rules, ...leftovers]) {
+        const last = batches.at(-1);
+        if (last && last.length + step.length <= size) last.push(...step);
+        else batches.push([...step]);
+    }
+    return batches;
 }
 
 function removal(desired: DesiredState, menu: string, record: RosRecord): Op {
@@ -261,15 +413,15 @@ export function inverseScript(ops: readonly Op[]): string {
     for (const op of [...ops].reverse()) {
         const menu = scriptMenu(op.menu);
         if (op.kind === "add") {
-            lines.push(`${menu} remove [find comment=${quote(`${OWNED_PREFIX}${op.key}`)}]`);
+            lines.push(`${menu} remove [find ${pick(op.menu, op.key)}]`);
         } else if (op.kind === "remove") {
-            const key = ownedKey(op.before) ?? "";
+            const key = ownedKeyIn(op.menu, op.before) ?? "";
             const add = `${menu} add ${assignments(op.restore)}`;
             const placed = op.placeBefore
                 ? `:do { ${add} place-before=${op.placeBefore} } on-error={ ${add} }`
                 : add;
             lines.push(
-                `:if ([:len [${menu} find comment=${quote(`${OWNED_PREFIX}${key}`)}]] = 0) do={ ${placed} }`
+                `:if ([:len [${menu} find ${pick(op.menu, key)}]] = 0) do={ ${placed} }`
             );
         } else {
             const before = Object.fromEntries(

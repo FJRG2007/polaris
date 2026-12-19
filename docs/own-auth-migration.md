@@ -248,7 +248,7 @@ Source (15): `packages/auth/src/{auth,connection-sign-in,device-accounts,device-
 124 files, 385 lines when this ledger was written (a case-insensitive search
 for the library's name in its hyphenated, underscored, joined and spaced
 spellings, excluding the lockfile and the temporary phase-1 files). They are comments, docs (`docs/chat-e2ee-*.md`, `docs/auth-captcha.md`,
-`docs/vulnerabilities/*`, `docs/bugs/BUG-0371-*`, `docs/finance-port.md`), `README.md`, `ROADMAP.md`,
+`docs/vulnerabilities/*`, `docs/bugs/ci-and-releases/BUG-0371-*`, `docs/finance-port.md`), `README.md`, `ROADMAP.md`,
 `package.json` descriptions, `.github/dependabot.yml`, `scripts/audit-allowlist.json`, `docker/.env.example`,
 the Prisma schema comments, and nine applied migration files. All pending (phase 8).
 

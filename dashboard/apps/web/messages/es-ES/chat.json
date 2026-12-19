@@ -746,6 +746,7 @@
     },
     "attachSheet": {
         "title": "Añadir al mensaje",
+        "close": "Cerrar",
         "camera": "Cámara",
         "photos": "Fotos",
         "files": "Archivos",

@@ -417,7 +417,11 @@ export function AddEquipmentDialog({
                         </Field>
                         {/* The password a device already has, typed to sign in to it: nothing is
                             created here. enigma:allow-no-breach-check enigma:allow-identity-password */}
-                        <Field id="equipment-password" label={`${t("equipment.password")} *`}>
+                        <Field
+                            id="equipment-password"
+                            label={kind === "routeros" ? t("equipment.password") : `${t("equipment.password")} *`}
+                            hint={kind === "routeros" ? t("equipment.passwordOptionalHint") : undefined}
+                        >
                             <ui.Input
                                 id="equipment-password"
                                 type="password"

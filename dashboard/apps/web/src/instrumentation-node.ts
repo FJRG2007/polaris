@@ -161,6 +161,13 @@ export async function registerNode(): Promise<void> {
         }
     }).catch((error) => console.error("polaris: could not close direct host ports:", error));
 
+    // A guest network's captive portal needs the host to let port 80 in on its
+    // leg, which a daemon updated after the plan was applied has not been told.
+    void whenAlone(async () => {
+        const { syncPortalLegs } = await import("./lib/router/equipment/leg-service");
+        await syncPortalLegs();
+    }).catch((error) => console.error("polaris: could not re-send the portal legs:", error));
+
     // Port shares that expired, or whose sharing end stopped calling in, come down.
     // One process only, so two dashboards never stop the same share at once.
     void whenAlone(async () => {

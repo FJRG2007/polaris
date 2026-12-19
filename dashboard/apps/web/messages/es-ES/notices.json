@@ -373,6 +373,7 @@
         "unreachableBody": "Polaris no pudo llegar al almacenamiento {name}, así que las subidas nuevas se guardan en este servidor, donde siguen disponibles. Comprueba que el dispositivo esté encendido y conectado, o envía las subidas a otro almacenamiento.",
         "unreachableGone": "Polaris no pudo llegar al almacenamiento {name} y lo buscó en toda la red local: no responde en ningún sitio, así que está apagado o desconectado. Mientras, las subidas nuevas se guardan en este servidor y pasan a él cuando vuelva a responder.",
         "unreachableAnswering": "Polaris no pudo usar el almacenamiento {name}. Responde en {address}, pero no aceptó el archivo: revisa su inicio de sesión y su recurso compartido en los ajustes del almacenamiento. Mientras, las subidas nuevas se guardan en este servidor y pasan a él cuando las acepte.",
+        "unreachableUnverified": "Polaris no pudo llegar al almacenamiento {name}. {device} responde en {address}, pero Polaris no pudo comprobar que sea {name}, así que su contraseña no se envía ahí. Si lo es, confírmalo en la pantalla de subidas. Mientras, las subidas nuevas se guardan en este servidor.",
         "unreachableImpostor": "Polaris no pudo llegar al almacenamiento {name}. Otro dispositivo responde en {address} ({device}), así que la contraseña de {name} no se envía ahí, y {name} no aparece en ningún otro sitio de la red. Revisa la dirección en la pantalla de subidas. Mientras, las subidas nuevas se guardan en este servidor.",
         "unreachableCandidates": "Polaris no pudo llegar al almacenamiento {name}. {count, plural, one {Un servidor SMB responde} other {# servidores SMB responden}} en la red, el primero en {address} ({device}), pero Polaris no sabe quién es {name}, así que no puede saber si es ese. Si lo es, elígelo en la pantalla de subidas. Mientras, las subidas nuevas se guardan en este servidor.",
         "signInRefusedTitle": "Polaris no puede entrar en {name}",
@@ -400,9 +401,9 @@
     },
     "volume": {
         "downTitle": "{service} no puede leer sus volúmenes NAS",
-        "unreachableBody": "Polaris no llega a {storage}, donde están los volúmenes de {service} ({volumes}). El servicio sigue en marcha, pero no puede leer ni escribir esos archivos. Comprueba que el dispositivo está encendido y conectado: Polaris lo reconecta solo en cuanto responda.",
-        "unreachableSharingOffBody": "{storage} responde, pero su uso compartido de archivos rechaza la conexión, así que {service} no puede usar sus volúmenes ({volumes}). El uso compartido está apagado en el NAS o se está reiniciando: vuelve a activar SMB en sus ajustes, o espera a que termine. Polaris se reconecta solo.",
-        "unreachableHostDownBody": "Nada responde en la dirección de {storage}, donde están los volúmenes de {service} ({volumes}). El NAS está apagado, desconectado o en otra red. Enciéndelo o vuelve a conectarlo: Polaris se reconecta solo en cuanto responda.",
+        "unreachableBody": "Polaris no llega a {storage}, donde están los volúmenes de {service} ({volumes}). El servicio está detenido para no escribir en el disco de este servidor. Comprueba que el dispositivo está encendido y conectado: Polaris lo reconecta y arranca el servicio solo en cuanto responda.",
+        "unreachableSharingOffBody": "{storage} responde, pero su uso compartido de archivos rechaza la conexión, así que {service} no puede usar sus volúmenes ({volumes}). El uso compartido está apagado en el NAS o se está reiniciando: vuelve a activar SMB en sus ajustes, o espera a que termine. Polaris se reconecta solo y {service} queda detenido hasta entonces.",
+        "unreachableHostDownBody": "Nada responde en la dirección de {storage}, donde están los volúmenes de {service} ({volumes}). El NAS está apagado, desconectado o en otra red. Enciéndelo o vuelve a conectarlo: Polaris se reconecta solo en cuanto responda, y {service} queda detenido hasta entonces.",
         "unreachableNotConfirmedBody": "{storage} responde en su dirección, pero ahora se llama {device}, así que Polaris no le envía la contraseña y {service} no puede usar sus volúmenes ({volumes}). Si es tu dispositivo, un administrador puede confirmarlo en Subidas.",
         "detachedBody": "Los volúmenes de {service} ({volumes}) no responden dentro del servicio, aunque {storage} sí responde, y reiniciarlo no los ha recuperado. Vuelve a desplegar el servicio; si también falla, su registro de despliegue dice por qué.",
         "backTitle": "{service} vuelve a leer sus volúmenes NAS",
@@ -599,6 +600,37 @@
         "movedBody": "La dirección de este servidor en tu red cambió de {from} a {to}. Ábrelo en https://{to} o http://{name}; los enlaces a {from} ya no funcionan. Para conservarla, reserva {to} para este servidor en los ajustes DHCP del router.",
         "movedBodyDns": "La dirección de este servidor en tu red cambió de {from} a {to}. Ábrelo en https://{to} o http://{name}; los enlaces a {from} ya no funcionan. El filtro de red también se movió: los dispositivos que usan {from} como servidor DNS necesitan {to} ahora. Para conservarla, reserva {to} para este servidor en los ajustes DHCP del router."
     },
+    "diskHealth": {
+        "thisServer": "Este servidor",
+        "criticalTitle": "Un disco de {server} está fallando",
+        "warningTitle": "Un disco de {server} necesita atención",
+        "actCritical": "Haz una copia ahora y cambia el disco. Polaris ya está copiando sus propios datos fuera de esta máquina; comprueba que también se copian los datos de tus servicios.",
+        "actCriticalLocal": "Haz una copia ahora y cambia el disco. Polaris está copiando sus propios datos, pero solo a este mismo disco: añade un NAS como destino en Copias para que una copia sobreviva.",
+        "actCriticalNoBackup": "Haz ahora una copia de lo que corre en él y cambia el disco antes de que deje de responder.",
+        "actWarning": "Planifica cambiar el disco y guarda una copia de lo que contiene.",
+        "finding": {
+            "smartFailed": "{disk} indica que está fallando.",
+            "nvmeCritical": "{disk} lanzó un aviso crítico propio (código {value}).",
+            "spareLow": "{disk} casi no tiene capacidad de reserva ({value}%), así que ya no puede repararse.",
+            "mediaErrors": "{disk} tiene datos que no pudo leer bien ({value} errores).",
+            "mediaErrorsSteady": "{disk} falló una vez al leer datos ({value} errores) y no ha vuelto a pasar.",
+            "wornOut": "{disk} ha gastado el {value}% de su vida útil.",
+            "wearHigh": "{disk} ha gastado el {value}% de su vida útil y habrá que cambiarlo pronto.",
+            "badSectors": "{disk} tiene {value} zonas dañadas que no puede leer.",
+            "remappedSectors": "{disk} ha sustituido {value} zonas dañadas por otras de reserva.",
+            "hot": "{disk} está demasiado caliente.",
+            "kernelErrors": "El sistema registró {value} lecturas o escrituras fallidas en un disco.",
+            "kernelResets": "El sistema tuvo que reiniciar {value} veces la conexión con un disco.",
+            "filesystemErrors": "Los archivos de {disk} registraron {value} errores.",
+            "readOnly": "{disk} pasó a solo lectura por errores del disco, así que no se puede guardar nada."
+        }
+    },
+    "ownBackup": {
+        "createdTitle": "Polaris ahora se copia a sí mismo cada día",
+        "createdBody": "Ha encontrado {nas} y copia allí sus propios datos a diario, guardando las 14 últimas. Puedes cambiarlo en Copias.",
+        "proposeTitle": "Copia la copia de Polaris a tu NAS",
+        "proposeBody": "Las copias de Polaris se quedan en esta máquina, así que un disco que falla se las llevaria. {nas} está conectado: añádelo al plan en Copias."
+    },
     "deadContainers": {
         "title": "{count, plural, one {Polaris quitó un contenedor que no servía} other {Polaris quitó # contenedores que no servían}}",
         "line": "{name} - {feature}, {reason}",
@@ -670,5 +702,27 @@
         "mailLine": "Recibo del mensaje: {token}",
         "mailCheck": "Comprueba que lo envió Polaris: {url}",
         "mailCheckLink": "Comprueba que lo envió Polaris"
+    },
+    "routerAlerts": {
+        "lineDownTitle": "{count, plural, one {Una línea de internet está caída} other {# líneas de internet están caídas}}",
+        "lineDownBody": "{names} en {router} dejó de responder.",
+        "lineUpTitle": "{count, plural, one {Una línea de internet ha vuelto} other {# líneas de internet han vuelto}}",
+        "lineUpBody": "{names} en {router} funciona de nuevo tras {duration}.",
+        "apOfflineTitle": "{count, plural, one {Un punto de acceso está desconectado} other {# puntos de acceso están desconectados}}",
+        "apOfflineBody": "{names} dejó de responder.",
+        "apOnlineTitle": "{count, plural, one {Un punto de acceso ha vuelto} other {# puntos de acceso han vuelto}}",
+        "apOnlineBody": "{names} responde de nuevo tras {duration}.",
+        "newDeviceTitle": "{count, plural, one {Se ha conectado un dispositivo nuevo} other {Se han conectado # dispositivos nuevos}}",
+        "newDeviceBody": "{count, plural, one {Un dispositivo} other {# dispositivos}} nunca vistos se conectaron a {network}.",
+        "noNetwork": "una red",
+        "unreachableTitle": "{router} no responde",
+        "unreachableBody": "Polaris no puede llegar a {router}. Comprueba que tiene corriente y está en la red.",
+        "applyFailedTitle": "{router} rechazó un cambio",
+        "andMore": "{names} y {others} más",
+        "duration": {
+            "seconds": "{value, plural, one {# segundo} other {# segundos}}",
+            "minutes": "{value, plural, one {# minuto} other {# minutos}}",
+            "hours": "{value, plural, one {# hora} other {# horas}}"
+        }
     }
 }

@@ -48,6 +48,7 @@ import { getLocale, getTranslations } from "@/lib/i18n/request";
 import { ownStatus, presenceChoiceOf } from "@/lib/presence-service";
 import { ViewAsBanner } from "@/components/view-as-banner";
 import { DiskAlertBanner } from "@/components/disk-alert-banner";
+import { DiskHealthBanner } from "@/components/disk-health-banner";
 import { LanAddressBanner } from "@/components/lan-address-banner";
 import { PublicIpDomainBanner } from "@/components/public-ip-domain-banner";
 import { AnnouncementBanners } from "@/components/announcements/announcement-banners";
@@ -238,7 +239,11 @@ export async function AppChrome({ user, children }: { user: SessionUser; childre
         getLauncherPrefs(user.id).catch(() => NO_LAUNCHER_PREFS),
         // The apps kept behind the PIN. Never worth a failed page: the server
         // guard is what keeps them shut, the menu only offers the switch.
-        getAppLocks(user.viewingAs?.actorId ?? user.id).catch(() => ({ locked: [], hasPin: false, pinLength: null })),
+        getAppLocks(user.viewingAs?.actorId ?? user.id).catch(() => ({
+            locked: [],
+            hasPin: false,
+            pinLength: null
+        })),
         // The apps muted from the app menu. Never worth a failed page: dispatch
         // is what holds the alerts back, the menu only offers the switch.
         getNotificationHolds(user.id).catch(() => ({ mutes: {}, schedules: {} })),
@@ -275,405 +280,437 @@ export async function AppChrome({ user, children }: { user: SessionUser; childre
                 request. */}
             <SnapshotBuild build={build} />
             <RailNavProvider seed={rail}>
-            <AppUrlProvider baseUrl={baseUrl}>
-                {/* Which shelf is open, as a value every screen that fetches its
+                <AppUrlProvider baseUrl={baseUrl}>
+                    {/* Which shelf is open, as a value every screen that fetches its
                     own data can depend on. Without it the switch changed what
                     the server rendered and nothing else - see `shelf-scope`. */}
-                <ShelfScopeProvider shelf={shelfKey(scope.org?.id ?? null)}>
-                    <DisplayFormatProvider preferences={display}>
-                        <SessionScopeProvider userId={user.id} name={user.name}>
-                            <ChatUnreadProvider
-                                initial={chatUnread}
-                                enabled={apps.ids.includes("chat")}
-                            >
-                                <MailUnreadProvider
-                                    initial={mailUnread}
-                                    enabled={apps.ids.includes("mail")}
+                    <ShelfScopeProvider shelf={shelfKey(scope.org?.id ?? null)}>
+                        <DisplayFormatProvider preferences={display}>
+                            <SessionScopeProvider userId={user.id} name={user.name}>
+                                <ChatUnreadProvider
+                                    initial={chatUnread}
+                                    enabled={apps.ids.includes("chat")}
                                 >
-                                    <AdminWaitingProvider
-                                        initial={adminWaiting}
-                                        enabled={user.isAdmin}
+                                    <MailUnreadProvider
+                                        initial={mailUnread}
+                                        enabled={apps.ids.includes("mail")}
                                     >
-                                        <AppUnreadDriftProvider>
-                                            <NotificationsProvider initial={notifications}>
-                                                <ToastProvider>
-                                                    <SelectionMenu translator={translator}>
-                                                        {/* The favorites, shared by the app menu
+                                        <AdminWaitingProvider
+                                            initial={adminWaiting}
+                                            enabled={user.isAdmin}
+                                        >
+                                            <AppUnreadDriftProvider>
+                                                <NotificationsProvider initial={notifications}>
+                                                    <ToastProvider>
+                                                        <SelectionMenu translator={translator}>
+                                                            {/* The favorites, shared by the app menu
                                         and the Overview's rail so a star in one moves
                                         the other. Inside the toasts, which is how a
                                         refused save says so. */}
-                                                        <FavoriteAppsProvider
-                                                            initial={launcherPrefs.favorites}
-                                                            initialOrder={launcherPrefs.order}
-                                                            initialHome={launcherPrefs.home}
-                                                            initialPhoneTabs={launcherPrefs.phoneTabs}
-                                                        >
-                                                            <AppLocksProvider initial={appLocks.locked} hasPin={appLocks.hasPin}>
-<AppMutesProvider initial={appMutes}>
-                                                            <ShortcutsProvider
-                                                                overrides={shortcuts}
+                                                            <FavoriteAppsProvider
+                                                                initial={launcherPrefs.favorites}
+                                                                initialOrder={launcherPrefs.order}
+                                                                initialHome={launcherPrefs.home}
+                                                                initialPhoneTabs={
+                                                                    launcherPrefs.phoneTabs
+                                                                }
                                                             >
-                                                                <KeyNamesProvider names={keyNames}>
-                                                                    {/* Where everybody on screen is, asked once for
+                                                                <AppLocksProvider
+                                                                    initial={appLocks.locked}
+                                                                    hasPin={appLocks.hasPin}
+                                                                >
+                                                                    <AppMutesProvider
+                                                                        initial={appMutes}
+                                                                    >
+                                                                        <ShortcutsProvider
+                                                                            overrides={shortcuts}
+                                                                        >
+                                                                            <KeyNamesProvider
+                                                                                names={keyNames}
+                                                                            >
+                                                                                {/* Where everybody on screen is, asked once for
                                         the page rather than once per face. Above
                                         everything, because faces are drawn on every
                                         screen there is. */}
-                                                                    <PresenceProvider>
-                                                                        {/* And what everybody has chosen to
+                                                                                <PresenceProvider>
+                                                                                    {/* And what everybody has chosen to
                                         look like, asked the same way and kept for
                                         the session: a decoration is a decision
                                         rather than a state, so it does not go
                                         stale between requests. */}
-                                                                        <ProfileStyleProvider>
-                                                                            {/* The call is held above every screen rather
+                                                                                    <ProfileStyleProvider>
+                                                                                        {/* The call is held above every screen rather
                                         than by the conversation that started it, so
                                         walking off to look something up shrinks it
                                         into a bar instead of hanging up. */}
-                                                                            <CallHolder
-                                                                                viewerId={user.id}
-                                                                                hasChat={apps.ids.includes(
-                                                                                    "chat"
-                                                                                )}
-                                                                            >
-                                                                                <SoundVolumeSeed
-                                                                                    volume={
-                                                                                        soundVolume
-                                                                                    }
-                                                                                />
-                                                                                {/* An app granted or taken back is a
+                                                                                        <CallHolder
+                                                                                            viewerId={
+                                                                                                user.id
+                                                                                            }
+                                                                                            hasChat={apps.ids.includes(
+                                                                                                "chat"
+                                                                                            )}
+                                                                                        >
+                                                                                            <SoundVolumeSeed
+                                                                                                volume={
+                                                                                                    soundVolume
+                                                                                                }
+                                                                                            />
+                                                                                            {/* An app granted or taken back is a
                                         switcher that lies until the page is drawn
                                         again, and nobody reloads a page they were
                                         never told had changed. */}
-                                                                                <AccessWatcher />
-                                                                                {/* And the account's language, on the same
+                                                                                            <AccessWatcher />
+                                                                                            {/* And the account's language, on the same
                                         stream: changed in one tab, every tab redraws
                                         in it. */}
-                                                                                <LocaleWatcher />
-                                                                                <PresenceReporter />
-                                                                                <DesktopGameReporter />
-                                                                                <DesktopMusicReporter />
-                                                                                <DesktopPluginsOpener />
-                                                                                <DesktopAppSettingsListener />
-                                                                                <TimeZoneReporter
-                                                                                    reported={
-                                                                                        reportedZone
-                                                                                    }
-                                                                                />
-                                                                                <ServiceWorkerRegistration />
-                                                                                <VisitRecorder />
-                                                                                <GuidedTours
-                                                                                    userId={user.id}
-                                                                                    isAdmin={
-                                                                                        user.isAdmin
-                                                                                    }
-                                                                                    appIds={
-                                                                                        apps.ids
-                                                                                    }
-                                                                                    held={held}
-                                                                                    installed={
-                                                                                        installed
-                                                                                    }
-                                                                                    canOffer={
-                                                                                        !user.viewingAs
-                                                                                    }
-                                                                                />
-                                                                                {/* The bottom corner, laid out once. Each of these
+                                                                                            <LocaleWatcher />
+                                                                                            <PresenceReporter />
+                                                                                            <DesktopGameReporter />
+                                                                                            <DesktopMusicReporter />
+                                                                                            <DesktopPluginsOpener />
+                                                                                            <DesktopAppSettingsListener />
+                                                                                            <TimeZoneReporter
+                                                                                                reported={
+                                                                                                    reportedZone
+                                                                                                }
+                                                                                            />
+                                                                                            <ServiceWorkerRegistration />
+                                                                                            <VisitRecorder />
+                                                                                            <GuidedTours
+                                                                                                userId={
+                                                                                                    user.id
+                                                                                                }
+                                                                                                isAdmin={
+                                                                                                    user.isAdmin
+                                                                                                }
+                                                                                                appIds={
+                                                                                                    apps.ids
+                                                                                                }
+                                                                                                held={
+                                                                                                    held
+                                                                                                }
+                                                                                                installed={
+                                                                                                    installed
+                                                                                                }
+                                                                                                canOffer={
+                                                                                                    !user.viewingAs
+                                                                                                }
+                                                                                            />
+                                                                                            {/* The bottom corner, laid out once. Each of these
                                         used to pin itself there, so an update landing
                                         while the phone was ringing drew one card on top
                                         of the other. They stack instead, urgent nearest
                                         the corner, and the column takes no clicks of its
                                         own - only the cards in it do. */}
-                                                                                <OverlayPortal>
-                                                                                    <div className="pointer-events-none fixed bottom-[calc(1rem+var(--safe-bottom))] end-[calc(1rem+var(--safe-end))] z-[200] flex flex-col items-end gap-2">
-                                                                                        {/* An update landing under an open tab, said out
+                                                                                            <OverlayPortal>
+                                                                                                <div className="pointer-events-none fixed bottom-[calc(1rem+var(--safe-bottom))] end-[calc(1rem+var(--safe-end))] z-[200] flex flex-col items-end gap-2">
+                                                                                                    {/* An update landing under an open tab, said out
                                             loud before a click is refused by a server that
                                             no longer knows this bundle. */}
-                                                                                        <OpenInApp />
-                                                                                        <NewBuildBanner
-                                                                                            served={
-                                                                                                build
-                                                                                            }
-                                                                                        />
-                                                                                        {/* Out here rather than inside Chat: a call you only
+                                                                                                    <OpenInApp />
+                                                                                                    <NewBuildBanner
+                                                                                                        served={
+                                                                                                            build
+                                                                                                        }
+                                                                                                    />
+                                                                                                    {/* Out here rather than inside Chat: a call you only
                                             hear about while looking at the conversation it
                                             is in is a notice, not a call. Only for somebody
                                             who has Chat at all - the stream it listens on
                                             refuses anybody else. */}
-                                                                                        {apps.ids.includes(
-                                                                                            "chat"
-                                                                                        ) ? (
-                                                                                            <>
-                                                                                                <IncomingCalls
-                                                                                                    viewerId={
-                                                                                                        user.id
-                                                                                                    }
-                                                                                                />
-                                                                                                <GameInviteToasts />
-                                                                                            </>
-                                                                                        ) : null}
-                                                                                        {/* Beside the ringing card and never at the same
+                                                                                                    {apps.ids.includes(
+                                                                                                        "chat"
+                                                                                                    ) ? (
+                                                                                                        <>
+                                                                                                            <IncomingCalls
+                                                                                                                viewerId={
+                                                                                                                    user.id
+                                                                                                                }
+                                                                                                            />
+                                                                                                            <GameInviteToasts />
+                                                                                                        </>
+                                                                                                    ) : null}
+                                                                                                    {/* Beside the ringing card and never at the same
                                             time as one: a call you are already in
                                             somewhere is not a call coming in. */}
-                                                                                        {apps.ids.includes(
-                                                                                            "chat"
-                                                                                        ) ? (
-                                                                                            <CallElsewhere />
-                                                                                        ) : null}
-                                                                                    </div>
-                                                                                </OverlayPortal>
-                                                                                {/* Messages announce themselves in the corner and
+                                                                                                    {apps.ids.includes(
+                                                                                                        "chat"
+                                                                                                    ) ? (
+                                                                                                        <CallElsewhere />
+                                                                                                    ) : null}
+                                                                                                </div>
+                                                                                            </OverlayPortal>
+                                                                                            {/* Messages announce themselves in the corner and
                                         are then gone. Never through the bell: that is a
                                         record of things to come back to, and a chat
                                         message would bury the four that are. */}
-                                                                                {apps.ids.includes(
-                                                                                    "chat"
-                                                                                ) ? (
-                                                                                    <MessageToasts />
-                                                                                ) : null}
-                                                                                {/* Files going up and coming down, from every screen
+                                                                                            {apps.ids.includes(
+                                                                                                "chat"
+                                                                                            ) ? (
+                                                                                                <MessageToasts />
+                                                                                            ) : null}
+                                                                                            {/* Files going up and coming down, from every screen
                                         at once. Out here because a transfer outlives
                                         the screen it was started from: somebody who
                                         sends a recording and then goes to read their
                                         mail has not canceled anything. */}
-                                                                                <TransfersView />
-                                                                                <SeasonalFrame
-                                                                                    allowed={
-                                                                                        seasonsOn
-                                                                                    }
-                                                                                    mutedPack={
-                                                                                        seasonal.mutedPack
-                                                                                    }
-                                                                                    calendar={
-                                                                                        calendar
-                                                                                    }
-                                                                                    preview={
-                                                                                        seasonPreview
-                                                                                    }
-                                                                                >
-                                                                                    {/* Inside the frame: the tab icon wears the season's accessory. */}
-                                                                                    <NotificationFavicon />
-                                                                                    <PhoneTabsProvider>
-                                                                                        <AppShell
-                                                                                            mark={
-                                                                                                <Link
-                                                                                                    href="/home"
-                                                                                                    aria-label={t(
-                                                                                                        "shell.overview"
-                                                                                                    )}
-                                                                                                    className="hidden shrink-0 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring tb-sm:block"
-                                                                                                >
-                                                                                                    <span className="flex items-center gap-1.5">
-                                                                                                        <PolarisMark nameClassName="hidden tb-sm:inline" />
-                                                                                                        <SeasonalBadge />
-                                                                                                    </span>
-                                                                                                </Link>
-                                                                                            }
-                                                                                            switcher={
-                                                                                                <>
-                                                                                                    <AppNav
-                                                                                                        appIds={
-                                                                                                            apps.ids
+                                                                                            <TransfersView />
+                                                                                            <SeasonalFrame
+                                                                                                allowed={
+                                                                                                    seasonsOn
+                                                                                                }
+                                                                                                mutedPack={
+                                                                                                    seasonal.mutedPack
+                                                                                                }
+                                                                                                calendar={
+                                                                                                    calendar
+                                                                                                }
+                                                                                                preview={
+                                                                                                    seasonPreview
+                                                                                                }
+                                                                                            >
+                                                                                                {/* Inside the frame: the tab icon wears the season's accessory. */}
+                                                                                                <NotificationFavicon />
+                                                                                                <PhoneTabsProvider>
+                                                                                                    <AppShell
+                                                                                                        mark={
+                                                                                                            <Link
+                                                                                                                href="/home"
+                                                                                                                aria-label={t(
+                                                                                                                    "shell.overview"
+                                                                                                                )}
+                                                                                                                className="hidden shrink-0 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring tb-sm:block"
+                                                                                                            >
+                                                                                                                <span className="flex items-center gap-1.5">
+                                                                                                                    <PolarisMark nameClassName="hidden tb-sm:inline" />
+                                                                                                                    <SeasonalBadge />
+                                                                                                                </span>
+                                                                                                            </Link>
                                                                                                         }
-                                                                                                        guestAppIds={
-                                                                                                            apps.guestIds
+                                                                                                        switcher={
+                                                                                                            <>
+                                                                                                                <AppNav
+                                                                                                                    appIds={
+                                                                                                                        apps.ids
+                                                                                                                    }
+                                                                                                                    guestAppIds={
+                                                                                                                        apps.guestIds
+                                                                                                                    }
+                                                                                                                    otherwiseAppIds={
+                                                                                                                        apps.otherwiseIds
+                                                                                                                    }
+                                                                                                                    marketplace={apps.ids.includes(
+                                                                                                                        "apps"
+                                                                                                                    )}
+                                                                                                                />
+                                                                                                                <ScopeSwitcher
+                                                                                                                    personalName={
+                                                                                                                        user.name
+                                                                                                                    }
+                                                                                                                    organizations={
+                                                                                                                        organizations
+                                                                                                                    }
+                                                                                                                    current={
+                                                                                                                        scope.org
+                                                                                                                    }
+                                                                                                                />
+                                                                                                            </>
                                                                                                         }
-                                                                                                        otherwiseAppIds={
-                                                                                                            apps.otherwiseIds
-                                                                                                        }
-                                                                                                        marketplace={apps.ids.includes(
-                                                                                                            "apps"
-                                                                                                        )}
-                                                                                                    />
-                                                                                                    <ScopeSwitcher
-                                                                                                        personalName={
-                                                                                                            user.name
-                                                                                                        }
-                                                                                                        organizations={
-                                                                                                            organizations
-                                                                                                        }
-                                                                                                        current={
-                                                                                                            scope.org
-                                                                                                        }
-                                                                                                    />
-                                                                                                </>
-                                                                                            }
-                                                                                            navButton={
-                                                                                                <AppNavDrawer
-                                                                                                    appIds={
-                                                                                                        apps.ids
-                                                                                                    }
-                                                                                                    held={
-                                                                                                        held
-                                                                                                    }
-                                                                                                    installed={
-                                                                                                        installed
-                                                                                                    }
-                                                                                                    isAdmin={
-                                                                                                        user.isAdmin
-                                                                                                    }
-                                                                                                />
-                                                                                            }
-                                                                                            search={
-                                                                                                <CommandPalette
-                                                                                                    isAdmin={
-                                                                                                        user.isAdmin
-                                                                                                    }
-                                                                                                    appIds={
-                                                                                                        apps.ids
-                                                                                                    }
-                                                                                                    held={
-                                                                                                        held
-                                                                                                    }
-                                                                                                    installed={
-                                                                                                        installed
-                                                                                                    }
-                                                                                                />
-                                                                                            }
-                                                                                            bottomBar={
-                                                                                                <PhoneTabBar
-                                                                                                    person={{ id: user.id, name: user.name }}
-                                                                                                    appIds={apps.ids}
-                                                                                                    guestAppIds={apps.guestIds}
-                                                                                                    otherwiseAppIds={apps.otherwiseIds}
-                                                                                                />
-                                                                                            }
-                                                                                            aside={
-                                                                                                <PolarAside />
-                                                                                            }
-                                                                                            sidebar={
-                                                                                                <AppSidebar
-                                                                                                    appIds={
-                                                                                                        apps.ids
-                                                                                                    }
-                                                                                                    held={
-                                                                                                        held
-                                                                                                    }
-                                                                                                    installed={
-                                                                                                        installed
-                                                                                                    }
-                                                                                                    isAdmin={
-                                                                                                        user.isAdmin
-                                                                                                    }
-                                                                                                />
-                                                                                            }
-                                                                                            account={
-                                                                                                <>
-                                                                                                    {user.isAdmin ? (
-                                                                                                        <UpdateIndicator />
-                                                                                                    ) : null}
-                                                                                                    {appHeader.map(
-                                                                                                        (
-                                                                                                            slot
-                                                                                                        ) => (
-                                                                                                            <AppSlotView
-                                                                                                                key={`${slot.app}:${slot.kind}`}
-                                                                                                                slot={
-                                                                                                                    slot
+                                                                                                        navButton={
+                                                                                                            <AppNavDrawer
+                                                                                                                appIds={
+                                                                                                                    apps.ids
+                                                                                                                }
+                                                                                                                held={
+                                                                                                                    held
+                                                                                                                }
+                                                                                                                installed={
+                                                                                                                    installed
+                                                                                                                }
+                                                                                                                isAdmin={
+                                                                                                                    user.isAdmin
                                                                                                                 }
                                                                                                             />
-                                                                                                        )
-                                                                                                    )}
-                                                                                                    <PolarToggle />
-                                                                                                    <DesktopUpdateButton />
-                                                                                                    {/* On a phone the tab bar carries both (see PhoneTabBar). */}
-                                                                                                    <span className={`contents ${PHONE_TABS_HIDE}`}>
-                                                                                                        <NotificationBell />
-                                                                                                        <AccountMenu
-                                                                                                            id={
-                                                                                                                user.id
+                                                                                                        }
+                                                                                                        search={
+                                                                                                            <CommandPalette
+                                                                                                                isAdmin={
+                                                                                                                    user.isAdmin
+                                                                                                                }
+                                                                                                                appIds={
+                                                                                                                    apps.ids
+                                                                                                                }
+                                                                                                                held={
+                                                                                                                    held
+                                                                                                                }
+                                                                                                                installed={
+                                                                                                                    installed
+                                                                                                                }
+                                                                                                            />
+                                                                                                        }
+                                                                                                        bottomBar={
+                                                                                                            <PhoneTabBar
+                                                                                                                person={{
+                                                                                                                    id: user.id,
+                                                                                                                    name: user.name
+                                                                                                                }}
+                                                                                                                appIds={
+                                                                                                                    apps.ids
+                                                                                                                }
+                                                                                                                guestAppIds={
+                                                                                                                    apps.guestIds
+                                                                                                                }
+                                                                                                                otherwiseAppIds={
+                                                                                                                    apps.otherwiseIds
+                                                                                                                }
+                                                                                                            />
+                                                                                                        }
+                                                                                                        aside={
+                                                                                                            <PolarAside />
+                                                                                                        }
+                                                                                                        sidebar={
+                                                                                                            <AppSidebar
+                                                                                                                appIds={
+                                                                                                                    apps.ids
+                                                                                                                }
+                                                                                                                held={
+                                                                                                                    held
+                                                                                                                }
+                                                                                                                installed={
+                                                                                                                    installed
+                                                                                                                }
+                                                                                                                isAdmin={
+                                                                                                                    user.isAdmin
+                                                                                                                }
+                                                                                                            />
+                                                                                                        }
+                                                                                                        account={
+                                                                                                            <>
+                                                                                                                {user.isAdmin ? (
+                                                                                                                    <UpdateIndicator />
+                                                                                                                ) : null}
+                                                                                                                {appHeader.map(
+                                                                                                                    (
+                                                                                                                        slot
+                                                                                                                    ) => (
+                                                                                                                        <AppSlotView
+                                                                                                                            key={`${slot.app}:${slot.kind}`}
+                                                                                                                            slot={
+                                                                                                                                slot
+                                                                                                                            }
+                                                                                                                        />
+                                                                                                                    )
+                                                                                                                )}
+                                                                                                                <PolarToggle />
+                                                                                                                <DesktopUpdateButton />
+                                                                                                                {/* On a phone the tab bar carries both (see PhoneTabBar). */}
+                                                                                                                <span
+                                                                                                                    className={`contents ${PHONE_TABS_HIDE}`}
+                                                                                                                >
+                                                                                                                    <NotificationBell />
+                                                                                                                    <AccountMenu
+                                                                                                                        id={
+                                                                                                                            user.id
+                                                                                                                        }
+                                                                                                                        name={
+                                                                                                                            user.name
+                                                                                                                        }
+                                                                                                                        email={
+                                                                                                                            user.email
+                                                                                                                        }
+                                                                                                                        presence={
+                                                                                                                            presence.choice
+                                                                                                                        }
+                                                                                                                        presenceUntil={
+                                                                                                                            presence.until
+                                                                                                                        }
+                                                                                                                        presenceScheduled={
+                                                                                                                            presence.scheduled
+                                                                                                                        }
+                                                                                                                        presenceNextChange={
+                                                                                                                            presence.nextChangeAt
+                                                                                                                        }
+                                                                                                                        status={
+                                                                                                                            status.text
+                                                                                                                        }
+                                                                                                                        statusUntil={
+                                                                                                                            status.until
+                                                                                                                        }
+                                                                                                                        gate={{
+                                                                                                                            isAdmin:
+                                                                                                                                user.isAdmin,
+                                                                                                                            held,
+                                                                                                                            installed
+                                                                                                                        }}
+                                                                                                                    />
+                                                                                                                </span>
+                                                                                                            </>
+                                                                                                        }
+                                                                                                    >
+                                                                                                        <PageNotices>
+                                                                                                            <DeniedNotice />
+                                                                                                            <PublicIpDomainBanner />
+                                                                                                            <AnnouncementBanners
+                                                                                                                user={
+                                                                                                                    user
+                                                                                                                }
+                                                                                                            />
+                                                                                                            {user.isAdmin &&
+                                                                                                            !user.viewingAs ? (
+                                                                                                                <>
+                                                                                                                    <LanAddressBanner />
+                                                                                                                    <DiskHealthBanner />
+                                                                                                                    <DiskAlertBanner />
+                                                                                                                </>
+                                                                                                            ) : null}
+                                                                                                        </PageNotices>
+                                                                                                        <RouteSkeletonCapture>
+                                                                                                            {
+                                                                                                                children
                                                                                                             }
-                                                                                                            name={
-                                                                                                                user.name
-                                                                                                            }
-                                                                                                            email={
-                                                                                                                user.email
-                                                                                                            }
-                                                                                                            presence={
-                                                                                                                presence.choice
-                                                                                                            }
-                                                                                                            presenceUntil={
-                                                                                                                presence.until
-                                                                                                            }
-                                                                                                            presenceScheduled={
-                                                                                                                presence.scheduled
-                                                                                                            }
-                                                                                                            presenceNextChange={
-                                                                                                                presence.nextChangeAt
-                                                                                                            }
-                                                                                                            status={
-                                                                                                                status.text
-                                                                                                            }
-                                                                                                            statusUntil={
-                                                                                                                status.until
-                                                                                                            }
-                                                                                                            gate={{ isAdmin: user.isAdmin, held, installed }}
-                                                                                                        />
-                                                                                                    </span>
-                                                                                                </>
-                                                                                            }
-                                                                                        >
-                                                                                            <PageNotices>
-                                                                                                <DeniedNotice />
-                                                                                                <PublicIpDomainBanner />
-                                                                                                <AnnouncementBanners
-                                                                                                    user={
-                                                                                                        user
-                                                                                                    }
-                                                                                                />
-                                                                                                {user.isAdmin &&
-                                                                                                !user.viewingAs ? (
-                                                                                                    <>
-                                                                                                        <LanAddressBanner />
-                                                                                                        <DiskAlertBanner />
-                                                                                                    </>
-                                                                                                ) : null}
-                                                                                            </PageNotices>
-                                                                                            <RouteSkeletonCapture>
-                                                                                                {
-                                                                                                    children
-                                                                                                }
-                                                                                            </RouteSkeletonCapture>
-                                                                                            {user.viewingAs ? (
-                                                                                                <ViewAsBanner
-                                                                                                    mode={
-                                                                                                        user
-                                                                                                            .viewingAs
-                                                                                                            .mode
-                                                                                                    }
-                                                                                                    label={
-                                                                                                        user
-                                                                                                            .viewingAs
-                                                                                                            .label
-                                                                                                    }
-                                                                                                    actorName={
-                                                                                                        user
-                                                                                                            .viewingAs
-                                                                                                            .actorName
-                                                                                                    }
-                                                                                                />
-                                                                                            ) : null}
-                                                                                        </AppShell>
-                                                                                    </PhoneTabsProvider>
-                                                                                </SeasonalFrame>
-                                                                            </CallHolder>
-                                                                        </ProfileStyleProvider>
-                                                                    </PresenceProvider>
-                                                                </KeyNamesProvider>
-                                                            </ShortcutsProvider>
-                                                            </AppMutesProvider>
-</AppLocksProvider>
-                                                        </FavoriteAppsProvider>
-                                                    </SelectionMenu>
-                                                </ToastProvider>
-                                            </NotificationsProvider>
-                                        </AppUnreadDriftProvider>
-                                    </AdminWaitingProvider>
-                                </MailUnreadProvider>
-                            </ChatUnreadProvider>
-                        </SessionScopeProvider>
-                    </DisplayFormatProvider>
-                </ShelfScopeProvider>
-            </AppUrlProvider>
+                                                                                                        </RouteSkeletonCapture>
+                                                                                                        {user.viewingAs ? (
+                                                                                                            <ViewAsBanner
+                                                                                                                mode={
+                                                                                                                    user
+                                                                                                                        .viewingAs
+                                                                                                                        .mode
+                                                                                                                }
+                                                                                                                label={
+                                                                                                                    user
+                                                                                                                        .viewingAs
+                                                                                                                        .label
+                                                                                                                }
+                                                                                                                actorName={
+                                                                                                                    user
+                                                                                                                        .viewingAs
+                                                                                                                        .actorName
+                                                                                                                }
+                                                                                                            />
+                                                                                                        ) : null}
+                                                                                                    </AppShell>
+                                                                                                </PhoneTabsProvider>
+                                                                                            </SeasonalFrame>
+                                                                                        </CallHolder>
+                                                                                    </ProfileStyleProvider>
+                                                                                </PresenceProvider>
+                                                                            </KeyNamesProvider>
+                                                                        </ShortcutsProvider>
+                                                                    </AppMutesProvider>
+                                                                </AppLocksProvider>
+                                                            </FavoriteAppsProvider>
+                                                        </SelectionMenu>
+                                                    </ToastProvider>
+                                                </NotificationsProvider>
+                                            </AppUnreadDriftProvider>
+                                        </AdminWaitingProvider>
+                                    </MailUnreadProvider>
+                                </ChatUnreadProvider>
+                            </SessionScopeProvider>
+                        </DisplayFormatProvider>
+                    </ShelfScopeProvider>
+                </AppUrlProvider>
             </RailNavProvider>
         </CapabilityProvider>
     );

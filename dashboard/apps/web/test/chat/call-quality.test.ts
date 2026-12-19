@@ -157,9 +157,19 @@ describe("what a screen is asked for", () => {
     it("keeps an open oversized screen within the bound when the quality changes", () => {
         // Replacing the open track's constraints with none would put it back
         // to full size.
-        const want = screenConstraints("max", { width: 5430, height: 1527 }, { width: 7680, height: 2160 });
-        expect(want).toEqual({ ...quality.screenFit({ width: 7680, height: 2160 }), frameRate: { ideal: 60 } });
-        expect(screenConstraints("max", { width: 3840, height: 2160 }, { width: 3840, height: 2160 }).width).toBeUndefined();
+        const want = screenConstraints(
+            "max",
+            { width: 5430, height: 1527 },
+            { width: 7680, height: 2160 }
+        );
+        expect(want).toEqual({
+            ...quality.screenFit({ width: 7680, height: 2160 }),
+            frameRate: { ideal: 60 }
+        });
+        expect(
+            screenConstraints("max", { width: 3840, height: 2160 }, { width: 3840, height: 2160 })
+                .width
+        ).toBeUndefined();
     });
 
     it("caps the size on every rung below the source", () => {
@@ -228,10 +238,15 @@ describe("the ladders themselves", () => {
         // Names no size, so the capture is the display's own...
         expect(screenConstraints("high")).toEqual({ frameRate: { ideal: 30 } });
         // ...kept within 4K's worth of pixels once the display is known.
-        expect(screenConstraints("high", null, { width: 7680, height: 2160 }).width).toEqual({ max: 5430 });
+        expect(screenConstraints("high", null, { width: 7680, height: 2160 }).width).toEqual({
+            max: 5430
+        });
         // Coming down a rung is 1080p, never a softer picture at the same size.
         expect(SCREEN_LADDER.rungs.medium).toMatchObject({ width: 1920, height: 1080 });
-        expect(quality.SCREEN_MOTION_LADDER.rungs.medium).toMatchObject({ width: 1920, frameRate: 30 });
+        expect(quality.SCREEN_MOTION_LADDER.rungs.medium).toMatchObject({
+            width: 1920,
+            frameRate: 30
+        });
     });
 });
 
@@ -299,12 +314,15 @@ describe("the automatic walk on a backup line (data saver)", () => {
 });
 
 describe("how a shared screen is tuned", () => {
-    it("hints by framerate but always keeps its size, giving up frames instead", () => {
+    it("hints by framerate, and keeps a document's size, giving up frames instead", () => {
         // BUG-0036: a motion share gave up size first and reached a viewer at 540p.
+        // BUG-0407: but held to every pixel, the top rung froze on anything moving,
+        // so it is balanced: never framerate-first, never size-locked.
         expect(quality.screenTuning("max", false)).toEqual({
             hint: "motion",
-            preference: "maintain-resolution"
+            preference: "balanced"
         });
+        expect(quality.screenTuning("high", false).preference).not.toBe("maintain-framerate");
         expect(quality.screenTuning("medium", false)).toEqual({
             hint: "detail",
             preference: "maintain-resolution"
@@ -323,7 +341,14 @@ describe("a shared game that freezes", () => {
     // Counts in the shape of a real sender's report: one capture, two copies.
     const report = (captured: number, top: number, small: number, topActive = true) => [
         { id: "MS1", type: "media-source", kind: "video", frames: captured },
-        { id: "OT1", type: "outbound-rtp", kind: "video", framesEncoded: top, frameWidth: 2560, active: topActive },
+        {
+            id: "OT1",
+            type: "outbound-rtp",
+            kind: "video",
+            framesEncoded: top,
+            frameWidth: 2560,
+            active: topActive
+        },
         { id: "OT2", type: "outbound-rtp", kind: "video", framesEncoded: small, frameWidth: 1280 },
         { id: "OA1", type: "outbound-rtp", kind: "audio" }
     ];
@@ -341,7 +366,9 @@ describe("a shared game that freezes", () => {
         const frames = quality.screenFramesFrom(report(600, 20, 150, false), 1_000);
         expect(frames?.captured).toBe(600);
         expect([...(frames?.encoded.keys() ?? [])]).toEqual(["OT2"]);
-        expect(quality.screenFramesFrom([{ type: "outbound-rtp", id: "x", framesEncoded: 1 }], 0)).toBeNull();
+        expect(
+            quality.screenFramesFrom([{ type: "outbound-rtp", id: "x", framesEncoded: 1 }], 0)
+        ).toBeNull();
         expect(quality.screenFramesFrom(undefined, 0)).toBeNull();
     });
 
@@ -355,23 +382,102 @@ describe("a shared game that freezes", () => {
     it("leaves a still page alone, however few frames it sends", () => {
         const before = quality.screenFramesFrom(report(0, 0, 0), 0);
         // A page of text at full size encoded 0.69 of its frames under load.
-        expect(quality.screenStarved(before, quality.screenFramesFrom(report(120, 83, 30), 2_000))).toBe(false);
+        expect(
+            quality.screenStarved(before, quality.screenFramesFrom(report(120, 83, 30), 2_000))
+        ).toBe(false);
         // Nothing moving: next to nothing captured, so nothing to judge.
-        expect(quality.screenStarved(before, quality.screenFramesFrom(report(8, 0, 0), 2_000))).toBe(false);
+        expect(
+            quality.screenStarved(before, quality.screenFramesFrom(report(8, 0, 0), 2_000))
+        ).toBe(false);
     });
 
     it("needs two readings a second apart, and judges only copies seen in both", () => {
         const before = quality.screenFramesFrom(report(0, 0, 0), 0);
         expect(quality.screenStarved(null, before)).toBe(false);
-        expect(quality.screenStarved(before, quality.screenFramesFrom(report(30, 0, 0), 500))).toBe(false);
+        expect(quality.screenStarved(before, quality.screenFramesFrom(report(30, 0, 0), 500))).toBe(
+            false
+        );
         const renamed = quality.screenFramesFrom(
             [
                 { id: "MS1", type: "media-source", kind: "video", frames: 120 },
-                { id: "OT9", type: "outbound-rtp", kind: "video", framesEncoded: 0, frameWidth: 2560 }
+                {
+                    id: "OT9",
+                    type: "outbound-rtp",
+                    kind: "video",
+                    framesEncoded: 0,
+                    frameWidth: 2560
+                }
             ],
             2_000
         );
         expect(quality.screenStarved(before, renamed)).toBe(false);
+    });
+});
+
+describe("a shared screen the sender's line cannot carry (BUG-0406)", () => {
+    // A relayed remote sharer: 1440p top copy at 8 Mbps, the encoder naming the
+    // bandwidth, and about a frame a second getting out of a window in use.
+    const report = (captured: number, top: number, reason = "bandwidth") => [
+        { id: "MS1", type: "media-source", kind: "video", frames: captured },
+        {
+            id: "OT1",
+            type: "outbound-rtp",
+            kind: "video",
+            framesEncoded: top,
+            frameWidth: 2560,
+            qualityLimitationReason: reason
+        },
+        { id: "OT2", type: "outbound-rtp", kind: "video", framesEncoded: top * 3, frameWidth: 1280 }
+    ];
+    const at = (rows: ReturnType<typeof report>, ms: number) => quality.screenFramesFrom(rows, ms);
+    const walk = (level: "high" | "medium" | "low", health: Parameters<typeof driftAuto>[1]) =>
+        driftAuto(startAuto(SCREEN_LADDER), health, SCREEN_LADDER).level === level;
+
+    it("is caught at a handful of captured frames, below the game check", () => {
+        const before = at(report(0, 0), 0);
+        const slow = at(report(24, 2), 4_000);
+        expect(quality.screenStarved(before, slow)).toBe(false);
+        expect(quality.screenLineStarved(before, slow)).toBe(true);
+    });
+
+    it("leaves a still page alone, and a share that is not limited by bandwidth", () => {
+        const before = at(report(0, 0), 0);
+        expect(quality.screenLineStarved(before, at(report(4, 0), 4_000))).toBe(false);
+        expect(quality.screenLineStarved(before, at(report(24, 2, "none"), 4_000))).toBe(false);
+        expect(quality.screenLineStarved(before, at(report(24, 2, "cpu"), 4_000))).toBe(false);
+        // Keeping up with what is captured is not starving.
+        expect(quality.screenLineStarved(before, at(report(24, 20), 4_000))).toBe(false);
+        expect(quality.screenLineStarved(null, at(report(24, 2), 4_000))).toBe(false);
+        expect(quality.screenLineStarved(before, at(report(24, 2), 500))).toBe(false);
+    });
+
+    it("is trouble on the line that takes a rung off in two readings", () => {
+        const stalled = { connection: "excellent", limitation: "bandwidth", stalled: true };
+        expect(quality.troubleOf(stalled, SCREEN_LADDER, "high", false)).toBe("line");
+        const one = driftAuto(startAuto(SCREEN_LADDER), stalled, SCREEN_LADDER);
+        expect(one.level).toBe("high");
+        const two = driftAuto(one, stalled, SCREEN_LADDER);
+        expect(two.level).toBe("medium");
+        expect(two.blockedBy).toBe("line");
+        // The line is retried within a minute, not the encoder's eight readings.
+        expect(two.blocked).toBe("high");
+    });
+
+    it("never takes a still page down: bandwidth limitation alone is not trouble", () => {
+        const still = { connection: "excellent", limitation: "bandwidth" };
+        expect(walk("high", still)).toBe(true);
+        expect(quality.troubleOf(still, SCREEN_LADDER, "high", false)).toBeUndefined();
+    });
+
+    it("stops at the line's floor", () => {
+        let state = { level: "low" as const, healthy: 0 };
+        for (let i = 0; i < 4; i += 1)
+            state = driftAuto(
+                state,
+                { connection: "good", stalled: true },
+                SCREEN_LADDER
+            ) as typeof state;
+        expect(state.level).toBe("low");
     });
 });
 
@@ -693,7 +799,9 @@ describe("reading one encoder's own stats", () => {
         expect(senderHealthFrom(stats, "excellent", false, {}, true).limitation).toBe("cpu");
         expect(senderHealthFrom(stats, "excellent", false, {}, false).limitation).toBe("none");
         // No stats is still no evidence: strain alone does not invent a reading.
-        expect(senderHealthFrom([], "excellent", false, {}, true)).toEqual({ connection: "excellent" });
+        expect(senderHealthFrom([], "excellent", false, {}, true)).toEqual({
+            connection: "excellent"
+        });
     });
 });
 
@@ -717,7 +825,9 @@ describe("the smaller copies of a shared screen", () => {
 
     it("adds only the 720p copy, even under a 4K source: one extra encoder at most (BUG-0161)", () => {
         const layers = quality.screenLayers({ width: 3840, height: 2160 });
-        expect(layers.map((one) => [one.width, one.height, one.maxFramerate])).toEqual([[1280, 720, 15]]);
+        expect(layers.map((one) => [one.width, one.height, one.maxFramerate])).toEqual([
+            [1280, 720, 15]
+        ]);
     });
 
     it("keeps an ultrawide's own shape and scales its allowance by its pixels", () => {
@@ -728,7 +838,9 @@ describe("the smaller copies of a shared screen", () => {
     });
 
     it("never adds a copy as big as the source, and nothing for a small or unknown one", () => {
-        expect(quality.screenLayers({ width: 1600, height: 1200 }).every((one) => one.height < 1200)).toBe(true);
+        expect(
+            quality.screenLayers({ width: 1600, height: 1200 }).every((one) => one.height < 1200)
+        ).toBe(true);
         expect(quality.screenLayers({ width: 1280, height: 720 })).toEqual([]);
         expect(quality.screenLayers({})).toEqual([]);
         expect(quality.screenLayers(null)).toEqual([]);
@@ -775,7 +887,8 @@ describe("a shared game on automatic (BUG-0264)", () => {
 
     it("keeps the frame rate on every rung of the moving ladder and gives up size", () => {
         const ladder = quality.SCREEN_MOTION_LADDER;
-        for (const level of LEVELS) expect(ladder.rungs[level].frameRate).toBeGreaterThanOrEqual(30);
+        for (const level of LEVELS)
+            expect(ladder.rungs[level].frameRate).toBeGreaterThanOrEqual(30);
         expect(ladder.rungs.low.width).toBeLessThan(ladder.rungs.medium.width ?? 0);
         expect(ladder.rungs.high).toEqual(SCREEN_LADDER.rungs.high);
         expect(quality.screenLadder(true)).toBe(ladder);
@@ -784,7 +897,10 @@ describe("a shared game on automatic (BUG-0264)", () => {
         const state = walk(startAuto(ladder), lossy, ladder, 40);
         expect(state.level).toBe("low");
         expect(quality.screenRung(state.level, true).frameRate).toBe(30);
-        expect(quality.screenEncoding(state.level, true)).toEqual({ maxBitrate: 2_000_000, maxFramerate: 30 });
+        expect(quality.screenEncoding(state.level, true)).toEqual({
+            maxBitrate: 2_000_000,
+            maxFramerate: 30
+        });
         expect(screenConstraints(state.level, null, null, true).frameRate).toEqual({ ideal: 30 });
         expect(quality.screenTuning(state.level, true, true).preference).toBe("maintain-framerate");
     });
@@ -799,23 +915,29 @@ describe("a shared game on automatic (BUG-0264)", () => {
 
     it("tells a line from the processor", () => {
         expect(quality.troubleOf(lossy, SCREEN_LADDER, "high", false)).toBe("line");
-        expect(quality.troubleOf({ connection: "lost" }, SCREEN_LADDER, "high", false)).toBe("line");
+        expect(quality.troubleOf({ connection: "lost" }, SCREEN_LADDER, "high", false)).toBe(
+            "line"
+        );
         expect(quality.troubleOf({ ...calm, rtt: 0.5 }, SCREEN_LADDER, "high", true)).toBe("line");
         expect(quality.troubleOf(busy, SCREEN_LADDER, "high", false)).toBe("encoder");
-        expect(quality.troubleOf({ ...calm, limitation: "bandwidth" }, SCREEN_LADDER, "high", false)).toBe(
-            undefined
-        );
+        expect(
+            quality.troubleOf({ ...calm, limitation: "bandwidth" }, SCREEN_LADDER, "high", false)
+        ).toBe(undefined);
     });
 
     it("climbs back into a rung the line failed at faster than one the processor failed at", () => {
         const byLine = walk(startAuto(SCREEN_LADDER), lossy, SCREEN_LADDER, TROUBLE_TO_DROP);
         expect(byLine).toMatchObject({ level: "medium", blocked: "high", blockedBy: "line" });
         expect(walk(byLine, calm, SCREEN_LADDER, quality.HEALTHY_TO_RETRY_LINE).level).toBe("high");
-        expect(walk(byLine, calm, SCREEN_LADDER, quality.HEALTHY_TO_RETRY_LINE - 1).level).toBe("medium");
+        expect(walk(byLine, calm, SCREEN_LADDER, quality.HEALTHY_TO_RETRY_LINE - 1).level).toBe(
+            "medium"
+        );
 
         const byCpu = walk(startAuto(SCREEN_LADDER), busy, SCREEN_LADDER, TROUBLE_TO_DROP / 2);
         expect(byCpu).toMatchObject({ level: "medium", blocked: "high", blockedBy: "encoder" });
-        expect(walk(byCpu, calm, SCREEN_LADDER, quality.HEALTHY_TO_RETRY_LINE).level).toBe("medium");
+        expect(walk(byCpu, calm, SCREEN_LADDER, quality.HEALTHY_TO_RETRY_LINE).level).toBe(
+            "medium"
+        );
         expect(walk(byCpu, calm, SCREEN_LADDER, HEALTHY_TO_RETRY).level).toBe("high");
         expect(quality.HEALTHY_TO_RETRY_LINE).toBeLessThan(HEALTHY_TO_RETRY);
     });

@@ -314,6 +314,7 @@
             "enforced": "Signed out by a limit your administrator set",
             "device": "Signed out: this device is blocked",
             "compromised": "Signed out: used from another browser or network",
+            "expired": "Signed out: the session reached its time limit",
             "lockdown": "Refused: the account is locked down"
         }
     },

@@ -52,6 +52,14 @@ fn env(key: &str) -> Option<String> {
 }
 
 impl Config {
+    /// Where the legs the dashboard asked for are kept, to re-apply after a reboot.
+    pub fn legs_file(&self) -> PathBuf {
+        self.deploy_root
+            .parent()
+            .unwrap_or(&self.deploy_root)
+            .join("legs.json")
+    }
+
     pub fn from_env() -> Self {
         Self {
             socket: env("POLARIS_HOSTD_SOCKET")

@@ -290,6 +290,8 @@ export async function finishTransfer(
         const outcome = await createNotification({
             userId,
             type: "drive.disposable",
+            // Somebody's own act: two alike are two messages, never folded.
+            dedupKey: null,
             title: t("disposable.notify.title", { name: senderName }),
             body:
                 row.note ??

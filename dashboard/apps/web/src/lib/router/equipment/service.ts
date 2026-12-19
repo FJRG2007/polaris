@@ -13,6 +13,7 @@
 import { z } from "zod";
 import { randomUUID } from "node:crypto";
 import { getSetting, setSetting } from "@/lib/setting-store";
+import { devicesKey, joinsKey } from "@/lib/router/alerts/rules";
 import { openText, sealText } from "@/lib/tls/managed-certificates";
 import { RouterOs, RouterOsError, fetchStatus, type RosStatus } from "./routeros";
 import {
@@ -46,6 +47,10 @@ export const EQUIPMENT_KEY = "router.equipment";
 export const planKey = (routerId: string) => `router.equipment.networks.${routerId}`;
 export const wanKey = (routerId: string) => `router.equipment.wan.${routerId}`;
 export const wifiKey = (routerId: string) => `router.equipment.wifi.${routerId}`;
+/** What Polaris keeps of the devices on one router's networks: names, first and last seen. */
+export const clientsKey = (routerId: string) => `router.equipment.clients.${routerId}`;
+/** The named policies of one router's devices, and which device was given which. */
+export const policiesKey = (routerId: string) => `router.equipment.policies.${routerId}`;
 /** Which controller records carry one router's networks: a controller serves every router. */
 export const unifiMapKey = (routerId: string, controllerId: string) =>
     `router.equipment.unifi-map.${routerId}.${controllerId}`;
@@ -65,8 +70,14 @@ export type EquipmentRefusalCode =
     | "locked"
     | "unconfirmed"
     | "wifiPassword"
+    | "wifiBreached"
     | "wanNoGateway"
     | "wifiNeedsTrunk"
+    | "noBridge"
+    | "portsApart"
+    | "filteringOff"
+    | "linesUnreadable"
+    | "networksUnreadable"
     | "noDaemon"
     | "daemonAway"
     | "noAvx"
@@ -75,7 +86,17 @@ export type EquipmentRefusalCode =
     | "adoptFailed"
     | "noLanAddress"
     | "notSameNetwork"
-    | "changed";
+    | "changed"
+    | "clientNoAddress"
+    | "clientNoNetwork"
+    | "clientProtected"
+    | "clientAlreadyFixed"
+    | "clientRefused"
+    | "clientTooMany"
+    | "clientSelf"
+    | "policyMissing"
+    | "policyTooMany"
+    | "policyName";
 
 /** A reason the screen says in the reader's words; `detail` is the device's own, if any. */
 export class EquipmentRefusal extends Error {
@@ -183,6 +204,13 @@ export async function findEquipment(id: string): Promise<StoredEquipment> {
     const found = (await storedEquipment()).find((one) => one.id === id);
     if (!found) throw new EquipmentRefusal("missing");
     return found;
+}
+
+/** The kept device, when it is a RouterOS router; `missing` for anything else. */
+export async function findRouter(id: string): Promise<StoredEquipment> {
+    const stored = await findEquipment(id);
+    if (stored.kind !== "routeros") throw new EquipmentRefusal("missing");
+    return stored;
 }
 
 /** How a kept device is reached. `transport` is swapped in tests. */
@@ -317,6 +345,7 @@ export async function removeEquipment(id: string): Promise<StoredEquipment> {
         const list = readable(entries);
         const found = list.find((one) => one.id === id);
         if (!found) throw new EquipmentRefusal("missing");
+        observed.delete(id);
         await keep(entries.filter((one) => entryId(one) !== id));
         forgetSessions(id);
         const maps = list
@@ -326,7 +355,18 @@ export async function removeEquipment(id: string): Promise<StoredEquipment> {
                     ? unifiMapKey(found.id, other.id)
                     : unifiMapKey(other.id, found.id)
             );
-        const owned = found.kind === "routeros" ? [planKey(id), wanKey(id), wifiKey(id)] : [];
+        const owned =
+            found.kind === "routeros"
+                ? [
+                      planKey(id),
+                      wanKey(id),
+                      wifiKey(id),
+                      clientsKey(id),
+                      policiesKey(id),
+                      joinsKey(id),
+                      devicesKey(id)
+                  ]
+                : [];
         await Promise.all([...owned, ...maps].map((key) => setSetting(key, null)));
         return found;
     });
@@ -336,12 +376,28 @@ export type EquipmentReading =
     | { readonly ok: true; readonly reading: EquipmentStatus }
     | { readonly ok: false; readonly code: EquipmentRefusalCode; readonly detail: string };
 
+const observed = new Map<string, { readonly at: number; readonly reading: EquipmentReading }>();
+
+/** The last status read of a device, when it is younger than `maxAgeMs`: what alerts reuse instead of asking again. */
+export function observedReading(
+    id: string,
+    now: number,
+    maxAgeMs: number
+): EquipmentReading | null {
+    const found = observed.get(id);
+    return found && now - found.at < maxAgeMs ? found.reading : null;
+}
+
 /** One device's live state, or why it could not be read: a status read never throws. */
 export async function readEquipment(id: string, transport?: Transport): Promise<EquipmentReading> {
+    let answer: EquipmentReading;
     try {
-        return { ok: true, reading: await statusOf(await findEquipment(id), transport) };
+        answer = { ok: true, reading: await statusOf(await findEquipment(id), transport) };
     } catch (error) {
         const refusal = refusalFrom(error);
-        return { ok: false, code: refusal.code, detail: refusal.detail };
+        answer = { ok: false, code: refusal.code, detail: refusal.detail };
     }
+    // Only a real read is kept; a removed device's entry is cleared with it.
+    if (!transport) observed.set(id, { at: Date.now(), reading: answer });
+    return answer;
 }

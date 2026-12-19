@@ -18,6 +18,8 @@ export const passScreenInput = z.object({ venueId: id.nullable() });
 
 export const serveInput = z.object({ lineIds: z.array(id).min(1).max(200), served: z.boolean() });
 
+export const fireNowInput = z.object({ lineIds: z.array(id).min(1).max(200) });
+
 /** Spaces collapsed, so "  marcha   la 5 " is stored and shown as "marcha la 5". */
 export function normalizeMessage(text: string): string {
     return text.replace(/\s+/g, " ").trim();
@@ -32,7 +34,10 @@ export const messageInput = z.object({
 });
 export type MessageInput = z.infer<typeof messageInput>;
 
-export const messagesInput = z.object({ venueId: id.nullable(), at: z.enum(MESSAGE_PLACES).nullable() });
+export const messagesInput = z.object({
+    venueId: id.nullable(),
+    at: z.enum(MESSAGE_PLACES).nullable()
+});
 
 export const ackInput = z.object({ id });
 
@@ -44,7 +49,10 @@ export const pushSubscriptionInput = z.object({
         .url()
         .max(2048)
         .refine((value) => value.startsWith("https://"), "The push address must be https"),
-    keys: z.object({ p256dh: z.string().trim().min(1).max(256), auth: z.string().trim().min(1).max(256) })
+    keys: z.object({
+        p256dh: z.string().trim().min(1).max(256),
+        auth: z.string().trim().min(1).max(256)
+    })
 });
 
 /** The token of a receipt link (`lib/printing.ts receiptToken`). */

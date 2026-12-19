@@ -223,6 +223,25 @@ export interface AppExtension {
     readonly automationHistory?: (legacyRef: string) => Promise<readonly LegacyRunRow[]>;
 
     /**
+     * What the editor should warn about in an automation of this app that the
+     * graph alone cannot say - such as several automations setting each other
+     * off. `others` are this automation's siblings of the same origin (live
+     * ones, with their graphs); the answer is words in the viewer's language,
+     * never blocking.
+     */
+    readonly automationWarnings?: (input: {
+        readonly actorId: string;
+        readonly automationId: string;
+        readonly name: string;
+        readonly graph: unknown;
+        readonly others: readonly {
+            readonly id: string;
+            readonly name: string;
+            readonly graph: unknown;
+        }[];
+    }) => Promise<readonly { readonly node?: string; readonly text: string }[]>;
+
+    /**
      * What the central automations list shows when it is filtered to the
      * automations this app made (`/automations?app=<id>&ref=<ref>`): the names
      * its filter chips read, and what it draws beside the list. `ref` is the
@@ -271,7 +290,11 @@ export interface AppExtension {
      */
     readonly apiRoutes?: () => Promise<readonly AppApiRoute[]>;
 
-    readonly afterPowerSwitched?: (ownerId: string, installedAppId: string, running: boolean) => Promise<void>;
+    readonly afterPowerSwitched?: (
+        ownerId: string,
+        installedAppId: string,
+        running: boolean
+    ) => Promise<void>;
 
     /** Before an install's data is purged: remove the files it wrote outside the
      *  database (recordings, pictures), while the rows that find them still exist.
@@ -431,7 +454,10 @@ export interface AppExtension {
 
     /** One bounded page of that reading - searched, filtered and sorted in the
      *  database - knocking only on the page's running, unproven servers. */
-    readonly readForwardedPortsPage?: (query: GamePortsQuery, probe: boolean) => Promise<GamePortsPage>;
+    readonly readForwardedPortsPage?: (
+        query: GamePortsQuery,
+        probe: boolean
+    ) => Promise<GamePortsPage>;
 
     /** What the firewall shows above the web rules for a service it runs. */
     readonly firewallSlot?: (ownerId: string, applicationId: string) => Promise<AppSlot | null>;
@@ -492,6 +518,10 @@ export interface AppExtension {
      *  knows which of its players is them. Until it does, the setting that
      *  chooses which messages go there is not offered. */
     readonly chatRelayReady?: (userId: string) => Promise<boolean>;
+
+    /** Whether a choice the app declared in its manifest (`notificationSettings`)
+     *  can be made by this account yet. Absent, every one of its choices can. */
+    readonly notificationSettingReady?: (settingId: string, userId: string) => Promise<boolean>;
 
     /** The accounts with a player on one of this app's servers right now, by
      *  its own record of who is on: the only accounts a message in a channel
@@ -957,9 +987,14 @@ export interface AppShareResolver {
      * Whether this account may hand the thing to somebody else: the strongest
      * standing it has, never being able to open it. False refuses the share.
      */
-    readonly mayShare: (user: { readonly id: string; readonly isAdmin: boolean }, subjectId: string) => Promise<boolean>;
+    readonly mayShare: (
+        user: { readonly id: string; readonly isAdmin: boolean },
+        subjectId: string
+    ) => Promise<boolean>;
     /** The owner's account id for each of these ids, for "People with access". */
-    readonly owners?: (subjectIds: readonly string[]) => Promise<readonly (readonly [string, string | null])[]>;
+    readonly owners?: (
+        subjectIds: readonly string[]
+    ) => Promise<readonly (readonly [string, string | null])[]>;
     /** Whether an id has the shape this subject names; a UUID when absent. */
     readonly validId?: (subjectId: string) => boolean;
     /** Where the person it was shared with finds it, or null for no link. */

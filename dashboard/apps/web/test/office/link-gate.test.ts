@@ -16,6 +16,7 @@ const findUnique = vi.fn();
 vi.mock("@polaris/db", () => ({
     prisma: {
         officeLink: { findUnique },
+        officeDocument: { findUnique: async () => ({ orgId: null }) },
         user: { findUnique: async () => ({ username: "ana" }) }
     }
 }));

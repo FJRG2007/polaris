@@ -68,6 +68,7 @@ import {
     MonitorSmartphone,
     Network,
     MapPin,
+    RadioTower,
     NotebookPen,
     PartyPopper,
     RefreshCw,
@@ -379,6 +380,9 @@ const CORE_APPS: AppEntry[] = [
     },
     {
         id: "chat",
+        // Missed calls, invitations, join requests and message reminders. The
+        // messages themselves are muted by the `chat` app hold.
+        notificationGroups: ["chat"],
         category: "communication",
         label: "Chat", // i18n-ignore
         description: "Channels, direct messages and calls with the people here", // i18n-ignore
@@ -426,8 +430,9 @@ const CORE_APPS: AppEntry[] = [
          * deployment's default for it under Management > Roles.
          */
         id: "polar",
-        // Agent sessions run in Polar Code and their notices open there.
-        notificationGroups: ["polar", "agents"],
+        // Agent sessions run in Polar Code and their notices open there, so
+        // their alerts are listed in Polar's group.
+        notificationGroups: ["polar"],
         category: "work",
         label: "Polar", // i18n-ignore
         description: "Ask about any page, and have things done with your access", // i18n-ignore
@@ -2839,6 +2844,30 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
                 "mikrotik",
                 "routeros",
                 "unifi"
+            ]
+        },
+        {
+            label: "Wi-Fi", // i18n-ignore
+            href: "/router/wifi",
+            adminOnly: true,
+            icon: RadioTower,
+            keywords: ["wifi", "ssid", "wpa3", "wpa2", "password", "band", "hidden", "guest"]
+        },
+        {
+            label: "Clients", // i18n-ignore
+            href: "/router/clients",
+            adminOnly: true,
+            icon: MonitorSmartphone,
+            keywords: [
+                "clients",
+                "devices",
+                "dhcp",
+                "lease",
+                "mac address",
+                "block",
+                "rate limit",
+                "mikrotik",
+                "winbox"
             ]
         },
         {

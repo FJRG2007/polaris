@@ -3762,6 +3762,7 @@
             "followed": "Pasó de {from} a {to}, y Polaris lo sigue. Reserva {to} para {mac} en el router para que se quede ahí.",
             "followedNoMac": "Pasó de {from} a {to}, y Polaris lo sigue. Reserva {to} para él en el router para que se quede ahí.",
             "gone": "No está en {address} ni en ningún otro sitio de la red: está apagado o desconectado.",
+            "unverified": "{device} responde en {address}, pero Polaris no pudo comprobar que sea este dispositivo, así que su contraseña no se envía ahí. Si es el tuyo, confírmalo abajo.",
             "impostor": "Otro dispositivo responde en {address} ({device}), así que su contraseña no se envía ahí, y no aparece en ningún otro sitio de la red.",
             "thisIsMine": "Es mi {device}",
             "signInOk": "Sin problemas al iniciar sesión.",
@@ -4138,7 +4139,6 @@
                 "hint": "Dile esta contraseña. Tendrá que cambiarla al volver a entrar y se cierran todos sus dispositivos.",
                 "label": "Contraseña temporal",
                 "placeholder": "Al menos 10 caracteres",
-                "generate": "Generar contraseña",
                 "copy": "Copiar contraseña",
                 "set": "Establecer",
                 "done": "{name} la cambiará al volver a entrar."
@@ -4354,6 +4354,7 @@
             "serving": "La nueva compilación ya está sirviendo. Recargando...",
             "complete": "Actualización completada. Recargando...",
             "doneInCall": "Actualización instalada. Estás en una llamada, así que esta página no se recarga sola: pulsa Recargar en el aviso cuando te venga bien y seguirás en la llamada.",
+            "doneHeld": "Actualización instalada. Hay algo en esta página sin terminar o sin guardar. Se recargará sola cuando lo esté.",
             "failed": "La actualización ha fallado (código de salida {code}). Mira el registro de abajo.",
             "failedUnknown": "La actualización ha fallado (código de salida desconocido). Mira el registro de abajo."
         },

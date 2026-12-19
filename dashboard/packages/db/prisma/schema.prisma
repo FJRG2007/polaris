@@ -2651,6 +2651,12 @@ model DriveAcl {
     // What the sender wanted the recipient to know, shown beside the item in
     // their shared list. Null when nothing was said.
     note          String?
+    // What the person still holds once `expiresAt` has passed, as a JSON array of
+    // { actions, expiresAt }: an accepted invitation joined grants that end on
+    // different days, and a row holds one end date. A timer writes it over the
+    // row when that date comes. Null on every other row; any other write of the
+    // rule clears it. A partial index the migration creates finds the due ones.
+    later         String?
     createdById   String   @db.Uuid
     createdAt     DateTime @default(now())
 
@@ -2658,6 +2664,41 @@ model DriveAcl {
 
     @@index([connectionId])
     @@index([principalType, principalId])
+}
+
+// A share to an address that may have no account yet. Polaris sends nothing: the
+// row is a pending grant with a link the sender copies, and it becomes an
+// ordinary DriveAcl row for a user when somebody opens the invitation's own page
+// while signed in to an account holding this address as a VERIFIED one
+// (User.emailVerified, or a UserEmail with verifiedAt). Nothing else claims it -
+// not a sign-in, not verifying the address - because a claim tells the sender
+// whose address it is. The link carries no authority of its own - opening it as
+// another account claims nothing - so its id may be guessable without being a key.
+model DriveInvite {
+    id           String    @id @default(uuid(7)) @db.Uuid
+    connectionId String    @db.Uuid
+    // "" means the whole connection; otherwise the subtree root (normalized).
+    path         String    @default("")
+    // Lowercased, trimmed. One invitation per (connection, path, address).
+    email        String
+    // JSON array of Drive verbs, as on DriveAcl.
+    actions      String
+    note         String?
+    // When the grant it becomes stops applying. Null is indefinite.
+    expiresAt    DateTime?
+    // When the invitation itself lapses unclaimed.
+    lapsesAt     DateTime
+    createdById  String    @db.Uuid
+    createdAt    DateTime  @default(now())
+    claimedAt    DateTime?
+    claimedById  String?   @db.Uuid
+
+    connection StorageConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+
+    @@unique([connectionId, path, email])
+    @@index([email])
+    @@index([lapsesAt])
+    @@index([claimedAt])
 }
 
 // A grant of specific actions on ONE resource to ONE principal: the generic form
@@ -2769,6 +2810,7 @@ model StorageConnection {
     nodes        Node[]
     shares       Share[]
     fileRequests FileRequest[]
+    driveInvites DriveInvite[]
     uploads      UploadSession[]
     itemMeta     DriveItemMeta[]
     folderSizes  DriveFolderSize[]
@@ -7478,6 +7520,12 @@ model Organization {
     // (@polaris/core session-limits), as JSON. Null sets nothing; the instance's
     // limits still apply, and a member can only tighten what this sets.
     sessionLimits Json?
+    // How far what this organization owns may be shared beyond its roster:
+    // anyone | guests | existing | members (EXTERNAL_SHARING_LEVELS in
+    // @polaris/core). `anyone` is the default and what every organization that
+    // already exists is on, so nothing that is shared today stops. Read live on
+    // every access, never copied onto the shares it governs.
+    externalSharing String @default("anyone")
     createdAt   DateTime @default(now())
     updatedAt   DateTime @updatedAt
 
@@ -12793,12 +12841,24 @@ model ChatAttachment {
     // octet-stream), and the key, digest and real name travel inside the sealed
     // message that carries it. Never shown inline, given a still or read here.
     sealed       Boolean  @default(false)
+    // SHA-256 of the stored bytes (lowercase hex), measured by the server while
+    // it wrote them - never the client's word. It is what lets the same person
+    // send the same file again without uploading it again: the new message
+    // points at the same stored path. Null for files stored before it existed
+    // and for every file that is not plain bytes of the sender's own (sealed,
+    // borrowed, view once).
+    sha256       String?
     createdAt    DateTime @default(now())
 
     message ChatMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
     opens   ChatAttachmentOpen[]
 
     @@index([messageId])
+    // Whether any other row still points at a path, asked before bytes are
+    // deleted: a stored file can be carried by more than one message.
+    @@index([path])
+    @@index([posterPath])
+    @@index([sha256])
     // The view-once sweep's range: files past their wait, oldest first.
     @@index([viewOnce, createdAt])
 }
@@ -12920,6 +12980,8 @@ model ChatUpload {
     // `ChatAttachment.sealed`). A sealed upload only rides a sealed message,
     // and a sealed message only carries sealed uploads.
     sealed    Boolean  @default(false)
+    // SHA-256 of what was written, measured here; see `ChatAttachment.sha256`.
+    sha256    String?
     createdAt DateTime @default(now())
 
     user    User        @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -12927,6 +12989,7 @@ model ChatUpload {
 
     @@index([userId, createdAt])
     @@index([channelId])
+    @@index([path])
 }
 
 // A message written now and sent later.
@@ -13049,6 +13112,10 @@ model ChatScheduledFile {
     scheduled ChatScheduledMessage @relation(fields: [scheduledId], references: [id], onDelete: Cascade)
 
     @@index([scheduledId])
+    // Whether a stored file is still sent from here, asked before its bytes are
+    // deleted: see `ChatAttachment.sha256`.
+    @@index([path])
+    @@index([posterPath])
 }
 
 // A message somebody kept.
@@ -14153,6 +14220,11 @@ model Camera {
     /// what finds the camera again after DHCP or a move hands it another IP.
     /// Null until then, and always on a camera reached through another server.
     hardwareAddress String?
+    /// Where it was before it was found again by `hardwareAddress` at a new
+    /// address, and when. Shown on the camera as a notice; null when it has
+    /// never moved.
+    addressMovedFrom String?
+    addressMovedAt   DateTime?
     rtspPort        Int     @default(554)
     /// The ONVIF service port when it speaks ONVIF: 80 on most, 2020 on Tapo.
     /// Null when it does not, which is what makes the movement controls absent
@@ -14543,6 +14615,11 @@ model PlaceDevice {
     /// a number: it is theirs, and the next make will not use integers.
     externalId     String
     name           String
+    /// What its maker's account called it at the last sync. A rename made at
+    /// the source follows into `name` while `name` still equals this (never
+    /// renamed here); once `name` differs, the name set here wins. Null on a
+    /// row that predates this column, until its first sync records it.
+    sourceName     String?
     /// Where at that place it is ("Front door"). Free text, as a camera's zone.
     zone           String?
     /// Which of the place's rooms it is in. Null until somebody says.
@@ -21477,6 +21554,9 @@ model HospitalityProduct {
     sku         String?
     // Overrides the category's station when set.
     station     String?
+    // Minutes it takes to make; with "fire by prep time" on, a shorter dish of a
+    // course waits so they finish together (model/fire-by-prep). null: not timed.
+    prepMinutes Int?
     // Modifier groups: [{ id, name, min, max, options: [{ id, name, price }] }].
     modifiers   Json?
     available   Boolean  @default(true)
@@ -21695,6 +21775,9 @@ model HospitalityOrderLine {
     setOf     String?   @db.Uuid
     // The set menu's name, copied, so the kitchen reads which menu the dish is part of.
     setName   String    @default("")
+    // Fire by prep time: when a sent line is let out to its station. null (or past):
+    // it is out. Read against the clock, so a restart loses nothing (model/fire-by-prep).
+    releaseAt DateTime?
 
     order HospitalityOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
 
@@ -22052,6 +22135,9 @@ model HospitalityVenue {
     // print (the ticket prints, nothing is tracked) or none (prepStep off). prepStep
     // stays the switch: off always reads as none.
     prepMode          String  @default("screen")
+    // Fire by prep time (model/fire-by-prep): a sent course's lines are released staggered so they
+    // finish together. Off until a manager turns it on; a station may choose for itself.
+    fireByPrep        Boolean @default(false)
     // The venue's reasons to void and to comp; empty shows the built-in ones.
     voidReasons       String[] @default([])
     compReasons       String[] @default([])
@@ -22337,6 +22423,8 @@ model HospitalityStation {
     position  Float    @default(0)
     // Empty: the venue's prepMode; screen or print for this station only.
     prepMode  String   @default("")
+    // Empty: follows the venue's fireByPrep; "on" or "off" for this station only.
+    fireByPrep String  @default("")
     createdAt DateTime @default(now())
 
     @@unique([venueId, key])
@@ -23710,4 +23798,47 @@ model DriveUploadReservation {
     createdAt DateTime @default(now())
 
     @@index([userId, expiresAt])
+}
+
+// A code staff hand out for a captive-portal network of the Router app. The code
+// is the whole secret; the router only learns it when someone uses it. The limits
+// are the router's to count; `expiresAt` is Polaris's, enforced by its sweep.
+model RouterPortalVoucher {
+    id             String    @id @default(uuid(7)) @db.Uuid
+    routerId       String    @db.Uuid
+    networkId      String
+    code           String    @unique
+    label          String    @default("")
+    // Online time and data the code allows; null is no limit.
+    limitMinutes   Int?
+    limitMegabytes Int?
+    expiresAt      DateTime
+    firstUsedAt    DateTime?
+    revokedAt      DateTime?
+    createdAt      DateTime  @default(now())
+    createdById    String?   @db.Uuid
+
+    @@index([routerId, networkId, createdAt])
+    @@index([expiresAt])
+}
+
+// A guest who registered on a captive portal. Personal data, kept for the network's
+// retention period and then deleted by the sweep.
+model RouterPortalGuest {
+    id              String    @id @default(uuid(7)) @db.Uuid
+    routerId        String    @db.Uuid
+    networkId       String
+    name            String
+    contactKind     String
+    contact         String
+    mac             String    @default("")
+    termsHash       String    @default("")
+    acceptedTermsAt DateTime  @default(now())
+    expiresAt       DateTime
+    revokedAt       DateTime?
+    createdAt       DateTime  @default(now())
+
+    @@index([routerId, networkId, createdAt])
+    @@index([createdAt])
+    @@index([expiresAt])
 }

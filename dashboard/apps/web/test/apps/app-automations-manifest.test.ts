@@ -8,7 +8,6 @@
  * MCP client's included.
  */
 
-import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -21,6 +20,7 @@ import { registerRuntimeApps } from "@/lib/apps/runtime-apps";
 import { KNOWN_PERMISSIONS } from "@/lib/apps/runtime-catalog";
 import { announceListsChanged, LIST_CHANGED } from "@/lib/mcp/sse-sessions";
 import { readAppCatalog, runtimeViews } from "@/lib/apps/runtime-catalog-schema";
+import { readAppPackage } from "../../../../scripts/app-package.mjs";
 
 const APPS = resolve(__dirname, "../../..");
 const ISSUED = "2026-12-02T00:00:00.000Z";
@@ -28,17 +28,26 @@ const bundle = { file: "app.zip", digest: `sha256:${"e".repeat(64)}`, size: 1024
 
 /** An app's catalog entry as the image's bundle index carries it: its package.json manifest. */
 function manifestEntry(folder: string): Record<string, unknown> {
-    const pkg = JSON.parse(readFileSync(join(APPS, folder, "package.json"), "utf8")) as {
+    const pkg = readAppPackage(join(APPS, folder, "package.json")) as {
         version: string;
         polaris: { id: string; catalog: Record<string, unknown> };
     };
-    return { id: pkg.polaris.id, version: pkg.version, hostApi: HOST_API, ...pkg.polaris.catalog, bundle, published: ISSUED };
+    return {
+        id: pkg.polaris.id,
+        version: pkg.version,
+        hostApi: HOST_API,
+        ...pkg.polaris.catalog,
+        bundle,
+        published: ISSUED
+    };
 }
 
 function deliver(apps: readonly Record<string, unknown>[], locale = "en-US"): void {
     const catalog = readAppCatalog({ schema: 1, kind: "apps", issued: ISSUED, apps });
     expect(catalog?.apps.length).toBe(apps.length);
-    registerRuntimeApps(runtimeViews(catalog, KNOWN_PERMISSIONS, locale, new Set(apps.map((app) => String(app.id)))));
+    registerRuntimeApps(
+        runtimeViews(catalog, KNOWN_PERMISSIONS, locale, new Set(apps.map((app) => String(app.id))))
+    );
 }
 
 afterEach(() => deliver([]));
@@ -56,7 +65,11 @@ describe("Game servers and Calendar bring their automations from their manifests
         expect(core.APP_EVENT_APPS).not.toContain("game-servers");
         expect(core.APP_EVENT_APPS).not.toContain("calendar");
         for (const name of STORED) expect(Object.hasOwn(core.APP_EVENTS, name)).toBe(false);
-        expect(core.AUTOMATION_TEMPLATES).toEqual(["internetBack", "deployFailed", "forwardAlerts"]);
+        expect(core.AUTOMATION_TEMPLATES).toEqual([
+            "internetBack",
+            "deployFailed",
+            "forwardAlerts"
+        ]);
     });
 
     it("registers the real manifests under the names saved automations store", () => {
@@ -70,7 +83,9 @@ describe("Game servers and Calendar bring their automations from their manifests
             permission: "games.read",
             fields: ["installId", "name", "game", "player"]
         });
-        expect(events.find((event) => event.name === "calendar.event-starting")?.permission).toBe("calendar.use");
+        expect(events.find((event) => event.name === "calendar.event-starting")?.permission).toBe(
+            "calendar.use"
+        );
     });
 
     it("words them in every language the manifest has", () => {
@@ -82,29 +97,80 @@ describe("Game servers and Calendar bring their automations from their manifests
 
     it("checks a payload exactly as the core shape did: a null cause, a real start time", () => {
         deliver([manifestEntry("game-servers"), manifestEntry("calendar")]);
-        const server = { installId: "11111111-1111-4111-8111-111111111111", name: "Survival", game: "minecraft" };
-        expect(core.parseAppEventPayload("game-server.crashed" as core.AppEventName, { ...server, restarts: 3, cause: null })).not.toBeNull();
-        expect(core.parseAppEventPayload("game-server.crashed" as core.AppEventName, { ...server, restarts: 3 })).toBeNull();
-        expect(core.parseAppEventPayload("game-server.started" as core.AppEventName, { ...server, extra: 1 })).toBeNull();
-        const event = { eventId: "e", calendarId: "c", calendar: "Work", title: "Standup", allDay: false };
-        expect(core.parseAppEventPayload("calendar.event-starting" as core.AppEventName, { ...event, startsAt: "2026-12-02T09:00:00.000Z" })).not.toBeNull();
-        expect(core.parseAppEventPayload("calendar.event-starting" as core.AppEventName, { ...event, startsAt: "tomorrow" })).toBeNull();
+        const server = {
+            installId: "11111111-1111-4111-8111-111111111111",
+            name: "Survival",
+            game: "minecraft"
+        };
+        expect(
+            core.parseAppEventPayload("game-server.crashed" as core.AppEventName, {
+                ...server,
+                restarts: 3,
+                cause: null
+            })
+        ).not.toBeNull();
+        expect(
+            core.parseAppEventPayload("game-server.crashed" as core.AppEventName, {
+                ...server,
+                restarts: 3
+            })
+        ).toBeNull();
+        expect(
+            core.parseAppEventPayload("game-server.started" as core.AppEventName, {
+                ...server,
+                extra: 1
+            })
+        ).toBeNull();
+        const event = {
+            eventId: "e",
+            calendarId: "c",
+            calendar: "Work",
+            title: "Standup",
+            allDay: false
+        };
+        expect(
+            core.parseAppEventPayload("calendar.event-starting" as core.AppEventName, {
+                ...event,
+                startsAt: "2026-12-02T09:00:00.000Z"
+            })
+        ).not.toBeNull();
+        expect(
+            core.parseAppEventPayload("calendar.event-starting" as core.AppEventName, {
+                ...event,
+                startsAt: "tomorrow"
+            })
+        ).toBeNull();
     });
 
     it("builds a stored-style automation from a template: the trigger listens for the old name", () => {
         deliver([manifestEntry("game-servers"), manifestEntry("calendar")]);
-        const offered = core.availableTemplates(["chat"], ["game-server.crashed", "calendar.event-starting"]);
-        expect(offered).toEqual(expect.arrayContaining(["game-servers.gameServerCrashed", "calendar.calendarStarting"]));
+        const offered = core.availableTemplates(
+            ["chat"],
+            ["game-server.crashed", "calendar.event-starting"]
+        );
+        expect(offered).toEqual(
+            expect.arrayContaining(["game-servers.gameServerCrashed", "calendar.calendarStarting"])
+        );
         // Its event not offered to this reader (app not installed, or no permission): not offered either.
         expect(offered).not.toContain("game-servers.playerJoined");
         // Needs chat for the message step.
-        expect(core.availableTemplates([], ["game-server.crashed"])).not.toContain("game-servers.gameServerCrashed");
-        const graph = core.templateGraph("game-servers.gameServerCrashed", "UTC", { title: "t", body: "b" });
+        expect(core.availableTemplates([], ["game-server.crashed"])).not.toContain(
+            "game-servers.gameServerCrashed"
+        );
+        const graph = core.templateGraph("game-servers.gameServerCrashed", "UTC", {
+            title: "t",
+            body: "b"
+        });
         const trigger = graph.nodes.find((node) => node.type === "core.onEvent");
         expect(trigger?.config).toMatchObject({ name: "game-server.crashed" });
         expect(graph.nodes.some((node) => node.type === "core.message")).toBe(true);
-        expect(core.templateParams("calendar.calendarStarting")).toEqual({ event: "{{trigger.payload.title}}", calendar: "{{trigger.payload.calendar}}" });
-        expect(core.appTemplateView("game-servers.playerJoined", "es-ES")?.noticeTitle).toBe("{player} ha entrado");
+        expect(core.templateParams("calendar.calendarStarting")).toEqual({
+            event: "{{trigger.payload.title}}",
+            calendar: "{{trigger.payload.calendar}}"
+        });
+        expect(core.appTemplateView("game-servers.playerJoined", "es-ES")?.noticeTitle).toBe(
+            "{player} ha entrado"
+        );
     });
 
     it("keeps a gone app's names reserved, so nothing else fires its stored automations", () => {
@@ -113,7 +179,12 @@ describe("Game servers and Calendar bring their automations from their manifests
         expect(core.isAppEventName("game-server.started")).toBe(false);
         // Still the app's: an Announce step cannot send it, and no other app may claim the prefix.
         expect(core.isReservedEventName("game-server.started")).toBe(true);
-        core.registerAppEvents("intruder", [{ name: "game-server.started", label: "x", fields: {} }], "Intruder", { namespaces: ["game-server"] });
+        core.registerAppEvents(
+            "intruder",
+            [{ name: "game-server.started", label: "x", fields: {} }],
+            "Intruder",
+            { namespaces: ["game-server"] }
+        );
         expect(core.appEventOwner("game-server.started")).toBeNull();
         // Back on reinstall, under the same names.
         deliver([manifestEntry("game-servers")]);
@@ -121,7 +192,12 @@ describe("Game servers and Calendar bring their automations from their manifests
     });
 
     it("lets no app claim a prefix Polaris's own events use", () => {
-        core.registerAppEvents("rogue", [{ name: "deploy.exploded", label: "x", fields: {} }], "Rogue", { namespaces: ["deploy"] });
+        core.registerAppEvents(
+            "rogue",
+            [{ name: "deploy.exploded", label: "x", fields: {} }],
+            "Rogue",
+            { namespaces: ["deploy"] }
+        );
         expect(core.isAppEventName("deploy.exploded")).toBe(false);
         core.retainAppEvents([]);
     });
@@ -139,7 +215,14 @@ describe("an app update or uninstall reaches every list derived from its manifes
         nav: { category: "work", permission: "kiosk.use" },
         permissions: ["kiosk.use"],
         permissionDefs: [{ key: "kiosk.use", label: { "en-US": "Use the kiosk" } }],
-        events: [{ name: "kiosk.sold", label: { "en-US": "Sold" }, fields: { item: "string" }, permission: "kiosk.use" }],
+        events: [
+            {
+                name: "kiosk.sold",
+                label: { "en-US": "Sold" },
+                fields: { item: "string" },
+                permission: "kiosk.use"
+            }
+        ],
         mcpTools: [
             {
                 name: "kiosk_sales",
@@ -156,10 +239,21 @@ describe("an app update or uninstall reaches every list derived from its manifes
     const v2 = {
         ...v1,
         version: "2.0.0",
-        events: [{ name: "kiosk.refunded", label: { "en-US": "Refunded" }, fields: { item: "string", amount: "number" }, permission: "kiosk.use" }],
+        events: [
+            {
+                name: "kiosk.refunded",
+                label: { "en-US": "Refunded" },
+                fields: { item: "string", amount: "number" },
+                permission: "kiosk.use"
+            }
+        ],
         mcpTools: [{ ...v1.mcpTools[0], name: "kiosk_takings" }]
     };
-    const registered = (app: string) => core.appMcpToolDefinitions().filter((tool) => tool.app === app).map((tool) => tool.name);
+    const registered = (app: string) =>
+        core
+            .appMcpToolDefinitions()
+            .filter((tool) => tool.app === app)
+            .map((tool) => tool.name);
 
     it("swaps v1's events and tools for v2's, says so, and drops them on uninstall", () => {
         const told = vi.fn();

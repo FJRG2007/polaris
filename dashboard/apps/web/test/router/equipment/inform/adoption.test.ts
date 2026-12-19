@@ -237,6 +237,38 @@ describe("adopting by address", () => {
         mgmt(reply(await native.handleInform(factory, SOURCE), DEFAULT_KEY_HEX));
     });
 
+    it("adopts again a device already listed, at its new address and with the new key", async () => {
+        const [oldKey] = (await adoptedDevice()).split("|") as [string, string];
+        // The network moved: the same device now answers at another address.
+        const moved = "192.168.88.40";
+        const shell = vi.fn(async () => ({ code: 0 }));
+        await native.adoptByAddress({ address: moved, username: "ubnt", password: "ubnt" }, shell);
+        const call = (shell.mock.calls[0] as unknown as [{ command: string }])[0];
+        const key = /([0-9a-f]{32})$/.exec(call.command)![1]!;
+        expect(key).not.toBe(oldKey);
+
+        const config = mgmt(
+            reply(
+                await native.handleInform(inform({ ...pending, default: false }, key, true), moved),
+                key
+            )
+        );
+        expect(config.authkey).toBe(key);
+        const view = await native.nativeView();
+        expect(view.claims).toEqual([]);
+        expect(view.devices).toHaveLength(1);
+        expect(view.devices[0]).toMatchObject({ mac: MAC, stage: "adopting" });
+
+        await native.handleInform(
+            inform({ ...pending, default: false, cfgversion: config.cfgversion }, key, true),
+            moved
+        );
+        expect((await native.nativeView()).devices[0]).toMatchObject({ stage: "adopted" });
+        // The key it had before no longer opens anything.
+        const stale = inform({ ...pending, default: false, cfgversion: config.cfgversion }, oldKey, true);
+        expect((await native.handleInform(stale, moved)).status).toBe(404);
+    });
+
     it("loses no change when two are made at once", async () => {
         await native.handleInform(inform(pending, DEFAULT_KEY_HEX, false), SOURCE);
         const other = "f0:9f:c2:00:00:02";

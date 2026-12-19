@@ -104,7 +104,7 @@ describe("what a person wrote", () => {
     it("is never folded or held, however alike two of them are", async () => {
         await notify({ ...outage, dedupKey: null });
         const input = created.mock.calls[0]?.[0] as Record<string, unknown>;
-        expect(input.dedupKey).toBeUndefined();
+        expect(input.dedupKey).toBeNull();
         expect(input.repeat).toBeUndefined();
     });
 });

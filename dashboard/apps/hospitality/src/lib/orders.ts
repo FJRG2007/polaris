@@ -77,7 +77,8 @@ import {
     termsOf,
     type DeliveryBrief
 } from "./delivery";
-import { prepModesFor, routerFor } from "./stations";
+import { fireByPrepFor, prepModesFor, routerFor } from "./stations";
+import { readPrepMinutes, releaseTimes } from "../model/fire-by-prep";
 import { callWhenReady } from "./pickup";
 import { DIRECT } from "../model/stations";
 import { readNoteTarget, type NoteTarget } from "../model/check-note";
@@ -1351,6 +1352,57 @@ export async function addBuffetWaste(
 }
 
 /**
+ * The lines to hold back when a course is fired by prep time, as the time each
+ * is released at and the ids released then. Nothing waits unless a station of
+ * the lines has the setting on and a product has a prep time. A part of a
+ * dish made at another station (no product of its own) takes its dish's time,
+ * so the parts of a dish are released together.
+ */
+async function staggered(
+    tx: Prisma.TransactionClient,
+    venueId: string,
+    lines: ReadonlyArray<{
+        id: string;
+        course: number;
+        station: string;
+        productId: string | null;
+        setOf: string | null;
+    }>,
+    sentAt: Date
+): Promise<Map<number, string[]>> {
+    const out = new Map<number, string[]>();
+    if (lines.length < 2) return out;
+    const fires = await fireByPrepFor(tx, venueId);
+    if (!lines.some((l) => fires(l.station))) return out;
+    const ids = [...new Set(lines.flatMap((l) => (l.productId ? [l.productId] : [])))];
+    const rows =
+        ids.length > 0
+            ? await tx.hospitalityProduct.findMany({
+                  where: { id: { in: ids } },
+                  select: { id: true, prepMinutes: true }
+              })
+            : [];
+    const prep = new Map(rows.map((r) => [r.id, readPrepMinutes(r.prepMinutes)]));
+    const own = new Map(
+        lines.map((l) => [l.id, l.productId ? (prep.get(l.productId) ?? null) : null])
+    );
+    const times = releaseTimes(
+        lines.map((l) => ({
+            id: l.id,
+            course: l.course,
+            prepMinutes: own.get(l.id) ?? (l.setOf ? (own.get(l.setOf) ?? null) : null),
+            fire: fires(l.station)
+        })),
+        sentAt
+    );
+    for (const [id, at] of times) {
+        if (at.getTime() <= sentAt.getTime()) continue;
+        out.set(at.getTime(), [...(out.get(at.getTime()) ?? []), id]);
+    }
+    return out;
+}
+
+/**
  * Fires what is still pending ("marchar"): all of it, or one course. With
  * `hold`, later courses stay pending for "Fire next" (model/courses). Answers
  * the lines this call fired, so their station orders print once; a retry
@@ -1372,7 +1424,15 @@ export async function fireLines(
         // Read under the order's lock, so a second till firing at once finds them sent.
         const lines = await tx.hospitalityOrderLine.findMany({
             where: { orderId, status: { not: "void" } },
-            select: { id: true, course: true, held: true, status: true, setOf: true, station: true }
+            select: {
+                id: true,
+                course: true,
+                held: true,
+                status: true,
+                setOf: true,
+                station: true,
+                productId: true
+            }
         });
         const picked = only ? new Set(only) : null;
         const going = lines.filter((l) =>
@@ -1399,6 +1459,17 @@ export async function fireLines(
             await tx.hospitalityOrderLine.updateMany({
                 where: { id: { in: made }, status: "pending" },
                 data: { status: "sent", sentAt }
+            });
+        // Fire by prep time: a shorter dish of the course waits so they finish together. Stored, never a timer.
+        for (const [at, lineIds] of await staggered(
+            tx,
+            order.venueId,
+            going.filter((l) => made.includes(l.id)),
+            sentAt
+        ))
+            await tx.hospitalityOrderLine.updateMany({
+                where: { id: { in: lineIds }, status: "sent" },
+                data: { releaseAt: new Date(at) }
             });
         if (printed.length > 0)
             await tx.hospitalityOrderLine.updateMany({

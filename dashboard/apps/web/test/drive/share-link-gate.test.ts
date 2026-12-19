@@ -39,6 +39,7 @@ const { gateShareRequest } = await import("@/lib/share-access");
 const row = (overrides: Record<string, unknown> = {}) => ({
     id: "share-1",
     connectionId: "c1",
+    connection: { orgId: null },
     path: "/",
     kind: "public",
     passwordHash: null,

@@ -50,14 +50,6 @@ type Loaded = Extract<Awaited<ReturnType<typeof listMailboxesAction>>, { mailbox
 type Mailbox = Loaded["mailboxes"][number];
 type Domain = Loaded["domains"][number];
 
-/** A password nobody has to think up: 20 characters from an unambiguous set. */
-function generatedPassword(): string {
-    const alphabet = "abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-    const bytes = new Uint32Array(20);
-    crypto.getRandomValues(bytes);
-    return Array.from(bytes, (value) => alphabet[value % alphabet.length]).join("");
-}
-
 /**
  * The refusal a mailbox password earns as it is typed: too close to the
  * mailbox's own address, or already in a breach list (asked of the range API a
@@ -409,17 +401,12 @@ function CreateDialog({
                                     <Input
                                         id={id}
                                         type="password"
+                                        generate="readable"
+                                        onGenerate={setPassword}
                                         value={password}
                                         onChange={(event) => setPassword(event.target.value)}
                                         autoComplete="new-password"
                                     />
-                                    <Button
-                                        type="button"
-                                        variant="outline"
-                                        onClick={() => setPassword(generatedPassword())}
-                                    >
-                                        {t("boxes.generate")}
-                                    </Button>
                                 </div>
                             )}
                         </Field>
@@ -557,17 +544,12 @@ function EditDialog({
                                     <Input
                                         id={id}
                                         type="password"
+                                        generate="readable"
+                                        onGenerate={setPassword}
                                         value={password}
                                         onChange={(event) => setPassword(event.target.value)}
                                         autoComplete="new-password"
                                     />
-                                    <Button
-                                        type="button"
-                                        variant="outline"
-                                        onClick={() => setPassword(generatedPassword())}
-                                    >
-                                        {t("boxes.generate")}
-                                    </Button>
                                     <Button
                                         type="button"
                                         disabled={

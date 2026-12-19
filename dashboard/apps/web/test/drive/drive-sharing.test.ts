@@ -25,9 +25,10 @@ const getUserGroupIds = vi.fn(async () => [] as string[]);
 const memberOrgIds = vi.fn(async () => [] as string[]);
 const orgFindMany = vi.fn(async () => [] as { id: string; name: string }[]);
 
-vi.mock("@polaris/db", () => ({
-    VISIBLE_USER: { bannedAt: null, disabledAt: null },
-    prisma: {
+vi.mock("@polaris/db", () => {
+    const prisma = {
+        $transaction: async (run: (tx: unknown) => Promise<unknown>) => run(prisma),
+        $executeRaw: async () => 1,
         driveAcl: {
             findMany: aclFindMany,
             findFirst: aclFindFirst,
@@ -38,9 +39,21 @@ vi.mock("@polaris/db", () => ({
         user: { findMany: userFindMany, findUnique: userFindUnique },
         group: { findMany: groupFindMany, findUnique: groupFindUnique },
         organization: { findMany: orgFindMany }
-    }
-}));
+    };
+    return { VISIBLE_USER: { bannedAt: null, disabledAt: null }, prisma };
+});
 vi.mock("@/lib/orgs/org-service", () => ({ memberOrgIds }));
+// What the owning organization's level decides has its own tests
+// (external-sharing-authz); here every connection is ungoverned, and the roster
+// a grant to an organization reaches is the one the test sets.
+vi.mock("@/lib/external-sharing", () => ({
+    rosterOrgIds: async (userId: string) => memberOrgIds(userId),
+    connectionGovernors: async () => new Map(),
+    blockedAudiences: async (shares: readonly unknown[]) => shares.map(() => null),
+    assertPrincipalAllowed: async () => undefined,
+    orgsBlockingRequester: async () => new Set<string>(),
+    requesterAllowed: async () => true
+}));
 vi.mock("@polaris/auth", () => ({
     getUserGroupIds,
     resolvePrincipalPolicyStatements: async () => []
@@ -75,6 +88,17 @@ function grant(over: Record<string, unknown> = {}) {
         connection: { name: "My files", ownerId: BEN, orgId: null },
         ...over
     };
+}
+
+type OwnerFilter = { ownerId?: string | null | { not: string }; OR?: OwnerFilter[] };
+
+/** Whether a connection with this owner is let through, as SQL decides it: a null
+ *  owner is never "not equal" to anybody. */
+function ownerMatches(where: OwnerFilter, ownerId: string | null): boolean {
+    if (where.OR) return where.OR.some((one) => ownerMatches(one, ownerId));
+    const wanted = where.ownerId;
+    if (wanted && typeof wanted === "object") return ownerId !== null && ownerId !== wanted.not;
+    return wanted === undefined || ownerId === wanted;
 }
 
 describe("what a role means", () => {
@@ -173,7 +197,8 @@ describe("what has been shared with me", () => {
         // Nothing sweeps expired rows, so the query is the only thing that can
         // stop a share given "until Friday" from still opening on Monday.
         expect(JSON.stringify(where.AND)).toContain("expiresAt");
-        expect(where.connection).toEqual({ ownerId: { not: ANA } });
+        expect(ownerMatches(where.connection, ANA)).toBe(false);
+        expect(ownerMatches(where.connection, BEN)).toBe(true);
     });
 
     it("counts a grant made to a group the account is in", async () => {
@@ -186,11 +211,11 @@ describe("what has been shared with me", () => {
         ]);
     });
 
-    it("still names an item whose owner has gone", async () => {
+    it("leaves the name empty for an owner who has gone, for the screen to word", async () => {
         aclFindMany.mockResolvedValue([grant()] as never);
         userFindMany.mockResolvedValue([]);
 
-        expect((await listSharedWithMe(ANA))[0].owner.name).toBeTruthy();
+        expect((await listSharedWithMe(ANA))[0].owner).toEqual({ type: "user", id: BEN, name: "" });
     });
 });
 
@@ -248,10 +273,13 @@ describe("a grant on a company shelf", () => {
         // exist for. They are not a member, so the shelf never appears in their
         // sidebar - without this their grant is authorized and no screen
         // anywhere produces a link to it.
-        aclFindMany.mockResolvedValue([orgGrant()] as never);
+        aclFindMany.mockImplementation((async (args: { where: { connection: OwnerFilter } }) =>
+            [orgGrant()].filter((row) =>
+                ownerMatches(args.where.connection, row.connection.ownerId)
+            )) as never);
         orgFindMany.mockResolvedValue([{ id: ORG, name: "Acme Inc." }] as never);
         const [item] = await listSharedWithMe(ANA);
-        expect(item.owner).toEqual({ type: "group", id: ORG, name: "Acme Inc." });
+        expect(item.owner).toEqual({ type: "org", id: ORG, name: "Acme Inc." });
     });
 
     it("is left out for somebody already on the roster", async () => {
