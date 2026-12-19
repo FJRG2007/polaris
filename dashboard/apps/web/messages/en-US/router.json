@@ -432,6 +432,7 @@
         "applyFilters": "Giving a network its own port can cut the whole wired network for a moment.",
         "filteringAgain": "The router stopped filtering networks by port. Applying turns it back on, which can cut the whole wired network for a moment.",
         "applied": "Applied. The router and the Wi-Fi are up to date.",
+        "wifiStuck": "The Wi-Fi saved for this router is not on {names} yet. Polaris keeps retrying; if it stays like this, check that the controller is reachable.",
         "wifiFailed": "The router was updated, but the Wi-Fi could not be updated on: {names}. Apply again to retry.",
         "wifiPending": "The router was updated, but the UniFi controller is not ready yet, so the Wi-Fi was not sent to the access points. Apply again in a minute.",
         "homeAutomationName": "Home automation",

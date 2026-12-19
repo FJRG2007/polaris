@@ -594,6 +594,11 @@ export function NetworksPanel({
                     {t("equipment.draftDropped")}
                 </p>
             ) : null}
+            {!notice && read.data?.wifiStuck?.length ? (
+                <p role="alert" className="text-sm text-danger">
+                    {t("equipment.wifiStuck", { names: read.data.wifiStuck.join(", ") })}
+                </p>
+            ) : null}
             {notice ? (
                 <p
                     role="status"
