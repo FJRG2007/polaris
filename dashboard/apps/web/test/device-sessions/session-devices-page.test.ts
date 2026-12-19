@@ -30,6 +30,7 @@ const DESK = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
 let proofs: Row[] = [];
 let states: Row[] = [];
 let risks: Row[] = [];
+let joined: Row[] = [];
 const others: Row[] = [
     { id: DESK, os: "Windows", browsers: " chrome edge ", label: "DESK-01" },
     { id: LAPTOP, os: "macOS", browsers: " firefox ", label: null }
@@ -72,7 +73,11 @@ vi.mock("@polaris/db", () => ({
                                   proof["value"] as string
                               )
                       )
-                    : proofs
+                    : proofs,
+            groupBy: async ({ where }: { where: Row }) =>
+                joined.filter((row) =>
+                    (where["deviceId"] as { in: string[] }).in.includes(row["deviceId"] as string)
+                )
         },
         sessionRisk: {
             findMany: async ({ where }: { where: Row }) =>
@@ -99,6 +104,8 @@ vi.mock("@polaris/db", () => ({
                           {
                               id: LAPTOP,
                               label: null,
+                              customLabel: null,
+                              customLabelAt: null,
                               os: "macOS",
                               osVersion: null,
                               browsers: " firefox ",
@@ -167,6 +174,7 @@ beforeEach(() => {
     calls.clients = [];
     proofs = [{ kind: "browser", value: "mark-1", deviceId: LAPTOP }];
     risks = [];
+    joined = [];
     states = [HERE, OTHER].map((sessionId) => ({
         sessionId,
         deviceId: null,
@@ -222,6 +230,16 @@ describe("sessionDevicesPage", () => {
         expect(calls.sync).toHaveLength(0);
         expect(calls.sessions).toEqual([[HERE, OTHER]]);
         expect(page.items[0]!.sessions.map((row) => row.deviceId)).toEqual([LAPTOP, LAPTOP]);
+    });
+
+    it("shows when the account last joined another device into this one, and nothing when it never did", async () => {
+        const unjoined = await sessionDevicesPage(user, whole, null);
+        expect(unjoined.items[0]!.joinedByUserAt).toBeNull();
+
+        const AT = new Date("2026-10-05T08:00:00Z");
+        joined = [{ deviceId: LAPTOP, _max: { joinedByUserAt: AT } }];
+        const page = await sessionDevicesPage(user, whole, null);
+        expect(page.items[0]!.joinedByUserAt).toBe(AT.toISOString());
     });
 });
 
