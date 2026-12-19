@@ -27,6 +27,7 @@ export const POLARIS_ROUTE_ROOTS: readonly string[] = [
     "admin",
     "analytics",
     "analytics-heatmap.js",
+    "analytics-marks",
     "analytics-replay.js",
     "analytics.js",
     "announcements",

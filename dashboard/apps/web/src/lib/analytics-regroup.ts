@@ -66,8 +66,18 @@ export function reclassify(
     return grouped === event.path ? null : { path: grouped, rawPath: original };
 }
 
+interface EventRow {
+    id: string;
+    at: Date;
+    siteId: string;
+    sessionId: string;
+    kind: string;
+    path: string;
+    rawPath: string | null;
+}
+
 export async function regroupStoredEvents(now = Date.now()): Promise<{ changed: number; done: boolean }> {
-    let cursor = parse(await getSetting(KEY));
+    let cursor: Cursor | null = parse(await getSetting(KEY));
     if (cursor?.done) return { changed: 0, done: true };
     if (!cursor) {
         const first = await prisma.analyticsEvent.findFirst({ orderBy: { at: "asc" }, select: { at: true } });
@@ -86,7 +96,7 @@ export async function regroupStoredEvents(now = Date.now()): Promise<{ changed: 
 
     let changed = 0;
     for (let step = 0; step < BATCHES_PER_PASS; step += 1) {
-        const rows = await prisma.analyticsEvent.findMany({
+        const rows: EventRow[] = await prisma.analyticsEvent.findMany({
             where: {
                 kind: "pageview",
                 at: { lte: new Date(cursor.until) },
@@ -138,7 +148,7 @@ export async function regroupStoredEvents(now = Date.now()): Promise<{ changed: 
         }
         changed += resources.length + refiled.length;
 
-        const last = rows[rows.length - 1]!;
+        const last: EventRow = rows[rows.length - 1]!;
         cursor = { ...cursor, at: last.at.getTime(), id: last.id };
         if (rows.length < BATCH) {
             cursor = { ...cursor, done: true };
