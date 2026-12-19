@@ -87,14 +87,18 @@ async function mergeDevices(tx: Tx, target: string, others: readonly string[]): 
     });
     const keepName =
         named && named.id !== target
-            ? (await tx.sessionDevice.count({ where: { id: target, customLabel: { not: null } } })) === 0
+            ? (await tx.sessionDevice.count({
+                  where: { id: target, customLabel: { not: null } }
+              })) === 0
             : false;
     await tx.sessionDevice.deleteMany({ where: { id: { in: [...others] } } });
     await tx.sessionDevice.update({
         where: { id: target },
         data: {
             ...(firstSeen._min.firstSeenAt ? { firstSeenAt: firstSeen._min.firstSeenAt } : {}),
-            ...(keepName ? { customLabel: named!.customLabel, customLabelAt: named!.customLabelAt } : {})
+            ...(keepName
+                ? { customLabel: named!.customLabel, customLabelAt: named!.customLabelAt }
+                : {})
         }
     });
 }
@@ -130,7 +134,9 @@ export async function joinSessionDevices(
     if (source === target) return false;
     return prisma.$transaction(async (tx) => {
         await lockAccount(tx, userId);
-        const owned = await tx.sessionDevice.count({ where: { userId, id: { in: [source, target] } } });
+        const owned = await tx.sessionDevice.count({
+            where: { userId, id: { in: [source, target] } }
+        });
         if (owned !== 2) return false;
         await tx.sessionDeviceProof.updateMany({
             where: { userId, deviceId: source },

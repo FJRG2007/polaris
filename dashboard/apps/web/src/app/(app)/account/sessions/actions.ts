@@ -35,7 +35,10 @@ import {
 import { pinDeviceSession, revokeDeviceSession } from "@/lib/device-sessions/sessions";
 import { deviceNameSchema, detectedDeviceName } from "@/lib/device-sessions/device-name";
 import { joinSessionDevices, nameSessionDevice } from "@/lib/device-sessions/device-registry";
-import { reportCompromisedDevice, type CompromiseOutcome } from "@/lib/device-sessions/compromised-device";
+import {
+    reportCompromisedDevice,
+    type CompromiseOutcome
+} from "@/lib/device-sessions/compromised-device";
 import { pinExtensionSession, revokeExtensionSession } from "@/lib/extension/sessions";
 import { retireDevice } from "@/lib/chat/e2ee/mls-delivery";
 import { deviceId as sealedDeviceIdSchema } from "@/lib/chat/e2ee/schemas";
@@ -76,7 +79,9 @@ async function refuse(key: SessionError): Promise<{ error: string }> {
     return { error: (await getTranslations("accountSecurity"))(key) };
 }
 
-export async function revokeSessionAction(sessionId: unknown): Promise<{ error?: string; stepUp?: boolean }> {
+export async function revokeSessionAction(
+    sessionId: unknown
+): Promise<{ error?: string; stepUp?: boolean }> {
     const user = await requireUser();
     const blocked = await newDeviceRefusal(user);
     if (blocked) return localized({ error: blocked });
@@ -132,7 +137,11 @@ export async function pinSessionAction(
     return {};
 }
 
-export async function revokeOtherSessionsAction(): Promise<{ count: number; error?: string; stepUp?: boolean }> {
+export async function revokeOtherSessionsAction(): Promise<{
+    count: number;
+    error?: string;
+    stepUp?: boolean;
+}> {
     const user = await requireUser();
     const blocked = await newDeviceRefusal(user);
     if (blocked) return localized({ count: 0, error: blocked });
@@ -178,7 +187,9 @@ export async function forgetTrustedDeviceAction(id: unknown): Promise<{ error?: 
  * move that reaches another device. The screen never offers this browser's own
  * row; sent anyway, it only costs this browser a fresh registration.
  */
-export async function removeSealedDeviceAction(device: unknown): Promise<{ error?: string; stepUp?: boolean }> {
+export async function removeSealedDeviceAction(
+    device: unknown
+): Promise<{ error?: string; stepUp?: boolean }> {
     const user = await requireUser();
     const blocked = await newDeviceRefusal(user);
     if (blocked) return localized({ error: blocked });
@@ -195,7 +206,8 @@ export async function removeSealedDeviceAction(device: unknown): Promise<{ error
     // Its session ends with it, so it cannot simply join again as a new device; a
     // device that had been handed the account key leaves a rotation to do, which
     // Security then asks for (`device-handover.ts`, `sessionsEnded`).
-    if (known.sessionId && known.sessionId !== user.sessionId) await revokeUserSession(user.id, known.sessionId);
+    if (known.sessionId && known.sessionId !== user.sessionId)
+        await revokeUserSession(user.id, known.sessionId);
     await recordAudit({
         actorId: user.id,
         action: "account.chat-device.removed",
@@ -316,7 +328,9 @@ export async function decideLoginApprovalAction(
  * What the extension holds stops working on its next request, which it makes
  * when it wakes and on a timer - and any vault it was let into goes with it.
  */
-export async function disconnectExtensionAction(id: unknown): Promise<{ error?: string; stepUp?: boolean }> {
+export async function disconnectExtensionAction(
+    id: unknown
+): Promise<{ error?: string; stepUp?: boolean }> {
     const user = await requireUser();
     const blocked = await newDeviceRefusal(user);
     if (blocked) return localized({ error: blocked });
@@ -374,7 +388,9 @@ export async function pinExtensionAction(
  * is refused and says it was signed out. The same gate as every other device
  * action here.
  */
-export async function signOutDeviceSessionAction(id: unknown): Promise<{ error?: string; stepUp?: boolean }> {
+export async function signOutDeviceSessionAction(
+    id: unknown
+): Promise<{ error?: string; stepUp?: boolean }> {
     const user = await requireUser();
     const blocked = await newDeviceRefusal(user);
     if (blocked) return localized({ error: blocked });
@@ -431,7 +447,9 @@ const deviceGroupSchema = z.object({
 
 /** Sign out every session and app on one device. The reader's own session is
  *  spared; the group is read again from the caller's own rows. */
-export async function signOutDeviceGroupAction(device: unknown): Promise<{ error?: string; stepUp?: boolean }> {
+export async function signOutDeviceGroupAction(
+    device: unknown
+): Promise<{ error?: string; stepUp?: boolean }> {
     const user = await requireUser();
     const blocked = await newDeviceRefusal(user);
     if (blocked) return localized({ error: blocked });
@@ -452,7 +470,9 @@ export async function signOutDeviceGroupAction(device: unknown): Promise<{ error
  * the press was made on and leave nothing to undo it from - and so is one with
  * no device key, which nothing could hold a block against.
  */
-export async function blockDeviceAction(device: unknown): Promise<{ error?: string; stepUp?: boolean }> {
+export async function blockDeviceAction(
+    device: unknown
+): Promise<{ error?: string; stepUp?: boolean }> {
     const user = await requireUser();
     const blocked = await newDeviceRefusal(user);
     if (blocked) return localized({ error: blocked });
@@ -595,7 +615,10 @@ export interface DeviceChoice {
 
 const DEVICE_PICK_PAGE = 30;
 const devicePickSchema = z.object({
-    query: z.string().max(200).transform((value) => value.trim()),
+    query: z
+        .string()
+        .max(200)
+        .transform((value) => value.trim()),
     cursor: z.coerce.number().int().min(0).max(100_000).nullable(),
     exclude: sessionIdSchema
 });
@@ -626,7 +649,14 @@ export async function pickSessionDevicesAction(
         orderBy: [{ lastSeenAt: "desc" }, { id: "desc" }],
         skip: offset,
         take: DEVICE_PICK_PAGE + 1,
-        select: { id: true, label: true, customLabel: true, os: true, browsers: true, lastSeenAt: true }
+        select: {
+            id: true,
+            label: true,
+            customLabel: true,
+            os: true,
+            browsers: true,
+            lastSeenAt: true
+        }
     });
     return {
         items: found.slice(0, DEVICE_PICK_PAGE).map((device) => ({

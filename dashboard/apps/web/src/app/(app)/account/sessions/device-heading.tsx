@@ -243,63 +243,70 @@ function JoinDialog({
                 {gate.pending ? (
                     gate.panel
                 ) : (
-                <div className="flex min-w-0 flex-col gap-4">
-                    <DialogHeader>
-                        <DialogTitle>{t("sessions.devices.joinTitle")}</DialogTitle>
-                        <DialogDescription>
-                            {t("sessions.devices.joinIntro", { name })}
-                        </DialogDescription>
-                    </DialogHeader>
-                    <div className="flex min-w-0 flex-col gap-1.5">
-                        <span className={settingType.body}>{t("sessions.devices.joinField")} *</span>
-                        <AsyncSelect<DeviceChoice>
-                            value={target?.id ?? null}
-                            selectedLabel={target ? label(target) : undefined}
-                            onValueChange={(_, item) => setTarget(item)}
-                            load={async ({ query, cursor }) => {
-                                const page = await pickSessionDevicesAction({
-                                    query,
-                                    cursor,
-                                    exclude: device.id
-                                });
-                                if ("error" in page) throw new Error(page.error);
-                                return page;
-                            }}
-                            cacheKey={`session-device-join-${device.id}`}
-                            itemValue={(item) => item.id}
-                            itemLabel={label}
-                            itemDetail={(item) =>
-                                item.customLabel && item.detected
-                                    ? t("sessions.devices.detectedAs", { name: item.detected })
-                                    : null
-                            }
-                            placeholder={t("sessions.devices.joinPick")}
-                            searchPlaceholder={t("sessions.devices.joinSearch")}
-                            emptyText={t("sessions.devices.joinEmpty")}
-                            aria-label={t("sessions.devices.joinField")}
-                            className="w-full"
-                        />
-                        <p className={settingType.hint}>{t("sessions.devices.joinHint")}</p>
+                    <div className="flex min-w-0 flex-col gap-4">
+                        <DialogHeader>
+                            <DialogTitle>{t("sessions.devices.joinTitle")}</DialogTitle>
+                            <DialogDescription>
+                                {t("sessions.devices.joinIntro", { name })}
+                            </DialogDescription>
+                        </DialogHeader>
+                        <div className="flex min-w-0 flex-col gap-1.5">
+                            <span className={settingType.body}>
+                                {t("sessions.devices.joinField")} *
+                            </span>
+                            <AsyncSelect<DeviceChoice>
+                                value={target?.id ?? null}
+                                selectedLabel={target ? label(target) : undefined}
+                                onValueChange={(_, item) => setTarget(item)}
+                                load={async ({ query, cursor }) => {
+                                    const page = await pickSessionDevicesAction({
+                                        query,
+                                        cursor,
+                                        exclude: device.id
+                                    });
+                                    if ("error" in page) throw new Error(page.error);
+                                    return page;
+                                }}
+                                cacheKey={`session-device-join-${device.id}`}
+                                itemValue={(item) => item.id}
+                                itemLabel={label}
+                                itemDetail={(item) =>
+                                    item.customLabel && item.detected
+                                        ? t("sessions.devices.detectedAs", { name: item.detected })
+                                        : null
+                                }
+                                placeholder={t("sessions.devices.joinPick")}
+                                searchPlaceholder={t("sessions.devices.joinSearch")}
+                                emptyText={t("sessions.devices.joinEmpty")}
+                                aria-label={t("sessions.devices.joinField")}
+                                className="w-full"
+                            />
+                            <p className={settingType.hint}>{t("sessions.devices.joinHint")}</p>
+                        </div>
+                        {error ? (
+                            <p role="alert" className={settingType.error}>
+                                {error}
+                            </p>
+                        ) : null}
+                        <DialogFooter>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                disabled={busy}
+                                onClick={onClose}
+                            >
+                                {t("sessions.devices.cancel")}
+                            </Button>
+                            <Button
+                                type="button"
+                                disabled={busy}
+                                aria-disabled={busy || !target}
+                                onClick={() => void join()}
+                            >
+                                {t("sessions.devices.joinConfirm")}
+                            </Button>
+                        </DialogFooter>
                     </div>
-                    {error ? (
-                        <p role="alert" className={settingType.error}>
-                            {error}
-                        </p>
-                    ) : null}
-                    <DialogFooter>
-                        <Button type="button" variant="outline" disabled={busy} onClick={onClose}>
-                            {t("sessions.devices.cancel")}
-                        </Button>
-                        <Button
-                            type="button"
-                            disabled={busy}
-                            aria-disabled={busy || !target}
-                            onClick={() => void join()}
-                        >
-                            {t("sessions.devices.joinConfirm")}
-                        </Button>
-                    </DialogFooter>
-                </div>
                 )}
             </DialogContent>
         </Dialog>

@@ -14,10 +14,12 @@ describe("device names", () => {
     });
 
     it("names what Polaris detected: the computer, else its system and browsers", () => {
-        expect(detectedDeviceName({ label: "DESKTOP-1", os: "Windows", browsers: ["chrome"] })).toBe("DESKTOP-1");
-        expect(detectedDeviceName({ label: null, os: "Windows", browsers: ["chrome", "edge"] })).toBe(
-            "Windows - Chrome - Edge"
-        );
+        expect(
+            detectedDeviceName({ label: "DESKTOP-1", os: "Windows", browsers: ["chrome"] })
+        ).toBe("DESKTOP-1");
+        expect(
+            detectedDeviceName({ label: null, os: "Windows", browsers: ["chrome", "edge"] })
+        ).toBe("Windows - Chrome - Edge");
         expect(detectedDeviceName({ label: null, os: null, browsers: [] })).toBeNull();
     });
 });
