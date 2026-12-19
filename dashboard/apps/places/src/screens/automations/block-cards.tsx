@@ -12,10 +12,10 @@
 
 import { Button, Select, Textarea, cn } from "@polaris/ui";
 import * as flow from "@polaris/ui/automation";
-import * as actions from "./actions";
 import { usePlacesT } from "../use-places-t";
 import { hostUi } from "@polaris/app-host/client";
 import * as auto from "../../lib/automation-kinds";
+import * as purposes from "../../lib/automation-purposes";
 import * as words from "../../lib/automation-words";
 import type { DeviceView } from "../../lib/device-kinds";
 import * as fields from "./flow-fields";
@@ -24,7 +24,6 @@ import { AddBlockButton } from "./add-block";
 import { prefilledDefinition } from "../../lib/automation-prefill";
 import { swap } from "@polaris/ui/automation-graph";
 
-const { runAction } = hostUi.runAction;
 const { NoticeDeliveryFields } = hostUi.automationsNotice;
 
 /** An automation while it is being edited: the input the server takes. */
@@ -32,6 +31,21 @@ export type Draft = auto.AutomationInput;
 
 /** The three lists a block can be in. */
 export type BlockRole = "trigger" | "group" | "step";
+function conditionFor(kind: string, target?: DeviceView): auto.Condition {
+    const purpose = kind.startsWith(purposes.PURPOSE_PREFIX)
+        ? kind.slice(purposes.PURPOSE_PREFIX.length)
+        : null;
+    if (purpose !== null) {
+        const made =
+            target && purposes.isConditionPurpose(purpose)
+                ? purposes.purposeCondition(purpose, target)
+                : null;
+        return made ?? auto.blankCondition("device");
+    }
+    const blank = auto.blankCondition(kind as auto.ConditionKind);
+    return target ? auto.conditionOn(blank, target) : blank;
+}
+
 /** A block with its set changed: its devices, and how they count - which goes
  *  with the set when it is down to one device again. */
 function setOf<T extends auto.Trigger | auto.Condition | auto.Step>(

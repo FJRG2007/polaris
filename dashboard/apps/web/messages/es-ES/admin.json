@@ -4096,7 +4096,7 @@
                     "domain": "Dominio",
                     "space": "Espacio",
                     "drive": "Carpeta de Drive",
-                    "automation": "Automatización"
+                    "automation": "Regla"
                 },
                 "every": {
                     "install": "Cada app instalada",
@@ -4104,7 +4104,7 @@
                     "domain": "Cada dominio",
                     "space": "Cada espacio",
                     "drive": "Cada carpeta de Drive",
-                    "automation": "Cada automatización"
+                    "automation": "Cada regla"
                 }
             }
         },
