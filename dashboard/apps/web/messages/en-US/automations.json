@@ -1480,5 +1480,51 @@
         "connectionToken": "Saved as a token secret.",
         "connectionBasic": "Saved as a user and password secret.",
         "credentialHelp": "Get one from {name}"
+    },
+    "editorState": {
+        "draft": "Draft - not running",
+        "live": "Live",
+        "liveChanged": "Live, with unpublished changes",
+        "paused": "Published, switched off",
+        "bannerDraft": "This automation is not running. Publish it to turn it on.",
+        "bannerLive": "You are editing a live automation. Your changes do not run until you publish them.",
+        "bannerPaused": "This automation is published but switched off. Switch it on from the list to run it.",
+        "publishChanges": "Publish changes",
+        "nothingToPublish": "Nothing new to publish",
+        "stateLabel": "State"
+    },
+    "testInput": {
+        "title": "Run test with sample data",
+        "description": "The trigger starts with this data. Edit it as you like; nothing is saved.",
+        "trigger": "Trigger",
+        "data": "Test data",
+        "sourcePinned": "Pinned sample",
+        "sourceLastRun": "Last real run",
+        "sourceSample": "Example",
+        "sourceBare": "No data yet",
+        "hintPinned": "Taken from the sample pinned on this trigger.",
+        "hintLastRun": "Taken from the last time this trigger really fired.",
+        "hintSample": "Example data for this kind of trigger.",
+        "hintBare": "There is nothing to fill in, so the test starts with an empty trigger.",
+        "restore": "Restore",
+        "run": "Run test",
+        "loading": "Loading the test data...",
+        "loadFailed": "The test data could not be loaded.",
+        "notObject": "The data must be a JSON object."
+    },
+    "stepPanel": {
+        "input": "Input",
+        "settings": "Settings",
+        "output": "Output",
+        "close": "Close panel",
+        "noInput": "Run a test to see what this step receives.",
+        "noOutput": "Run a test to see what this step gives.",
+        "notReached": "This step did not run in the last test.",
+        "failedBadge": "Failed in test",
+        "failedWith": "It failed in the last test: {error}",
+        "openRun": "Open the run",
+        "pickerHint": "The braces button offers the values from the last test.",
+        "fromRun": "From the last test",
+        "select": "Open the details of this step"
     }
 }
