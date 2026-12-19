@@ -128,6 +128,8 @@ export interface VisitorProfile {
         deviceBrand: string | null;
         deviceModel: string | null;
         country: string | null;
+        city: string | null;
+        region: string | null;
         screen: string | null;
         referrerKind: string;
         referrerSource: string | null;
@@ -167,6 +169,8 @@ export async function readVisitor(siteId: string, visitorId: string): Promise<Vi
                 deviceBrand: true,
                 deviceModel: true,
                 country: true,
+                city: true,
+                region: true,
                 screen: true,
                 referrerKind: true,
                 referrerSource: true
@@ -181,7 +185,7 @@ export async function readVisitor(siteId: string, visitorId: string): Promise<Vi
             take: 20
         }),
         prisma.analyticsEvent.findMany({
-            where: { siteId, session: { is: { visitorId } } },
+            where: { siteId, kind: { not: "resource" }, session: { is: { visitorId } } },
             orderBy: { at: "desc" },
             take: PROFILE_EVENTS,
             select: { at: true, kind: true, name: true, path: true }

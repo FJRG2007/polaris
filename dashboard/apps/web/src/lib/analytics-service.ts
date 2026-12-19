@@ -20,13 +20,14 @@ import { sessionWhere } from "@/lib/analytics-reports";
 import { randomBytes } from "node:crypto";
 import { countryForIp } from "@/lib/analytics-geoip";
 import { emailFromTraits, resolveVisitor } from "@/lib/analytics-visitors";
-import { readTrackerOptions } from "@/lib/analytics-tracker-options";
+import { pathGrouping, readTrackerOptions } from "@/lib/analytics-tracker-options";
 import { visitorKeyFor } from "@/lib/analytics-visitor-key";
 import { getSetting, setSetting } from "@/lib/setting-store";
 import {
     ANALYTICS_DEFAULTS,
     analyticsSettingsSchema,
     groupVisitPath,
+    activeSeconds,
     parseLanguage,
     parseVisitAgent,
     parseVisitSource,
@@ -653,7 +654,7 @@ export async function recordVisit(input: VisitInput): Promise<void> {
     await completeAgent(session, agent);
 
     if (kind === "event" && !input.name) return;
-    const grouped = groupVisitPath(path);
+    const grouped = groupVisitPath(path, pathGrouping(options));
     await prisma.analyticsEvent.create({
         data: {
             siteId: input.siteId,
@@ -723,7 +724,7 @@ export async function recordVisitLeave(input: VisitInput): Promise<void> {
             sessionId,
             siteId: input.siteId,
             kind: "pageview",
-            path: groupVisitPath(path),
+            path: groupVisitPath(path, pathGrouping(await readTrackerOptions(input.siteId))),
             engagedMs: null,
             scrollPct: null
         },
@@ -764,7 +765,7 @@ export async function recordVisitVitals(input: VisitInput, vitals: WebVitalsInpu
             siteId: input.siteId,
             sessionId,
             at: new Date(input.at),
-            path: groupVisitPath(path),
+            path: groupVisitPath(path, pathGrouping(await readTrackerOptions(input.siteId))),
             lcp: vitals.lcp ?? null,
             inp: vitals.inp ?? null,
             cls: vitals.cls ?? null,
@@ -939,6 +940,7 @@ export async function rawVisitReport(
         prisma.analyticsEvent.findMany({
             where: {
                 siteId,
+                kind: { not: "resource" },
                 at: { gte: new Date(from), lt: new Date(to) },
                 ...(filters.length ? { session: { is: narrow } } : {})
             },
@@ -1076,14 +1078,19 @@ export async function recentVisits(
     const ids = sessions.map((session) => session.id);
     const events = ids.length
         ? await prisma.analyticsEvent.findMany({
-              where: { sessionId: { in: ids }, kind: "pageview" },
+              where: { sessionId: { in: ids }, kind: { not: "resource" } },
               orderBy: { at: "desc" },
-              select: { sessionId: true, path: true, at: true }
+              select: { sessionId: true, kind: true, path: true, at: true }
           })
         : [];
     const latest = new Map<string, { path: string; at: Date }>();
-    for (const event of events)
-        if (!latest.has(event.sessionId)) latest.set(event.sessionId, event);
+    const hits = new Map<string, number[]>();
+    for (const event of events) {
+        const list = hits.get(event.sessionId) ?? [];
+        list.push(event.at.getTime());
+        hits.set(event.sessionId, list);
+        if (event.kind === "pageview" && !latest.has(event.sessionId)) latest.set(event.sessionId, event);
+    }
 
     return sessions.map((session) => ({
         id: session.id,
@@ -1099,10 +1106,7 @@ export async function recentVisits(
         views: session.views,
         startedAt: session.startedAt.toISOString(),
         lastSeenAt: session.lastSeenAt.toISOString(),
-        durationSec: Math.max(
-            0,
-            Math.round((session.lastSeenAt.getTime() - session.startedAt.getTime()) / 1000)
-        ),
+        durationSec: activeSeconds(hits.get(session.id) ?? [], session.lastSeenAt.getTime()),
         lastPath: latest.get(session.id)?.path ?? null
     }));
 }

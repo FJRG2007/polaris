@@ -413,6 +413,12 @@
     }
 
     function view(url, props) {
+        // A page the browser is only rendering ahead of a navigation is not being read
+        // yet; it is counted if and when the visitor actually lands on it.
+        if (document.prerendering) {
+            document.addEventListener("prerenderingchange", () => view(url, props), { once: true });
+            return;
+        }
         const next = url || currentUrl();
         // A framework that replaces the same URL should not count twice; a real
         // navigation always changes it.

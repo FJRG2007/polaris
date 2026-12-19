@@ -333,6 +333,11 @@ function SessionsCard({ profile, site }: { profile: VisitorProfile | null; site:
                                     <span className="w-28 shrink-0 text-xs text-muted-foreground"><RelativeTime iso={session.startedAt} /></span>
                                     <span className="min-w-0 flex-1 truncate">{t("recent.clientOn", { browser: session.browser, os: session.os })}</span>
                                     <span className="hidden min-w-0 max-w-40 truncate text-xs text-muted-foreground sm:block">{session.referrerSource ?? t("recent.direct")}</span>
+                                    {session.city || session.region ? (
+                                        <span className="hidden min-w-0 max-w-32 truncate text-xs text-muted-foreground md:block" title={[session.city, session.region].filter(Boolean).join(", ")}>
+                                            {[session.city, session.region].filter(Boolean).join(", ")}
+                                        </span>
+                                    ) : null}
                                     {flagKey(session.country) ? <CountryFlag code={session.country} /> : null}
                                     <span className="w-16 shrink-0 text-end text-xs text-muted-foreground">{t("recent.pagesShort", { count: session.views })}</span>
                                 </Link>

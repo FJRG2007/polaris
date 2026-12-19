@@ -217,23 +217,67 @@ function readParams(query: string | null | undefined): URLSearchParams | null {
         return null;
     }
 }
+/** How a site folds the ids in its paths. Both fields are optional so a caller that knows nothing gets the default. */
+export interface PathGrouping {
+    /** Replace id-like segments with `:id`. On unless a site says otherwise. */
+    readonly collapse?: boolean;
+    /** The site's own patterns: a path prefix where `*` stands for one segment to fold. */
+    readonly patterns?: readonly string[];
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const ALNUM_TOKEN = /^[A-Za-z0-9]{16,}$/;
+const URL_TOKEN = /^[A-Za-z0-9_-]{22,}$/;
+
+/**
+ * Whether one path segment is an identifier rather than a page name: a number, a
+ * uuid, a long hex string, or an opaque token (cuid, ULID, nanoid, base62/64). A token
+ * must mix letters and digits, so a long word is never folded; the one with `-` or `_`
+ * must also mix upper and lower case, so a long slug is never folded.
+ */
+export function isIdSegment(segment: string): boolean {
+    if (segment === "") return false;
+    if (/^\d+$/.test(segment)) return true;
+    if (UUID.test(segment)) return true;
+    if (/^[0-9a-f]{16,}$/i.test(segment)) return true;
+    const hasDigit = /\d/.test(segment);
+    const hasLetter = /[A-Za-z]/.test(segment);
+    if (ALNUM_TOKEN.test(segment)) return hasDigit && hasLetter;
+    if (URL_TOKEN.test(segment)) return hasDigit && /[a-z]/.test(segment) && /[A-Z]/.test(segment);
+    return false;
+}
+
+/** Whether a custom pattern ("/orders/*") folds the segment at `index` of `segments`. */
+function patternFolds(pattern: string, segments: readonly string[], index: number): boolean {
+    const parts = pattern.split("/").filter((part) => part !== "");
+    if (parts.length === 0 || parts.length > segments.length - 1) return false;
+    const offset = 1;
+    for (let at = 0; at < parts.length; at += 1) {
+        const part = parts[at]!;
+        const actual = segments[at + offset]!;
+        if (part !== "*" && part.toLowerCase() !== actual.toLowerCase()) return false;
+        if (at + offset === index && part !== "*") return false;
+    }
+    return index - offset < parts.length && parts[index - offset] === "*";
+}
+
 /**
  * A path reduced to the route it belongs to, so /post/1 and /post/2 are one row.
  *
- * Only the segments that are obviously an identifier are replaced - a number, a uuid,
- * a long hex or slug-with-hash. Guessing harder than that turns /about into a
- * placeholder, and a breakdown that hides the page names is worse than one with a few
- * extra rows in it.
+ * Only the segments that are obviously an identifier are replaced (see
+ * `isIdSegment`). Guessing harder than that turns /about into a placeholder, and a
+ * breakdown that hides the page names is worse than one with a few extra rows in it.
  */
-export function groupVisitPath(path: string): string {
-    const clean = (path.split("?")[0] ?? "/").replace(/\/+$/, "") || "/";
-    const grouped = clean
-        .split("/")
-        .map((segment) => {
+export function groupVisitPath(path: string, grouping: PathGrouping = {}): string {
+    const clean = (path.split(/[?#]/)[0] ?? "/").replace(/\/+$/, "") || "/";
+    const segments = clean.split("/");
+    const collapse = grouping.collapse !== false;
+    const patterns = grouping.patterns ?? [];
+    const grouped = segments
+        .map((segment, index) => {
             if (segment === "") return segment;
-            if (/^\d+$/.test(segment)) return ":id";
-            if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(segment)) return ":id";
-            if (/^[0-9a-f]{16,}$/i.test(segment)) return ":id";
+            if (patterns.some((pattern) => patternFolds(pattern, segments, index))) return ":id";
+            if (collapse && isIdSegment(segment)) return ":id";
             return segment;
         })
         .join("/");
