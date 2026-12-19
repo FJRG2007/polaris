@@ -780,23 +780,17 @@ async function syncAccount(
             (
                 await prisma.placeDevice.findMany({
                     where: { accountId, externalId: { in: listed } },
-                    select: {
-                        externalId: true,
-                        name: true,
-                        sourceName: true,
-                        id: true,
-                        kind: true,
-                        state: true,
-                        light: true
-                    }
+                    select: { externalId: true, name: true, sourceName: true }
                 })
             ).map((row) => [row.externalId, row])
         );
         // What each light read as before this pass, for the ones kept in sync.
         const lightsBefore = new Map<string, Pick<DeviceRow, "state" | "light">>();
-        for (const row of named.values())
-            if (kinds.deviceKind(row.kind) === "light")
-                lightsBefore.set(row.id, { state: row.state, light: row.light });
+        for (const row of await prisma.placeDevice.findMany({
+            where: { accountId, kind: "light", externalId: { in: listed } },
+            select: { id: true, state: true, light: true }
+        }))
+            lightsBefore.set(row.id, { state: row.state, light: row.light });
         for (const snapshot of snapshots) {
             if (held.has(snapshot.externalId)) continue;
             const reading = {

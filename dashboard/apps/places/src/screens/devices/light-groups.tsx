@@ -124,7 +124,7 @@ export function LightGroups({
     return (
         <section aria-label={t("lightGroups.title")} className="flex min-w-0 flex-col gap-2">
             <div className="flex flex-wrap items-center gap-2">
-                <h2 className="min-w-0 flex-1 truncate text-sm font-medium">
+                <h2 className="min-w-0 flex-[1_1_8rem] truncate text-sm font-medium">
                     {t("lightGroups.title")}
                 </h2>
                 {canManage && lights.length > 0 && (
