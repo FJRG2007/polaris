@@ -14095,7 +14095,8 @@ model PlaceFloor {
 /// A name a place's devices can carry across rooms - "Ceiling", "Night lights",
 /// "Window side" - so an automation can name part of a room, or the same kind
 /// of thing in several, the way a room names all of one. A device carries up
-/// to 20 of them; deleting one leaves its devices where they are.
+/// to 20 of them; deleting one leaves its devices where they are. The lights
+/// that carry one are also a group that can be controlled as one.
 model PlaceLabel {
     id             String @id @default(uuid(7)) @db.Uuid
     // The Home install this belongs to, per the InstalledApp precedent of not
@@ -14103,6 +14104,9 @@ model PlaceLabel {
     installedAppId String @db.Uuid
     placeId        String @db.Uuid
     name           String
+    /// Whether the lights that carry it copy each other: one switched, dimmed or
+    /// colored and the rest follow, either way. Off is a label that only names.
+    keepInSync     Boolean @default(false)
 
     createdAt DateTime @default(now())
     updatedAt DateTime @updatedAt

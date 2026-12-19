@@ -308,6 +308,22 @@ export async function getDevice(installedAppId: string, id: string): Promise<kin
     return toView(await requireDevice(installedAppId, id));
 }
 
+/** Several devices of this install at once, as they read now. Ids that are not
+ *  this install's are left out rather than refused, so a group whose light was
+ *  removed still reads. */
+export async function getDevices(
+    installedAppId: string,
+    ids: readonly string[]
+): Promise<kinds.DeviceView[]> {
+    if (ids.length === 0) return [];
+    const rows = await prisma.placeDevice.findMany({
+        where: { installedAppId, id: { in: [...ids] } },
+        orderBy: { name: "asc" },
+        select: DEVICE_FIELDS
+    });
+    return rows.map(toView);
+}
+
 /** What somebody can change about a device from here. Everything else about it
  *  belongs to the account it came from and is read back by every sync. */
 export interface DeviceEdit {
@@ -384,12 +400,20 @@ export async function updateDevice(
  * door did rather than what Polaris wanted. A socket has no such gap, so it is
  * written as what it was told to be.
  */
+/** How an act is carried out beyond what was asked of the device. */
+export interface ActOptions {
+    /** Whether lights kept in sync with this one are told to follow. Off for a
+     *  command that is itself a copy, or that already went to the whole group. */
+    readonly mirror?: boolean;
+}
+
 export async function actOnDevice(
     installedAppId: string,
     id: string,
     action: kinds.DeviceAction,
     actor: string = "",
-    command?: kinds.DeviceCommand
+    command?: kinds.DeviceCommand,
+    options: ActOptions = {}
 ): Promise<kinds.DeviceView> {
     const device = await requireDevice(installedAppId, id);
     if (!kinds.acceptsAction(device.kind, action)) {
@@ -518,6 +542,7 @@ export async function actOnDevice(
     const acted = toView(row);
     live.announceDevices(installedAppId, [acted, ...unit.map(toView)]);
     await followUp(installedAppId, device.accountId, device.id);
+    if (options.mirror !== false) await mirrorLight(installedAppId, toView(device), acted);
     return acted;
 }
 
@@ -564,6 +589,48 @@ async function settleUnitSwitches(
         );
     }
     return settled;
+}
+
+/**
+ * Tell the lights kept in sync with this one what it just did. Loaded when it is
+ * needed, as the automations are, and never a reason for a press or a sync to
+ * fail: the light moved whether or not another one was told to follow.
+ */
+async function mirrorLight(
+    installedAppId: string,
+    before: kinds.DeviceView,
+    after: kinds.DeviceView
+): Promise<void> {
+    if (kinds.deviceKind(after.kind) !== "light") return;
+    try {
+        await (await import("./light-sync")).mirrorChange(installedAppId, before, after);
+    } catch (error) {
+        console.error("places: a light could not be mirrored:", error);
+    }
+}
+
+/**
+ * The lights a read found changed since the last one - somebody at the wall, in
+ * the maker's own app - passed on to the ones kept in sync with them. Detached,
+ * so a slow bulb never holds up the read of its account.
+ */
+function mirrorSynced(
+    installedAppId: string,
+    before: ReadonlyMap<string, Pick<DeviceRow, "state" | "light">>,
+    read: readonly DeviceRow[]
+): void {
+    const changed = read.filter((row) => before.has(row.id) && kinds.deviceKind(row.kind) === "light");
+    if (changed.length === 0) return;
+    void (async () => {
+        for (const row of changed) {
+            const was = before.get(row.id)!;
+            await mirrorLight(
+                installedAppId,
+                toView({ ...row, state: was.state, light: was.light }),
+                toView(row)
+            );
+        }
+    })();
 }
 
 /**
@@ -713,10 +780,23 @@ async function syncAccount(
             (
                 await prisma.placeDevice.findMany({
                     where: { accountId, externalId: { in: listed } },
-                    select: { externalId: true, name: true, sourceName: true }
+                    select: {
+                        externalId: true,
+                        name: true,
+                        sourceName: true,
+                        id: true,
+                        kind: true,
+                        state: true,
+                        light: true
+                    }
                 })
             ).map((row) => [row.externalId, row])
         );
+        // What each light read as before this pass, for the ones kept in sync.
+        const lightsBefore = new Map<string, Pick<DeviceRow, "state" | "light">>();
+        for (const row of named.values())
+            if (kinds.deviceKind(row.kind) === "light")
+                lightsBefore.set(row.id, { state: row.state, light: row.light });
         for (const snapshot of snapshots) {
             if (held.has(snapshot.externalId)) continue;
             const reading = {
@@ -805,6 +885,7 @@ async function syncAccount(
         });
         live.announceDevices(installedAppId, [...shown, ...gone].map(toView), []);
 
+        mirrorSynced(installedAppId, lightsBefore, read);
         if (refused) {
             await tellAutomations(installedAppId, read);
             throw refused;

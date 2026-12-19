@@ -496,6 +496,15 @@
         "justNow": "just now"
     },
     "refusals": {
+        "lightGroupGone": "Light group not found",
+        "chooseLights": "Choose lights at this place",
+        "chooseOneLight": "Choose at least one light",
+        "groupEmpty": "This group has no lights yet",
+        "groupNone": "None of the lights could do that",
+        "replaceSelf": "Choose another device to replace",
+        "replaceKind": "A device can only replace one of the same kind",
+        "replaceWorking": "That device is still working",
+        "replacePlaces": "Those devices are at different places",
         "linkClosed": "This link does not open anything right now",
         "linkTooMany": "Too many presses. Wait a minute and try again",
         "linkNotThat": "This link does not allow that",
@@ -2290,6 +2299,11 @@
         "shareName": "Share {name}"
     },
     "deviceDialog": {
+        "replaces": "Replaces",
+        "replacesNone": "Nothing",
+        "replacesHint": "Pick the old entry of a lamp you reset or swapped. Its name, room, groups, automations and shared access move here, and the old entry is removed.",
+        "replaceConfirm": "Replace it",
+        "replacing": "Replacing",
         "sourceName": "Its maker's app calls it \"{name}\".",
         "useSourceName": "Use that name",
         "connected": "Connected through the account it is on.",
@@ -3582,5 +3596,25 @@
         },
         "failed": "Could not read the routes. They refresh on their own in a few seconds.",
         "loading": "Measuring routes"
+    },
+    "lightGroups": {
+        "title": "Light groups",
+        "new": "New group",
+        "edit": "Edit group",
+        "controls": "Controls",
+        "name": "Group name",
+        "namePlaceholder": "Living room",
+        "members": "Lights",
+        "noLights": "There are no lights at this place yet.",
+        "sync": "Keep in sync",
+        "synced": "In sync",
+        "syncHint": "Switch, dim or color one light and the others follow, in either direction.",
+        "count": "{count, plural, one {# light} other {# lights}}",
+        "lit": "{lit} of {total} on",
+        "switchName": "Switch {name}",
+        "delete": "Delete group",
+        "deleteHint": "The lights stay as they are, without this group.",
+        "notDone": "Did not follow: {names}",
+        "unreachable": "No light in this group can be reached right now."
     }
 }
