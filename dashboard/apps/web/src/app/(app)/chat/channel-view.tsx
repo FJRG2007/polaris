@@ -3892,31 +3892,14 @@ export function ChannelView({
                                 if (!sure) return;
                             }
                             // Said while it happens, so the button is not pressed twice.
+                            // Through `startCall`, which draws the room and the people
+                            // already in it at once rather than after the seat is taken.
                             setJoining(true);
-                            void runAction(() => callRequests.startCall(channelId), setError).then(
-                                (result) => {
-                                    setJoining(false);
-                                    if (!result) return;
-                                    // Said, not swallowed: a full voice room or a person who takes no calls
-                                    // is a refusal the reader has to be able to read.
-                                    if (result.error) {
-                                        setError(result.error);
-                                        return;
-                                    }
-                                    if (result.meetingId) {
-                                        enter(
-                                            {
-                                                meetingId: result.meetingId,
-                                                channelId,
-                                                title: callTitle,
-                                                ...placed(result)
-                                            },
-                                            video
-                                        );
-                                    } else setError("That call could not be joined. Try again.");
-                                    checkCall();
-                                }
-                            );
+                            try {
+                                await startCall(video);
+                            } finally {
+                                setJoining(false);
+                            }
                         }}
                     />
                 )}
