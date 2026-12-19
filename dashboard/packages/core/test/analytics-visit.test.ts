@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { groupVisitPath, parseVisitAgent, parseVisitSource } from "../src/analytics-visit.js";
+import { activeSeconds } from "../src/analytics-report.js";
 
 const CHROME =
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36";
@@ -148,5 +149,44 @@ describe("versions and UTM detail", () => {
         const source = parseVisitSource(null, "?utm_source=news&utm_term=shoes&utm_content=hero");
         expect(source).toMatchObject({ kind: "other", term: "shoes", content: "hero" });
         expect(parseVisitSource(null, "?utm_source=news")).toMatchObject({ term: null, content: null });
+    });
+});
+
+describe("ids that are not numbers or uuids", () => {
+    it("folds cuid, ulid, nanoid and base62 tokens", () => {
+        expect(groupVisitPath("/tasks/t/cm0abc123def456ghi789jkl0")).toBe("/tasks/t/:id");
+        expect(groupVisitPath("/calendar/e/01ARZ3NDEKTSV4RRFFQ69G5FAV")).toBe("/calendar/e/:id");
+        expect(groupVisitPath("/s/V1StGXR8_Z5jdHi6B-myT7")).toBe("/s/:id");
+        expect(groupVisitPath("/apps/deploy/Xk3j9Qm2LpR8vT5nB7wY")).toBe("/apps/deploy/:id");
+    });
+
+    it("keeps real page names, long words and slugs", () => {
+        expect(groupVisitPath("/documentation/internationalization")).toBe("/documentation/internationalization");
+        expect(groupVisitPath("/blog/how-we-ship-twice-a-week-2024-edition")).toBe(
+            "/blog/how-we-ship-twice-a-week-2024-edition"
+        );
+        expect(groupVisitPath("/v2/api")).toBe("/v2/api");
+    });
+
+    it("honours a site that turns folding off, and its own patterns", () => {
+        expect(groupVisitPath("/post/1", { collapse: false })).toBe("/post/1");
+        expect(groupVisitPath("/orders/pending-2024/items", { collapse: false, patterns: ["/orders/*"] })).toBe(
+            "/orders/:id/items"
+        );
+        expect(groupVisitPath("/orders/pending/items", { patterns: ["/u/*/files"] })).toBe("/orders/pending/items");
+        expect(groupVisitPath("/u/alice/files/readme", { patterns: ["/u/*/files"] })).toBe("/u/:id/files/readme");
+    });
+});
+
+describe("active time", () => {
+    it("counts only the gaps inside a visit", () => {
+        const minute = 60_000;
+        expect(activeSeconds([])).toBe(0);
+        expect(activeSeconds([1000])).toBe(0);
+        expect(activeSeconds([0, minute, 3 * minute])).toBe(180);
+        // The leave beat adds the time on the last page.
+        expect(activeSeconds([0], 45_000)).toBe(45);
+        // Eight hours later is a new visit, not eight hours of activity.
+        expect(activeSeconds([0, minute, 8 * 60 * minute, 8 * 60 * minute + 2 * minute])).toBe(180);
     });
 });

@@ -106,7 +106,7 @@ function eventsCte(window: ReportWindow): Prisma.Sql {
     return Prisma.sql`ev AS (
         SELECT e."sessionId", e.at, e.kind, e.name, e.path, e.props
         FROM "AnalyticsEvent" e ${join}
-        WHERE e."siteId" = ${window.siteId}::uuid
+        WHERE e."siteId" = ${window.siteId}::uuid AND e.kind <> 'resource'
           AND e.at >= ${new Date(window.from)} AND e.at < ${new Date(window.to)}${sessionSql(window.filters)}
     )`;
 }
@@ -170,18 +170,35 @@ export async function previousPeriod(
         };
     }
     const rows = await prisma.$queryRaw<
-        { visitors: number; bounces: number; duration: number; measured: number; views: number }[]
+        { visitors: number; bounces: number; views: number }[]
     >(Prisma.sql`
         SELECT count(*)::int AS visitors,
                count(*) FILTER (WHERE s.views <= 1)::int AS bounces,
-               coalesce(sum(extract(epoch FROM (s."lastSeenAt" - s."startedAt"))) FILTER (WHERE s."lastSeenAt" > s."startedAt"), 0)::float8 AS duration,
-               count(*) FILTER (WHERE s."lastSeenAt" > s."startedAt")::int AS measured,
                coalesce(sum(s.views), 0)::int AS views
         FROM "AnalyticsSession" s
         WHERE s."siteId" = ${window.siteId}::uuid
           AND s."lastSeenAt" >= ${from} AND s."startedAt" < ${to}${sessionSql(window.filters)}
     `);
-    const row = rows[0];
+    // Active time: the gaps between a session's hits that stay inside a visit.
+    const active = await prisma.$queryRaw<{ duration: number; measured: number }[]>(Prisma.sql`
+        SELECT coalesce(sum(d), 0)::float8 AS duration, count(*) FILTER (WHERE d > 0)::int AS measured
+        FROM (
+            SELECT sum(g.gap) FILTER (WHERE g.gap > 0 AND g.gap <= ${ACTIVE_GAP_SECONDS}) AS d
+            FROM (
+                SELECT h."sessionId",
+                       extract(epoch FROM (h.at - lag(h.at) OVER (PARTITION BY h."sessionId" ORDER BY h.at))) AS gap
+                FROM (
+                    SELECT e."sessionId", e.at
+                    FROM "AnalyticsEvent" e JOIN "AnalyticsSession" s ON s.id = e."sessionId"
+                    WHERE e."siteId" = ${window.siteId}::uuid AND e.kind <> 'resource' AND e.at >= ${from} AND e.at < ${to}${sessionSql(window.filters)}
+                    UNION ALL
+                    SELECT s.id, s."lastSeenAt" FROM "AnalyticsSession" s
+                    WHERE s."siteId" = ${window.siteId}::uuid AND s."lastSeenAt" >= ${from} AND s."startedAt" < ${to}${sessionSql(window.filters)}
+                ) h
+            ) g GROUP BY g."sessionId"
+        ) x
+    `);
+    const row = rows[0] && { ...rows[0], duration: active[0]?.duration ?? 0, measured: active[0]?.measured ?? 0 };
     if (!row) return { visitors: 0, views: 0, bounceRate: null, avgVisitSec: null };
     return {
         visitors: row.visitors,
@@ -611,6 +628,9 @@ const JOURNEY_CAP = 500;
 export const VISIT_GAP_MS = 30 * 60 * 1000;
 
 /** The same gap, as SQL. A constant, so it is spliced rather than bound. */
+/** The same gap, in seconds, for the active-time sum. */
+const ACTIVE_GAP_SECONDS = core.ACTIVE_GAP_MS / 1000;
+
 const visitGapSql = () => Prisma.raw("interval '30 minutes'");
 
 /** Which visit each hit belongs to, from hit times in ascending order. */
@@ -628,7 +648,7 @@ export async function sessionJourney(siteId: string, sessionId: string) {
     if (!session) return null;
     const [events, counts, linked] = await Promise.all([
         prisma.analyticsEvent.findMany({
-            where: { siteId, sessionId },
+            where: { siteId, sessionId, kind: { not: "resource" } },
             orderBy: { at: "asc" },
             take: JOURNEY_CAP,
             select: { at: true, kind: true, name: true, path: true, rawPath: true, props: true }
@@ -644,7 +664,11 @@ export async function sessionJourney(siteId: string, sessionId: string) {
         visitCount: count?.visits ?? Math.max(1, (visits[visits.length - 1] ?? 0) + 1),
         pageviews: count?.views ?? session.views,
         eventCount: count?.events ?? 0,
-        durationSec: Math.max(0, Math.round((session.lastSeenAt.getTime() - session.startedAt.getTime()) / 1000)),
+        /** Active time, as everywhere else in Analytics (see `core.activeSeconds`). */
+        durationSec: core.activeSeconds(
+            events.map((event) => event.at.getTime()),
+            session.lastSeenAt.getTime()
+        ),
         /** Sessions on this site sharing the distinct id, this one included. */
         linkedSessions: linked,
         /** The activity was cut at `JOURNEY_CAP`. */
@@ -655,6 +679,8 @@ export async function sessionJourney(siteId: string, sessionId: string) {
         os: session.os,
         device: session.device,
         country: session.country,
+        city: session.city || null,
+        region: session.region || null,
         language: session.language,
         screen: session.screen,
         referrerKind: session.referrerKind,
@@ -726,7 +752,7 @@ async function sessionCounts(ids: readonly string[]): Promise<Map<string, Sessio
             SELECT e."sessionId", e.kind, e.path, e.at,
                    e.at - lag(e.at) OVER (PARTITION BY e."sessionId" ORDER BY e.at) AS gap
             FROM "AnalyticsEvent" e
-            WHERE e."sessionId" IN (${Prisma.join([...ids])})
+            WHERE e."sessionId" IN (${Prisma.join([...ids])}) AND e.kind <> 'resource'
         ) g
         GROUP BY g."sessionId"
     `);

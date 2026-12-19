@@ -32,11 +32,21 @@ export const trackerOptionsSchema = z
         hash: z.boolean().default(false),
         vitals: z.boolean().default(false),
         excludeSearch: z.boolean().default(false),
+        /** Fold the ids in a path (/tasks/t/<id>) into one page. On unless a site turns it off. */
+        groupIds: z.boolean().default(true),
+        /** The site's own id patterns: a path prefix where `*` is one segment to fold. */
+        idPatterns: z.array(z.string().trim().min(1).max(200)).max(20).default([]),
         doNotTrack: z.boolean().default(false),
         visitorId: z.boolean().default(true),
         consentRequired: z.boolean().default(false),
         storeIp: z.boolean().default(false),
         deviceDetail: z.boolean().default(false),
+        /**
+         * Look up the city and region of a visit's network address with the shared IP
+         * geolocation, which asks outside providers. Null is "not chosen": on for Polaris's
+         * own and its apps' sites, off for a site somebody else owns (see `placeLookupOn`).
+         */
+        placeLookup: z.boolean().nullable().default(null),
         heatmaps: z.boolean().default(false),
         /** Pages heatmaps are collected on, `*` as a trailing prefix; empty is every page. */
         heatmapPaths: z.array(z.string().trim().min(1).max(200)).max(50).default([]),
@@ -107,6 +117,16 @@ export function scriptOptions(options: TrackerOptions): Record<string, unknown> 
 /** Whether the request comes from a browser that asked not to be tracked. */
 export function asksNotToTrack(headers: Headers): boolean {
     return headers.get("dnt") === "1" || headers.get("sec-gpc") === "1";
+}
+
+/** Whether a site has its visits' city and region looked up. */
+export function placeLookupOn(options: TrackerOptions, scopeType: string): boolean {
+    return options.placeLookup ?? scopeType !== "external";
+}
+
+/** The folding rules of a site, as `groupVisitPath` takes them. */
+export function pathGrouping(options: TrackerOptions): { collapse: boolean; patterns: string[] } {
+    return { collapse: options.groupIds, patterns: options.idPatterns };
 }
 
 /** A page address without its query string, keeping a hash route. */

@@ -47,6 +47,7 @@ import { ReplaysPanel } from "./replays-panel";
 import { avatarShape } from "./session-face";
 import type { AnalyticsReportAnswer } from "./actions";
 import { grouped, duration } from "./analytics-format";
+import { markFor, markSrc, MONOCHROME_MARKS } from "@/lib/analytics-marks";
 import { BarList, Empty, Failure, Rows, useReport, type PanelProps } from "./analytics-reports";
 
 type Translate = ReturnType<typeof useTranslations<"analytics">>;
@@ -85,44 +86,16 @@ export function SessionAvatar({ id, size = 32, className }: { id: string; size?:
 
 // --- what a session ran on ---------------------------------------------------------
 
-/** Browser marks Polaris ships (Umami's set, MIT), by the name `parseVisitAgent` gives. */
-const BROWSER_ICON: Readonly<Record<string, string>> = {
-    Chrome: "chrome",
-    Chromium: "chromium-webview",
-    Edge: "edge-chromium",
-    Firefox: "firefox",
-    Safari: "safari",
-    Opera: "opera",
-    Brave: "brave",
-    "Samsung Internet": "samsung",
-    Yandex: "yandexbrowser"
-};
-
-/** System marks, likewise. The Apple ones are black and are inverted on dark. */
-const OS_ICON: Readonly<Record<string, string>> = {
-    Windows: "windows-10",
-    macOS: "mac-os",
-    iOS: "ios",
-    iPadOS: "ios",
-    Android: "android-os",
-    ChromeOS: "chrome-os",
-    Linux: "linux",
-    Ubuntu: "linux",
-    Fedora: "linux",
-    OpenBSD: "open-bsd"
-};
-const MONOCHROME = new Set(["mac-os", "ios"]);
-
 function Mark({ type, value }: { type: "browser" | "os"; value: string }) {
-    const file = (type === "browser" ? BROWSER_ICON : OS_ICON)[value];
+    const file = markFor(type, value);
     if (!file) return <Globe className="size-4 text-muted-foreground" aria-hidden />;
     return (
         <img
-            src={`/images/analytics/${type}/${file}.png`}
+            src={markSrc(type, file)}
             alt=""
             width={16}
             height={16}
-            className={cn("size-4 shrink-0 object-contain", MONOCHROME.has(file) && "dark:invert")}
+            className={cn("size-4 shrink-0 object-contain", MONOCHROME_MARKS.has(file) && "dark:invert")}
         />
     );
 }
@@ -662,11 +635,11 @@ function ProfileInfo({
     const t = useTranslations("analytics");
     const format = useDisplayFormat();
     const countryName = useCountryName();
-    const facts: { label: string; icon: ReactNode; value: ReactNode; title?: string }[] = [
+    const known: { label: string; icon: ReactNode; value: ReactNode; title?: string }[] = [
         {
             label: t("filters.dims.distinctId"),
             icon: <Fingerprint className="size-4 text-muted-foreground" aria-hidden />,
-            value: session.distinctId ?? "-",
+            value: session.distinctId,
             title: session.distinctId ?? undefined
         },
         {
@@ -681,17 +654,17 @@ function ProfileInfo({
             value: <RelativeTime iso={session.startedAt} />,
             title: format.dateTime(session.startedAt)
         },
-        { label: t("filters.dims.country"), icon: <Flag code={session.country} />, value: countryName(session.country) },
+        { label: t("filters.dims.country"), icon: <Flag code={session.country} />, value: session.country ? [session.city, session.region, countryName(session.country)].filter(Boolean).join(", ") : null },
         { label: t("sessions.colBrowser"), icon: <Mark type="browser" value={session.browser} />, value: session.browser },
         { label: t("sessions.colOs"), icon: <Mark type="os" value={session.os} />, value: session.os },
         { label: t("sessions.colDevice"), icon: <DeviceIcon device={session.device} />, value: deviceLabel(t, session.device) },
         {
             label: t("filters.dims.ip"),
             icon: <Network className="size-4 text-muted-foreground" aria-hidden />,
-            value: session.ip ?? "-",
+            value: session.ip,
             title: session.ip ?? undefined
         },
-        { label: t("filters.dims.screen"), icon: null, value: session.screen ?? "-" },
+        { label: t("filters.dims.screen"), icon: null, value: session.screen },
         ...(session.viewport ? [{ label: t("sessions.viewport"), icon: null, value: session.viewport }] : []),
         ...(session.deviceModel
             ? [
@@ -702,7 +675,7 @@ function ProfileInfo({
                   }
               ]
             : []),
-        { label: t("filters.dims.language"), icon: null, value: session.language ?? "-" },
+        { label: t("filters.dims.language"), icon: null, value: session.language },
         {
             label: t("filters.dims.referrer"),
             icon: null,
@@ -720,6 +693,9 @@ function ProfileInfo({
             ? [{ label: t("sessions.linked"), icon: null, value: grouped(session.linkedSessions) }]
             : [])
     ];
+    // A fact the visit never carried (the edge log knows no screen, a session with no
+    // visitor id) is left out, not shown as a dash.
+    const facts = known.filter((fact) => fact.value !== null && fact.value !== "");
     return (
         <div className="flex flex-col gap-3">
             <dl className="grid grid-cols-1 gap-x-4 gap-y-3 text-sm min-[420px]:grid-cols-2 sm:grid-cols-3">
