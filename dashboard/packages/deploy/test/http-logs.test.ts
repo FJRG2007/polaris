@@ -237,6 +237,32 @@ describe("request headers the edge keeps", () => {
         expect(entry?.clientHints?.brands).toContain("Chromium");
     });
 
+    it("reads how the request was made and what answered it", () => {
+        const [entry] = parseHttpLogs(
+            JSON.stringify({
+                ClientHost: "203.0.113.9",
+                RequestMethod: "GET",
+                RequestPath: "/tasks/t/abc?_rsc=1x2y",
+                DownstreamStatus: 200,
+                "request_Sec-Fetch-Dest": "empty",
+                "request_Sec-Fetch-Mode": "cors",
+                "request_Rsc": "1",
+                "request_Next-Router-Prefetch": "1",
+                "request_Accept": "*/*",
+                "downstream_Content-Type": "text/x-component",
+                StartUTC: "2026-07-21T12:40:00Z"
+            })
+        );
+        expect(entry?.fetch).toEqual({
+            "sec-fetch-dest": "empty",
+            "sec-fetch-mode": "cors",
+            rsc: "1",
+            "next-router-prefetch": "1",
+            accept: "*/*",
+            "content-type": "text/x-component"
+        });
+    });
+
     it("leaves them out when the edge dropped the headers", () => {
         const [entry] = parseHttpLogs(
             JSON.stringify({ ClientHost: "203.0.113.9", RequestMethod: "GET", RequestPath: "/", DownstreamStatus: 200, StartUTC: "2026-07-21T12:40:00Z" })

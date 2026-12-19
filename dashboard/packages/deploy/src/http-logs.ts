@@ -35,6 +35,13 @@ export interface HttpLogEntry {
         readonly mobile: string | null;
         readonly platform: string | null;
     } | null;
+    /**
+     * What the edge kept about how the request was made and what answered it
+     * (`Sec-Fetch-*`, `Purpose`, `RSC`, `Accept`, the response `Content-Type`), each
+     * lower-cased by name. Absent on a log that keeps none of them, which is every
+     * install until its edge is recreated by an update.
+     */
+    readonly fetch?: { readonly [name: string]: string } | null;
     /** Upstream latency in milliseconds when present, else null. */
     readonly durationMs: number | null;
 }
@@ -240,21 +247,44 @@ function fromJson(line: string): HttpLogEntry | null {
     };
 }
 
+/** The request headers that say how a request was made, kept by the edge for analytics. */
+const FETCH_HEADERS = [
+    "sec-fetch-dest",
+    "sec-fetch-mode",
+    "sec-fetch-user",
+    "purpose",
+    "sec-purpose",
+    "next-router-prefetch",
+    "rsc",
+    "accept"
+];
+
 /**
  * The kept request headers beyond the user agent. Traefik names them
  * `request_<Header>` in the canonical form Go gives a header (`Sec-Ch-Ua`), while
  * the flag that keeps them is written as people know them (`Sec-CH-UA`), so the
  * lookup is case-insensitive.
  */
-function requestHeaders(obj: Record<string, unknown>): Pick<HttpLogEntry, "acceptLanguage" | "clientHints"> {
+function requestHeaders(obj: Record<string, unknown>): Pick<HttpLogEntry, "acceptLanguage" | "clientHints" | "fetch"> {
     const lower = new Map<string, unknown>();
     for (const key of Object.keys(obj)) if (key.startsWith("request_")) lower.set(key.slice(8).toLowerCase(), obj[key]);
+    const fetch: Record<string, string> = {};
+    for (const name of FETCH_HEADERS) {
+        const value = clean(str(lower.get(name)));
+        if (value) fetch[name] = value;
+    }
+    for (const key of Object.keys(obj)) {
+        if (key.toLowerCase() !== "downstream_content-type") continue;
+        const value = clean(str(obj[key]));
+        if (value) fetch["content-type"] = value;
+    }
     const header = (name: string): string | null => clean(str(lower.get(name)));
     const brands = header("sec-ch-ua");
     const mobile = header("sec-ch-ua-mobile");
     const platform = header("sec-ch-ua-platform");
     return {
         acceptLanguage: header("accept-language"),
+        fetch: Object.keys(fetch).length > 0 ? fetch : null,
         clientHints: brands || mobile || platform ? { brands, mobile, platform } : null
     };
 }

@@ -9356,6 +9356,10 @@ model AnalyticsSession {
     os             String
     device         String
     country        String?
+    /// Below the country, filled after the visit by the shared geolocation. Null until
+    /// looked up, "" when the lookup had nothing to say.
+    city           String?
+    region         String?
     language       String?
     screen         String?
     referrerKind   String

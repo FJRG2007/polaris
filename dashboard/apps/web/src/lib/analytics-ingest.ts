@@ -16,6 +16,7 @@
  * supplies it.
  */
 
+import { isPageView } from "@/lib/analytics-page-request";
 import { pruneHeatmaps } from "@/lib/analytics-heatmap";
 import { pruneReplays } from "@/lib/analytics-replay";
 import { pruneRejections } from "@/lib/analytics-rejections";
@@ -24,7 +25,7 @@ import { prisma } from "@polaris/db";
 import { parseHttpLogs } from "@polaris/deploy";
 import { dashboardHosts } from "@/lib/domain-edge";
 import { getSetting, setSetting } from "@/lib/setting-store";
-import { visitDay, type VisitDimension } from "@polaris/core";
+import { activeSeconds, visitDay, type VisitDimension } from "@polaris/core";
 import { EDGE_LOG_WINDOW_BYTES, readEdgeLogTail } from "@/lib/edge-access-log";
 import {
     ensureAnalyticsSite,
@@ -34,14 +35,6 @@ import {
 } from "@/lib/analytics-service";
 
 const CURSOR_KEY = "analytics.edgeCursor";
-
-/** Requests that are not somebody reading a page. Counting these is the difference
- *  between "412 visitors" and "412 visitors and 38,000 stylesheet fetches". */
-const ASSET_EXTENSIONS =
-    /\.(?:css|js|mjs|map|png|jpe?g|gif|svg|webp|avif|ico|bmp|woff2?|ttf|otf|eot|mp4|webm|mp3|wav|ogg|pdf|zip|gz|txt|xml|json|wasm)$/i;
-
-/** Paths that are machinery rather than content. */
-const IGNORED_PREFIXES = ["/_next/", "/__nextjs", "/api/", "/.well-known/", "/cdn-cgi/"];
 
 /**
  * Where the last pass stopped.
@@ -84,7 +77,7 @@ export async function ingestEdgeVisits(now = Date.now()): Promise<{ recorded: nu
         if (at < cursor.at) continue;
         const key = entryKey(entry.time, entry.ip, entry.method, entry.path, entry.status);
         if (at === cursor.at && cursor.seen.includes(key)) continue;
-        if (!isPageRequest(entry.method, entry.path, entry.status)) continue;
+        if (!isPageView({ method: entry.method, path: entry.path, status: entry.status, headers: entry.fetch })) continue;
 
         const route = routes.get(entry.host.toLowerCase());
         if (!route) continue;
@@ -122,18 +115,6 @@ export async function ingestEdgeVisits(now = Date.now()): Promise<{ recorded: nu
         await writeCursor({ at: newest, seen: newestKeys.slice(-200) });
     }
     return { recorded };
-}
-
-/** Whether a log line is somebody reading a page. */
-function isPageRequest(method: string, path: string, status: number): boolean {
-    if (method !== "GET") return false;
-    // A redirect is not a page read; the page it leads to is logged separately. A
-    // 404 is not either - it is the firewall's business, and counting it would put
-    // every scanner's wordlist in the top pages.
-    if (status < 200 || status >= 300) return false;
-    const clean = path.split("?")[0] ?? "/";
-    if (ASSET_EXTENSIONS.test(clean)) return false;
-    return !IGNORED_PREFIXES.some((prefix) => clean.startsWith(prefix));
 }
 
 function entryKey(time: string, ip: string, method: string, path: string, status: number): string {
@@ -222,8 +203,9 @@ const ROLLUP_DIMENSIONS: readonly VisitDimension[] = [
  * is older and whose raw rows are still all there is folded again, so the new
  * columns are filled for the whole raw window, not only from the next day on.
  * 1: scroll depth and time on page per path.
+ * 2: duration is active time (`activeSeconds`), not last seen minus first seen.
  */
-export const ROLLUP_VERSION = 1;
+export const ROLLUP_VERSION = 2;
 
 /** Scroll depth at or past this counts as read to the end, as in the raw report. */
 const DEEP_SCROLL = 75;
@@ -266,14 +248,20 @@ export async function rollupAnalyticsDay(day: number): Promise<{ sites: number }
                 where: { siteId: site.id, startedAt: { gte: new Date(from), lt: new Date(to) } }
             }),
             prisma.analyticsEvent.findMany({
-                where: { siteId: site.id, at: { gte: new Date(from), lt: new Date(to) } },
-                select: { sessionId: true, kind: true, name: true, path: true, scrollPct: true, engagedMs: true }
+                where: { siteId: site.id, kind: { not: "resource" }, at: { gte: new Date(from), lt: new Date(to) } },
+                select: { sessionId: true, at: true, kind: true, name: true, path: true, scrollPct: true, engagedMs: true }
             })
         ]);
         if (sessions.length === 0) continue;
 
         const byId = new Map(sessions.map((session) => [session.id, session]));
         const viewsPerSession = new Map<string, number>();
+        const hitTimes = new Map<string, number[]>();
+        for (const event of events) {
+            const list = hitTimes.get(event.sessionId) ?? [];
+            list.push(event.at.getTime());
+            hitTimes.set(event.sessionId, list);
+        }
         for (const event of events) {
             if (event.kind !== "pageview") continue;
             viewsPerSession.set(event.sessionId, (viewsPerSession.get(event.sessionId) ?? 0) + 1);
@@ -325,10 +313,7 @@ export async function rollupAnalyticsDay(day: number): Promise<{ sites: number }
 
         for (const session of sessions) {
             const views = viewsPerSession.get(session.id) ?? 0;
-            const length = Math.max(
-                0,
-                Math.round((session.lastSeenAt.getTime() - session.startedAt.getTime()) / 1000)
-            );
+            const length = activeSeconds(hitTimes.get(session.id) ?? [], session.lastSeenAt.getTime());
             const bounced = views <= 1 ? 1 : 0;
 
             const total = cell("total", "");

@@ -17,6 +17,7 @@ vi.mock("@polaris/db", () => ({
     Prisma: { sql: () => ({}), empty: {} },
     prisma: {
         analyticsSession: { updateMany: async () => ({ count: 1 }) },
+        analyticsSite: { findUnique: async () => null },
         analyticsEvent: { findFirst: (args: unknown) => findFirst(args), updateMany: (args: unknown) => updateEvents(args) },
         analyticsDay: { groupBy: (args: unknown) => groupDays(args) },
         setting: { findUnique: async () => null },
