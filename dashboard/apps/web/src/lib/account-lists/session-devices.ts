@@ -317,7 +317,7 @@ function deviceWhere(
         and.push({
             OR: [
                 { search: contains },
-                { customLabel: { contains: query, mode: "insensitive" as const } },
+                { customLabel: like(query) },
                 { addresses: { some: { ip: contains } } }
             ]
         });

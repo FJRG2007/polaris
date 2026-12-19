@@ -16,6 +16,7 @@
 import { z } from "zod";
 import { prisma } from "@polaris/db";
 import { revalidatePath } from "next/cache";
+import { like } from "@/lib/db-like";
 import { requireUser } from "@/lib/session";
 import { recordAudit } from "@/lib/audit-service";
 import { rateLimit } from "@/lib/rate-limit-service";
@@ -611,12 +612,13 @@ export async function pickSessionDevicesAction(
     const found = await prisma.sessionDevice.findMany({
         where: {
             userId: user.id,
+            live: true,
             id: { not: exclude },
             ...(query
                 ? {
                       OR: [
                           { search: { contains: query.toLowerCase() } },
-                          { customLabel: { contains: query, mode: "insensitive" as const } }
+                          { customLabel: like(query) }
                       ]
                   }
                 : {})

@@ -615,6 +615,7 @@
         "web/src/app/(app)/account/sessions/actions.ts",
         "web/src/app/(app)/account/sessions/blocked-devices-card.tsx",
         "web/src/app/(app)/account/sessions/device-dialog.tsx",
+        "web/src/app/(app)/account/sessions/device-heading.tsx",
         "web/src/app/(app)/account/sessions/device-list.tsx",
         "web/src/app/(app)/account/sessions/page.tsx",
         "web/src/app/(app)/account/sessions/sessions-view.tsx",
