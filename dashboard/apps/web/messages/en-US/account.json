@@ -771,6 +771,14 @@
                         "breakdown": "Comma list of breakdowns; all when omitted"
                     }
                 },
+                "postAnalyticsIdentify": {
+                    "summary": "Name a visitor of a site from a server",
+                    "description": "Needs analytics.write. Traits are merged into what the site knows and never replace it; a trait sent as null is removed. An anonymousId ties an id used before sign-in to the person."
+                },
+                "postAnalyticsEvents": {
+                    "summary": "Record an event for a visitor from a server",
+                    "description": "Needs analytics.write. The event joins the person's visit of the day; the person is made when not known yet."
+                },
                 "getSessions": {
                     "summary": "List agent sessions",
                     "description": "Newest first, 50 to a page. Needs agents.read."
