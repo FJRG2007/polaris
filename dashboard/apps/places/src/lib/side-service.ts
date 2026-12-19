@@ -25,6 +25,7 @@ const { localDialHost } = host.deployDial;
 const { findApp } = host.appsCatalog;
 const { serviceRef } = host.deployReleases;
 const { hostPortForApp } = host.deployService;
+const { runsOnHostNetwork } = host.deployHostNetwork;
 
 /** One of Home's own containers, as found on a server. */
 export interface SideService {
@@ -143,9 +144,13 @@ export async function serviceUrls(
         : (application.target.host?.address?.trim() ?? null);
     if (!dialHost) return null;
 
-    const port = await hostPortForApp(applicationId);
+    // A service on the host's own network publishes nothing: it listens on its
+    // own port of the machine, which is the one its manifest declares, and has no
+    // container name on a network to be dialed by.
+    const onHost = local && (await runsOnHostNetwork(applicationId));
+    const port = onHost ? await declaredPort(applicationId) : await hostPortForApp(applicationId);
     const directUrl = `http://${dialHost}:${port}`;
-    const networkUrl = local ? await containerUrl(applicationId) : null;
+    const networkUrl = local && !onHost ? await containerUrl(applicationId) : null;
     const hostId = application.target.hostId;
     if (local || !hostId) return { baseUrl: directUrl, directUrl, networkUrl };
 
@@ -155,6 +160,16 @@ export async function serviceUrls(
     // more than a silent null would.
     const tunnelled = await tunnelledUrl(hostId, ownerId, "127.0.0.1", port).catch(() => null);
     return { baseUrl: tunnelled ?? directUrl, directUrl, networkUrl };
+}
+
+/** The port the app's manifest says it listens on. */
+async function declaredPort(applicationId: string): Promise<number> {
+    const install = await prisma.installedApp.findFirst({
+        where: { applicationId },
+        select: { catalogId: true }
+    });
+    const port = install ? findApp(install.catalogId)?.template?.ports?.[0]?.container : undefined;
+    return port ?? (await hostPortForApp(applicationId));
 }
 
 /**

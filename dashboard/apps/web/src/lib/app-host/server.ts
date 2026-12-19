@@ -158,6 +158,7 @@ const load = {
     cronPass: once(() => import("@/lib/cron/job-context")),
     deckLive: once(() => import("@/lib/deck/live")),
     deployDial: once(() => import("@/lib/deploy/dial")),
+    deployHostNetwork: once(() => import("@/lib/deploy/host-network")),
     deployReleases: once(() => import("@/lib/deploy/releases")),
     deployRuntime: once(() => import("@/lib/deploy/runtime")),
     sidecarSwitch: once(() => import("@/lib/sidecar-switch")),
@@ -538,6 +539,10 @@ export const serverHost = {
     },
     deployDial: {
         localDialHost: later(load.deployDial, "localDialHost")
+    },
+    deployHostNetwork: {
+        reconcileHostNetwork: later(load.deployHostNetwork, "reconcileHostNetwork"),
+        runsOnHostNetwork: later(load.deployHostNetwork, "runsOnHostNetwork")
     },
     deployReleases: {
         currentReleaseRef: later(load.deployReleases, "currentReleaseRef"),
