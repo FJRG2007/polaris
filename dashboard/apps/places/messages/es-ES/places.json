@@ -496,6 +496,14 @@
         "justNow": "ahora mismo"
     },
     "refusals": {
+        "lightGroupGone": "Grupo no encontrado",
+        "chooseLights": "Elige luces de este lugar",
+        "chooseOneLight": "Elige al menos una luz",
+        "groupEmpty": "Este grupo aún no tiene luces",
+        "groupNone": "Ninguna luz pudo hacerlo",
+        "replaceSelf": "Elige otro dispositivo a reemplazar",
+        "replaceKind": "Un dispositivo solo puede reemplazar a otro del mismo tipo",
+        "replacePlaces": "Esos dispositivos están en lugares distintos",
         "linkClosed": "Este enlace no abre nada ahora mismo",
         "linkTooMany": "Demasiadas pulsaciones. Espera un minuto y vuelve a probar",
         "linkNotThat": "Este enlace no permite eso",
@@ -2290,6 +2298,11 @@
         "shareName": "Compartir {name}"
     },
     "deviceDialog": {
+        "replaces": "Reemplaza a",
+        "replacesNone": "Nada",
+        "replacesHint": "Elige la entrada antigua de una lámpara que reiniciaste o cambiaste. Su nombre, sala, grupos, automatizaciones, accesos compartidos e historial pasan a este, y la entrada antigua se elimina.",
+        "replaceConfirm": "Reemplazarlo",
+        "replacing": "Reemplazando",
         "sourceName": "En la app del fabricante se llama \"{name}\".",
         "useSourceName": "Usar ese nombre",
         "connected": "Conectado a través de la cuenta en la que está.",
@@ -3596,5 +3609,25 @@
         },
         "failed": "No se pudieron leer las rutas. Se actualizan solas en unos segundos.",
         "loading": "Midiendo rutas"
+    },
+    "lightGroups": {
+        "title": "Grupos de luces",
+        "new": "Nuevo grupo",
+        "edit": "Editar grupo",
+        "controls": "Controles",
+        "name": "Nombre",
+        "namePlaceholder": "Salón",
+        "members": "Luces",
+        "noLights": "Aún no hay luces en este lugar.",
+        "sync": "Sincronizar",
+        "synced": "Enlazado",
+        "syncHint": "Enciende, atenúa o colorea una luz y las demás la siguen, en cualquier sentido.",
+        "count": "{count, plural, one {# luz} other {# luces}}",
+        "lit": "{lit} de {total} encendidas",
+        "switchName": "Cambiar {name}",
+        "delete": "Eliminar grupo",
+        "deleteHint": "Las luces siguen como estaban, sin este grupo.",
+        "notDone": "No lo siguieron: {names}",
+        "unreachable": "Ninguna luz del grupo responde ahora mismo."
     }
 }

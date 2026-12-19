@@ -36,6 +36,9 @@ import { normalizePlaceLocation, placeLocationSchema } from "../lib/place-kinds"
 import * as people from "../lib/people";
 import * as rooms from "../lib/rooms";
 import * as labels from "../lib/labels";
+import * as lightGroups from "../lib/light-groups";
+import * as lightGroupKinds from "../lib/light-group-kinds";
+import { replaceDevice } from "../lib/device-replace";
 import * as automations from "../lib/automations";
 import * as devices from "../lib/devices";
 import * as readings from "../lib/readings";
@@ -2426,6 +2429,106 @@ export async function deleteLabelAction(labelId: string): Promise<{ error?: stri
         targetId: String(labelId)
     });
     return {};
+}
+
+/** The groups of lights at a place: the labels that have a light on them. */
+export async function listLightGroupsAction(
+    placeId: string
+): Promise<{ groups?: lightGroupKinds.LightGroupView[]; error?: string }> {
+    const { install } = await requireHome("home.read");
+    const result = await guard(() => lightGroups.listLightGroups(install.id, String(placeId)));
+    if (result.error) return { error: result.error };
+    return { groups: result.value };
+}
+
+/** A new group of lights (no id) or a change to one: name, lights, keep in sync. */
+export async function saveLightGroupAction(
+    groupId: string | null,
+    input: unknown
+): Promise<{ group?: lightGroupKinds.LightGroupView; error?: string }> {
+    const { user, install } = await requireHome("home.manage");
+    const normalized = schemas.normalizeRoomInput((input ?? {}) as Record<string, unknown>);
+    const parsed = groupId
+        ? lightGroupKinds.lightGroupInputSchema.safeParse(normalized)
+        : lightGroupKinds.lightGroupCreateSchema.safeParse(normalized);
+    if (!parsed.success)
+        return { error: await schemaSay(parsed.error.issues[0]?.message, "actions.checkDetails") };
+    const result = await guard(() =>
+        lightGroups.saveLightGroup(install.id, groupId ? String(groupId) : null, parsed.data)
+    );
+    if (result.error) return { error: result.error };
+    await recordAudit({
+        actorId: user.id,
+        action: groupId ? "places.lightGroup.update" : "places.lightGroup.create",
+        targetType: "placeLabel",
+        targetId: result.value?.id ?? String(groupId)
+    });
+    return { group: result.value };
+}
+
+/** Switch, dim or color a whole group. Every light answers for itself: the ones
+ *  that could not are named, and the rest still went. */
+export async function controlLightGroupAction(
+    groupId: string,
+    action: string,
+    command?: unknown,
+    where?: unknown
+): Promise<{
+    devices?: DeviceView[];
+    notDone?: string[];
+    error?: string;
+    nearby?: NearbyRefused;
+}> {
+    const user = await requireUser();
+    const install = await requireHomeInstall();
+    const known = (lightGroupKinds.GROUP_ACTIONS as readonly string[]).includes(action);
+    const setting =
+        command === undefined || command === null ? null : deviceCommandSchema.safeParse(command);
+    if (!known || (setting !== null && !setting.success))
+        return { error: await say("refusals.deviceCannot") };
+    let near: NearbyRefused | undefined;
+    const result = await guard(async () => {
+        try {
+            return await lightGroups.controlLightGroup(
+                user,
+                install.id,
+                { id: String(groupId) },
+                action as lightGroupKinds.GroupAction,
+                setting?.success ? setting.data : undefined,
+                reportedLocation(where)
+            );
+        } catch (caught) {
+            if (caught instanceof NearbyRefusal) near = caught.verdict;
+            throw caught;
+        }
+    });
+    if (result.error || !result.value)
+        return { error: result.error, ...(near ? { nearby: near } : {}) };
+    return {
+        devices: [...result.value.done],
+        notDone: [...result.value.skipped, ...result.value.failed].map((light) => light.name)
+    };
+}
+
+/** The device being added stands in for one that was reset or swapped: its name,
+ *  place, room, groups, automations and lent access move over, the old one goes. */
+export async function replaceDeviceAction(
+    deviceId: string,
+    replacesId: string
+): Promise<{ device?: DeviceView; error?: string }> {
+    const { user, install } = await requireHome("home.manage");
+    const result = await guard(() =>
+        replaceDevice(install.id, String(deviceId), String(replacesId))
+    );
+    if (result.error) return { error: result.error };
+    await recordAudit({
+        actorId: user.id,
+        action: "places.device.replace",
+        targetType: "placeDevice",
+        targetId: String(deviceId),
+        metadata: { replaced: String(replacesId) }
+    });
+    return { device: result.value };
 }
 
 /** How many automations name each room and floor of a place, for the remove
