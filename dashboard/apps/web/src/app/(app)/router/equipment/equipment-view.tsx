@@ -17,6 +17,7 @@ import { useVpnRead } from "@/app/(app)/vpn/use-vpn-read";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useConfirm } from "@/components/confirm-dialog";
 import { WanPanel } from "./wan-panel";
+import { SystemPanel } from "./system-panel";
 import { PortGrid } from "./port-grid";
 import { portRoles } from "@/lib/router/equipment/port-roles";
 import { CutNote, ShowMore, useVisible } from "../port-filter";
@@ -544,6 +545,7 @@ function RouterBody({
                     networks.set((now) => ({ passwordsKept: now?.passwordsKept ?? [], plan }))
                 }
             />
+            <SystemPanel routerId={routerId} />
         </>
     );
 }

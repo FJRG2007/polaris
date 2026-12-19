@@ -339,251 +339,251 @@ per-device rules). `portal/` is `lib/router/portal/`.
 
 ### Quick Set
 
-| Item | Polaris today | Priority | Notes |
-| --- | --- | --- | --- |
-| Mode (router, bridge, AP, CPE, home AP) | Missing | P2 | Simple: a "what is this device" choice at adoption. Advanced: raw mode records. |
-| WAN (DHCP, static, PPPoE) | Partial: DHCP client and static lines, `E/wan.ts`; PPPoE only on the Linux plan (`plan.ts`) | P1 | Simple: pick the port, type, credentials. PPPoE on RouterOS is order step 5. |
-| Local network, DHCP server, NAT | Has: `E/networks.ts` | P1 | Simple: address, pool, lease time per network. |
-| Wi-Fi (SSID, password, country) | Missing on RouterOS' own radios; UniFi APs only (`E/unifi.ts`) | P1 | See Wireless. |
-| Port forwarding | Missing on RouterOS (Linux only, `A/forward-dialog.tsx`) | P1 | See IP > Firewall > NAT. |
-| VPN | Missing | P2 | See WireGuard. |
-| Router password, update, reset | Missing | P1 | See System. |
+| Item                                    | Polaris today                                                                               | Priority | Notes                                                                           |
+| --------------------------------------- | ------------------------------------------------------------------------------------------- | -------- | ------------------------------------------------------------------------------- |
+| Mode (router, bridge, AP, CPE, home AP) | Missing                                                                                     | P2       | Simple: a "what is this device" choice at adoption. Advanced: raw mode records. |
+| WAN (DHCP, static, PPPoE)               | Partial: DHCP client and static lines, `E/wan.ts`; PPPoE only on the Linux plan (`plan.ts`) | P1       | Simple: pick the port, type, credentials. PPPoE on RouterOS is order step 5.    |
+| Local network, DHCP server, NAT         | Has: `E/networks.ts`                                                                        | P1       | Simple: address, pool, lease time per network.                                  |
+| Wi-Fi (SSID, password, country)         | Missing on RouterOS' own radios; UniFi APs only (`E/unifi.ts`)                              | P1       | See Wireless.                                                                   |
+| Port forwarding                         | Missing on RouterOS (Linux only, `A/forward-dialog.tsx`)                                    | P1       | See IP > Firewall > NAT.                                                        |
+| VPN                                     | Missing                                                                                     | P2       | See WireGuard.                                                                  |
+| Router password, update, reset          | Partial: update and reboot done (see System); router password and reset missing             | P1       | See System.                                                                     |
 
 ### Wireless, WiFi, CAPsMAN
 
-| Item | Polaris today | Priority | Notes |
-| --- | --- | --- | --- |
-| WiFi interfaces (wifi package, legacy wireless) | Missing: no `/interface/wifi` or `/interface/wireless` call anywhere | P1 | Simple: SSID, password, band, on/off per network, same dialog as UniFi. Advanced: channel, width, TX power, country, data rates. |
-| Security profiles, WPA | Missing on RouterOS (Wi-Fi password handling exists for UniFi, `E/wifi-rows.ts`) | P1 | Simple: WPA2/WPA3 choice. Advanced: passphrases per SSID, PMF, EAP. |
-| Access list (MAC allow/deny) | Missing | P2 | Per-SSID MAC filter, order step 16. |
-| Registration table (connected radios, signal) | Missing for RouterOS; UniFi AP clients are read (`E/unifi.ts`) | P1 | Merge into the Clients list. |
-| Provisioning, configuration profiles | Missing | P2 | |
-| CAPsMAN (manager, CAPs, channels, datapaths) | Missing | P2 | Advanced only; the simple UI treats managed APs as one Wi-Fi. |
-| Interworking, WPS, scan, snooper, align | Missing | P3 | |
+| Item                                            | Polaris today                                                                    | Priority | Notes                                                                                                                            |
+| ----------------------------------------------- | -------------------------------------------------------------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| WiFi interfaces (wifi package, legacy wireless) | Missing: no `/interface/wifi` or `/interface/wireless` call anywhere             | P1       | Simple: SSID, password, band, on/off per network, same dialog as UniFi. Advanced: channel, width, TX power, country, data rates. |
+| Security profiles, WPA                          | Missing on RouterOS (Wi-Fi password handling exists for UniFi, `E/wifi-rows.ts`) | P1       | Simple: WPA2/WPA3 choice. Advanced: passphrases per SSID, PMF, EAP.                                                              |
+| Access list (MAC allow/deny)                    | Missing                                                                          | P2       | Per-SSID MAC filter, order step 16.                                                                                              |
+| Registration table (connected radios, signal)   | Missing for RouterOS; UniFi AP clients are read (`E/unifi.ts`)                   | P1       | Merge into the Clients list.                                                                                                     |
+| Provisioning, configuration profiles            | Missing                                                                          | P2       |                                                                                                                                  |
+| CAPsMAN (manager, CAPs, channels, datapaths)    | Missing                                                                          | P2       | Advanced only; the simple UI treats managed APs as one Wi-Fi.                                                                    |
+| Interworking, WPS, scan, snooper, align         | Missing                                                                          | P3       |                                                                                                                                  |
 
 ### Interfaces
 
-| Item | Polaris today | Priority | Notes |
-| --- | --- | --- | --- |
-| Interface list (status, rx/tx, comment, enable/disable) | Partial: name, type, running, disabled, comment read (`E/routeros.ts` `fetchStatus`); port grid with roles (`A/equipment/port-grid.tsx`, `lib/router/ports.ts`); no rx/tx, no enable/disable | P1 | Simple: ports grid with link, use and speed. Advanced: every interface with counters. |
-| Ethernet (speed, duplex, auto-negotiation, MTU, PoE out) | Missing | P1 | Advanced fields; the simple UI only shows link state and PoE on/off. |
-| VLAN | Has: `E/networks.ts` (`/interface/vlan`) | P1 | Simple: a network has a VLAN id. |
-| Bonding, LACP | Missing | P2 | |
-| EoIP, GRE, IPIP, VXLAN, 6to4 | Missing | P3 | Site-to-site tunnels; advanced only. |
-| WireGuard (interfaces, peers) | Missing | P1 | Simple: "remote access" with a QR and a peer list. Advanced: keys, allowed addresses, keepalive. Order step 20. |
-| PPPoE client | Missing on RouterOS | P1 | Simple: username and password on a line. |
-| PPPoE server, L2TP, SSTP, OpenVPN, PPTP clients and servers | Missing | P2 | |
-| VRRP | Missing | P3 | |
-| Interface lists (LAN, WAN) | Has: members read and written, `E/routeros.ts` `wanPortsOf`, `E/networks.ts` | P1 | The WAN list marks provider ports. |
-| Virtual ethernet, MACVLAN, LTE, cellular | Missing | P3 | LTE matters as a failover line: P2 once used as a WAN. |
-| Traffic monitor, stats | Missing | P2 | Feeds the traffic graphs. |
+| Item                                                        | Polaris today                                                                                                                                                                                | Priority | Notes                                                                                                           |
+| ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | --------------------------------------------------------------------------------------------------------------- |
+| Interface list (status, rx/tx, comment, enable/disable)     | Partial: name, type, running, disabled, comment read (`E/routeros.ts` `fetchStatus`); port grid with roles (`A/equipment/port-grid.tsx`, `lib/router/ports.ts`); no rx/tx, no enable/disable | P1       | Simple: ports grid with link, use and speed. Advanced: every interface with counters.                           |
+| Ethernet (speed, duplex, auto-negotiation, MTU, PoE out)    | Missing                                                                                                                                                                                      | P1       | Advanced fields; the simple UI only shows link state and PoE on/off.                                            |
+| VLAN                                                        | Has: `E/networks.ts` (`/interface/vlan`)                                                                                                                                                     | P1       | Simple: a network has a VLAN id.                                                                                |
+| Bonding, LACP                                               | Missing                                                                                                                                                                                      | P2       |                                                                                                                 |
+| EoIP, GRE, IPIP, VXLAN, 6to4                                | Missing                                                                                                                                                                                      | P3       | Site-to-site tunnels; advanced only.                                                                            |
+| WireGuard (interfaces, peers)                               | Missing                                                                                                                                                                                      | P1       | Simple: "remote access" with a QR and a peer list. Advanced: keys, allowed addresses, keepalive. Order step 20. |
+| PPPoE client                                                | Missing on RouterOS                                                                                                                                                                          | P1       | Simple: username and password on a line.                                                                        |
+| PPPoE server, L2TP, SSTP, OpenVPN, PPTP clients and servers | Missing                                                                                                                                                                                      | P2       |                                                                                                                 |
+| VRRP                                                        | Missing                                                                                                                                                                                      | P3       |                                                                                                                 |
+| Interface lists (LAN, WAN)                                  | Has: members read and written, `E/routeros.ts` `wanPortsOf`, `E/networks.ts`                                                                                                                 | P1       | The WAN list marks provider ports.                                                                              |
+| Virtual ethernet, MACVLAN, LTE, cellular                    | Missing                                                                                                                                                                                      | P3       | LTE matters as a failover line: P2 once used as a WAN.                                                          |
+| Traffic monitor, stats                                      | Missing                                                                                                                                                                                      | P2       | Feeds the traffic graphs.                                                                                       |
 
 ### Bridge
 
-| Item | Polaris today | Priority | Notes |
-| --- | --- | --- | --- |
-| Bridge (create, VLAN filtering, protocol mode) | Has: `E/networks.ts`, `E/network-service.ts` (`/interface/bridge`, `vlan-filtering`) | P1 | Created for the person; advanced shows STP mode. |
-| Ports (PVID, frame types) | Has: `E/networks.ts` (`/interface/bridge/port`); edge, path cost and other per-port STP fields Missing (P2) | P1 | |
-| VLANs (tagged and untagged per port) | Has: `E/networks.ts` (`/interface/bridge/vlan`) | P1 | Simple: a network on a port. |
-| MSTI, STP/RSTP settings | Missing | P2 | |
-| IGMP/MLD snooping | Missing | P2 | Matters for IPTV and multicast Wi-Fi. |
-| Hosts (MAC table) | Partial: read for the client list, `E/clients/service.ts` | P2 | |
-| Filters, NAT (bridge firewall) | Missing | P3 | |
-| Settings (use-ip-firewall) | Missing | P3 | |
+| Item                                           | Polaris today                                                                                               | Priority | Notes                                            |
+| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------- | -------- | ------------------------------------------------ |
+| Bridge (create, VLAN filtering, protocol mode) | Has: `E/networks.ts`, `E/network-service.ts` (`/interface/bridge`, `vlan-filtering`)                        | P1       | Created for the person; advanced shows STP mode. |
+| Ports (PVID, frame types)                      | Has: `E/networks.ts` (`/interface/bridge/port`); edge, path cost and other per-port STP fields Missing (P2) | P1       |                                                  |
+| VLANs (tagged and untagged per port)           | Has: `E/networks.ts` (`/interface/bridge/vlan`)                                                             | P1       | Simple: a network on a port.                     |
+| MSTI, STP/RSTP settings                        | Missing                                                                                                     | P2       |                                                  |
+| IGMP/MLD snooping                              | Missing                                                                                                     | P2       | Matters for IPTV and multicast Wi-Fi.            |
+| Hosts (MAC table)                              | Partial: read for the client list, `E/clients/service.ts`                                                   | P2       |                                                  |
+| Filters, NAT (bridge firewall)                 | Missing                                                                                                     | P3       |                                                  |
+| Settings (use-ip-firewall)                     | Missing                                                                                                     | P3       |                                                  |
 
 ### Switch
 
-| Item | Polaris today | Priority | Notes |
-| --- | --- | --- | --- |
-| Switch chip ports, port isolation, mirroring | Missing | P2 | Hardware offload is implied by the bridge today. |
-| Rules (ACL), host table, VLAN table, egress rate | Missing | P3 | |
+| Item                                             | Polaris today | Priority | Notes                                            |
+| ------------------------------------------------ | ------------- | -------- | ------------------------------------------------ |
+| Switch chip ports, port isolation, mirroring     | Missing       | P2       | Hardware offload is implied by the bridge today. |
+| Rules (ACL), host table, VLAN table, egress rate | Missing       | P3       |                                                  |
 
 ### PPP
 
-| Item | Polaris today | Priority | Notes |
-| --- | --- | --- | --- |
-| Interface (PPP clients) | Missing on RouterOS | P1 | Same as PPPoE under Interfaces. |
-| Secrets (users) | Missing | P2 | For a PPP or L2TP server. |
-| Profiles | Missing | P2 | |
-| Active connections | Missing | P2 | |
-| L2TP, PPTP, SSTP, OVPN servers | Missing | P2 | |
+| Item                           | Polaris today       | Priority | Notes                           |
+| ------------------------------ | ------------------- | -------- | ------------------------------- |
+| Interface (PPP clients)        | Missing on RouterOS | P1       | Same as PPPoE under Interfaces. |
+| Secrets (users)                | Missing             | P2       | For a PPP or L2TP server.       |
+| Profiles                       | Missing             | P2       |                                 |
+| Active connections             | Missing             | P2       |                                 |
+| L2TP, PPTP, SSTP, OVPN servers | Missing             | P2       |                                 |
 
 ### Mesh
 
-| Item | Polaris today | Priority | Notes |
-| --- | --- | --- | --- |
-| Mesh interfaces (HWMP+) | Missing | P3 | Rare on RouterOS; UniFi mesh is separate. |
+| Item                    | Polaris today | Priority | Notes                                     |
+| ----------------------- | ------------- | -------- | ----------------------------------------- |
+| Mesh interfaces (HWMP+) | Missing       | P3       | Rare on RouterOS; UniFi mesh is separate. |
 
 ### IP: addresses, ARP, routes, pools, services
 
-| Item | Polaris today | Priority | Notes |
-| --- | --- | --- | --- |
-| Addresses | Partial: written per network, read for status (`E/networks.ts`, `E/routeros.ts`); no free-form editor | P1 | Advanced: a table of every address. |
-| ARP | Partial: read for the client list (`E/clients/service.ts`); no editor, no static ARP | P2 | |
-| Routes | Partial: read, and written for lines (`E/wan.ts`, `E/routeros.ts`); no static-route editor | P1 | Simple: "reach another network through this gateway". Advanced: distance, table, blackhole, scope. |
-| Route rules, route lists, nexthops | Missing | P3 | |
-| Pool | Has: one per network (`E/networks.ts` `/ip/pool`); used-addresses view Missing (P2) | P1 | |
-| Cloud (IP Cloud, DDNS, time zone, back-to-home VPN) | Missing | P1 | Simple: a hostname for the router, so remote access survives a changing address. |
-| Settings (rp-filter, SYN cookies, forwarding, ICMP rate) | Missing | P3 | |
-| Accounting, Traffic Flow | Missing | P2 | Per-client traffic, order step 7. |
-| Neighbors (MNDP, CDP, LLDP) | Missing | P2 | Doubles as discovery of new MikroTik devices. |
-| Services (winbox, ssh, www, api, telnet, ftp) | Missing | P1 | Simple: a check that flags open management services and closes them. Advanced: port, allowed addresses, certificate. |
-| UPnP | Missing | P1 | Toggle plus a table of mappings. |
-| SMB | Missing | P3 | Polaris has its own storage. |
-| SNMP | Missing | P2 | |
-| SOCKS, Proxy (web proxy) | Missing | P3 | |
-| Media | Missing | P3 | |
-| Kid Control | Missing as the RouterOS feature; the outcome is done by per-device rules and schedules (`E/clients/rules.ts`, raw rules and address lists) | P2 | Keep Polaris' own model; the menu need not be exposed. |
-| IPsec (peers, profiles, identities, policies, proposals) | Missing | P2 | Simple: site-to-site wizard. Advanced: every table. |
+| Item                                                     | Polaris today                                                                                                                              | Priority | Notes                                                                                                                |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | -------- | -------------------------------------------------------------------------------------------------------------------- |
+| Addresses                                                | Partial: written per network, read for status (`E/networks.ts`, `E/routeros.ts`); no free-form editor                                      | P1       | Advanced: a table of every address.                                                                                  |
+| ARP                                                      | Partial: read for the client list (`E/clients/service.ts`); no editor, no static ARP                                                       | P2       |                                                                                                                      |
+| Routes                                                   | Partial: read, and written for lines (`E/wan.ts`, `E/routeros.ts`); no static-route editor                                                 | P1       | Simple: "reach another network through this gateway". Advanced: distance, table, blackhole, scope.                   |
+| Route rules, route lists, nexthops                       | Missing                                                                                                                                    | P3       |                                                                                                                      |
+| Pool                                                     | Has: one per network (`E/networks.ts` `/ip/pool`); used-addresses view Missing (P2)                                                        | P1       |                                                                                                                      |
+| Cloud (IP Cloud, DDNS, time zone, back-to-home VPN)      | Missing                                                                                                                                    | P1       | Simple: a hostname for the router, so remote access survives a changing address.                                     |
+| Settings (rp-filter, SYN cookies, forwarding, ICMP rate) | Missing                                                                                                                                    | P3       |                                                                                                                      |
+| Accounting, Traffic Flow                                 | Missing                                                                                                                                    | P2       | Per-client traffic, order step 7.                                                                                    |
+| Neighbors (MNDP, CDP, LLDP)                              | Missing                                                                                                                                    | P2       | Doubles as discovery of new MikroTik devices.                                                                        |
+| Services (winbox, ssh, www, api, telnet, ftp)            | Missing                                                                                                                                    | P1       | Simple: a check that flags open management services and closes them. Advanced: port, allowed addresses, certificate. |
+| UPnP                                                     | Missing                                                                                                                                    | P1       | Toggle plus a table of mappings.                                                                                     |
+| SMB                                                      | Missing                                                                                                                                    | P3       | Polaris has its own storage.                                                                                         |
+| SNMP                                                     | Missing                                                                                                                                    | P2       |                                                                                                                      |
+| SOCKS, Proxy (web proxy)                                 | Missing                                                                                                                                    | P3       |                                                                                                                      |
+| Media                                                    | Missing                                                                                                                                    | P3       |                                                                                                                      |
+| Kid Control                                              | Missing as the RouterOS feature; the outcome is done by per-device rules and schedules (`E/clients/rules.ts`, raw rules and address lists) | P2       | Keep Polaris' own model; the menu need not be exposed.                                                               |
+| IPsec (peers, profiles, identities, policies, proposals) | Missing                                                                                                                                    | P2       | Simple: site-to-site wizard. Advanced: every table.                                                                  |
 
 ### IP: DHCP
 
-| Item | Polaris today | Priority | Notes |
-| --- | --- | --- | --- |
-| DHCP Client | Partial: lines read and created (`E/wan.ts`, `E/legs.ts`); no add-default-route, use-peer-dns or option editor | P1 | |
-| DHCP Server | Has: one per network (`E/networks.ts`) | P1 | |
-| Networks (gateway, DNS, domain, NTP) | Has: DNS servers, domain, NTP server (`E/networks.ts`) | P1 | |
-| Leases (list, make static, remove) | Partial: reservations and the lease list through Clients (`E/clients/service.ts`, `E/clients/apply.ts`) | P1 | Simple: a device row. Advanced: a lease table with block-access, rate limit, server. |
-| Options and option sets | Partial: option 43 for UniFi only (`E/networks.ts`); no editor | P2 | |
-| Alerts (rogue DHCP server detection) | Missing | P2 | |
-| Relay | Missing | P2 | |
-| Matchers, vendor classes, config | Missing | P3 | |
+| Item                                 | Polaris today                                                                                                  | Priority | Notes                                                                                |
+| ------------------------------------ | -------------------------------------------------------------------------------------------------------------- | -------- | ------------------------------------------------------------------------------------ |
+| DHCP Client                          | Partial: lines read and created (`E/wan.ts`, `E/legs.ts`); no add-default-route, use-peer-dns or option editor | P1       |                                                                                      |
+| DHCP Server                          | Has: one per network (`E/networks.ts`)                                                                         | P1       |                                                                                      |
+| Networks (gateway, DNS, domain, NTP) | Has: DNS servers, domain, NTP server (`E/networks.ts`)                                                         | P1       |                                                                                      |
+| Leases (list, make static, remove)   | Partial: reservations and the lease list through Clients (`E/clients/service.ts`, `E/clients/apply.ts`)        | P1       | Simple: a device row. Advanced: a lease table with block-access, rate limit, server. |
+| Options and option sets              | Partial: option 43 for UniFi only (`E/networks.ts`); no editor                                                 | P2       |                                                                                      |
+| Alerts (rogue DHCP server detection) | Missing                                                                                                        | P2       |                                                                                      |
+| Relay                                | Missing                                                                                                        | P2       |                                                                                      |
+| Matchers, vendor classes, config     | Missing                                                                                                        | P3       |                                                                                      |
 
 ### IP: DNS
 
-| Item | Polaris today | Priority | Notes |
-| --- | --- | --- | --- |
-| Settings (servers, allow-remote-requests, cache size) | Partial: turns on remote requests (`E/networks.ts`); servers handed to clients, not set on the router | P1 | Simple: upstream resolver choice (provider, Polaris, custom). |
-| Static entries (A, AAAA, CNAME, MX, TXT, regexp, forward) | Missing | P1 | Simple: "name this device" and local hostnames. Advanced: every record type, regexp, forward-to. |
-| Cache (view, flush) | Missing | P2 | A flush button in the simple UI. |
-| DoH, certificate check | Missing | P1 | Toggle with a resolver choice; ties to order step 12. |
-| Adlist | Missing | P2 | Overlaps the Network filter section. |
-| Force DNS through the router (redirect port 53) | Missing | P1 | Order step 12. |
+| Item                                                      | Polaris today                                                                                         | Priority | Notes                                                                                            |
+| --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------ |
+| Settings (servers, allow-remote-requests, cache size)     | Partial: turns on remote requests (`E/networks.ts`); servers handed to clients, not set on the router | P1       | Simple: upstream resolver choice (provider, Polaris, custom).                                    |
+| Static entries (A, AAAA, CNAME, MX, TXT, regexp, forward) | Missing                                                                                               | P1       | Simple: "name this device" and local hostnames. Advanced: every record type, regexp, forward-to. |
+| Cache (view, flush)                                       | Missing                                                                                               | P2       | A flush button in the simple UI.                                                                 |
+| DoH, certificate check                                    | Missing                                                                                               | P1       | Toggle with a resolver choice; ties to order step 12.                                            |
+| Adlist                                                    | Missing                                                                                               | P2       | Overlaps the Network filter section.                                                             |
+| Force DNS through the router (redirect port 53)           | Missing                                                                                               | P1       | Order step 12.                                                                                   |
 
 ### IP: Firewall
 
-| Item | Polaris today | Priority | Notes |
-| --- | --- | --- | --- |
-| Filter rules (input, forward, output) | Partial: isolation between networks and `wan:keep-marks`, Polaris-owned only (`E/networks.ts`, `E/wan.ts`); no rule editor, no counters | P1 | Simple: a "who can reach what" matrix. Advanced: ordered rule table with counters, logging, comments. Order step 18. |
-| NAT: masquerade | Has: one per line (`E/wan.ts`) | P1 | |
-| NAT: dst-nat (port forwarding) | Missing on RouterOS (Linux only, `A/forward-dialog.tsx`) | P1 | Same dialog as Linux, plus hairpin NAT. Order step 6. |
-| NAT: src-nat, netmap, redirect | Missing | P2 | Redirect powers force-DNS. |
-| Mangle | Partial: connection and routing marks for load balancing (`E/wan.ts`); no editor | P2 | |
-| Raw | Partial: per-device block and schedules (`E/clients/rules.ts`); no editor | P2 | |
-| Service ports (ftp, sip, h323, pptp helpers) | Missing | P3 | |
-| Connections (tracking table, kill) | Missing | P1 | A searchable live table: "what is this device talking to". |
-| Address Lists | Partial: Polaris lists only (`E/clients/rules.ts`, `E/wan.ts`) | P1 | Simple: named groups of devices and networks. |
-| Layer 7 Protocols | Missing | P3 | Regex on payload; prefer DPI later, order step 24. |
-| Connection tracking settings (timeouts, loose) | Missing | P3 | |
-| FastTrack | Partial: kept off for marked connections (`E/wan.ts`) | P3 | Toggle in advanced only. |
+| Item                                           | Polaris today                                                                                                                           | Priority | Notes                                                                                                                |
+| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------- |
+| Filter rules (input, forward, output)          | Partial: isolation between networks and `wan:keep-marks`, Polaris-owned only (`E/networks.ts`, `E/wan.ts`); no rule editor, no counters | P1       | Simple: a "who can reach what" matrix. Advanced: ordered rule table with counters, logging, comments. Order step 18. |
+| NAT: masquerade                                | Has: one per line (`E/wan.ts`)                                                                                                          | P1       |                                                                                                                      |
+| NAT: dst-nat (port forwarding)                 | Missing on RouterOS (Linux only, `A/forward-dialog.tsx`)                                                                                | P1       | Same dialog as Linux, plus hairpin NAT. Order step 6.                                                                |
+| NAT: src-nat, netmap, redirect                 | Missing                                                                                                                                 | P2       | Redirect powers force-DNS.                                                                                           |
+| Mangle                                         | Partial: connection and routing marks for load balancing (`E/wan.ts`); no editor                                                        | P2       |                                                                                                                      |
+| Raw                                            | Partial: per-device block and schedules (`E/clients/rules.ts`); no editor                                                               | P2       |                                                                                                                      |
+| Service ports (ftp, sip, h323, pptp helpers)   | Missing                                                                                                                                 | P3       |                                                                                                                      |
+| Connections (tracking table, kill)             | Missing                                                                                                                                 | P1       | A searchable live table: "what is this device talking to".                                                           |
+| Address Lists                                  | Partial: Polaris lists only (`E/clients/rules.ts`, `E/wan.ts`)                                                                          | P1       | Simple: named groups of devices and networks.                                                                        |
+| Layer 7 Protocols                              | Missing                                                                                                                                 | P3       | Regex on payload; prefer DPI later, order step 24.                                                                   |
+| Connection tracking settings (timeouts, loose) | Missing                                                                                                                                 | P3       |                                                                                                                      |
+| FastTrack                                      | Partial: kept off for marked connections (`E/wan.ts`)                                                                                   | P3       | Toggle in advanced only.                                                                                             |
 
 ### IP: Hotspot
 
-| Item | Polaris today | Priority | Notes |
-| --- | --- | --- | --- |
-| Servers, server profiles | Has: `portal/hotspot.ts` | P1 | |
-| Users, user profiles, vouchers | Has: `portal/hotspot.ts`, `portal/vouchers.ts` | P1 | |
-| Active sessions | Has: `portal/service.ts` (`/ip/hotspot/active`) | P1 | |
-| Walled garden | Partial: IP entries, `portal/hotspot.ts`; hostname entries Missing | P1 | |
-| IP bindings, hosts, cookies | Missing | P2 | Letting a device bypass the portal (a printer) belongs in the simple UI. |
-| Login page files | Has: uploaded through `/file` (`portal/files.ts`) | P1 | |
+| Item                           | Polaris today                                                      | Priority | Notes                                                                    |
+| ------------------------------ | ------------------------------------------------------------------ | -------- | ------------------------------------------------------------------------ |
+| Servers, server profiles       | Has: `portal/hotspot.ts`                                           | P1       |                                                                          |
+| Users, user profiles, vouchers | Has: `portal/hotspot.ts`, `portal/vouchers.ts`                     | P1       |                                                                          |
+| Active sessions                | Has: `portal/service.ts` (`/ip/hotspot/active`)                    | P1       |                                                                          |
+| Walled garden                  | Partial: IP entries, `portal/hotspot.ts`; hostname entries Missing | P1       |                                                                          |
+| IP bindings, hosts, cookies    | Missing                                                            | P2       | Letting a device bypass the portal (a printer) belongs in the simple UI. |
+| Login page files               | Has: uploaded through `/file` (`portal/files.ts`)                  | P1       |                                                                          |
 
 ### IPv6
 
-| Item | Polaris today | Priority | Notes |
-| --- | --- | --- | --- |
-| Addresses | Missing | P1 | |
-| DHCPv6 Client (prefix delegation) | Missing on RouterOS (the Linux plan has IPv6, `plan.ts`) | P1 | Order step 5. |
-| DHCPv6 Server | Missing | P2 | |
-| ND (router advertisements), neighbors | Partial: neighbors read for the client list (`E/clients/service.ts`); no RA settings | P1 | |
-| Firewall (filter, NAT, mangle, raw, address lists) | Partial: raw and address lists for per-device rules (`E/clients/rules.ts`); no filter | P1 | A device blocked on IPv4 is also blocked on IPv6 already; the default WAN-input filter is the gap. |
-| Pool, routes, settings, ND proxy | Missing | P2 | |
+| Item                                               | Polaris today                                                                         | Priority | Notes                                                                                              |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------- | -------- | -------------------------------------------------------------------------------------------------- |
+| Addresses                                          | Missing                                                                               | P1       |                                                                                                    |
+| DHCPv6 Client (prefix delegation)                  | Missing on RouterOS (the Linux plan has IPv6, `plan.ts`)                              | P1       | Order step 5.                                                                                      |
+| DHCPv6 Server                                      | Missing                                                                               | P2       |                                                                                                    |
+| ND (router advertisements), neighbors              | Partial: neighbors read for the client list (`E/clients/service.ts`); no RA settings  | P1       |                                                                                                    |
+| Firewall (filter, NAT, mangle, raw, address lists) | Partial: raw and address lists for per-device rules (`E/clients/rules.ts`); no filter | P1       | A device blocked on IPv4 is also blocked on IPv6 already; the default WAN-input filter is the gap. |
+| Pool, routes, settings, ND proxy                   | Missing                                                                               | P2       |                                                                                                    |
 
 ### MPLS
 
-| Item | Polaris today | Priority | Notes |
-| --- | --- | --- | --- |
-| LDP, interfaces, forwarding table, VPLS, TE tunnels | Missing | P3 | Provider-level; advanced only. |
+| Item                                                | Polaris today | Priority | Notes                          |
+| --------------------------------------------------- | ------------- | -------- | ------------------------------ |
+| LDP, interfaces, forwarding table, VPLS, TE tunnels | Missing       | P3       | Provider-level; advanced only. |
 
 ### Routing
 
-| Item | Polaris today | Priority | Notes |
-| --- | --- | --- | --- |
-| Tables | Partial: created for load-balanced lines (`E/wan.ts`) | P2 | |
-| BGP (connections, templates, sessions) | Missing | P3 | |
-| OSPF (instances, areas, interface templates, neighbors) | Missing | P3 | |
-| RIP | Missing | P3 | |
-| Filters (rules, selectors) | Missing | P3 | |
-| BFD | Missing | P3 | |
-| Route status, nexthops, stats | Missing | P2 | |
-| IGMP Proxy, PIM | Missing | P3 | |
+| Item                                                    | Polaris today                                         | Priority | Notes |
+| ------------------------------------------------------- | ----------------------------------------------------- | -------- | ----- |
+| Tables                                                  | Partial: created for load-balanced lines (`E/wan.ts`) | P2       |       |
+| BGP (connections, templates, sessions)                  | Missing                                               | P3       |       |
+| OSPF (instances, areas, interface templates, neighbors) | Missing                                               | P3       |       |
+| RIP                                                     | Missing                                               | P3       |       |
+| Filters (rules, selectors)                              | Missing                                               | P3       |       |
+| BFD                                                     | Missing                                               | P3       |       |
+| Route status, nexthops, stats                           | Missing                                               | P2       |       |
+| IGMP Proxy, PIM                                         | Missing                                               | P3       |       |
 
 ### System
 
-| Item | Polaris today | Priority | Notes |
-| --- | --- | --- | --- |
-| Resources (CPU, memory, uptime, version, board) | Partial: `/system/resource` read (`E/routeros.ts`, `E/network-service.ts`) | P1 | Simple: a health card. |
-| Clock, time zone, NTP client and server | Missing (NTP is only handed to DHCP clients) | P1 | A wrong clock breaks certificates and schedules. |
-| Identity | Missing | P1 | Rename the router. |
-| Users, groups, SSH keys, active, AAA | Missing | P1 | Simple: change the admin password, add a read-only user. Advanced: groups and policies. |
-| Packages, upgrade, RouterBOARD firmware | Missing | P1 | Simple: "update available", with channel (stable, long-term). |
-| Reboot, shutdown | Missing | P1 | |
-| Reset configuration | Missing | P2 | Destructive: typed confirmation, backup offered first. |
-| Backup, export | Missing | P1 | Order step 13. Download, or keep in Drive. |
-| Scheduler | Missing | P2 | Polaris schedules its own; existing entries are shown read-only. |
-| Scripts, script jobs, environment | Partial: an undo job is created and removed for the confirm window (`E/network-service.ts`); no editor | P2 | Never edit Polaris' own. |
-| Certificates (import, create, Let's Encrypt) | Missing | P2 | Needed for DoH, HTTPS to the router, hotspot HTTPS. |
-| Logging (rules, actions) | Missing | P1 | See Log. |
-| LEDs | Missing | P3 | |
-| Health (temperature, voltage, fans, PSU) | Missing | P2 | Alerts would join `R/alerts/`. |
-| History (undo/redo list) | Missing; Polaris keeps its own confirm-or-undo | P3 | |
-| Watchdog, auto-upgrade | Missing | P2 | |
-| RouterBOARD settings (boot device, protected bootloader, mode button) | Missing | P3 | |
-| Safe Mode | Has an equivalent: the 120 s confirm window and undo job (`E/network-service.ts`) | P1 | |
-| Support file, password, license, disks, hardware | Missing | P3 | The support file download is P2. |
+| Item                                                                  | Polaris today                                                                                                                                                                                                                                                                                                                                                                                              | Priority | Notes                                                                                   |
+| --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | --------------------------------------------------------------------------------------- |
+| Resources (CPU, memory, uptime, version, board)                       | Has: System > Overview health card with disk, serial, temperature and voltage where reported (`E/system.ts` `readHealth`, `A/equipment/system-panel.tsx`)                                                                                                                                                                                                                                                  | P1       | Simple: a health card.                                                                  |
+| Clock, time zone, NTP client and server                               | Partial: time zone and NTP client (on/off, up to 4 servers) are editable, `E/system.ts` (parsing), `E/system-service.ts` (calls), `A/equipment/system-*.tsx` (screens); NTP server and sync status not shown                                                                                                                                                                                               | P1       | A wrong clock breaks certificates and schedules.                                        |
+| Identity                                                              | Has: rename in System > Overview (`E/system-service.ts` `setIdentity`)                                                                                                                                                                                                                                                                                                                                     | P1       | Rename the router.                                                                      |
+| Users, groups, SSH keys, active, AAA                                  | Partial: users list, add, change password, move between groups, remove (`A/equipment/system-users.tsx`); the account Polaris signs in with cannot be removed, moved or re-keyed from here, so the router's own admin password is not changeable yet; group policies are read, not edited; no SSH keys, active sessions or AAA                                                                              | P1       | Simple: change the admin password, add a read-only user. Advanced: groups and policies. |
+| Packages, upgrade, RouterBOARD firmware                               | Partial: installed vs latest, check for updates, install (confirmed, warns of the reboot) and RouterBOARD firmware upgrade (`A/equipment/system-updates.tsx`); the channel is shown, not changed; individual packages are not listed                                                                                                                                                                       | P1       | Simple: "update available", with channel (stable, long-term).                           |
+| Reboot, shutdown                                                      | Partial: reboot with confirmation (`E/system-service.ts` `reboot`); no shutdown                                                                                                                                                                                                                                                                                                                            | P1       |                                                                                         |
+| Reset configuration                                                   | Missing                                                                                                                                                                                                                                                                                                                                                                                                    | P2       | Destructive: typed confirmation, backup offered first.                                  |
+| Backup, export                                                        | Partial: binary backup and text export made on demand, kept on the router, history list and removal; only the text export downloads through Polaris, and only when the router returns it whole (REST cuts file contents at a few KiB, so a binary backup or a large export stays on the router - an SFTP or `/tool/fetch` path is the follow-up); restore is P2 and not built, nor is a copy kept in Drive | P1       | Order step 13. Download, or keep in Drive.                                              |
+| Scheduler                                                             | Missing                                                                                                                                                                                                                                                                                                                                                                                                    | P2       | Polaris schedules its own; existing entries are shown read-only.                        |
+| Scripts, script jobs, environment                                     | Partial: an undo job is created and removed for the confirm window (`E/network-service.ts`); no editor                                                                                                                                                                                                                                                                                                     | P2       | Never edit Polaris' own.                                                                |
+| Certificates (import, create, Let's Encrypt)                          | Missing                                                                                                                                                                                                                                                                                                                                                                                                    | P2       | Needed for DoH, HTTPS to the router, hotspot HTTPS.                                     |
+| Logging (rules, actions)                                              | Missing                                                                                                                                                                                                                                                                                                                                                                                                    | P1       | See Log.                                                                                |
+| LEDs                                                                  | Missing                                                                                                                                                                                                                                                                                                                                                                                                    | P3       |                                                                                         |
+| Health (temperature, voltage, fans, PSU)                              | Partial: temperature and voltage shown on the health card; fans, PSU and alerts not                                                                                                                                                                                                                                                                                                                        | P2       | Alerts, order step 2.                                                                   |
+| History (undo/redo list)                                              | Missing; Polaris keeps its own confirm-or-undo                                                                                                                                                                                                                                                                                                                                                             | P3       |                                                                                         |
+| Watchdog, auto-upgrade                                                | Missing                                                                                                                                                                                                                                                                                                                                                                                                    | P2       |                                                                                         |
+| RouterBOARD settings (boot device, protected bootloader, mode button) | Missing                                                                                                                                                                                                                                                                                                                                                                                                    | P3       |                                                                                         |
+| Safe Mode                                                             | Has an equivalent: the 120 s confirm window and undo job (`E/network-service.ts`)                                                                                                                                                                                                                                                                                                                          | P1       |                                                                                         |
+| Support file, password, license, disks, hardware                      | Missing                                                                                                                                                                                                                                                                                                                                                                                                    | P3       | The support file download is P2.                                                        |
 
 ### Queues
 
-| Item | Polaris today | Priority | Notes |
-| --- | --- | --- | --- |
-| Simple queues | Partial: per-device speed cap (`E/clients/rules.ts`, `/queue/simple`); no editor, no per-network cap or burst | P1 | Simple: a speed limit on a device or network. Advanced: target, max-limit, burst, priority, parent. |
-| Queue tree | Missing | P2 | |
-| Queue types (PCQ, fq_codel, CAKE) | Missing | P1 | A "reduce lag under load" toggle is the simple form. |
-| Interface queues | Missing | P3 | |
+| Item                              | Polaris today                                                                                                 | Priority | Notes                                                                                               |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------- | -------- | --------------------------------------------------------------------------------------------------- |
+| Simple queues                     | Partial: per-device speed cap (`E/clients/rules.ts`, `/queue/simple`); no editor, no per-network cap or burst | P1       | Simple: a speed limit on a device or network. Advanced: target, max-limit, burst, priority, parent. |
+| Queue tree                        | Missing                                                                                                       | P2       |                                                                                                     |
+| Queue types (PCQ, fq_codel, CAKE) | Missing                                                                                                       | P1       | A "reduce lag under load" toggle is the simple form.                                                |
+| Interface queues                  | Missing                                                                                                       | P3       |                                                                                                     |
 
 ### Files, Log, RADIUS
 
-| Item | Polaris today | Priority | Notes |
-| --- | --- | --- | --- |
-| Files (list, upload, download, delete) | Partial: upload for portal pages (`portal/files.ts`, `/file`); no browser | P2 | Backups and exports land here, so it follows Backup. |
-| Log (live, filters, topics) | Missing | P1 | Searchable, filtered by topic, readable without a terminal. |
-| Logging actions (remote syslog, memory size) | Missing | P2 | |
-| RADIUS (servers, incoming, services) | Missing | P2 | Hotspot and 802.1X with Polaris as the server is a later step. |
+| Item                                         | Polaris today                                                                                                                                                                                          | Priority | Notes                                                          |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------- | -------------------------------------------------------------- |
+| Files (list, upload, download, delete)       | Partial: upload for portal pages (`portal/files.ts`, `/file`); no browser                                                                                                                              | P2       | Backups and exports land here, so it follows Backup.           |
+| Log (live, filters, topics)                  | Partial: recent entries newest first, topic filter, search, pages of 50 up to 200 (`E/system.ts` `logPage`, `A/equipment/system-log.tsx`); not live (refresh button), reads the router's in-memory log | P1       | Searchable, filtered by topic, readable without a terminal.    |
+| Logging actions (remote syslog, memory size) | Missing                                                                                                                                                                                                | P2       |                                                                |
+| RADIUS (servers, incoming, services)         | Missing                                                                                                                                                                                                | P2       | Hotspot and 802.1X with Polaris as the server is a later step. |
 
 ### Tools
 
-| Item | Polaris today | Priority | Notes |
-| --- | --- | --- | --- |
-| Ping, traceroute | Missing (WAN probes exist, `E/wan.ts`, but no tool) | P1 | Run from the router, results on screen. |
-| Torch | Missing | P2 | Live per-flow view; Connections covers the simple case. |
-| Netwatch | Missing | P2 | Probes with up/down actions; alerts would join `R/alerts/`. |
-| Bandwidth test, speed test | Missing | P1 | Order step 4. |
-| IP Scan | Missing | P3 | |
-| Packet Sniffer, Traffic Generator | Missing | P3 | A capture download is P2. |
-| Graphing | Missing | P1 | Per interface and per queue; Polaris draws its own. |
-| E-mail, SMS | Missing | P3 | Polaris sends alerts itself. |
-| MAC Server (MAC Telnet, MAC-WinBox, MAC ping) | Missing | P2 | Show whether it is open to the LAN; offer to close it. |
-| Profile (CPU by process) | Missing | P3 | |
-| Wake on LAN | Missing | P1 | A home or office uses it daily. |
-| Fetch, RoMON, DNS lookup, flood ping | Missing | P3 | |
+| Item                                          | Polaris today                                       | Priority | Notes                                                       |
+| --------------------------------------------- | --------------------------------------------------- | -------- | ----------------------------------------------------------- |
+| Ping, traceroute                              | Missing (WAN probes exist, `E/wan.ts`, but no tool) | P1       | Run from the router, results on screen.                     |
+| Torch                                         | Missing                                             | P2       | Live per-flow view; Connections covers the simple case.     |
+| Netwatch                                      | Missing                                             | P2       | Probes with up/down actions; alerts would join `R/alerts/`. |
+| Bandwidth test, speed test                    | Missing                                             | P1       | Order step 4.                                               |
+| IP Scan                                       | Missing                                             | P3       |                                                             |
+| Packet Sniffer, Traffic Generator             | Missing                                             | P3       | A capture download is P2.                                   |
+| Graphing                                      | Missing                                             | P1       | Per interface and per queue; Polaris draws its own.         |
+| E-mail, SMS                                   | Missing                                             | P3       | Polaris sends alerts itself.                                |
+| MAC Server (MAC Telnet, MAC-WinBox, MAC ping) | Missing                                             | P2       | Show whether it is open to the LAN; offer to close it.      |
+| Profile (CPU by process)                      | Missing                                             | P3       |                                                             |
+| Wake on LAN                                   | Missing                                             | P1       | A home or office uses it daily.                             |
+| Fetch, RoMON, DNS lookup, flood ping          | Missing                                             | P3       |                                                             |
 
 ### Container, Dot1X, Partition
 
-| Item | Polaris today | Priority | Notes |
-| --- | --- | --- | --- |
-| Container (images, mounts, envs, config) | Missing | P3 | Polaris deploys containers elsewhere. |
-| Dot1X (802.1X server and client, MAC auth) | Missing | P2 | Wired port security for offices. |
-| Partition (RouterBOARD dual-boot) | Missing | P3 | |
+| Item                                       | Polaris today | Priority | Notes                                 |
+| ------------------------------------------ | ------------- | -------- | ------------------------------------- |
+| Container (images, mounts, envs, config)   | Missing       | P3       | Polaris deploys containers elsewhere. |
+| Dot1X (802.1X server and client, MAC auth) | Missing       | P2       | Wired port security for offices.      |
+| Partition (RouterBOARD dual-boot)          | Missing       | P3       |                                       |
 
 ---
 
@@ -593,24 +593,26 @@ Each unit is meant to fit one PR. Prefer items that reuse what is already read.
 
 1. **Land the open PRs** (#1701, #1702, #1703, #1705, #1707) - nothing below
    should start on the same files before they merge.
-1a. **Router management basics (WinBox System, P1)** - health card, identity,
+   1a. **Router management basics (WinBox System, P1)** - health card, identity,
    clock and NTP, admin password and users, services check (close winbox,
-   telnet, ftp, www), reboot, firmware upgrade, backup and export (M).
+   telnet, ftp, www), reboot, firmware upgrade, backup and export (M). Built:
+   everything but the services check, the admin-password change and backup
+   restore (P2); see the System table.
 2. **Starlink line status** (dish state, obstruction, outage) on the WAN panel,
    finishing the in-progress work (M).
 3. **WAN health history and speed test** - keep probe latency and loss per line,
    graph it, on-demand and scheduled speed test (M).
-3a. **Router diagnostics (WinBox Log and Tools, P1)** - log viewer with topics,
+   3a. **Router diagnostics (WinBox Log and Tools, P1)** - log viewer with topics,
    ping, traceroute, Wake on LAN, interface and queue graphs (M).
 4. **PPPoE and IPv6 on RouterOS lines** - brings RouterOS to the Linux level (M).
-4a. **WinBox Interfaces and IP gaps, P1** - Ethernet and PoE settings,
+   4a. **WinBox Interfaces and IP gaps, P1** - Ethernet and PoE settings,
    interface enable/disable with counters, address and static-route editors,
    DHCP client options, hotspot walled-garden hostnames (M).
 5. **Port forwards on RouterOS**, same dialog as Linux (M).
-5a. **DNS, DDNS and UPnP (WinBox IP, P1)** - static DNS entries, DoH, cache
+   5a. **DNS, DDNS and UPnP (WinBox IP, P1)** - static DNS entries, DoH, cache
    flush, IP Cloud/DDNS hostname, UPnP toggle and mappings, live Connections
    table with kill (M).
-5b. **Queues (WinBox Queues, P1)** - simple-queue editor per device and network,
+   5b. **Queues (WinBox Queues, P1)** - simple-queue editor per device and network,
    smart queue (fq_codel or CAKE) toggle (M).
 6. **Per-client traffic**: live rate and totals per device from RouterOS
    (accounting or queue counters) and AP bytes (M).
@@ -625,9 +627,9 @@ Each unit is meant to fit one PR. Prefer items that reuse what is already read.
     DoH endpoints) (M).
 12. **Config history, diff and restore, scheduled router backups** (M).
 13. **UniFi firmware status and upgrade, AP restart and locate** (M).
-13a. **Wi-Fi on RouterOS radios (WinBox WiFi, P1)** - SSID, password, band,
-   channel and power through the `wifi` package, the same dialog as UniFi, and
-   radio clients merged into Clients (L).
+    13a. **Wi-Fi on RouterOS radios (WinBox WiFi, P1)** - SSID, password, band,
+    channel and power through the `wifi` package, the same dialog as UniFi, and
+    radio clients merged into Clients (L).
 14. **Channel, width and power per AP, band steering and minimum RSSI** (L).
 15. **Per-SSID schedule, rate limit and MAC filter** (M).
 16. **Topology map** from the bridge, port and AP data already read (L).
