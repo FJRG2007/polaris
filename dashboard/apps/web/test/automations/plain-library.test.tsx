@@ -19,7 +19,6 @@ vi.mock("@/lib/apps/install-presence", () => ({ isAppInstalled: vi.fn() }));
 import { MessagesWrapper } from "../setup/i18n";
 import { matchesSearch } from "@polaris/ui/automation-add";
 import * as catalog from "@/app/(app)/automations/[id]/node-catalog";
-import { LINKED_TEMPLATES } from "@/lib/automations/linked-templates";
 import { AdvancedBox } from "@/app/(app)/automations/[id]/advanced-box";
 import { filterGallery, galleryCards, type GalleryCard } from "@/app/(app)/automations/gallery";
 
@@ -150,16 +149,74 @@ describe("the gallery", () => {
         expect(filterGallery(cards, "zzz", appName)).toEqual([]);
     });
 
-    it("carries each of Places' templates, by the ids Places itself lists", () => {
+    it("carries each of Places' templates from its manifest, by the ids Places itself lists", () => {
         const source = readFileSync(
             resolve(__dirname, "../../../places/src/lib/automation-kinds.ts"),
             "utf8"
         );
         const listed = /export const TEMPLATES = \[([^\]]*)\] as const/.exec(source)?.[1] ?? "";
         const ids = [...listed.matchAll(/"([A-Za-z]+)"/g)].map((match) => match[1]);
-        expect(LINKED_TEMPLATES.map((template) => template.key)).toEqual(ids);
-        for (const template of LINKED_TEMPLATES)
-            expect(template.href).toContain(`template=${template.key}`);
+        const manifest = JSON.parse(
+            readFileSync(resolve(__dirname, "../../../places/package.json"), "utf8")
+        ) as {
+            polaris: {
+                catalog: {
+                    automationTemplateLinks: {
+                        key: string;
+                        href: string;
+                        permission: string;
+                        name: Record<string, string>;
+                        description: Record<string, string>;
+                    }[];
+                };
+            };
+        };
+        const links = manifest.polaris.catalog.automationTemplateLinks;
+        expect(links.map((link) => link.key)).toEqual(ids);
+        for (const link of links) {
+            expect(link.href).toBe(`/places/devices/automations/new?template=${link.key}`);
+            expect(Object.keys(link.name).sort()).toEqual(["en-US", "es-ES"]);
+        }
+    });
+
+    it("registers an app's template links in the reader's language, and refuses a path outside the app", () => {
+        const word = { name: "Name", description: "Does it." };
+        core.registerAppTemplateLinks("demo", [
+            {
+                key: "ok",
+                href: "/demo/new?template=ok",
+                permission: "demo.read",
+                words: { "en-US": word, "es-ES": { name: "Nombre", description: "Lo hace." } }
+            },
+            {
+                key: "away",
+                href: "//evil.example/x",
+                permission: "demo.read",
+                words: { "en-US": word }
+            },
+            {
+                key: "scheme",
+                href: "https://evil.example/x",
+                permission: "demo.read",
+                words: { "en-US": word }
+            },
+            { key: "english", href: "/demo/new", permission: "demo.read", words: {} }
+        ]);
+        expect(core.appTemplateLinks("es-ES").filter((link) => link.app === "demo")).toEqual([
+            {
+                key: "demo.ok",
+                app: "demo",
+                href: "/demo/new?template=ok",
+                permission: "demo.read",
+                name: "Nombre",
+                description: "Lo hace."
+            }
+        ]);
+        expect(core.appTemplateLinks("fr-FR").find((link) => link.key === "demo.ok")?.name).toBe(
+            "Name"
+        );
+        core.retainAppTemplateLinks([]);
+        expect(core.appTemplateLinks("en-US")).toEqual([]);
     });
 });
 

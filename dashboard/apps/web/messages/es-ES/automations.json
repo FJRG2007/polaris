@@ -64,8 +64,7 @@
         "blankHint": "Elige tú el disparador y los pasos.",
         "templates": "Plantillas",
         "searchTemplates": "Buscar plantillas",
-        "noTemplates": "Ninguna plantilla coincide con \"{term}\"",
-        "opensApp": "Se abre en {app}"
+        "noTemplates": "Ninguna plantilla coincide con \"{term}\""
     },
     "editor": {
         "back": "Automatizaciones",
@@ -1081,24 +1080,6 @@
             "description": "Una dirección para monitores y scripts; cada alerta llega como aviso.",
             "noticeTitle": "{title}",
             "noticeBody": "{message}"
-        },
-        "linked": {
-            "autoOff": {
-                "name": "Apagar lo que queda encendido",
-                "description": "Apaga una luz, enchufe o cierre tras un rato encendido."
-            },
-            "schedule": {
-                "name": "Encender y apagar equipos con horario",
-                "description": "Fija a qué hora se enciende y se apaga un equipo, día a día."
-            },
-            "follow": {
-                "name": "Si cambia un equipo, ajustar otro",
-                "description": "Un equipo sigue lo que hace otro."
-            },
-            "mirror": {
-                "name": "Sincronizar equipos",
-                "description": "Equipos que siempre comparten el mismo estado."
-            }
         }
     },
     "picker": {

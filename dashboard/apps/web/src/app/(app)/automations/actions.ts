@@ -11,7 +11,7 @@ import { appAutomationNodeSlots } from "@/lib/app-extensions/registry";
 import { z } from "zod";
 import * as core from "@polaris/core";
 import { revalidatePath } from "next/cache";
-import { requirePermission } from "@/lib/session";
+import { requirePermission, sessionCan } from "@/lib/session";
 import { getTranslations } from "@/lib/i18n/request";
 import { translate } from "@/lib/i18n/translate";
 import * as service from "@/lib/automations/service";
@@ -21,10 +21,6 @@ import { stepUpGranted } from "@/lib/step-up-grant";
 import * as secrets from "@/lib/automations/secrets";
 import * as organize from "@/lib/automations/organize";
 import * as appEvents from "@/lib/automations/app-events";
-import {
-    availableLinkedTemplates,
-    type LinkedTemplateCard
-} from "@/lib/automations/linked-templates";
 import { getLocale } from "@/lib/i18n/request";
 import { appWordsFor, type AppWords } from "@/lib/automations/app-words";
 import { scopeOrgIdFor } from "@/lib/workspace-scope";
@@ -176,6 +172,11 @@ export interface AppTemplateCard {
     readonly description: string;
 }
 
+/** A template an installed app builds on its own screens, as the gallery shows it: picking it opens `href`. */
+export interface LinkedTemplateCard extends AppTemplateCard {
+    readonly href: string;
+}
+
 /**
  * The shelves this account may create an automation on (its own, and the
  * organizations it administers), and the templates it may start from.
@@ -193,21 +194,21 @@ export async function creatableShelvesAction(): Promise<
 > {
     try {
         const who = await actor();
-        const [orgs, openOrgId, templates, linked, t] = await Promise.all([
+        const [orgs, openOrgId, templates] = await Promise.all([
             listAdministeredOrgs(who),
             scopeOrgIdFor(who.id),
-            availableTemplates(),
-            requirePermission("automations.use").then(availableLinkedTemplates),
-            getTranslations("automations")
+            availableTemplates()
         ]);
         const locale = await getLocale();
-        const linkedTemplates = linked.map((template) => ({
-            key: `${template.app}.${template.key}`,
-            app: template.app,
-            href: template.href,
-            name: t(`templates.linked.${template.key}.name`),
-            description: t(`templates.linked.${template.key}.description`)
-        }));
+        // The ones an installed app builds itself, only for somebody who may use that app.
+        const user = await requirePermission("automations.use");
+        const linkedTemplates: LinkedTemplateCard[] = [];
+        for (const link of core.appTemplateLinks(locale)) {
+            if (!(await sessionCan(user, link.permission as core.Permission).catch(() => false)))
+                continue;
+            const { permission: _permission, ...card } = link;
+            linkedTemplates.push(card);
+        }
         const appTemplates = templates.flatMap((key) => {
             const view = core.appTemplateView(key, locale);
             return view

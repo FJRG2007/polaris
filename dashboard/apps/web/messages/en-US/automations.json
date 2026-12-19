@@ -64,8 +64,7 @@
         "blankHint": "Pick the trigger and steps yourself.",
         "templates": "Templates",
         "searchTemplates": "Search templates",
-        "noTemplates": "No template matches \"{term}\"",
-        "opensApp": "Opens in {app}"
+        "noTemplates": "No template matches \"{term}\""
     },
     "editor": {
         "back": "Automations",
@@ -1081,24 +1080,6 @@
             "description": "An address for monitors and scripts; each alert becomes a notification.",
             "noticeTitle": "{title}",
             "noticeBody": "{message}"
-        },
-        "linked": {
-            "autoOff": {
-                "name": "Turn off a device left on",
-                "description": "Switch a light, outlet or lock back after it has been on for a while."
-            },
-            "schedule": {
-                "name": "Turn devices on and off on a schedule",
-                "description": "Set the times a device comes on and goes off, day by day."
-            },
-            "follow": {
-                "name": "When one device changes, set another",
-                "description": "A device follows what another one does."
-            },
-            "mirror": {
-                "name": "Keep devices in sync",
-                "description": "Devices that always share the same state."
-            }
         }
     },
     "picker": {
