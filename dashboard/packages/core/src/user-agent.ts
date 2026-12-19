@@ -190,6 +190,15 @@ function mobileFromUserAgent(userAgent: string): { name: string; version: string
     return version ? { name: POLARIS_MOBILE, version } : null;
 }
 
+/**
+ * The Polaris app a user-agent belongs to - the desktop app or the phone app -
+ * or null for a browser. For a client reading its own `navigator.userAgent`,
+ * where the brand hints of an Electron window name Chrome.
+ */
+export function polarisAppName(userAgent: string): string | null {
+    return (desktopFromUserAgent(userAgent) ?? mobileFromUserAgent(userAgent))?.name ?? null;
+}
+
 function browserFromUserAgent(userAgent: string): { name: string; version: string | null } {
     const app = desktopFromUserAgent(userAgent) ?? mobileFromUserAgent(userAgent);
     if (app) return app;

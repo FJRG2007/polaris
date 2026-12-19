@@ -19,7 +19,10 @@ export interface ResourceRow {
     lastError: string | null;
     nextDueAt: string | null;
     copyCount: number;
+    /** Every kept copy together. */
     sizeBytes: number;
+    /** The newest kept copy alone, or null with none. */
+    lastSizeBytes: number | null;
     destinations: string[];
     canRestore: boolean;
     /** What putting a copy back does, worded by the app whose kind it is. */

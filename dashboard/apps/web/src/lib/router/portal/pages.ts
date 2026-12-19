@@ -74,26 +74,46 @@ export function escapeHtml(value: string): string {
     );
 }
 
+/**
+ * The sign-in screen's look (`app/oauth/login`): the same card on the same
+ * background, the star and the name above the title, the same colors from the
+ * design tokens (`packages/ui/src/styles/tokens.css`), dark unless the phone asks
+ * for light. Inlined, since a guest reaches this one path of Polaris and nothing
+ * else - not its scripts, its fonts or its stylesheets.
+ */
 const STYLE = `
+:root{--bg:hsl(225 12% 5%);--card:hsl(225 11% 9%);--fg:hsl(220 14% 96%);--muted:hsl(222 10% 66%);--border:hsl(225 10% 16%);--input:hsl(225 12% 5%);--primary:hsl(258 82% 62%);--ring:hsl(258 88% 66%);--danger-ink:hsl(356 86% 72%);--danger-soft:hsl(356 68% 57% / .14);--danger-edge:hsl(356 68% 57% / .34);color-scheme:dark}
+@media (prefers-color-scheme:light){:root{--bg:hsl(225 24% 97%);--card:#fff;--fg:hsl(225 22% 12%);--muted:hsl(225 10% 40%);--border:hsl(225 16% 89%);--input:#fff;--primary:hsl(258 78% 55%);--ring:hsl(258 78% 56%);--danger-ink:hsl(356 70% 40%);--danger-soft:hsl(356 64% 48% / .1);--danger-edge:hsl(356 64% 48% / .28);color-scheme:light}}
 *{box-sizing:border-box}
-body{margin:0;font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;background:#0f1115;color:#e8eaee}
-main{max-width:26rem;margin:0 auto;padding:1.5rem 1rem 2rem}
-.brand{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#8d93a1;margin:0 0 1rem}
-h1{font-size:18px;margin:0 0 .25rem}
-h2{font-size:14px;margin:0 0 .5rem}
-p{margin:0 0 .75rem;color:#b8bcc7;font-size:14px}
-.card{background:#171a21;border:1px solid #262a33;border-radius:10px;padding:1rem;margin:0 0 1rem}
-label{display:block;font-size:12px;color:#b8bcc7;margin:0 0 .25rem}
-input[type=text],input[type=email],input[type=tel]{width:100%;font:inherit;font-size:16px;padding:.6rem .7rem;border-radius:8px;border:1px solid #333845;background:#0f1115;color:#e8eaee;margin:0 0 .75rem}
-input:focus{outline:2px solid #6c8cff;outline-offset:1px}
-.check{display:flex;gap:.5rem;align-items:flex-start;font-size:12px;margin:0 0 .75rem}
-.check input{margin-top:.2rem}
-button{width:100%;font:inherit;font-weight:600;padding:.7rem;border-radius:8px;border:0;background:#6c8cff;color:#0b0d12;cursor:pointer}
-.hint,.small{font-size:12px;color:#8d93a1}
-.terms{max-height:8rem;overflow:auto;white-space:pre-wrap;font-size:12px;color:#b8bcc7;border:1px solid #262a33;border-radius:8px;padding:.5rem;margin:0 0 .75rem}
-.error{background:#2a1517;border:1px solid #5a2429;color:#ffb3b8;border-radius:8px;padding:.6rem .75rem;margin:0 0 1rem;font-size:13px}
-.or{text-align:center;font-size:12px;color:#8d93a1;margin:0 0 1rem}
+body{margin:0;min-height:100dvh;display:grid;place-items:center;padding:1rem;font:14px/1.5 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--fg);-webkit-font-smoothing:antialiased}
+.card{width:100%;max-width:24rem;background:var(--card);border:1px solid var(--border);border-radius:.5rem}
+.head{display:flex;flex-direction:column;align-items:center;gap:.125rem;padding:.75rem 1rem;border-bottom:1px solid var(--border);text-align:center}
+.mark{display:flex;align-items:center;gap:.5rem;margin-bottom:.25rem;font-size:13px;font-weight:600;letter-spacing:-.01em}
+.mark svg{width:18px;height:18px;color:var(--primary);flex-shrink:0}
+h1{font-size:17px;font-weight:600;letter-spacing:-.01em;margin:0}
+.lead{margin:0;font-size:13px;color:var(--muted)}
+.body{padding:1rem;display:flex;flex-direction:column;gap:1rem}
+form{display:flex;flex-direction:column;gap:.75rem;margin:0}
+h2{font-size:14px;font-weight:600;margin:0}
+p{margin:0}
+.field{display:flex;flex-direction:column;gap:.25rem}
+label{font-size:13px;font-weight:500}
+input[type=text]{width:100%;height:2.25rem;font:inherit;font-size:16px;padding:0 .75rem;border-radius:.375rem;border:1px solid var(--border);background:var(--input);color:var(--fg)}
+input:focus-visible{outline:2px solid var(--ring);outline-offset:1px}
+.check{display:flex;gap:.5rem;align-items:flex-start;font-size:13px;font-weight:400}
+.check input{margin:.2rem 0 0;accent-color:var(--primary)}
+button{height:2.25rem;font:inherit;font-weight:500;border-radius:.375rem;border:0;background:var(--primary);color:#fff;cursor:pointer}
+button:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+.hint{font-size:12px;color:var(--muted)}
+.terms{max-height:8rem;overflow:auto;white-space:pre-wrap;font-size:12px;color:var(--muted);border:1px solid var(--border);border-radius:.375rem;padding:.5rem}
+.error{background:var(--danger-soft);border:1px solid var(--danger-edge);color:var(--danger-ink);border-radius:.375rem;padding:.5rem .75rem;font-size:13px}
+.or{display:flex;align-items:center;gap:.75rem;font-size:12px;color:var(--muted)}
+.or::before,.or::after{content:"";flex:1;border-top:1px solid var(--border)}
 `;
+
+/** The Polaris star (`PolarisStar` in `@polaris/ui`). */
+const STAR =
+    '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 4l1.9 6.6L20 12l-6.1 1.4L12 20l-1.9-6.6L4 12l6.1-1.4L12 4z"/></svg>';
 
 export interface PortalPageInput {
     readonly language: PortalLanguage;
@@ -127,31 +147,30 @@ export function renderPortalPage(input: PortalPageInput): string {
         refused: words.refused
     };
     const voucher = takesVouchers(config)
-        ? `<form class="card" method="post" action="${PORTAL_PATH}">${hidden("voucher")}
+        ? `<form method="post" action="${PORTAL_PATH}">${hidden("voucher")}
 <h2>${words.voucherTitle}</h2>
-<label for="code">${words.code}</label>
+<div class="field"><label for="code">${words.code}</label>
 <input id="code" name="code" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="24" required>
-<p class="hint">${words.codeHint}</p>
+<p class="hint">${words.codeHint}</p></div>
 <button type="submit">${words.connect}</button></form>`
         : "";
     const register = takesRegistration(config)
-        ? `<form class="card" method="post" action="${PORTAL_PATH}">${hidden("register")}
-<h2>${words.registerTitle}</h2>
-<p>${words.registerLead}</p>
-<label for="guest-name">${words.name}</label>
-<input id="guest-name" name="name" type="text" autocomplete="name" maxlength="80" required value="${escapeHtml(input.typed?.name ?? "")}">
-<label for="guest-contact">${words.contact}</label>
-<input id="guest-contact" name="contact" type="text" inputmode="email" autocomplete="email" maxlength="254" required value="${escapeHtml(input.typed?.contact ?? "")}">
+        ? `<form method="post" action="${PORTAL_PATH}">${hidden("register")}
+<div><h2>${words.registerTitle}</h2><p class="hint">${words.registerLead}</p></div>
+<div class="field"><label for="guest-name">${words.name}</label>
+<input id="guest-name" name="name" type="text" autocomplete="name" maxlength="80" required value="${escapeHtml(input.typed?.name ?? "")}"></div>
+<div class="field"><label for="guest-contact">${words.contact}</label>
+<input id="guest-contact" name="contact" type="text" inputmode="email" autocomplete="email" maxlength="254" required value="${escapeHtml(input.typed?.contact ?? "")}"></div>
 ${
     config.terms
-        ? `<label>${words.terms}</label><div class="terms">${escapeHtml(config.terms)}</div>
+        ? `<div class="field"><label>${words.terms}</label><div class="terms">${escapeHtml(config.terms)}</div></div>
 <label class="check"><input type="checkbox" name="accept" value="on" required><span>${words.accept}</span></label>`
         : ""
 }
 <button type="submit">${words.connect}</button>
-<p class="small" style="margin-top:.75rem">${words.privacy.replace("{days}", String(config.retentionDays))}</p></form>`
+<p class="hint">${words.privacy.replace("{days}", String(config.retentionDays))}</p></form>`
         : "";
     const both = voucher && register ? `<p class="or">${words.or}</p>` : "";
     const error = input.problem ? `<div class="error" role="alert">${problem[input.problem]}</div>` : "";
-    return `<!DOCTYPE html><html lang="${input.language === "es-ES" ? "es" : "en"}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>${escapeHtml(input.name)}</title><style>${STYLE}</style></head><body><main><p class="brand">Polaris</p><h1>${words.title}</h1><p>${escapeHtml(words.lead.replace("{name}", input.name))}</p>${error}${voucher}${both}${register}</main></body></html>`;
+    return `<!DOCTYPE html><html lang="${input.language === "es-ES" ? "es" : "en"}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>${escapeHtml(`Polaris - ${input.name}`)}</title><style>${STYLE}</style></head><body><main class="card"><header class="head"><span class="mark">${STAR}Polaris</span><h1>${words.title}</h1><p class="lead">${escapeHtml(words.lead.replace("{name}", input.name))}</p></header><div class="body">${error}${voucher}${both}${register}</div></main></body></html>`;
 }
