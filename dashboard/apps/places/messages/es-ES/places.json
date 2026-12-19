@@ -2332,6 +2332,20 @@
         "confirmDeleteLabel": "Eliminar en todo",
         "deleteLabelUsed": "{count, plural, one {# automatización la usa y dejará de actuar sobre ella.} other {# automatizaciones la usan y dejarán de actuar sobre ella.}}"
     },
+    "matterScan": {
+        "scan": "Escanear QR",
+        "typeInstead": "Escribir el código",
+        "title": "Escanear código QR",
+        "intro": "Apunta la cámara al código QR de Matter del dispositivo o de su app, o elige una foto de él.",
+        "start": "Abrir cámara",
+        "stop": "Parar cámara",
+        "upload": "Elegir una foto",
+        "noCamera": "No se pudo abrir ninguna cámara aquí. Elige una foto del código QR o escribe el código.",
+        "denied": "Se bloqueó el acceso a la cámara. Permítelo para este sitio en el navegador, elige una foto del código o escribe el código.",
+        "notFound": "No se encontró ningún código QR en esa foto. Prueba con una más nítida o escribe el código.",
+        "notPicture": "No se pudo leer ese archivo como una foto.",
+        "notMatter": "Ese código QR no es de Matter. Usa el del dispositivo o el de su app."
+    },
     "connect": {
         "reconnectTitle": "Reconectar {name}",
         "recommended": "Recomendado",

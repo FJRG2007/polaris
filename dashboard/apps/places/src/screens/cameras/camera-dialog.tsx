@@ -30,6 +30,7 @@ import {
     vendorNote
 } from "../../lib/vendors";
 import { usePlacesT } from "../use-places-t";
+import { MatterScan } from "../matter-scan";
 import { MachinePicker } from "../machine-picker";
 import { CameraRoutes } from "./camera-routes";
 import { AddressFollowNotice } from "./address-follow-notice";
@@ -718,6 +719,9 @@ export function CameraDialog({
                                             codeIssue === "format" || codeIssue === "check"
                                         }
                                     />
+                                    {matterAdded ? null : (
+                                        <MatterScan onCode={(code) => set("password", code)} />
+                                    )}
                                 </Field>
                             ) : (
                                 <Field
