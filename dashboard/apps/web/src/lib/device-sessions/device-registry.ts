@@ -79,13 +79,66 @@ async function mergeDevices(tx: Tx, target: string, others: readonly string[]): 
         where: { id: { in: [target, ...others] } },
         _min: { firstSeenAt: true }
     });
+    // A name the account gave one of them survives the fold, the target's first.
+    const named = await tx.sessionDevice.findFirst({
+        where: { id: { in: [target, ...others] }, customLabel: { not: null } },
+        orderBy: { customLabelAt: "desc" },
+        select: { id: true, customLabel: true, customLabelAt: true }
+    });
+    const keepName =
+        named && named.id !== target
+            ? (await tx.sessionDevice.count({ where: { id: target, customLabel: { not: null } } })) === 0
+            : false;
     await tx.sessionDevice.deleteMany({ where: { id: { in: [...others] } } });
-    if (firstSeen._min.firstSeenAt) {
-        await tx.sessionDevice.update({
-            where: { id: target },
-            data: { firstSeenAt: firstSeen._min.firstSeenAt }
+    await tx.sessionDevice.update({
+        where: { id: target },
+        data: {
+            ...(firstSeen._min.firstSeenAt ? { firstSeenAt: firstSeen._min.firstSeenAt } : {}),
+            ...(keepName ? { customLabel: named!.customLabel, customLabelAt: named!.customLabelAt } : {})
+        }
+    });
+}
+
+/**
+ * Name one of the account's devices, or clear the name with null. Shown marked
+ * as the account's own, beside what Polaris detected. False when the device is
+ * not the account's.
+ */
+export async function nameSessionDevice(
+    userId: string,
+    deviceId: string,
+    name: string | null
+): Promise<boolean> {
+    const written = await prisma.sessionDevice.updateMany({
+        where: { id: deviceId, userId },
+        data: { customLabel: name, customLabelAt: name ? new Date() : null }
+    });
+    return written.count === 1;
+}
+
+/**
+ * The account saying two of its devices are one: `source`'s rows, proofs and
+ * addresses fold into `target`, and its proofs are marked as put there by the
+ * account, so the screen says so instead of passing it off as proof. False when
+ * either device is not the account's, or they are the same.
+ */
+export async function joinSessionDevices(
+    userId: string,
+    source: string,
+    target: string
+): Promise<boolean> {
+    if (source === target) return false;
+    return prisma.$transaction(async (tx) => {
+        await lockAccount(tx, userId);
+        const owned = await tx.sessionDevice.count({ where: { userId, id: { in: [source, target] } } });
+        if (owned !== 2) return false;
+        await tx.sessionDeviceProof.updateMany({
+            where: { userId, deviceId: source },
+            data: { joinedByUserAt: new Date() }
         });
-    }
+        await mergeDevices(tx, target, [source]);
+        return true;
+    });
 }
 
 /** Record one address on a device, widening the time it was seen there. One

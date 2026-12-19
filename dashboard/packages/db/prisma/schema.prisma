@@ -2365,6 +2365,11 @@ model SessionDevice {
     userId      String   @db.Uuid
     // The computer's own name, where a native client read it. Never a guess.
     label       String?
+    // The name the account gave it on the sessions screen, and when. Shown
+    // marked as the user's, with the detected one still beside it: a name
+    // anyone signed in can type never passes for what Polaris saw.
+    customLabel   String?
+    customLabelAt DateTime?
     // The system family (Windows, macOS, ...) and, where a native client said, its version.
     os          String?
     osVersion   String?
@@ -2399,6 +2404,10 @@ model SessionDeviceProof {
     kind     String
     value    String
     deviceId String @db.Uuid
+    // When the account put this proof on the device by hand (Account >
+    // Sessions, "Same device as"), rather than a proof joining it: shown as
+    // the user's doing, never read as proof.
+    joinedByUserAt DateTime?
 
     device SessionDevice @relation(fields: [deviceId], references: [id], onDelete: Cascade)
 

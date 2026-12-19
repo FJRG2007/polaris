@@ -32,6 +32,8 @@ import {
     unblockDevice
 } from "@/lib/device-sessions/device-block";
 import { pinDeviceSession, revokeDeviceSession } from "@/lib/device-sessions/sessions";
+import { deviceNameSchema, detectedDeviceName } from "@/lib/device-sessions/device-name";
+import { joinSessionDevices, nameSessionDevice } from "@/lib/device-sessions/device-registry";
 import { reportCompromisedDevice, type CompromiseOutcome } from "@/lib/device-sessions/compromised-device";
 import { pinExtensionSession, revokeExtensionSession } from "@/lib/extension/sessions";
 import { retireDevice } from "@/lib/chat/e2ee/mls-delivery";
@@ -519,4 +521,122 @@ export async function reportCompromisedDeviceAction(
     if (!outcome) return refuse("errors.unknownDevice");
     revalidatePath("/account/sessions");
     return { outcome };
+}
+
+/**
+ * Give one of the account's devices a name of its own, or put the detected
+ * one back with an empty name. The screen shows it marked as the account's,
+ * with what Polaris detected still beside it, so a name typed from a stolen
+ * session cannot pass for what Polaris saw. Behind the new-device gate, like
+ * every other change to how the account's devices read.
+ */
+export async function nameSessionDeviceAction(
+    device: unknown,
+    name: unknown
+): Promise<{ error?: string }> {
+    const user = await requireUser();
+    const blocked = await newDeviceRefusal(user);
+    if (blocked) return localized({ error: blocked });
+    const id = sessionIdSchema.safeParse(device);
+    const parsed = deviceNameSchema.safeParse(name);
+    if (!id.success || !parsed.success) return refuse("errors.unknownDevice");
+    if (!(await nameSessionDevice(user.id, id.data, parsed.data || null)))
+        return refuse("errors.unknownDevice");
+    await recordAudit({
+        actorId: user.id,
+        action: parsed.data ? "account.device.renamed" : "account.device.name-cleared",
+        targetType: "session-device",
+        targetId: id.data
+    });
+    revalidatePath("/account/sessions");
+    return {};
+}
+
+/**
+ * The account saying `device` is the same physical device as `into`: its
+ * sessions, apps and addresses move there, marked as moved by the account.
+ * Step-up first: folding a new device into an old one is exactly how a session
+ * that should not be here would hide among the familiar ones.
+ */
+export async function joinSessionDeviceAction(
+    device: unknown,
+    into: unknown
+): Promise<{ error?: string; stepUp?: boolean }> {
+    const user = await requireUser();
+    const blocked = await newDeviceRefusal(user);
+    if (blocked) return localized({ error: blocked });
+    const unproved = await stepUpRefusal(user, "device-security");
+    if (unproved) return unproved;
+    const source = sessionIdSchema.safeParse(device);
+    const target = sessionIdSchema.safeParse(into);
+    if (!source.success || !target.success) return refuse("errors.unknownDevice");
+    if (!(await joinSessionDevices(user.id, source.data, target.data)))
+        return refuse("errors.unknownDevice");
+    await recordAudit({
+        actorId: user.id,
+        action: "account.device.joined",
+        targetType: "session-device",
+        targetId: target.data,
+        metadata: { from: source.data }
+    });
+    revalidatePath("/account/sessions");
+    return {};
+}
+
+/** One of the account's devices as the "Same device as" picker lists it. */
+export interface DeviceChoice {
+    id: string;
+    /** The account's own name for it, when it gave one. */
+    customLabel: string | null;
+    detected: string | null;
+    lastSeenAt: string;
+}
+
+const DEVICE_PICK_PAGE = 30;
+const devicePickSchema = z.object({
+    query: z.string().max(200).transform((value) => value.trim()),
+    cursor: z.coerce.number().int().min(0).max(100_000).nullable(),
+    exclude: sessionIdSchema
+});
+
+/** A page of the account's other devices, newest first, searched by name, system or browser. */
+export async function pickSessionDevicesAction(
+    input: unknown
+): Promise<{ items: DeviceChoice[]; next: string | null } | { error: string }> {
+    const user = await requireUser();
+    const parsed = devicePickSchema.safeParse(input);
+    if (!parsed.success) return refuse("errors.unknownDevice");
+    const { query, cursor, exclude } = parsed.data;
+    const offset = cursor ?? 0;
+    const found = await prisma.sessionDevice.findMany({
+        where: {
+            userId: user.id,
+            id: { not: exclude },
+            ...(query
+                ? {
+                      OR: [
+                          { search: { contains: query.toLowerCase() } },
+                          { customLabel: { contains: query, mode: "insensitive" as const } }
+                      ]
+                  }
+                : {})
+        },
+        orderBy: [{ lastSeenAt: "desc" }, { id: "desc" }],
+        skip: offset,
+        take: DEVICE_PICK_PAGE + 1,
+        select: { id: true, label: true, customLabel: true, os: true, browsers: true, lastSeenAt: true }
+    });
+    return {
+        items: found.slice(0, DEVICE_PICK_PAGE).map((device) => ({
+            id: device.id,
+            customLabel: device.customLabel,
+            detected: detectedDeviceName({
+                label: device.label,
+                os: device.os,
+                browsers: device.browsers.trim().split(/\s+/).filter(Boolean)
+            }),
+            lastSeenAt: device.lastSeenAt.toISOString()
+        })),
+        next: found.length > DEVICE_PICK_PAGE ? String(offset + DEVICE_PICK_PAGE) : null
+    };
 }
