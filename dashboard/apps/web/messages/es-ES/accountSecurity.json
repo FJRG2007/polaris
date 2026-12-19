@@ -238,7 +238,7 @@
             "added": "Añadido",
             "lastUsed": "último uso",
             "empty": "Ningún dispositivo abre ahora tus chats ni archivos cifrados.",
-            "remove": "Quitar dispositivo",
+            "remove": "Quitar equipo",
             "removeNamed": "Quitar el dispositivo {code}",
             "removeTitle": "¿Quitar este dispositivo cifrado?",
             "removeDescription": "El dispositivo {code} deja de abrir tus chats cifrados y archivos de Drive. Si sigue con la sesión iniciada, cierra también su sesión arriba o volverá como dispositivo nuevo.",
