@@ -17,6 +17,7 @@ import Link from "next/link";
 import * as ui from "@polaris/ui";
 import { ClientSheet } from "./client-sheet";
 import { ReadFailure } from "../read-failure";
+import { NetworkSelect } from "../network-select";
 import { PoliciesDialog } from "./policy-dialog";
 import * as equipment from "../equipment/actions";
 import { useVirtualizer } from "@tanstack/react-virtual";
@@ -171,7 +172,18 @@ function Devices({
         filters.online !== "all" ||
         filters.via !== "all" ||
         filters.internet;
-    const networks = state?.meta.networks ?? [];
+    const networks = state?.meta.networks;
+    const networkOptions = useMemo(
+        () =>
+            (networks ?? []).map((one) => ({
+                value: one.id,
+                label: networkLabel(one, t("devices.ownNetwork")),
+                detail: [one.vlan !== null ? t("vlanChip", { vlan: one.vlan }) : "", one.cidr ?? ""]
+                    .filter(Boolean)
+                    .join(" - ")
+            })),
+        [networks, t]
+    );
 
     function openSheet(mac: string, where: "name" | "access" | null = null) {
         setFocus(where);
@@ -217,19 +229,14 @@ function Devices({
                         className="ps-8"
                     />
                 </div>
-                <ui.Select
+                <NetworkSelect
                     aria-label={t("devices.detail.network")}
                     value={filters.network === "" ? ALL : filters.network}
                     onValueChange={(value) =>
                         setFilters({ ...filters, network: value === ALL ? "" : value })
                     }
-                    options={[
-                        { value: ALL, label: t("devices.networkAll") },
-                        ...networks.map((one) => ({
-                            value: one.id,
-                            label: networkLabel(one, t("devices.ownNetwork"))
-                        }))
-                    ]}
+                    fixed={[{ value: ALL, label: t("devices.networkAll") }]}
+                    networks={networkOptions}
                     className="w-44"
                 />
                 <ui.Button

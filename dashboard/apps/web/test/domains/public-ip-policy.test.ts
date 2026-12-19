@@ -10,7 +10,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/setting-store", () => ({ getSetting: vi.fn(async () => null), getSettings: vi.fn(async () => new Map()), setSetting: vi.fn() }));
-vi.mock("@/lib/geo-service", () => ({ resolveGeo: vi.fn(async () => ({ countryCode: "ES" })) }));
+vi.mock("@/lib/ip-location", () => ({ locate: vi.fn(async () => ({ countryCode: "ES" })) }));
 vi.mock("@polaris/auth", () => ({ resolveEnforcedRules: vi.fn() }));
 
 import { lanSources, renderPublicIpConfig, PRIVATE_SOURCES, PUBLIC_IP_PRIORITY } from "@/lib/public-ip-edge";

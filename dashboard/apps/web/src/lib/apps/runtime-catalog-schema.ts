@@ -29,7 +29,7 @@ import { z } from "zod";
 import { APP_MCP_RESOURCE_TYPES } from "@polaris/core";
 import { appIcon } from "./bundled-apps";
 import type { AppCategory, AppManifest } from "./catalog";
-import type { AppNodeWords, AppTemplateDefinition } from "@polaris/core";
+import type { AppNodeWords, AppTemplateDefinition, AppTemplateLinkDefinition } from "@polaris/core";
 import { HOST_API, hostApiVerdict } from "@polaris/app-host/version";
 
 /** Where the signed catalog is published: the same repository releases the device plugin catalog lives on. */
@@ -235,6 +235,19 @@ export const runtimeAppEntrySchema = z.object({
                 description: localized(200),
                 noticeTitle: localized(120),
                 noticeBody: localized(300)
+            })
+        )
+        .max(8)
+        .default([]),
+    /** Templates it builds in its own screens: in the gallery, and picking one opens its path. */
+    automationTemplateLinks: z
+        .array(
+            z.object({
+                key: z.string().regex(/^[a-zA-Z][a-zA-Z0-9-]{0,47}$/),
+                href: z.string().regex(/^\/[a-zA-Z0-9][a-zA-Z0-9/_-]*(\?[a-zA-Z0-9=&_-]*)?$/),
+                permission: z.string().regex(/^[a-z][a-z0-9-]{1,47}\.[a-z][a-z0-9.-]{0,63}$/),
+                name: localized(80),
+                description: localized(200)
             })
         )
         .max(8)
@@ -692,6 +705,8 @@ export type RuntimeAppView = Omit<AppManifest, "icon"> & {
     readonly eventNamespaces?: readonly string[];
     /** Its ready-made automations, with their words in every language it has. */
     readonly automationTemplates?: readonly AppTemplateDefinition[];
+    /** Its templates built in its own screens, with their words in every language it has. */
+    readonly automationTemplateLinks?: readonly AppTemplateLinkDefinition[];
     /** The permissions it asks for: an event may be gated by one of them. */
     readonly eventPermissions?: readonly string[];
     /** Its automation steps, labeled in the reader's language. */
@@ -764,6 +779,25 @@ function templateOf(
                     noticeTitle: pick(template.noticeTitle, locale),
                     noticeBody: pick(template.noticeBody, locale)
                 }
+            ])
+        )
+    };
+}
+
+/** A template the app builds itself, its words kept in every language. */
+function templateLinkOf(
+    link: z.infer<typeof runtimeAppEntrySchema>["automationTemplateLinks"][number]
+): AppTemplateLinkDefinition {
+    const pick = (text: Record<string, string>, locale: string) =>
+        text[locale] ?? text["en-US"] ?? "";
+    return {
+        key: link.key,
+        href: link.href,
+        permission: link.permission,
+        words: Object.fromEntries(
+            Object.keys(link.name).map((locale) => [
+                locale,
+                { name: pick(link.name, locale), description: pick(link.description, locale) }
             ])
         )
     };
@@ -964,6 +998,9 @@ export function runtimeViews(
                 : {}),
             ...(entry.automationTemplates.length
                 ? { automationTemplates: entry.automationTemplates.map(templateOf) }
+                : {}),
+            ...(entry.automationTemplateLinks.length
+                ? { automationTemplateLinks: entry.automationTemplateLinks.map(templateLinkOf) }
                 : {})
         });
     }

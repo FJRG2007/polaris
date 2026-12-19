@@ -14,7 +14,7 @@ import { describe, expect, it, vi } from "vitest";
 
 // The geo lookup reaches a service and a cache; the address rules under test are
 // the ones that decide without it.
-vi.mock("@/lib/geo-service", () => ({
+vi.mock("@/lib/ip-location", () => ({
     geoAllowedForIp: vi.fn(async () => true)
 }));
 

@@ -602,7 +602,7 @@ export async function duplicateAutomation(
 }
 
 export async function deleteAutomation(actor: RunActor, id: string): Promise<void> {
-    await load(actor, id, true);
+    const row = await load(actor, id, true);
     await prisma.$transaction([
         prisma.alarm.updateMany({
             where: { carriedToId: id },
@@ -612,6 +612,15 @@ export async function deleteAutomation(actor: RunActor, id: string): Promise<voi
     ]);
     // Nobody keeps looking at an automation that no longer exists.
     await dropGrantsFor("automation.automation", id);
+    // Said in the audit trail, so an automation that is gone is never a mystery.
+    await recordAudit({
+        actorId: actor.id,
+        action: "automations.deleted",
+        targetType: "automation",
+        targetId: id,
+        metadata: { name: row.name },
+        ...(row.orgId ? { orgId: row.orgId } : {})
+    });
 }
 
 /** Run the published version by hand, through its first "Run by hand" trigger. */

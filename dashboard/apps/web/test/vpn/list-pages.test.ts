@@ -26,7 +26,7 @@ vi.mock("@/lib/vpn/access-carry", () => ({ ensureVpnAccessCarried: async () => {
 vi.mock("@/lib/setting-store", () => ({ getSetting: vi.fn(), setSetting: vi.fn() }));
 vi.mock("@/lib/deploy/server-edge", () => ({ edgeLauncher: () => "sh" }));
 vi.mock("@/lib/app-edge", () => ({ edgeHostnameTaken: vi.fn() }));
-vi.mock("@/lib/dymo-service", () => ({ dymoPlace: async () => null }));
+vi.mock("@/lib/ip-location", () => ({ locate: async () => ({ countryCode: null, city: null, source: null }) }));
 vi.mock("@/lib/domain-service", () => ({ deployBase: async () => "sslip.io" }));
 vi.mock("@polaris/config", () => ({ loadEnv: () => ({ POLARIS_MASTER_KEY: "k" }) }));
 vi.mock("@polaris/storage", () => ({ decryptSecret: vi.fn(), encryptSecret: vi.fn() }));

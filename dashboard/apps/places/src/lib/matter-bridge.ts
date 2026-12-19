@@ -1,12 +1,14 @@
 /**
- * The Matter bridge: the controller a Matter camera joins, one per server, next
- * to that server's camera relay.
+ * The Matter bridge: the controller a Matter camera, light, plug, switch or
+ * remote joins, one per server, next to that server's camera relay.
  *
- * Installed on demand like the relay - the first Matter camera brings it up on
- * the machine that camera is reached from - and dialed the same way. Polaris
- * asks it to add a camera with the code the camera's own app shares, and the
- * relay watches the camera through it, so the camera holds one WebRTC session
- * however many people watch.
+ * Installed on demand like the relay - the first Matter device brings it up on
+ * the machine that device is reached from - and dialed the same way. Polaris
+ * asks it to add a device with the code its own app shares. A camera is
+ * watched by the relay through it, so it holds one WebRTC session however many
+ * people watch; a light, plug, switch or remote is read and commanded over the
+ * bridge's own HTTP API instead, below the `lights, plugs, switches and
+ * remotes` line.
  *
  * Server-only.
  */
@@ -18,15 +20,18 @@ import { relayServerFor } from "./relay";
 import type { CameraTarget } from "./cameras";
 import { host } from "@polaris/app-host";
 import {
+    deviceCommissionSentence,
     matterRelaySource,
     matterStreamPath,
     normalizeMatterCode,
     parseMatterPath
 } from "./matter-code";
+import type { MatterCommand, MatterPress } from "./matter-devices";
 import { assertServer, findService, serviceUrls, type ServiceUrls } from "./side-service";
 
 const { installApp } = host.appsInstallService;
 const { installEnvSecret, installEnvValue } = host.appsInstallSecret;
+const { reconcileHostNetwork } = host.deployHostNetwork;
 
 const BRIDGE_APP = "matter-bridge";
 
@@ -38,6 +43,10 @@ export interface BridgeEndpoint extends ServiceUrls {
 export async function matterBridge(serverId: string): Promise<BridgeEndpoint | null> {
     const bridge = await findService(BRIDGE_APP, serverId);
     if (!bridge) return null;
+    // A bridge installed before it ran on the host's network moves onto it, once,
+    // the next time anything asks for it: a redeploy that keeps its fabric. Not
+    // waited for, and never a reason for this call to fail.
+    void reconcileHostNetwork(bridge.applicationId, bridge.ownerId).catch(() => undefined);
     const [urls, username, password] = await Promise.all([
         serviceUrls(bridge.applicationId, bridge.ownerId),
         installEnvValue(bridge.applicationId, bridge.ownerId, "BRIDGE_USERNAME", "polaris"),
@@ -187,4 +196,74 @@ async function commissionOnce(
  *  dials the bridge's container on their shared network when there is one. */
 export function relaySourceFor(endpoint: BridgeEndpoint, path: string): string {
     return matterRelaySource(endpoint.networkUrl ?? endpoint.directUrl, path, endpoint.password);
+}
+
+// --- lights, plugs, switches and remotes ------------------------------------
+
+/** Add a light, plug, switch or remote to the bridge's fabric; answers its node
+ *  id. Slow: the device is found and joined while this waits. */
+export async function commissionMatterDevice(
+    endpoint: BridgeEndpoint,
+    code: string,
+    address: string
+): Promise<number> {
+    const response = await bridgeFetch(endpoint, "/commission", {
+        method: "POST",
+        body: { code: normalizeMatterCode(code), address, kind: "device" },
+        timeoutMs: 200_000
+    });
+    if (!response) throw new HomeError("The Matter bridge is still starting");
+    const body = (await response.json().catch(() => ({}))) as { nodeId?: unknown; error?: unknown };
+    if (!response.ok || typeof body.nodeId !== "number")
+        throw new HomeError(deviceCommissionSentence(body.error));
+    return body.nodeId;
+}
+
+/** What a paired node reports now, or null when the bridge cannot be asked. */
+export async function readMatterNode(
+    endpoint: BridgeEndpoint,
+    nodeId: number
+): Promise<{ available: boolean; attributes: Record<string, unknown> } | null> {
+    const response = await bridgeFetch(endpoint, `/nodes/${nodeId}`);
+    if (!response?.ok) return null;
+    const body = (await response.json().catch(() => null)) as {
+        available?: unknown;
+        attributes?: unknown;
+    } | null;
+    if (!body || typeof body.attributes !== "object" || body.attributes === null) return null;
+    return {
+        available: body.available !== false,
+        attributes: body.attributes as Record<string, unknown>
+    };
+}
+
+/** The presses the bridge has kept for a remote, oldest first. */
+export async function readMatterPresses(
+    endpoint: BridgeEndpoint,
+    nodeId: number
+): Promise<MatterPress[]> {
+    const response = await bridgeFetch(endpoint, `/nodes/${nodeId}/events`);
+    if (!response?.ok) return [];
+    const body = (await response.json().catch(() => null)) as { events?: unknown } | null;
+    return Array.isArray(body?.events) ? (body.events as MatterPress[]) : [];
+}
+
+/** Send one cluster command to a device's endpoint. */
+export async function sendMatterCommand(
+    endpoint: BridgeEndpoint,
+    nodeId: number,
+    endpointId: number,
+    command: MatterCommand
+): Promise<boolean> {
+    const response = await bridgeFetch(endpoint, `/nodes/${nodeId}/command`, {
+        method: "POST",
+        body: { endpointId, ...command },
+        timeoutMs: 15_000
+    });
+    return response?.ok === true;
+}
+
+/** Take a removed device off the fabric. Best effort, like `forgetMatter`. */
+export async function forgetMatterNode(endpoint: BridgeEndpoint, nodeId: number): Promise<void> {
+    await bridgeFetch(endpoint, `/nodes/${nodeId}`, { method: "DELETE", timeoutMs: 15_000 });
 }

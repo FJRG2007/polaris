@@ -42,7 +42,7 @@ vi.mock("@/lib/domain-service", () => ({ sharingBaseUrl: async () => "https://li
 vi.mock("@/lib/public-reach", () => ({ ensureShareReachability: vi.fn() }));
 vi.mock("@/lib/audit-service", () => ({ recordAudit: vi.fn() }));
 vi.mock("@/lib/rate-limit-service", () => ({ rateLimit: vi.fn(), resetRateLimit: vi.fn() }));
-vi.mock("@/lib/geo-service", () => ({ geoAllowedForIp: vi.fn(async () => true) }));
+vi.mock("@/lib/ip-location", () => ({ countryOf: () => null, geoAllowedForIp: vi.fn(async () => true) }));
 vi.mock("@/lib/dymo-service", () => ({ dymoIpAllowed: async () => ({ allowed: true }) }));
 vi.mock("@/lib/storage-service", () => ({ getDriverForConnection: vi.fn() }));
 

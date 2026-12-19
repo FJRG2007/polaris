@@ -1,0 +1,101 @@
+"use server";
+
+/**
+ * Analytics, visitors: the people a site knows. Reading takes `view` on the site,
+ * changing what is known about somebody takes `edit` - the same levels as the rest
+ * of Analytics, resolved against the person asking on every call.
+ */
+
+import { z } from "zod";
+import { recordAudit } from "@/lib/audit-service";
+import { userHasManage } from "@/lib/session";
+import { getTranslations } from "@/lib/i18n/request";
+import { PROP_STRING_MAX, PROPS_MAX } from "@polaris/core";
+import { allows, siteAccess, type SiteAccess, type SiteLevel } from "../site-access";
+import { requireAnalyticsReader } from "../reader";
+import * as reads from "@/lib/analytics-visitor-reads";
+
+const scopeSchema = z.object({
+    scopeType: z.enum(["application", "polaris", "external"]),
+    scopeId: z.string().max(64)
+});
+
+async function reach(
+    input: unknown,
+    needed: SiteLevel
+): Promise<{ access: SiteAccess; userId: string } | { error: string }> {
+    const { user } = await requireAnalyticsReader();
+    const words = await getTranslations("analytics");
+    const scope = scopeSchema.safeParse(input);
+    if (!scope.success) return { error: words("errors.notMeasured") };
+    const access = await siteAccess(user.id, await userHasManage(user, "system.manage"), scope.data.scopeType, scope.data.scopeId);
+    if (!access) return { error: words("errors.notYoursToSee") };
+    if (!allows(access.level, needed)) return { error: words("errors.notYoursToChange") };
+    return { access, userId: user.id };
+}
+
+const listSchema = z.object({
+    query: z.string().max(100).default(""),
+    sort: z.enum(reads.VISITOR_SORTS).default("lastSeen"),
+    cursor: z.string().max(200).nullable().default(null)
+});
+
+export async function listVisitorsAction(input: {
+    scopeType: string;
+    scopeId: string;
+    query?: string;
+    sort?: string;
+    cursor?: string | null;
+}): Promise<{ data?: reads.VisitorPage; error?: string }> {
+    const reached = await reach(input, "view");
+    if ("error" in reached) return reached;
+    const parsed = listSchema.safeParse(input);
+    if (!parsed.success) return { error: (await getTranslations("analytics"))("visitors.failed") };
+    return { data: await reads.listVisitors(reached.access.site.id, parsed.data) };
+}
+
+export async function getVisitorAction(input: {
+    scopeType: string;
+    scopeId: string;
+    visitorId: string;
+}): Promise<{ data?: reads.VisitorProfile; error?: string; canEdit?: boolean }> {
+    const reached = await reach(input, "view");
+    if ("error" in reached) return reached;
+    const id = z.string().uuid().safeParse(input.visitorId);
+    const words = await getTranslations("analytics");
+    if (!id.success) return { error: words("visitors.missing") };
+    const profile = await reads.readVisitor(reached.access.site.id, id.data);
+    if (!profile) return { error: words("visitors.missing") };
+    return { data: profile, canEdit: allows(reached.access.level, "edit") };
+}
+
+const editSchema = z.object({
+    visitorId: z.string().uuid(),
+    set: z
+        .record(z.string().trim().min(1).max(60), z.union([z.string().max(PROP_STRING_MAX), z.number().finite(), z.boolean()]))
+        .refine((traits) => Object.keys(traits).length <= PROPS_MAX),
+    remove: z.array(z.string().max(60)).max(PROPS_MAX)
+});
+
+export async function editVisitorTraitsAction(input: {
+    scopeType: string;
+    scopeId: string;
+    visitorId: string;
+    set: Record<string, string | number | boolean>;
+    remove: string[];
+}): Promise<{ traits?: reads.VisitorProfile["traits"]; error?: string }> {
+    const reached = await reach(input, "edit");
+    if ("error" in reached) return reached;
+    const words = await getTranslations("analytics");
+    const parsed = editSchema.safeParse(input);
+    if (!parsed.success) return { error: words("visitors.invalidTraits") };
+    const traits = await reads.editVisitorTraits(reached.access.site.id, parsed.data.visitorId, parsed.data);
+    if (!traits) return { error: words("visitors.missing") };
+    await recordAudit({
+        actorId: reached.userId,
+        action: "analytics.visitor.traits",
+        targetType: "analytics",
+        targetId: reached.access.site.id
+    });
+    return { traits };
+}

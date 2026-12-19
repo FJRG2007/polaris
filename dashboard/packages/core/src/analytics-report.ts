@@ -119,6 +119,27 @@ export interface VisitReportInput {
     readonly limit?: number;
 }
 
+/** Silence longer than this ends a visit, and is not time spent on the site. */
+export const ACTIVE_GAP_MS = 30 * 60 * 1000;
+
+/**
+ * Active time: the seconds between a session's consecutive hits, counting only the
+ * stretches where the visitor was coming back inside a visit (a gap past
+ * `ACTIVE_GAP_MS` starts a new one). A session lives for a whole day under a daily
+ * salt, so last seen minus first seen would call a morning and an evening one
+ * eight-hour visit; this is what every duration in Analytics means.
+ */
+export function activeSeconds(times: readonly number[], lastSeen?: number): number {
+    // The leave beat moves last seen past the last hit: that is the time on the last page.
+    const ordered = [...times, ...(lastSeen === undefined ? [] : [lastSeen])].sort((a, b) => a - b);
+    let total = 0;
+    for (let index = 1; index < ordered.length; index += 1) {
+        const gap = ordered[index]! - ordered[index - 1]!;
+        if (gap > 0 && gap <= ACTIVE_GAP_MS) total += gap;
+    }
+    return Math.round(total / 1000);
+}
+
 const DEFAULT_BUCKETS = 24;
 const DEFAULT_LIMIT = 10;
 
@@ -155,12 +176,19 @@ function overviewOf(sessions: readonly VisitSessionRow[], events: readonly Visit
         perSession.set(event.sessionId, (perSession.get(event.sessionId) ?? 0) + 1);
     }
 
+    const hits = new Map<string, number[]>();
+    for (const event of events) {
+        const list = hits.get(event.sessionId) ?? [];
+        list.push(event.at);
+        hits.set(event.sessionId, list);
+    }
+
     let bounced = 0;
     let durationSum = 0;
     let durationCount = 0;
     for (const session of sessions) {
         if ((perSession.get(session.id) ?? session.views) <= 1) bounced += 1;
-        const length = session.lastSeenAt - session.startedAt;
+        const length = activeSeconds(hits.get(session.id) ?? [], session.lastSeenAt) * 1000;
         if (length > 0) {
             durationSum += length;
             durationCount += 1;

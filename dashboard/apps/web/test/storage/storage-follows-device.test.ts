@@ -465,6 +465,17 @@ describe("a known NAS while the host's neighbor table cannot be read (BUG-0101)"
         });
     });
 
+    it("is reported as not checked when it is not found elsewhere, not as somebody else", async () => {
+        connection(unas, "10.0.1.221");
+        devices.set("10.0.1.221", unas);
+        expect(await follow.searchFor(ID)).toEqual({
+            kind: "impostor",
+            address: "10.0.1.221",
+            label: "UNAS-63F86E5350",
+            unverified: true
+        });
+    });
+
     it("is signed in to again as soon as its hardware address can be read", async () => {
         connection(unas, "10.0.1.221");
         devices.set("10.0.1.221", unas);

@@ -16,6 +16,7 @@ import { Cable, DoorOpen, Pencil, Plus, Search, Trash2, Wifi } from "lucide-reac
 import { useVpnRead } from "@/app/(app)/vpn/use-vpn-read";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { PortGrid } from "./port-grid";
+import { JoinAlertSwitch } from "./join-alert-switch";
 import { ReadFailure } from "../read-failure";
 import { usePlanDraft } from "./plan-draft";
 import { useApplyNetworks } from "./use-apply-networks";
@@ -28,6 +29,7 @@ import {
     planProblem,
     readNetworkDraft,
     wifiWithoutTrunk,
+    needsWifiPassword,
     MAX_NETWORKS,
     MAX_PLAN_PORTS,
     type NetworkPlan,
@@ -62,6 +64,11 @@ export function NetworksPanel({
     const read = useVpnRead(
         `router:equipment:networks:${routerId}`,
         () => actions.readNetworkPlanAction({ id: routerId }),
+        t("errors.generic")
+    );
+    const joins = useVpnRead(
+        `router:equipment:joins:${routerId}`,
+        () => actions.readJoinAlertsAction({ id: routerId }),
         t("errors.generic")
     );
     const [passwords, setPasswords] = useState<Record<string, string>>({});
@@ -113,7 +120,7 @@ export function NetworksPanel({
     const needsTrunk = plan !== null && wifiWithoutTrunk(plan);
     /** Networks whose Wi-Fi password was typed before the screen was left. */
     const retype =
-        dirty && draft ? draft.networks.filter((one) => one.wifi && !kept.has(one.id)) : [];
+        dirty && draft ? draft.networks.filter((one) => needsWifiPassword(one.wifi) && !kept.has(one.id)) : [];
     const savedText = new Map(saved?.networks.map((one) => [one.id, JSON.stringify(one)]));
     const waiting = (network: RouterNetwork) =>
         dirty && savedText.get(network.id) !== JSON.stringify(network);
@@ -427,6 +434,13 @@ export function NetworksPanel({
                             {network.portal ? (
                                 <ui.Badge variant="primary">{t("portal.badge")}</ui.Badge>
                             ) : null}
+                            {saved?.networks.some((one) => one.id === network.id) ? (
+                                <JoinAlertSwitch
+                                    routerId={routerId}
+                                    network={network}
+                                    joins={joins}
+                                />
+                            ) : null}
                             <div className="ms-auto flex shrink-0 flex-wrap gap-1">
                                 {network.portal ? (
                                     <ui.Button
@@ -578,6 +592,11 @@ export function NetworksPanel({
             {dropped ? (
                 <p role="status" className="text-sm text-muted-foreground">
                     {t("equipment.draftDropped")}
+                </p>
+            ) : null}
+            {!notice && read.data?.wifiStuck?.length ? (
+                <p role="alert" className="text-sm text-danger">
+                    {t("equipment.wifiStuck", { names: read.data.wifiStuck.join(", ") })}
                 </p>
             ) : null}
             {notice ? (

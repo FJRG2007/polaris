@@ -116,6 +116,13 @@ aparece en todos los lugares hasta que lo abres y dices a cuál pertenece.
 Conectar dispositivos requiere el permiso de administrar Lugares; el resto ve y
 usa lo que está conectado.
 
+Una luz, enchufe, interruptor o mando Matter se añade con el código de
+emparejamiento o el QR que comparte su propia app - nada pasa por la nube.
+Las pulsaciones de un mando se ven en su historial y pueden poner en marcha
+automatizaciones; un dispositivo que necesita Thread en vez de Wi-Fi necesita
+un border router de Thread ya en tu red, y la pantalla lo dice por su nombre
+si ninguno responde.
+
 ## Red de casa
 
 **Red de casa** da a tus dispositivos de domótica su propia Wi-Fi, aparte de
@@ -124,6 +131,16 @@ MikroTik y UniFi; añade uno ahí primero si no lo has hecho. La red que crea
 llega a Polaris y, si lo permites, a internet, y nada más: un punto de acceso
 UniFi la emite como Wi-Fi, o se queda solo por cable sin uno. Abrirla requiere
 permisos de administrador, porque cambia el router.
+
+Los dispositivos y cámaras con una IP fija se siguen por su dirección física
+(MAC), así que moverlos a otra red no los deja en "no responde". Polaris
+aprende la MAC la primera vez que el dispositivo responde (con lo que ve el
+propio servidor y con los clientes que lista tu router) y, cuando calla, la
+busca de nuevo, mueve la dirección guardada a donde responde ahora y lo anota
+en el registro de auditoría. En el campo Dirección de una cámara, Polaris
+propone la dirección en la que responde su MAC, o lista con **Buscarla** los
+dispositivos con el puerto de la cámara abierto cuando aún no conoce la MAC. No
+se cambia nada en el router.
 
 ## Automatizaciones de dispositivos
 

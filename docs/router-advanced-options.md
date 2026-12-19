@@ -292,7 +292,7 @@ home automation role keeps its rule that only Polaris is reachable.
 | Reachability probe of equipment                                                                               | partial (status per equipment) |
 | Backup of the router configuration before the first apply, download and restore (`/export`, `/system backup`) | no                             |
 | Audit log of who changed what                                                                                 | no                             |
-| Alerts: line down, AP offline, new unknown device                                                             | no                             |
+| Alerts: line down, AP offline, new device, router unreachable, change refused                                 | done                           |
 
 ### 2.9 Vendors
 

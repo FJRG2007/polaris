@@ -585,15 +585,32 @@ export interface InviteListItem {
     sentAt: string | null;
     expiresAt: string;
     createdAt: string;
+    /** An organization's invitation: its role is that organization's to change. */
+    fromOrg: boolean;
 }
 
 /** The most pending invitations the people screen lists - the newest. One
  *  that is older than this many others has long expired. */
 export const INVITES_LISTED = 200;
 
-export async function listInvites(): Promise<InviteListItem[]> {
+/** How many invitations nobody has claimed (`waiting`), and of those how many
+ *  still work (`live`) - counted in the database, past what the screen holds. */
+export async function countInvites(now = new Date()): Promise<{ waiting: number; live: number }> {
+    const [waiting, live] = await Promise.all([
+        prisma.invite.count({ where: { acceptedAt: null } }),
+        prisma.invite.count({ where: { acceptedAt: null, expiresAt: { gt: now } } })
+    ]);
+    return { waiting, live };
+}
+
+/** The newest pending invitations, narrowed to an email containing `search` when one is given. */
+export async function listInvites(search = ""): Promise<InviteListItem[]> {
+    const needle = search.trim();
     const rows = await prisma.invite.findMany({
-        where: { acceptedAt: null },
+        where: {
+            acceptedAt: null,
+            ...(needle ? { email: { contains: needle, mode: "insensitive" } } : {})
+        },
         take: INVITES_LISTED,
         select: {
             id: true,
@@ -607,7 +624,8 @@ export async function listInvites(): Promise<InviteListItem[]> {
             allowedCidrs: true,
             allowedCountries: true,
             allowedContinents: true,
-            accessGroupIds: true
+            accessGroupIds: true,
+            orgId: true
         },
         orderBy: { createdAt: "desc" }
     });
@@ -634,8 +652,43 @@ export async function listInvites(): Promise<InviteListItem[]> {
             parseStringList(row.accessGroupIds).length > 0,
         sentAt: row.sentAt?.toISOString() ?? null,
         expiresAt: row.expiresAt.toISOString(),
-        createdAt: row.createdAt.toISOString()
+        createdAt: row.createdAt.toISOString(),
+        fromOrg: row.orgId !== null
     }));
+}
+
+/**
+ * Change what a pending invitation gives, or give it another week. The link or
+ * code already handed over keeps working: only the role it joins at and when it
+ * stops change. Instance invitations only - an organization's carries its own
+ * role and is changed on that organization's People screen.
+ */
+export async function updateInvite(
+    id: string,
+    change: { role?: string; extend?: boolean }
+): Promise<{ error?: string }> {
+    const invite = await prisma.invite.findFirst({
+        where: { id, acceptedAt: null, orgId: null },
+        select: { id: true }
+    });
+    if (!invite) return { error: (await readerWords("api"))("refusals.invites.notWaiting") };
+    let roleId: string | undefined;
+    if (change.role !== undefined) {
+        const role = await prisma.role.findUnique({
+            where: { name: change.role },
+            select: { id: true }
+        });
+        if (!role) return { error: (await readerWords("api"))("refusals.invites.roleGone") };
+        roleId = role.id;
+    }
+    await prisma.invite.update({
+        where: { id: invite.id },
+        data: {
+            ...(roleId ? { roleId } : {}),
+            ...(change.extend ? { expiresAt: new Date(Date.now() + INVITE_TTL_MS) } : {})
+        }
+    });
+    return {};
 }
 
 export async function revokeInvite(id: string): Promise<void> {
@@ -663,7 +716,7 @@ export async function resendInvite(
             id,
             acceptedAt: null,
             method: "magic",
-            ...(options.orgId ? { orgId: options.orgId } : {})
+            orgId: options.orgId ?? null
         },
         select: { id: true, email: true }
     });

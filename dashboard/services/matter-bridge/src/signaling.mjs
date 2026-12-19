@@ -160,6 +160,7 @@ export function canTalk(capabilities) {
  */
 export function commissionRefusal(reason) {
     const known = [
+        "thread-only",
         "not-discovered",
         "passcode-mismatch",
         "invalid-payload",
@@ -182,4 +183,154 @@ export function cameraPath(pathname) {
     const endpointId = Number(match[2]);
     if (!Number.isSafeInteger(nodeId) || endpointId > 0xfffe) return null;
     return { nodeId, endpointId, rest: match[3] ?? "" };
+}
+
+/** Clusters the bridge hands to Polaris for a paired device; the rest of what a
+ *  node reports is not Polaris's to read. Cluster 0x28 (basic information) is
+ *  only read from the root endpoint. */
+const NODE_CLUSTERS = new Set([0x1d, 0x28, 0x2f, 0x06, 0x08, 0x300, 0x3b]);
+
+/**
+ * A node's attributes cut down to what a device screen needs: every key is
+ * `<endpoint>/<cluster>/<attribute>`.
+ *
+ * @param {Record<string, unknown> | undefined} attributes
+ * @returns {Record<string, unknown>}
+ */
+export function nodeAttributes(attributes) {
+    /** @type {Record<string, unknown>} */
+    const kept = {};
+    for (const [path, value] of Object.entries(attributes ?? {})) {
+        const [endpoint, cluster] = path.split("/").map(Number);
+        if (!Number.isInteger(endpoint) || !NODE_CLUSTERS.has(cluster)) continue;
+        if (cluster === 0x28 && endpoint !== 0) continue;
+        kept[path] = value;
+    }
+    return kept;
+}
+
+/**
+ * The node a path names: `/nodes/<node>` and what follows it.
+ *
+ * @param {string} pathname
+ * @returns {{ nodeId: number, rest: string } | null}
+ */
+export function nodePath(pathname) {
+    const match = /^\/nodes\/(\d{1,20})(\/[a-z]*)?$/.exec(pathname);
+    if (!match) return null;
+    const nodeId = Number(match[1]);
+    if (!Number.isSafeInteger(nodeId)) return null;
+    return { nodeId, rest: match[2] ?? "" };
+}
+
+/** What Polaris may send a device: on/off, level and color, by cluster. */
+const DEVICE_COMMANDS = {
+    6: ["Off", "On", "Toggle"],
+    8: ["MoveToLevelWithOnOff"],
+    768: ["MoveToColorTemperature", "MoveToHueAndSaturation"]
+};
+
+/**
+ * The Matter server's own arguments for one command to one device, or null for
+ * anything outside the list above. The payload is numbers only.
+ *
+ * @param {number} nodeId
+ * @param {unknown} body
+ * @returns {Record<string, unknown> | null}
+ */
+export function deviceCommandArgs(nodeId, body) {
+    const given = /** @type {Record<string, unknown> | null} */ (body);
+    const endpoint = given?.endpointId;
+    const cluster = given?.cluster;
+    const name = given?.command;
+    if (!Number.isInteger(endpoint) || /** @type {number} */ (endpoint) < 0) return null;
+    if (typeof cluster !== "number" || typeof name !== "string") return null;
+    const allowed = /** @type {Record<number, string[]>} */ (DEVICE_COMMANDS)[cluster];
+    if (!allowed?.includes(name)) return null;
+    /** @type {Record<string, number>} */
+    const payload = {};
+    const typed = given?.payload;
+    if (typed && typeof typed === "object") {
+        for (const [key, value] of Object.entries(typed)) {
+            if (
+                !/^[A-Za-z]{1,40}$/.test(key) ||
+                typeof value !== "number" ||
+                !Number.isFinite(value)
+            )
+                return null;
+            payload[key] = value;
+        }
+    }
+    return {
+        node_id: nodeId,
+        endpoint_id: endpoint,
+        cluster_id: cluster,
+        command_name: name,
+        payload
+    };
+}
+
+/**
+ * One press on a remote, from the Matter server's `node_event` frame: only the
+ * Switch cluster's initial, long and multi-press events, which are the buttons.
+ * Release and ongoing events are not presses.
+ *
+ * @param {any} frame
+ * @returns {{ nodeId: number, press: { number: number, endpointId: number, event: number, count: number, at: number } } | null}
+ */
+export function switchPress(frame) {
+    if (frame?.event !== "node_event") return null;
+    const data = frame.data;
+    if (!data || data.cluster_id !== 0x3b) return null;
+    const event = data.event_id;
+    // 1 InitialPress, 2 LongPress, 6 MultiPressComplete.
+    if (event !== 1 && event !== 2 && event !== 6) return null;
+    const number = data.event_number;
+    if (!Number.isSafeInteger(data.node_id) || !Number.isSafeInteger(number)) return null;
+    const count = Number(data.data?.totalNumberOfPressesCounted ?? 1);
+    return {
+        nodeId: data.node_id,
+        press: {
+            number,
+            endpointId: Number(data.endpoint_id),
+            event,
+            count: Number.isInteger(count) && count > 0 ? count : 1,
+            at: pressTime(data, Date.now())
+        }
+    };
+}
+
+/** How far a device's own clock may be from the bridge's and still be believed. */
+const CLOCK_SKEW_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * When a press happened: the device's own epoch time (timestamp type 1) when
+ * it has one that agrees with the bridge's clock, or when the bridge heard it.
+ * A system timestamp (type 0) counts from the device's boot, not from 1970.
+ *
+ * @param {{ timestamp?: unknown, timestamp_type?: unknown }} data
+ * @param {number} now
+ * @returns {number}
+ */
+export function pressTime(data, now) {
+    if (data.timestamp_type !== 1) return now;
+    const stamp = Number(data.timestamp);
+    if (!Number.isFinite(stamp) || Math.abs(stamp - now) > CLOCK_SKEW_MS) return now;
+    return stamp;
+}
+
+/**
+ * Whether a pairing code names a device that is reachable only through a
+ * Thread border router: its QR says it cannot be found on the network. A
+ * manual code carries no such statement, so it is never called that.
+ *
+ * @param {{ discovery_capabilities?: unknown } | null | undefined} payload
+ */
+export function threadOnly(payload) {
+    const found = payload?.discovery_capabilities;
+    if (typeof found === "number") return found !== 0 && (found & 4) === 0;
+    if (!Array.isArray(found) || found.length === 0) return false;
+    return !found.some((item) =>
+        typeof item === "number" ? item === 4 : /on.?network/i.test(String(item))
+    );
 }
