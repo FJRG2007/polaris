@@ -12,6 +12,8 @@ import type { ZodType, ZodTypeDef } from "zod";
 export interface RunActor {
     readonly id: string;
     readonly isAdmin: boolean;
+    /** Holds `automations.use` for only some automations (a grant on each), not for all. */
+    readonly scoped?: boolean;
 }
 
 /** Everything a node may read: the firing trigger, earlier steps, the run itself. */

@@ -24,8 +24,10 @@ import { expandPermissions, type Permission } from "./permissions.js";
  * only has to carry "which". A service hostname is deliberately absent: it hangs
  * off an application, which hangs off a project, so a project grant already
  * reaches it. `domain` is the account-level zone, which nothing else covers.
+ * `automation` is one automation: how somebody who holds no global
+ * `automations.use` is given the few that came from an app they do use.
  */
-export const RESOURCE_KINDS = ["install", "project", "domain", "space", "drive"] as const;
+export const RESOURCE_KINDS = ["install", "project", "domain", "space", "drive", "automation"] as const;
 
 export type ResourceKind = (typeof RESOURCE_KINDS)[number];
 
@@ -104,7 +106,8 @@ export const RESOURCE_KIND_META: Readonly<Record<ResourceKind, ResourceKindMeta>
         label: "Drive folder",
         plural: "Drive folders",
         actions: ["drive.read", "drive.write", "drive.delete"]
-    }
+    },
+    automation: { label: "Automation", plural: "Automations", actions: ["automations.use"] }
 };
 
 /** Whether a permission may be scoped to this kind of thing. */
@@ -173,6 +176,9 @@ export const RESOURCE_PRESETS: Readonly<Record<ResourceKind, readonly ResourcePr
     drive: [
         { slug: "read", label: "Read", hint: "See and download files.", actions: ["drive.read"] },
         { slug: "write", label: "Write", hint: "Upload, rename and move files.", actions: ["drive.write"] }
+    ],
+    automation: [
+        { slug: "use", label: "Use", hint: "Open, change and run it.", actions: ["automations.use"] }
     ]
 };
 

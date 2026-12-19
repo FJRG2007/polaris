@@ -13,6 +13,7 @@ import { isUuid } from "@/lib/uuid";
 import type { RunActor } from "./types";
 import { sessionCan, type SessionUser } from "@/lib/session";
 import { orgCan, resolveOrgAccess } from "@/lib/orgs/org-service";
+import { mayUseOne } from "./access";
 
 /** A shelf: an organization's, or one account's. */
 export interface Shelf {
@@ -23,13 +24,26 @@ export interface Shelf {
 /** What org permission makes someone the author of an organization's automations. */
 export const ORG_EDIT_PERMISSION = "spaces.manage";
 
+/**
+ * What a scoped account may open: one automation of its own personal shelf that
+ * it holds a grant on. A shelf with no automation id (the list, a new one, a
+ * folder) is not one of those.
+ */
+async function lentOne(actor: RunActor, shelf: Shelf): Promise<boolean> {
+    const id = (shelf as { id?: string }).id;
+    if (!id || shelf.orgId || shelf.userId !== actor.id) return false;
+    return mayUseOne(actor, id);
+}
+
 export async function mayReadShelf(actor: RunActor, shelf: Shelf): Promise<boolean> {
+    if (actor.scoped) return lentOne(actor, shelf);
     if (shelf.orgId) return orgCan(await resolveOrgAccess(actor, shelf.orgId), "org.read");
     return shelf.userId === actor.id;
 }
 
 /** Create, edit, publish, run by hand. The same check the screens use to hide what it refuses. */
 export async function mayEditShelf(actor: RunActor, shelf: Shelf): Promise<boolean> {
+    if (actor.scoped) return lentOne(actor, shelf);
     if (shelf.orgId) return orgCan(await resolveOrgAccess(actor, shelf.orgId), ORG_EDIT_PERMISSION);
     return shelf.userId === actor.id;
 }
@@ -54,6 +68,7 @@ export async function mayAllowLocalNetwork(actor: RunActor, shelf: Shelf): Promi
 
 /** The account a run acts as, when it still may; null stops the run. */
 export async function automationRunner(automation: {
+    id?: string;
     runAsId: string | null;
     orgId: string | null;
     userId: string | null;
@@ -66,8 +81,12 @@ export async function automationRunner(automation: {
     });
     if (!found) return null;
     const user: SessionUser = { ...found, sessionId: "" };
-    if (!(await sessionCan(user, "automations.use"))) return null;
     const actor = { id: found.id, isAdmin: found.isAdmin };
+    // Everything, or - for an account an app's automation was lent to - this one.
+    if (!(await sessionCan(user, "automations.use"))) {
+        const personal = !automation.orgId && automation.userId === found.id;
+        return automation.id && personal && (await mayUseOne(actor, automation.id)) ? actor : null;
+    }
     if (!(await mayEditShelf(actor, automation))) return null;
     return actor;
 }

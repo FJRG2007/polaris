@@ -13,7 +13,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { History, Loader2, Play, Plus, Trash2 } from "lucide-react";
+import { Loader2, Play, Plus, Trash2 } from "lucide-react";
 import {
     Button,
     ConfirmDeleteDialog,
@@ -48,7 +48,7 @@ interface Listing {
     readonly labels?: LabelView[];
 }
 
-/** Its own screen, for somebody the central list is not open to: the New menu
+/** Its own screen, for somebody the central list is not open to yet: the New menu
  *  and what it still runs itself. Everybody else is sent to the central list. */
 export function AutomationsView({ placeId, canManage }: { placeId: string; canManage: boolean }) {
     const t = usePlacesT();
@@ -98,7 +98,8 @@ export function NewAutomationMenu({ placeId }: { placeId: string | null }) {
 /**
  * The automations of a place - or of every place, given null - that have not
  * moved to the central engine: this build could not convert them, so they still
- * run here, and are listed here with what the old list offered.
+ * run here. They are surfaced rather than hidden or deleted: switch one off, run
+ * it, or remove it. There is no editor for them; the next Update converts them.
  */
 export function UnmovedAutomations({
     placeId,
@@ -300,14 +301,6 @@ export function UnmovedAutomations({
                                                   name: automation.name
                                               })
                                     }
-                                    open={({ className, children }) => (
-                                        <Link
-                                            href={auto.automationHref(automation)}
-                                            className={className}
-                                        >
-                                            {children}
-                                        </Link>
-                                    )}
                                     summary={
                                         firstTrigger
                                             ? t("automations.list.summary", {
@@ -348,19 +341,6 @@ export function UnmovedAutomations({
                                                     {t("automations.list.started")}
                                                 </span>
                                             )}
-                                            <rules.RuleAction
-                                                asChild
-                                                label={t("automations.list.logName", {
-                                                    name: automation.name
-                                                })}
-                                                title={t("automations.list.log")}
-                                            >
-                                                <Link
-                                                    href={auto.automationHref(automation, "runs")}
-                                                >
-                                                    <History className="size-4" />
-                                                </Link>
-                                            </rules.RuleAction>
                                             {canManage && (
                                                 <>
                                                     <rules.RuleAction

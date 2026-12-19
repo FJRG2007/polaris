@@ -11,7 +11,8 @@ import { appAutomationNodeSlots } from "@/lib/app-extensions/registry";
 import { z } from "zod";
 import * as core from "@polaris/core";
 import { revalidatePath } from "next/cache";
-import { requirePermission, sessionCan } from "@/lib/session";
+import { requirePermission, requirePermissionAny, sessionCan } from "@/lib/session";
+import * as access from "@/lib/automations/access";
 import { getTranslations } from "@/lib/i18n/request";
 import { translate } from "@/lib/i18n/translate";
 import * as service from "@/lib/automations/service";
@@ -44,9 +45,15 @@ type Result<T = object> =
           problems?: readonly (core.GraphProblem | core.AutomationIssue)[];
       };
 
+/**
+ * Who is asking. Holding `automations.use` for everything is the usual case;
+ * an account an app's automations were lent to holds it for those alone and is
+ * `scoped` - every read and write below is then checked against that one grant.
+ */
 async function actor(): Promise<RunActor> {
-    const user = await requirePermission("automations.use");
-    return { id: user.id, isAdmin: user.isAdmin };
+    const user = await requirePermissionAny("automations.use");
+    const base = { id: user.id, isAdmin: user.isAdmin };
+    return (await access.mayUseAll(base)) ? base : { ...base, scoped: true };
 }
 
 async function openShelf(who: RunActor): Promise<Shelf> {
@@ -112,8 +119,8 @@ export async function getAutomationAction(
         const [found, appNodes, eventApps, appSteps, appEventViews] = await Promise.all([
             service.getAutomation(who, parsed.data),
             appAutomationNodeSlots().catch(() => ({})),
-            requirePermission("automations.use").then((user) => appEvents.eventApps(user)),
-            requirePermission("automations.use")
+            requirePermissionAny("automations.use").then((user) => appEvents.eventApps(user)),
+            requirePermissionAny("automations.use")
                 .then(async (user) => {
                     const [{ appStepViews }, { isAppInstalled }] = await Promise.all([
                         import("@/lib/automations/app-steps"),
@@ -122,7 +129,7 @@ export async function getAutomationAction(
                     return appStepViews(user, isAppInstalled);
                 })
                 .catch(() => []),
-            requirePermission("automations.use")
+            requirePermissionAny("automations.use")
                 .then((user) => appEvents.appEventViews(user))
                 .catch(() => [])
         ]);
