@@ -1154,7 +1154,7 @@ export async function placeNodeByHand(nodeId: string, place: wg.NodePlace | null
         where: { id: nodeId },
         data: { country: null, city: null, latitude: null, longitude: null, placedBy: null }
     });
-    preciseTried.delete(nodeId);
+    dymoTried.delete(nodeId);
     await placeNode(cleared).catch(() => undefined);
 }
 
