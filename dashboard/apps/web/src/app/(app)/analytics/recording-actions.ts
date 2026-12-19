@@ -19,7 +19,12 @@ import { VISIT_RANGE_SPEC, visitRangeSchema } from "@polaris/core";
 import { allows, siteAccess, type SiteLevel } from "./site-access";
 import { readTrackerOptions, switchTrackerOn } from "@/lib/analytics-tracker-options";
 import { deleteReplay, listReplays, replayChunks, type ReplayRow } from "@/lib/analytics-replay";
-import { listHeatmapPages, readHeatmap, type HeatmapPageRow, type HeatmapRead } from "@/lib/analytics-heatmap";
+import {
+    listHeatmapPages,
+    readHeatmap,
+    type HeatmapPageRow,
+    type HeatmapRead
+} from "@/lib/analytics-heatmap";
 
 const scopeSchema = z.object({
     scopeType: z.enum(["application", "polaris", "external"]),
@@ -31,7 +36,12 @@ async function reach(input: unknown, needed: SiteLevel) {
     const scope = scopeSchema.safeParse(input);
     const t = await getTranslations("analytics");
     if (!scope.success) return { error: t("errors.notMeasured") } as const;
-    const access = await siteAccess(user.id, await userHasManage(user, "system.manage"), scope.data.scopeType, scope.data.scopeId);
+    const access = await siteAccess(
+        user.id,
+        await userHasManage(user, "system.manage"),
+        scope.data.scopeType,
+        scope.data.scopeId
+    );
     if (!access) return { error: t("errors.notYoursToSee") } as const;
     if (!allows(access.level, needed)) return { error: t("errors.notYoursToChange") } as const;
     return { access, userId: user.id } as const;
@@ -46,7 +56,9 @@ export interface RecordingState {
 }
 
 /** Whether each feature is on for the site, and where its pages are. */
-export async function getRecordingStateAction(input: unknown): Promise<{ error?: string; state?: RecordingState }> {
+export async function getRecordingStateAction(
+    input: unknown
+): Promise<{ error?: string; state?: RecordingState }> {
     const reached = await reach(input, "view");
     if ("error" in reached) return reached;
     const options = await readTrackerOptions(reached.access.site.id);
@@ -67,7 +79,10 @@ const switchSchema = scopeSchema.extend({ feature: z.enum(["heatmaps", "replay"]
  *  the rest of the site's options untouched. Needs `edit`, the same as Settings. */
 export async function turnOnRecordingAction(input: unknown): Promise<{ error?: string }> {
     const parsed = switchSchema.safeParse(input);
-    const reached = await reach(parsed.success ? { scopeType: parsed.data.scopeType, scopeId: parsed.data.scopeId } : input, "edit");
+    const reached = await reach(
+        parsed.success ? { scopeType: parsed.data.scopeType, scopeId: parsed.data.scopeId } : input,
+        "edit"
+    );
     if ("error" in reached) return reached;
     if (!parsed.success) return { error: (await getTranslations("analytics"))("errors.settings") };
     if (await switchTrackerOn(reached.access.site.id, parsed.data.feature)) {
@@ -81,11 +96,18 @@ export async function turnOnRecordingAction(input: unknown): Promise<{ error?: s
     return {};
 }
 
-export async function listHeatmapPagesAction(input: unknown): Promise<{ error?: string; rows?: HeatmapPageRow[]; next?: string | null }> {
+export async function listHeatmapPagesAction(
+    input: unknown
+): Promise<{ error?: string; rows?: HeatmapPageRow[]; next?: string | null }> {
     const reached = await reach(input, "view");
     if ("error" in reached) return reached;
-    const cursor = z.object({ cursor: z.string().max(600).nullable().default(null) }).safeParse(input);
-    const page = await listHeatmapPages(reached.access.site.id, cursor.success ? cursor.data.cursor : null);
+    const cursor = z
+        .object({ cursor: z.string().max(600).nullable().default(null) })
+        .safeParse(input);
+    const page = await listHeatmapPages(
+        reached.access.site.id,
+        cursor.success ? cursor.data.cursor : null
+    );
     return { rows: page.rows, next: page.next };
 }
 
@@ -95,12 +117,22 @@ const readSchema = z.object({
     days: z.number().int().min(1).max(90).default(30)
 });
 
-export async function readHeatmapAction(input: unknown): Promise<{ error?: string; heatmap?: HeatmapRead | null }> {
+export async function readHeatmapAction(
+    input: unknown
+): Promise<{ error?: string; heatmap?: HeatmapRead | null }> {
     const reached = await reach(input, "view");
     if ("error" in reached) return reached;
     const parsed = readSchema.safeParse(input);
-    if (!parsed.success) return { error: (await getTranslations("analytics"))("errors.notMeasured") };
-    return { heatmap: await readHeatmap(reached.access.site.id, parsed.data.path, parsed.data.viewport, parsed.data.days) };
+    if (!parsed.success)
+        return { error: (await getTranslations("analytics"))("errors.notMeasured") };
+    return {
+        heatmap: await readHeatmap(
+            reached.access.site.id,
+            parsed.data.path,
+            parsed.data.viewport,
+            parsed.data.days
+        )
+    };
 }
 
 const listSchema = z.object({
@@ -114,11 +146,14 @@ const listSchema = z.object({
     dead: z.boolean().optional()
 });
 
-export async function listReplaysAction(input: unknown): Promise<{ error?: string; rows?: ReplayRow[]; next?: string | null }> {
+export async function listReplaysAction(
+    input: unknown
+): Promise<{ error?: string; rows?: ReplayRow[]; next?: string | null }> {
     const reached = await reach(input, "view");
     if ("error" in reached) return reached;
     const parsed = listSchema.safeParse(input);
-    if (!parsed.success) return { error: (await getTranslations("analytics"))("errors.notMeasured") };
+    if (!parsed.success)
+        return { error: (await getTranslations("analytics"))("errors.notMeasured") };
     const { range, cursor, ...filter } = parsed.data;
     const page = await listReplays(
         reached.access.site.id,
@@ -135,7 +170,9 @@ export interface ReplayFacets {
 }
 
 /** The values the recordings list can be narrowed to, most recorded first. */
-export async function getReplayFacetsAction(input: unknown): Promise<{ error?: string; facets?: ReplayFacets }> {
+export async function getReplayFacetsAction(
+    input: unknown
+): Promise<{ error?: string; facets?: ReplayFacets }> {
     const reached = await reach(input, "view");
     if ("error" in reached) return reached;
     const siteId = reached.access.site.id;
@@ -147,17 +184,26 @@ export async function getReplayFacetsAction(input: unknown): Promise<{ error?: s
             orderBy: { _count: { id: "desc" } },
             take: 30
         });
-        return groups.map((group) => group[by]).filter((value): value is string => typeof value === "string");
+        return groups
+            .map((group) => group[by])
+            .filter((value): value is string => typeof value === "string");
     };
-    const [countries, devices, referrers] = await Promise.all([top("country"), top("device"), top("referrerSource")]);
+    const [countries, devices, referrers] = await Promise.all([
+        top("country"),
+        top("device"),
+        top("referrerSource")
+    ]);
     return { facets: { countries, devices, referrers } };
 }
 
-export async function getReplayChunksAction(input: unknown): Promise<{ error?: string; chunks?: { seq: number; events: number; bytes: number }[] | null }> {
+export async function getReplayChunksAction(
+    input: unknown
+): Promise<{ error?: string; chunks?: { seq: number; events: number; bytes: number }[] | null }> {
     const reached = await reach(input, "view");
     if ("error" in reached) return reached;
     const parsed = z.object({ id: z.string().uuid() }).safeParse(input);
-    if (!parsed.success) return { error: (await getTranslations("analytics"))("errors.notMeasured") };
+    if (!parsed.success)
+        return { error: (await getTranslations("analytics"))("errors.notMeasured") };
     return { chunks: await replayChunks(reached.access.site.id, parsed.data.id) };
 }
 
@@ -165,7 +211,8 @@ export async function deleteReplayAction(input: unknown): Promise<{ error?: stri
     const reached = await reach(input, "edit");
     if ("error" in reached) return reached;
     const parsed = z.object({ id: z.string().uuid() }).safeParse(input);
-    if (!parsed.success) return { error: (await getTranslations("analytics"))("errors.notMeasured") };
+    if (!parsed.success)
+        return { error: (await getTranslations("analytics"))("errors.notMeasured") };
     await deleteReplay(reached.access.site.id, parsed.data.id);
     await recordAudit({
         actorId: reached.userId,

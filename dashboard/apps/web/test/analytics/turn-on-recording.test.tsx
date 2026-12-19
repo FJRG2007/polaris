@@ -28,19 +28,37 @@ describe("turning heatmaps or recordings on from their own screen", () => {
     it("switches the feature on for the site and shows it on", async () => {
         const onOn = vi.fn();
         render(
-            <TurnOnRecording scope="external" siteId="site-1" feature="heatmaps" state={STATE} onOn={onOn} label="Turn on" />,
+            <TurnOnRecording
+                scope="external"
+                siteId="site-1"
+                feature="heatmaps"
+                state={STATE}
+                onOn={onOn}
+                label="Turn on"
+            />,
             { wrapper: MessagesWrapper }
         );
         fireEvent.click(screen.getByRole("button", { name: "Turn on" }));
         await waitFor(() => expect(onOn).toHaveBeenCalledWith({ ...STATE, heatmaps: true }));
-        expect(turnOnRecordingAction).toHaveBeenCalledWith({ scopeType: "external", scopeId: "site-1", feature: "heatmaps" });
+        expect(turnOnRecordingAction).toHaveBeenCalledWith({
+            scopeType: "external",
+            scopeId: "site-1",
+            feature: "heatmaps"
+        });
     });
 
     it("says why when the server refuses, and leaves it off", async () => {
         turnOnRecordingAction.mockResolvedValueOnce({ error: "That is not yours to change." });
         const onOn = vi.fn();
         render(
-            <TurnOnRecording scope="external" siteId="site-1" feature="replay" state={STATE} onOn={onOn} label="Turn on" />,
+            <TurnOnRecording
+                scope="external"
+                siteId="site-1"
+                feature="replay"
+                state={STATE}
+                onOn={onOn}
+                label="Turn on"
+            />,
             { wrapper: MessagesWrapper }
         );
         fireEvent.click(screen.getByRole("button", { name: "Turn on" }));

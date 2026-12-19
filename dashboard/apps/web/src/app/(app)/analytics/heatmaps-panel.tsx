@@ -22,8 +22,25 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { HeatmapPageRow, HeatmapRead } from "@/lib/analytics-heatmap";
 import { clickPixels, drawBlobs, drawScroll, movePixels } from "./heatmap-canvas";
 import { TurnOnRecording } from "./turn-on-recording";
-import { getRecordingStateAction, listHeatmapPagesAction, readHeatmapAction, type RecordingState } from "./recording-actions";
-import { Badge, Button, Card, CardBody, CardHeader, CardTitle, EmptyState, Select, SegmentedControl, Skeleton, cn } from "@polaris/ui";
+import {
+    getRecordingStateAction,
+    listHeatmapPagesAction,
+    readHeatmapAction,
+    type RecordingState
+} from "./recording-actions";
+import {
+    Badge,
+    Button,
+    Card,
+    CardBody,
+    CardHeader,
+    CardTitle,
+    EmptyState,
+    Select,
+    SegmentedControl,
+    Skeleton,
+    cn
+} from "@polaris/ui";
 
 /** The width each window size is drawn at, as a visitor with that screen saw the page. */
 const WIDTH = { mobile: 390, tablet: 768, desktop: 1280 } as const;
@@ -110,11 +127,20 @@ export function HeatmapsPanel(props: PanelProps) {
         <div className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-[18rem_minmax(0,1fr)]">
             <PageList {...props} chosen={chosen} onChoose={setChosen} />
             {chosen ? (
-                <Viewer key={`${chosen.path}|${chosen.viewport}`} {...props} state={state} page={chosen} />
+                <Viewer
+                    key={`${chosen.path}|${chosen.viewport}`}
+                    {...props}
+                    state={state}
+                    page={chosen}
+                />
             ) : (
                 <Card className="hidden min-w-0 xl:block">
                     <CardBody className="py-10">
-                        <EmptyState bare icon={<MousePointerClick className="size-5" />} title={t("heatmaps.pick")} />
+                        <EmptyState
+                            bare
+                            icon={<MousePointerClick className="size-5" />}
+                            title={t("heatmaps.pick")}
+                        />
                     </CardBody>
                 </Card>
             )}
@@ -127,12 +153,20 @@ function PageList({
     siteId,
     chosen,
     onChoose
-}: PanelProps & { chosen: { path: string; viewport: string } | null; onChoose: (page: { path: string; viewport: string }) => void }) {
+}: PanelProps & {
+    chosen: { path: string; viewport: string } | null;
+    onChoose: (page: { path: string; viewport: string }) => void;
+}) {
     const t = useTranslations("analytics");
     const list = useCursorList<HeatmapPageRow>(
         async (cursor) => {
-            const result = await listHeatmapPagesAction({ scopeType: scope, scopeId: siteId, cursor });
-            if (result.error || !result.rows) return { error: result.error ?? t("heatmaps.failed") };
+            const result = await listHeatmapPagesAction({
+                scopeType: scope,
+                scopeId: siteId,
+                cursor
+            });
+            if (result.error || !result.rows)
+                return { error: result.error ?? t("heatmaps.failed") };
             return { data: { items: result.rows, next: result.next ?? null } };
         },
         `${scope}:${siteId}`,
@@ -152,23 +186,31 @@ function PageList({
                         ))}
                     </div>
                 ) : list.items.length === 0 ? (
-                    <p className="px-2 py-6 text-center text-sm text-muted-foreground">{list.error || t("heatmaps.none")}</p>
+                    <p className="px-2 py-6 text-center text-sm text-muted-foreground">
+                        {list.error || t("heatmaps.none")}
+                    </p>
                 ) : (
                     <ul className="flex flex-col">
                         {list.items.map((row) => {
-                            const active = chosen?.path === row.path && chosen.viewport === row.viewport;
+                            const active =
+                                chosen?.path === row.path && chosen.viewport === row.viewport;
                             return (
                                 <li key={`${row.path}|${row.viewport}`}>
                                     <button
                                         type="button"
-                                        onClick={() => onChoose({ path: row.path, viewport: row.viewport })}
+                                        onClick={() =>
+                                            onChoose({ path: row.path, viewport: row.viewport })
+                                        }
                                         aria-pressed={active}
                                         className={cn(
                                             "flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-2 text-start text-sm hover:bg-muted/60",
                                             active && "bg-muted"
                                         )}
                                     >
-                                        <span className="min-w-0 flex-1 truncate font-medium" title={row.path}>
+                                        <span
+                                            className="min-w-0 flex-1 truncate font-medium"
+                                            title={row.path}
+                                        >
                                             {row.path}
                                         </span>
                                         <Badge variant="neutral" className="shrink-0">
@@ -183,13 +225,24 @@ function PageList({
                         })}
                     </ul>
                 )}
-                {list.more ? <LoadMore onMore={list.loadMore} loading={list.paging} label={t("sessions.more")} /> : null}
+                {list.more ? (
+                    <LoadMore
+                        onMore={list.loadMore}
+                        loading={list.paging}
+                        label={t("sessions.more")}
+                    />
+                ) : null}
             </CardBody>
         </Card>
     );
 }
 
-function Viewer({ scope, siteId, state, page }: PanelProps & { state: RecordingState; page: { path: string; viewport: string } }) {
+function Viewer({
+    scope,
+    siteId,
+    state,
+    page
+}: PanelProps & { state: RecordingState; page: { path: string; viewport: string } }) {
     const t = useTranslations("analytics");
     const viewport = (page.viewport in WIDTH ? page.viewport : "desktop") as Viewport;
     const [days, setDays] = useState("30");
@@ -207,7 +260,13 @@ function Viewer({ scope, siteId, state, page }: PanelProps & { state: RecordingS
         let live = true;
         setHeat(undefined);
         setFailed(false);
-        void readHeatmapAction({ scopeType: scope, scopeId: siteId, path: page.path, viewport, days: Number(days) }).then((result) => {
+        void readHeatmapAction({
+            scopeType: scope,
+            scopeId: siteId,
+            path: page.path,
+            viewport,
+            days: Number(days)
+        }).then((result) => {
             if (!live) return;
             if (result.error) setFailed(true);
             else setHeat(result.heatmap ?? null);
@@ -220,9 +279,17 @@ function Viewer({ scope, siteId, state, page }: PanelProps & { state: RecordingS
     // The frame answers with the page's size; no answer is the page refusing to be shown.
     useEffect(() => {
         const listen = (event: MessageEvent) => {
-            const data = event.data as { polarisHeatmap?: number; width?: number; height?: number } | null;
-            if (event.source !== frame.current?.contentWindow || !data || data.polarisHeatmap !== 1) return;
-            setSize({ width: Number(data.width) || WIDTH[viewport], height: Math.min(Number(data.height) || 0, 60_000) });
+            const data = event.data as {
+                polarisHeatmap?: number;
+                width?: number;
+                height?: number;
+            } | null;
+            if (event.source !== frame.current?.contentWindow || !data || data.polarisHeatmap !== 1)
+                return;
+            setSize({
+                width: Number(data.width) || WIDTH[viewport],
+                height: Math.min(Number(data.height) || 0, 60_000)
+            });
             setBlocked(false);
         };
         addEventListener("message", listen);
@@ -247,7 +314,9 @@ function Viewer({ scope, siteId, state, page }: PanelProps & { state: RecordingS
     const scale = available > 0 ? Math.min(1, available / width) : 1;
     const origin = state.origin;
     const address = origin && heat ? `${origin}${heat.sample}` : null;
-    const src = address ? `${address}${address.includes("?") ? "&" : "?"}polaris-heatmap=preview` : null;
+    const src = address
+        ? `${address}${address.includes("?") ? "&" : "?"}polaris-heatmap=preview`
+        : null;
 
     const draw = useCallback(() => {
         const target = canvas.current;
@@ -264,7 +333,9 @@ function Viewer({ scope, siteId, state, page }: PanelProps & { state: RecordingS
         () => [
             { value: "click", label: t("heatmaps.layerClick") },
             { value: "scroll", label: t("heatmaps.layerScroll") },
-            ...(heat && heat.moves.length > 0 ? [{ value: "move", label: t("heatmaps.layerMove") }] : [])
+            ...(heat && heat.moves.length > 0
+                ? [{ value: "move", label: t("heatmaps.layerMove") }]
+                : [])
         ],
         [heat, t]
     );
@@ -276,17 +347,31 @@ function Viewer({ scope, siteId, state, page }: PanelProps & { state: RecordingS
                     {page.path}
                 </CardTitle>
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
-                    <SegmentedControl size="sm" value={layer} onValueChange={(next) => setLayer(next as Layer)} aria-label={t("heatmaps.layer")} options={layers} />
+                    <SegmentedControl
+                        size="sm"
+                        value={layer}
+                        onValueChange={(next) => setLayer(next as Layer)}
+                        aria-label={t("heatmaps.layer")}
+                        options={layers}
+                    />
                     <Select
                         value={days}
                         aria-label={t("heatmaps.window")}
                         className="h-8 w-36"
-                        options={["7", "30", "90"].map((value) => ({ value, label: t("heatmaps.days", { days: value }) }))}
+                        options={["7", "30", "90"].map((value) => ({
+                            value,
+                            label: t("heatmaps.days", { days: value })
+                        }))}
                         onValueChange={setDays}
                     />
                     {address ? (
                         <Button asChild size="icon" variant="ghost" title={t("heatmaps.open")}>
-                            <a href={address} target="_blank" rel="noreferrer noopener" aria-label={t("heatmaps.open")}>
+                            <a
+                                href={address}
+                                target="_blank"
+                                rel="noreferrer noopener"
+                                aria-label={t("heatmaps.open")}
+                            >
                                 <ExternalLink aria-hidden />
                             </a>
                         </Button>
@@ -299,20 +384,42 @@ function Viewer({ scope, siteId, state, page }: PanelProps & { state: RecordingS
                 ) : heat === undefined ? (
                     <Skeleton className="h-96 w-full" />
                 ) : heat === null ? (
-                    <p className="px-2 py-6 text-center text-sm text-muted-foreground">{t("heatmaps.none")}</p>
+                    <p className="px-2 py-6 text-center text-sm text-muted-foreground">
+                        {t("heatmaps.none")}
+                    </p>
                 ) : (
                     <>
                         <p className="text-xs text-muted-foreground">
-                            {t("heatmaps.summary", { views: grouped(heat.views), clicks: grouped(heat.clicks.reduce((sum, cell) => sum + cell[2], 0)) })}
+                            {t("heatmaps.summary", {
+                                views: grouped(heat.views),
+                                clicks: grouped(heat.clicks.reduce((sum, cell) => sum + cell[2], 0))
+                            })}
                         </p>
                         {blocked || !src ? (
-                            <p role="status" className="rounded-md border border-dashed border-border px-3 py-2 text-xs text-muted-foreground">
+                            <p
+                                role="status"
+                                className="rounded-md border border-dashed border-border px-3 py-2 text-xs text-muted-foreground"
+                            >
                                 {origin ? t("heatmaps.blocked") : t("heatmaps.noAddress")}
                             </p>
                         ) : null}
-                        <div ref={box} className="min-w-0 overflow-x-hidden rounded-md border border-border bg-background">
-                            <div style={{ width: width * scale, height: height * scale }} className="relative overflow-hidden">
-                                <div style={{ width, height, transform: `scale(${scale})`, transformOrigin: "top left" }} className="relative">
+                        <div
+                            ref={box}
+                            className="min-w-0 overflow-x-hidden rounded-md border border-border bg-background"
+                        >
+                            <div
+                                style={{ width: width * scale, height: height * scale }}
+                                className="relative overflow-hidden"
+                            >
+                                <div
+                                    style={{
+                                        width,
+                                        height,
+                                        transform: `scale(${scale})`,
+                                        transformOrigin: "top left"
+                                    }}
+                                    className="relative"
+                                >
                                     {src && !blocked ? (
                                         <iframe
                                             ref={frame}
@@ -326,19 +433,38 @@ function Viewer({ scope, siteId, state, page }: PanelProps & { state: RecordingS
                                             className="absolute inset-0 border-0"
                                         />
                                     ) : null}
-                                    <canvas ref={canvas} aria-hidden className="pointer-events-none absolute inset-0" style={{ width, height }} />
+                                    <canvas
+                                        ref={canvas}
+                                        aria-hidden
+                                        className="pointer-events-none absolute inset-0"
+                                        style={{ width, height }}
+                                    />
                                 </div>
                             </div>
                         </div>
                         {heat.targets.length > 0 && layer === "click" ? (
                             <div className="flex flex-col gap-1">
-                                <span className="text-xs font-medium text-muted-foreground">{t("heatmaps.targets")}</span>
+                                <span className="text-xs font-medium text-muted-foreground">
+                                    {t("heatmaps.targets")}
+                                </span>
                                 <ul className="flex flex-col text-sm">
                                     {heat.targets.slice(0, 8).map((target) => (
-                                        <li key={target.hash} className="flex min-w-0 items-center gap-2 py-0.5">
-                                            <code className="shrink-0 rounded bg-muted px-1.5 text-xs">{target.tag || "?"}</code>
-                                            <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground" title={target.hash}>{target.hash}</span>
-                                            <span className="shrink-0 tabular-nums">{grouped(target.count)}</span>
+                                        <li
+                                            key={target.hash}
+                                            className="flex min-w-0 items-center gap-2 py-0.5"
+                                        >
+                                            <code className="shrink-0 rounded bg-muted px-1.5 text-xs">
+                                                {target.tag || "?"}
+                                            </code>
+                                            <span
+                                                className="min-w-0 flex-1 truncate text-xs text-muted-foreground"
+                                                title={target.hash}
+                                            >
+                                                {target.hash}
+                                            </span>
+                                            <span className="shrink-0 tabular-nums">
+                                                {grouped(target.count)}
+                                            </span>
                                         </li>
                                     ))}
                                 </ul>

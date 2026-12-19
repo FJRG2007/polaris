@@ -13,7 +13,9 @@ const state = vi.hoisted(() => ({ level: "edit" as "view" | "edit" | "own" | nul
 const db = vi.hoisted(() => ({
     queryRaw: vi.fn(async () => []),
     findUnique: vi.fn(async () => ({ trackerOptions: "{}" })),
-    update: vi.fn(async (_args: { where: { id: string }; data: { trackerOptions: string } }) => undefined)
+    update: vi.fn(
+        async (_args: { where: { id: string }; data: { trackerOptions: string } }) => undefined
+    )
 }));
 const audit = vi.hoisted(() => ({ recordAudit: vi.fn(async () => undefined) }));
 
@@ -39,9 +41,12 @@ vi.mock("@/app/(app)/analytics/reader", () => ({
 vi.mock("@/app/(app)/analytics/site-access", () => {
     const rank = { view: 0, edit: 1, own: 2 } as const;
     return {
-        allows: (level: keyof typeof rank, needed: keyof typeof rank) => rank[level] >= rank[needed],
+        allows: (level: keyof typeof rank, needed: keyof typeof rank) =>
+            rank[level] >= rank[needed],
         siteAccess: vi.fn(async () =>
-            state.level ? { level: state.level, site: { id: SITE, hostnames: ["shop.test"] } } : null
+            state.level
+                ? { level: state.level, site: { id: SITE, hostnames: ["shop.test"] } }
+                : null
         )
     };
 });
@@ -70,10 +75,20 @@ describe("turning heatmaps or recordings on from their own screen, on the server
         expect(await actions.turnOnRecordingAction({ ...scope, feature: "heatmaps" })).toEqual({});
         expect(db.queryRaw).toHaveBeenCalledTimes(1);
         expect(db.update).toHaveBeenCalledTimes(1);
-        expect(written()).toMatchObject({ heatmaps: true, replay: false, doNotTrack: true, excludeSearch: true, replaySample: 25 });
+        expect(written()).toMatchObject({
+            heatmaps: true,
+            replay: false,
+            doNotTrack: true,
+            excludeSearch: true,
+            replaySample: 25
+        });
         expect((await options.readTrackerOptions(SITE)).heatmaps).toBe(true);
         expect(audit.recordAudit).toHaveBeenCalledWith(
-            expect.objectContaining({ actorId: "editor", action: "analytics.site.tracker", targetId: SITE })
+            expect.objectContaining({
+                actorId: "editor",
+                action: "analytics.site.tracker",
+                targetId: SITE
+            })
         );
     });
 

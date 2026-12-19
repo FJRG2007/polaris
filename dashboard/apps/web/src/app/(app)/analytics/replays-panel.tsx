@@ -42,7 +42,9 @@ export function ReplaysPanel(props: PanelProps) {
 
     useEffect(() => {
         let live = true;
-        void getReplayFacetsAction({ scopeType: scope, scopeId: siteId }).then((result) => live && setFacets(result.facets ?? null));
+        void getReplayFacetsAction({ scopeType: scope, scopeId: siteId }).then(
+            (result) => live && setFacets(result.facets ?? null)
+        );
         return () => {
             live = false;
         };
@@ -71,12 +73,25 @@ export function ReplaysPanel(props: PanelProps) {
         "analytics-replays"
     );
 
-    const narrowed = country !== ALL || device !== ALL || referrer !== ALL || hasEvent || rage || dead;
+    const narrowed =
+        country !== ALL || device !== ALL || referrer !== ALL || hasEvent || rage || dead;
     const options = useMemo(
         () => ({
-            countries: [{ value: ALL, label: t("replays.allCountries") }, ...(facets?.countries ?? []).map((code) => ({ value: code, label: countryName(code) }))],
-            devices: [{ value: ALL, label: t("replays.allDevices") }, ...(facets?.devices ?? []).map((value) => ({ value, label: value }))],
-            referrers: [{ value: ALL, label: t("replays.allReferrers") }, ...(facets?.referrers ?? []).map((value) => ({ value, label: value }))]
+            countries: [
+                { value: ALL, label: t("replays.allCountries") },
+                ...(facets?.countries ?? []).map((code) => ({
+                    value: code,
+                    label: countryName(code)
+                }))
+            ],
+            devices: [
+                { value: ALL, label: t("replays.allDevices") },
+                ...(facets?.devices ?? []).map((value) => ({ value, label: value }))
+            ],
+            referrers: [
+                { value: ALL, label: t("replays.allReferrers") },
+                ...(facets?.referrers ?? []).map((value) => ({ value, label: value }))
+            ]
         }),
         [facets, countryName, t]
     );
@@ -106,10 +121,32 @@ export function ReplaysPanel(props: PanelProps) {
             ) : (
                 <>
                     <div className="flex min-w-0 flex-wrap items-center gap-2">
-                        <Select value={country} aria-label={t("replays.country")} className="h-8 w-40" options={options.countries} onValueChange={setCountry} />
-                        <Select value={device} aria-label={t("replays.device")} className="h-8 w-36" options={options.devices} onValueChange={setDevice} />
-                        <Select value={referrer} aria-label={t("replays.referrer")} className="h-8 w-40" options={options.referrers} onValueChange={setReferrer} />
-                        <Toggle on={hasEvent} onChange={setHasEvent} label={t("replays.hasEvent")} />
+                        <Select
+                            value={country}
+                            aria-label={t("replays.country")}
+                            className="h-8 w-40"
+                            options={options.countries}
+                            onValueChange={setCountry}
+                        />
+                        <Select
+                            value={device}
+                            aria-label={t("replays.device")}
+                            className="h-8 w-36"
+                            options={options.devices}
+                            onValueChange={setDevice}
+                        />
+                        <Select
+                            value={referrer}
+                            aria-label={t("replays.referrer")}
+                            className="h-8 w-40"
+                            options={options.referrers}
+                            onValueChange={setReferrer}
+                        />
+                        <Toggle
+                            on={hasEvent}
+                            onChange={setHasEvent}
+                            label={t("replays.hasEvent")}
+                        />
                         <Toggle on={rage} onChange={setRage} label={t("replays.rage")} />
                         <Toggle on={dead} onChange={setDead} label={t("replays.dead")} />
                     </div>
@@ -123,7 +160,10 @@ export function ReplaysPanel(props: PanelProps) {
                         <EmptyState
                             bare
                             icon={<Video className="size-5" />}
-                            title={list.error || (narrowed ? t("replays.noneFiltered") : t("replays.none"))}
+                            title={
+                                list.error ||
+                                (narrowed ? t("replays.noneFiltered") : t("replays.none"))
+                            }
                             description={list.error || narrowed ? undefined : t("replays.noneHint")}
                         />
                     ) : (
@@ -136,34 +176,75 @@ export function ReplaysPanel(props: PanelProps) {
                                         className="flex w-full min-w-0 items-center gap-3 px-3 py-2.5 text-start hover:bg-muted/50"
                                     >
                                         <span className="flex min-w-0 flex-1 flex-col">
-                                            <span className="truncate text-sm font-medium" title={row.entryPath}>
+                                            <span
+                                                className="truncate text-sm font-medium"
+                                                title={row.entryPath}
+                                            >
                                                 {row.entryPath}
                                             </span>
                                             <span className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
                                                 <RelativeTime iso={row.startedAt} />
-                                                <span className="tabular-nums">{duration(Math.round(row.durationMs / 1000))}</span>
-                                                {row.pages > 1 ? <span>{t("replays.pagesCount", { count: String(row.pages) })}</span> : null}
+                                                <span className="tabular-nums">
+                                                    {duration(Math.round(row.durationMs / 1000))}
+                                                </span>
+                                                {row.pages > 1 ? (
+                                                    <span>
+                                                        {t("replays.pagesCount", {
+                                                            count: String(row.pages)
+                                                        })}
+                                                    </span>
+                                                ) : null}
                                             </span>
                                         </span>
                                         <span className="hidden min-w-0 max-w-[10rem] sm:block">
-                                            <Labelled icon={<Flag code={row.country} />} title={countryName(row.country)}>
+                                            <Labelled
+                                                icon={<Flag code={row.country} />}
+                                                title={countryName(row.country)}
+                                            >
                                                 {countryName(row.country)}
                                             </Labelled>
                                         </span>
-                                        <span className="hidden min-w-0 max-w-[10rem] truncate text-sm text-muted-foreground md:block" title={`${row.browser ?? ""} / ${row.os ?? ""}`}>
+                                        <span
+                                            className="hidden min-w-0 max-w-[10rem] truncate text-sm text-muted-foreground md:block"
+                                            title={`${row.browser ?? ""} / ${row.os ?? ""}`}
+                                        >
                                             {[row.browser, row.os].filter(Boolean).join(" / ")}
                                         </span>
                                         <span className="flex shrink-0 items-center gap-1">
-                                            {row.rageClicks > 0 ? <Badge variant="danger">{t("replays.rageBadge", { count: String(row.rageClicks) })}</Badge> : null}
-                                            {row.deadClicks > 0 ? <Badge variant="neutral">{t("replays.deadBadge", { count: String(row.deadClicks) })}</Badge> : null}
-                                            {row.customEvents > 0 ? <Badge variant="neutral">{t("replays.eventBadge", { count: String(row.customEvents) })}</Badge> : null}
+                                            {row.rageClicks > 0 ? (
+                                                <Badge variant="danger">
+                                                    {t("replays.rageBadge", {
+                                                        count: String(row.rageClicks)
+                                                    })}
+                                                </Badge>
+                                            ) : null}
+                                            {row.deadClicks > 0 ? (
+                                                <Badge variant="neutral">
+                                                    {t("replays.deadBadge", {
+                                                        count: String(row.deadClicks)
+                                                    })}
+                                                </Badge>
+                                            ) : null}
+                                            {row.customEvents > 0 ? (
+                                                <Badge variant="neutral">
+                                                    {t("replays.eventBadge", {
+                                                        count: String(row.customEvents)
+                                                    })}
+                                                </Badge>
+                                            ) : null}
                                         </span>
                                     </button>
                                 </li>
                             ))}
                         </ul>
                     )}
-                    {list.more ? <LoadMore onMore={list.loadMore} loading={list.paging} label={t("sessions.more")} /> : null}
+                    {list.more ? (
+                        <LoadMore
+                            onMore={list.loadMore}
+                            loading={list.paging}
+                            label={t("sessions.more")}
+                        />
+                    ) : null}
                 </>
             )}
             {open ? (
@@ -183,9 +264,24 @@ export function ReplaysPanel(props: PanelProps) {
     );
 }
 
-function Toggle({ on, onChange, label }: { on: boolean; onChange: (next: boolean) => void; label: string }) {
+function Toggle({
+    on,
+    onChange,
+    label
+}: {
+    on: boolean;
+    onChange: (next: boolean) => void;
+    label: string;
+}) {
     return (
-        <Button type="button" size="sm" variant={on ? "secondary" : "outline"} aria-pressed={on} className={cn("h-8", on && "ring-1 ring-primary/40")} onClick={() => onChange(!on)}>
+        <Button
+            type="button"
+            size="sm"
+            variant={on ? "secondary" : "outline"}
+            aria-pressed={on}
+            className={cn("h-8", on && "ring-1 ring-primary/40")}
+            onClick={() => onChange(!on)}
+        >
             {label}
         </Button>
     );

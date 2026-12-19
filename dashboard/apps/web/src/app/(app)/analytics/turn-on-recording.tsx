@@ -32,13 +32,18 @@ export function TurnOnRecording({
     const [busy, setBusy] = useState(false);
     const [failed, setFailed] = useState<string | null>(null);
 
-    if (!state.canEdit) return <p className="text-xs text-foreground-subtle">{t("recording.askEditor")}</p>;
+    if (!state.canEdit)
+        return <p className="text-xs text-foreground-subtle">{t("recording.askEditor")}</p>;
 
     const turnOn = async () => {
         if (busy) return;
         setBusy(true);
         setFailed(null);
-        const result = await turnOnRecordingAction({ scopeType: scope, scopeId: siteId, feature }).catch(() => ({
+        const result = await turnOnRecordingAction({
+            scopeType: scope,
+            scopeId: siteId,
+            feature
+        }).catch(() => ({
             error: t("recording.failed")
         }));
         setBusy(false);
