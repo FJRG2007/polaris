@@ -14,7 +14,7 @@
 
 import { prisma } from "@polaris/db";
 import { dailySalt } from "@/lib/analytics-service";
-import { countryForIp } from "@/lib/analytics-geoip";
+import { countryOf } from "@/lib/ip-location";
 import { removeStoredFiles } from "@/lib/chat/attachments";
 import { parseTrackerOptions, type TrackerOptions } from "@/lib/analytics-tracker-options";
 import { parseVisitAgent, parseVisitSource, resolveCountry, visitSessionId } from "@polaris/core";
@@ -167,7 +167,7 @@ async function describeVisit(input: ReplayRequest) {
     const search = query.u.includes("?") ? query.u.slice(query.u.indexOf("?") + 1) : null;
     const source = parseVisitSource(query.r ?? null, search, null);
     return {
-        country: resolveCountry(input.countryHeader, null) ?? countryForIp(input.ip),
+        country: resolveCountry(input.countryHeader, null) ?? countryOf(input.ip),
         browser: agent.browser,
         os: agent.os,
         device: agent.device,

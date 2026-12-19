@@ -18,7 +18,7 @@ import type { WebVitalsInput } from "@polaris/core";
 import { forgetSubject } from "@/lib/access/forget";
 import { sessionWhere } from "@/lib/analytics-reports";
 import { randomBytes } from "node:crypto";
-import { countryForIp } from "@/lib/analytics-geoip";
+import { countryOf } from "@/lib/ip-location";
 import { emailFromTraits, resolveVisitor } from "@/lib/analytics-visitors";
 import { pathGrouping, readTrackerOptions } from "@/lib/analytics-tracker-options";
 import { visitorKeyFor } from "@/lib/analytics-visitor-key";
@@ -578,7 +578,7 @@ export async function recordVisit(input: VisitInput): Promise<void> {
     // tracker visit on a server that has no geo database yet - the time zone.
     const country =
         resolveCountry(input.countryHeader ?? null, null) ??
-        countryForIp(input.ip) ??
+        countryOf(input.ip) ??
         resolveCountry(null, input.timezone ?? null);
     // A duration beat says the visit lasted this long from its start, which is a
     // better last-seen than "now" for a tab that was closed a while ago.

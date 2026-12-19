@@ -4689,6 +4689,9 @@ model GeoIpCache {
     // Whoever the address belongs to - the ISP, or the hosting company when it is
     // a rented machine, which is itself worth reading.
     network     String?
+    // Where on the map, when the provider said (Dymo does).
+    latitude    Float?
+    longitude   Float?
     source      String?
     updatedAt   DateTime @updatedAt
 }

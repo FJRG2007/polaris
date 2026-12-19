@@ -1,0 +1,501 @@
+/**
+ * Where an IP address is: the one engine behind every location Polaris reads.
+ *
+ * - `countryOf(ip)` is synchronous and in memory, from a DB-IP "IP to Country Lite"
+ *   database (CC BY 4.0, monthly) that Polaris fetches by itself into the data folder.
+ *   It never waits on a disk or a network, so recording a visit or deciding a request
+ *   costs nothing, and the address goes nowhere.
+ * - `locate(ip)` is the whole answer, country down to city, region, time zone, network
+ *   and (from Dymo) the spot: the database cache first, then Dymo when the operator gave
+ *   it a key, then the local file for the country, then the free providers in turn.
+ *   Calls for the same address already in flight share one lookup.
+ *
+ * Resolving a public address with `locate` can send it to a third party (Dymo or a free
+ * provider) - inherent to IP geolocation without a local city database. The allow
+ * decision (`geoAllowedForIp`) fails open on an unknown location so a provider outage
+ * cannot lock out otherwise-authorized users; pair a geo rule with an IP allowlist for a
+ * hard boundary. Private and reserved addresses are never looked up. Node runtime
+ * (Prisma and fetch).
+ *
+ * Nothing outside this file reads the database file, calls a provider or asks Dymo where
+ * an address is; test/geo/one-engine.test.ts holds that.
+ */
+
+import { join } from "node:path";
+import { gunzipSync } from "node:zlib";
+import { prisma } from "@polaris/db";
+import { loadEnv } from "@polaris/config";
+import { continentOf, geoAllowed } from "@polaris/core";
+import { Reader, type CountryResponse } from "mmdb-lib";
+import { locateIp } from "@/lib/integrations/dymo";
+import { takeServedLookup } from "@/lib/integrations/provider-pause";
+import { getIntegrationSecret, getIntegrationState } from "@/lib/integration-service";
+import { mkdir, readFile, rename, stat, unlink, writeFile } from "node:fs/promises";
+
+// --- the local country database ---------------------------------------------------
+
+/** Where the copy lives, under the data folder every install already has. */
+function databasePath(): string {
+    return join(loadEnv().POLARIS_DATA_DIR, "geo", "dbip-country-lite.mmdb");
+}
+
+/** A month and a few days: DB-IP publishes at the start of each month. */
+const REFRESH_AFTER_MS = 35 * 86_400_000;
+/** After a failed fetch, how long before trying again. Visits keep flowing meanwhile. */
+const RETRY_AFTER_MS = 60 * 60_000;
+/** The compressed file is a few MB; anything far larger is not the file asked for. */
+const MAX_DOWNLOAD_BYTES = 64 * 1024 * 1024;
+const DOWNLOAD_TIMEOUT_MS = 120_000;
+
+/** The file for a given month, `https://download.db-ip.com/free/dbip-country-lite-YYYY-MM.mmdb.gz`. */
+export function downloadUrl(at: Date): string {
+    const month = String(at.getUTCMonth() + 1).padStart(2, "0");
+    return `https://download.db-ip.com/free/dbip-country-lite-${at.getUTCFullYear()}-${month}.mmdb.gz`;
+}
+
+/** The month before, for the first days of a month when the new file is not out yet. */
+function previousMonth(at: Date): Date {
+    return new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth() - 1, 1));
+}
+
+let reader: Reader<CountryResponse> | null = null;
+let loadedAt = 0;
+let pending: Promise<void> | null = null;
+let failedAt = 0;
+
+/** Read a copy into memory, if there is one and it opens. */
+async function loadFromDisk(): Promise<number | null> {
+    try {
+        const path = databasePath();
+        const [buffer, info] = await Promise.all([readFile(path), stat(path)]);
+        reader = new Reader<CountryResponse>(buffer);
+        loadedAt = Date.now();
+        return info.mtimeMs;
+    } catch {
+        return null;
+    }
+}
+
+async function download(now: Date): Promise<Buffer> {
+    for (const month of [now, previousMonth(now)]) {
+        const response = await fetch(downloadUrl(month), {
+            signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
+            headers: { "User-Agent": "Polaris" }
+        });
+        if (response.status === 404) continue;
+        if (!response.ok) throw new Error(`geo database answered ${response.status}`);
+        const length = Number(response.headers.get("content-length") ?? 0);
+        if (length > MAX_DOWNLOAD_BYTES) throw new Error("geo database is larger than expected");
+        const packed = Buffer.from(await response.arrayBuffer());
+        if (packed.length > MAX_DOWNLOAD_BYTES) throw new Error("geo database is larger than expected");
+        return gunzipSync(packed, { maxOutputLength: MAX_DOWNLOAD_BYTES * 4 });
+    }
+    throw new Error("no geo database published for this month or the last");
+}
+
+/**
+ * Fetch a fresh copy and swap it in. Written beside the old one and renamed over it,
+ * so an interrupted download never leaves a half file that the next start would read.
+ */
+async function refresh(): Promise<void> {
+    const raw = await download(new Date());
+    // Opening it is the check that it is a database and not an error page.
+    const fresh = new Reader<CountryResponse>(raw);
+    const path = databasePath();
+    await mkdir(join(path, ".."), { recursive: true });
+    const temp = `${path}.${process.pid}.${Date.now()}.tmp`;
+    try {
+        await writeFile(temp, raw);
+        await rename(temp, path);
+    } catch (error) {
+        await unlink(temp).catch(() => undefined);
+        throw error;
+    }
+    reader = fresh;
+    loadedAt = Date.now();
+}
+
+/**
+ * Make sure a copy is loaded and current. Never throws and never runs twice at once;
+ * a failure waits an hour before the next attempt.
+ */
+export function ensureGeoDatabase(): Promise<void> {
+    if (pending) return pending;
+    const now = Date.now();
+    if (reader && now - loadedAt < REFRESH_AFTER_MS) return Promise.resolve();
+    if (failedAt && now - failedAt < RETRY_AFTER_MS) return Promise.resolve();
+    pending = (async () => {
+        try {
+            const written = reader ? null : await loadFromDisk();
+            const age = written === null ? (reader ? now - loadedAt : Infinity) : now - written;
+            if (age < REFRESH_AFTER_MS) {
+                // A copy from disk counts from when it was written, not from this start.
+                loadedAt = now - age;
+                return;
+            }
+            await refresh();
+            failedAt = 0;
+        } catch (error) {
+            failedAt = Date.now();
+            // An old copy stays in use, but counts as due so the next try comes after
+            // the retry wait rather than a month from now.
+            if (reader) loadedAt = failedAt - REFRESH_AFTER_MS;
+            console.error("polaris: the analytics geo database could not be fetched:", error instanceof Error ? error.message : error);
+        } finally {
+            pending = null;
+        }
+    })();
+    return pending;
+}
+
+/**
+ * The ISO 3166-1 alpha-2 country of an address, or null when it is private, unknown,
+ * or the database has not arrived yet (in which case fetching it starts now).
+ */
+export function countryOf(ip: string | null | undefined): string | null {
+    if (!ip) return null;
+    void ensureGeoDatabase();
+    if (!reader) return null;
+    try {
+        const code = reader.get(ip)?.country?.iso_code;
+        return code && /^[A-Z]{2}$/.test(code) ? code : null;
+    } catch {
+        // Not an address the reader can parse.
+        return null;
+    }
+}
+
+/** `countryOf` for an installable app, which reaches every host service
+ *  asynchronously. Never waits for the database to arrive. */
+export async function countryForAddress(ip: string | null | undefined): Promise<string | null> {
+    return countryOf(ip);
+}
+
+/** Whether a copy is loaded - the backfill waits for it rather than guessing. */
+export function geoDatabaseReady(): boolean {
+    return reader !== null;
+}
+
+/** For tests: forget the loaded copy and any failure. */
+export function resetGeoDatabaseForTests(next: Reader<CountryResponse> | null = null): void {
+    reader = next;
+    loadedAt = next ? Date.now() : 0;
+    pending = null;
+    failedAt = 0;
+}
+
+// --- the full answer ---------------------------------------------------------------
+
+/** How long a cached geolocation is trusted before a lazy refresh. */
+const CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+export interface GeoLocation {
+    countryCode: string | null;
+    country: string | null;
+    continent: string | null;
+    /**
+     * Everything below the country, which no access rule reads.
+     *
+     * The rules are decided per country and per continent, and always were. This
+     * is for the one screen that has to describe somebody rather than judge them:
+     * the report an account is handed when a session of theirs was used from
+     * somewhere it should not have been. "Spain" is not something anybody can
+     * take to the police; a city, whoever owns the address, and the hour it
+     * happened in the local time of wherever they were standing, are.
+     *
+     * Null wherever the provider that answered did not say - which is some of
+     * them for most addresses, and the reason none of it is ever load-bearing.
+     */
+    city: string | null;
+    region: string | null;
+    /** IANA zone, which is what turns a timestamp into a local hour. */
+    timeZone: string | null;
+    /** The ISP, or the hosting company when it is a rented machine - which is
+     *  itself worth reading on a report. */
+    network: string | null;
+    /** Where on the map, when the answer says: Dymo does, the free providers do not. */
+    latitude: number | null;
+    longitude: number | null;
+    source: string | null;
+}
+
+const UNKNOWN: GeoLocation = {
+    countryCode: null,
+    country: null,
+    continent: null,
+    city: null,
+    region: null,
+    timeZone: null,
+    network: null,
+    latitude: null,
+    longitude: null,
+    source: null
+};
+
+/** What a provider hands back before the continent is worked out and the row is
+ *  written. Everything but the country is optional, because most of it is. */
+interface ProviderAnswer {
+    countryCode: string;
+    country: string;
+    city?: string;
+    region?: string;
+    timeZone?: string;
+    network?: string;
+}
+
+/** A field from a provider, kept only when it says something. Bounded, because it
+ *  is a string from a third party that ends up on a screen. */
+function said(value: unknown): string | null {
+    const text = typeof value === "string" ? value.trim() : "";
+    return text ? text.slice(0, 120) : null;
+}
+
+/** Whether an address is private/reserved (LAN, loopback) - never geolocated. */
+function isPrivateAddress(ip: string): boolean {
+    const value = ip.trim().toLowerCase();
+    if (value === "" || value === "::1" || value === "localhost") return true;
+    if (value.startsWith("127.") || value.startsWith("10.") || value.startsWith("192.168.")) return true;
+    if (value.startsWith("169.254.") || value.startsWith("fe80:") || value.startsWith("fc") || value.startsWith("fd")) {
+        return true;
+    }
+    const m = /^172\.(\d+)\./.exec(value);
+    if (m && Number(m[1]) >= 16 && Number(m[1]) <= 31) return true;
+    return false;
+}
+
+function fetchWithTimeout(url: string, ms = 3500): Promise<Response> {
+    return fetch(url, { signal: AbortSignal.timeout(ms), headers: { "User-Agent": "Polaris" } });
+}
+
+type Provider = (ip: string) => Promise<ProviderAnswer | null>;
+
+const PROVIDERS: Array<{ name: string; run: Provider }> = [
+    {
+        name: "ip-api",
+        run: async (ip) => {
+            const res = await fetchWithTimeout(
+                `http://ip-api.com/json/${ip}?fields=status,country,countryCode,city,regionName,timezone,isp,org`
+            );
+            if (!res.ok) return null;
+            const d = (await res.json()) as {
+                status?: string;
+                country?: string;
+                countryCode?: string;
+                city?: string;
+                regionName?: string;
+                timezone?: string;
+                isp?: string;
+                org?: string;
+            };
+            if (d.status !== "success" || !d.countryCode) return null;
+            return {
+                countryCode: d.countryCode,
+                country: d.country ?? "",
+                ...detail(d.city, d.regionName, d.timezone, d.isp || d.org)
+            };
+        }
+    },
+    {
+        name: "ipwho.is",
+        run: async (ip) => {
+            const res = await fetchWithTimeout(
+                `https://ipwho.is/${ip}?fields=success,country,country_code,city,region,timezone,connection`
+            );
+            if (!res.ok) return null;
+            const d = (await res.json()) as {
+                success?: boolean;
+                country?: string;
+                country_code?: string;
+                city?: string;
+                region?: string;
+                timezone?: { id?: string };
+                connection?: { isp?: string; org?: string };
+            };
+            if (!d.success || !d.country_code) return null;
+            return {
+                countryCode: d.country_code,
+                country: d.country ?? "",
+                ...detail(d.city, d.region, d.timezone?.id, d.connection?.isp || d.connection?.org)
+            };
+        }
+    },
+    {
+        name: "freeipapi",
+        run: async (ip) => {
+            const res = await fetchWithTimeout(`https://freeipapi.com/api/json/${ip}`);
+            if (!res.ok) return null;
+            const d = (await res.json()) as {
+                countryCode?: string;
+                countryName?: string;
+                cityName?: string;
+                regionName?: string;
+                timeZone?: string;
+            };
+            if (!d.countryCode) return null;
+            return {
+                countryCode: d.countryCode,
+                country: d.countryName ?? "",
+                ...detail(d.cityName, d.regionName, d.timeZone, undefined)
+            };
+        }
+    },
+    {
+        name: "ipapi.co",
+        run: async (ip) => {
+            const res = await fetchWithTimeout(`https://ipapi.co/${ip}/json/`);
+            if (!res.ok) return null;
+            const d = (await res.json()) as {
+                country_code?: string;
+                country_name?: string;
+                city?: string;
+                region?: string;
+                timezone?: string;
+                org?: string;
+                error?: boolean;
+            };
+            if (d.error || !d.country_code) return null;
+            return {
+                countryCode: d.country_code,
+                country: d.country_name ?? "",
+                ...detail(d.city, d.region, d.timezone, d.org)
+            };
+        }
+    }
+];
+
+/** The optional half of an answer, in the one shape the providers are read into.
+ *  Each of them names these four things differently and some omit several. */
+function detail(
+    city: unknown,
+    region: unknown,
+    timeZone: unknown,
+    network: unknown
+): Pick<ProviderAnswer, "city" | "region" | "timeZone" | "network"> {
+    const answer: Pick<ProviderAnswer, "city" | "region" | "timeZone" | "network"> = {};
+    const town = said(city);
+    const area = said(region);
+    const zone = said(timeZone);
+    const owner = said(network);
+    if (town) answer.city = town;
+    if (area) answer.region = area;
+    if (zone) answer.timeZone = zone;
+    if (owner) answer.network = owner;
+    return answer;
+}
+
+/** Query providers in order; the first with a country code wins. */
+async function lookupFromProviders(ip: string): Promise<GeoLocation> {
+    for (const provider of PROVIDERS) {
+        try {
+            const result = await provider.run(ip);
+            if (result?.countryCode) {
+                const countryCode = result.countryCode.toUpperCase();
+                return {
+                    countryCode,
+                    country: result.country || null,
+                    continent: continentOf(countryCode),
+                    city: result.city ?? null,
+                    region: result.region ?? null,
+                    timeZone: result.timeZone ?? null,
+                    network: result.network ?? null,
+                    latitude: null,
+                    longitude: null,
+                    source: provider.name
+                };
+            }
+        } catch {
+            // Provider unreachable or malformed; try the next one.
+        }
+    }
+    return UNKNOWN;
+}
+
+/**
+ * Where an address is, from Dymo, when the operator gave it a key. Null with no
+ * integration, no key, no lookup left in the budget, or any failure - the caller
+ * then falls back to the free providers.
+ */
+async function lookupFromDymo(ip: string): Promise<GeoLocation | null> {
+    const state = await getIntegrationState("dymo");
+    if (!state?.enabled) return null;
+    const apiKey = await getIntegrationSecret("dymo");
+    if (!apiKey || !(await takeServedLookup("dymo"))) return null;
+    try {
+        const place = await locateIp(apiKey, ip);
+        if (!place) return null;
+        return {
+            ...UNKNOWN,
+            countryCode: place.countryCode,
+            continent: continentOf(place.countryCode),
+            city: place.city,
+            latitude: place.latitude,
+            longitude: place.longitude,
+            source: "dymo"
+        };
+    } catch {
+        return null;
+    }
+}
+
+/** Lookups in progress, so a burst for one address is one lookup. */
+const inFlight = new Map<string, Promise<GeoLocation>>();
+
+/**
+ * Resolve an IP to a location: the database cache, then Dymo, then the free
+ * providers - and the local file's country when neither names one. A positive answer
+ * is cached; a failure is not, so it is retried rather than remembered.
+ */
+export function locate(ip: string): Promise<GeoLocation> {
+    if (isPrivateAddress(ip)) return Promise.resolve(UNKNOWN);
+    const running = inFlight.get(ip);
+    if (running) return running;
+    const lookup = resolveUncached(ip).finally(() => inFlight.delete(ip));
+    inFlight.set(ip, lookup);
+    return lookup;
+}
+
+async function resolveUncached(ip: string): Promise<GeoLocation> {
+    const cached = await prisma.geoIpCache.findUnique({ where: { ip } }).catch(() => null);
+    if (cached && Date.now() - cached.updatedAt.getTime() < CACHE_TTL_MS) {
+        return {
+            countryCode: cached.countryCode,
+            country: cached.country,
+            continent: cached.continent,
+            city: cached.city,
+            region: cached.region,
+            timeZone: cached.timeZone,
+            network: cached.network,
+            latitude: cached.latitude,
+            longitude: cached.longitude,
+            source: cached.source
+        };
+    }
+
+    const resolved = (await lookupFromDymo(ip)) ?? (await lookupFromProviders(ip));
+    // The local file names a country when nobody else did, so a visitor behind
+    // unreachable providers still has one.
+    if (!resolved.countryCode) {
+        const local = countryOf(ip);
+        if (local) return { ...UNKNOWN, countryCode: local, continent: continentOf(local), source: "local" };
+        return resolved;
+    }
+    await prisma.geoIpCache
+        .upsert({ where: { ip }, create: { ip, ...resolved }, update: resolved })
+        .catch(() => undefined);
+    return resolved;
+}
+
+/**
+ * Whether an IP passes a country/continent allowlist. Empty lists skip the lookup
+ * entirely (no restriction). An unknown location is admitted (see module note).
+ */
+export async function geoAllowedForIp(
+    ip: string | undefined,
+    allowedCountries: readonly string[],
+    allowedContinents: readonly string[]
+): Promise<boolean> {
+    if (allowedCountries.length === 0 && allowedContinents.length === 0) return true;
+    if (!ip) return true;
+    const { countryCode } = await locate(ip);
+    return geoAllowed(countryCode, allowedCountries, allowedContinents);
+}

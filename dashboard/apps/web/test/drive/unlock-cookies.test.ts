@@ -18,7 +18,7 @@ const findUnique = vi.fn();
 vi.mock("@polaris/db", () => ({ prisma: { accessLock: { findUnique } } }));
 
 // Imported by the services for things these tests never reach.
-vi.mock("@/lib/geo-service", () => ({ geoAllowedForIp: vi.fn(async () => true) }));
+vi.mock("@/lib/ip-location", () => ({ geoAllowedForIp: vi.fn(async () => true) }));
 vi.mock("@/lib/domain-service", () => ({
     sharingBaseUrl: vi.fn(async () => "https://example.test")
 }));

@@ -105,7 +105,7 @@ vi.mock("@/lib/network-rules", () => ({
             ? { allowed: true, reason: null, country: null }
             : { allowed: false, reason: "country", country: "US" }
 }));
-vi.mock("@/lib/geo-service", () => ({ resolveGeo: async () => ({ countryCode: "US" }) }));
+vi.mock("@/lib/ip-location", () => ({ locate: async () => ({ countryCode: "US" }) }));
 vi.mock("@/lib/agents/session-service", () => ({
     sessionForToken: async (token: string) =>
         token.startsWith("session-token-") ? { id: token.slice(14) } : null,

@@ -18,7 +18,7 @@ const lookup = vi.hoisted(() => ({
 
 vi.mock("@polaris/db", () => ({ prisma: {} }));
 vi.mock("@polaris/auth", () => ({ resolveEnforcedRules: async () => ({}) }));
-vi.mock("@/lib/geo-service", () => ({ resolveGeo: async () => ({ countryCode: "NL" }) }));
+vi.mock("@/lib/ip-location", () => ({ locate: async () => ({ countryCode: "NL" }) }));
 vi.mock("@/lib/integrations/dymo", () => ({ verifyIp: async () => ({ reasons: lookup.reasons }) }));
 vi.mock("@/lib/network-rules", () => ({
     evaluateNetworkRules: async () => ({ allowed: !lookup.enforcedBlock, reason: null, country: null })

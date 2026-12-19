@@ -19,7 +19,7 @@ vi.mock("@/lib/request-context", () => ({ clientIp: async () => ip }));
 let flagged = false;
 vi.mock("@/lib/dymo-service", () => ({ dymoIpAllowed: async () => ({ allowed: !flagged }) }));
 let inRegion = true;
-vi.mock("@/lib/geo-service", () => ({ geoAllowedForIp: async () => inRegion }));
+vi.mock("@/lib/ip-location", () => ({ geoAllowedForIp: async () => inRegion }));
 vi.mock("@polaris/core/link-password", () => ({
     hashLinkPassword: async (value: string) => `hashed:${value}`,
     verifyLinkPassword: async (value: string, hash: string) => hash === `hashed:${value}`
