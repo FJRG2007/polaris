@@ -21,6 +21,10 @@ import { stepUpGranted } from "@/lib/step-up-grant";
 import * as secrets from "@/lib/automations/secrets";
 import * as organize from "@/lib/automations/organize";
 import * as appEvents from "@/lib/automations/app-events";
+import {
+    availableLinkedTemplates,
+    type LinkedTemplateCard
+} from "@/lib/automations/linked-templates";
 import { getLocale } from "@/lib/i18n/request";
 import { appWordsFor, type AppWords } from "@/lib/automations/app-words";
 import { scopeOrgIdFor } from "@/lib/workspace-scope";
@@ -183,23 +187,34 @@ export async function creatableShelvesAction(): Promise<
         templates: core.AutomationTemplate[];
         /** The templates installed apps bring, worded here; their keys are in `templates` too. */
         appTemplates: AppTemplateCard[];
+        /** The templates an installed app builds on its own screens, worded here; picking one opens it. */
+        linkedTemplates: LinkedTemplateCard[];
     }>
 > {
     try {
         const who = await actor();
-        const [orgs, openOrgId, templates] = await Promise.all([
+        const [orgs, openOrgId, templates, linked, t] = await Promise.all([
             listAdministeredOrgs(who),
             scopeOrgIdFor(who.id),
-            availableTemplates()
+            availableTemplates(),
+            requirePermission("automations.use").then(availableLinkedTemplates),
+            getTranslations("automations")
         ]);
         const locale = await getLocale();
+        const linkedTemplates = linked.map((template) => ({
+            key: `${template.app}.${template.key}`,
+            app: template.app,
+            href: template.href,
+            name: t(`templates.linked.${template.key}.name`),
+            description: t(`templates.linked.${template.key}.description`)
+        }));
         const appTemplates = templates.flatMap((key) => {
             const view = core.appTemplateView(key, locale);
             return view
                 ? [{ key, app: view.app, name: view.name, description: view.description }]
                 : [];
         });
-        return { ok: true, orgs, openOrgId, templates, appTemplates };
+        return { ok: true, orgs, openOrgId, templates, appTemplates, linkedTemplates };
     } catch (caught) {
         return failure(caught);
     }
@@ -612,7 +627,9 @@ const testRunInput = z.object({
     /** The trigger data the editor showed and the person may have changed. */
     data: z
         .record(z.string(), z.unknown())
-        .refine((value) => core.byteLength(JSON.stringify(value)) <= core.AUTOMATION_LIMITS.pinBytes)
+        .refine(
+            (value) => core.byteLength(JSON.stringify(value)) <= core.AUTOMATION_LIMITS.pinBytes
+        )
         .optional()
 });
 
