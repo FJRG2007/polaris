@@ -227,7 +227,7 @@ export async function searchEverywhere(input: {
         other: "things this connection can reach"
     };
     const intent = searchIntent(query);
-    if (intent.apps.size === 0) {
+    if (intent.kinds.size === 0) {
         const found = core.matchForModel(rows, query, REF_FIELDS, noun, limit);
         return {
             refs: found.items.map((row) => row.ref),
@@ -236,7 +236,7 @@ export async function searchEverywhere(input: {
             missing
         };
     }
-    // The query is about something one app holds: what that app has leads, its
+    // The query is about the house: what the home app has leads, its
     // matches first and then the rest of what it holds of that kind, and what
     // other apps matched on a word alone follows.
     const found = core.findEntities(rows, query, REF_FIELDS);

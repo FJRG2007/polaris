@@ -4,9 +4,9 @@
  * merely mentions a word of it.
  *
  * "my IKEA lights" names a brand, which a mailbox is full of, and a kind of
- * device, which only Places holds. The word that decides is the kind: a query
- * that names a device kind, a room, a group or says "devices" or "home" is
- * about the house, and Places' devices, rooms and groups go first. The same
+ * device, which only the home app holds. The word that decides is the kind: a query
+ * that names a device kind, a room, a group or says "devices" is
+ * about the house, and the house's devices, rooms and groups go first. The same
  * words with a mail word in them ("the IKEA email about my lights") are not.
  */
 
@@ -22,7 +22,6 @@ const HOME_WORDS = new Set([
     "appareils",
     "gerat",
     "gerate",
-    "home",
     "house",
     "casa",
     "hogar",
@@ -80,7 +79,7 @@ const MAIL_WORDS = new Set([
     "hilo"
 ]);
 
-/** The device kinds Places holds, as the concepts of `ENTITY_SYNONYMS`. */
+/** The device kinds the home app holds, as the concepts of `ENTITY_SYNONYMS`. */
 const DEVICE_CONCEPTS = [
     "lock",
     "opener",
@@ -123,14 +122,12 @@ const DEVICE_WORDS = new Set<string>(
 const HOME_KINDS = new Set(["device", "camera", "room", "place", "group", "routine", "scene"]);
 
 export interface SearchIntent {
-    /** Apps whose hits lead the answer. */
-    readonly apps: ReadonlySet<string>;
-    /** Of those apps, the kinds that lead; any when empty. */
+    /** The kinds of hit that lead the answer, whichever app holds them. */
     readonly kinds: ReadonlySet<string>;
 }
 
 /** No leaning: every app is ranked on its words alone. */
-export const NO_INTENT: SearchIntent = { apps: new Set(), kinds: new Set() };
+export const NO_INTENT: SearchIntent = { kinds: new Set() };
 
 const forms = (word: string): string[] =>
     word.length > 3 && word.endsWith("s") ? [word, word.slice(0, -1)] : [word];
@@ -144,13 +141,13 @@ export function searchIntent(query: string): SearchIntent {
     const has = (set: ReadonlySet<string>) =>
         words.some((word) => forms(word).some((f) => set.has(f)));
     if (has(MAIL_WORDS)) return NO_INTENT;
-    if (has(HOME_WORDS) || has(DEVICE_WORDS))
-        return { apps: new Set(["places"]), kinds: HOME_KINDS };
+    // The English word, as a pattern: it is a word of the language, not an app name.
+    const sayHome = /\bhomes?\b/.test(core.normalizeSearchText(query));
+    if (sayHome || has(HOME_WORDS) || has(DEVICE_WORDS)) return { kinds: HOME_KINDS };
     return NO_INTENT;
 }
 
 /** Whether a hit is what the intent leans toward. */
-export function leansTo(intent: SearchIntent, hit: { app: string; kind: string }): boolean {
-    if (!intent.apps.has(hit.app)) return false;
-    return intent.kinds.size === 0 || intent.kinds.has(hit.kind);
+export function leansTo(intent: SearchIntent, hit: { kind: string }): boolean {
+    return intent.kinds.has(hit.kind);
 }
