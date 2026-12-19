@@ -848,7 +848,7 @@ function Loaded({
                                     <aside
                                         ref={setSlot}
                                         aria-label={t("stepPanel.settings")}
-                                        className="min-w-0 lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto"
+                                        className="min-w-0 lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto lg:overscroll-contain"
                                     />
                                 ) : null}
                             </div>
