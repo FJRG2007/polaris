@@ -231,17 +231,17 @@
             }
         },
         "sealed": {
-            "title": "Encrypted chat devices",
-            "description": "Each of these can read your encrypted chats. Remove one you no longer use or do not recognize.",
+            "title": "Encrypted devices",
+            "description": "Each of these can open your encrypted chats and Drive files. Remove one you no longer use or do not recognize.",
             "device": "Device {code}",
             "thisBrowser": "{surface, select, app {This app} other {This browser}}",
             "added": "Added",
             "lastUsed": "last used",
-            "empty": "No device reads your encrypted chats now.",
-            "remove": "Remove from encrypted chats",
-            "removeNamed": "Remove device {code} from encrypted chats",
-            "removeTitle": "Remove this device from encrypted chats?",
-            "removeDescription": "Device {code} stops receiving your encrypted chats. If it is still signed in, also end its session above, or it joins again as a new device.",
+            "empty": "No device opens your encrypted chats or files now.",
+            "remove": "Remove device",
+            "removeNamed": "Remove device {code}",
+            "removeTitle": "Remove this encrypted device?",
+            "removeDescription": "Device {code} stops opening your encrypted chats and Drive files. If it is still signed in, also end its session above, or it joins again as a new device.",
             "removeConfirm": "Remove it",
             "removeFailed": "The device could not be removed. Try again.",
             "kind": {
@@ -296,7 +296,7 @@
             "what": {
                 "signOut": "Everything signed in on it is signed out, and it is blocked when it identifies itself.",
                 "trusted": "Every remembered browser is forgotten, so the next sign-in asks for your second step again.",
-                "sealed": "Your other encrypted chat devices are taken out of every conversation. {surface, select, app {This app stays} other {This browser stays}}, and the rest rejoin when they open a chat.",
+                "sealed": "Your other encrypted devices are taken out of every conversation. {surface, select, app {This app stays} other {This browser stays}}, and the rest rejoin when they open a chat.",
                 "limit": "Anything the device already opened stays readable on it. Change your password so whoever has it cannot sign back in.",
                 "reach": "Other accounts signed in on it are signed out there, and the admins of your organizations are told."
             },
@@ -312,7 +312,7 @@
                 "trusted": "{count, plural, =0 {No remembered browsers to forget} one {1 remembered browser forgotten} other {# remembered browsers forgotten}}",
                 "passkeys": "{count, plural, =0 {No passkeys removed} one {1 passkey removed} other {# passkeys removed}}",
                 "passkeysKept": "{count, plural, one {1 passkey kept, because this account must keep one} other {# passkeys kept, because this account must keep one}}",
-                "sealed": "{count, plural, =0 {No other encrypted chat devices} one {1 encrypted chat device removed} other {# encrypted chat devices removed}}",
+                "sealed": "{count, plural, =0 {No other encrypted devices} one {1 encrypted device removed} other {# encrypted devices removed}}",
                 "otherAccounts": "{count, plural, =0 {No other account was signed in on it} one {1 other account signed out there} other {# other accounts signed out there}}",
                 "unrecognized": "Some other accounts on it may not have been reached. Their owners can sign out there from their own sessions page.",
                 "orgsNotified": "{count, plural, =0 {No organization admins to tell} one {Admins of 1 organization told} other {Admins of # organizations told}}"
