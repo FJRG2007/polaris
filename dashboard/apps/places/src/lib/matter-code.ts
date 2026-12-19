@@ -74,6 +74,14 @@ export function matterCodeIssue(raw: string): MatterCodeIssue | null {
     return verhoeffValid(code) ? null : "check";
 }
 
+/** The code a scanned QR carries, or null when the square is not a Matter
+ *  onboarding payload. The bridge takes the `MT:` text as it is, so it goes on
+ *  as read, in the one form every typed code is kept in. */
+export function matterCodeFromScan(text: string): string | null {
+    const code = normalizeMatterCode(text);
+    return code.startsWith("MT:") && matterCodeIssue(code) === null ? code : null;
+}
+
 /** Where a commissioned camera is, as the relay's path into the bridge. Stored
  *  in the camera's main path, which is what that field is for every make. */
 export function matterStreamPath(nodeId: number, endpointId: number): string {
