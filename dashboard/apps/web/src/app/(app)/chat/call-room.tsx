@@ -324,7 +324,13 @@ export function CallRoom({
     const narrow = useNarrow(bar, NARROW_BAR);
 
     const canShare = Boolean(viewerId) && call.meeting?.hostId === viewerId;
-    const admitted = call.meeting?.participants.filter((person) => person.admission === "admitted");
+    // Somebody the call server saw leave is not drawn, though the roster lists
+    // them until their seat is swept: the "left" notice and the tile say the
+    // same thing at the same moment. Back on the call server, they are drawn
+    // again - see `call-arrivals`.
+    const admitted = call.meeting?.participants.filter(
+        (person) => person.admission === "admitted" && !call.departed.has(person.id)
+    );
     // Whoever is known to be here before the roster says so, drawn as
     // connecting until it does - see `call-expected`.
     const arriving = expectedTiles(expected, admitted, viewerId ?? null, call.rosterSettled);

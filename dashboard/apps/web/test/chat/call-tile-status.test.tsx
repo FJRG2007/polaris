@@ -52,6 +52,7 @@ function callWith(states: ReadonlyMap<string, { muted?: boolean; deafened?: bool
         remote: new Map(),
         states,
         speaking: new Set(),
+        departed: new Set(),
         reactions: [],
         hands: [],
         audioMembers: [],

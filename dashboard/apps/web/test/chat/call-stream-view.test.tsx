@@ -88,6 +88,7 @@ function call(over: Partial<CallState> = {}): CallState {
         remote: new Map(),
         screens: new Map([["seat-bo", new FakeStream(1) as unknown as MediaStream]]),
         speaking: new Set(),
+        departed: new Set(),
         states: new Map(),
         micOn: true,
         cameraOn: false,

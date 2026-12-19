@@ -55,6 +55,7 @@ function callWith(screens: ReadonlyMap<string, MediaStream> = new Map()): CallSt
         remote: new Map(),
         states: new Map(),
         speaking: new Set(),
+        departed: new Set(),
         reactions: [],
         hands: [],
         audioMembers: [],
