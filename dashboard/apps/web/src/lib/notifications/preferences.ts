@@ -17,6 +17,7 @@ import {
     pruneHolds,
     notificationEvents,
     parseNotificationHolds,
+    stringifyNotificationHolds,
     type NotificationHolds,
     type QuietHours,
     parseNotificationPreferences,
@@ -98,11 +99,15 @@ export async function saveQuietHours(userId: string, quiet: QuietHours): Promise
 
 /** This account's mutes and schedules. Mutes that have run out are left out. */
 export async function getNotificationHolds(userId: string): Promise<NotificationHolds> {
+    return pruneHolds(parseNotificationHolds(await storedHolds(userId)), new Date());
+}
+
+async function storedHolds(userId: string): Promise<string | null> {
     const row = await prisma.user.findUnique({
         where: { id: userId },
         select: { notifyHolds: true }
     });
-    return pruneHolds(parseNotificationHolds(row?.notifyHolds), new Date());
+    return row?.notifyHolds ?? null;
 }
 
 /** Change this account's mutes and schedules, dropping any that ran out. */
@@ -110,10 +115,14 @@ export async function updateNotificationHolds(
     userId: string,
     change: (holds: NotificationHolds) => NotificationHolds
 ): Promise<NotificationHolds> {
-    const next = pruneHolds(change(await getNotificationHolds(userId)), new Date());
+    const stored = await storedHolds(userId);
+    const next = pruneHolds(
+        change(pruneHolds(parseNotificationHolds(stored), new Date())),
+        new Date()
+    );
     await prisma.user.update({
         where: { id: userId },
-        data: { notifyHolds: JSON.stringify(next) }
+        data: { notifyHolds: stringifyNotificationHolds(next, stored) }
     });
     return next;
 }

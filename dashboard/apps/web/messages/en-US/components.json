@@ -155,6 +155,8 @@
         "close": "Close",
         "showPassword": "Show password",
         "hidePassword": "Hide password",
+        "generatePassword": "Generate password",
+        "passwordGenerated": "Password generated and shown",
         "noData": "No data",
         "noDataInRange": "No data in this range",
         "seriesAverage": "avg",
@@ -2465,6 +2467,16 @@
         "copy": "Copy",
         "dismiss": "Dismiss"
     },
+    "diskHealth": {
+        "copy": "Back up now",
+        "copying": "Copying",
+        "copied": "Polaris is copying its own data off this machine.",
+        "copiedLocal": "Polaris is copying its own data, but only to this same disk. Add a NAS in Backups to keep a copy off it.",
+        "copyFailed": "Polaris could not start the copy. Open Backups to see why.",
+        "backups": "Open Backups",
+        "details": "Details",
+        "dismiss": "Hide for now"
+    },
     "diskAlert": {
         "low": "{name} is running out of disk: {free} free ({percent}% used)",
         "critical": "{name} is almost out of disk: {free} free ({percent}% used). Deploys and databases on it can fail.",
@@ -2877,6 +2889,7 @@
         "title": "Choose what to show",
         "open": "Change what is shown: {current}"
     },
+    "recentPlayed": "{time} played",
     "recentServers": {
         "seeAll": "See all servers",
         "hide": "Hide servers",

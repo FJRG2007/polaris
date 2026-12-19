@@ -99,7 +99,8 @@
         "unavailable": "This link is not available.",
         "downloadLimit": "This link has reached its download limit.",
         "closed": "This link is outside its hours. Try again during the times it opens.",
-        "rateLimited": "This link is being opened too often. Try again in a minute."
+        "rateLimited": "This link is being opened too often. Try again in a minute.",
+        "sharingBlocked": "The owner has turned off sharing like this for now."
     },
     "share": {
         "missing": "\"{name}\" is not here any more. It was renamed, moved or deleted, so this is the nearest folder.",
@@ -186,6 +187,7 @@
             "signIn": "Sign-in required",
             "location": "Not allowed from your location",
             "network": "Not allowed from your network",
+            "sharing": "The owner has paused sharing",
             "closed": "This drop point is closed",
             "failed": "Upload failed"
         },

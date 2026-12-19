@@ -9,6 +9,7 @@
 import { pathToFileURL } from "node:url";
 import { join, relative, sep } from "node:path";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { readAppPackage } from "../../../../scripts/app-package.mjs";
 
 export const DASHBOARD = join(__dirname, "..", "..", "..", "..");
 
@@ -81,7 +82,7 @@ export async function appTokens(): Promise<AppToken[]> {
     for (const name of readdirSync(apps).sort()) {
         const file = join(apps, name, "package.json");
         if (!existsSync(file)) continue;
-        const polaris = (JSON.parse(readFileSync(file, "utf8")) as Manifest).polaris;
+        const polaris = (readAppPackage(file) as Manifest).polaris;
         const id = polaris?.id;
         if (!id || !polaris?.catalog) continue;
         const dir = join(apps, name);

@@ -77,6 +77,9 @@ const SECURITY_CHANGES: Readonly<Record<string, SecurityChange>> = {
     },
     // A sealed-chat device taken off the account by hand on the sessions page.
     "account.chat-device.removed": { key: "security.chat_device_removed", href: SESSIONS },
+    // Two devices folded into one by hand: how a session that should not be
+    // here would hide among the familiar ones, so the owner hears of it.
+    "account.device.joined": { key: "security.device_joined", href: SESSIONS },
     "account.passkey.removed": { key: "security.account_passkey_removed", href: PASSKEYS },
     "account.passkey.added": { key: "security.account_passkey_added", href: PASSKEYS },
     "account.passkey.disabled": { key: "security.account_passkey_disabled", href: PASSKEYS },

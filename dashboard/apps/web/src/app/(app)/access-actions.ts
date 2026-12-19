@@ -14,6 +14,7 @@
  * be a way of editing a grant on something else.
  */
 
+import { sharingRefusal } from "@/lib/external-sharing-message";
 import * as core from "@polaris/core";
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/session";
@@ -56,6 +57,9 @@ type ShareFailure =
 
 async function refusal(caught: unknown, key: ShareFailure): Promise<{ error: string }> {
     if (caught instanceof GrantError) return { error: caught.message };
+    // The organization that owns the thing does not allow sharing it this way.
+    const level = await sharingRefusal(caught);
+    if (level) return { error: level };
     if (caught instanceof Error && caught.name.endsWith("AccessError")) {
         return { error: caught.message };
     }
@@ -100,6 +104,8 @@ async function tellGrantee(
     await createNotification({
         userId,
         type: "access.shared",
+        // Somebody's own act: two alike are two messages, never folded.
+        dedupKey: null,
         title: words("share.notice", {
             name: sharer.name || words("share.somebody"),
             what

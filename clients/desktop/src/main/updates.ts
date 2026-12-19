@@ -86,7 +86,7 @@ type Installer = { readonly kind: "squirrel"; } | { readonly kind: "appimage"; r
  * while a check or a newer download is in flight it refuses ("AutoUpdater
  * process with arguments ... is already running", thrown inside a promise
  * nobody reads) and quits anyway, so the app closed and never came back
- * (docs/bugs/BUG-0129-desktop-update-restart-does-not-reopen.md).
+ * (docs/bugs/desktop-and-clients/BUG-0129-desktop-update-restart-does-not-reopen.md).
  */
 export function squirrelRestart(
     execPath: string,
@@ -123,7 +123,7 @@ export function keepHiddenOnRestart(hidden: boolean): void {
  * the app itself after an install unless it is `--silent` (`invokePostInstall`
  * in Squirrel.Windows' UpdateManager.ApplyReleases.cs returns before starting
  * it when `silentInstall`), so a silent install over this copy left it closed
- * (docs/bugs/BUG-0130-desktop-installer-fallback-does-not-reopen.md).
+ * (docs/bugs/desktop-and-clients/BUG-0130-desktop-installer-fallback-does-not-reopen.md).
  */
 export const SETUP_ARGS: readonly string[] = [];
 
@@ -185,7 +185,7 @@ export interface FirstCheck {
  * files is the usual cause - with the reason, in place of `found`'s
  * announcement. Squirrel is tried again later (`retryDelay`), so no copy is
  * left on a version by one bad try
- * (docs/bugs/BUG-0042-desktop-windows-update-not-applied.md).
+ * (docs/bugs/desktop-and-clients/BUG-0042-desktop-windows-update-not-applied.md).
  */
 export function watchForUpdates(found: (update: Update) => void, failed?: (update: Update, failure: UpdateFailure) => void): FirstCheck {
     let ready: () => void = () => undefined;

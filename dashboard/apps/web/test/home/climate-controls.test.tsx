@@ -85,6 +85,7 @@ vi.mock("@polaris-app/places/src/screens/actions", () => ({
         history: { ...input, from: 0, to: 0, points: [], stats: null }
     }),
     listDevicesAction: async () => ({ devices: listed, accounts: [ACCOUNT] }),
+    listLightGroupsAction: async () => ({ groups: [] }),
     syncDevicesAction: async () => ({}),
     deviceHistoryAction: async () => ({ events: [] }),
     deviceUsageAction: async () => ({ used: [] }),

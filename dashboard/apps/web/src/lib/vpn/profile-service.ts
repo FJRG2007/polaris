@@ -9,7 +9,7 @@ import { isIP } from "node:net";
 import { prisma } from "@polaris/db";
 import { loadEnv } from "@polaris/config";
 import { lookup } from "node:dns/promises";
-import { resolveGeo } from "@/lib/geo-service";
+import { locate } from "@/lib/ip-location";
 import { decryptSecret, encryptSecret } from "@polaris/storage";
 import { MAX_PROFILES } from "./profile-limits";
 import { parseProfile, profileName, profileSchema, type Profile } from "./profile";
@@ -43,7 +43,7 @@ async function placeOf(profile: Profile): Promise<{ country: string | null; city
         const ip = isIP(profile.endpoint)
             ? profile.endpoint
             : (await lookup(profile.endpoint)).address;
-        const { countryCode, city } = await resolveGeo(ip);
+        const { countryCode, city } = await locate(ip);
         return { country: countryCode, city };
     };
     const late = new Promise<typeof nowhere>((resolve) => {

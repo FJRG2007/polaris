@@ -154,7 +154,7 @@ export async function SetupNotice() {
                     link: link(
                         aiProvidersHref(
                             (await polarAccessFor(user.id)).use,
-                            "/automations/code-review"
+                            "/polar/settings/code-review"
                         )
                     )
                 })}

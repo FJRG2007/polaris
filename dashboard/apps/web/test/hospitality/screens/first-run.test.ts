@@ -27,10 +27,10 @@ describe("hospitality first run", () => {
     it("never leaves New product disabled: with no category it opens the category first", () => {
         const menu = read("menu-screen.tsx");
         expect(menu).not.toContain("disabled={!menu.categories.length}");
-        expect(menu).toContain('menu.categories.length ? setEditing("new") : setEditingCategory("new")');
+        expect(menu.replace(/\s+/g, " ")).toContain('menu.categories.length ? setEditing("new") : setEditingCategory("new")');
         expect(menu).toContain('t("menu.noCategories")');
         // The empty states carry the button that fills them.
-        expect(menu).toContain('<Upload aria-hidden /> {t("menu.import")}</Button>');
+        expect(menu).toMatch(/<Upload aria-hidden \/> \{t\("menu\.import"\)\}\s*<\/Button>/);
     });
 
     it("lets a manager open a closed till from Pay, and tells anyone else who can", () => {

@@ -12,10 +12,10 @@ about _any_ object answers it about exactly one kind:
 | History of a change                        | `Activity`                                            | **Anything** - done, see below |
 | Discussion                                 | `Comment`                                             | **Anything** - done, see below |
 | Following something                        | `Follow`                                              | **Anything** - done, see below |
-| Labeling                                  | `TaskTag`, `TaskTagLink`                              | Tasks                          |
+| Labeling                                   | `TaskTag`, `TaskTagLink`                              | Tasks                          |
 | A saved way of looking                     | `TaskView`                                            | Tasks                          |
 | Starting from a shape                      | `TaskTemplate`, `ServerTemplate`, `DropPointTemplate` | Tasks, Servers, Drop points    |
-| Marking a favorite                        | `VaultFavorite`, `CrmFavorite`                        | Vault, CRM                     |
+| Marking a favorite                         | `VaultFavorite`, `CrmFavorite`                        | Vault, CRM                     |
 | Handing a thing to somebody off its roster | `AccessGrant`                                         | Chat, Tasks, Notes, Places     |
 
 Meanwhile `Notification`, `NotificationDestination` and `NotificationDelivery`
@@ -118,10 +118,11 @@ avatar, the relative clock and the rich-text surface, which are the app's:
 
     It is not being done yet because there is nothing to generalise it _for_.
     Every other list in Polaris was checked: Drive, Servers, Containers, Backups,
-    Runners, Firewall and the game panels have a search box, and the game list
-    also has a sort key. None has grouping, column choices or a filter with more
-    than one term - so a saved view on any of them would store a string somebody
-    can retype in two seconds, and the table would exist to serve one caller.
+    Runners, Firewall and the game panels have a search box; the game list and a
+    backup's own copies table also have a sort key. None has grouping, column
+    choices or a filter with more than one term - so a saved view on any of them
+    would store a string somebody can retype in two seconds, and the table would
+    exist to serve one caller.
 
     The prerequisite is a screen with enough view state to be worth naming. When
     one gets it - the obvious candidates are Drive's file list and the Servers

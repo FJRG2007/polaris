@@ -50,24 +50,6 @@
         "checkForm": "Check the form.",
         "tooManyTests": "Too many tests. Wait a moment before sending another."
     },
-    "inGame": {
-        "title": "Messages in Minecraft",
-        "description": "While you play on a server here, your Chat messages also appear in its game chat. Only you see them.",
-        "descriptionWith": "While you play on a server here, your Chat messages also appear in its game chat. Only you see them. {hint}.",
-        "label": "Which Chat messages to show in Minecraft while I play",
-        "choices": {
-            "auto": "Direct",
-            "all": "Everything",
-            "off": "Off"
-        },
-        "hints": {
-            "auto": "Direct messages and groups of up to {size} people",
-            "all": "Every conversation, channels and large groups included",
-            "off": "None of them"
-        },
-        "notReady": "No server knows which player is you yet. Add your Minecraft username in Connected accounts, or ask whoever runs the server to link your player to your account.",
-        "connectedAccounts": "Connected accounts"
-    },
     "browser": {
         "title": "{clientKind, select, desktop {System notifications} phone {Notifications} other {Browser notifications}}",
         "standing": {
@@ -479,6 +461,34 @@
             "label": "The connection's speed recovers",
             "description": "Speed tests are back to what the line usually gives."
         },
+        "networkRouterLineDown": {
+            "label": "A router's internet line goes down",
+            "description": "A line stayed down for several checks in a row."
+        },
+        "networkRouterLineUp": {
+            "label": "A router's internet line comes back",
+            "description": "The line works again, with how long it was down."
+        },
+        "networkRouterApOffline": {
+            "label": "An access point goes offline",
+            "description": "An access point stopped answering for several checks in a row."
+        },
+        "networkRouterApOnline": {
+            "label": "An access point comes back",
+            "description": "The access point answers again, with how long it was gone."
+        },
+        "networkRouterNewDevice": {
+            "label": "A new device joins a network",
+            "description": "A device never seen on a network connects. Chosen per network in Router; on for trusted networks, off for guest and IoT."
+        },
+        "networkRouterApplyFailed": {
+            "label": "A router refuses a change",
+            "description": "A change saved from Router was not applied, with the reason the router gave."
+        },
+        "networkRouterUnreachable": {
+            "label": "A router stops answering",
+            "description": "Polaris cannot reach a router or controller it manages."
+        },
         "integrationAttention": {
             "label": "An integration needs attention",
             "description": "A service somebody tried to connect an account of refused the authorization."
@@ -677,8 +687,8 @@
         "places": "Places",
         "mail": "Mail",
         "network": "Network",
+        "chat": "Chat",
         "people": "People",
-        "agents": "Agents",
         "polar": "Polar",
         "system": "Polaris",
         "apps": "From your apps",

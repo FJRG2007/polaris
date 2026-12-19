@@ -11,7 +11,7 @@ import { appAutomationNodeSlots } from "@/lib/app-extensions/registry";
 import { z } from "zod";
 import * as core from "@polaris/core";
 import { revalidatePath } from "next/cache";
-import { requirePermission } from "@/lib/session";
+import { requirePermission, sessionCan } from "@/lib/session";
 import { getTranslations } from "@/lib/i18n/request";
 import { translate } from "@/lib/i18n/translate";
 import * as service from "@/lib/automations/service";
@@ -37,7 +37,12 @@ import { listAdministeredOrgs } from "@/lib/orgs/org-service";
 import { mayEditShelf, type Shelf } from "@/lib/automations/runner";
 
 type Result<T = object> =
-    ({ ok: true } & T) | { ok: false; error: string; problems?: readonly (core.GraphProblem | core.AutomationIssue)[] };
+    | ({ ok: true } & T)
+    | {
+          ok: false;
+          error: string;
+          problems?: readonly (core.GraphProblem | core.AutomationIssue)[];
+      };
 
 async function actor(): Promise<RunActor> {
     const user = await requirePermission("automations.use");
@@ -124,7 +129,14 @@ export async function getAutomationAction(
         const unnamed = core.LOCALES.some(
             (locale) => translate(locale, "automations.create.untitled") === found.name
         );
-        const automation = { ...found, appNodes, eventApps, appSteps, appEvents: appEventViews, unnamed };
+        const automation = {
+            ...found,
+            appNodes,
+            eventApps,
+            appSteps,
+            appEvents: appEventViews,
+            unnamed
+        };
         const shelf = await service.shelfOf(parsed.data);
         return {
             ok: true,
@@ -146,7 +158,10 @@ async function availableTemplates(): Promise<core.AutomationTemplate[]> {
         appEvents.eventApps(user).catch(() => []),
         appEvents.appEventViews(user).catch(() => [])
     ]);
-    return core.availableTemplates(apps, events.map((event) => event.name));
+    return core.availableTemplates(
+        apps,
+        events.map((event) => event.name)
+    );
 }
 
 /** An app template as the gallery shows it, in the reader's language. */
@@ -155,6 +170,11 @@ export interface AppTemplateCard {
     readonly app: string;
     readonly name: string;
     readonly description: string;
+}
+
+/** A template an installed app builds on its own screens, as the gallery shows it: picking it opens `href`. */
+export interface LinkedTemplateCard extends AppTemplateCard {
+    readonly href: string;
 }
 
 /**
@@ -168,6 +188,8 @@ export async function creatableShelvesAction(): Promise<
         templates: core.AutomationTemplate[];
         /** The templates installed apps bring, worded here; their keys are in `templates` too. */
         appTemplates: AppTemplateCard[];
+        /** The templates an installed app builds on its own screens, worded here; picking one opens it. */
+        linkedTemplates: LinkedTemplateCard[];
     }>
 > {
     try {
@@ -178,11 +200,22 @@ export async function creatableShelvesAction(): Promise<
             availableTemplates()
         ]);
         const locale = await getLocale();
+        // The ones an installed app builds itself, only for somebody who may use that app.
+        const user = await requirePermission("automations.use");
+        const linkedTemplates: LinkedTemplateCard[] = [];
+        for (const link of core.appTemplateLinks(locale)) {
+            if (!(await sessionCan(user, link.permission as core.Permission).catch(() => false)))
+                continue;
+            const { permission: _permission, ...card } = link;
+            linkedTemplates.push(card);
+        }
         const appTemplates = templates.flatMap((key) => {
             const view = core.appTemplateView(key, locale);
-            return view ? [{ key, app: view.app, name: view.name, description: view.description }] : [];
+            return view
+                ? [{ key, app: view.app, name: view.name, description: view.description }]
+                : [];
         });
-        return { ok: true, orgs, openOrgId, templates, appTemplates };
+        return { ok: true, orgs, openOrgId, templates, appTemplates, linkedTemplates };
     } catch (caught) {
         return failure(caught);
     }
@@ -254,6 +287,22 @@ async function problemError(
     return t(
         `errors.${(named?.code ?? fallback) as "loopBodyLeaks" | "tryBodyLeaks" | "callCycle" | "selfCall" | "selfTrigger" | "missingReference" | "laterReference" | typeof fallback}`
     );
+}
+
+/** What the app behind an automation warns about in its draft, as words. */
+export async function appWarningsAction(
+    automationId: unknown,
+    graph: unknown
+): Promise<{ node?: string; text: string }[]> {
+    const parsedId = id.safeParse(automationId);
+    const parsed = core.automationGraphSchema.safeParse(graph);
+    if (!parsedId.success || !parsed.success) return [];
+    try {
+        return await service.appWarnings(await actor(), parsedId.data, parsed.data);
+    } catch (caught) {
+        console.error("polaris: an automation could not be checked for warnings:", caught);
+        return [];
+    }
 }
 
 export async function saveDraftAction(automationId: unknown, graph: unknown): Promise<Result> {
@@ -416,7 +465,10 @@ export async function listHookDeliveriesAction(
     const parsed = hookNode.safeParse([automationId, nodeId]);
     if (!parsed.success) return invalid();
     try {
-        return { ok: true, deliveries: await hooks.listHookDeliveries(await actor(), ...parsed.data) };
+        return {
+            ok: true,
+            deliveries: await hooks.listHookDeliveries(await actor(), ...parsed.data)
+        };
     } catch (caught) {
         return failure(caught);
     }
@@ -432,7 +484,10 @@ export async function listFormSubmissionsAction(
     const parsed = formList.safeParse([automationId, nodeId, spam]);
     if (!parsed.success) return invalid();
     try {
-        return { ok: true, submissions: await hooks.listFormSubmissions(await actor(), ...parsed.data) };
+        return {
+            ok: true,
+            submissions: await hooks.listFormSubmissions(await actor(), ...parsed.data)
+        };
     } catch (caught) {
         return failure(caught);
     }
@@ -542,7 +597,10 @@ export async function getRunAction(
     const parsed = id.safeParse(runId);
     if (!parsed.success) return invalid();
     try {
-        const [run, locale] = await Promise.all([history.getRun(await actor(), parsed.data), getLocale()]);
+        const [run, locale] = await Promise.all([
+            history.getRun(await actor(), parsed.data),
+            getLocale()
+        ]);
         // The words of the app steps and events it ran, so the screen names them without the editor.
         return { ok: true, run, appWords: appWordsFor(run.graph, locale) };
     } catch (caught) {
@@ -566,8 +624,40 @@ export async function rerunAction(input: unknown): Promise<Result<{ runId: strin
 
 const testRunInput = z.object({
     automationId: id,
+    triggerNodeId: z.string().min(1).max(64).optional(),
+    /** The trigger data the editor showed and the person may have changed. */
+    data: z
+        .record(z.string(), z.unknown())
+        .refine(
+            (value) => core.byteLength(JSON.stringify(value)) <= core.AUTOMATION_LIMITS.pinBytes
+        )
+        .optional()
+});
+
+const testInputRequest = z.object({
+    automationId: id,
     triggerNodeId: z.string().min(1).max(64).optional()
 });
+
+/** What "Run test" would start the trigger with and where that came from, for the editor to show first. */
+export async function testInputAction(
+    input: unknown
+): Promise<Result<{ input: history.TestInputView }>> {
+    const parsed = testInputRequest.safeParse(input);
+    if (!parsed.success) return invalid();
+    try {
+        return {
+            ok: true,
+            input: await history.testInputFor(
+                await actor(),
+                parsed.data.automationId,
+                parsed.data.triggerNodeId
+            )
+        };
+    } catch (caught) {
+        return failure(caught);
+    }
+}
 
 export async function startTestRunAction(input: unknown): Promise<Result<{ runId: string }>> {
     const parsed = testRunInput.safeParse(input);
@@ -576,7 +666,8 @@ export async function startTestRunAction(input: unknown): Promise<Result<{ runId
         const answer = await history.startTestRun(
             await actor(),
             parsed.data.automationId,
-            parsed.data.triggerNodeId
+            parsed.data.triggerNodeId,
+            parsed.data.data
         );
         if ("problems" in answer)
             return {
@@ -1126,7 +1217,9 @@ export async function alertTopicChoicesAction(
         if (!parsed.success) return { items: [], next: null };
         const { addressChoices } = await import("@/lib/alerts/addresses");
         const all = await addressChoices(user.id, parsed.data.ids ? "" : parsed.data.query);
-        const items = parsed.data.ids ? all.filter((one) => parsed.data.ids?.includes(one.id)) : all;
+        const items = parsed.data.ids
+            ? all.filter((one) => parsed.data.ids?.includes(one.id))
+            : all;
         return { items, next: null };
     } catch {
         return { items: [], next: null };
@@ -1180,12 +1273,19 @@ async function templateWords(template: core.AutomationTemplate): Promise<core.Te
     const params = core.templateParams(template);
     const own = core.appTemplateView(template, await getLocale());
     if (own) {
-        const fill = (text: string) => text.replace(/\{([a-zA-Z][a-zA-Z0-9]*)\}/g, (whole, name: string) => params[name] ?? whole);
+        const fill = (text: string) =>
+            text.replace(
+                /\{([a-zA-Z][a-zA-Z0-9]*)\}/g,
+                (whole, name: string) => params[name] ?? whole
+            );
         return { title: fill(own.noticeTitle), body: fill(own.noticeBody) };
     }
     const t = await getTranslations("automations");
     const key = template as core.BuiltInTemplate;
-    return { title: t(`templates.${key}.noticeTitle`, params), body: t(`templates.${key}.noticeBody`, params) };
+    return {
+        title: t(`templates.${key}.noticeTitle`, params),
+        body: t(`templates.${key}.noticeBody`, params)
+    };
 }
 
 const packageActionsRequestSchema = z

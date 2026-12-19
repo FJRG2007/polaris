@@ -19,6 +19,7 @@ import { linkedAccountToken } from "@/lib/connections/storage-token";
 import { fetchUnasMetrics, type UnasMetrics, type UnasTarget } from "@/lib/unifi-unas";
 import { deleteMetricsForSubject } from "@/lib/metrics-history-service";
 import { forgetSubject } from "@/lib/access/forget";
+import { forgetStatsOnWrite } from "@/lib/drive/range-reads";
 import { grantedConnectionIds, grantedRootPath } from "@/lib/drive-acl-service";
 import type { StorageConfig, StorageCredentials, StorageProviderKind } from "@polaris/core";
 import { resolveContainerName, resolveLocalContainer } from "@/lib/container-files-service";
@@ -688,15 +689,19 @@ export async function resolveMountTarget(
  *  storage connection. */
 export async function getDriver(connectionId: string, ownerId: string): Promise<StorageDriver> {
     if (connectionId.startsWith(HOST_CONNECTION_PREFIX)) {
-        return buildHostSftpDriver(connectionId.slice(HOST_CONNECTION_PREFIX.length), ownerId);
-    }
-    if (connectionId.startsWith(CONTAINER_CONNECTION_PREFIX)) {
-        return buildContainerDriver(
-            connectionId.slice(CONTAINER_CONNECTION_PREFIX.length),
-            ownerId
+        return forgetStatsOnWrite(
+            await buildHostSftpDriver(connectionId.slice(HOST_CONNECTION_PREFIX.length), ownerId)
         );
     }
-    return buildDriver(await loadConnection(connectionId, ownerId));
+    if (connectionId.startsWith(CONTAINER_CONNECTION_PREFIX)) {
+        return forgetStatsOnWrite(
+            await buildContainerDriver(
+                connectionId.slice(CONTAINER_CONNECTION_PREFIX.length),
+                ownerId
+            )
+        );
+    }
+    return forgetStatsOnWrite(await buildDriver(await loadConnection(connectionId, ownerId)));
 }
 
 /**
@@ -718,14 +723,18 @@ export async function getDriverForConnection(
         // A server is read as root only for somebody who manages servers, and
         // only when a viewer is named: a shared link or a background job never is.
         const asRoot = viewer ? (await hostRootAccess(viewer.userId, hostId)).asRoot : false;
-        return buildHostSftpDriverUnscoped(hostId, asRoot);
+        return forgetStatsOnWrite(await buildHostSftpDriverUnscoped(hostId, asRoot));
     }
     if (connectionId.startsWith(CONTAINER_CONNECTION_PREFIX)) {
-        return buildContainerDriverUnscoped(connectionId.slice(CONTAINER_CONNECTION_PREFIX.length));
+        return forgetStatsOnWrite(
+            await buildContainerDriverUnscoped(
+                connectionId.slice(CONTAINER_CONNECTION_PREFIX.length)
+            )
+        );
     }
     const row = await prisma.storageConnection.findUnique({ where: { id: connectionId } });
     if (!row) throw new Error("Connection not found");
-    return buildDriver(row);
+    return forgetStatsOnWrite(await buildDriver(row));
 }
 
 /** The disk this server keeps personal drives on, opened at the folder they

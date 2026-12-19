@@ -132,6 +132,13 @@ without being asked:
 - **SSH sign-in.** The review lists every key that can still sign in, by account
   and fingerprint, and marks the one Polaris uses. Password sign-in is only
   turned off when a key still gets in, and undoes itself if it does not.
+- **Disk health.** This machine's disks and each server's are checked for
+  signs they are failing: NVMe health, the kernel's own I/O errors, a
+  filesystem gone read-only. A warning raises a banner and a notification to
+  administrators; when it is this machine's own disk, Polaris copies its own
+  data off it at once. With a NAS connected and nothing already copying that
+  data elsewhere, Polaris also sets up a daily backup to it by default, so a
+  dying disk does not lose it.
 
 Each alert opens the exact setting it is about. If the machine Polaris runs on
 needs a Polaris update for one of these, the screen says so and offers the

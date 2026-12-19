@@ -9,22 +9,37 @@
  * hostname when the owner set one in Domains.
  */
 
+import { backgroundUser } from "@/lib/session";
 import { buildOpenApi } from "@/lib/api-docs/openapi";
+import { authenticateApiKey } from "@/lib/api-key-auth";
 import { DOCUMENTED_ROUTES } from "@/lib/api-docs/routes";
 import { apiHostUrl, appBaseUrl } from "@/lib/domain-service";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-export async function GET(): Promise<Response> {
+export async function GET(request: Request): Promise<Response> {
     // The API's own hostname first when there is one, so a generated client calls
     // it; the dashboard's address after it, since the same paths still answer there.
     const [api, app] = await Promise.all([apiHostUrl(), appBaseUrl()]);
     const dashboard = app.replace(/\/+$/, "");
-    // The installed apps' own routes, only while each is installed.
-    const { appApiRoutes } = await import("@/lib/app-extensions/registry");
-    const apps = await appApiRoutes().catch(() => []);
-    return Response.json(buildOpenApi(api ?? dashboard, DOCUMENTED_ROUTES, apps, api ? [dashboard] : []), {
-        headers: { "cache-control": "public, max-age=300", "access-control-allow-origin": "*" }
-    });
+    // The installed apps' own routes, only while each is installed - and only to a
+    // signed-in reader or an API key: which apps an instance runs is not for a
+    // stranger to learn.
+    const reader = (await authenticateApiKey(request)) ?? (await backgroundUser());
+    const apps = reader
+        ? await import("@/lib/app-extensions/registry")
+              .then((registry) => registry.appApiRoutes())
+              .catch(() => [])
+        : [];
+    return Response.json(
+        buildOpenApi(api ?? dashboard, DOCUMENTED_ROUTES, apps, api ? [dashboard] : []),
+        {
+            headers: {
+                "cache-control": "private, max-age=300",
+                vary: "cookie, authorization",
+                "access-control-allow-origin": "*"
+            }
+        }
+    );
 }

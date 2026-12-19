@@ -41,8 +41,10 @@ const SAMPLE_LEVELS = [0.7, 0.45, 0.6, 0.85];
 const WORDS = {
     en: {
         screen: "Preview of the Stream 100 screen",
-        caption: "Screen preview: {display}, {brightness}% bright",
-        captionOff: "Screen preview: off",
+        screenTitle: "What the device screen shows",
+        caption: "{display}, {brightness}% brightness. Sample volumes: on the device each bar follows its knob.",
+        captionOff: "The screen is off.",
+        knob: "Knob {number}",
         callNote: "The people in the call show here.",
         nowPlayingNote: "What is playing shows here.",
         offNote: "The screen is off.",
@@ -92,8 +94,10 @@ const WORDS = {
     },
     es: {
         screen: "Vista previa de la pantalla del Stream 100",
-        caption: "Vista previa: {display}, brillo al {brightness}%",
-        captionOff: "Vista previa: pantalla apagada",
+        screenTitle: "Lo que muestra la pantalla del dispositivo",
+        caption: "{display}, brillo al {brightness}%. Volúmenes de ejemplo: en el dispositivo cada barra sigue a su rueda.",
+        captionOff: "La pantalla está apagada.",
+        knob: "Rueda {number}",
         callNote: "Aquí aparecen las personas de la llamada.",
         nowPlayingNote: "Aquí aparece lo que suena.",
         offNote: "La pantalla está apagada.",
@@ -238,14 +242,21 @@ if (typeof document !== "undefined") {
             KNOBS.forEach((key, index) => {
                 const bar = document.createElement("div");
                 bar.className = "bar";
+                const percent = Math.round(SAMPLE_LEVELS[index] * 100);
+                const value = document.createElement("div");
+                value.className = "value";
+                value.textContent = `${percent}%`;
                 const level = document.createElement("div");
                 level.className = "fill";
                 level.style.height = `${Math.round(SAMPLE_LEVELS[index] * 70)}%`;
+                const knob = document.createElement("div");
+                knob.className = "knob";
+                knob.textContent = fill(state.words.knob, { number: index + 1 });
                 const name = document.createElement("div");
                 name.className = "name";
                 name.textContent = state.words.categories[values[key]];
                 name.title = name.textContent;
-                bar.append(level, name);
+                bar.append(value, level, knob, name);
                 screen.append(bar);
             });
             return;
@@ -508,6 +519,7 @@ if (typeof document !== "undefined") {
         const values = state.values ?? DEFAULTS;
         drawDriver();
         byId("root").setAttribute("aria-busy", state.values === null ? "true" : "false");
+        byId("screen-title").textContent = state.words.screenTitle;
         drawScreen(values);
         drawPrograms();
         byId("caption").textContent = values.display === "off" ? state.words.captionOff : fill(state.words.caption, { display: state.words.displays[values.display], brightness: values.brightness });

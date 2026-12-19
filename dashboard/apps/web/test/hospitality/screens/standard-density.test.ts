@@ -27,8 +27,10 @@ const GUEST_PAGES = new Set(["self-order.tsx", "public-menu.tsx", "kiosk-screen.
 
 /** Deliberate exceptions: content, not a control, or a size already gated in code. Each must still match. */
 const ALLOWED: ReadonlyArray<{ file: string; line: string; why: string }> = [
-    { file: "screens/expo-screen.tsx", line: 'mode === "basic" ? "min-h-14 py-3 text-lg 2xl:text-2xl" : "min-h-11 py-2 2xl:min-h-14 2xl:text-2xl"', why: "pass ticket lines, read from a wall screen" },
-    { file: "screens/kitchen-screen.tsx", line: 'mode === "basic" ? "min-h-14 py-3 text-lg 2xl:text-2xl" : "min-h-11 py-2 2xl:min-h-14 2xl:text-2xl"', why: "kitchen ticket lines, read from a wall screen" },
+    { file: "screens/expo-screen.tsx", line: '? "min-h-14 py-3 text-lg 2xl:text-2xl"', why: "pass ticket lines, read from a wall screen, basic view" },
+    { file: "screens/expo-screen.tsx", line: ': "min-h-11 py-2 2xl:min-h-14 2xl:text-2xl"', why: "pass ticket lines, read from a wall screen" },
+    { file: "screens/kitchen-screen.tsx", line: '? "min-h-14 py-3 text-lg 2xl:text-2xl"', why: "kitchen ticket lines, read from a wall screen, basic view" },
+    { file: "screens/kitchen-screen.tsx", line: ': "min-h-11 py-2 2xl:min-h-14 2xl:text-2xl"', why: "kitchen ticket lines, read from a wall screen" },
     { file: "screens/menu-screen.tsx", line: 'props.basic ? "h-12 text-base"', why: "basic view only" },
     { file: "screens/product-search.tsx", line: 'props.large && "h-12 pe-12 text-base"', why: "basic view only (large={basic})" },
     { file: "screens/product-search.tsx", line: 'props.large ? "size-11" : "size-7"', why: "basic view only (large={basic})" },

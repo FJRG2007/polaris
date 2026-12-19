@@ -397,6 +397,29 @@
             "button": "Delete organization",
             "dialogBody": "{spaces, plural, one {# space} other {# spaces}} and {tasks, plural, one {# task} other {# tasks}} are deleted with it, along with its teams, roles and domains.",
             "cannotUndo": "This cannot be undone."
+        },
+        "sharing": {
+            "title": "Sharing outside the organization",
+            "label": "Who can receive shares",
+            "hint": "Applies to everything it shares with people outside it: Drive, documents, notes, tasks, mailboxes, analytics, domains and more. Task links, Vault sends and shared Polar chats are not covered. Existing shares are kept and stop working while a stricter level is on.",
+            "levels": {
+                "anyone": {
+                    "name": "Anyone",
+                    "detail": "Links anyone can open, guests, other organizations and people with no account."
+                },
+                "guests": {
+                    "name": "Signed-in guests",
+                    "detail": "Anyone who signs in, but no links open to everyone."
+                },
+                "existing": {
+                    "name": "Existing guests",
+                    "detail": "Only members and guests already on the roster."
+                },
+                "members": {
+                    "name": "Members only",
+                    "detail": "Only people in the organization."
+                }
+            }
         }
     },
     "successor": {

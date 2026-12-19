@@ -13,7 +13,8 @@ import * as core from "@polaris/core";
 import type { RunActor } from "./types";
 import { getEpisode, type EpisodeView } from "./alarm-episodes";
 import { randomUUID } from "node:crypto";
-import { graphProblems } from "./node-registry";
+import { graphProblems, serverNode } from "./node-registry";
+import { pinnedCause, resolveTestInput, type TestInput } from "./test-input";
 import { advanceRun, loadGraph, startRun } from "./engine";
 import { mayEditShelf, mayReadShelf, type Shelf } from "./runner";
 import { AutomationAccessError, checkSecrets, load, shelfWhere } from "./service";
@@ -320,11 +321,41 @@ export async function rerun(
     return started.id;
 }
 
-/** A pinned sample as trigger data: an object as it is, anything else under `value`. */
-export function pinnedCause(pinned: unknown): Record<string, unknown> {
-    return pinned && typeof pinned === "object" && !Array.isArray(pinned)
-        ? { ...(pinned as Record<string, unknown>) }
-        : { value: pinned };
+export { pinnedCause };
+
+export interface TestInputView extends TestInput {
+    readonly triggerNodeId: string;
+}
+
+/** What "Run test" would start `triggerNodeId` (or the first trigger) with, for the editor to show and change. */
+export async function testInputFor(
+    actor: RunActor,
+    id: string,
+    triggerNodeId?: string
+): Promise<TestInputView> {
+    const row = await load(actor, id, true);
+    const parsed = core.automationGraphSchema.safeParse(row.draft);
+    if (!parsed.success) throw new AutomationAccessError("invalid");
+    const triggers = core.triggerNodes(parsed.data);
+    const trigger = triggerNodeId
+        ? triggers.find((node) => node.id === triggerNodeId)
+        : triggers[0];
+    if (!trigger) throw new AutomationAccessError("noTrigger");
+    const [last, declared] = await Promise.all([
+        prisma.automationRun.findFirst({
+            where: { automationId: id, test: false, triggerNodeId: trigger.id },
+            orderBy: { queuedAt: "desc" },
+            select: { cause: true }
+        }),
+        serverNode(trigger.type).catch(() => null)
+    ]);
+    const sample = declared?.sample;
+    const input = resolveTestInput({
+        pinned: trigger.pinned,
+        lastFiring: last?.cause,
+        sample: typeof sample === "function" ? sample(trigger.config) : sample
+    });
+    return { ...input, triggerNodeId: trigger.id };
 }
 
 /**

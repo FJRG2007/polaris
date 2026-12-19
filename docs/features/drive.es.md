@@ -39,13 +39,30 @@ abrió y desde dónde, y se revoca al momento.
 
 ## Compartir con personas
 
-- **Comparte** un archivo o carpeta con una persona o un grupo, con un rol, una
-  nota y una caducidad.
+- **Comparte** un archivo o carpeta con una persona, un grupo o una
+  organización, con un rol, una nota y una caducidad. **Invitar por email**
+  comparte igual con una dirección que puede no tener cuenta todavía - no se
+  envía nada en automático, así que el enlace de la invitación se copia y se
+  entrega a mano. Nada la acepta por la persona - ni iniciar sesión ni
+  confirmar la dirección: funciona cuando abre el enlace con sesión iniciada
+  y esa dirección confirmada, y además ve sus invitaciones abiertas arriba en
+  En común. Quien invita no sabe si la dirección tiene cuenta hasta que se
+  acepta. Aceptar nunca quita acceso que ya tenía, y ninguna acción dura más
+  que la fecha de fin del acceso que la dio.
 - **Envía** un archivo o carpeta a una persona o una organización: una copia
   por defecto, que se queda con quien la envía hasta que se acepta.
 - **Puntos de entrega** para recoger archivos, o texto, de gente sin cuenta.
 - **Fragmentos** para repartir texto por enlace, con los mismos límites que un
   archivo compartido.
+
+## Hasta dónde llega lo compartido
+
+Una organización fija hasta dónde puede compartirse lo que tiene fuera de
+ella: solo con sus miembros, con los invitados que ya están en la lista, con
+quien inicie sesión, o abierto a cualquiera, incluido un enlace que no pide
+cuenta. Endurecerlo detiene al momento lo que ya no permite - se queda en la
+lista como bloqueado en lugar de borrarse - y relajarlo trae de vuelta esos
+elementos. Se fija en los ajustes propios de la organización.
 
 ## Límites de almacenamiento
 

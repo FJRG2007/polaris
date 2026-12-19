@@ -75,12 +75,17 @@ export type NodeResult =
 
 export type StopAs = "succeeded" | "failed" | "skipped";
 
+/** What a trigger's data looks like, for a test run with nothing real to go on: fixed, or drawn from the node's settings. */
+export type TriggerSample = Readonly<Record<string, unknown>> | ((config: unknown) => Record<string, unknown>);
+
 export interface ServerNode<Config = unknown> {
     readonly type: string;
     readonly meta: core.CoreNodeMeta;
     readonly config: ZodType<Config, ZodTypeDef, unknown>;
     /** How long one execution may take; the engine's ceiling otherwise. */
     readonly timeoutMs?: number;
+    /** Triggers only: example data for "Run test" when no real firing or pinned sample exists. */
+    readonly sample?: TriggerSample;
     /** Absent on triggers: their step is written when the run starts. */
     readonly run?: (config: Config, context: RunContext, io: NodeIo) => Promise<NodeResult>;
 }

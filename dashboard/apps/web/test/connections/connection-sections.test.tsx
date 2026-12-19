@@ -23,9 +23,8 @@ vi.mock("../../src/app/(app)/account/connections/actions", () => ({
     saveMinecraftNameAction: async () => ({})
 }));
 
-const { ConnectionsView } = await import(
-    "../../src/app/(app)/account/connections/connections-view"
-);
+const { ConnectionsView } =
+    await import("../../src/app/(app)/account/connections/connections-view");
 
 type Card = Parameters<typeof ConnectionsView>[0]["providers"][number];
 
@@ -53,7 +52,7 @@ describe("which section a service is listed under", () => {
         )
             .map((provider) => provider.slug)
             .sort();
-        expect(developer).toEqual(["aws", "github", "railway", "vercel"]);
+        expect(developer).toEqual(["aws", "github", "gitlab", "railway", "vercel"]);
     });
 
     it("keeps everything else in the general section", () => {
@@ -89,6 +88,7 @@ describe("which section a service is listed under", () => {
         ]);
         expect(sections[1]?.providers.map((provider) => provider.slug)).toEqual([
             "github",
+            "gitlab",
             "vercel",
             "railway",
             "aws"

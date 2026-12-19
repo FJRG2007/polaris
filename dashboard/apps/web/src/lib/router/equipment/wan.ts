@@ -22,31 +22,58 @@
  */
 
 import { z } from "zod";
+import type { RosRecord } from "./routeros";
+import { isRosPortName } from "./port-roles";
 import { FILTER_WRITABLE, type DesiredState, type ForeignSet, type OwnedRecord } from "./reconcile";
 
-export const MAX_WANS = 4;
+export const MAX_WANS = 8;
 export const WAN_MODES = ["failover", "balance"] as const;
 export type WanMode = (typeof WAN_MODES)[number];
 
-const PORT = /^[a-zA-Z0-9][a-zA-Z0-9_.+-]{0,31}$/;
 const IPV4 = /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
 const NO_CONTROL = /^[^\p{Cc}]*$/u;
 
 /** Probe addresses offered by default: public resolvers that answer ping. */
-export const DEFAULT_PROBES = ["1.0.0.1", "9.9.9.9", "8.8.4.4", "208.67.222.222"] as const;
+export const DEFAULT_PROBES = [
+    "1.0.0.1",
+    "9.9.9.9",
+    "8.8.4.4",
+    "208.67.222.222",
+    "149.112.112.112",
+    "208.67.220.220",
+    "94.140.14.14",
+    "94.140.15.15"
+] as const;
 
 export const wanSchema = z.object({
     id: z.string().regex(/^[a-z0-9]{1,12}$/),
     name: z.string().trim().min(1, "required").max(32, "tooLong").regex(NO_CONTROL, "badText"),
-    interface: z.string().trim().regex(PORT, "badPort"),
+    interface: z.string().trim().refine(isRosPortName, "badPort"),
     /** `dhcp` reads the gateway from the line's DHCP client; `static` names it. */
     addressing: z.enum(["dhcp", "static"]),
     gateway: z.string().trim().regex(IPV4, "badAddress").nullable(),
     probe: z.string().trim().regex(IPV4, "badAddress"),
     /** Share of new connections in load balancing, 1 to 10. */
-    weight: z.number().int().min(1, "badWeight").max(10, "badWeight")
+    weight: z.number().int().min(1, "badWeight").max(10, "badWeight"),
+    /** Advanced. The route's distance, lower is preferred. Null: its place in the list. */
+    distance: z
+        .number()
+        .int("badDistance")
+        .min(1, "badDistance")
+        .max(255, "badDistance")
+        .nullable()
+        .default(null),
+    /** Advanced. Shrinks TCP segments to what the line can carry, for lines under 1500 (PPPoE, tunnels). */
+    clampMss: z.boolean().default(false),
+    /** Advanced, DHCP lines. Whether the router uses the DNS servers the line hands out; null leaves it as it is. */
+    peerDns: z.boolean().nullable().default(null)
 });
 export type RouterWanLine = z.infer<typeof wanSchema>;
+
+/** The distance a line's default route gets: the one chosen, else its place in the list. */
+export function distanceOf(line: Pick<RouterWanLine, "distance">, index: number): number {
+    return line.distance ?? index + 1;
+}
 
 export const wanPlanSchema = z
     .object({
@@ -62,6 +89,16 @@ export const wanPlanSchema = z
                     code: "custom",
                     message: "required",
                     path: ["lines", index, "gateway"]
+                });
+            const distance = distanceOf(line, index);
+            if (
+                line.distance !== null &&
+                plan.lines.some((other, at) => at !== index && distanceOf(other, at) === distance)
+            )
+                context.addIssue({
+                    code: "custom",
+                    message: "distanceTaken",
+                    path: ["lines", index, "distance"]
                 });
             if (earlier.some((other) => other.probe === line.probe))
                 context.addIssue({
@@ -84,6 +121,33 @@ export const wanPlanSchema = z
         });
     });
 export type WanPlan = z.infer<typeof wanPlanSchema>;
+
+/** The shape of a plan still being typed: every field there, none of it judged. */
+const wanDraftSchema = z.object({
+    mode: z.enum(WAN_MODES),
+    lines: z
+        .array(
+            z.object({
+                id: z.string(),
+                name: z.string(),
+                interface: z.string(),
+                addressing: z.enum(["dhcp", "static"]),
+                gateway: z.string().nullable(),
+                probe: z.string(),
+                weight: z.number(),
+                distance: z.number().nullable(),
+                clampMss: z.boolean(),
+                peerDns: z.boolean().nullable()
+            })
+        )
+        .max(MAX_WANS)
+});
+
+/** Unapplied lines kept by the browser, or null when they no longer fit. */
+export function readWanDraft(value: unknown): WanPlan | null {
+    const parsed = wanDraftSchema.safeParse(value);
+    return parsed.success ? parsed.data : null;
+}
 
 export const EMPTY_WAN_PLAN: WanPlan = { mode: "failover", lines: [] };
 
@@ -111,10 +175,86 @@ export function dhcpScript(line: Pick<RouterWanLine, "id">): string {
     return `:if ($bound=1) do={ /ip route set [find comment="polaris:wan:${line.id}:probe"] gateway=$"gateway-address" }`;
 }
 
+/** The lines whose DHCP client already carries Polaris's script, by id. */
+export function heldLines(
+    lines: readonly RouterWanLine[],
+    clients: readonly { readonly script?: string }[]
+): ReadonlySet<string> {
+    return new Set(
+        lines
+            .filter((line) =>
+                clients.some((one) => one.script?.includes(`"polaris:wan:${line.id}:probe"`))
+            )
+            .map((line) => line.id)
+    );
+}
+
+/**
+ * Whether Polaris routes this line itself. A DHCP line on its own has nothing to
+ * fail over to, so the default route its lease installs stays in charge and the
+ * line that carries the internet is not touched. One already `held` stays as it is.
+ */
+export function routesLine(
+    plan: Pick<WanPlan, "lines">,
+    line: Pick<RouterWanLine, "id" | "addressing">,
+    held: ReadonlySet<string>
+): boolean {
+    return line.addressing === "static" || plan.lines.length > 1 || held.has(line.id);
+}
+
+/**
+ * The lines routed by Polaris for this change: those in `held`, and a lone DHCP line
+ * that takes over from routes Polaris is about to remove while its own lease installs
+ * none. `unready` is the first line with no lease to take the internet over with.
+ */
+export function takeover(
+    previous: WanPlan,
+    next: WanPlan,
+    held: ReadonlySet<string>,
+    clients: readonly RosRecord[]
+): { readonly held: ReadonlySet<string>; readonly unready: RouterWanLine | null } {
+    const leaving =
+        previous.lines.some((line) => routesLine(previous, line, held)) ||
+        clients.some((one) => one.script?.includes('"polaris:wan:'));
+    const routed = new Set(held);
+    for (const line of next.lines) {
+        if (line.addressing !== "dhcp" || !(leaving || routesLine(next, line, held))) continue;
+        const client = clients.find((one) => one.interface === line.interface);
+        if (!client?.gateway) return { held, unready: line };
+        if (["no", "false"].includes(client["add-default-route"] ?? "")) routed.add(line.id);
+    }
+    return { held: routed, unready: null };
+}
+
+/**
+ * Whether going from `saved` to `next` may write to a line's DHCP client. RouterOS
+ * does not document whether that renews the lease, so the confirmation warns about it.
+ */
+export function touchesDhcpClient(saved: WanPlan, next: WanPlan): boolean {
+    const find = (plan: WanPlan, line: RouterWanLine) =>
+        plan.lines.find(
+            (one) =>
+                one.id === line.id &&
+                one.interface === line.interface &&
+                one.addressing === line.addressing
+        );
+    const dhcp = (plan: WanPlan) => plan.lines.filter((one) => one.addressing === "dhcp");
+    return (
+        dhcp(saved).some((line) => !find(next, line)) ||
+        dhcp(next).some((line) => {
+            const was = find(saved, line);
+            if ((was?.peerDns ?? null) !== line.peerDns) return true;
+            if (!was && saved.lines.some((one) => one.addressing === "static")) return true;
+            return next.lines.length > 1 && !(was && saved.lines.length > 1);
+        })
+    );
+}
+
 /** Every record the plan needs, given the gateway each DHCP line holds now. */
 export function wanDesiredState(
     plan: WanPlan,
-    gateways: ReadonlyMap<string, string>
+    gateways: ReadonlyMap<string, string>,
+    held: ReadonlySet<string> = new Set()
 ): DesiredState {
     const owned: OwnedRecord[] = [];
     const foreign: ForeignSet[] = [];
@@ -127,31 +267,42 @@ export function wanDesiredState(
         const gateway =
             line.addressing === "static" ? line.gateway! : (gateways.get(line.interface) ?? "");
         const key = `wan:${line.id}`;
-        // The probe is reached through this line alone.
-        add("/ip/route", `${key}:probe`, {
-            "dst-address": `${line.probe}/32`,
-            gateway,
-            scope: "10"
-        });
-        add("/ip/route", `${key}:default`, {
-            "dst-address": "0.0.0.0/0",
-            gateway: line.probe,
-            "target-scope": "11",
-            "check-gateway": "ping",
-            distance: String(index + 1)
-        });
+        const routed = routesLine(plan, line, held);
+        if (routed) {
+            // The probe is reached through this line alone.
+            add("/ip/route", `${key}:probe`, {
+                "dst-address": `${line.probe}/32`,
+                gateway,
+                scope: "10"
+            });
+            add("/ip/route", `${key}:default`, {
+                "dst-address": "0.0.0.0/0",
+                gateway: line.probe,
+                "target-scope": "11",
+                "check-gateway": "ping",
+                distance: String(distanceOf(line, index))
+            });
+        }
         add("/ip/firewall/nat", key, {
             chain: "srcnat",
             "out-interface": line.interface,
             action: "masquerade"
         });
-        if (line.addressing === "dhcp")
+        if (line.addressing === "dhcp" && (routed || line.peerDns !== null))
             foreign.push({
                 menu: "/ip/dhcp-client",
                 by: "interface",
                 value: line.interface,
-                fields: { "add-default-route": "no", script: dhcpScript(line) },
-                release: { "add-default-route": "yes", script: "" }
+                fields: {
+                    ...(routed ? { "add-default-route": "no", script: dhcpScript(line) } : {}),
+                    ...(line.peerDns === null
+                        ? {}
+                        : { "use-peer-dns": line.peerDns ? "yes" : "no" })
+                },
+                release: {
+                    ...(routed ? { "add-default-route": "yes", script: "" } : {}),
+                    ...(line.peerDns === null ? {} : { "use-peer-dns": "yes" })
+                }
             });
         if (balanced) {
             add("/routing/table", key, { name: tableOf(line), fib: "" });
@@ -171,6 +322,16 @@ export function wanDesiredState(
     });
 
     const mangle = "/ip/firewall/mangle";
+    for (const line of lines.filter((one) => one.clampMss))
+        add(mangle, `wan:${line.id}:mss`, {
+            chain: "forward",
+            protocol: "tcp",
+            "tcp-flags": "syn",
+            "out-interface": line.interface,
+            action: "change-mss",
+            "new-mss": "clamp-to-pmtu",
+            passthrough: "yes"
+        });
     if (balanced) {
         for (const range of LOCAL_RANGES)
             add("/ip/firewall/address-list", `wan:local:${range}`, {
@@ -238,6 +399,8 @@ export function wanDesiredState(
         owned,
         foreign,
         ordered: [mangle],
+        // The address list is shared with devices' own: only the WAN's are this plan's.
+        scope: { "/ip/firewall/address-list": "wan:" },
         writable: WAN_WRITABLE
     };
 }
@@ -261,6 +424,10 @@ const WAN_WRITABLE: Readonly<Record<string, readonly string[]>> = {
         "in-interface-list",
         "dst-address-list",
         "dst-address-type",
+        "protocol",
+        "tcp-flags",
+        "out-interface",
+        "new-mss",
         "connection-mark",
         "per-connection-classifier",
         "action",
@@ -271,6 +438,17 @@ const WAN_WRITABLE: Readonly<Record<string, readonly string[]>> = {
     "/ip/firewall/filter": FILTER_WRITABLE
 };
 
+/** The lines' state on its own: every network record on the router stays as it is. */
+export function linesOnly(state: DesiredState): DesiredState {
+    const filter = "/ip/firewall/filter";
+    return {
+        ...state,
+        menus: [...state.menus, filter],
+        ordered: [...state.ordered, filter],
+        scope: { ...state.scope, [filter]: "wan:" }
+    };
+}
+
 /** Two desired states as one: both plans' records are reconciled together. */
 export function mergeDesired(first: DesiredState, second: DesiredState): DesiredState {
     return {
@@ -278,6 +456,7 @@ export function mergeDesired(first: DesiredState, second: DesiredState): Desired
         owned: [...first.owned, ...second.owned],
         foreign: [...first.foreign, ...second.foreign],
         ordered: [...new Set([...first.ordered, ...second.ordered])],
+        scope: first.scope || second.scope ? { ...first.scope, ...second.scope } : undefined,
         writable: { ...first.writable, ...second.writable }
     };
 }

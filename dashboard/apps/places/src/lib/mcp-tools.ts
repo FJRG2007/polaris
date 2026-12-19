@@ -34,6 +34,8 @@ import { host } from "@polaris/app-host";
 import { HomeError } from "./home-error";
 import * as automations from "./automations";
 import { operateDevice } from "./device-operation";
+import * as lightGroups from "./light-groups";
+import { GROUP_ACTIONS, readGroup, type GroupAction } from "./light-group-kinds";
 import type { AppHostTypes } from "@polaris/app-host";
 import { onlyReachable, placesReach, requireCameraView, requireDeviceControl } from "./sharing";
 import { matchForModel, type SearchField } from "@polaris/core";
@@ -460,6 +462,153 @@ const controlTool = () =>
     });
 
 // ---------------------------------------------------------------------------
+// Light groups
+// ---------------------------------------------------------------------------
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** A group as a person or a model names it: its id, or its name. */
+const groupRef = (text: string) => (UUID.test(text) ? { id: text } : { name: text });
+
+const lightGroupsTool = () =>
+    host.mcp.defineTool({
+        name: "places_light_groups",
+        // i18n-ignore shown by the calling client, which has no locale to ask for
+        title: "Light groups",
+        description:
+            // i18n-ignore read by the calling model, not shown to a person
+            "The groups of lights in this account's places (\"Living room\", \"Night lights\"): which lights are in each, how many are on, whether the group keeps its lights in sync, and what the whole group can be set to. Each light is still a device of places_devices and can be operated on its own. Read-only.",
+        input: z.object({}),
+        category: "home",
+        scope: "places.read",
+        readOnly: true,
+        async run(_input, caller) {
+            const { user, install } = await contextFor(caller);
+            const reach = await placesReach(user);
+            const [groups, all] = await Promise.all([
+                lightGroups.listLightGroups(install.id),
+                devices.listDevices(install.id)
+            ]);
+            const visible = onlyReachable(all, reach.everything || reach.devices);
+            const byId = new Map(visible.map((device) => [device.id, device]));
+            const rows = groups.flatMap((group) => {
+                const members = group.memberIds.flatMap((id) => byId.get(id) ?? []);
+                if (members.length === 0) return [];
+                const reading = readGroup(members);
+                const can = [
+                    "turn-on",
+                    "turn-off",
+                    ...(reading.light?.brightness ? ["set-brightness"] : []),
+                    ...(reading.light?.temperature ? ["set-color-temp"] : []),
+                    ...(reading.light?.color ? ["set-color"] : [])
+                ];
+                return [
+                    {
+                        id: group.id,
+                        name: group.name,
+                        keepsInSync: group.keepInSync,
+                        state: reading.state,
+                        lights: members.map((member) => ({
+                            id: member.id,
+                            name: member.name,
+                            state: member.state,
+                            online: member.online
+                        })),
+                        actions: can
+                    }
+                ];
+            });
+            if (rows.length === 0) return { text: "No light groups.", structured: { groups: [] } };
+            return {
+                text: rows
+                    .map(
+                        (row) =>
+                            `${row.name} (id ${row.id}): ${row.lights.length} lights, ${row.state}${row.keepsInSync ? ", keeps its lights in sync" : ""}; accepts ${row.actions.join(", ")}; lights: ${row.lights.map((light) => `${light.name} ${light.state}`).join(", ")}`
+                    )
+                    .join("\n"),
+                structured: { groups: rows }
+            };
+        }
+    });
+
+const lightGroupControlInput = z.object({
+    group: z
+        .string()
+        .trim()
+        .min(1)
+        .max(80)
+        .describe("The group, by the name or id places_light_groups returned."),
+    action: z
+        .enum(GROUP_ACTIONS)
+        .describe(
+            "turn-on or turn-off: every light; set-brightness with level; set-color-temp with kelvin; set-color with hue and saturation. Lights that cannot take a setting are skipped and named."
+        ),
+    level: z.number().finite().optional().describe("For set-brightness: 1 to 100."),
+    kelvin: z.number().finite().optional().describe("For set-color-temp: kelvin."),
+    hue: z.number().finite().optional().describe("For set-color: the hue, 0 to 360."),
+    saturation: z.number().finite().optional().describe("For set-color: 0 to 100.")
+});
+
+const lightGroupControlTool = () =>
+    host.mcp.defineTool({
+        name: "places_light_group_control",
+        // i18n-ignore shown by the calling client, which has no locale to ask for
+        title: "Operate a light group",
+        description:
+            // i18n-ignore read by the calling model, not shown to a person
+            "Switch, dim, warm or color every light of a group at once (\"turn off the living room lights\"). Each light is checked as if it had been pressed: one that is offline, watch-only or not shared with this person is skipped and named. Use places_device_control to change a single light instead.",
+        input: lightGroupControlInput,
+        category: "home",
+        scope: "places.control",
+        readOnly: false,
+        async target(input, caller) {
+            const { install } = await contextFor(caller);
+            const group = await attempt(() =>
+                lightGroups.findLightGroup(install.id, groupRef(input.group))
+            );
+            return { id: group.id, name: group.name, action: input.action };
+        },
+        async run(input, caller) {
+            const { user, install } = await contextFor(caller);
+            const action: GroupAction = input.action;
+            const parsed =
+                action === "turn-on" || action === "turn-off"
+                    ? undefined
+                    : deviceCommandSchema.safeParse({
+                          action,
+                          ...(action === "set-brightness" ? { level: input.level } : {}),
+                          ...(action === "set-color-temp" ? { kelvin: input.kelvin } : {}),
+                          ...(action === "set-color"
+                              ? { hue: input.hue, saturation: input.saturation }
+                              : {})
+                      });
+            if (parsed && !parsed.success)
+                refuse(`Say what to set it to: ${action} needs a value the lights accept.`);
+            const result = await attempt(() =>
+                lightGroups.controlLightGroup(
+                    user,
+                    install.id,
+                    groupRef(input.group),
+                    action,
+                    parsed?.success ? parsed.data : undefined
+                )
+            );
+            const left = [...result.skipped, ...result.failed];
+            return {
+                text: `${result.group.name}: sent to ${result.done.length} light(s).${
+                    left.length > 0
+                        ? ` Not done: ${left.map((light) => `${light.name} ${light.reason}`).join("; ")}.`
+                        : ""
+                }`,
+                structured: {
+                    group: result.group.name,
+                    done: result.done.map((light) => ({ id: light.id, name: light.name })),
+                    notDone: left
+                }
+            };
+        }
+    });
+// ---------------------------------------------------------------------------
 // Routines
 // ---------------------------------------------------------------------------
 
@@ -828,6 +977,8 @@ export function placesMcpTools(): readonly McpTool[] {
     built ??= [
         devicesTool,
         controlTool,
+        lightGroupsTool,
+        lightGroupControlTool,
         routinesTool,
         runTool,
         snapshotTool,

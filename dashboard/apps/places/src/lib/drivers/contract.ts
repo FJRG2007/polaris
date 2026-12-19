@@ -307,6 +307,15 @@ export interface DeviceDriver {
      * account layer stores what comes back, so a driver never writes anything.
      */
     renew?(credentials: Credentials): Promise<Credentials | null>;
+    /**
+     * Where a reconnect puts the same devices under new ids - a Matter device
+     * paired again is a new node - as a map from an old external id to its new
+     * one (null to leave it). Absent, or null back, where the ids do not move.
+     */
+    carryIds?(
+        previous: Credentials,
+        next: Credentials
+    ): ((externalId: string) => string | null) | null;
     /** Tell the other side this connection is gone, where it keeps a sign-in of
      *  its own. Best effort: the account is removed whether or not it answers. */
     forget?(credentials: Credentials): Promise<void>;
@@ -330,4 +339,15 @@ export interface DiscoveredUnit {
      *  neighbor table said. */
     readonly mac: string | null;
     readonly address: string;
+    /** The network the unit is on when that is one Polaris joins as a leg;
+     *  absent on Polaris's own network. */
+    readonly network?: UnitNetwork;
+}
+
+/** A network Polaris joins as a leg, as a found unit names it: its CIDR
+ *  ("10.20.0.0/24"), its VLAN, and the name the router's screen gave it. */
+export interface UnitNetwork {
+    readonly cidr: string;
+    readonly vlan: number;
+    readonly name: string | null;
 }

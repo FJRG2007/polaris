@@ -11,6 +11,8 @@
 
 "use strict";
 
+const { heldActions } = require("./steps.cjs");
+
 const PREFIX = "device:discord.";
 /** How often the connection is looked at while a control holds a Discord action. */
 const STATE_EVERY_MS = 10_000;
@@ -55,7 +57,7 @@ function keybindOf(action) {
 
 /** Whether any control holds a Discord action, so the connection is worth watching. */
 function holdsDiscord(values) {
-    return Object.values(values ?? {}).some((value) => typeof value === "string" && value.startsWith(PREFIX));
+    return heldActions(values).some((action) => action.startsWith(PREFIX));
 }
 
 /** The line under the buttons group: how Discord's buttons run now, in `locale`'s words. */

@@ -533,7 +533,7 @@ export function ThreadView({
             {/* Wrapping, so a narrow pane puts the actions on a line of their
                 own: kept beside the subject on a phone, nine buttons left it no
                 room at all, and it was printed one letter to a line. */}
-            <header className="flex shrink-0 flex-wrap items-start gap-2 border-b border-border px-4 py-3">
+            <header className="flex shrink-0 flex-wrap items-start gap-2 border-b border-border px-2 py-2 sm:px-4 sm:py-3">
                 {onBack ? (
                     <Button
                         data-swipe-back
@@ -550,7 +550,7 @@ export function ThreadView({
                     {/* The whole subject, wrapped, as every mail client shows the
                         one being read: the list is where it is cut short, and the
                         reading pane is where somebody goes to see the rest. */}
-                    <h2 className="break-words text-[17px] font-semibold tracking-tight [overflow-wrap:anywhere]">
+                    <h2 className="break-words text-[16px] sm:text-[17px] font-semibold tracking-tight [overflow-wrap:anywhere]">
                         {thread.subject ? (
                             <Marked text={thread.subject} needles={needles} />
                         ) : (
@@ -765,7 +765,7 @@ export function ThreadView({
 
             <div
                 ref={scroller}
-                className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3"
+                className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 py-2 sm:px-4 sm:py-3"
             >
                 <ul className="space-y-1.5">
                     {shown.map((entry) =>
@@ -1610,7 +1610,7 @@ function MessageCard({
             </div>
 
             {open ? (
-                <div className="border-t border-border px-3 py-3">
+                <div className="border-t border-border px-1.5 py-3 sm:px-3">
                     {failed ? (
                         <p className="text-[13px] text-danger">{failed}</p>
                     ) : readable ? (

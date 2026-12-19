@@ -21,6 +21,7 @@ import * as core from "@polaris/core";
 import { sessionCan } from "@/lib/session";
 import type { SessionUser } from "@/lib/session";
 import { GrantError } from "@/lib/access/grants";
+import { ownerOrgsOf } from "@/lib/access/subject-org";
 import { requireApplicationAccess } from "@/lib/deploy-project-access";
 import { mayEditShelf as mayEditAutomationShelf } from "@/lib/automations/runner";
 import { memberOrgIds } from "@/lib/orgs/org-service";
@@ -51,7 +52,11 @@ export async function requireMayShare(
     // A subject an installed app declared is the app's to decide (BUG-0230).
     if (!core.isCoreGrantSubject(subject)) {
         const resolver = await appShareResolver(subject);
-        if (!resolver || !appSubjectIdValid(resolver, subjectId) || !(await resolver.mayShare(user, subjectId)))
+        if (
+            !resolver ||
+            !appSubjectIdValid(resolver, subjectId) ||
+            !(await resolver.mayShare(user, subjectId))
+        )
             throw new GrantError("You cannot share that");
         return;
     }
@@ -161,7 +166,10 @@ export async function requireMayShare(
             return;
         case "terminal.instance": {
             // Only whoever signed the terminal in shares it.
-            const row = await prisma.terminalInstance.findUnique({ where: { id: subjectId }, select: { userId: true } });
+            const row = await prisma.terminalInstance.findUnique({
+                where: { id: subjectId },
+                select: { userId: true }
+            });
             if (!row || row.userId !== user.id) throw new GrantError("You cannot share that");
             return;
         }
@@ -244,7 +252,8 @@ export async function requireMayShare(
             // Polaris's own traffic is handed out by an operator only.
             if (record?.scopeType === "polaris") {
                 const { userHasManage } = await import("@/lib/session");
-                if (!user.isAdmin && !(await userHasManage(user, "system.manage"))) throw new GrantError("You cannot share that");
+                if (!user.isAdmin && !(await userHasManage(user, "system.manage")))
+                    throw new GrantError("You cannot share that");
                 return;
             }
             // A site run elsewhere is shared by whoever added it, or an administrator.
@@ -416,13 +425,6 @@ async function ownerOrgOf(subject: core.GrantSubject, subjectId: string): Promis
                     select: { orgId: true }
                 })
             );
-        case "task.folder": {
-            const folder = await prisma.taskFolder.findUnique({
-                where: { id: subjectId },
-                select: { space: { select: { orgId: true } } }
-            });
-            return folder?.space?.orgId ?? null;
-        }
         case "note.space":
             return orgOf(
                 await prisma.noteSpace.findUnique({
@@ -432,7 +434,9 @@ async function ownerOrgOf(subject: core.GrantSubject, subjectId: string): Promis
             );
         default: {
             // An app's own subject: its app says which organization owns it.
-            if (core.isCoreGrantSubject(subject)) return null;
+            if (core.isCoreGrantSubject(subject)) {
+                return (await ownerOrgsOf(subject, [subjectId])).get(subjectId) ?? null;
+            }
             const resolver = await appShareResolver(subject);
             if (!resolver?.ownerOrg || !appSubjectIdValid(resolver, subjectId)) return null;
             return resolver.ownerOrg(subjectId);
@@ -577,7 +581,10 @@ export function subjectHref(subject: core.GrantSubject, subjectId: string): stri
 
 /** `subjectHref`, and for a subject an installed app declared, where its app
  *  says it opens (BUG-0230). */
-export async function shareHref(subject: core.GrantSubject, subjectId: string): Promise<string | null> {
+export async function shareHref(
+    subject: core.GrantSubject,
+    subjectId: string
+): Promise<string | null> {
     if (core.isCoreGrantSubject(subject)) return subjectHref(subject, subjectId);
     return (await appShareResolver(subject))?.href?.(subjectId) ?? null;
 }

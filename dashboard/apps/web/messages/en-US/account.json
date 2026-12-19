@@ -314,6 +314,7 @@
             "enforced": "Signed out by a limit your administrator set",
             "device": "Signed out: this device is blocked",
             "compromised": "Signed out: used from another browser or network",
+            "expired": "Signed out: the session reached its time limit",
             "lockdown": "Refused: the account is locked down"
         }
     },
@@ -769,6 +770,14 @@
                         "filters": "JSON list of filters, as the Analytics address carries them",
                         "breakdown": "Comma list of breakdowns; all when omitted"
                     }
+                },
+                "postAnalyticsIdentify": {
+                    "summary": "Name a visitor of a site from a server",
+                    "description": "Needs analytics.write. Traits are merged into what the site knows and never replace it; a trait sent as null is removed. An anonymousId ties an id used before sign-in to the person."
+                },
+                "postAnalyticsEvents": {
+                    "summary": "Record an event for a visitor from a server",
+                    "description": "Needs analytics.write. The event joins the person's visit of the day; the person is made when not known yet."
                 },
                 "getSessions": {
                     "summary": "List agent sessions",
@@ -2943,6 +2952,8 @@
         },
         "pages": {
             "title": "Pages",
+            "menu": "Actions for {name}",
+            "hint": "Your device's pages. Open a page's menu, or right-click it, to rename, move, duplicate or delete it.",
             "numbered": "Page {page}",
             "add": "Add a page",
             "rename": "Rename",
@@ -3271,9 +3282,21 @@
                 "tools": "Other tools"
             }
         },
+        "steps": {
+            "add": "Add an action",
+            "full": "Up to {count} actions",
+            "held": "This action lasts while held, so it runs alone.",
+            "update": "Update Polaris for desktop to add more actions.",
+            "drag": "Drag to reorder",
+            "step": "Action {index}",
+            "wait": "Seconds to wait before action {index}",
+            "up": "Move action {index} up",
+            "down": "Move action {index} down",
+            "remove": "Remove action {index}"
+        },
         "replica": {
             "library": "Actions",
-            "libraryHint": "Drag one onto a knob or button, or select a control and press one.",
+            "libraryHint": "Drag one onto a knob or button, or select a control and press one. It is added after the others.",
             "find": "Find an action",
             "volume": "Volume",
             "call": "In a call",
@@ -3285,6 +3308,9 @@
             "screen": "Screen",
             "target": "The action picked from the list goes here",
             "swap": "Swap with",
+            "added": "{name} added to {control}.",
+            "refused": "{name} can't run with the other actions of {control}. Hold Alt to replace them.",
+            "replaceInstead": "Use only this one",
             "holds": "{name}: {value}",
             "page": "Page {index} of {count}, as on the device",
             "programs": {

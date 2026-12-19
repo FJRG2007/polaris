@@ -231,17 +231,17 @@
             }
         },
         "sealed": {
-            "title": "Dispositivos de chat cifrado",
-            "description": "Cada uno puede leer tus chats cifrados. Quita el que ya no uses o no reconozcas.",
+            "title": "Dispositivos cifrados",
+            "description": "Cada uno puede abrir tus chats cifrados y archivos de Drive. Quita el que ya no uses o no reconozcas.",
             "device": "Dispositivo {code}",
             "thisBrowser": "{surface, select, app {Esta app} other {Este navegador}}",
             "added": "Añadido",
             "lastUsed": "último uso",
-            "empty": "Ningún dispositivo lee ahora tus chats cifrados.",
-            "remove": "Quitar de los chats cifrados",
-            "removeNamed": "Quitar el dispositivo {code} de los chats cifrados",
-            "removeTitle": "¿Quitar este dispositivo de los chats cifrados?",
-            "removeDescription": "El dispositivo {code} deja de recibir tus chats cifrados. Si sigue con la sesión iniciada, cierra también su sesión arriba o volverá como dispositivo nuevo.",
+            "empty": "Ningún dispositivo abre ahora tus chats ni archivos cifrados.",
+            "remove": "Quitar equipo",
+            "removeNamed": "Quitar el dispositivo {code}",
+            "removeTitle": "¿Quitar este dispositivo cifrado?",
+            "removeDescription": "El dispositivo {code} deja de abrir tus chats cifrados y archivos de Drive. Si sigue con la sesión iniciada, cierra también su sesión arriba o volverá como dispositivo nuevo.",
             "removeConfirm": "Quitarlo",
             "removeFailed": "No se ha podido quitar el dispositivo. Inténtalo de nuevo.",
             "kind": {
@@ -296,7 +296,7 @@
             "what": {
                 "signOut": "Se cierra todo lo que tenga sesión en él y se bloquea cuando se identifica.",
                 "trusted": "Se olvidan todos los navegadores recordados, así que el próximo inicio de sesión vuelve a pedir el segundo paso.",
-                "sealed": "Tus otros dispositivos de chat cifrado salen de todas las conversaciones. {surface, select, app {Esta app se queda} other {Este navegador se queda}} y el resto vuelve al abrir un chat.",
+                "sealed": "Tus otros dispositivos cifrados salen de todas las conversaciones. {surface, select, app {Esta app se queda} other {Este navegador se queda}} y el resto vuelve al abrir un chat.",
                 "limit": "Lo que el dispositivo ya abrió sigue legible en él. Cambia tu contraseña para que quien lo tenga no pueda volver a entrar.",
                 "reach": "Se cierran ahí las otras cuentas con sesión en él, y se avisa a los administradores de tus organizaciones."
             },
@@ -312,7 +312,7 @@
                 "trusted": "{count, plural, =0 {Ningún navegador recordado que olvidar} one {1 navegador recordado olvidado} other {# navegadores recordados olvidados}}",
                 "passkeys": "{count, plural, =0 {No se quitó ninguna llave de acceso} one {1 llave de acceso quitada} other {# llaves de acceso quitadas}}",
                 "passkeysKept": "{count, plural, one {1 llave de acceso conservada, porque esta cuenta debe tener una} other {# llaves de acceso conservadas, porque esta cuenta debe tener una}}",
-                "sealed": "{count, plural, =0 {Ningún otro dispositivo de chat cifrado} one {1 dispositivo de chat cifrado quitado} other {# dispositivos de chat cifrado quitados}}",
+                "sealed": "{count, plural, =0 {Ningún otro dispositivo cifrado} one {1 dispositivo cifrado quitado} other {# dispositivos cifrados quitados}}",
                 "otherAccounts": "{count, plural, =0 {No había otras cuentas en él} one {1 cuenta más cerrada allí} other {# cuentas más cerradas allí}}",
                 "unrecognized": "Puede que algunas otras cuentas en él no se hayan cerrado. Sus dueños pueden cerrarlas desde su propia página de sesiones.",
                 "orgsNotified": "{count, plural, =0 {Ningún administrador al que avisar} one {Avisados los administradores de 1 organización} other {Avisados los administradores de # organizaciones}}"
@@ -333,6 +333,29 @@
             }
         },
         "devices": {
+            "namedByYou": "Nombre tuyo",
+            "thisDevice": "Este equipo",
+            "detectedAs": "Polaris detectó: {name}",
+            "joinedByYou": "Unido a este dispositivo por ti {when}",
+            "rename": "Renombrar",
+            "join": "Mismo dispositivo que...",
+            "renameTitle": "Renombrar equipo",
+            "renameIntro": "Solo tú ves este nombre. Polaris sigue mostrando lo que detectó: {name}.",
+            "nameField": "Nombre",
+            "nameHint": "Déjalo vacío para usar el nombre detectado.",
+            "nameTooLong": "Usa {max} caracteres o menos.",
+            "useDetected": "Usar nombre detectado",
+            "cancel": "Cancelar",
+            "save": "Guardar",
+            "saveFailed": "No se guardó. Inténtalo de nuevo.",
+            "joinTitle": "Unir con otro dispositivo",
+            "joinIntro": "{name} y el dispositivo que elijas pasan a ser uno: sus sesiones, apps y direcciones se listan juntas, marcadas como unidas por ti.",
+            "joinField": "Equipo",
+            "joinPick": "Elige un equipo",
+            "joinSearch": "Busca tus dispositivos",
+            "joinEmpty": "No hay otro dispositivo.",
+            "joinHint": "Cerrar sesión o bloquear el dispositivo unido alcanza a los dos.",
+            "joinConfirm": "Unir",
             "column": "Equipo",
             "search": "Busca por dispositivo, sistema, navegador, dirección o país",
             "which": "Equipo",
@@ -1012,12 +1035,6 @@
             "signedIn": "Con sesión",
             "revoked": "Cerrada por robo",
             "asked": "Se pidió confirmar que eres tú",
-            "score": "Riesgo",
-            "levels": {
-                "low": "Bajo",
-                "elevated": "Elevado",
-                "high": "Alto"
-            },
             "reviewSessions": "Revisar sesiones"
         },
         "reasons": {
@@ -1042,6 +1059,7 @@
         "info": "Los mensajes que Polaris envía a tu cuenta terminan con un recibo. Pégalo aquí para confirmar que te lo envió Polaris. No se guarda nada.",
         "open": "Verificar",
         "dialogIntro": "Pega el recibo del final del mensaje.",
+        "notAReceipt": "Esto no es un recibo. Un recibo empieza por plr_.",
         "field": "Recibo",
         "check": "Comprobar",
         "checking": "Comprobando...",

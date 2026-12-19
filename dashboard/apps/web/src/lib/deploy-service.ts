@@ -36,6 +36,10 @@ import { parseGithubRepo } from "./repo-reference";
 import { resolveAutoDomain } from "./network-service";
 import { mkdir, readFile, rm } from "node:fs/promises";
 import { resolveMountTarget } from "./storage-service";
+import { DeviceNotConfirmed } from "./storage-whereabouts/follow";
+import { translate } from "./i18n/translate";
+import { getUserLocale } from "./i18n/locale-service";
+import type { Locale } from "@polaris/core";
 import * as sourceUpload from "./deploy/source-upload";
 import { edgeLoginKeys } from "@/lib/edge-signing-key";
 import { hostPortForApp } from "@/lib/deploy/host-port";
@@ -48,6 +52,7 @@ import { VPN_ENGINE_APP } from "./vpn/settings";
 import { projectEntryWhere } from "./deploy-project-access";
 import { releaseEnvFor, releaseImageFor } from "./app-extensions/registry";
 import { findApp } from "@/lib/apps/catalog";
+import { hostNetworkImageFor } from "@/lib/deploy/host-network";
 import { dropGrantsOfGoneDomains } from "@/lib/access/grants";
 import { forgetSubject } from "@/lib/access/forget";
 import { speaksHttp } from "@/lib/deploy/portless";
@@ -152,6 +157,7 @@ import {
     shortHash,
     slugify,
     type AppDeployPlan,
+    hostNetworkPlan,
     type DeployResult,
     type HttpLogEntry,
     type HttpMetricPoint,
@@ -297,7 +303,10 @@ export async function listProjects(userId: string, orgId: string | null) {
  * the reader's.
  */
 export async function listProjectScopes(ownerId: string) {
-    const [visible, hidden] = await Promise.all([visibleProjectWhere(ownerId), polarisProjectIds()]);
+    const [visible, hidden] = await Promise.all([
+        visibleProjectWhere(ownerId),
+        polarisProjectIds()
+    ]);
     return prisma.project.findMany({
         where: hidden.size > 0 ? { AND: [visible, { id: { notIn: [...hidden] } }] } : visible,
         orderBy: { createdAt: "asc" },
@@ -2192,6 +2201,43 @@ export async function privateDomainsForHost(
     });
 }
 
+/** Why a share behind a service's volumes cannot be mounted for a deploy. */
+export type ShareMissing = "unreachable" | "not-confirmed" | "no-share";
+
+/**
+ * Why a deploy is refused while a share cannot be mounted, in the reader's
+ * language. `running` is a release the volume watcher starts again by itself
+ * once the share answers; a first deploy has none, so it is never promised.
+ */
+export function shareMissingMessage(
+    locale: Locale,
+    reason: ShareMissing,
+    storage: string,
+    running: boolean,
+    device: string | null = null
+): string {
+    if (reason === "not-confirmed") {
+        return translate(locale, "deploy.shareMissing.notConfirmed", {
+            storage,
+            device: device ?? translate(locale, "deploy.shareMissing.unknownDevice")
+        });
+    }
+    if (reason === "no-share") return translate(locale, "deploy.shareMissing.noShare", { storage });
+    return translate(
+        locale,
+        running ? "deploy.shareMissing.unreachableRunning" : "deploy.shareMissing.unreachable",
+        { storage }
+    );
+}
+
+/** Why one NAS connection cannot be mounted for a deploy. */
+function shareMissingReason(error: unknown): { reason: ShareMissing; device: string | null } {
+    if (error instanceof DeviceNotConfirmed && error.refusal !== "silent") {
+        return { reason: "not-confirmed", device: error.label ?? error.address };
+    }
+    return { reason: "unreachable", device: null };
+}
+
 /**
  * Re-establish NAS volume mounts on server startup, so a NAS-backed volume keeps
  * behaving like a real docker volume across a host reboot. A nas volume binds onto
@@ -2411,7 +2457,10 @@ async function appRuntime(applicationId: string, ownerId: string) {
  * daemon (and so the terminal sidecar) reaches. Null for one on a registered
  * server, which only the SSH ports reach.
  */
-export async function localRuntimeContainer(applicationId: string, ownerId: string): Promise<string | null> {
+export async function localRuntimeContainer(
+    applicationId: string,
+    ownerId: string
+): Promise<string | null> {
     const { container, target } = await appRuntime(applicationId, ownerId);
     return target.kind === "local" || !target.hostId ? container : null;
 }
@@ -2849,6 +2898,14 @@ export async function deleteApplication(
     // Its numbers go whatever happens to the volumes: nothing can open a
     // service's analytics once the service is gone, and the sessions, events,
     // days and reports follow the site by cascade.
+    const analyticsSites = await prisma.analyticsSite.findMany({
+        where: { scopeType: "application", scopeId: applicationId },
+        select: { id: true }
+    });
+    // Recordings are files in storage, which the cascade below does not reach.
+    await import("./analytics-replay")
+        .then((replays) => replays.discardSiteReplays(analyticsSites.map((site) => site.id)))
+        .catch(() => undefined);
     await prisma.analyticsSite.deleteMany({
         where: { scopeType: "application", scopeId: applicationId }
     });
@@ -3263,11 +3320,34 @@ async function buildAppPlan(
                 .map((volume) => volume.connectionId as string)
         )
     ];
-    const mounts = (
-        await Promise.all(
-            nasConnectionIds.map((id) => resolveMountTarget(id, ownerId).catch(() => null))
-        )
-    ).filter((mount): mount is NonNullable<typeof mount> => mount !== null);
+    // A share that cannot be resolved (its device is away, or is not the one the
+    // connection remembers) is a refusal, never a deploy without the mount: the
+    // volume would bind onto an empty folder on this machine's own disk.
+    const mounts = await Promise.all(
+        nasConnectionIds.map(async (id) => {
+            let missing: { reason: ShareMissing; device: string | null };
+            try {
+                const mount = await resolveMountTarget(id, ownerId);
+                if (mount) return mount;
+                missing = { reason: "no-share", device: null };
+            } catch (error) {
+                missing = shareMissingReason(error);
+            }
+            const named = await prisma.storageConnection
+                .findUnique({ where: { id }, select: { name: true } })
+                .catch(() => null);
+            const running = app.desiredState === "running" && app.currentDeploymentId !== null;
+            throw new Error(
+                shareMissingMessage(
+                    await getUserLocale(ownerId),
+                    missing.reason,
+                    named?.name ?? id,
+                    running,
+                    missing.device
+                )
+            );
+        })
+    );
 
     const replaced =
         cutover && app.currentDeploymentId && app.currentDeploymentId !== release.id
@@ -3443,6 +3523,12 @@ async function buildAppPlan(
               }
             : {})
     };
+    // The Matter bridge alone runs on the host's own network (see
+    // `deploy/host-network.ts`): nothing published, no route, no names. Never a
+    // kept or overlapping release, which would be a second copy on the same ports.
+    const hostImage = kept || cutover ? null : await hostNetworkImageFor(app);
+    const finalPlan =
+        hostImage && planned.build.imageRef === hostImage ? hostNetworkPlan(planned) : planned;
     let gitSource: GitSource | undefined;
     if (typeof source.repoUrl === "string" && source.repoUrl) {
         gitSource = {
@@ -3501,14 +3587,14 @@ async function buildAppPlan(
               }
             : undefined;
     return {
-        plan: planned,
+        plan: finalPlan,
         target: app.target,
         gitSource,
         uploadArchive,
         buildConfig: app.buildConfig,
         buildCommands,
         keepsHistory: deployReleases.keepsReleases(app),
-        liveNames: names.enabled && !kept ? names.live : null,
+        liveNames: names.enabled && !kept && !finalPlan.hostNetwork ? names.live : null,
         cutover: release ? cutover : await changesOver(app, ownerId),
         closesPort,
         unresolved: references.unresolved,

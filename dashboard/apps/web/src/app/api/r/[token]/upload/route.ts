@@ -16,7 +16,7 @@ import { getSession } from "@/lib/session";
 import { dymoIpAllowed } from "@/lib/dymo-service";
 import { notify } from "@/lib/notifications/dispatch";
 import { scanDropPointUpload } from "@/lib/scan-service";
-import type { LinkCheck } from "@/lib/link-guards";
+import type { RequestCheck } from "@/lib/file-request-service";
 import * as fileRequests from "@/lib/file-request-service";
 import { recordItemCreator } from "@/lib/drive-meta-service";
 import { clientIp, hashForLog } from "@/lib/request-context";
@@ -36,7 +36,7 @@ import { wordsFor } from "@/lib/notifications/notice-words";
  * the upload page turns into words.
  */
 const GATE_RESPONSES: Record<
-    Exclude<LinkCheck, { ok: true }>["reason"],
+    Exclude<RequestCheck, { ok: true }>["reason"],
     { body: string; status: number }
 > = {
     scheduled: { body: "scheduled", status: 403 },
@@ -48,7 +48,8 @@ const GATE_RESPONSES: Record<
     not_allowed: { body: "ip_not_allowed", status: 403 },
     country_not_allowed: { body: "country_not_allowed", status: 403 },
     sign_in_required: { body: "login_required", status: 401 },
-    not_invited: { body: "user_not_allowed", status: 403 }
+    not_invited: { body: "user_not_allowed", status: 403 },
+    sharing_blocked: { body: "sharing_blocked", status: 403 }
 };
 
 export const runtime = "nodejs";

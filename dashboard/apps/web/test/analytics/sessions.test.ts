@@ -166,7 +166,7 @@ describe("sessionJourney", () => {
             [{ sessionId: "journey-1", visits: 2, views: 2, events: 1, lastPath: "/docs" }]
         );
         const journey = await reports.sessionJourney(SITE, "journey-1");
-        expect(journey).toMatchObject({ visitCount: 2, pageviews: 2, eventCount: 1, linkedSessions: 3, durationSec: 10_800, truncated: false });
+        expect(journey).toMatchObject({ visitCount: 2, pageviews: 2, eventCount: 1, linkedSessions: 3, durationSec: 60, truncated: false });
         expect(journey!.events.map((event) => event.visit)).toEqual([0, 0, 1]);
         expect(journey!.events[1]!.props).toEqual({ plan: "pro" });
     });

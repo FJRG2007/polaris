@@ -9,6 +9,7 @@
 
 import * as core from "@polaris/core";
 import { StepError, StepRefusal, type ServerNode } from "../types";
+import { TRIGGER_SAMPLES } from "./trigger-samples";
 
 const C = core.CORE_NODE_CONFIGS;
 
@@ -33,7 +34,8 @@ type Declared =
 
 /** A node with no work of its own here: a trigger (its step is written when the run starts) or one the engine runs. */
 function declared(type: Declared): ServerNode {
-    return { type, meta: core.CORE_NODE_META[type], config: C[type] };
+    const sample = TRIGGER_SAMPLES[type];
+    return { type, meta: core.CORE_NODE_META[type], config: C[type], ...(sample ? { sample } : {}) };
 }
 
 const ifNode: ServerNode<core.ConditionGroup> = {

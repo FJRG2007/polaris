@@ -6,6 +6,7 @@ import { requirePermission, sessionCan } from "@/lib/session";
 import { managesServers } from "@/lib/drive-root";
 import { driveAbilities } from "@/lib/drive-authz";
 import { loadDrivePreferences } from "@/lib/drive-preferences";
+import { sharedWithOrgSummary } from "@/lib/drive-sharing";
 import { ENCRYPTED_SOURCE, isSavedConnection, type ConnectionSummary } from "./types";
 import { isPersonalKind, type StorageProviderKind } from "@polaris/core";
 import { ensurePersonalDrive, PERSONAL_DRIVE_TAKEN } from "@/lib/personal-drive";
@@ -176,6 +177,10 @@ export default async function DrivePage({
         managesServers(user.id)
     ]);
 
+    // On a company shelf: what other organizations and people gave to this one as a
+    // whole, so the receiving side finds it from where it works.
+    const sharedWithOrg = orgId ? await sharedWithOrgSummary(orgId) : null;
+
     return (
         <>
             <PageHeader title={t("pages.drive.title")} description={t("pages.drive.description")} />
@@ -188,6 +193,7 @@ export default async function DrivePage({
                 confirmTrash={preferences.confirmTrash}
                 serverFolders={serverFolders}
                 share={share}
+                sharedWithOrg={sharedWithOrg ? { ...sharedWithOrg, orgId: orgId ?? "" } : null}
             />
         </>
     );

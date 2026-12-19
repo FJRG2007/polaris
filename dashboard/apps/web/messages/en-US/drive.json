@@ -329,6 +329,7 @@
         "readFailed": "Polaris could not read this folder.",
         "unreachable": "Polaris could not be reached to read this folder.",
         "unreachableHint": "The connection to Polaris itself dropped, not the one to this device.",
+        "guardAnswered": "{surface, select, app {The firewall is checking this app. Reload to continue.} other {The firewall is checking this browser. Reload the page to continue.}}",
         "refused": "That file was refused.",
         "ops": {
             "creating": "Creating {name}",
@@ -364,7 +365,9 @@
         "newFolder": {
             "title": "New folder",
             "description": "Create a folder in the current location.",
-            "placeholder": "Folder name"
+            "placeholder": "Folder name",
+            "shareAfter": "Share it after creating",
+            "shareAfterHint": "Opens the share dialog for the new folder."
         },
         "newFile": {
             "title": "New file",
@@ -438,7 +441,8 @@
         },
         "uploadNoAnswer": "{name} was sent, but the server did not answer.",
         "uploadDropped": "{name} could not be sent: the connection dropped.",
-        "encrypted": "Encrypted"
+        "encrypted": "Encrypted",
+        "sharedWithOrg": "Shared with {org}"
     },
     "connection": {
         "fields": {
@@ -730,7 +734,14 @@
         "full": "This drop point has taken everything it was going to.",
         "noSealed": "This drop point does not accept sealed submissions.",
         "addressDifferent": "A different device answers at {address} ({device}). The password stays with this storage, so the address was not changed.",
-        "addressSilent": "Nothing answers at {address}, so Polaris cannot check it is this storage. The address was not changed."
+        "addressSilent": "Nothing answers at {address}, so Polaris cannot check it is this storage. The address was not changed.",
+        "tooManyInvites": "Too many invitations. Try again in an hour.",
+        "invalidEmail": "Enter a valid email",
+        "chooseRecipient": "Choose who to share it with",
+        "noteTooLong": "That note is too long. Use at most {max} characters.",
+        "recipientGone": "That person, group or organization no longer exists",
+        "alreadyYours": "That is already yours",
+        "ownerShares": "Only the owner can share this"
     },
     "linkVisitor": {
         "who": "Who",
@@ -821,7 +832,13 @@
         },
         "shared": {
             "title": "Shared",
-            "description": "What people have shared with you, and what you have shared with them."
+            "description": "What people have shared with you, and what you have shared with them.",
+            "showAll": "Show everything shared",
+            "invitations": {
+                "title": "Invitations",
+                "from": "From {sender}",
+                "open": "Open"
+            }
         },
         "sharedLinks": {
             "title": "Shared links",
@@ -1065,7 +1082,43 @@
         "lapsed": "Lapsed",
         "stopSharing": "Stop sharing",
         "title": "Share {name}",
-        "stopWith": "Stop sharing with {name}"
+        "stopWith": "Stop sharing with {name}",
+        "kind": {
+            "people": "People",
+            "org": "Organization",
+            "email": "Email"
+        },
+        "kindOff": "{org} does not allow this.",
+        "outsideNotice": "This goes outside {org}.",
+        "people": "People",
+        "orgClear": "Change organization",
+        "orgSearch": "Organization name or handle",
+        "orgHint": "Type at least 2 characters. Others are found by exact handle.",
+        "orgNone": "No organization found.",
+        "emailLabel": "Email address",
+        "emailPlaceholder": "name@example.com",
+        "emailHint": "Nothing is sent. Copy the link and give it to them. It works when they open it signed in with this address confirmed.",
+        "presets": {
+            "view": "View only",
+            "add": "They can add files",
+            "together": "Work together"
+        },
+        "presetHints": {
+            "view": "They can open and download.",
+            "add": "They can open, download and upload. They cannot change or delete what is there.",
+            "together": "They can open, upload, edit and delete."
+        },
+        "dropPointPrefix": "For people with no account,",
+        "dropPointLink": "use a drop point",
+        "invite": "Create invitation",
+        "inviteLink": "Invitation link",
+        "inviteSaved": "Invitation saved. Copy the link.",
+        "waiting": "Waiting to be accepted",
+        "alreadyAccepted": "They already accepted it. Remove their access from the list.",
+        "withdraw": "Withdraw",
+        "withdrawNamed": "Withdraw invitation for {name}",
+        "blocked": "Blocked",
+        "blockedTitle": "Your organization's sharing setting blocks this for now. It returns if the setting is loosened."
     },
     "zip": {
         "zip": "Zip",
@@ -1117,12 +1170,20 @@
         "sharedWithMe": "Shared with me",
         "from": "From",
         "sharedByMe": "Shared by me",
+        "noneWithMe": "Nothing yet. When somebody shares a file or folder with you, it appears here.",
+        "noneByMe": "Nothing yet. Right-click a file or folder in your Drive and choose Share with people.",
         "with": "With",
         "stopTitle": "Stop sharing {name}?",
         "stopBody": "{name} will no longer be able to open it.",
         "stopBodyThem": "them will no longer be able to open it.",
         "until": "Until {date}",
-        "stopNamed": "Stop sharing {name}"
+        "stopNamed": "Stop sharing {name}",
+        "via": "Through {org}",
+        "blocked": "Blocked",
+        "blockedTitle": "The owner's sharing setting blocks this for now.",
+        "gonePerson": "Deleted account",
+        "goneGroup": "Deleted group",
+        "goneOrg": "Deleted organization"
     },
     "recent": {
         "addAStorageConnectionIn": "Add a storage connection in Files to see recent activity.",
@@ -1165,7 +1226,8 @@
     "roles": {
         "viewer": "Can view",
         "editor": "Can edit",
-        "custom": "Custom access"
+        "custom": "Custom access",
+        "contributor": "Can add files"
     },
     "hardware": {
         "usedOf": "{used} used of {total}",
@@ -1477,5 +1539,25 @@
             "fileTooLarge": "This file is larger than your upload limit.",
             "storageFull": "Your Drive storage is full. Delete files and empty the trash, or ask an administrator for more space."
         }
+    },
+    "extShare": {
+        "refused": {
+            "signIn": "Your organization only lets signed-in people open shared items.",
+            "members": "Your organization only shares with its own members.",
+            "existing": "Your organization only shares with its members and guests.",
+            "guests": "Your organization does not allow links anyone can open."
+        }
+    },
+    "invite": {
+        "title": "Invitation to a shared item",
+        "gone": "This invitation does not exist or was withdrawn.",
+        "lapsed": "This invitation has expired.",
+        "unverified": "This invitation is for {email}, which is on your account but not confirmed yet. Confirm it, then open this link again.",
+        "blocked": "Whoever shared this is not letting you in for now. Ask them about it.",
+        "failed": "The invitation could not be accepted. Try again in a moment.",
+        "retry": "Try again",
+        "otherAddress": "This invitation is for {email}. Add that address to your account and confirm it, or sign in with the account that has it.",
+        "toAddresses": "Go to your addresses",
+        "toShared": "Go to Shared with me"
     }
 }

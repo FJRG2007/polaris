@@ -133,8 +133,14 @@ export function automationEngine(): AutomationEngine {
                 });
             }
         },
-        central: async (automation, firingKey, cause, depth) =>
-            (await import("./automation-central")).fireCentral(automation, firingKey, cause, depth),
+        central: async (automation, firingKey, cause, depth, burst) =>
+            (await import("./automation-central")).fireCentral(
+                automation,
+                firingKey,
+                cause,
+                depth,
+                burst
+            ),
         places: (installedAppId, placeId) => targetScope(installedAppId, placeId),
         devices: {
             async read(installedAppId, deviceId) {
@@ -274,6 +280,27 @@ export async function observeDevices(
             await running.observe(installedAppId, readout(row));
         } catch (error) {
             console.error("places: an automation could not read a device change:", error);
+        }
+    }
+}
+
+/** A remote's presses just read for the first time, each one a firing. Never a
+ *  reason for a sync to fail, like `observeDevices`. */
+export async function observePresses(
+    installedAppId: string,
+    presses: readonly { deviceId: string; key: string; word: string; at: Date }[]
+): Promise<void> {
+    if (presses.length === 0) return;
+    const running = automationEngine();
+    const byDevice = new Map<string, (typeof presses)[number][]>();
+    for (const press of presses) {
+        byDevice.set(press.deviceId, [...(byDevice.get(press.deviceId) ?? []), press]);
+    }
+    for (const [deviceId, list] of byDevice) {
+        try {
+            await running.pressed(installedAppId, deviceId, list);
+        } catch (error) {
+            console.error("places: an automation could not read a press:", error);
         }
     }
 }

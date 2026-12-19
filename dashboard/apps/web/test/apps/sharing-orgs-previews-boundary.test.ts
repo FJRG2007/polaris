@@ -12,6 +12,7 @@
 
 import { describe, expect, it } from "vitest";
 import { readdirSync, readFileSync } from "node:fs";
+import { readAppPackage } from "../../../../scripts/app-package.mjs";
 
 const DASHBOARD = new URL("../../../../", import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, DASHBOARD), "utf8");
@@ -26,7 +27,11 @@ interface Manifest {
 /** Every installable app under `apps/`, as its package.json declares it. */
 const MANIFESTS: readonly Manifest[] = readdirSync(new URL("apps/", DASHBOARD)).flatMap((name) => {
     try {
-        const polaris = (JSON.parse(read(`apps/${name}/package.json`)) as { polaris?: Manifest }).polaris;
+        const polaris = (
+            readAppPackage(new URL(`apps/${name}/package.json`, DASHBOARD)) as {
+                polaris?: Manifest;
+            }
+        ).polaris;
         return polaris?.id ? [polaris] : [];
     } catch {
         return [];
@@ -58,19 +63,19 @@ const ALLOWED: Readonly<Record<string, Readonly<Record<string, string>>>> = {
         // The built-in permission catalog (`PERMISSIONS`) still carries these;
         // the permissions PR (BUG-0227) moves them to the apps' permissionDefs,
         // where `permissionDefs[].minor` takes over their stage level.
-        "\"crm.use\"": "built-in permission until BUG-0227 moves it to the CRM's manifest",
-        "\"calendar.use\"": "built-in permission until BUG-0227 moves it to the Calendar's manifest",
-        "\"translate.use\"": "built-in permission until BUG-0227 moves it to Translate's manifest",
-        "\"arcade.open\"": "built-in permission until BUG-0227 moves it to the Arcade's manifest",
-        "\"arcade.calls\"": "built-in permission until BUG-0227 moves it to the Arcade's manifest",
-        "\"home.read\"": "built-in permission until BUG-0227 moves it to Places' manifest",
-        "\"home.control\"": "built-in permission until BUG-0227 moves it to Places' manifest",
-        "\"home.manage\"": "built-in permission until BUG-0227 moves it to Places' manifest"
+        '"crm.use"': "built-in permission until BUG-0227 moves it to the CRM's manifest",
+        '"calendar.use"': "built-in permission until BUG-0227 moves it to the Calendar's manifest",
+        '"translate.use"': "built-in permission until BUG-0227 moves it to Translate's manifest",
+        '"arcade.open"': "built-in permission until BUG-0227 moves it to the Arcade's manifest",
+        '"arcade.calls"': "built-in permission until BUG-0227 moves it to the Arcade's manifest",
+        '"home.read"': "built-in permission until BUG-0227 moves it to Places' manifest",
+        '"home.control"': "built-in permission until BUG-0227 moves it to Places' manifest",
+        '"home.manage"': "built-in permission until BUG-0227 moves it to Places' manifest"
     },
     "apps/web/src/lib/access/sharing-service.ts": {
         // Who may lend a door, a camera, a room, a place or a panel: Places'
         // subjects are still core's (see the last test below).
-        "\"home.manage\"": "Places' share subjects stay in core until link subjects can be registered"
+        '"home.manage"': "Places' share subjects stay in core until link subjects can be registered"
     }
 };
 
@@ -98,10 +103,26 @@ describe("core's sharing, roles, minors and previews name no installed app", () 
         const ids = MANIFESTS.map((manifest) => manifest.id);
         expect(ids).toEqual(expect.arrayContaining(["crm", "calendar", "status-pages", "home"]));
         // The words that moved are declared where they now live.
-        const subjects = MANIFESTS.flatMap((manifest) => (manifest.shareSubjects ?? []).map((entry) => entry.subject));
-        expect(subjects).toEqual(expect.arrayContaining(["crm.record", "crm.dashboard", "calendar.calendar", "calendar.booking", "status.page"]));
-        expect(MANIFESTS.find((manifest) => manifest.id === "crm")?.orgPermissionDefs).toHaveLength(6);
-        expect(MANIFESTS.filter((manifest) => manifest.linkPreview).map((manifest) => manifest.id).sort()).toEqual(["calendar", "status-pages"]);
+        const subjects = MANIFESTS.flatMap((manifest) =>
+            (manifest.shareSubjects ?? []).map((entry) => entry.subject)
+        );
+        expect(subjects).toEqual(
+            expect.arrayContaining([
+                "crm.record",
+                "crm.dashboard",
+                "calendar.calendar",
+                "calendar.booking",
+                "status.page"
+            ])
+        );
+        expect(MANIFESTS.find((manifest) => manifest.id === "crm")?.orgPermissionDefs).toHaveLength(
+            6
+        );
+        expect(
+            MANIFESTS.filter((manifest) => manifest.linkPreview)
+                .map((manifest) => manifest.id)
+                .sort()
+        ).toEqual(["calendar", "status-pages"]);
     });
 
     for (const surface of SURFACES) {
@@ -120,9 +141,17 @@ describe("core's sharing, roles, minors and previews name no installed app", () 
                 share: { subjects: Record<string, string> };
                 linkPreview: { kinds: Record<string, string> };
             };
-            const subjects = MANIFESTS.flatMap((manifest) => (manifest.shareSubjects ?? []).map((entry) => entry.subject));
-            expect(Object.keys(common.share.subjects).filter((key) => subjects.includes(key))).toEqual([]);
-            expect(Object.keys(common.linkPreview.kinds).filter((key) => MANIFESTS.some((manifest) => manifest.id === key))).toEqual([]);
+            const subjects = MANIFESTS.flatMap((manifest) =>
+                (manifest.shareSubjects ?? []).map((entry) => entry.subject)
+            );
+            expect(
+                Object.keys(common.share.subjects).filter((key) => subjects.includes(key))
+            ).toEqual([]);
+            expect(
+                Object.keys(common.linkPreview.kinds).filter((key) =>
+                    MANIFESTS.some((manifest) => manifest.id === key)
+                )
+            ).toEqual([]);
             const orgs = read(`apps/web/messages/${locale}/accountOrgs.json`);
             expect(orgs).not.toMatch(/"crm[A-Z]/);
         }

@@ -28,7 +28,7 @@ import { tagOfOrg } from "@/lib/name-tags/name-tag-service";
 import { sealedChatServed } from "@/lib/chat/e2ee/flag";
 import { inactiveDeviceDays } from "@/lib/chat/e2ee/mls-delivery";
 import { inheritedSessionLimits } from "@/lib/session-limits";
-import { parseSessionLimitLayer } from "@polaris/core";
+import { parseSessionLimitLayer, readExternalSharingLevel } from "@polaris/core";
 
 export const dynamic = "force-dynamic";
 
@@ -72,7 +72,13 @@ export default async function OrganizationSettingsPage({
         orgChatOffered(),
         prisma.organization.findUnique({
             where: { id: org.id },
-            select: { chatIsolated: true, image: true, sealedDeviceDays: true, sessionLimits: true }
+            select: {
+                chatIsolated: true,
+                image: true,
+                sealedDeviceDays: true,
+                sessionLimits: true,
+                externalSharing: true
+            }
         }),
         canManage ? tagOfOrg(org.id) : Promise.resolve(null),
         // Only while sealed chat is served: the limit means nothing otherwise.
@@ -98,6 +104,7 @@ export default async function OrganizationSettingsPage({
                 impact={impact}
                 chatIsolated={chat?.chatIsolated === true}
                 chatOffered={chatOffered}
+                externalSharing={readExternalSharingLevel(chat?.externalSharing)}
                 nameTag={nameTag}
                 nameTagStaff={user.isAdmin}
                 orgImage={chat?.image ? orgAvatarUrl(org.id) : null}

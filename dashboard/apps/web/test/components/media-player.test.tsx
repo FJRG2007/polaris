@@ -21,8 +21,17 @@ let built: { options: Record<string, unknown> } | null = null;
 
 vi.mock("plyr", () => ({
     default: class {
-        constructor(_element: unknown, options: Record<string, unknown>) {
+        constructor(element: HTMLElement, options: Record<string, unknown>) {
             built = { options };
+            // What the real one does to the page: the element is moved into a
+            // frame of Plyr's own, out of the parent React put it in.
+            const parent = element.parentNode;
+            if (parent) {
+                const frame = document.createElement("div");
+                frame.className = "plyr";
+                parent.insertBefore(frame, element);
+                frame.appendChild(element);
+            }
         }
         destroy() {}
     }
@@ -46,6 +55,22 @@ describe("the keys it answers to", () => {
         render(<MediaPlayer kind="video" src="/api/chat/attachments/a1" keyboard="global" />);
         await waitFor(() => expect(built).not.toBeNull());
         expect(built?.options.keyboard).toEqual({ focused: true, global: true });
+    });
+});
+
+describe("moving on to the next file", () => {
+    it("swaps the video without taking the page down", async () => {
+        const view = render(<MediaPlayer kind="video" src="/api/drive/a.mp4" />);
+        await waitFor(() => expect(built).not.toBeNull());
+        expect(view.container.querySelector(".plyr > video")).not.toBeNull();
+        built = null;
+        expect(() =>
+            view.rerender(<MediaPlayer kind="video" src="/api/drive/b.mp4" />)
+        ).not.toThrow();
+        await waitFor(() => expect(built).not.toBeNull());
+        const videos = view.container.querySelectorAll("video");
+        expect(videos).toHaveLength(1);
+        expect(videos[0]?.getAttribute("src")).toBe("/api/drive/b.mp4");
     });
 });
 

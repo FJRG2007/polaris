@@ -11,16 +11,55 @@ import { useHospitalityT } from "./i18n";
 import { Button, Input } from "@polaris/ui";
 import type { VenueView } from "../lib/catalog";
 
-const VOID_DEFAULTS = ["reasons.void.mistake", "reasons.void.changedMind", "reasons.void.wrongItem", "reasons.void.tooLong", "reasons.void.kitchen"] as const;
-const COMP_DEFAULTS = ["reasons.comp.complaint", "reasons.comp.tooLong", "reasons.comp.regular", "reasons.comp.birthday", "reasons.comp.staff"] as const;
-const WALKOUT_DEFAULTS = ["reasons.walkout.left", "reasons.walkout.cardFailed", "reasons.walkout.disputed", "reasons.walkout.unknown"] as const;
-const REMAKE_DEFAULTS = ["reasons.remake.sentBack", "reasons.remake.dropped", "reasons.remake.wrong", "reasons.remake.cold"] as const;
-const DRAWER_DEFAULTS = ["reasons.drawer.change", "reasons.drawer.checkNote", "reasons.drawer.correction", "reasons.drawer.count"] as const;
+const VOID_DEFAULTS = [
+    "reasons.void.mistake",
+    "reasons.void.changedMind",
+    "reasons.void.wrongItem",
+    "reasons.void.tooLong",
+    "reasons.void.kitchen"
+] as const;
+const COMP_DEFAULTS = [
+    "reasons.comp.complaint",
+    "reasons.comp.tooLong",
+    "reasons.comp.regular",
+    "reasons.comp.birthday",
+    "reasons.comp.staff"
+] as const;
+const WALKOUT_DEFAULTS = [
+    "reasons.walkout.left",
+    "reasons.walkout.cardFailed",
+    "reasons.walkout.disputed",
+    "reasons.walkout.unknown"
+] as const;
+const REMAKE_DEFAULTS = [
+    "reasons.remake.sentBack",
+    "reasons.remake.dropped",
+    "reasons.remake.wrong",
+    "reasons.remake.cold"
+] as const;
+const DRAWER_DEFAULTS = [
+    "reasons.drawer.change",
+    "reasons.drawer.checkNote",
+    "reasons.drawer.correction",
+    "reasons.drawer.count"
+] as const;
+const CORRECTION_DEFAULTS = [
+    "reasons.correction.wrongTable",
+    "reasons.correction.wrongMethod",
+    "reasons.correction.wrongAmount",
+    "reasons.correction.twice",
+    "reasons.correction.complaint",
+    "reasons.correction.addMore"
+] as const;
 
-/** The reasons a venue offers to void ("void"), to comp and discount ("comp"), and for a walk-out, a remake and a no sale (built in only). */
-export function useReasons(venue: Pick<Partial<VenueView>, "voidReasons" | "compReasons"> | null | undefined, kind: "void" | "comp" | "walkout" | "remake" | "drawer"): string[] {
+/** The reasons a venue offers to void ("void"), to comp and discount ("comp"), and for a walk-out, a remake, a no sale and a correction at the checkout (built in only). */
+export function useReasons(
+    venue: Pick<Partial<VenueView>, "voidReasons" | "compReasons"> | null | undefined,
+    kind: "void" | "comp" | "walkout" | "remake" | "drawer" | "correction"
+): string[] {
     const t = useHospitalityT();
     if (kind === "drawer") return DRAWER_DEFAULTS.map((key) => t(key));
+    if (kind === "correction") return CORRECTION_DEFAULTS.map((key) => t(key));
     if (kind === "walkout") return WALKOUT_DEFAULTS.map((key) => t(key));
     if (kind === "remake") return REMAKE_DEFAULTS.map((key) => t(key));
     const own = kind === "void" ? venue?.voidReasons : venue?.compReasons;
@@ -28,7 +67,14 @@ export function useReasons(venue: Pick<Partial<VenueView>, "voidReasons" | "comp
     return (kind === "void" ? VOID_DEFAULTS : COMP_DEFAULTS).map((key) => t(key));
 }
 
-export function ReasonPicker(props: { reasons: readonly string[]; value: string; onChange: (value: string) => void; label: string; max?: number; autoFocus?: boolean }) {
+export function ReasonPicker(props: {
+    reasons: readonly string[];
+    value: string;
+    onChange: (value: string) => void;
+    label: string;
+    max?: number;
+    autoFocus?: boolean;
+}) {
     const t = useHospitalityT();
     return (
         <fieldset className="flex min-w-0 flex-col gap-2">
@@ -43,7 +89,9 @@ export function ReasonPicker(props: { reasons: readonly string[]; value: string;
                         aria-pressed={props.value === r}
                         onClick={() => props.onChange(r)}
                     >
-                        <span className="max-w-48 truncate" title={r}>{r}</span>
+                        <span className="max-w-48 truncate" title={r}>
+                            {r}
+                        </span>
                     </Button>
                 ))}
             </div>

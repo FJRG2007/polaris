@@ -19,6 +19,19 @@ vi.mock("@/app/(app)/router/actions", () => ({
     removeRouterAction: vi.fn()
 }));
 
+vi.mock("@/app/(app)/router/sites/actions", () => ({
+    readSitesAction: vi.fn(async () => ({
+        sites: [
+            {
+                id: "0190f1c2-0000-7000-8000-0000000000aa",
+                name: "Home",
+                createdAt: "2026-01-01T00:00:00.000Z"
+            }
+        ],
+        routers: []
+    }))
+}));
+
 const { RouterSection } = await import("@/app/(app)/router/router-view");
 
 const MACHINE = {

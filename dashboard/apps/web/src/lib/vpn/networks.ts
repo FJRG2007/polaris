@@ -21,7 +21,7 @@ const GATEWAY_IMAGE = "tailscale/tailscale:stable";
 const GATEWAY_VOLUME = "state";
 const GATEWAY_STATE_DIR = "/var/lib/tailscale";
 
-function ipv4ToNumber(address: string): number | null {
+export function ipv4ToNumber(address: string): number | null {
     const parts = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(address);
     if (!parts) return null;
     const octets = parts.slice(1).map(Number);

@@ -28,6 +28,7 @@ import {
     profiledPluginSettings,
     readPluginSettingChange,
     readPluginSettingValues,
+    sameSettingValue,
     type PluginManifest,
     type PluginProfileFile,
     type PluginSetting,
@@ -43,17 +44,29 @@ type Values = Readonly<Record<string, PluginSettingValue>>;
 
 /** The settings a file carries: every grouped one (a profile's) except passwords and tokens. */
 export function transferableSettings(settings: readonly PluginSetting[]): PluginSetting[] {
-    return profiledPluginSettings(settings).filter((setting) => !(setting.kind === "text" && setting.secret));
+    return profiledPluginSettings(settings).filter(
+        (setting) => !(setting.kind === "text" && setting.secret)
+    );
 }
 
 /**
  * The settings in use as a file. When the pictures would take it past the
  * ceiling, the largest are left out until it fits (`dropped`, their keys).
  */
-export function settingsFile(manifest: Pick<PluginManifest, "id" | "name" | "settings">, values: Values): { readonly file: PluginProfileFile; readonly text: string; readonly dropped: readonly string[]; } {
+export function settingsFile(
+    manifest: Pick<PluginManifest, "id" | "name" | "settings">,
+    values: Values
+): {
+    readonly file: PluginProfileFile;
+    readonly text: string;
+    readonly dropped: readonly string[];
+} {
     const kept: Record<string, PluginSettingValue> = {};
     const transferable = transferableSettings(manifest.settings);
-    for (const setting of transferable) kept[setting.key] = Object.hasOwn(values, setting.key) ? (values[setting.key] ?? null) : setting.default;
+    for (const setting of transferable)
+        kept[setting.key] = Object.hasOwn(values, setting.key)
+            ? (values[setting.key] ?? null)
+            : setting.default;
     // Pages travel too: their count, their names and each later page's own values.
     const paged = transferable.filter((setting) => setting.paged === true);
     if (paged.length > 0) {
@@ -79,7 +92,12 @@ export function settingsFile(manifest: Pick<PluginManifest, "id" | "name" | "set
         actions: []
     };
     const pictures = manifest.settings
-        .filter((setting) => setting.kind === "image" && typeof kept[setting.key] === "string" && kept[setting.key] !== "")
+        .filter(
+            (setting) =>
+                setting.kind === "image" &&
+                typeof kept[setting.key] === "string" &&
+                kept[setting.key] !== ""
+        )
         .map((setting) => setting.key)
         .sort((a, b) => String(kept[b]).length - String(kept[a]).length);
     const dropped: string[] = [];
@@ -94,16 +112,20 @@ export function settingsFile(manifest: Pick<PluginManifest, "id" | "name" | "set
 }
 
 export type SettingsFileRead =
-    | { readonly kind: "polaris"; readonly values: Readonly<Record<string, unknown>>; }
-    | { readonly kind: "source"; readonly text: string; }
-    | { readonly kind: "error"; readonly error: "notSettings" | "otherDevice" | "tooBig"; };
+    | { readonly kind: "polaris"; readonly values: Readonly<Record<string, unknown>> }
+    | { readonly kind: "source"; readonly text: string }
+    | { readonly kind: "error"; readonly error: "notSettings" | "otherDevice" | "tooBig" };
 
 /**
  * What a picked file is: a Polaris settings file for this plugin, one for the
  * desktop app to read as the plugin's import source (`source`, only when the
  * plugin has one), or neither.
  */
-export function readSettingsFile(text: string, plugin: string, hasSource = false): SettingsFileRead {
+export function readSettingsFile(
+    text: string,
+    plugin: string,
+    hasSource = false
+): SettingsFileRead {
     if (text.length > MAX_SETTINGS_FILE_BYTES) return { kind: "error", error: "tooBig" };
     if (text.trimStart().startsWith("{")) {
         let raw: unknown;
@@ -118,7 +140,9 @@ export function readSettingsFile(text: string, plugin: string, hasSource = false
         return { kind: "polaris", values: parsed.data.values };
     }
     if (!hasSource) return { kind: "error", error: "notSettings" };
-    return text.length > MAX_SOURCE_FILE_BYTES ? { kind: "error", error: "tooBig" } : { kind: "source", text };
+    return text.length > MAX_SOURCE_FILE_BYTES
+        ? { kind: "error", error: "tooBig" }
+        : { kind: "source", text };
 }
 
 export interface SettingChange {
@@ -145,19 +169,37 @@ export interface IncomingPages {
  * ignored. `pages` is what the file holds of pages, so the pages it has
  * beyond the ones in use can be added before its values are applied.
  */
-export function settingsChanges(settings: readonly PluginSetting[], current: Values, incoming: Readonly<Record<string, unknown>>): { readonly changes: readonly SettingChange[]; readonly unfit: number; readonly pages: IncomingPages | null; } {
+export function settingsChanges(
+    settings: readonly PluginSetting[],
+    current: Values,
+    incoming: Readonly<Record<string, unknown>>
+): {
+    readonly changes: readonly SettingChange[];
+    readonly unfit: number;
+    readonly pages: IncomingPages | null;
+} {
     const changes: SettingChange[] = [];
     let unfit = 0;
     const transferable = transferableSettings(settings);
-    const consider = (setting: PluginSetting, key: string, page: number, from: Readonly<Record<string, unknown>>) => {
+    const consider = (
+        setting: PluginSetting,
+        key: string,
+        page: number,
+        from: Readonly<Record<string, unknown>>
+    ) => {
         if (!Object.hasOwn(from, key)) return;
         const fitted = readPluginSettingChange(settings, key, from[key]);
         if (!fitted) {
             unfit++;
             return;
         }
-        const before = pluginPageValue(setting, current as Record<string, PluginSettingValue>, page);
-        if (before !== fitted.value) changes.push({ key, page, setting, before, after: fitted.value });
+        const before = pluginPageValue(
+            setting,
+            current as Record<string, PluginSettingValue>,
+            page
+        );
+        if (!sameSettingValue(before, fitted.value))
+            changes.push({ key, page, setting, before, after: fitted.value });
     };
     for (const setting of transferable) consider(setting, setting.key, 1, incoming);
     const paged = transferable.filter((setting) => setting.paged === true);
@@ -182,6 +224,9 @@ export function settingsChanges(settings: readonly PluginSetting[], current: Val
 }
 
 /** The changes as one patch to apply, or the patch that puts the settings back as they were. */
-export function changesPatch(changes: readonly SettingChange[], side: "after" | "before"): Record<string, PluginSettingValue> {
+export function changesPatch(
+    changes: readonly SettingChange[],
+    side: "after" | "before"
+): Record<string, PluginSettingValue> {
     return Object.fromEntries(changes.map((change) => [change.key, change[side]]));
 }

@@ -56,6 +56,11 @@ export interface SessionDeviceView {
     readonly id: string;
     /** The computer's name, where a native client on it read one. */
     readonly label: string | null;
+    /** The name the account gave it, and when; shown marked as the user's. */
+    readonly customLabel: string | null;
+    readonly customLabelAt: string | null;
+    /** When the account last joined another device into this one by hand, if ever. */
+    readonly joinedByUserAt: string | null;
     readonly os: string | null;
     /** The system's own version, where a native client on it said. */
     readonly osVersion: string | null;
@@ -309,7 +314,13 @@ function deviceWhere(
     if (filter.country !== "all") and.push({ countries: { contains: ` ${filter.country} ` } });
     if (query) {
         const contains = like(query.toLowerCase());
-        and.push({ OR: [{ search: contains }, { addresses: { some: { ip: contains } } }] });
+        and.push({
+            OR: [
+                { search: contains },
+                { customLabel: like(query) },
+                { addresses: { some: { ip: contains } } }
+            ]
+        });
     }
     return { userId, live: true, AND: and };
 }
@@ -338,6 +349,8 @@ export async function sessionDevicesPage(
         select: {
             id: true,
             label: true,
+            customLabel: true,
+            customLabelAt: true,
             os: true,
             osVersion: true,
             browsers: true,
@@ -383,6 +396,17 @@ export async function sessionDevicesPage(
             : Promise.resolve([])
     ]);
     const countOf = new Map(counts.map((row) => [row.deviceId, row._count._all]));
+    const joined =
+        ids.length > 0
+            ? await prisma.sessionDeviceProof.groupBy({
+                  by: ["deviceId"],
+                  where: { userId: user.id, deviceId: { in: ids }, joinedByUserAt: { not: null } },
+                  _max: { joinedByUserAt: true }
+              })
+            : [];
+    const joinedAt = new Map(
+        joined.map((row) => [row.deviceId, row._max.joinedByUserAt?.toISOString() ?? null])
+    );
     const lookalikes = await lookalikesOf(
         user.id,
         shown.map((device) => device.id),
@@ -396,6 +420,9 @@ export async function sessionDevicesPage(
         return {
             id: device.id,
             label: device.label,
+            customLabel: device.customLabel,
+            customLabelAt: device.customLabelAt?.toISOString() ?? null,
+            joinedByUserAt: joinedAt.get(device.id) ?? null,
             os: device.os,
             osVersion: device.osVersion,
             browsers: words(device.browsers),

@@ -18,7 +18,7 @@ vi.mock("@/lib/request-context", () => ({ clientIp: async () => ip }));
 let flagged = false;
 vi.mock("@/lib/dymo-service", () => ({ dymoIpAllowed: async () => ({ allowed: !flagged }) }));
 let inRegion = true;
-vi.mock("@/lib/geo-service", () => ({ geoAllowedForIp: async () => inRegion }));
+vi.mock("@/lib/ip-location", () => ({ geoAllowedForIp: async () => inRegion }));
 
 let cookie: string | undefined;
 vi.mock("next/headers", () => ({
