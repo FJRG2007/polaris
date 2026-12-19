@@ -13,7 +13,7 @@ Security findings are not kept here; they live in
 To file a report, add one file and nothing else:
 
 1. Pick the folder it belongs to: `accounts-and-security`, `calls`, `chat`, `ci-and-releases`, `dashboard`, `desktop-and-clients`, `device-plugins`, `game-servers`, `hospitality`, `infrastructure`, `mail`, `polar`, `terminal-and-remote-desktops`. A report goes where its subject is, not where it was seen; with two areas, the first is the subject.
-2. Name it `docs/bugs/<folder>/BUG-NNNN-<slug>.md` with the next free number, which is **BUG-0426** on main. A pull request open at the same time may have taken it: look at the open ones first, and take the next if it did. A number is used once: a second report with the same one gets no row until it is renumbered.
+2. Name it `docs/bugs/<folder>/BUG-NNNN-<slug>.md` with the next free number, which is **BUG-0427** on main. A pull request open at the same time may have taken it: look at the open ones first, and take the next if it did. A number is used once: a second report with the same one gets no row until it is renumbered.
 3. Start it with the header the row is written from: `# BUG-NNNN: <title>`, then `- Area:`, `- Status:`, `- Reported:` and `- Where:` lines. A field left out is shown as `-`.
 
 The row is written once, on main. When a report's status changes, change its row by hand too.
@@ -417,5 +417,6 @@ A new folder is for a subject with several reports, never for one. A report left
 | [BUG-0420](infrastructure/BUG-0420-guest-network-refused-by-the-router.md) | A second network with a captive portal is refused by the router | infrastructure | Router; RouterOS; Captive portal | Fixed, watching | dashboard/apps/web/src/lib/router/portal/files.ts | 2026-12-18 |
 | [BUG-0424](infrastructure/BUG-0424-renamed-nas-never-recognized-without-its-hardware-address.md) | A NAS that renamed itself was refused until a person confirmed it | infrastructure | Storage; Network | Fixed, watching | dashboard/apps/web/src/lib/storage-whereabouts/follow.ts | 2026-12-18 |
 | [BUG-0425](infrastructure/BUG-0425-nas-unconfirmed-when-neighbor-table-is-cut.md) | A NAS that had not moved was refused because the neighbor table was read cut short | infrastructure | Storage; Network | Fixed, watching | dashboard/apps/web/src/lib/storage-whereabouts/neighbors.ts | 2026-12-18 |
+| [BUG-0426](calls/BUG-0426-update-reloaded-every-call-through-router-refresh.md) | An update still took everybody out of a call, through the router's own full page load | calls | Calls, Updates, Shell | Fixed, watching | dashboard/apps/web/src/lib/hard-navigation-guard.ts, dashboard/apps/web/src/components/new-build-banner.tsx | 2026-12-19 |
 | ID | Title | Category | Area | Status | Location | Reported |
 | -- | ----- | -------- | ---- | ------ | -------- | -------- |
