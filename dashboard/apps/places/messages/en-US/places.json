@@ -2345,6 +2345,20 @@
         "confirmDeleteLabel": "Delete everywhere",
         "deleteLabelUsed": "{count, plural, one {# automation names it and will stop acting on it.} other {# automations name it and will stop acting on it.}}"
     },
+    "matterScan": {
+        "scan": "Scan QR code",
+        "typeInstead": "Type the code instead",
+        "title": "Scan the QR code",
+        "intro": "Point the camera at the Matter QR code on the device or in its app, or choose a photo of it.",
+        "start": "Open camera",
+        "stop": "Stop camera",
+        "upload": "Choose a photo",
+        "noCamera": "No camera could be opened here. Choose a photo of the QR code, or type the code.",
+        "denied": "Camera access was blocked. Allow it for this site in the browser, choose a photo of the code, or type the code.",
+        "notFound": "No QR code was found in that photo. Try a sharper one, or type the code.",
+        "notPicture": "That file could not be read as a photo.",
+        "notMatter": "That QR code is not a Matter code. Use the one on the device or in its app."
+    },
     "connect": {
         "reconnectTitle": "Reconnect {name}",
         "recommended": "Recommended",
