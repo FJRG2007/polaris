@@ -217,9 +217,11 @@ describe("the site's switches", () => {
     it("start off, and are served to the script only when on", () => {
         const none = options.parseTrackerOptions("{}");
         expect(none).toMatchObject({ heatmaps: false, replay: false, replayMaskText: false, replaySample: 100, replayRetentionDays: 30 });
-        expect(options.scriptOptions(none)).toEqual({});
+        // The visitor id is on for every site; heatmaps and replay add nothing until switched on.
+        expect(options.scriptOptions(none)).toEqual({ "data-visitor-id": true });
         const set = options.parseTrackerOptions(JSON.stringify({ heatmaps: true, heatmapPaths: ["/a"], replay: true, replaySample: 25, replayMaskText: true }));
         expect(options.scriptOptions(set)).toEqual({
+            "data-visitor-id": true,
             "data-heatmaps": true,
             "data-heatmap-paths": ["/a"],
             "data-replay": true,

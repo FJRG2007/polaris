@@ -246,7 +246,7 @@
         "deviceTv": "TV",
         "deviceConsole": "Consola",
         "viewport": "Ventana",
-        "deviceModel": "Dispositivo",
+        "deviceModel": "Equipo",
         "loadingMore": "Cargando más sesiones",
         "tabRecordings": "Grabaciones"
     },
@@ -663,11 +663,11 @@
         "doNotTrackHint": "Omitir navegadores que piden no rastreo",
         "visitorId": "Reconocer visitantes recurrentes",
         "visitorIdHint": "Un ID de visitante por sitio, desde el navegador y entre días. Con visitantes de la UE, pide consentimiento antes.",
-        "consentRequired": "Esperar al consentimiento",
+        "consentRequired": "Esperar permiso",
         "consentRequiredHint": "El ID se retiene hasta que tu banner llame a polaris.consent(true).",
         "storeIp": "Guardar IP completas",
         "storeIpHint": "Desactivado guarda solo la red (203.0.113.0/24), que no se puede bloquear una a una.",
-        "deviceDetail": "Dispositivos detallados",
+        "deviceDetail": "Equipos exactos",
         "deviceDetailHint": "Pide al navegador el modelo y el sistema exacto, como Windows 11.",
         "invalid": "No se pudieron guardar las opciones.",
         "heatmaps": "Mapas de calor",
@@ -729,7 +729,7 @@
     "channels": {
         "direct": "Directo",
         "organic-search": "Búsqueda orgánica",
-        "paid-search": "Búsqueda de pago",
+        "paid-search": "Búsqueda paga",
         "organic-social": "Social orgánico",
         "paid-social": "Social de pago",
         "email": "Email",
@@ -752,7 +752,7 @@
         "tv": "TV",
         "console": "Consola",
         "bot": "Bot",
-        "unknown": "Desconocido"
+        "unknown": "Sin dato"
     },
     "visitors": {
         "title": "Visitantes",
@@ -771,7 +771,7 @@
         "visitsCount": "{count, plural, one {# visita} other {# visitas}}",
         "missing": "Este visitante ya no está.",
         "invalidTraits": "Hasta 50 rasgos, cada valor de hasta 500 caracteres.",
-        "openProfile": "Perfil del visitante",
+        "openProfile": "Ficha visitante",
         "export": "Exportar",
         "firstSeen": "Primera vez",
         "lastSeen": "Última vez",
@@ -784,7 +784,7 @@
         "traitValue": "Valor",
         "addTrait": "Añadir",
         "removeTrait": "Quitar {name}",
-        "devices": "Dispositivos",
+        "devices": "Equipos",
         "events": "Actividad reciente",
         "noEvents": "No hay actividad guardada.",
         "none": "Nada todavía."

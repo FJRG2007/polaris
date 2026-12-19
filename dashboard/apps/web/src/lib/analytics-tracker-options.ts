@@ -35,7 +35,7 @@ export const trackerOptionsSchema = z
         visitorId: z.boolean().default(true),
         consentRequired: z.boolean().default(false),
         storeIp: z.boolean().default(false),
-        deviceDetail: z.boolean().default(false)
+        deviceDetail: z.boolean().default(false),
         heatmaps: z.boolean().default(false),
         /** Pages heatmaps are collected on, `*` as a trailing prefix; empty is every page. */
         heatmapPaths: z.array(z.string().trim().min(1).max(200)).max(50).default([]),
