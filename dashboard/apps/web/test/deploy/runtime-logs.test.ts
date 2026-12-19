@@ -105,6 +105,8 @@ vi.mock("@/lib/deploy/releases", () => ({
     currentReleaseRef: vi.fn(async () => ({ name: "shop-web", project: "polaris-abc", portSubject: SERVICE }))
 }));
 vi.mock("@/lib/deploy-project-access", () => ({ requireApplicationAccess: vi.fn() }));
+const rebuildBloatedIndexes = vi.fn(async () => false);
+vi.mock("@/lib/db-index-bloat", () => ({ rebuildBloatedIndexes }));
 
 const { captureRuntimeLogs, pruneRuntimeLogs, decodeCursor, encodeCursor, RUNTIME_LOG_MAX_LINES } = await import(
     "@/lib/deploy/runtime-logs"
@@ -169,6 +171,7 @@ describe("pruning", () => {
             });
         }
         expect(await pruneRuntimeLogs(now)).toBe(2);
+        expect(rebuildBloatedIndexes).toHaveBeenCalledWith("RuntimeLogLine");
         expect(rows).toHaveLength(RUNTIME_LOG_MAX_LINES);
         // The oldest of the recent lines went; the newest stayed.
         expect(rows.some((row) => row.text === "line 0")).toBe(false);
