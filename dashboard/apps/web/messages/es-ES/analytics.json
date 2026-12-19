@@ -822,6 +822,11 @@
         "noAddress": "Polaris no conoce la dirección de este sitio, así que no puede mostrar la página. Los recuentos se dibujan sobre una página vacía.",
         "targets": "Elementos más pulsados"
     },
+    "recording": {
+        "turningOn": "Activando...",
+        "failed": "No se pudo activar. Inténtalo de nuevo.",
+        "askEditor": "Puede activarlo quien edite este sitio."
+    },
     "replays": {
         "off": "La repetición de sesiones está desactivada en este sitio",
         "offHint": "Actívala para grabar visitas. Los campos de formulario siempre se ocultan.",

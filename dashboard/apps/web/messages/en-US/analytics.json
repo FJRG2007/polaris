@@ -822,6 +822,11 @@
         "noAddress": "Polaris does not know this site's address, so the page cannot be shown. The counts are drawn on an empty page.",
         "targets": "Most clicked elements"
     },
+    "recording": {
+        "turningOn": "Turning on...",
+        "failed": "It could not be turned on. Try again.",
+        "askEditor": "Someone who can edit this site can turn it on."
+    },
     "replays": {
         "off": "Session replay is off for this site",
         "offHint": "Turn it on to record visits. Form fields are always hidden.",
