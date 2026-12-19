@@ -34,6 +34,7 @@ const KNOWN: Record<string, { count: number; why: string }> = {
         count: 2,
         why: "the secret variables and the network secrets of the one environment being edited, multi-value fields of that record; environments themselves are added from the header button"
     },
+    "web/src/app/(app)/analytics/visitors/visitor-profile.tsx": { count: 1, why: "name and value fields of the traits of the one visitor being viewed, not a list of records" },
     "web/src/app/(app)/analytics/sites/new/add-site-flow.tsx": { count: 1, why: "a creation page of its own" },
     "web/src/app/(app)/apps/deploy/deploy-view.tsx": { count: 1, why: "the database form of the New service dialog, drawn in a component of its own" },
     "web/src/app/(app)/apps/deploy/variable-groups.tsx": { count: 1, why: "inside the variable groups dialog: New group swaps the form in for the list, one modal at a time" },
