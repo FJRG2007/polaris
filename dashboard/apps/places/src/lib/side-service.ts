@@ -18,6 +18,7 @@ import { Socket } from "node:net";
 import { HomeError } from "./home-error";
 import { prisma } from "@polaris/db";
 import { tunnelledUrl } from "./tunnel";
+import { ownGateway } from "./container-gateway";
 import { host } from "@polaris/app-host";
 
 const { listHosts } = host.hostService;
@@ -139,15 +140,16 @@ export async function serviceUrls(
     // is merely wasteful; for video it is every byte of every stream taking a
     // round trip through the router, which is exactly what a camera that "takes
     // ages and then stutters" looks like.
+    // A service on the host's own network publishes nothing: it listens on its
+    // own port of the machine, which is the one its manifest declares, and has no
+    // container name on a network to be dialed by. It answers on the gateway of
+    // this container's own network, not on the address other apps are dialed on.
+    const onHost = local && (await runsOnHostNetwork(applicationId));
     const dialHost = local
-        ? await localDialHost()
+        ? ((onHost ? await ownGateway() : null) ?? (await localDialHost()))
         : (application.target.host?.address?.trim() ?? null);
     if (!dialHost) return null;
 
-    // A service on the host's own network publishes nothing: it listens on its
-    // own port of the machine, which is the one its manifest declares, and has no
-    // container name on a network to be dialed by.
-    const onHost = local && (await runsOnHostNetwork(applicationId));
     const port = onHost ? await declaredPort(applicationId) : await hostPortForApp(applicationId);
     const directUrl = `http://${dialHost}:${port}`;
     const networkUrl = local && !onHost ? await containerUrl(applicationId) : null;
