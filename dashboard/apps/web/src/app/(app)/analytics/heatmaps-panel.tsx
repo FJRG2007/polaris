@@ -12,7 +12,6 @@
  * so after a few seconds and draws the counts over an empty page of the right height.
  */
 
-import Link from "next/link";
 import { LoadMore } from "./load-more";
 import { grouped } from "./analytics-format";
 import type { PanelProps } from "./analytics-reports";
@@ -22,6 +21,7 @@ import { ExternalLink, Flame, MousePointerClick } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { HeatmapPageRow, HeatmapRead } from "@/lib/analytics-heatmap";
 import { clickPixels, drawBlobs, drawScroll, movePixels } from "./heatmap-canvas";
+import { TurnOnRecording } from "./turn-on-recording";
 import { getRecordingStateAction, listHeatmapPagesAction, readHeatmapAction, type RecordingState } from "./recording-actions";
 import { Badge, Button, Card, CardBody, CardHeader, CardTitle, EmptyState, Select, SegmentedControl, Skeleton, cn } from "@polaris/ui";
 
@@ -36,32 +36,51 @@ const FRAME_WAIT_MS = 8000;
 /** The state of a site's switches, kept for the visit so going back draws at once. */
 const kept = new Map<string, RecordingState>();
 
-export function useRecordingState(scope: string, siteId: string): { state: RecordingState | null; error: boolean } {
+/** Every mounted reader of a site's switches, so turning one on redraws all of them. */
+const readers = new Map<string, Set<(state: RecordingState) => void>>();
+
+function share(key: string, state: RecordingState): void {
+    kept.set(key, state);
+    for (const read of readers.get(key) ?? []) read(state);
+}
+
+export function useRecordingState(
+    scope: string,
+    siteId: string
+): { state: RecordingState | null; error: boolean; update: (next: RecordingState) => void } {
     const key = `${scope}:${siteId}`;
     const [state, setState] = useState<RecordingState | null>(kept.get(key) ?? null);
     const [error, setError] = useState(false);
+    useEffect(() => {
+        const set = readers.get(key) ?? new Set<(state: RecordingState) => void>();
+        set.add(setState);
+        readers.set(key, set);
+        return () => {
+            set.delete(setState);
+            if (set.size === 0) readers.delete(key);
+        };
+    }, [key]);
     useEffect(() => {
         let live = true;
         setState(kept.get(key) ?? null);
         setError(false);
         void getRecordingStateAction({ scopeType: scope, scopeId: siteId }).then((result) => {
             if (!live) return;
-            if (result.state) {
-                kept.set(key, result.state);
-                setState(result.state);
-            } else setError(true);
+            if (result.state) share(key, result.state);
+            else setError(true);
         });
         return () => {
             live = false;
         };
     }, [key, scope, siteId]);
-    return { state, error };
+    const update = useCallback((next: RecordingState) => share(key, next), [key]);
+    return { state, error, update };
 }
 
 export function HeatmapsPanel(props: PanelProps) {
     const t = useTranslations("analytics");
     const { scope, siteId } = props;
-    const { state, error } = useRecordingState(scope, siteId);
+    const { state, error, update } = useRecordingState(scope, siteId);
     const [chosen, setChosen] = useState<{ path: string; viewport: string } | null>(null);
 
     if (error) return <p className="text-sm text-danger-ink">{t("heatmaps.failed")}</p>;
@@ -74,9 +93,14 @@ export function HeatmapsPanel(props: PanelProps) {
                 title={t("heatmaps.off")}
                 description={t("heatmaps.offHint")}
                 action={
-                    <Button asChild size="sm" variant="secondary">
-                        <Link href={`/analytics/settings?scope=${scope}&id=${encodeURIComponent(siteId)}`}>{t("heatmaps.turnOn")}</Link>
-                    </Button>
+                    <TurnOnRecording
+                        scope={scope}
+                        siteId={siteId}
+                        feature="heatmaps"
+                        state={state}
+                        onOn={update}
+                        label={t("heatmaps.turnOn")}
+                    />
                 }
             />
         );

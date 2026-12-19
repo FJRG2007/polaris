@@ -16,7 +16,7 @@ import { getTranslations } from "@/lib/i18n/request";
 import { HEATMAP_VIEWPORTS } from "@/lib/analytics-heatmap-model";
 import { VISIT_RANGE_SPEC, visitRangeSchema } from "@polaris/core";
 import { allows, siteAccess, type SiteLevel } from "./site-access";
-import { readTrackerOptions } from "@/lib/analytics-tracker-options";
+import { readTrackerOptions, writeTrackerOptions } from "@/lib/analytics-tracker-options";
 import { deleteReplay, listReplays, replayChunks, type ReplayRow } from "@/lib/analytics-replay";
 import { listHeatmapPages, readHeatmap, type HeatmapPageRow, type HeatmapRead } from "@/lib/analytics-heatmap";
 
@@ -58,6 +58,28 @@ export async function getRecordingStateAction(input: unknown): Promise<{ error?:
             canEdit: allows(reached.access.level, "edit")
         }
     };
+}
+
+const switchSchema = scopeSchema.extend({ feature: z.enum(["heatmaps", "replay"]) });
+
+/** Turns heatmaps or session replay on for the site from the screen that shows it, with
+ *  the rest of the site's options untouched. Needs `edit`, the same as Settings. */
+export async function turnOnRecordingAction(input: unknown): Promise<{ error?: string }> {
+    const parsed = switchSchema.safeParse(input);
+    const reached = await reach(parsed.success ? { scopeType: parsed.data.scopeType, scopeId: parsed.data.scopeId } : input, "edit");
+    if ("error" in reached) return reached;
+    if (!parsed.success) return { error: (await getTranslations("analytics"))("errors.settings") };
+    const options = await readTrackerOptions(reached.access.site.id);
+    if (!options[parsed.data.feature]) {
+        await writeTrackerOptions(reached.access.site.id, { ...options, [parsed.data.feature]: true });
+        await recordAudit({
+            actorId: reached.userId,
+            action: "analytics.site.tracker",
+            targetType: "analytics",
+            targetId: reached.access.site.id
+        });
+    }
+    return {};
 }
 
 export async function listHeatmapPagesAction(input: unknown): Promise<{ error?: string; rows?: HeatmapPageRow[]; next?: string | null }> {

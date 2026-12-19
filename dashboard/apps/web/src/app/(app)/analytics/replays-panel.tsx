@@ -7,13 +7,13 @@
  * database, so a site with thousands of recordings opens as fast as one with ten.
  */
 
-import Link from "next/link";
 import { Video } from "lucide-react";
 import { LoadMore } from "./load-more";
 import { duration } from "./analytics-format";
 import { ReplayPlayer } from "./replay-player";
 import { useEffect, useMemo, useState } from "react";
 import { useRecordingState } from "./heatmaps-panel";
+import { TurnOnRecording } from "./turn-on-recording";
 import type { PanelProps } from "./analytics-reports";
 import type { ReplayRow } from "@/lib/analytics-replay";
 import { RelativeTime } from "@/components/relative-time";
@@ -28,7 +28,7 @@ const ALL = "";
 export function ReplaysPanel(props: PanelProps) {
     const t = useTranslations("analytics");
     const { scope, siteId } = props;
-    const { state, error } = useRecordingState(scope, siteId);
+    const { state, error, update } = useRecordingState(scope, siteId);
     const countryName = useCountryName();
     const range = props.data.range;
     const [country, setCountry] = useState(ALL);
@@ -83,7 +83,6 @@ export function ReplaysPanel(props: PanelProps) {
 
     if (error) return <p className="text-sm text-danger-ink">{t("replays.failed")}</p>;
     if (!state) return <Skeleton className="h-48 w-full" />;
-    const settings = `/analytics/settings?scope=${scope}&id=${encodeURIComponent(siteId)}`;
 
     return (
         <div className="flex min-w-0 flex-col gap-3">
@@ -94,9 +93,14 @@ export function ReplaysPanel(props: PanelProps) {
                     title={t("replays.off")}
                     description={t("replays.offHint")}
                     action={
-                        <Button asChild size="sm" variant="secondary">
-                            <Link href={settings}>{t("replays.turnOn")}</Link>
-                        </Button>
+                        <TurnOnRecording
+                            scope={scope}
+                            siteId={siteId}
+                            feature="replay"
+                            state={state}
+                            onOn={update}
+                            label={t("replays.turnOn")}
+                        />
                     }
                 />
             ) : (
