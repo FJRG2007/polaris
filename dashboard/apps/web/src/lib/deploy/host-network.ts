@@ -27,7 +27,7 @@ export interface HostNetworkSubject {
  * only named volumes - a share cannot be handed to it.
  */
 export async function hostNetworkImageFor(app: HostNetworkSubject): Promise<string | null> {
-    if (!getCapabilities().hostNetwork) return null;
+    if (!daemonAllowsHostNetwork()) return null;
     if (app.target.kind !== "local" || app.target.runtime !== "compose") return null;
     if (app.volumes.some((volume) => volume.kind !== "volume")) return null;
     const install = await prisma.installedApp.findFirst({
