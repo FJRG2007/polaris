@@ -689,8 +689,8 @@ describe("the home network in Places", () => {
         id: "netb",
         name: "Devices",
         vlan: 40,
-        cidr: "10.40.0.0/24",
-        gateway: "10.40.0.1",
+        cidr: "10.11.0.0/24",
+        gateway: "10.11.0.1",
         role: "iot",
         wifi: { ssid: "Devices", security: "wpa2" }
     };
