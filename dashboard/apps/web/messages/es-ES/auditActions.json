@@ -208,6 +208,7 @@
     "auth.public-ip-link-create": "Creó un enlace de inicio de sesión por dirección pública",
     "auth.public-ip-link-revoke": "Revocó un enlace de inicio de sesión por dirección pública",
     "auth.public-ip-policy": "Cambió la política de inicio de sesión por dirección pública",
+    "automations.deleted": "Eliminó una automatización",
     "automations.localNetwork.allowed": "Permitió que las automatizaciones lleguen a la red local",
     "automations.localNetwork.blocked": "Impidió que las automatizaciones lleguen a la red local",
     "backup.delete": "Eliminó una copia de seguridad",
