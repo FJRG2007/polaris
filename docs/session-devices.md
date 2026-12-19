@@ -18,6 +18,7 @@ grouping is decided, what a block holds against, and what is not done yet.
 | A lost device reaches the other accounts signed in on it, and the reporter's organizations       | Done - see "Reaching past the account"        |
 | Mobile app and TV device id                                                                      | Not done - native builds not available here   |
 | Model / phone name from native apps                                                              | Partial - computer name and OS version only   |
+| Name a device, or join two together by hand                                                      | Done - see "Naming and joining devices"       |
 | Devices kept on record (outlive their sessions), with every address seen on each one             | Done - see "The device registry"              |
 | Search, filter and page the sessions list by device (name, system, browser, app, country)        | Done - account-lists/session-devices.ts       |
 | A device another one takes over is cut off, including streams it already holds open              | Done - see "Paused devices stop being served" |
@@ -89,6 +90,37 @@ starting a new row.
   device changed, and a session that moved address has that address kept on
   its device's history. The worst a lost write does is leave a row on a device
   of its own until the list is next read.
+
+## Naming and joining devices
+
+Account > Sessions lets the owner correct two things the registry got on its
+own: what a device is called, and whether two rows it kept apart are actually
+one machine.
+
+- **Naming** (`nameSessionDevice`/`nameSessionDeviceAction`,
+  `lib/device-sessions/device-registry.ts` and
+  `app/(app)/account/sessions/actions.ts`) writes `SessionDevice.customLabel`
+  and `.customLabelAt`. The screen always shows the account's own name marked
+  as its own, with what Polaris detected (`detectedDeviceName`,
+  `lib/device-sessions/device-name.ts`) still beside it - a name typed from a
+  stolen session can never pass for what Polaris saw. Clearing it (an empty
+  name) puts the detected one back. Behind the new-device gate, like every
+  other change to how the account's devices read; not behind step-up, since it
+  changes nothing about what a device can do.
+- **Joining** (`joinSessionDevices`/`joinSessionDeviceAction`) is the one way
+  two devices become one without shared proof: the source's sessions, proofs
+  and addresses fold into the target (`mergeDevices`), and its proofs are
+  marked `joinedByUserAt` so the screen always says a human put them there
+  instead of passing them off as proof the way "The device registry" above
+  decides grouping. A name either device already had survives the fold. Behind
+  step-up, not just the new-device gate: folding a new device into a trusted
+  one is exactly how a session that should not be here would hide among the
+  familiar ones, and the owner is notified (`security.device_joined`) the same
+  way as every other change that reaches another device.
+- The "Same device as" picker (`pickSessionDevicesAction`) searches only the
+  account's own live devices, by name, system or browser, through the same
+  cursor-paged `AsyncSelect` every other large picker here uses (see CLAUDE.md
+  "Lists grow").
 
 ## Paused devices stop being served
 

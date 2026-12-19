@@ -55,6 +55,7 @@
         "account_2fa_trusted_devices_revoked": "Every remembered device was removed",
         "account_passkey_removed": "A passkey was removed from your account",
         "account_passkey_added": "A passkey was added to your account",
+        "device_joined": "Two of your devices were joined into one",
         "chat_device_removed": "A device was removed from your encrypted chats",
         "vault_passkey_added": "A passkey can now unlock your vault",
         "vault_passkey_removed": "A passkey can no longer unlock your vault",
