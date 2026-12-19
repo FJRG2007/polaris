@@ -13,7 +13,7 @@ import { listRoleOptions } from "@/lib/role-service";
 import { getSetting } from "@/lib/setting-store";
 import { usernameCooldownDays, USERNAME_COOLDOWN_KEY } from "@polaris/core";
 import { listRecoveryRequests } from "@/lib/account-recovery-service";
-import { listImposableGroups, listUserDirectoryPage } from "@/lib/user-admin-service";
+import { directoryCounts, listImposableGroups, listUserDirectoryPage } from "@/lib/user-admin-service";
 
 export async function loadUsersAdminAction() {
     const admin = await requireAdmin();
@@ -25,7 +25,8 @@ export async function loadUsersAdminAction() {
         mail,
         roles,
         sharing,
-        cooldown
+        cooldown,
+        counts
     ] = await Promise.all([
         listUserDirectoryPage(),
         listInvites(),
@@ -36,10 +37,12 @@ export async function loadUsersAdminAction() {
         // pickers offer whatever this instance actually defines.
         listRoleOptions(),
         sharingPolicy(),
-        getSetting(USERNAME_COOLDOWN_KEY)
+        getSetting(USERNAME_COOLDOWN_KEY),
+        directoryCounts()
     ]);
     return {
         users,
+        counts,
         invites,
         recoveries,
         groups: groups.map((group) => ({ id: group.id, name: group.name })),

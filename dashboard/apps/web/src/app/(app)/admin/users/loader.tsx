@@ -35,6 +35,7 @@ export function UsersAdminLoader({
                 <>
                     <UsersAdmin
                         first={data.users}
+                        counts={data.counts}
                         invites={data.invites}
                         recoveries={data.recoveries}
                         groups={data.groups}

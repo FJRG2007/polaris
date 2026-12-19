@@ -22,6 +22,8 @@
 import { useRouter } from "next/navigation";
 import { Avatar } from "@/components/avatar";
 import { InviteDialog } from "./invite-dialog";
+import { InvitesTable } from "./invites-table";
+import type { DirectoryCounts } from "@/lib/user-admin-service";
 import { SuspendDialog } from "./suspend-dialog";
 import type { RoleOption } from "@/lib/role-service";
 import { RecoveryRequests } from "./recovery-requests";
@@ -44,14 +46,12 @@ import type { RecoveryRequestView } from "@/lib/account-recovery-service";
 import {
     deleteUserAction,
     listUserDirectoryAction,
-    revokeInviteAction,
     setContactVerifiedAction,
     unbanUserAction
 } from "./actions";
 import {
     Ban,
     Eye,
-    Mail,
     MailCheck,
     MapPin,
     PhoneCall,
@@ -64,8 +64,6 @@ import {
 import {
     Badge,
     Button,
-    Card,
-    CardBody,
     ContextMenu,
     ContextMenuContent,
     ContextMenuItem,
@@ -73,6 +71,7 @@ import {
     ContextMenuTrigger,
     Input,
     MenuShortcut,
+    SegmentedControl,
     Select,
     ShortcutHint,
     cn,
@@ -112,6 +111,7 @@ function hasLimits(user: DirectoryUser): boolean {
 
 export function UsersAdmin({
     first,
+    counts,
     invites,
     recoveries,
     groups,
@@ -122,6 +122,7 @@ export function UsersAdmin({
 }: {
     /** The top of the directory, unnarrowed, as the server rendered it. */
     first: Page<DirectoryUser>;
+    counts: DirectoryCounts;
     invites: InviteListItem[];
     recoveries: RecoveryRequestView[];
     groups: AccessGroupOption[];
@@ -141,6 +142,7 @@ export function UsersAdmin({
     const [search, setSearch] = useState("");
     const [filter, setFilter] = useState<DirectoryFilter>("all");
     const [inviting, setInviting] = useState(false);
+    const [view, setView] = useState<"people" | "invites">("people");
     const [confirm, confirmElement] = useConfirm();
     /** Who is being shut out. Held here rather than in the row's own menu: the
      *  menu is unmounted the moment an item is chosen, and a dialog opened by
@@ -161,12 +163,7 @@ export function UsersAdmin({
     // its own; this asks the server for newer activity, and only while the tab is
     // actually being looked at, so a directory left open in a background tab costs
     // nothing.
-    useEffect(() => {
-        const timer = setInterval(() => {
-            if (document.visibilityState === "visible") router.refresh();
-        }, 30_000);
-        return () => clearInterval(timer);
-    }, [router]);
+
 
     /** Leave the operator screens behind and carry on as this person. The root
      *  resolves where their own access starts, which is rarely where you are. */
@@ -262,6 +259,19 @@ export function UsersAdmin({
         load: loadDirectory
     });
     const shown = list.items;
+
+    // Who is here changes while this page is open, so the rows on screen are read
+    // again every half minute while the tab is looked at - in place, the rows
+    // only. Refreshing the whole page did that by drawing everything again, the
+    // forms under it included, which jumped the screen and threw away whatever
+    // was being typed into them.
+    const { refresh: refreshRows } = list;
+    useEffect(() => {
+        const timer = setInterval(() => {
+            if (document.visibilityState === "visible") void refreshRows();
+        }, 30_000);
+        return () => clearInterval(timer);
+    }, [refreshRows]);
     const narrowed = search !== "" || filter !== "all";
 
     return (
@@ -273,82 +283,23 @@ export function UsersAdmin({
                 </p>
             )}
 
-            {/* Above the directory, which loads more as it is scrolled and so has
-                no end to put anything under. Absent when there is nothing to say. */}
-            {invites.length > 0 || !canSendMail ? (
-                <Card>
-                    <CardBody className="flex flex-col gap-3">
-                        <div>
-                            <h2 className="text-sm font-medium">{t("users.invites.title")}</h2>
-                            <p className={settingType.hint}>
-                                {t("users.invites.hint")}
-                            </p>
-                        </div>
-                        {invites.length === 0 ? (
-                            <p className={cn(settingType.body, "text-muted-foreground")}>
-                                {t("users.invites.none")}
-                            </p>
-                        ) : (
-                            invites.map((invite) => (
-                                <div
-                                    key={invite.id}
-                                    className="flex items-center justify-between gap-3 border-t border-border pt-3 first:border-t-0 first:pt-0"
-                                >
-                                    <div className="min-w-0">
-                                        <p className={cn(settingType.body, "flex flex-wrap items-center gap-1.5")}>
-                                            <span className="truncate">{invite.email}</span>
-                                            <Badge>{t(`users.methods.${invite.method}`)}</Badge>
-                                            {invite.role ? <Badge>{invite.role}</Badge> : null}
-                                            {invite.needsPassword ? (
-                                                <Badge variant="warning">
-                                                    {t("users.invites.oneTimePassword")}
-                                                </Badge>
-                                            ) : null}
-                                            {invite.restricted ? (
-                                                <Badge variant="warning">
-                                                    {t("users.invites.limited")}
-                                                </Badge>
-                                            ) : null}
-                                        </p>
-                                        <p className={settingType.hint}>
-                                            {invite.sentAt
-                                                ? t("users.invites.expiresEmailed", {
-                                                      expires: format.dateTime(invite.expiresAt),
-                                                      sent: format.dateTime(invite.sentAt)
-                                                  })
-                                                : t("users.invites.expires", {
-                                                      expires: format.dateTime(invite.expiresAt)
-                                                  })}
-                                        </p>
-                                    </div>
-                                    <Button
-                                        size="icon"
-                                        variant="ghost"
-                                        aria-label={t("users.invites.revokeLabel", {
-                                            email: invite.email
-                                        })}
-                                        title={t("users.invites.revoke")}
-                                        onClick={() =>
-                                            void revokeInviteAction(invite.id).then(() =>
-                                                router.refresh()
-                                            )
-                                        }
-                                    >
-                                        <Trash2 className="size-4" />
-                                    </Button>
-                                </div>
-                            ))
-                        )}
-                        {!canSendMail ? (
-                            <p className={cn(settingType.hint, "flex items-center gap-1.5")}>
-                                <Mail className="size-3.5" />
-                                {t("users.invites.noMail")}
-                            </p>
-                        ) : null}
-                    </CardBody>
-                </Card>
-            ) : null}
+            <CountsStrip counts={counts} invites={invites.length} />
 
+            <SegmentedControl
+                aria-label={t("users.tabs.label")}
+                value={view}
+                onValueChange={setView}
+                options={[
+                    { value: "people", label: t("users.tabs.people", { count: counts.total }) },
+                    { value: "invites", label: t("users.tabs.invites", { count: invites.length }) }
+                ]}
+                className="w-fit"
+            />
+
+            {view === "invites" ? (
+                <InvitesTable invites={invites} roles={roles} canSendMail={canSendMail} now={now} />
+            ) : (
+            <>
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                 <div className="relative flex-1">
                     <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -667,6 +618,8 @@ export function UsersAdmin({
                     )}
                 </table>
             </div>
+            </>
+            )}
 
             <SuspendDialog
                 person={suspending}
@@ -683,5 +636,32 @@ export function UsersAdmin({
                 />
             ) : null}
         </div>
+    );
+}
+
+/** The figures over the directory: how many accounts, and of what kind. */
+function CountsStrip({ counts, invites }: { counts: DirectoryCounts; invites: number }) {
+    const t = useTranslations("admin");
+    const format = useDisplayFormat();
+    const figures = [
+        { key: "total", value: counts.total },
+        { key: "activeToday", value: counts.activeToday },
+        { key: "newThisMonth", value: counts.newThisMonth },
+        { key: "admins", value: counts.admins },
+        { key: "limited", value: counts.limited },
+        { key: "banned", value: counts.banned },
+        { key: "invites", value: invites }
+    ] as const;
+    return (
+        <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
+            {figures.map((figure) => (
+                <div key={figure.key} className="min-w-0 rounded-lg border border-border px-3 py-2">
+                    <dt className={cn(settingType.small, "truncate text-muted-foreground")}>
+                        {t(`users.counts.${figure.key}`)}
+                    </dt>
+                    <dd className="text-lg font-semibold tabular-nums">{format.number(figure.value)}</dd>
+                </div>
+            ))}
+        </dl>
     );
 }

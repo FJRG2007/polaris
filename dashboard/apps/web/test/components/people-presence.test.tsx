@@ -67,6 +67,7 @@ function markup(users: DirectoryUser[]): string {
         withMessages(
             <UsersAdmin
                 first={{ items: users, next: null }}
+                counts={{ total: users.length, admins: 0, limited: 0, banned: 0, activeToday: 0, newThisMonth: 0 }}
                 invites={[]}
                 recoveries={[]}
                 groups={[]}

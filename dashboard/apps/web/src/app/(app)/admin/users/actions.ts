@@ -28,7 +28,13 @@ import {
 import { decideRecoveryRequest } from "@/lib/account-recovery-service";
 import { listDeviceSessions, type DeviceSessionView } from "@/lib/device-sessions/sessions";
 import { listUserSessions, type SessionView } from "@/lib/session-directory";
-import { createInvite, revokeInvite, type CreatedInvite } from "@/lib/invite-service";
+import {
+    createInvite,
+    resendInvite,
+    revokeInvite,
+    updateInvite,
+    type CreatedInvite
+} from "@/lib/invite-service";
 import type { Page } from "@/lib/pagination/cursor";
 import {
     directoryQuerySchema,
@@ -112,6 +118,45 @@ export async function revokeInviteAction(id: string): Promise<void> {
         targetId: id
     });
     revalidatePath("/admin/users");
+}
+
+const inviteChangeSchema = z
+    .object({
+        id: z.string().uuid(),
+        role: z.string().trim().min(1).max(100).optional(),
+        extend: z.boolean().optional()
+    })
+    .refine((change) => change.role !== undefined || change.extend === true);
+
+/** Change a pending invitation's role, or give it another week. */
+export async function updateInviteAction(input: unknown): Promise<{ error?: string }> {
+    const admin = await requireAdmin();
+    const parsed = inviteChangeSchema.safeParse(input);
+    if (!parsed.success) return { error: (await getTranslations("admin"))("users.invites.changeFailed") };
+    const { id, ...change } = parsed.data;
+    const result = await updateInvite(id, change);
+    if (result.error) return result;
+    await recordAudit({
+        actorId: admin.id,
+        action: "invite.update",
+        targetType: "invite",
+        targetId: id,
+        metadata: change
+    });
+    revalidatePath("/admin/users");
+    return {};
+}
+
+/** Email a pending invitation again, under a new link. */
+export async function resendInviteAction(id: unknown): Promise<{ error?: string; sendError?: string }> {
+    const admin = await requireAdmin();
+    const parsed = z.string().uuid().safeParse(id);
+    if (!parsed.success) return { error: (await getTranslations("admin"))("users.invites.changeFailed") };
+    const result = await resendInvite(parsed.data);
+    if (result.error) return { error: result.error };
+    await recordAudit({ actorId: admin.id, action: "invite.resend", targetType: "invite", targetId: parsed.data });
+    revalidatePath("/admin/users");
+    return result.sendError ? { sendError: result.sendError } : {};
 }
 
 /**
