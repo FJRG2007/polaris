@@ -6,17 +6,23 @@
  * revoked from the row.
  *
  * At most `INVITES_LISTED` are held, so the search runs over what is already
- * here and answers as it is typed.
+ * here and answers as it is typed; when more are waiting than that, the server
+ * is asked too once typing pauses.
  */
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { RoleOption } from "@/lib/role-service";
 import { useConfirm } from "@/components/confirm-dialog";
 import type { InviteListItem } from "@/lib/invite-service";
 import { useDisplayFormat } from "@/components/display-format";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { resendInviteAction, revokeInviteAction, updateInviteAction } from "./actions";
+import {
+    resendInviteAction,
+    revokeInviteAction,
+    searchInvitesAction,
+    updateInviteAction
+} from "./actions";
 import { CalendarPlus, Mail, MoreHorizontal, Search, Send, Trash2, UserCog } from "lucide-react";
 import {
     Badge,
@@ -39,11 +45,14 @@ import {
 
 export function InvitesTable({
     invites,
+    waiting,
     roles,
     canSendMail,
     now
 }: {
     invites: InviteListItem[];
+    /** Every invitation nobody has claimed, held here or not. */
+    waiting: number;
     roles: RoleOption[];
     canSendMail: boolean;
     now: number;
@@ -58,16 +67,37 @@ export function InvitesTable({
     const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
     const [editing, setEditing] = useState<InviteListItem | null>(null);
 
+    const [found, setFound] = useState<{ query: string; invites: InviteListItem[] } | null>(null);
+    const needle = query.trim().toLowerCase();
+    const partial = waiting > invites.length;
+
+    useEffect(() => {
+        if (!partial || !needle) return;
+        let current = true;
+        const timer = setTimeout(() => {
+            searchInvitesAction(needle)
+                .then((result) => current && setFound({ query: needle, invites: result }))
+                .catch(() => undefined);
+        }, 350);
+        return () => {
+            current = false;
+            clearTimeout(timer);
+        };
+    }, [partial, needle]);
+
     const shown = useMemo(() => {
-        const needle = query.trim().toLowerCase();
-        return invites.filter(
+        const held = invites.filter(
             (invite) =>
-                !hidden.has(invite.id) &&
-                (!needle ||
-                    invite.email.toLowerCase().includes(needle) ||
-                    (invite.role ?? "").toLowerCase().includes(needle))
+                !needle ||
+                invite.email.toLowerCase().includes(needle) ||
+                (invite.role ?? "").toLowerCase().includes(needle)
         );
-    }, [invites, hidden, query]);
+        const extra =
+            partial && needle && found?.query === needle
+                ? found.invites.filter((invite) => !held.some((other) => other.id === invite.id))
+                : [];
+        return [...held, ...extra].filter((invite) => !hidden.has(invite.id));
+    }, [invites, hidden, needle, partial, found]);
 
     async function revoke(invite: InviteListItem) {
         const ok = await confirm({
@@ -135,7 +165,12 @@ export function InvitesTable({
             ) : null}
             <div className="overflow-hidden rounded-lg border border-border">
                 <table className={cn(settingType.body, "w-full")}>
-                    <thead className={cn(settingType.small, "bg-surface/60 text-start text-muted-foreground")}>
+                    <thead
+                        className={cn(
+                            settingType.small,
+                            "bg-surface/60 text-start text-muted-foreground"
+                        )}
+                    >
                         <tr>
                             <th className="w-full max-w-0 px-3 py-2 text-start font-medium">
                                 {t("users.invites.columns.email")}
@@ -150,49 +185,94 @@ export function InvitesTable({
                                 {t("users.invites.columns.expires")}
                             </th>
                             <th className="px-3 py-2">
-                                <span className="sr-only">{t("users.invites.columns.actions")}</span>
+                                <span className="sr-only">
+                                    {t("users.invites.columns.actions")}
+                                </span>
                             </th>
                         </tr>
                     </thead>
                     <tbody>
                         {shown.length === 0 ? (
                             <tr>
-                                <td colSpan={5} className="px-3 py-8 text-center text-muted-foreground">
-                                    {invites.length === 0 ? t("users.invites.none") : t("users.invites.noMatch")}
+                                <td
+                                    colSpan={5}
+                                    className="px-3 py-8 text-center text-muted-foreground"
+                                >
+                                    {waiting === 0
+                                        ? t("users.invites.none")
+                                        : t("users.invites.noMatch")}
                                 </td>
                             </tr>
                         ) : (
                             shown.map((invite) => {
                                 const expired = Date.parse(invite.expiresAt) <= now;
+                                const status = expired ? (
+                                    <Badge variant="danger">{t("users.invites.expired")}</Badge>
+                                ) : invite.sentAt ? (
+                                    <Badge variant="success">{t("users.invites.emailed")}</Badge>
+                                ) : (
+                                    <Badge variant="primary">{t("users.invites.pending")}</Badge>
+                                );
                                 return (
-                                    <tr key={invite.id} className="border-t border-border align-middle">
+                                    <tr
+                                        key={invite.id}
+                                        className="border-t border-border align-middle"
+                                    >
                                         <td className="w-full max-w-0 px-3 py-2">
                                             <p className="truncate" title={invite.email}>
                                                 {invite.email}
                                             </p>
-                                            <p className={cn(settingType.small, "flex flex-wrap gap-1 text-muted-foreground")}>
+                                            <p
+                                                className={cn(
+                                                    settingType.small,
+                                                    "text-muted-foreground lg:hidden"
+                                                )}
+                                            >
+                                                {invite.sentAt
+                                                    ? t("users.invites.expiresEmailed", {
+                                                          expires: format.dateTime(
+                                                              invite.expiresAt
+                                                          ),
+                                                          sent: format.dateTime(invite.sentAt)
+                                                      })
+                                                    : t("users.invites.expires", {
+                                                          expires: format.dateTime(invite.expiresAt)
+                                                      })}
+                                            </p>
+                                            <p
+                                                className={cn(
+                                                    settingType.small,
+                                                    "flex flex-wrap gap-1 text-muted-foreground"
+                                                )}
+                                            >
+                                                <span className="contents md:hidden">{status}</span>
+                                                {invite.role ? (
+                                                    <span className="contents sm:hidden">
+                                                        <Badge>{invite.role}</Badge>
+                                                    </span>
+                                                ) : null}
                                                 <Badge>{t(`users.methods.${invite.method}`)}</Badge>
                                                 {invite.needsPassword ? (
-                                                    <Badge variant="warning">{t("users.invites.oneTimePassword")}</Badge>
+                                                    <Badge variant="warning">
+                                                        {t("users.invites.oneTimePassword")}
+                                                    </Badge>
                                                 ) : null}
                                                 {invite.restricted ? (
-                                                    <Badge variant="warning">{t("users.invites.limited")}</Badge>
+                                                    <Badge variant="warning">
+                                                        {t("users.invites.limited")}
+                                                    </Badge>
                                                 ) : null}
-                                                {invite.fromOrg ? <Badge>{t("users.invites.fromOrg")}</Badge> : null}
+                                                {invite.fromOrg ? (
+                                                    <Badge>{t("users.invites.fromOrg")}</Badge>
+                                                ) : null}
                                             </p>
                                         </td>
                                         <td className="hidden px-3 py-2 sm:table-cell">
-                                            <span className="whitespace-nowrap">{invite.role ?? "-"}</span>
+                                            <span className="whitespace-nowrap">
+                                                {invite.role ?? "-"}
+                                            </span>
                                         </td>
-                                        <td className="hidden px-3 py-2 md:table-cell">
-                                            {expired ? (
-                                                <Badge variant="danger">{t("users.invites.expired")}</Badge>
-                                            ) : invite.sentAt ? (
-                                                <Badge variant="success">{t("users.invites.emailed")}</Badge>
-                                            ) : (
-                                                <Badge variant="primary">{t("users.invites.pending")}</Badge>
-                                            )}
-                                        </td>
+                                        <td className="hidden px-3 py-2 md:table-cell">{status}</td>
                                         <td className="hidden whitespace-nowrap px-3 py-2 lg:table-cell">
                                             {format.dateTime(invite.expiresAt)}
                                         </td>
@@ -202,14 +282,18 @@ export function InvitesTable({
                                                     <Button
                                                         size="icon"
                                                         variant="ghost"
-                                                        aria-label={t("users.invites.actionsFor", { email: invite.email })}
+                                                        aria-label={t("users.invites.actionsFor", {
+                                                            email: invite.email
+                                                        })}
                                                     >
                                                         <MoreHorizontal className="size-4" />
                                                     </Button>
                                                 </DropdownMenuTrigger>
                                                 <DropdownMenuContent align="end">
                                                     {!invite.fromOrg ? (
-                                                        <DropdownMenuItem onSelect={() => setEditing(invite)}>
+                                                        <DropdownMenuItem
+                                                            onSelect={() => setEditing(invite)}
+                                                        >
                                                             <UserCog className="size-4" />
                                                             {t("users.invites.changeRole")}
                                                         </DropdownMenuItem>
@@ -218,8 +302,14 @@ export function InvitesTable({
                                                         <DropdownMenuItem
                                                             onSelect={() =>
                                                                 void run(
-                                                                    () => updateInviteAction({ id: invite.id, extend: true }),
-                                                                    t("users.invites.extended", { email: invite.email })
+                                                                    () =>
+                                                                        updateInviteAction({
+                                                                            id: invite.id,
+                                                                            extend: true
+                                                                        }),
+                                                                    t("users.invites.extended", {
+                                                                        email: invite.email
+                                                                    })
                                                                 )
                                                             }
                                                         >
@@ -227,12 +317,19 @@ export function InvitesTable({
                                                             {t("users.invites.extend")}
                                                         </DropdownMenuItem>
                                                     ) : null}
-                                                    {invite.method === "magic" && canSendMail ? (
+                                                    {invite.method === "magic" &&
+                                                    canSendMail &&
+                                                    !invite.fromOrg ? (
                                                         <DropdownMenuItem
                                                             onSelect={() =>
                                                                 void run(
-                                                                    () => resendInviteAction(invite.id),
-                                                                    t("users.invites.resent", { email: invite.email })
+                                                                    () =>
+                                                                        resendInviteAction(
+                                                                            invite.id
+                                                                        ),
+                                                                    t("users.invites.resent", {
+                                                                        email: invite.email
+                                                                    })
                                                                 )
                                                             }
                                                         >
@@ -240,7 +337,9 @@ export function InvitesTable({
                                                             {t("users.invites.resend")}
                                                         </DropdownMenuItem>
                                                     ) : null}
-                                                    <DropdownMenuItem onSelect={() => void revoke(invite)}>
+                                                    <DropdownMenuItem
+                                                        onSelect={() => void revoke(invite)}
+                                                    >
                                                         <Trash2 className="size-4" />
                                                         {t("users.invites.revoke")}
                                                     </DropdownMenuItem>
@@ -319,7 +418,10 @@ function RoleDialog({
                         aria-label={t("users.invites.columns.role")}
                         value={role}
                         onValueChange={setRole}
-                        options={roles.map((option) => ({ value: option.name, label: option.name }))}
+                        options={roles.map((option) => ({
+                            value: option.name,
+                            label: option.name
+                        }))}
                     />
                     {error ? (
                         <p role="alert" className={settingType.error}>
@@ -330,7 +432,11 @@ function RoleDialog({
                         <Button type="button" variant="outline" disabled={busy} onClick={onClose}>
                             {t("users.invites.cancel")}
                         </Button>
-                        <Button type="submit" disabled={busy} aria-disabled={busy || unchanged || !role}>
+                        <Button
+                            type="submit"
+                            disabled={busy}
+                            aria-disabled={busy || unchanged || !role}
+                        >
                             {t("users.invites.save")}
                         </Button>
                     </DialogFooter>

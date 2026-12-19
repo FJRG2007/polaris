@@ -3859,7 +3859,6 @@
             "limited": "limitada",
             "expires": "Caduca el {expires}",
             "expiresEmailed": "Caduca el {expires} - enviada el {sent}",
-            "revokeLabel": "Revocar la invitación de {email}",
             "revoke": "Revocar",
             "noMail": "No hay ningún canal de correo designado, así que Polaris no puede enviar invitaciones por sí mismo.",
             "revokeTitle": "¿Revocar la invitación de {email}?",
@@ -3874,7 +3873,7 @@
             "changeRoleIntro": "{email} entra con este rol. El enlace o código ya enviado sigue funcionando.",
             "extend": "Darle otra semana",
             "extended": "La invitación de {email} dura otra semana más.",
-            "resend": "Volver a enviar",
+            "resend": "Reenviar",
             "resent": "La invitación se envió de nuevo a {email}, con un enlace nuevo.",
             "roleChanged": "{email} entra ahora como {role}.",
             "changeFailed": "No se guardó el cambio. Inténtalo de nuevo.",
@@ -3973,7 +3972,7 @@
             "admins": "Administradores",
             "limited": "Limitadas",
             "banned": "Suspendidas",
-            "invites": "Invitaciones pendientes"
+            "invites": "Invitaciones"
         }
     },
     "usersDetail": {

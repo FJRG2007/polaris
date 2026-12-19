@@ -112,6 +112,7 @@ function hasLimits(user: DirectoryUser): boolean {
 export function UsersAdmin({
     first,
     counts,
+    inviteCounts,
     invites,
     recoveries,
     groups,
@@ -123,6 +124,8 @@ export function UsersAdmin({
     /** The top of the directory, unnarrowed, as the server rendered it. */
     first: Page<DirectoryUser>;
     counts: DirectoryCounts;
+    /** Every invitation nobody has claimed, and those still working - past the ones held. */
+    inviteCounts: { waiting: number; live: number };
     invites: InviteListItem[];
     recoveries: RecoveryRequestView[];
     groups: AccessGroupOption[];
@@ -156,14 +159,6 @@ export function UsersAdmin({
     useEffect(() => {
         if (openUserId) router.replace(`/admin/users/${openUserId}`);
     }, [openUserId, router]);
-
-    // Who is here changes while this page is open, and the rows were whatever the
-    // server said when it was rendered - so an operator watching the directory saw
-    // an account go stale and never come back. The clock ages the "Online" mark on
-    // its own; this asks the server for newer activity, and only while the tab is
-    // actually being looked at, so a directory left open in a background tab costs
-    // nothing.
-
 
     /** Leave the operator screens behind and carry on as this person. The root
      *  resolves where their own access starts, which is rarely where you are. */
@@ -283,7 +278,7 @@ export function UsersAdmin({
                 </p>
             )}
 
-            <CountsStrip counts={counts} invites={invites.length} />
+            <CountsStrip counts={counts} invites={inviteCounts.live} />
 
             <SegmentedControl
                 aria-label={t("users.tabs.label")}
@@ -291,13 +286,19 @@ export function UsersAdmin({
                 onValueChange={setView}
                 options={[
                     { value: "people", label: t("users.tabs.people", { count: counts.total }) },
-                    { value: "invites", label: t("users.tabs.invites", { count: invites.length }) }
+                    { value: "invites", label: t("users.tabs.invites", { count: inviteCounts.waiting }) }
                 ]}
                 className="w-fit"
             />
 
             {view === "invites" ? (
-                <InvitesTable invites={invites} roles={roles} canSendMail={canSendMail} now={now} />
+                <InvitesTable
+                    invites={invites}
+                    waiting={inviteCounts.waiting}
+                    roles={roles}
+                    canSendMail={canSendMail}
+                    now={now}
+                />
             ) : (
             <>
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
@@ -659,7 +660,7 @@ function CountsStrip({ counts, invites }: { counts: DirectoryCounts; invites: nu
                     <dt className={cn(settingType.small, "truncate text-muted-foreground")}>
                         {t(`users.counts.${figure.key}`)}
                     </dt>
-                    <dd className="text-lg font-semibold tabular-nums">{format.number(figure.value)}</dd>
+                    <dd className={cn(settingType.title, "font-semibold tabular-nums")}>{format.number(figure.value)}</dd>
                 </div>
             ))}
         </dl>

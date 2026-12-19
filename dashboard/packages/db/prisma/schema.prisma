@@ -2340,6 +2340,9 @@ model SessionState {
     // The freshest session per account - presence and the Spotify pass ask it for
     // a page of accounts at a time.
     @@index([userId, lastSeenAt])
+    // Who was here in the last day, counted across every account on the People
+    // screen.
+    @@index([lastSeenAt])
     // The other half of the same question: a session that moved to the address
     // is recorded here rather than on the session row.
     @@index([ip])

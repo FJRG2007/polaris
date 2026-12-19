@@ -593,9 +593,24 @@ export interface InviteListItem {
  *  that is older than this many others has long expired. */
 export const INVITES_LISTED = 200;
 
-export async function listInvites(): Promise<InviteListItem[]> {
+/** How many invitations nobody has claimed (`waiting`), and of those how many
+ *  still work (`live`) - counted in the database, past what the screen holds. */
+export async function countInvites(now = new Date()): Promise<{ waiting: number; live: number }> {
+    const [waiting, live] = await Promise.all([
+        prisma.invite.count({ where: { acceptedAt: null } }),
+        prisma.invite.count({ where: { acceptedAt: null, expiresAt: { gt: now } } })
+    ]);
+    return { waiting, live };
+}
+
+/** The newest pending invitations, narrowed to an email containing `search` when one is given. */
+export async function listInvites(search = ""): Promise<InviteListItem[]> {
+    const needle = search.trim();
     const rows = await prisma.invite.findMany({
-        where: { acceptedAt: null },
+        where: {
+            acceptedAt: null,
+            ...(needle ? { email: { contains: needle, mode: "insensitive" } } : {})
+        },
         take: INVITES_LISTED,
         select: {
             id: true,
@@ -659,7 +674,10 @@ export async function updateInvite(
     if (!invite) return { error: (await readerWords("api"))("refusals.invites.notWaiting") };
     let roleId: string | undefined;
     if (change.role !== undefined) {
-        const role = await prisma.role.findUnique({ where: { name: change.role }, select: { id: true } });
+        const role = await prisma.role.findUnique({
+            where: { name: change.role },
+            select: { id: true }
+        });
         if (!role) return { error: (await readerWords("api"))("refusals.invites.roleGone") };
         roleId = role.id;
     }
@@ -698,7 +716,7 @@ export async function resendInvite(
             id,
             acceptedAt: null,
             method: "magic",
-            ...(options.orgId ? { orgId: options.orgId } : {})
+            orgId: options.orgId ?? null
         },
         select: { id: true, email: true }
     });

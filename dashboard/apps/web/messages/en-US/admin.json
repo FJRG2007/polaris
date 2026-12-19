@@ -3859,7 +3859,6 @@
             "limited": "limited",
             "expires": "Expires {expires}",
             "expiresEmailed": "Expires {expires} - emailed {sent}",
-            "revokeLabel": "Revoke the invite for {email}",
             "revoke": "Revoke",
             "noMail": "No email channel is nominated, so Polaris cannot send invites itself.",
             "revokeTitle": "Revoke the invite for {email}?",
