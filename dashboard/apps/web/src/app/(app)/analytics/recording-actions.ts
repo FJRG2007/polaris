@@ -2,9 +2,10 @@
 
 /**
  * What the heatmap viewer and the recordings list read and change: the pages with
- * heatmap data, one page's counts, the recordings and the files behind one, and
- * deleting a recording. Every call resolves the site against the person asking
- * first, exactly as the rest of Analytics does; deleting needs `edit`.
+ * heatmap data, one page's counts, the recordings and the files behind one, turning
+ * heatmaps or session replay on from their own empty screen, and deleting a
+ * recording. Every call resolves the site against the person asking first, exactly
+ * as the rest of Analytics does; turning a switch on and deleting both need `edit`.
  */
 
 import { z } from "zod";
