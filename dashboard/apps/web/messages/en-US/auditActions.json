@@ -632,6 +632,8 @@
     "invite.create": "Sent an invitation",
     "invite.delegate": "Let someone else send invitations",
     "invite.link": "Created an invitation link",
+    "invite.update": "Changed an invitation",
+    "invite.resend": "Sent an invitation again",
     "invite.revoke": "Revoked an invitation",
     "mail.account.add": "Added a mail account",
     "mail.account.remove": "Removed a mail account",
