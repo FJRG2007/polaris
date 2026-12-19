@@ -20,6 +20,16 @@ export interface HostNetworkSubject {
     readonly volumes: readonly { readonly kind: string }[];
 }
 
+/** What the daemon reports. Anything that stops the answer from being read is
+ *  a no: the service stays on an isolated network. */
+function daemonAllowsHostNetwork(): boolean {
+    try {
+        return getCapabilities().hostNetwork === true;
+    } catch {
+        return false;
+    }
+}
+
 /**
  * The registry image the service runs on the host's network, or null when it
  * stays on an isolated one. Needs a daemon that says it can, this machine's own
