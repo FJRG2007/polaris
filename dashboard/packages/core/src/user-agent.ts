@@ -27,6 +27,8 @@
  * dropped rather than transplanted when the two name different systems.
  */
 
+import { readUap } from "./ua-uap.js";
+
 export interface ClientReading {
     browser: string;
     /** The major version, as the client stated it, or null when it stated none.
@@ -326,6 +328,91 @@ export function describeClient(
         label: `${browser} on ${os}`,
         claimedBrowser: claimed.name,
         claimedOs: claimedOs.name
+    };
+}
+
+// ---------------------------------------------------------------------------
+// Device type, brand and model - for analytics
+// ---------------------------------------------------------------------------
+
+export const CLIENT_DEVICE_TYPES = ["desktop", "mobile", "tablet", "tv", "console", "bot", "unknown"] as const;
+export type ClientDeviceType = (typeof CLIENT_DEVICE_TYPES)[number];
+
+/** Extra things a request or a tracker can say beyond the three the account
+ *  lists use: the mobile hint, and what `getHighEntropyValues` returns. */
+export interface ClientHints {
+    /** `sec-ch-ua-mobile`: "?1" or "?0". */
+    mobile?: string | null;
+    /** The device model a client stated outright (`Sec-CH-UA-Model`). */
+    model?: string | null;
+    /** `sec-ch-ua-platform-version`, which tells Windows 11 from 10. */
+    platformVersion?: string | null;
+}
+
+export interface ClientDetail extends ClientReading {
+    deviceType: ClientDeviceType;
+    deviceBrand: string | null;
+    deviceModel: string | null;
+}
+
+const TV = /\b(?:smart-?tv|smarttv|hbbtv|googletv|bravia|tizen|web0s|webos|netcast|aftb|aftt|aftm|crkey|roku|appletv|viera)\b/i;
+const CONSOLE = /\b(?:playstation|xbox|nintendo)/i;
+
+/**
+ * The same reading `describeClient` gives - the lists on the account and the
+ * analytics breakdowns must name one browser one way - plus the device's type,
+ * brand and model, and the long tail of browsers and systems the hand-written
+ * tables above do not know, read from the vendored ua-parser/uap-core rules.
+ *
+ * The long tail only fills in what `describeClient` could not name; it never
+ * overrides a reading it did make.
+ */
+export function describeClientDetailed(
+    userAgent: string | null | undefined,
+    brands?: string | null,
+    platform?: string | null,
+    hints: ClientHints = {}
+): ClientDetail {
+    const base = describeClient(userAgent, brands, platform);
+    if (!userAgent) return { ...base, deviceType: "unknown", deviceBrand: null, deviceModel: null };
+
+    const uap = readUap(userAgent);
+    let { browser, browserVersion, os, osVersion } = base;
+    if (browser === "Browser" && uap.browser) {
+        browser = uap.browser;
+        browserVersion = uap.browserVersion?.match(/^\d{1,4}/)?.[0] ?? null;
+    }
+    if (os === "Unknown OS" && uap.os) {
+        os = uap.os;
+        osVersion = uap.osVersion;
+    }
+    // Windows 11 is the only system whose version a hint tells apart.
+    const major = Number(hints.platformVersion?.replace(/"/g, "").split(".")[0]);
+    if (os === "Windows" && Number.isFinite(major) && major > 0) osVersion = major >= 13 ? "11" : "10";
+
+    const spider = uap.deviceFamily === "Spider" || uap.brand === "Spider";
+    const statedModel = hints.model?.replace(/"/g, "").trim() || null;
+    const model = statedModel ?? (spider ? null : uap.model);
+    let deviceType: ClientDeviceType;
+    if (spider) deviceType = "bot";
+    else if (CONSOLE.test(userAgent)) deviceType = "console";
+    else if (TV.test(userAgent)) deviceType = "tv";
+    else if (/iPad|Tablet|\bTab\b|Kindle|Silk\//i.test(userAgent) || /iPad|Tablet/i.test(model ?? "")) deviceType = "tablet";
+    else if (os === "Android" && !/Mobile/i.test(userAgent) && hints.mobile !== "?1") deviceType = "tablet";
+    else if (hints.mobile === "?1" || /Mobile|iPhone|iPod|Windows Phone/i.test(userAgent) || os === "iOS") deviceType = "mobile";
+    else if (os === "Unknown OS" && browser === "Browser") deviceType = "unknown";
+    else deviceType = "desktop";
+
+    return {
+        ...base,
+        browser,
+        browserVersion,
+        os,
+        osVersion,
+        label: `${browser} on ${os}`,
+        deviceType,
+        deviceBrand: spider ? null : uap.brand,
+        deviceModel: model
     };
 }
 

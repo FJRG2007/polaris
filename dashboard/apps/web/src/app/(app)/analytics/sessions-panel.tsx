@@ -21,7 +21,7 @@ import { useDisplayFormat } from "@/components/display-format";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useId, useMemo, useState, type ReactNode } from "react";
-import { Bot, Eye, Fingerprint, Globe, HelpCircle, Monitor, Network, Smartphone, Tablet, Zap } from "lucide-react";
+import { Bot, Eye, Fingerprint, Gamepad2, Globe, HelpCircle, Monitor, Network, Smartphone, Tablet, Tv, UserRound, Zap } from "lucide-react";
 import {
     Badge,
     Button,
@@ -42,6 +42,8 @@ import {
     Skeleton
 } from "@polaris/ui";
 import { LoadMore } from "./load-more";
+import { RowLabel } from "./analytics-sections";
+import { ReplaysPanel } from "./replays-panel";
 import { avatarShape } from "./session-face";
 import type { AnalyticsReportAnswer } from "./actions";
 import { grouped, duration } from "./analytics-format";
@@ -127,7 +129,7 @@ function Mark({ type, value }: { type: "browser" | "os"; value: string }) {
 
 function DeviceIcon({ device }: { device: string }) {
     const Icon =
-        device === "desktop" ? Monitor : device === "mobile" ? Smartphone : device === "tablet" ? Tablet : device === "bot" ? Bot : HelpCircle;
+        device === "desktop" ? Monitor : device === "mobile" ? Smartphone : device === "tablet" ? Tablet : device === "tv" ? Tv : device === "console" ? Gamepad2 : device === "bot" ? Bot : HelpCircle;
     return <Icon className="size-4 text-muted-foreground" aria-hidden />;
 }
 
@@ -135,12 +137,14 @@ function deviceLabel(t: Translate, device: string): string {
     if (device === "desktop") return t("sessions.deviceDesktop");
     if (device === "mobile") return t("sessions.deviceMobile");
     if (device === "tablet") return t("sessions.deviceTablet");
+    if (device === "tv") return t("sessions.deviceTv");
+    if (device === "console") return t("sessions.deviceConsole");
     if (device === "bot") return t("sessions.deviceBot");
     return t("sessions.deviceUnknown");
 }
 
 /** A country's name in the reader's own language. */
-function useCountryName() {
+export function useCountryName() {
     const t = useTranslations("analytics");
     const language = useDisplayFormat().preferences.language;
     const names = useMemo(() => {
@@ -163,7 +167,7 @@ function useCountryName() {
     );
 }
 
-function Labelled({ icon, children, title }: { icon: ReactNode; children: ReactNode; title?: string }) {
+export function Labelled({ icon, children, title }: { icon: ReactNode; children: ReactNode; title?: string }) {
     return (
         <span className="flex min-w-0 items-center gap-2" title={title}>
             {icon}
@@ -172,7 +176,7 @@ function Labelled({ icon, children, title }: { icon: ReactNode; children: ReactN
     );
 }
 
-function Flag({ code }: { code: string | null }) {
+export function Flag({ code }: { code: string | null }) {
     return flagKey(code) ? (
         <CountryFlag code={code} />
     ) : (
@@ -187,15 +191,16 @@ export function SessionsPanel(props: PanelProps) {
     const params = useSearchParams();
     const pathname = usePathname();
     const router = useRouter();
-    const [tab, setTab] = useState<"activity" | "properties">("activity");
+    const [tab, setTab] = useState<"activity" | "properties" | "recordings">("activity");
     useEffect(() => {
         try {
-            if (window.localStorage.getItem(TAB_KEY) === "properties") setTab("properties");
+            const kept = window.localStorage.getItem(TAB_KEY);
+            if (kept === "properties" || kept === "recordings") setTab(kept);
         } catch {
             // No storage: the first tab.
         }
     }, []);
-    const choose = (next: "activity" | "properties") => {
+    const choose = (next: "activity" | "properties" | "recordings") => {
         setTab(next);
         try {
             window.localStorage.setItem(TAB_KEY, next);
@@ -224,6 +229,12 @@ export function SessionsPanel(props: PanelProps) {
             <Card className="min-w-0">
                 <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 pb-2">
                     <CardTitle className="text-sm">{t("sessions.title")}</CardTitle>
+                    <Button asChild size="sm" variant="ghost" className="ms-auto">
+                        <Link href={`/analytics/visitors?scope=${props.scope}&id=${encodeURIComponent(props.siteId)}`} prefetch={false}>
+                            <UserRound className="size-3.5" aria-hidden />
+                            {t("visitors.title")}
+                        </Link>
+                    </Button>
                     <SegmentedControl
                         size="sm"
                         value={tab}
@@ -231,13 +242,16 @@ export function SessionsPanel(props: PanelProps) {
                         aria-label={t("sessions.title")}
                         options={[
                             { value: "activity", label: t("sessions.tabActivity") },
-                            { value: "properties", label: t("sessions.tabProperties") }
+                            { value: "properties", label: t("sessions.tabProperties") },
+                            { value: "recordings", label: t("sessions.tabRecordings") }
                         ]}
                     />
                 </CardHeader>
                 <CardBody className="min-w-0 pt-0">
                     {tab === "activity" ? (
                         <SessionsTable {...props} hrefFor={hrefFor} />
+                    ) : tab === "recordings" ? (
+                        <ReplaysPanel {...props} />
                     ) : (
                         <SessionProperties {...props} />
                     )}
@@ -575,7 +589,7 @@ function SessionProfile(
                             </div>
                         </div>
                         <ProfileStats session={session} />
-                        <ProfileInfo session={session} onNarrow={props.onNarrow} />
+                        <ProfileInfo session={session} onNarrow={props.onNarrow} scope={props.scope} siteId={props.siteId} />
                         <div className="flex flex-col gap-3">
                             <SegmentedControl
                                 size="sm"
@@ -636,10 +650,14 @@ function ProfileStats({ session }: { session: Journey }) {
 
 function ProfileInfo({
     session,
-    onNarrow
+    onNarrow,
+    scope,
+    siteId
 }: {
     session: Journey;
     onNarrow: (dimension: "distinctId" | "ip", value: string) => void;
+    scope: string;
+    siteId: string;
 }) {
     const t = useTranslations("analytics");
     const format = useDisplayFormat();
@@ -674,11 +692,21 @@ function ProfileInfo({
             title: session.ip ?? undefined
         },
         { label: t("filters.dims.screen"), icon: null, value: session.screen ?? "-" },
+        ...(session.viewport ? [{ label: t("sessions.viewport"), icon: null, value: session.viewport }] : []),
+        ...(session.deviceModel
+            ? [
+                  {
+                      label: t("sessions.deviceModel"),
+                      icon: null,
+                      value: [session.deviceBrand, session.deviceModel].filter(Boolean).join(" ")
+                  }
+              ]
+            : []),
         { label: t("filters.dims.language"), icon: null, value: session.language ?? "-" },
         {
             label: t("filters.dims.referrer"),
             icon: null,
-            value: session.referrerSource ?? session.referrerKind,
+            value: session.referrerSource ?? <RowLabel dimension="channel" value={session.referrerKind} />,
             title: session.referrerSource ?? undefined
         },
         ...(session.campaign ? [{ label: t("filters.dims.campaign"), icon: null, value: session.campaign }] : []),
@@ -706,6 +734,17 @@ function ProfileInfo({
                 ))}
             </dl>
             <div className="flex flex-wrap items-center gap-2">
+                {session.visitorId ? (
+                    <Button asChild size="sm" variant="secondary">
+                        <Link
+                            href={`/analytics/visitors/${session.visitorId}?scope=${scope}&id=${encodeURIComponent(siteId)}`}
+                            prefetch={false}
+                        >
+                            <UserRound className="size-3.5" aria-hidden />
+                            {t("visitors.openProfile")}
+                        </Link>
+                    </Button>
+                ) : null}
                 {session.distinctId ? (
                     <Button size="sm" variant="secondary" onClick={() => onNarrow("distinctId", session.distinctId!)}>
                         <Fingerprint className="size-3.5" />

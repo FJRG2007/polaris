@@ -7,8 +7,15 @@
  * this is an addition rather than the thing that makes analytics work.
  *
  * No cookies, no local storage, nothing written to the visitor's machine. The
- * session is a hash the server computes from a salt it rotates daily, so there is
- * nothing here to consent to and nothing that can follow anyone to tomorrow.
+ * session is a hash the server computes from a salt it rotates daily.
+ *
+ * A site can also recognize a returning browser across days: the visitor id. It is
+ * the browser's fingerprint, digested here and keyed per site on the server, and it
+ * is ON unless the site turns it off (Polaris > Analytics > Tracker, or
+ * data-visitor-id="false" on the tag). Reading device characteristics to follow
+ * somebody across days needs consent under EU law, so a site that serves the EU
+ * sets data-consent="required" and calls polaris.consent(true) once its banner is
+ * accepted; until then, and after polaris.consent(false), only the daily hash is used.
  *
  * Deliberately one small file with no build step: it is served to somebody else's
  * page, and the honest size of it is part of the deal.
@@ -36,6 +43,10 @@
  *   data-404="true"            - this is an error page: record a 404 event for it
  *   data-vitals="true"         - measure Core Web Vitals (LCP, INP, CLS, FCP, TTFB) and send
  *                                them once per page load, when the first page is left
+ *   data-visitor-id="false"    - do not recognize returning browsers (the default is on)
+ *   data-consent="required"    - hold the visitor id until polaris.consent(true) is called
+ *   data-heatmaps="true"       - collect click and scroll heatmaps (also switchable for the site in Polaris)
+ *   data-replay="true"         - record sessions for replay (likewise; inputs are always masked)
  *   data-before-send="fnName"  - a global function that sees every beat first and
  *                                returns it (changed or not), or a falsy value to drop it
  *   data-prop-<name>="value"   - a property sent with every page view of this tag
@@ -49,7 +60,10 @@
  *   polaris.view(url?, props?)      - count a page by hand
  *   polaris.event(name, props?)     - a custom event; a numeric `revenue` and a
  *                                     `currency` prop are reported as revenue
- *   polaris.identify(id, data?)     - name this visitor in the site's own terms
+ *   polaris.track(name, props?)     - the same as polaris.event
+ *   polaris.identify(id, traits?)   - name this visitor in the site's own terms; the
+ *                                     traits are merged into what is already known
+ *   polaris.consent(true | false)   - grant or withdraw consent for the visitor id
  *   <button data-polaris-event="signup" data-polaris-event-plan="pro">
  *                                   - an event on click, its props from the attributes
  *
@@ -113,6 +127,8 @@
      *  visitor can opt out without reloading. */
     function silenced() {
         try {
+            // The dashboard's heatmap preview is the team looking at the page, not a visit.
+            if (/[?&]polaris-heatmap=preview(&|$)/.test(location.search)) return true;
             if (domains.length && !domains.includes(location.hostname.toLowerCase())) return true;
             if (flag("data-do-not-track")) {
                 const dnt = navigator.doNotTrack || window.doNotTrack || navigator.msDoNotTrack;
@@ -126,6 +142,66 @@
     }
 
     let distinctId = null;
+
+    // The visitor id. `fp` is the digested fingerprint once it is read; it is only
+    // ever sent while the site has the id on and, where consent is required, given.
+    let consent = null;
+    let fp = null;
+    let fpAsked = false;
+    let detail = null;
+    const consentRequired = () =>
+        script.getAttribute("data-consent") === "required" || remote["data-consent-required"] === true;
+    const visitorOn = () =>
+        script.hasAttribute("data-visitor-id")
+            ? script.getAttribute("data-visitor-id") !== "false"
+            : remote["data-visitor-id"] === true;
+    const mayRecognize = () => visitorOn() && (!consentRequired() || consent === true);
+
+    /** Read the fingerprint, once, when the page has nothing better to do. */
+    function startFingerprint() {
+        if (fpAsked || fp || !mayRecognize()) return;
+        fpAsked = true;
+        try {
+            const tag = document.createElement("script");
+            tag.src = `${host}/polaris-fingerprint.js`;
+            tag.async = true;
+            tag.onload = () => {
+                try {
+                    window.PolarisFingerprint.collectVisitor()
+                        .then((value) => {
+                            if (!value || !mayRecognize()) return;
+                            fp = value;
+                            // Tie this visit to the browser even if its first beat is already gone.
+                            send(base("identify"), false);
+                        })
+                        .catch(() => {});
+                } catch {
+                    /* ignore */
+                }
+            };
+            document.head.appendChild(tag);
+        } catch {
+            /* ignore */
+        }
+    }
+
+    /** The model and the exact system version, when the site asked for them. */
+    function readDetail() {
+        try {
+            const data = navigator.userAgentData;
+            if (detail || !data || typeof data.getHighEntropyValues !== "function" || remote["data-device-detail"] !== true) return;
+            data.getHighEntropyValues(["model", "platformVersion"])
+                .then((values) => {
+                    detail = { mobile: data.mobile === true };
+                    if (values.model) detail.model = String(values.model).slice(0, 64);
+                    if (values.platformVersion) detail.platformVersion = String(values.platformVersion).slice(0, 32);
+                    send(base("identify"), false);
+                })
+                .catch(() => {});
+        } catch {
+            /* ignore */
+        }
+    }
 
     let lastUrl = null;
     let enteredAt = 0;
@@ -149,10 +225,34 @@
         }
     }
 
+    /**
+     * Heatmaps and session replay are separate files, fetched only when the site
+     * (or the tag, with data-heatmaps / data-replay) switches them on. They share this
+     * script's key, address, tag and silencing rules through one object.
+     */
+    function loadRecorders(options) {
+        for (const [name, file] of [
+            ["data-heatmaps", "analytics-heatmap.js"],
+            ["data-replay", "analytics-replay.js"]
+        ]) {
+            const on = script.hasAttribute(name) ? script.getAttribute(name) === "true" : options[name] === true;
+            if (!on || document.querySelector(`script[data-polaris-recorder="${file}"]`)) continue;
+            window.polarisRecorder = window.polarisRecorder || { key, host, tag: script, silenced, options: {} };
+            Object.assign(window.polarisRecorder.options, options);
+            const loader = document.createElement("script");
+            loader.src = `${host}/${file}`;
+            loader.async = true;
+            loader.setAttribute("data-polaris-recorder", file);
+            document.head.appendChild(loader);
+        }
+    }
+
     function send(raw, viaBeacon) {
         if (silenced()) return;
         let body = raw;
         if (distinctId && !body.distinctId) body = { ...body, distinctId };
+        if (fp && mayRecognize() && (body.type === "view" || body.type === "identify" || body.type === "event"))
+            body = { ...body, fp };
         if (beforeSendName) {
             try {
                 const hook = window[beforeSendName];
@@ -194,14 +294,21 @@
         }
     }
 
-    const base = (type) => ({
-        key,
-        type,
-        url: currentUrl(),
-        screen: `${screen.width}x${screen.height}`,
-        language: navigator.language,
-        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone
-    });
+    const base = (type) => {
+        const beat = {
+            key,
+            type,
+            url: currentUrl(),
+            screen: `${screen.width}x${screen.height}`,
+            language: navigator.language,
+            timezone: Intl.DateTimeFormat().resolvedOptions().timeZone
+        };
+        // The window the page is read in, which the raw screen size says nothing about.
+        if (innerWidth >= 10 && innerHeight >= 10) beat.viewport = `${innerWidth}x${innerHeight}`;
+        if (devicePixelRatio >= 0.5 && devicePixelRatio <= 8) beat.dpr = Math.round(devicePixelRatio * 100) / 100;
+        if (detail) beat.hints = detail;
+        return beat;
+    };
 
     // Core Web Vitals, read from the browser's own performance entries. One set per
     // document: the metrics describe the page that was loaded, so they are sent the
@@ -345,7 +452,27 @@
         send(body, false);
     }
 
-    window.polaris = { view, event, identify };
+    /** The site's banner decided. Granting starts the visitor id; withdrawing drops it. */
+    function setConsent(granted) {
+        consent = granted === true;
+        if (consent) startFingerprint();
+        else fp = null;
+    }
+
+    window.polaris = {
+        view,
+        event,
+        track: event,
+        identify,
+        consent: setConsent,
+        // Read by the heatmap and replay recorders: null until the page answers.
+        get consented() {
+            return consent;
+        },
+        get consentRequired() {
+            return consentRequired();
+        }
+    };
 
     // Events declared in the markup, and links that leave the site. One listener
     // on the document, in the capture phase, so a page that stops propagation on
@@ -426,9 +553,21 @@
                 .then((answer) => (answer && answer.ok ? answer.json() : null))
                 .then((options) => {
                     if (!options || typeof options !== "object") return;
-                    for (const name of ["data-outbound", "data-forms", "data-hash", "data-vitals", "data-downloads"])
+                    for (const name of [
+                        "data-outbound",
+                        "data-forms",
+                        "data-hash",
+                        "data-vitals",
+                        "data-downloads",
+                        "data-visitor-id",
+                        "data-consent-required",
+                        "data-device-detail"
+                    ])
                         if (options[name] === true) remote[name] = true;
                     startVitals();
+                    startFingerprint();
+                    readDetail();
+                    loadRecorders(options);
                 })
                 .catch(() => {
                     /* the tag's own attributes are all there is */

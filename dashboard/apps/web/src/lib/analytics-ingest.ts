@@ -16,7 +16,10 @@
  * supplies it.
  */
 
+import { pruneHeatmaps } from "@/lib/analytics-heatmap";
+import { pruneReplays } from "@/lib/analytics-replay";
 import { pruneRejections } from "@/lib/analytics-rejections";
+import { pruneAnonymousVisitors } from "@/lib/analytics-visitors";
 import { prisma } from "@polaris/db";
 import { parseHttpLogs } from "@polaris/deploy";
 import { dashboardHosts } from "@/lib/domain-edge";
@@ -94,7 +97,12 @@ export async function ingestEdgeVisits(now = Date.now()): Promise<{ recorded: nu
                 userAgent: entry.userAgent,
                 url: entry.path,
                 referrer: entry.referer,
-                self: entry.host
+                self: entry.host,
+                // The headers the edge keeps for this (see the access-log flags in
+                // the compose file). Without them a session is Unknown until the
+                // tracker's own beat names it.
+                acceptLanguage: entry.acceptLanguage ?? null,
+                clientHints: entry.clientHints ?? null
             });
             recorded += 1;
         } catch (error) {
@@ -439,7 +447,14 @@ export async function pruneAnalytics(
     const removed = await prisma.analyticsSession.deleteMany({
         where: { lastSeenAt: { lt: new Date(cutoff) } }
     });
+    // A browser that was only ever recognized, never named, goes with its visits.
+    await pruneAnonymousVisitors(new Date(cutoff));
     await pruneRejections(now);
+    // Recordings and heatmap counts have their own windows, and one failing to be
+    // pruned must not stop the other, or the sessions above, from aging out.
+    await Promise.all([pruneHeatmaps(now), pruneReplays(now)]).catch((error) =>
+        console.error("polaris: could not prune recordings and heatmaps:", error)
+    );
     return { days, sessions: removed.count };
 }
 

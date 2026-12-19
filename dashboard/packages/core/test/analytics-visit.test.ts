@@ -68,20 +68,20 @@ describe("parseVisitSource", () => {
 
     it("names the search engine", () => {
         expect(parseVisitSource("https://www.google.com/search?q=polaris")).toMatchObject({
-            kind: "search",
+            kind: "organic-search",
             source: "Google"
         });
-        expect(parseVisitSource("https://duckduckgo.com/")).toMatchObject({ kind: "search", source: "DuckDuckGo" });
+        expect(parseVisitSource("https://duckduckgo.com/")).toMatchObject({ kind: "organic-search", source: "DuckDuckGo" });
     });
 
     it("counts an answer engine as search", () => {
-        expect(parseVisitSource("https://chatgpt.com/")).toMatchObject({ kind: "search", source: "ChatGPT" });
+        expect(parseVisitSource("https://chatgpt.com/")).toMatchObject({ kind: "ai-assistant", source: "ChatGPT" });
     });
 
     it("names the social network, including its link shortener", () => {
-        expect(parseVisitSource("https://t.co/abc")).toMatchObject({ kind: "social", source: "X" });
+        expect(parseVisitSource("https://t.co/abc")).toMatchObject({ kind: "organic-social", source: "X" });
         expect(parseVisitSource("https://news.ycombinator.com/item?id=1")).toMatchObject({
-            kind: "social",
+            kind: "organic-social",
             source: "Hacker News"
         });
     });
@@ -101,11 +101,11 @@ describe("parseVisitSource", () => {
 
     it("lets a campaign win over the referrer, which is the point of tagging one", () => {
         const source = parseVisitSource("https://mail.google.com/", "utm_source=newsletter&utm_medium=email&utm_campaign=launch");
-        expect(source).toMatchObject({ kind: "campaign", source: "newsletter", medium: "email", campaign: "launch" });
+        expect(source).toMatchObject({ kind: "email", source: "newsletter", medium: "email", campaign: "launch" });
     });
 
     it("accepts a bare ref parameter", () => {
-        expect(parseVisitSource(null, "?ref=producthunt")).toMatchObject({ kind: "campaign", source: "producthunt" });
+        expect(parseVisitSource(null, "?ref=producthunt")).toMatchObject({ kind: "other", source: "producthunt" });
     });
 
     it("ignores a query with no campaign in it", () => {
@@ -137,16 +137,16 @@ describe("groupVisitPath", () => {
 
 describe("versions and UTM detail", () => {
     it("reads the browser and system major version", () => {
-        expect(parseVisitAgent(CHROME)).toMatchObject({ browserVersion: "Chrome 140", osVersion: "Windows 10" });
+        expect(parseVisitAgent(CHROME)).toMatchObject({ browserVersion: "Chrome 140" });
         expect(parseVisitAgent(EDGE)).toMatchObject({ browserVersion: "Edge 140" });
-        expect(parseVisitAgent(SAFARI_IOS)).toMatchObject({ browserVersion: "Safari 18.0", osVersion: "iOS 18" });
+        expect(parseVisitAgent(SAFARI_IOS)).toMatchObject({ browserVersion: "Safari 18", osVersion: "iOS 18" });
         expect(parseVisitAgent(FIREFOX_LINUX)).toMatchObject({ browserVersion: "Firefox 130", osVersion: null });
         expect(parseVisitAgent(IPAD)).toMatchObject({ osVersion: "iPadOS 18" });
     });
 
     it("keeps utm_term and utm_content", () => {
         const source = parseVisitSource(null, "?utm_source=news&utm_term=shoes&utm_content=hero");
-        expect(source).toMatchObject({ kind: "campaign", term: "shoes", content: "hero" });
+        expect(source).toMatchObject({ kind: "other", term: "shoes", content: "hero" });
         expect(parseVisitSource(null, "?utm_source=news")).toMatchObject({ term: null, content: null });
     });
 });
