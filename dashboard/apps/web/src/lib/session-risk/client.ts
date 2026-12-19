@@ -18,7 +18,7 @@
 
 import * as recognition from "@/lib/device-sessions/device-recognition";
 import { reportedPrivateMode } from "./private-mode";
-import { FINGERPRINT_PARTS, type FingerprintPart } from "@polaris/core";
+import { FINGERPRINT_PARTS, polarisAppName, type FingerprintPart } from "@polaris/core";
 
 export const RISK_ENDPOINT = "/api/session/risk";
 const DB_NAME = "polaris-device-keys";
@@ -310,6 +310,10 @@ export async function detectAdBlocker(): Promise<boolean | null> {
 
 /** The browser's name, from what it reports about itself. */
 export function browserName(): string {
+    // The Polaris app is an Electron window or a phone WebView, whose brand
+    // hints say Chrome; its own token in the user-agent says what it is.
+    const app = polarisAppName(navigator.userAgent);
+    if (app) return app;
     const data = (navigator as Navigator & { userAgentData?: { brands?: { brand: string }[] } })
         .userAgentData;
     const brand = data?.brands

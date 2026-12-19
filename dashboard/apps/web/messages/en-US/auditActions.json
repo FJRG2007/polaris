@@ -208,6 +208,7 @@
     "auth.public-ip-link-create": "Created a public address sign-in link",
     "auth.public-ip-link-revoke": "Revoked a public address sign-in link",
     "auth.public-ip-policy": "Changed the public address sign-in policy",
+    "automations.deleted": "Deleted an automation",
     "automations.localNetwork.allowed": "Let automations reach the local network",
     "automations.localNetwork.blocked": "Stopped automations from reaching the local network",
     "backup.delete": "Deleted a backup",
