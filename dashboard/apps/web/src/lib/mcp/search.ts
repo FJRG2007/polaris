@@ -58,6 +58,7 @@
 import * as core from "@polaris/core";
 import type { McpCategory, McpScope } from "./scope-table";
 import { toolScopes, type McpCaller, type McpTool } from "./protocol";
+import { leansTo, searchIntent } from "./search-intent";
 
 /** A call a model can make next about a hit. */
 export interface McpNextStep {
@@ -220,17 +221,44 @@ export async function searchEverywhere(input: {
         })
     );
 
-    const found = core.matchForModel(
-        answers.flat(),
-        query,
-        REF_FIELDS,
-        { one: "thing this connection can reach", other: "things this connection can reach" },
-        limit
-    );
+    const rows = answers.flat();
+    const noun = {
+        one: "thing this connection can reach",
+        other: "things this connection can reach"
+    };
+    const intent = searchIntent(query);
+    if (intent.apps.size === 0) {
+        const found = core.matchForModel(rows, query, REF_FIELDS, noun, limit);
+        return {
+            refs: found.items.map((row) => row.ref),
+            note: found.note,
+            matched: found.matched,
+            missing
+        };
+    }
+    // The query is about something one app holds: what that app has leads, its
+    // matches first and then the rest of what it holds of that kind, and what
+    // other apps matched on a word alone follows.
+    const found = core.findEntities(rows, query, REF_FIELDS);
+    const leads = (row: Ranked) => leansTo(intent, row.ref);
+    const matchedLeads = found.items.filter(leads);
+    const taken = new Set(matchedLeads);
+    const unmatchedLeads =
+        found.outcome === "matched" ? rows.filter((row) => leads(row) && !taken.has(row)) : [];
+    const ordered = [
+        ...matchedLeads,
+        ...unmatchedLeads,
+        ...found.items.filter((row) => !leads(row))
+    ];
+    const shown = ordered.slice(0, limit);
     return {
-        refs: found.items.map((row) => row.ref),
-        note: found.note,
-        matched: found.matched,
+        refs: shown.map((row) => row.ref),
+        note: core.fallbackNote(
+            query,
+            { outcome: found.outcome, shown: shown.length, total: found.total },
+            noun
+        ),
+        matched: found.outcome === "matched" || found.outcome === "all",
         missing
     };
 }

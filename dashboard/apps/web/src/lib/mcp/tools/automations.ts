@@ -667,7 +667,9 @@ const updateTool: McpTool<z.infer<typeof updateInput>> = {
         const outcome = input.publish
             ? await publishedAfter(service, actor, found.id)
             : { live: false, problems: "" };
-        const next = outcome.problems ? ` It was not published; fix these first:\n${outcome.problems}` : "";
+        const next = outcome.problems
+            ? ` It was not published; fix these first:\n${outcome.problems}`
+            : "";
         return {
             text: `${liveLine(outcome.live, found.name, found.published)} Saved the draft: ${checked.nodes.length} nodes, ${checked.edges.length} connections.${next}`,
             structured: {
