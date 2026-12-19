@@ -466,7 +466,10 @@ fn ensure_firewall(any_legs: bool, portals: &[(u16, Ipv4Addr)]) -> Result<(), St
     let _ = tables(&["-N", CHAIN]);
     let _ = tables(&["-N", PORTAL_CHAIN]);
     if any_legs {
-        for (chain, rules) in [(CHAIN, chain_rules(portals)), (PORTAL_CHAIN, portal_rules(portals))] {
+        for (chain, rules) in [
+            (CHAIN, chain_rules(portals)),
+            (PORTAL_CHAIN, portal_rules(portals)),
+        ] {
             tables(&["-F", chain])?;
             for rule in rules {
                 let mut args = vec!["-A", chain];
@@ -900,7 +903,12 @@ br0\t0002000A\t00000000\t0001\t0\t0\t100\t00FFFFFF\t0\t0\t0
         );
         // The forward door sits before the drop of everything else from a leg.
         let rules = hook_rules("DOCKER-USER");
-        let at = |needle: &[&str]| rules.iter().position(|(_, r)| r.as_slice() == needle).unwrap();
+        let at = |needle: &[&str]| {
+            rules
+                .iter()
+                .position(|(_, r)| r.as_slice() == needle)
+                .unwrap()
+        };
         assert!(at(&["-i", "plg+", "-j", "POLARIS-PORTAL"]) < at(&["-i", "plg+", "-j", "DROP"]));
     }
 
