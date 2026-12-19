@@ -22,6 +22,7 @@
 
 import { z } from "zod";
 import { prisma } from "@polaris/db";
+import { loadEnv } from "@polaris/config";
 
 export const trackerOptionsSchema = z
     .object({
@@ -133,4 +134,22 @@ export async function readTrackerOptions(siteId: string): Promise<TrackerOptions
 export async function writeTrackerOptions(siteId: string, options: TrackerOptions): Promise<void> {
     await prisma.analyticsSite.update({ where: { id: siteId }, data: { trackerOptions: JSON.stringify(options) } });
     cache.set(siteId, { at: Date.now(), options });
+}
+
+/** Turns one recording switch on from the stored row rather than the cache, holding the
+ *  row until written so a save elsewhere is never overwritten; false when it was on already. */
+export async function switchTrackerOn(siteId: string, key: "heatmaps" | "replay"): Promise<boolean> {
+    const { options, changed } = await prisma.$transaction(async (tx) => {
+        if (loadEnv().POLARIS_DB_PROVIDER === "postgresql") {
+            await tx.$queryRaw`SELECT "id" FROM "AnalyticsSite" WHERE "id" = ${siteId}::uuid FOR UPDATE`;
+        }
+        const site = await tx.analyticsSite.findUnique({ where: { id: siteId }, select: { trackerOptions: true } });
+        const stored = parseTrackerOptions(site?.trackerOptions);
+        if (!site || stored[key]) return { options: stored, changed: false };
+        const next = { ...stored, [key]: true };
+        await tx.analyticsSite.update({ where: { id: siteId }, data: { trackerOptions: JSON.stringify(next) } });
+        return { options: next, changed: true };
+    });
+    cache.set(siteId, { at: Date.now(), options });
+    return changed;
 }

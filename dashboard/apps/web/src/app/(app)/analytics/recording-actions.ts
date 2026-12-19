@@ -16,7 +16,7 @@ import { getTranslations } from "@/lib/i18n/request";
 import { HEATMAP_VIEWPORTS } from "@/lib/analytics-heatmap-model";
 import { VISIT_RANGE_SPEC, visitRangeSchema } from "@polaris/core";
 import { allows, siteAccess, type SiteLevel } from "./site-access";
-import { readTrackerOptions, writeTrackerOptions } from "@/lib/analytics-tracker-options";
+import { readTrackerOptions, switchTrackerOn } from "@/lib/analytics-tracker-options";
 import { deleteReplay, listReplays, replayChunks, type ReplayRow } from "@/lib/analytics-replay";
 import { listHeatmapPages, readHeatmap, type HeatmapPageRow, type HeatmapRead } from "@/lib/analytics-heatmap";
 
@@ -69,9 +69,7 @@ export async function turnOnRecordingAction(input: unknown): Promise<{ error?: s
     const reached = await reach(parsed.success ? { scopeType: parsed.data.scopeType, scopeId: parsed.data.scopeId } : input, "edit");
     if ("error" in reached) return reached;
     if (!parsed.success) return { error: (await getTranslations("analytics"))("errors.settings") };
-    const options = await readTrackerOptions(reached.access.site.id);
-    if (!options[parsed.data.feature]) {
-        await writeTrackerOptions(reached.access.site.id, { ...options, [parsed.data.feature]: true });
+    if (await switchTrackerOn(reached.access.site.id, parsed.data.feature)) {
         await recordAudit({
             actorId: reached.userId,
             action: "analytics.site.tracker",
