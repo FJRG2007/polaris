@@ -77,6 +77,42 @@ describe("the declared trigger samples", () => {
         expect(draw({})).toMatchObject({ kind: "event", name: "" });
     });
 
+    it("draws a connectivity sample by the event the trigger waits for", () => {
+        const draw = TRIGGER_SAMPLES["core.connectivity"] as Draw;
+        expect(draw({ event: "down" })).toMatchObject({ event: "down", kind: "line" });
+        expect(draw({ event: "up" })).toMatchObject({
+            event: "up",
+            durationSeconds: 300,
+            duration: "5 minutes"
+        });
+        expect(draw({ event: "ipChanged" })).toMatchObject({
+            previous: "203.0.113.10",
+            current: "203.0.113.11"
+        });
+        expect(draw({ event: "unreachable" })).toMatchObject({
+            event: "unreachable",
+            publicIp: "203.0.113.10"
+        });
+        expect(draw({})).toMatchObject({ event: "down" });
+    });
+
+    it("gives an alert trigger the fields the alert's firing carries", () => {
+        expect(Object.keys(TRIGGER_SAMPLES["core.alertIn"] as object).sort()).toEqual(
+            [
+                "actions",
+                "at",
+                "click",
+                "dedupKey",
+                "markdown",
+                "message",
+                "priority",
+                "source",
+                "tags",
+                "title"
+            ].sort()
+        );
+    });
+
     it("draws a threshold's sample from its settings", () => {
         const draw = TRIGGER_SAMPLES["core.threshold"] as Draw;
         expect(draw({ value: 80, comparator: "above" })).toMatchObject({

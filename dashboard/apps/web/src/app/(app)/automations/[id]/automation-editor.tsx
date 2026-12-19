@@ -18,7 +18,8 @@ import {
     useMemo,
     useRef,
     useState,
-    useTransition
+    useTransition,
+    type ReactNode
 } from "react";
 import * as polls from "../automations-polls";
 import {
@@ -105,6 +106,7 @@ import { TestRunStarted } from "./webhook-fields";
 import { FailureFields, WhenFields } from "./flow-fields";
 import { isTriggerType, pickedNode } from "./node-catalog";
 import { StepPanel, StepSelectionContext } from "./step-panel";
+import { AdvancedBox } from "./advanced-box";
 import { TestInputDialog } from "./test-input-dialog";
 import {
     canPublish,
@@ -289,6 +291,26 @@ function Loaded({
         if (!readOnly && detail.unnamed && name === detail.name && isTriggerType(type))
             void rename(nodeTitle(t, type));
     };
+    const networkRow = (
+        <section className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0 flex-1">
+                <p className="text-sm font-medium">{t("editor.localNetwork")}</p>
+                <p className="text-xs text-muted-foreground">
+                    {detail.localNetworkRefusal === "orgAdminOnly"
+                        ? t("editor.localNetworkOrgAdminOnly")
+                        : detail.localNetworkRefusal === "instanceAdminOnly"
+                          ? t("editor.localNetworkInstanceAdminOnly")
+                          : t("editor.localNetworkHint")}
+                </p>
+            </div>
+            <Switch
+                checked={lan}
+                disabled={readOnly || detail.localNetworkRefusal !== null}
+                aria-label={t("editor.localNetwork")}
+                onChange={setLan}
+            />
+        </section>
+    );
     const nameValid =
         naming !== null && core.automationSettingsSchema.shape.name.safeParse(naming).success;
 
@@ -347,12 +369,14 @@ function Loaded({
     const issues = useMemo(
         () => [
             ...core.automationIssues(graph, { automationId: detail.id }),
-            ...appWarnings.map((warning): core.AutomationIssue => ({
-                severity: "warning",
-                code: "appWarning",
-                text: warning.text,
-                ...(warning.node ? { node: warning.node } : {})
-            }))
+            ...appWarnings.map(
+                (warning): core.AutomationIssue => ({
+                    severity: "warning",
+                    code: "appWarning",
+                    text: warning.text,
+                    ...(warning.node ? { node: warning.node } : {})
+                })
+            )
         ],
         [graph, detail.id, appWarnings]
     );
@@ -706,61 +730,63 @@ function Loaded({
                     ) : null}
 
                     {view === "canvas" ? (
-                        <CanvasEditor
-                            graph={graph}
-                            change={draft.change}
-                            undo={draft.undo}
-                            redo={draft.redo}
-                            readOnly={readOnly || !wide}
-                            detail={detail}
-                            secrets={secrets}
-                            samples={samples}
-                            states={states}
-                            issues={issuesByNode}
-                            onChanged={onChanged}
-                            onAdded={onAdded}
-                            onRunFrom={
-                                readOnly || testing
-                                    ? undefined
-                                    : (nodeId) =>
-                                          act(async () => {
-                                              if (dirty && !(await save())) return;
-                                              const answer = await startPartialRunAction({
-                                                  automationId: detail.id,
-                                                  nodeId
-                                              });
-                                              if (!answer.ok) {
-                                                  const missing =
-                                                      "missing" in answer ? answer.missing : [];
-                                                  const names = missing
-                                                      .map((id) =>
-                                                          nodeLabel(
-                                                              t,
-                                                              graph.nodes.find(
-                                                                  (node) => node.id === id
+                        <StepSelectionContext.Provider value={panel}>
+                            <CanvasEditor
+                                graph={graph}
+                                change={draft.change}
+                                undo={draft.undo}
+                                redo={draft.redo}
+                                readOnly={readOnly || !wide}
+                                detail={detail}
+                                secrets={secrets}
+                                samples={samples}
+                                states={states}
+                                issues={issuesByNode}
+                                onChanged={onChanged}
+                                onAdded={onAdded}
+                                onRunFrom={
+                                    readOnly || testing
+                                        ? undefined
+                                        : (nodeId) =>
+                                              act(async () => {
+                                                  if (dirty && !(await save())) return;
+                                                  const answer = await startPartialRunAction({
+                                                      automationId: detail.id,
+                                                      nodeId
+                                                  });
+                                                  if (!answer.ok) {
+                                                      const missing =
+                                                          "missing" in answer ? answer.missing : [];
+                                                      const names = missing
+                                                          .map((id) =>
+                                                              nodeLabel(
+                                                                  t,
+                                                                  graph.nodes.find(
+                                                                      (node) => node.id === id
+                                                                  )
                                                               )
                                                           )
-                                                      )
-                                                      .join(", ");
-                                                  return void toast.show({
-                                                      title: answer.error,
-                                                      body: names || undefined
-                                                  });
-                                              }
-                                              setTestRunId(answer.runId);
-                                              toast.show({
-                                                  title: t("canvas.runFromStarted", {
-                                                      name: nodeLabel(
-                                                          t,
-                                                          graph.nodes.find(
-                                                              (node) => node.id === nodeId
+                                                          .join(", ");
+                                                      return void toast.show({
+                                                          title: answer.error,
+                                                          body: names || undefined
+                                                      });
+                                                  }
+                                                  setTestRunId(answer.runId);
+                                                  toast.show({
+                                                      title: t("canvas.runFromStarted", {
+                                                          name: nodeLabel(
+                                                              t,
+                                                              graph.nodes.find(
+                                                                  (node) => node.id === nodeId
+                                                              )
                                                           )
-                                                      )
-                                                  })
-                                              });
-                                          })
-                            }
-                        />
+                                                      })
+                                                  });
+                                              })
+                                }
+                            />
+                        </StepSelectionContext.Provider>
                     ) : flow ? (
                         <StepSelectionContext.Provider value={panel}>
                             <div
@@ -816,9 +842,10 @@ function Loaded({
                                             onChanged={onChanged}
                                         />
                                     </Section>
-                                    <Section
+                                    <AdvancedBox
                                         title={t("editor.always")}
                                         hint={t("editor.alwaysHint")}
+                                        defaultOpen={flow.finally.length > 0}
                                     >
                                         <NodeList
                                             nodes={flow.finally}
@@ -842,7 +869,7 @@ function Loaded({
                                             />
                                             {t("editor.alsoOnCancel")}
                                         </label>
-                                    </Section>
+                                    </AdvancedBox>
                                 </div>
                                 {selected && beside ? (
                                     <aside
@@ -856,27 +883,21 @@ function Loaded({
                     ) : null}
 
                     <div className="mx-auto w-full max-w-4xl space-y-6">
-                        {readOnly ? null : (
-                            <Settings key={detail.name} detail={detail} onSaved={onChanged} />
-                        )}
-                        <section className="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-border p-4">
-                            <div className="min-w-0 flex-1">
-                                <p className="text-sm font-medium">{t("editor.localNetwork")}</p>
-                                <p className="text-xs text-muted-foreground">
-                                    {detail.localNetworkRefusal === "orgAdminOnly"
-                                        ? t("editor.localNetworkOrgAdminOnly")
-                                        : detail.localNetworkRefusal === "instanceAdminOnly"
-                                          ? t("editor.localNetworkInstanceAdminOnly")
-                                          : t("editor.localNetworkHint")}
-                                </p>
-                            </div>
-                            <Switch
-                                checked={lan}
-                                disabled={readOnly || detail.localNetworkRefusal !== null}
-                                aria-label={t("editor.localNetwork")}
-                                onChange={setLan}
+                        {readOnly ? (
+                            <AdvancedBox
+                                title={t("editor.advanced")}
+                                hint={t("editor.advancedHint")}
+                            >
+                                {networkRow}
+                            </AdvancedBox>
+                        ) : (
+                            <Settings
+                                key={detail.name}
+                                detail={detail}
+                                onSaved={onChanged}
+                                advancedExtra={networkRow}
                             />
-                        </section>
+                        )}
                     </div>
 
                     <TestInputDialog
@@ -1280,7 +1301,16 @@ function ComparisonList({ comparison }: { comparison: VersionComparison }) {
     );
 }
 
-function Settings({ detail, onSaved }: { detail: AutomationDetail; onSaved: () => void }) {
+function Settings({
+    detail,
+    onSaved,
+    advancedExtra
+}: {
+    detail: AutomationDetail;
+    onSaved: () => void;
+    /** More for the Advanced fold that is not part of this form: the network switch. */
+    advancedExtra?: ReactNode;
+}) {
     const t = useTranslations("automations");
     const toast = useToast();
     const [form, setForm] = useState({
@@ -1309,7 +1339,7 @@ function Settings({ detail, onSaved }: { detail: AutomationDetail; onSaved: () =
     return (
         <Section title={t("editor.settings")}>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <label className="space-y-1 text-sm">
+                <label className="space-y-1 text-sm sm:col-span-2">
                     <span>{t("create.name")} *</span>
                     <Input
                         value={form.name}
@@ -1317,20 +1347,6 @@ function Settings({ detail, onSaved }: { detail: AutomationDetail; onSaved: () =
                         onChange={(event) => setForm({ ...form, name: event.target.value })}
                         aria-invalid={!parsed.success && form.name.trim() !== "" ? true : undefined}
                     />
-                </label>
-                <label className="space-y-1 text-sm">
-                    <span>{t("editor.mode")}</span>
-                    <Select
-                        value={form.mode}
-                        onValueChange={(mode) =>
-                            setForm({ ...form, mode: mode as core.AutomationMode })
-                        }
-                        options={modes}
-                        aria-label={t("editor.mode")}
-                    />
-                    <span className="block text-xs text-muted-foreground">
-                        {t(`modeHints.${form.mode}`)}
-                    </span>
                 </label>
                 <label className="space-y-1 text-sm sm:col-span-2">
                     <span>{t("create.descriptionLabel")}</span>
@@ -1341,21 +1357,40 @@ function Settings({ detail, onSaved }: { detail: AutomationDetail; onSaved: () =
                         onChange={(event) => setForm({ ...form, description: event.target.value })}
                     />
                 </label>
-                <NumberField
-                    label={t("editor.maxRuns")}
-                    value={form.maxRuns}
-                    min={1}
-                    max={core.AUTOMATION_LIMITS.maxRunsCeiling}
-                    onChange={(maxRuns) => setForm({ ...form, maxRuns })}
-                />
-                <NumberField
-                    label={t("editor.rateLimit")}
-                    value={form.rateLimit}
-                    min={1}
-                    max={core.AUTOMATION_LIMITS.rateLimitCeiling}
-                    onChange={(rateLimit) => setForm({ ...form, rateLimit })}
-                />
             </div>
+            <AdvancedBox title={t("editor.advanced")} hint={t("editor.advancedHint")}>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <label className="min-w-0 space-y-1 text-sm sm:col-span-2">
+                        <span>{t("editor.mode")}</span>
+                        <Select
+                            value={form.mode}
+                            onValueChange={(mode) =>
+                                setForm({ ...form, mode: mode as core.AutomationMode })
+                            }
+                            options={modes}
+                            aria-label={t("editor.mode")}
+                        />
+                        <span className="block text-xs text-muted-foreground">
+                            {t(`modeHints.${form.mode}`)}
+                        </span>
+                    </label>
+                    <NumberField
+                        label={t("editor.maxRuns")}
+                        value={form.maxRuns}
+                        min={1}
+                        max={core.AUTOMATION_LIMITS.maxRunsCeiling}
+                        onChange={(maxRuns) => setForm({ ...form, maxRuns })}
+                    />
+                    <NumberField
+                        label={t("editor.rateLimit")}
+                        value={form.rateLimit}
+                        min={1}
+                        max={core.AUTOMATION_LIMITS.rateLimitCeiling}
+                        onChange={(rateLimit) => setForm({ ...form, rateLimit })}
+                    />
+                </div>
+                {advancedExtra}
+            </AdvancedBox>
             <div className="flex justify-end">
                 <Button
                     variant="outline"

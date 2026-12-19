@@ -84,22 +84,19 @@ export function StepData({
     );
 }
 
-function PanelBody({
+/** Input, Settings and Output of one step, as tabs: the body both panels share. */
+export function PanelTabs({
     title,
-    nodeType,
     isTrigger,
     step,
     runId,
-    settings,
-    onClose
+    settings
 }: {
     title: string;
-    nodeType: string;
     isTrigger: boolean;
     step: PanelStep | undefined;
     runId: string | null;
     settings: ReactNode;
-    onClose: () => void;
 }) {
     const t = useTranslations("automations");
     const [tab, setTab] = useState<StepTab>("settings");
@@ -110,24 +107,6 @@ function PanelBody({
     ];
     return (
         <div className="flex min-w-0 flex-col gap-3">
-            <div className="flex min-w-0 items-center gap-2">
-                <NodeIcon type={nodeType} />
-                <h2 className="min-w-0 flex-1 truncate text-sm font-semibold" title={title}>
-                    {title}
-                </h2>
-                {stepFailed(step) ? (
-                    <Badge variant="danger">{t("stepPanel.failedBadge")}</Badge>
-                ) : null}
-                <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={t("stepPanel.close")}
-                    title={t("stepPanel.close")}
-                    onClick={onClose}
-                >
-                    <X aria-hidden="true" />
-                </Button>
-            </div>
             <SegmentedControl
                 size="sm"
                 value={tab}
@@ -153,6 +132,55 @@ function PanelBody({
                     ) : null}
                 </>
             )}
+        </div>
+    );
+}
+
+function PanelBody({
+    title,
+    nodeType,
+    isTrigger,
+    step,
+    runId,
+    settings,
+    onClose
+}: {
+    title: string;
+    nodeType: string;
+    isTrigger: boolean;
+    step: PanelStep | undefined;
+    runId: string | null;
+    settings: ReactNode;
+    onClose: () => void;
+}) {
+    const t = useTranslations("automations");
+    return (
+        <div className="flex min-w-0 flex-col gap-3">
+            <div className="flex min-w-0 items-center gap-2">
+                <NodeIcon type={nodeType} />
+                <h2 className="min-w-0 flex-1 truncate text-sm font-semibold" title={title}>
+                    {title}
+                </h2>
+                {stepFailed(step) ? (
+                    <Badge variant="danger">{t("stepPanel.failedBadge")}</Badge>
+                ) : null}
+                <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={t("stepPanel.close")}
+                    title={t("stepPanel.close")}
+                    onClick={onClose}
+                >
+                    <X aria-hidden="true" />
+                </Button>
+            </div>
+            <PanelTabs
+                title={title}
+                isTrigger={isTrigger}
+                step={step}
+                runId={runId}
+                settings={settings}
+            />
         </div>
     );
 }

@@ -94,6 +94,41 @@ export const TRIGGER_SAMPLES: Readonly<Record<string, TriggerSample>> = {
         status: "failed",
         error: "stepFailed"
     },
+    /**
+     * What `announceConnectivity` hands a run (lib/connectivity/line-events.ts):
+     * the line's event as `lib/connectivity/line-samples.ts` shapes it, which
+     * one by the trigger's own setting; "up" also carries its duration in words.
+     */
+    "core.connectivity": (config) => {
+        const event = (config as { event?: unknown } | null)?.event;
+        const since = "2026-01-15T07:55:00.000Z";
+        if (event === "up")
+            return {
+                event,
+                kind: "line",
+                since,
+                at: AT,
+                durationSeconds: 300,
+                duration: "5 minutes"
+            };
+        if (event === "ipChanged")
+            return { event, previous: "203.0.113.10", current: "203.0.113.11", at: AT };
+        if (event === "unreachable") return { event, publicIp: "203.0.113.10", at: AT };
+        return { event: "down", kind: "line", since };
+    },
+    /** What `alertCause` hands a run (lib/alerts/addresses.ts), as an alert of the plain JSON shape. */
+    "core.alertIn": {
+        at: AT,
+        title: "Example alert",
+        message: "Example text",
+        markdown: false,
+        priority: 3,
+        tags: "",
+        click: "",
+        actions: [],
+        dedupKey: "",
+        source: "json"
+    },
     "core.threshold": (config) => {
         const set = (config ?? {}) as Record<string, unknown>;
         return {

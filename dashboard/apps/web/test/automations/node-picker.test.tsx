@@ -49,10 +49,19 @@ describe("the node picker", () => {
     it("finds a Polaris event by its words and hands back the preset", () => {
         const onPick = open();
         fireEvent.change(screen.getByPlaceholderText("Search nodes"), {
-            target: { value: "NAS went offline" }
+            target: { value: "When the NAS goes offline" }
         });
-        fireEvent.click(screen.getByText("NAS went offline"));
+        fireEvent.click(screen.getByText("When the NAS goes offline"));
         expect(onPick).toHaveBeenCalledWith("core.onEvent#nasOffline");
+    });
+
+    it("finds a node by a word of the other language, named as the outcome", () => {
+        const onPick = open({ apps: ["mail"] });
+        fireEvent.change(screen.getByPlaceholderText("Search nodes"), {
+            target: { value: "correo llega" }
+        });
+        fireEvent.click(screen.getByText("When an email arrives"));
+        expect(onPick).toHaveBeenCalledWith("core.onEvent#mailReceived");
     });
 
     it("offers no step groups where only a trigger fits", () => {
