@@ -65,6 +65,27 @@ function savedOrRefused(problems: readonly core.AutomationIssue[]): void {
         );
 }
 
+/**
+ * What a write says about whether the automation runs. A draft is not running:
+ * the answer opens with that so a model cannot report the job as done.
+ */
+export function liveLine(live: boolean, name: string, published: boolean): string {
+    if (live) return `LIVE: "${name}" is published and switched on, so it runs now.`;
+    return published
+        ? `NOT LIVE YET: the change to "${name}" is only in its draft; the published version keeps running until it is published.`
+        : `DRAFT ONLY, NOT RUNNING: "${name}" is saved as an unpublished draft and does nothing yet. Do not tell the person it is done or working.`;
+}
+
+/** Publishes after a save when the person asked for a working automation. Never throws for problems. */
+async function publishedAfter(
+    service: Awaited<ReturnType<typeof services>>["service"],
+    actor: RunActor,
+    id: string
+): Promise<{ live: boolean; problems: string }> {
+    const problems = await attempt(() => service.publishAutomation(actor, id));
+    return { live: problems.length === 0, problems: problems.map(problemLine).join("\n") };
+}
+
 /** The address an automation opens on, for the model to hand on. */
 export function automationHref(id: string): string {
     return `/automations/${id}`;
@@ -480,7 +501,13 @@ const createInput = z.object({
         .default("UTC")
         .describe("The IANA time zone its schedules run in, such as Europe/Madrid."),
     nodes: nodesField,
-    edges: edgesField
+    edges: edgesField,
+    publish: z
+        .boolean()
+        .default(false)
+        .describe(
+            "true publishes and switches it on right after saving, so it runs. Use it when the person asked for a working automation; false leaves it a draft that does nothing."
+        )
 });
 
 const createTool: McpTool<z.infer<typeof createInput>> = {
@@ -489,7 +516,7 @@ const createTool: McpTool<z.infer<typeof createInput>> = {
     title: "Create an automation",
     description:
         // i18n-ignore read by the calling model, not shown to a person
-        "Create an automation as a draft from a whole graph: a trigger and the steps it starts. It is not published or switched on; the person reviews it on its screen. Read automations_node_types first.",
+        "Create an automation from a whole graph: a trigger and the steps it starts. By default it is saved as a draft that is NOT running; pass publish true when the person asked for a working automation, and read the first line of the answer: only LIVE means it runs. Read automations_node_types first.",
     input: createInput,
     category: "development",
     scope: "automations.use",
@@ -528,9 +555,23 @@ const createTool: McpTool<z.infer<typeof createInput>> = {
             await service.deleteAutomation(actor, id).catch(() => undefined);
             throw caught;
         }
+        const outcome = input.publish
+            ? await publishedAfter(service, actor, id)
+            : { live: false, problems: "" };
+        const state = liveLine(outcome.live, input.name, false);
+        const next = outcome.live
+            ? ""
+            : outcome.problems
+              ? ` It was not published; fix these first:\n${outcome.problems}`
+              : ` Publish it with automations_publish once the person agrees, or from ${automationHref(id)}.`;
         return {
-            text: `Created "${input.name}" as a draft with ${graph.nodes.length} nodes. It opens at ${automationHref(id)}; publish it there, or with automations_publish once the person agrees.`,
-            structured: { automationId: id, href: automationHref(id) }
+            text: `${state} Created "${input.name}" with ${graph.nodes.length} nodes; it opens at ${automationHref(id)}.${next}`,
+            structured: {
+                automationId: id,
+                href: automationHref(id),
+                state: outcome.live ? "live" : "draft",
+                live: outcome.live
+            }
         };
     }
 };
@@ -552,6 +593,12 @@ const updateInput = z.object({
         .default([])
         .describe(
             "Connections to remove. To put a step between two others, remove their connection and add two."
+        ),
+    publish: z
+        .boolean()
+        .default(false)
+        .describe(
+            "true publishes and switches it on right after saving, so it runs. Use it when the person asked for a working automation; false leaves it a draft that does nothing."
         )
 });
 
@@ -600,7 +647,7 @@ const updateTool: McpTool<z.infer<typeof updateInput>> = {
     title: "Change an automation's draft",
     description:
         // i18n-ignore read by the calling model, not shown to a person
-        "Change an automation's draft: add or replace nodes, add or remove connections, remove nodes. The published version keeps running until it is published again. Read automations_get first.",
+        "Change an automation's draft: add or replace nodes, add or remove connections, remove nodes. The published version keeps running until it is published again; pass publish true to publish right after saving. Read the first line of the answer: only LIVE means the change runs. Read automations_get first.",
     input: updateInput,
     category: "development",
     scope: "automations.use",
@@ -617,9 +664,20 @@ const updateTool: McpTool<z.infer<typeof updateInput>> = {
         await savedOrRefused(
             await attempt(() => service.saveDraft(actor, input.automation, checked))
         );
+        const outcome = input.publish
+            ? await publishedAfter(service, actor, found.id)
+            : { live: false, problems: "" };
+        const next = outcome.problems
+            ? ` It was not published; fix these first:\n${outcome.problems}`
+            : "";
         return {
-            text: `Saved the draft of "${found.name}": ${checked.nodes.length} nodes, ${checked.edges.length} connections. ${found.published ? "Publish it for the change to run." : "It is still a draft."}`,
-            structured: { automationId: found.id, href: automationHref(found.id) }
+            text: `${liveLine(outcome.live, found.name, found.published)} Saved the draft: ${checked.nodes.length} nodes, ${checked.edges.length} connections.${next}`,
+            structured: {
+                automationId: found.id,
+                href: automationHref(found.id),
+                state: outcome.live ? "live" : found.published ? "draft-changes" : "draft",
+                live: outcome.live
+            }
         };
     }
 };
@@ -648,7 +706,7 @@ const publishTool: McpTool<z.infer<typeof publishInput>> = {
                 `It was not published. Fix these first:\n${problems.map(problemLine).join("\n")}`
             );
         return {
-            text: "Published and switched on.",
+            text: "LIVE: published and switched on, so it runs now.",
             structured: { automationId: input.automation, href: automationHref(input.automation) }
         };
     }
