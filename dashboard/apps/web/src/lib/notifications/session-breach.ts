@@ -18,7 +18,7 @@
  */
 
 import { notify } from "./dispatch";
-import { resolveGeo } from "@/lib/geo-service";
+import { locate } from "@/lib/ip-location";
 import { describeClient } from "@polaris/core";
 import type { BindingBreach, SessionRiskBreach } from "@polaris/core";
 import { wordsFor } from "./notice-words";
@@ -82,7 +82,7 @@ export async function notifySessionCompromised(input: {
     try {
         const { report } = input;
         const client = describeClient(report.userAgent, report.brands, report.platform);
-        const geo = report.ip ? await resolveGeo(report.ip).catch(() => null) : null;
+        const geo = report.ip ? await locate(report.ip).catch(() => null) : null;
 
         const place = [geo?.city, geo?.region, geo?.country].filter(Boolean).join(", ");
         // In the words of the account it happened to, not of the request that noticed.

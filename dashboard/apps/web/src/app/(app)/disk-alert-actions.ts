@@ -15,6 +15,7 @@ import { getTranslations } from "@/lib/i18n/request";
 import { runScheduledJob } from "@/lib/cron/scheduler";
 import { requireAdmin, requireUser, sessionCan, type SessionUser } from "@/lib/session";
 import { lastDiskHealth } from "@/lib/disk-health/service";
+import { worstLevel } from "@/lib/disk-health/assess";
 import { actionSentence, findingSentence, type OwnCopy } from "@/lib/disk-health/words";
 import { copyOwnDataNow, ownDataOffsite } from "@/lib/backups/own-protection";
 import { activeMoves, type ActiveMoveView } from "@/lib/storage-moves/service";
@@ -102,7 +103,15 @@ export async function diskHealthAction(): Promise<DiskHealthAlert[]> {
     const user = await manager();
     if (!user) return [];
     const t = await getTranslations("notices");
-    const failing = (await lastDiskHealth()).filter((one) => one.level !== null);
+    // A lifetime error counter that has not grown in a week is history, not an
+    // alarm: it stays on the server's disk health, but no longer follows the
+    // reader onto every screen, since nothing they do can make it go away.
+    const failing = (await lastDiskHealth())
+        .map((one) => {
+            const findings = one.findings.filter((finding) => finding.code !== "mediaErrorsSteady");
+            return { ...one, findings, level: worstLevel(findings) };
+        })
+        .filter((one) => one.level !== null);
     const copied = failing.some((one) => one.machine === "local" && one.backupAt !== null);
     const offsite = copied ? await ownDataOffsite().catch(() => false) : false;
     const ownCopy = (machine: string, backupAt: number | null): OwnCopy =>

@@ -63,6 +63,7 @@ import type { DeviceKind } from "./device-kinds";
 import { macIssue, parseMac } from "@polaris/core";
 import { TUYA_REGIONS } from "./integrations/tuya-regions";
 import * as philipsRegions from "./integrations/philips-regions";
+import { matterCodeIssue, normalizeMatterCode } from "./matter-code";
 import { THINQ_COUNTRIES } from "./integrations/thinq-regions";
 import { englishPlaces as en, type PlacesKey } from "../../messages";
 import type { PairingAsked, PairingFoundIn, PairingLookup } from "./drivers/contract";
@@ -87,7 +88,7 @@ export interface ConnectionField {
     readonly optional?: boolean;
     /** A shape the value has to have, checked as it is typed: an email
      *  address, a TCP port, or a list of Dynalite area numbers. */
-    readonly format?: "email" | "port" | "areas";
+    readonly format?: "email" | "port" | "areas" | "matter";
     /**
      * Where the device is: an IP address or a name - or its hardware (MAC)
      * address instead, for a device whose app shows only that.
@@ -244,6 +245,14 @@ export interface DeviceConnection {
      * and the server refuses it like any other unbuilt one.
      */
     readonly unavailable?: string;
+    /**
+     * This way in is a camera, added on the cameras screen with this vendor
+     * profile (`vendors.ts`) rather than by a driver here: the connect dialog
+     * hands over to that form, prefilled, instead of drawing fields. Listed so a
+     * make whose cameras somebody looks for under "Connect devices" is found
+     * there. A connection with it has no fields and no driver.
+     */
+    readonly camera?: string;
 }
 
 /** The TCP port a Dynalite Ethernet gateway listens on unless it was changed. */
@@ -580,6 +589,37 @@ export const DEVICE_CONNECTIONS: readonly DeviceConnection[] = [
             "local"
         ]
     },
+    // Tapo cameras are watched, not switched, so they live on the cameras
+    // screen; this card is where somebody looking for "Tapo" under Connect
+    // devices finds them, and it opens that screen's form on the Tapo profile.
+    {
+        id: "tapo-camera",
+        brand: "Tapo",
+        recommended: true,
+        logo: "tapo",
+        label: en("connections.tapo-camera.label"),
+        reach: "same-network",
+        summary: en("connections.tapo-camera.summary"),
+        note: en("connections.tapo-camera.note"),
+        camera: "tapo-cloud",
+        fields: [],
+        kinds: [],
+        search: [
+            "tapo",
+            "tplink",
+            "camera",
+            "cctv",
+            "doorbell",
+            "c100",
+            "c200",
+            "c210",
+            "c310",
+            "c500",
+            "c520",
+            "tc70",
+            "d230"
+        ]
+    },
     {
         id: "kasa-local",
         brand: "TP-Link",
@@ -892,6 +932,58 @@ export const DEVICE_CONNECTIONS: readonly DeviceConnection[] = [
             "light",
             "smart plug",
             "zigbee",
+            "local"
+        ]
+    },
+    // Matter lights, plugs, switches and remotes, added with the code or QR their
+    // own app or box shows. Joined through the Matter bridge the cameras use.
+    {
+        id: "matter",
+        brand: "Matter",
+        logo: "matter",
+        recommended: true,
+        label: en("connections.matter.label"),
+        reach: "same-network",
+        summary: en("connections.matter.summary"),
+        note: en("connections.matter.note"),
+        steps: [
+            en("connections.matter.steps.s0"),
+            en("connections.matter.steps.s1"),
+            en("connections.matter.steps.s2")
+        ],
+        fields: [
+            {
+                key: "code",
+                label: en("connections.matter.fields.code.label"),
+                hint: en("connections.matter.fields.code.hint"),
+                placeholder: en("connections.matter.fields.code.placeholder"),
+                format: "matter",
+                maxLength: 60
+            },
+            {
+                key: "host",
+                address: true,
+                optional: true,
+                label: en("connections.matter.fields.host.label"),
+                hint: en("connections.matter.fields.host.hint"),
+                placeholder: en("connections.matter.fields.host.placeholder"),
+                maxLength: 200
+            }
+        ],
+        kinds: ["light", "outlet", "switch", "remote"],
+        search: [
+            "matter",
+            "thread",
+            "light",
+            "lamp",
+            "bulb",
+            "plug",
+            "socket",
+            "switch",
+            "remote",
+            "button",
+            "qr",
+            "pairing code",
             "local"
         ]
     },
@@ -1295,6 +1387,8 @@ export interface DeviceBrand {
     readonly brand: string;
     readonly logo: string;
     readonly count: number;
+    /** Whether one of its ways in is a camera (`DeviceConnection.camera`). */
+    readonly cameras: boolean;
     /** What it can bring in, across all its ways in, so a row can say "switches
      *  and sockets" before anything is typed. */
     readonly kinds: readonly DeviceKind[];
@@ -1317,6 +1411,7 @@ export function deviceBrands(): readonly DeviceBrand[] {
             brand: string;
             logo: string;
             count: number;
+            cameras: boolean;
             kinds: DeviceKind[];
             soldAs: string[];
             apps: string[];
@@ -1326,6 +1421,7 @@ export function deviceBrands(): readonly DeviceBrand[] {
         const held = brands.get(connection.brand);
         if (held) {
             held.count += 1;
+            if (connection.camera) held.cameras = true;
             for (const kind of connection.kinds)
                 if (!held.kinds.includes(kind)) held.kinds.push(kind);
             addMissing(held.soldAs, connection.soldAs);
@@ -1336,6 +1432,7 @@ export function deviceBrands(): readonly DeviceBrand[] {
             brand: connection.brand,
             logo: connection.logo,
             count: 1,
+            cameras: Boolean(connection.camera),
             kinds: [...connection.kinds],
             soldAs: [...(connection.soldAs ?? [])],
             apps: [...(connection.apps ?? [])]
@@ -1428,6 +1525,11 @@ export function fieldIssue(
     if (field.format === "areas" && dynaliteAreas(trimmed) === null) {
         return t("connections.notAreas");
     }
+    if (field.format === "matter") {
+        const issue = matterCodeIssue(trimmed);
+        if (issue === "check") return t("connections.matterCodeCheck");
+        if (issue !== null && issue !== "incomplete") return t("connections.matterCodeFormat");
+    }
     return null;
 }
 
@@ -1469,10 +1571,12 @@ export function fieldsComplete(
      *  one is half typed. A whole MAC is recognized without it. */
     macKeys: readonly string[] = []
 ): boolean {
-    if (connection.unavailable) return false;
+    if (connection.unavailable || connection.camera) return false;
     return connection.fields.every((field) => {
         const value = (fields[field.key] ?? field.defaultValue ?? "").trim();
         if (!value) return field.optional === true;
+        // A code still being typed is no complaint on the field, and no code yet.
+        if (field.format === "matter" && matterCodeIssue(value) !== null) return false;
         return fieldIssue(field, value, en, field.label, macKeys.includes(field.key)) === null;
     });
 }
@@ -1482,6 +1586,7 @@ export function fieldsComplete(
  *  both run a value through this. */
 export function normalizeField(field: ConnectionField, raw: unknown): string {
     const typed = (typeof raw === "string" ? raw : "").trim();
+    if (field.format === "matter") return normalizeMatterCode(typed);
     return field.format === "email" ? typed.toLowerCase() : typed;
 }
 

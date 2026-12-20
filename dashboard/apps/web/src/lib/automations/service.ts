@@ -23,6 +23,7 @@ import { automationIssues } from "./node-registry";
 import { appAutomationWarnings } from "@/lib/app-extensions/registry";
 import { mayAllowLocalNetwork, mayEditShelf, mayReadShelf, type Shelf } from "./runner";
 import { AutomationAccessError } from "./access-error";
+import { clearAutomationAccess, grantedAutomationIds } from "./access";
 import { checkChatWebhooks } from "./chat-webhooks";
 import { checkNoticeTargets } from "./notice-targets";
 import { dropGrantsFor, grantedSubjects } from "@/lib/access/grants";
@@ -69,17 +70,21 @@ export async function listAutomations(
     shelf: Shelf,
     from?: OriginFilter
 ): Promise<{ rows: AutomationRow[]; canEdit: boolean }> {
-    if (!(await mayReadShelf(actor, shelf))) return { rows: [], canEdit: false };
+    // An account holding the permission for some automations only: those, on its own shelf.
+    const granted = actor.scoped ? await grantedAutomationIds(actor) : null;
+    if (!granted && !(await mayReadShelf(actor, shelf))) return { rows: [], canEdit: false };
     // Automations shared with this reader are listed on their personal shelf.
     const lent =
-        !shelf.orgId && !from
+        !granted && !shelf.orgId && !from
             ? [...(await grantedSubjects(actor.id, "automation.automation")).keys()]
             : [];
     const rows = await prisma.automation.findMany({
         where: {
-            ...(lent.length
-                ? { OR: [shelfWhere(shelf), { id: { in: lent } }] }
-                : shelfWhere(shelf)),
+            ...(granted
+                ? { id: { in: granted }, userId: actor.id, orgId: null }
+                : lent.length
+                  ? { OR: [shelfWhere(shelf), { id: { in: lent } }] }
+                  : shelfWhere(shelf)),
             ...(from
                 ? { origin: from.origin, ...(from.originRef ? { originRef: from.originRef } : {}) }
                 : {})
@@ -121,7 +126,7 @@ export async function listAutomations(
         : [];
     const runnable = new Set(manual.map((trigger) => trigger.versionId));
     return {
-        canEdit: await mayEditShelf(actor, shelf),
+        canEdit: granted ? false : await mayEditShelf(actor, shelf),
         rows: rows.map((row) => ({
             id: row.id,
             name: row.name,
@@ -574,6 +579,8 @@ export async function duplicateAutomation(
     id: string,
     nameFor: (name: string) => string
 ): Promise<string> {
+    // A copy is a new automation: for an account holding the permission for some only, none.
+    if (actor.scoped) throw new AutomationAccessError("forbidden");
     const row = await load(actor, id, true);
     const shelf: Shelf = { orgId: row.orgId, userId: row.orgId ? null : row.userId };
     if ((await prisma.automation.count({ where: shelfWhere(shelf) })) >= L.perShelf)
@@ -602,7 +609,7 @@ export async function duplicateAutomation(
 }
 
 export async function deleteAutomation(actor: RunActor, id: string): Promise<void> {
-    await load(actor, id, true);
+    const row = await load(actor, id, true);
     await prisma.$transaction([
         prisma.alarm.updateMany({
             where: { carriedToId: id },
@@ -612,6 +619,19 @@ export async function deleteAutomation(actor: RunActor, id: string): Promise<voi
     ]);
     // Nobody keeps looking at an automation that no longer exists.
     await dropGrantsFor("automation.automation", id);
+    // A grant left behind would name nothing, so a failure here is only said.
+    await clearAutomationAccess(id).catch((caught) =>
+        console.error("polaris: an automation's access grants could not be cleared:", caught)
+    );
+    // Said in the audit trail, so an automation that is gone is never a mystery.
+    await recordAudit({
+        actorId: actor.id,
+        action: "automations.deleted",
+        targetType: "automation",
+        targetId: id,
+        metadata: { name: row.name },
+        ...(row.orgId ? { orgId: row.orgId } : {})
+    });
 }
 
 /** Run the published version by hand, through its first "Run by hand" trigger. */

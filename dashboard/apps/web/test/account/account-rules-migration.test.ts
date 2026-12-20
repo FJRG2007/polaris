@@ -78,7 +78,7 @@ vi.mock("@polaris/db", () => {
     return { prisma: { ...tx, $transaction: async (run: (client: typeof tx) => unknown) => run(tx) } };
 });
 vi.mock("@polaris/auth", () => ({ resolveEnforcedRules: async () => null }));
-vi.mock("@/lib/geo-service", () => ({ resolveGeo: async () => ({ countryCode: null }) }));
+vi.mock("@/lib/ip-location", () => ({ locate: async () => ({ countryCode: null }) }));
 vi.mock("@/lib/integrations/dymo", () => ({ verifyIp: async () => null }));
 vi.mock("@/lib/network-rules", () => ({ evaluateNetworkRules: async () => null }));
 vi.mock("@/lib/integrations/provider-pause", () => ({ takeServedLookup: async () => null }));

@@ -21,7 +21,10 @@ import { PortGrid } from "./port-grid";
 import { portRoles } from "@/lib/router/equipment/port-roles";
 import { CutNote, ShowMore, useVisible } from "../port-filter";
 import { ReadFailure } from "../read-failure";
+import { DnsPanel } from "./dns-panel";
 import { NetworksPanel } from "./networks-panel";
+import { InternetPanel } from "./internet-panel";
+import { ConnectionsPanel } from "./connections-panel";
 import { forgetPlanDrafts } from "./plan-draft";
 import { AddEquipmentDialog } from "./add-equipment-dialog";
 import { AccessPointsPanel } from "./access-points-panel";
@@ -544,6 +547,9 @@ function RouterBody({
                     networks.set((now) => ({ passwordsKept: now?.passwordsKept ?? [], plan }))
                 }
             />
+            <DnsPanel routerId={routerId} />
+            <InternetPanel routerId={routerId} />
+            <ConnectionsPanel routerId={routerId} />
         </>
     );
 }

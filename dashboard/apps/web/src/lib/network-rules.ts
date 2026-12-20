@@ -11,7 +11,7 @@
 
 import { resolveEnforcedRules } from "@polaris/auth";
 import { geoAllowed, ipAllowed, type EffectiveAccessRules } from "@polaris/core";
-import { resolveGeo } from "@/lib/geo-service";
+import { locate } from "@/lib/ip-location";
 
 export interface NetworkDecision {
     allowed: boolean;
@@ -49,7 +49,7 @@ export async function evaluateNetworkRules(
         return { allowed: true, reason: null, country: null };
     }
 
-    const { countryCode } = ip ? await resolveGeo(ip) : { countryCode: null };
+    const { countryCode } = ip ? await locate(ip) : { countryCode: null };
     const allowed = geoAllowed(countryCode, rules.allowedCountries, rules.allowedContinents);
     return { allowed, reason: allowed ? null : "geo", country: countryCode };
 }

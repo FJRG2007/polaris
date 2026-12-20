@@ -30,7 +30,7 @@ import {
     type AccountRuleVerdict,
     type EffectiveAccessRules
 } from "@polaris/core";
-import { resolveGeo } from "@/lib/geo-service";
+import { locate } from "@/lib/ip-location";
 import { verifyIp } from "@/lib/integrations/dymo";
 import { evaluateNetworkRules } from "@/lib/network-rules";
 import { takeServedLookup } from "@/lib/integrations/provider-pause";
@@ -263,7 +263,7 @@ export async function resolveAccountRuleFacts(
         knownCountry !== undefined
             ? Promise.resolve(knownCountry)
             : needsPlace && ip
-              ? resolveGeo(ip).then((geo) => geo.countryCode)
+              ? locate(ip).then((geo) => geo.countryCode)
               : Promise.resolve(null),
         used.has("network") ? networkOf(ip) : Promise.resolve(null),
         groupsFor(userId, rules),

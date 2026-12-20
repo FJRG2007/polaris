@@ -7,8 +7,7 @@
 
 import { lookup } from "node:dns/promises";
 import { createHash } from "node:crypto";
-import { resolveGeo } from "@/lib/geo-service";
-import { dymoPlace } from "@/lib/dymo-service";
+import { locate } from "@/lib/ip-location";
 import { deployBase } from "@/lib/domain-service";
 import { proxyNameFor } from "./proxy-name";
 import * as wg from "./wireguard";
@@ -1102,7 +1101,7 @@ function monthPassed(start: Date, now: Date): boolean {
  */
 /** Nodes this process already asked Dymo about, so an answer with no place in it
  *  is not bought again every five minutes. */
-const preciseTried = new Set<string>();
+const dymoTried = new Set<string>();
 
 /**
  * Where a server's traffic comes out, for the map. Asked of its own address, so
@@ -1113,31 +1112,30 @@ const preciseTried = new Set<string>();
  */
 async function placeNode(node: NodeRow): Promise<void> {
     if (node.exit === "tor" || node.placedBy === "manual" || node.placedBy === "dymo") return;
-    if (node.country && preciseTried.has(node.id)) return;
+    // Already placed from the address: only Dymo's spot is worth asking again, and the
+    // shared lookup remembers its answer, so this costs a read.
+    if (node.country && node.placedBy === "ip" && dymoTried.has(node.id)) return;
     const ip = isIP(node.endpoint) ? node.endpoint : (await lookup(node.endpoint)).address;
-    if (!preciseTried.has(node.id)) {
-        preciseTried.add(node.id);
-        const precise = await dymoPlace(ip);
-        if (precise) {
-            await prisma.vpnNode.update({
-                where: { id: node.id },
-                data: {
-                    country: precise.countryCode,
-                    city: precise.city,
-                    latitude: precise.latitude,
-                    longitude: precise.longitude,
-                    placedBy: "dymo"
-                }
-            });
-            return;
-        }
+    dymoTried.add(node.id);
+    const place = await locate(ip);
+    if (!place.countryCode) return;
+    if (place.source === "dymo") {
+        await prisma.vpnNode.update({
+            where: { id: node.id },
+            data: {
+                country: place.countryCode,
+                city: place.city,
+                latitude: place.latitude,
+                longitude: place.longitude,
+                placedBy: "dymo"
+            }
+        });
+        return;
     }
     if (node.country) return;
-    const { countryCode, city } = await resolveGeo(ip);
-    if (!countryCode) return;
     await prisma.vpnNode.update({
         where: { id: node.id },
-        data: { country: countryCode, city, latitude: null, longitude: null, placedBy: "ip" }
+        data: { country: place.countryCode, city: place.city, latitude: null, longitude: null, placedBy: "ip" }
     });
 }
 
@@ -1156,7 +1154,7 @@ export async function placeNodeByHand(nodeId: string, place: wg.NodePlace | null
         where: { id: nodeId },
         data: { country: null, city: null, latitude: null, longitude: null, placedBy: null }
     });
-    preciseTried.delete(nodeId);
+    dymoTried.delete(nodeId);
     await placeNode(cleared).catch(() => undefined);
 }
 

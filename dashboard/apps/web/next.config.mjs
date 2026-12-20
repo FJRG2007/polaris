@@ -445,6 +445,19 @@ const nextConfig = {
                 { key: "X-Frame-Options", value: "SAMEORIGIN" }
             ]
         },
+        // The heatmap viewer frames the site being measured, which is the one place
+        // Polaris draws somebody else's page. Only this screen may; it is still never
+        // framed by another site, and the frame gets a sandbox of its own.
+        {
+            source: "/analytics/heatmaps",
+            headers: [
+                {
+                    key: "Content-Security-Policy",
+                    value: `frame-ancestors 'self'; frame-src 'self' https: ${PLAYER_ORIGINS.join(" ")}`
+                },
+                { key: "X-Frame-Options", value: "SAMEORIGIN" }
+            ]
+        },
         // Polar for the browser extension's side panel. Framed by Polaris itself
         // and, when the address names one with `?ext=`, by that extension's own
         // origin - never by a website. No X-Frame-Options here: it has no way to

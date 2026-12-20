@@ -393,6 +393,27 @@ export function NetworksPanel({
                     ? t("equipment.homeAutomationHint")
                     : t("equipment.networksHint")}
             </p>
+            {homeAutomationOnly && plan === null && !read.error ? (
+                // The picker's own space while the plan is read: a label over a field.
+                <div className="flex min-w-0 flex-col gap-1">
+                    <ui.Skeleton className="h-4 w-40" />
+                    <ui.Skeleton className="h-9 w-full" />
+                </div>
+            ) : null}
+            {homeAutomationOnly && plan && plan.networks.length > 0 ? (
+                <HomeNetworkPicker
+                    networks={plan.networks}
+                    onPick={(id) =>
+                        setDraft({
+                            ...plan,
+                            networks: plan.networks.map((one) => ({
+                                ...one,
+                                homeAutomation: one.id === id
+                            }))
+                        })
+                    }
+                />
+            ) : null}
             {homeAutomationOnly ? trunkStatus : null}
             <ReadFailure error={read.error} onRetry={read.reload} />
             {plan === null ? (
@@ -532,7 +553,15 @@ export function NetworksPanel({
                     />
                 </fieldset>
             ) : null}
-            {reaching && plan ? (
+            {reaching && plan && homeAutomationOnly && !plan.serverPort ? (
+                <p className="text-xs text-warning">
+                    {t("equipment.homeServerPortMissing")}{" "}
+                    <Link className="underline" href="/router/equipment">
+                        {t("equipment.chooseServerPort")}
+                    </Link>
+                </p>
+            ) : null}
+            {reaching && plan && !homeAutomationOnly ? (
                 <fieldset className="flex min-w-0 flex-col gap-2">
                     <legend className="text-sm font-medium">{t("equipment.serverPort")}</legend>
                     <p className="text-xs text-muted-foreground">{t("equipment.serverPortHint")}</p>
@@ -596,6 +625,11 @@ export function NetworksPanel({
             {dropped ? (
                 <p role="status" className="text-sm text-muted-foreground">
                     {t("equipment.draftDropped")}
+                </p>
+            ) : null}
+            {!notice && read.data?.wifiStuck?.length ? (
+                <p role="alert" className="text-sm text-danger">
+                    {t("equipment.wifiStuck", { names: read.data.wifiStuck.join(", ") })}
                 </p>
             ) : null}
             {notice ? (
@@ -688,5 +722,45 @@ export function NetworksPanel({
             ) : null}
             {confirmElement}
         </section>
+    );
+}
+
+/**
+ * Which of the router's networks is the one smart home devices join.
+ *
+ * Only a label for Places: it changes no rule on the router. A trusted network
+ * picked here is said for what it is, since its devices reach everything.
+ */
+function HomeNetworkPicker({
+    networks,
+    onPick
+}: {
+    networks: readonly RouterNetwork[];
+    onPick: (id: string) => void;
+}) {
+    const t = useTranslations("router");
+    const current = networks.find((one) => one.homeAutomation) ?? null;
+    return (
+        <div className="flex min-w-0 flex-col gap-1">
+            <label htmlFor="home-network" className="text-sm font-medium">
+                {t("equipment.homeNetworkPick")}
+            </label>
+            <ui.Select
+                id="home-network"
+                aria-label={t("equipment.homeNetworkPick")}
+                value={current?.id ?? ""}
+                placeholder={t("equipment.homeNetworkNone")}
+                onValueChange={onPick}
+                options={networks.map((one) => ({
+                    value: one.id,
+                    label: `${one.name} - ${t("equipment.vlanBadge", { vlan: one.vlan })} - ${t(`equipment.roles.${one.role}`)}`
+                }))}
+            />
+            {current && current.role === "trusted" ? (
+                <p role="status" className="text-xs text-warning">
+                    {t("equipment.homeNetworkTrusted", { name: current.name })}
+                </p>
+            ) : null}
+        </div>
     );
 }

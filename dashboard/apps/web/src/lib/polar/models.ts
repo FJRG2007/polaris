@@ -50,6 +50,7 @@ import {
     type PlannedStep,
     type RoutedModel
 } from "@/lib/polar/router/plan";
+import { TRANSIENT_KINDS } from "@/lib/polar/router/chain";
 import { activeProfileOf, type RouteTarget } from "@/lib/polar/routing";
 import type { RouteContext } from "@/lib/polar/router/plan";
 import { hydrateRouteStats } from "@/lib/polar/router/stats";
@@ -873,12 +874,17 @@ function stepsOf(resolved: ResolvedModel): readonly PlannedStep[] {
 export function followedBy(
     userId: string,
     resolved: ResolvedModel,
-    others: readonly ResolvedModel[]
+    others: readonly ResolvedModel[],
+    /** Models that answer only once the ones before them were refused as busy
+     *  or rate limited, after retries (`RouteStep.onlyAfter`): what stands in
+     *  for a model the person picked by hand. */
+    whenBusy: readonly ResolvedModel[] = []
 ): ResolvedModel {
-    if (others.length === 0) return resolved;
+    if (others.length === 0 && whenBusy.length === 0) return resolved;
     const all: PlannedStep[] = [];
     const seen = new Set<string>();
-    for (const step of [resolved, ...others].flatMap(stepsOf)) {
+    const busyOnly = whenBusy.flatMap(stepsOf).map((step) => ({ ...step, onlyAfter: TRANSIENT_KINDS }));
+    for (const step of [...[resolved, ...others].flatMap(stepsOf), ...busyOnly]) {
         const id = `${step.keyId ?? step.provider}/${step.modelId}`;
         if (seen.has(id)) continue;
         seen.add(id);

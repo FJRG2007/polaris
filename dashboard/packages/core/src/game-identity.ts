@@ -64,6 +64,11 @@ export const KNOWN_GAMES: readonly KnownGame[] = [
     },
     { name: "Genshin Impact", programs: ["genshinimpact.exe"] },
     { name: "Grand Theft Auto V", programs: ["gta5.exe"] },
+    {
+        // The 2025 edition, a separate program; `_be` is its BattlEye-wrapped build.
+        name: "Grand Theft Auto V Enhanced",
+        programs: ["gta5_enhanced.exe", "gta5_enhanced_be.exe"]
+    },
     { name: "Helldivers 2", programs: ["helldivers2.exe"] },
     { name: "Hollow Knight", programs: ["hollow_knight.exe"] },
     { name: "Lethal Company", programs: ["lethal company.exe"] },

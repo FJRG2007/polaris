@@ -13,7 +13,8 @@ import * as core from "@polaris/core";
 import type { RunActor } from "./types";
 import { getEpisode, type EpisodeView } from "./alarm-episodes";
 import { randomUUID } from "node:crypto";
-import { graphProblems } from "./node-registry";
+import { graphProblems, serverNode } from "./node-registry";
+import { pinnedCause, resolveTestInput, type TestInput } from "./test-input";
 import { advanceRun, loadGraph, startRun } from "./engine";
 import { mayEditShelf, mayReadShelf, type Shelf } from "./runner";
 import { AutomationAccessError, checkSecrets, load, shelfWhere } from "./service";
@@ -68,8 +69,10 @@ export async function listRuns(
     automationId?: string,
     page: { cursor?: string; filter?: RunFilter } = {}
 ): Promise<RunsPage> {
-    if (!(await mayReadShelf(actor, shelf))) return { rows: [], next: null };
-    const canEdit = await mayEditShelf(actor, shelf);
+    // A scoped account reads the runs of one automation it was given, never the shelf's.
+    const gate = actor.scoped && automationId ? { ...shelf, id: automationId } : shelf;
+    if (!(await mayReadShelf(actor, gate))) return { rows: [], next: null };
+    const canEdit = await mayEditShelf(actor, gate);
     const after = readCursor(page.cursor);
     const size = L.runsPage;
     const rows = await prisma.automationRun.findMany({
@@ -168,7 +171,8 @@ export async function listLegacyRuns(
     shelf: Shelf,
     automationId: string
 ): Promise<LegacyRunRow[]> {
-    if (!(await mayReadShelf(actor, shelf))) return [];
+    const gate = actor.scoped ? { ...shelf, id: automationId } : shelf;
+    if (!(await mayReadShelf(actor, gate))) return [];
     const row = await prisma.automation.findFirst({
         where: { id: automationId, ...shelfWhere(shelf) },
         select: { origin: true, legacyRef: true }
@@ -320,11 +324,41 @@ export async function rerun(
     return started.id;
 }
 
-/** A pinned sample as trigger data: an object as it is, anything else under `value`. */
-export function pinnedCause(pinned: unknown): Record<string, unknown> {
-    return pinned && typeof pinned === "object" && !Array.isArray(pinned)
-        ? { ...(pinned as Record<string, unknown>) }
-        : { value: pinned };
+export { pinnedCause };
+
+export interface TestInputView extends TestInput {
+    readonly triggerNodeId: string;
+}
+
+/** What "Run test" would start `triggerNodeId` (or the first trigger) with, for the editor to show and change. */
+export async function testInputFor(
+    actor: RunActor,
+    id: string,
+    triggerNodeId?: string
+): Promise<TestInputView> {
+    const row = await load(actor, id, true);
+    const parsed = core.automationGraphSchema.safeParse(row.draft);
+    if (!parsed.success) throw new AutomationAccessError("invalid");
+    const triggers = core.triggerNodes(parsed.data);
+    const trigger = triggerNodeId
+        ? triggers.find((node) => node.id === triggerNodeId)
+        : triggers[0];
+    if (!trigger) throw new AutomationAccessError("noTrigger");
+    const [last, declared] = await Promise.all([
+        prisma.automationRun.findFirst({
+            where: { automationId: id, test: false, triggerNodeId: trigger.id },
+            orderBy: { queuedAt: "desc" },
+            select: { cause: true }
+        }),
+        serverNode(trigger.type).catch(() => null)
+    ]);
+    const sample = declared?.sample;
+    const input = resolveTestInput({
+        pinned: trigger.pinned,
+        lastFiring: last?.cause,
+        sample: typeof sample === "function" ? sample(trigger.config) : sample
+    });
+    return { ...input, triggerNodeId: trigger.id };
 }
 
 /**

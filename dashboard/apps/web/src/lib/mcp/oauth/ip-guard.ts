@@ -13,7 +13,7 @@
 
 import { prisma } from "@polaris/db";
 import { continentOf } from "@polaris/core";
-import { resolveGeo } from "@/lib/geo-service";
+import { locate } from "@/lib/ip-location";
 import { presetRanges } from "./preset-ranges";
 import { recordAudit } from "@/lib/audit-service";
 import { ipPolicyAllows, readIpPolicy } from "./ip-policy";
@@ -105,7 +105,7 @@ export async function exceptionLetsThrough(
 ): Promise<boolean> {
     if (!grant.isAdmin || exceptionIsEmpty(grant.networkException)) return false;
     return exceptionAllows(grant.networkException, ip, {
-        country: async () => knownCountry ?? (ip ? (await resolveGeo(ip)).countryCode : null),
+        country: async () => knownCountry ?? (ip ? (await locate(ip)).countryCode : null),
         presetRanges,
         continentOf
     });

@@ -52,6 +52,10 @@ export const LEFT_BEHIND: ReadonlySet<string> = new Set([
     "LinkPreview",
     "MetricSample",
     "MetricRollup",
+    // A database's Activity history and who is being watched: rebuilt by the
+    // collector from the first minute on the new instance.
+    "DatabaseSample",
+    "DatabaseWatch",
     "RuntimeLogLine",
     "GameSample",
     // Who builds a search segment for the next ten minutes: a builder on the
