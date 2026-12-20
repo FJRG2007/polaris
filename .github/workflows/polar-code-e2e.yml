@@ -349,7 +349,8 @@ jobs:
             docker exec "$name" sh -c 'tmux capture-pane -p -S -2000 2>/dev/null' > "$out/$name.tmux.txt" 2>&1 || true
             # Names only for keys and tokens; the base URL in full.
             docker exec "$name" sh -c 'claude --version; cat /etc/claude-code/managed-settings.json;
-              env | grep -E "^(ANTHROPIC|CLAUDE)" | sed -E "s/^([A-Z_]*(KEY|TOKEN)[A-Z_]*)=.*/\1=<set>/";
+              env | grep -E "^(ANTHROPIC|CLAUDE|OPENAI|CODEX)" | sed -E "s/^([A-Z_]*(KEY|TOKEN)[A-Z_]*)=.*/\1=<set>/";
+              codex --version 2>&1; cat /etc/codex/managed_config.toml 2>&1; ls -la /home/node/.codex 2>&1 | head -20;
               ls -la "$HOME/.claude" "$HOME/.claude/debug" 2>&1 | head -60' > "$out/$name.env.txt" 2>&1 || true
           done
           sudo cat "$E2E_ARTIFACTS_DIR/hostd.log" > "$out/hostd.log" 2>/dev/null || true

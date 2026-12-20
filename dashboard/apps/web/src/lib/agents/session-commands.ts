@@ -651,6 +651,21 @@ export const INSTALL_NATIVE = [
     "fi"
 ];
 
+/**
+ * Codex on an OpenAI API key. Its interface does not read `OPENAI_API_KEY` from
+ * the environment: with no stored login it opens its own browser sign-in and
+ * waits there, so a session given only a key sat on "Starting" for ever. The
+ * key is stored the way Codex documents (`codex login --with-api-key` reads it
+ * from stdin, so it never reaches a command line), once, and never over a
+ * login that is already there (a ChatGPT plan's file). Inert for every other tool.
+ * Exported for the shell test.
+ */
+export const SIGNIN_CODEX_KEY = [
+    'if [ "$POLARIS_AGENT_BINARY" = "codex" ] && [ -n "$OPENAI_API_KEY" ]; then',
+    "  as_agent 'command -v codex >/dev/null 2>&1 && [ ! -s \"$HOME/.codex/auth.json\" ] && printf %s \"$OPENAI_API_KEY\" | codex login --with-api-key >/dev/null 2>&1' && echo \"polaris: Codex is signed in with the OpenAI API key\" || true",
+    "fi"
+];
+
 const REQUIRE_AGENT = [
     'command -v "$POLARIS_AGENT_BINARY" >/dev/null 2>&1 || { echo "polaris: $POLARIS_AGENT_BINARY is not installed and could not be installed here"; exec sh; }'
 ];
@@ -2140,6 +2155,7 @@ export const SESSION_SETUP = [
     ...INSTALL_ENIGMA,
     ...INSTALL_NATIVE,
     ...INSTALL_AGENT,
+    ...SIGNIN_CODEX_KEY,
     ...REQUIRE_AGENT,
     ...INSTALL_GH,
     ...REPO_AGENTS,
