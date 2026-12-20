@@ -9318,6 +9318,7 @@ model AnalyticsSite {
     annotations AnalyticsAnnotation[]
     rejections  AnalyticsRejection[]
     visitors    AnalyticsVisitor[]
+    visitorMerges AnalyticsVisitorMerge[]
     heatmapCells   AnalyticsHeatmapCell[]
     heatmapTargets AnalyticsHeatmapTarget[]
     heatmapPages   AnalyticsHeatmapPage[]
@@ -9389,6 +9390,9 @@ model AnalyticsSession {
     /// The profile this visit belongs to, once there is one (an identified or
     /// fingerprinted visitor).
     visitorId      String?  @db.Uuid
+    /// The visitor this visit was first filed under, set when visitors are merged by hand
+    /// so an unmerge can hand it back; null means "the one it is under now".
+    originVisitorId String? @db.Uuid
     /// What the user agent or the browser said about the device itself.
     deviceBrand    String?
     deviceModel    String?
@@ -9438,6 +9442,29 @@ model AnalyticsVisitor {
     @@index([siteId, firstSeen])
     @@index([siteId, email])
     @@index([siteId, visitorKey])
+}
+
+/// Two visitors somebody unified by hand. The dropped one is gone from the lists and
+/// its browsers, visits and site id now belong to the kept one; this row is how that
+/// is undone, and how a visit from the dropped one's site id still lands on the kept.
+model AnalyticsVisitorMerge {
+    id                String    @id @default(uuid(7)) @db.Uuid
+    siteId            String    @db.Uuid
+    keptId            String    @db.Uuid
+    droppedId         String    @db.Uuid
+    /// The dropped visitor's site id: a later visit that names it is the kept one's.
+    droppedDistinctId String?
+    /// What the two looked like before and after, a JSON object, so an unmerge can restore it.
+    snapshot          String
+    createdBy         String?   @db.Uuid
+    createdAt         DateTime  @default(now())
+    undoneAt          DateTime?
+
+    site AnalyticsSite @relation(fields: [siteId], references: [id], onDelete: Cascade)
+
+    @@index([siteId, keptId])
+    @@index([siteId, droppedDistinctId])
+    @@index([siteId, createdAt])
 }
 
 /// A browser's visitor id and the person it belongs to. Several browsers can be

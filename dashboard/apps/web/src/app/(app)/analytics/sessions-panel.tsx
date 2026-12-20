@@ -21,7 +21,7 @@ import { useDisplayFormat } from "@/components/display-format";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useId, useMemo, useState, type ReactNode } from "react";
-import { Bot, Eye, Fingerprint, Gamepad2, Globe, HelpCircle, Monitor, Network, Smartphone, Tablet, Tv, UserRound, Zap } from "lucide-react";
+import { Bot, Eye, Fingerprint, Gamepad2, Globe, HelpCircle, Merge, Monitor, Network, Smartphone, Tablet, Tv, UserRound, Zap } from "lucide-react";
 import {
     Badge,
     Button,
@@ -29,6 +29,7 @@ import {
     CardBody,
     CardHeader,
     CardTitle,
+    Checkbox,
     cn,
     CopyButton,
     CountryFlag,
@@ -47,7 +48,8 @@ import { ReplaysPanel } from "./replays-panel";
 import { avatarShape } from "./session-face";
 import type { AnalyticsReportAnswer } from "./actions";
 import { grouped, duration } from "./analytics-format";
-import { markFor, markSrc, MONOCHROME_MARKS } from "@/lib/analytics-marks";
+import { ClientMark as Mark } from "./client-mark";
+import { MergeDialog, type MergeCandidate } from "./visitors/merge-dialog";
 import { BarList, Empty, Failure, Rows, useReport, type PanelProps } from "./analytics-reports";
 
 type Translate = ReturnType<typeof useTranslations<"analytics">>;
@@ -85,20 +87,6 @@ export function SessionAvatar({ id, size = 32, className }: { id: string; size?:
 }
 
 // --- what a session ran on ---------------------------------------------------------
-
-function Mark({ type, value }: { type: "browser" | "os"; value: string }) {
-    const file = markFor(type, value);
-    if (!file) return <Globe className="size-4 text-muted-foreground" aria-hidden />;
-    return (
-        <img
-            src={markSrc(type, file)}
-            alt=""
-            width={16}
-            height={16}
-            className={cn("size-4 shrink-0 object-contain", MONOCHROME_MARKS.has(file) && "dark:invert")}
-        />
-    );
-}
 
 function DeviceIcon({ device }: { device: string }) {
     const Icon =
@@ -329,6 +317,8 @@ function SessionsTable(props: PanelProps & { hrefFor: (id: string | null) => str
         key
     );
     const rows = list.items ?? firstPages.get(key) ?? null;
+    const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+    const [merging, setMerging] = useState(false);
 
     if (rows === null) return <TableSkeleton />;
     if (rows.length === 0) {
@@ -345,8 +335,54 @@ function SessionsTable(props: PanelProps & { hrefFor: (id: string | null) => str
         return <EmptyState bare icon={<Fingerprint className="size-5" />} title={t("sessions.none")} />;
     }
 
+    const canMerge = props.data.level !== "view";
+    const toggle = (id: string) =>
+        setPicked((held) => {
+            const next = new Set(held);
+            if (next.has(id)) next.delete(id);
+            else next.add(id);
+            return next;
+        });
+    // Two visits of one visitor are already one person: only distinct visitors can be merged.
+    const people = new Map<string, MergeCandidate>();
+    for (const row of rows) {
+        if (!picked.has(row.id) || !row.visitorId || people.has(row.visitorId)) continue;
+        people.set(row.visitorId, { id: row.visitorId, label: row.distinctId ?? row.visitorId.slice(0, 8), detail: `${row.browser} / ${row.os}` });
+    }
+    const candidates = [...people.values()];
+
     return (
         <div className="flex min-w-0 flex-col gap-2">
+            {canMerge && picked.size > 0 ? (
+                <div className="flex min-w-0 flex-wrap items-center gap-2 rounded-md border border-border bg-muted/40 px-3 py-2">
+                    <span className="min-w-0 flex-1 basis-40 text-sm">{t("sessions.selected", { count: picked.size })}</span>
+                    <Button type="button" size="sm" variant="secondary" onClick={() => setPicked(new Set())}>
+                        {t("visitors.clearSelection")}
+                    </Button>
+                    <Button
+                        type="button"
+                        size="sm"
+                        aria-disabled={candidates.length < 2}
+                        title={candidates.length < 2 ? t("sessions.mergeNeedsTwo") : undefined}
+                        onClick={() => candidates.length >= 2 && setMerging(true)}
+                    >
+                        <Merge aria-hidden />
+                        {t("visitors.merge")}
+                    </Button>
+                </div>
+            ) : null}
+            <MergeDialog
+                scope={scope}
+                siteId={siteId}
+                candidates={candidates}
+                open={merging}
+                onOpenChange={setMerging}
+                onMerged={() => {
+                    setMerging(false);
+                    setPicked(new Set());
+                    list.reload();
+                }}
+            />
             <div className="-mx-1 overflow-x-auto px-1">
                 <table className="w-full text-sm">
                     <thead className="text-start text-xs text-muted-foreground">
@@ -369,10 +405,18 @@ function SessionsTable(props: PanelProps & { hrefFor: (id: string | null) => str
                             return (
                                 <tr key={row.id} className="group hover:bg-muted/40">
                                     <td className="w-full max-w-0 px-2 py-2">
+                                      <div className="flex min-w-0 items-center gap-3">
+                                        {canMerge && row.visitorId ? (
+                                            <Checkbox
+                                                aria-label={t("sessions.select", { id: row.distinctId ?? row.id.slice(0, 8) })}
+                                                checked={picked.has(row.id)}
+                                                onChange={() => toggle(row.id)}
+                                            />
+                                        ) : null}
                                         <Link
                                             href={props.hrefFor(row.id)}
                                             scroll={false}
-                                            className="flex min-w-0 items-center gap-3"
+                                            className="flex min-w-0 flex-1 items-center gap-3"
                                             aria-label={t("sessions.open", { id: row.distinctId ?? row.id.slice(0, 8) })}
                                         >
                                             <SessionAvatar id={row.id} />
@@ -395,6 +439,7 @@ function SessionsTable(props: PanelProps & { hrefFor: (id: string | null) => str
                                                 </span>
                                             </span>
                                         </Link>
+                                      </div>
                                     </td>
                                     <td className="hidden px-2 py-2 text-end tabular-nums lg:table-cell">{grouped(row.visits)}</td>
                                     <td className="hidden px-2 py-2 text-end tabular-nums lg:table-cell">{grouped(row.views)}</td>

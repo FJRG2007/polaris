@@ -789,6 +789,8 @@ export interface SessionListRow {
     readonly language: string | null;
     readonly screen: string | null;
     readonly distinctId: string | null;
+    /** The visitor this visit is filed under, when there is one to merge. */
+    readonly visitorId: string | null;
     readonly visits: number;
     readonly views: number;
     readonly events: number;
@@ -818,13 +820,14 @@ export async function sessionPage(
             language: string | null;
             screen: string | null;
             distinctId: string | null;
+            visitorId: string | null;
             views: number;
             startedAt: Date;
             lastSeenAt: Date;
         }[]
     >(Prisma.sql`
         SELECT s.id, s.ip, s.browser, s.os, s.device, s.country, s.language, s.screen,
-               s."distinctId", s.views, s."startedAt", s."lastSeenAt"
+               s."distinctId", s."visitorId", s.views, s."startedAt", s."lastSeenAt"
         FROM "AnalyticsSession" s
         WHERE s."siteId" = ${window.siteId}::uuid
           AND s."lastSeenAt" >= ${new Date(window.from)} AND s."startedAt" < ${new Date(window.to)}${sessionSql(window.filters)}
@@ -848,6 +851,7 @@ export async function sessionPage(
                 language: session.language,
                 screen: session.screen,
                 distinctId: session.distinctId,
+                visitorId: session.visitorId,
                 visits: count?.visits ?? 1,
                 views: count?.views ?? session.views,
                 events: count?.events ?? 0,
