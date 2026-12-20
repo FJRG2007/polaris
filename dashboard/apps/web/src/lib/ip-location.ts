@@ -491,7 +491,8 @@ async function fetchGeofeed(url: string): Promise<Geofeed> {
         { allowPrivate: false }
     );
     if (!response.ok) throw new Error(`geofeed answered ${response.status}`);
-    const bytes = await readCapped(response, GEOFEED_MAX_BYTES);
+    // undici's Response is the platform's in every way read here; the cast only reconciles the declarations.
+    const bytes = await readCapped(response as unknown as Parameters<typeof readCapped>[0], GEOFEED_MAX_BYTES);
     if (!bytes) throw new Error("geofeed is larger than expected");
     const feed = parseGeofeed(Buffer.from(bytes).toString("utf8"));
     // An error page parses to nothing; keep the copy already held rather than swap it for empty.
