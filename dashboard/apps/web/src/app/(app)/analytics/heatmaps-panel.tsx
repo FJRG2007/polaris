@@ -21,7 +21,7 @@ import { ExternalLink, Flame, MousePointerClick } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { HeatmapPageRow, HeatmapRead } from "@/lib/analytics-heatmap";
 import { clickPixels, drawBlobs, drawScroll, movePixels } from "./heatmap-canvas";
-import { TurnOnRecording } from "./turn-on-recording";
+import { CollectingOff, TurnOnRecording } from "./turn-on-recording";
 import {
     getRecordingStateAction,
     listHeatmapPagesAction,
@@ -124,26 +124,29 @@ export function HeatmapsPanel(props: PanelProps) {
     }
 
     return (
-        <div className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-[18rem_minmax(0,1fr)]">
-            <PageList {...props} chosen={chosen} onChoose={setChosen} />
-            {chosen ? (
-                <Viewer
-                    key={`${chosen.path}|${chosen.viewport}`}
-                    {...props}
-                    state={state}
-                    page={chosen}
-                />
-            ) : (
-                <Card className="hidden min-w-0 xl:block">
-                    <CardBody className="py-10">
-                        <EmptyState
-                            bare
-                            icon={<MousePointerClick className="size-5" />}
-                            title={t("heatmaps.pick")}
-                        />
-                    </CardBody>
-                </Card>
-            )}
+        <div className="flex min-w-0 flex-col gap-3">
+            <CollectingOff scope={scope} siteId={siteId} state={state} onOn={update} />
+            <div className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-[18rem_minmax(0,1fr)]">
+                <PageList {...props} chosen={chosen} onChoose={setChosen} />
+                {chosen ? (
+                    <Viewer
+                        key={`${chosen.path}|${chosen.viewport}`}
+                        {...props}
+                        state={state}
+                        page={chosen}
+                    />
+                ) : (
+                    <Card className="hidden min-w-0 xl:block">
+                        <CardBody className="py-10">
+                            <EmptyState
+                                bare
+                                icon={<MousePointerClick className="size-5" />}
+                                title={t("heatmaps.pick")}
+                            />
+                        </CardBody>
+                    </Card>
+                )}
+            </div>
         </div>
     );
 }

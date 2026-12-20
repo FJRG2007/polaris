@@ -21,6 +21,7 @@ import { randomBytes } from "node:crypto";
 import { countryOf } from "@/lib/ip-location";
 import { emailFromTraits, resolveVisitor } from "@/lib/analytics-visitors";
 import { pathGrouping, readTrackerOptions } from "@/lib/analytics-tracker-options";
+import { forgetOwnTracker } from "@/lib/analytics-own-tracker";
 import { visitorKeyFor } from "@/lib/analytics-visitor-key";
 import { getSetting, setSetting } from "@/lib/setting-store";
 import {
@@ -191,6 +192,7 @@ export async function setSiteRules(siteId: string, rules: AnalyticsSiteSettings)
 
 export async function setTrackerEnabled(siteId: string, enabled: boolean): Promise<void> {
     await prisma.analyticsSite.update({ where: { id: siteId }, data: { trackerEnabled: enabled } });
+    forgetOwnTracker();
 }
 
 /** Issue a new key. The old one stops working immediately; recorded history is
@@ -198,6 +200,7 @@ export async function setTrackerEnabled(siteId: string, enabled: boolean): Promi
 export async function rotateTrackerKey(siteId: string): Promise<string> {
     const publicKey = randomBytes(16).toString("hex");
     await prisma.analyticsSite.update({ where: { id: siteId }, data: { publicKey } });
+    forgetOwnTracker();
     return publicKey;
 }
 

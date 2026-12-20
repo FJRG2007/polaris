@@ -18,7 +18,7 @@ import { webVitalsSchema } from "../analytics-vitals.js";
 const URL_MAX = 2048;
 const NAME_MAX = 120;
 
-export const VISIT_BEATS = ["view", "event", "leave", "identify", "vitals"] as const;
+export const VISIT_BEATS = ["view", "event", "leave", "identify", "vitals", "ping"] as const;
 export type VisitBeat = (typeof VISIT_BEATS)[number];
 
 /** The most properties one event or one set of traits may carry, and the longest string in one. */

@@ -14,6 +14,7 @@ import { PROP_STRING_MAX, PROPS_MAX } from "@polaris/core";
 import { allows, siteAccess, type SiteAccess, type SiteLevel } from "../site-access";
 import { requireAnalyticsReader } from "../reader";
 import * as reads from "@/lib/analytics-visitor-reads";
+import * as merges from "@/lib/analytics-visitor-merge";
 
 const scopeSchema = z.object({
     scopeType: z.enum(["application", "polaris", "external"]),
@@ -46,12 +47,12 @@ export async function listVisitorsAction(input: {
     query?: string;
     sort?: string;
     cursor?: string | null;
-}): Promise<{ data?: reads.VisitorPage; error?: string }> {
+}): Promise<{ data?: reads.VisitorPage & { canEdit: boolean }; error?: string }> {
     const reached = await reach(input, "view");
     if ("error" in reached) return reached;
     const parsed = listSchema.safeParse(input);
     if (!parsed.success) return { error: (await getTranslations("analytics"))("visitors.failed") };
-    return { data: await reads.listVisitors(reached.access.site.id, parsed.data) };
+    return { data: { ...(await reads.listVisitors(reached.access.site.id, parsed.data)), canEdit: allows(reached.access.level, "edit") } };
 }
 
 export async function getVisitorAction(input: {
@@ -98,4 +99,67 @@ export async function editVisitorTraitsAction(input: {
         targetId: reached.access.site.id
     });
     return { traits };
+}
+
+const mergeSchema = z.object({
+    keepId: z.string().uuid(),
+    mergeIds: z.array(z.string().uuid()).min(1).max(merges.MERGE_MAX)
+});
+
+/** Unify visitors the reader knows are one person: `mergeIds` are folded into `keepId`. */
+export async function mergeVisitorsAction(input: {
+    scopeType: string;
+    scopeId: string;
+    keepId: string;
+    mergeIds: string[];
+}): Promise<{ merged?: number; error?: string }> {
+    const reached = await reach(input, "edit");
+    if ("error" in reached) return reached;
+    const words = await getTranslations("analytics");
+    const parsed = mergeSchema.safeParse(input);
+    if (!parsed.success) return { error: words("visitors.mergeInvalid") };
+    const result = await merges.mergeVisitors(reached.access.site.id, parsed.data.keepId, parsed.data.mergeIds, reached.userId);
+    if ("refused" in result) return { error: words(`visitors.mergeRefused.${result.refused}`) };
+    await recordAudit({
+        actorId: reached.userId,
+        action: "analytics.visitor.merge",
+        targetType: "analytics",
+        targetId: reached.access.site.id
+    });
+    return { merged: result.merged };
+}
+
+/** Undo one merge from the kept visitor's profile. */
+export async function unmergeVisitorAction(input: {
+    scopeType: string;
+    scopeId: string;
+    mergeId: string;
+}): Promise<{ visitorId?: string; error?: string }> {
+    const reached = await reach(input, "edit");
+    if ("error" in reached) return reached;
+    const words = await getTranslations("analytics");
+    const id = z.string().uuid().safeParse(input.mergeId);
+    if (!id.success) return { error: words("visitors.mergeInvalid") };
+    const result = await merges.unmergeVisitors(reached.access.site.id, id.data);
+    if ("refused" in result) return { error: words(`visitors.unmergeRefused.${result.refused}`) };
+    await recordAudit({
+        actorId: reached.userId,
+        action: "analytics.visitor.unmerge",
+        targetType: "analytics",
+        targetId: reached.access.site.id
+    });
+    return { visitorId: result.visitorId };
+}
+
+/** The merges into a visitor that can still be undone. */
+export async function listMergesAction(input: {
+    scopeType: string;
+    scopeId: string;
+    visitorId: string;
+}): Promise<{ merges?: merges.MergeEntry[]; error?: string }> {
+    const reached = await reach(input, "view");
+    if ("error" in reached) return reached;
+    const id = z.string().uuid().safeParse(input.visitorId);
+    if (!id.success) return { error: (await getTranslations("analytics"))("visitors.missing") };
+    return { merges: await merges.listMerges(reached.access.site.id, id.data) };
 }

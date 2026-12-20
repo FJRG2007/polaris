@@ -13,7 +13,8 @@ import { duration } from "./analytics-format";
 import { ReplayPlayer } from "./replay-player";
 import { useEffect, useMemo, useState } from "react";
 import { useRecordingState } from "./heatmaps-panel";
-import { TurnOnRecording } from "./turn-on-recording";
+import { ClientMark } from "./client-mark";
+import { CollectingOff, TurnOnRecording } from "./turn-on-recording";
 import type { PanelProps } from "./analytics-reports";
 import type { ReplayRow } from "@/lib/analytics-replay";
 import { RelativeTime } from "@/components/relative-time";
@@ -101,6 +102,7 @@ export function ReplaysPanel(props: PanelProps) {
 
     return (
         <div className="flex min-w-0 flex-col gap-3">
+            <CollectingOff scope={scope} siteId={siteId} state={state} onOn={update} />
             {!state.replay && (list.items?.length ?? 0) === 0 ? (
                 <EmptyState
                     bare
@@ -205,10 +207,11 @@ export function ReplaysPanel(props: PanelProps) {
                                             </Labelled>
                                         </span>
                                         <span
-                                            className="hidden min-w-0 max-w-[10rem] truncate text-sm text-muted-foreground md:block"
+                                            className="hidden min-w-0 max-w-[10rem] items-center gap-2 text-sm text-muted-foreground md:flex"
                                             title={`${row.browser ?? ""} / ${row.os ?? ""}`}
                                         >
-                                            {[row.browser, row.os].filter(Boolean).join(" / ")}
+                                            <ClientMark type="browser" value={row.browser} />
+                                            <span className="min-w-0 truncate">{[row.browser, row.os].filter(Boolean).join(" / ")}</span>
                                         </span>
                                         <span className="flex shrink-0 items-center gap-1">
                                             {row.rageClicks > 0 ? (

@@ -1046,5 +1046,7 @@
     "waf.ban.lift.signin": "Levantó un veto al iniciar sesión",
     "waf.feed.tor": "Cambió el bloqueo de Tor",
     "waf.jails.ignore": "Cambió las direcciones que ignora el cortafuegos",
-    "waf.jails.set": "Cambió las reglas de veto del cortafuegos"
+    "waf.jails.set": "Cambió las reglas de veto del cortafuegos",
+    "analytics.visitor.merge": "Unió visitantes de la analítica en uno",
+    "analytics.visitor.unmerge": "Deshizo una unión de visitantes de la analítica"
 }
