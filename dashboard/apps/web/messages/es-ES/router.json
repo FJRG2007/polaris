@@ -1241,7 +1241,7 @@
         },
         "access": "Quién puede entrar",
         "accesses": {
-            "anyone": "Cualquiera",
+            "anyone": "Todos",
             "accounts": "Solo cuentas de este Polaris"
         },
         "accessHints": {
@@ -1263,7 +1263,7 @@
             "cancel": "Cancelar",
             "confirm": "Sin límite"
         },
-        "makeCodes": "Crear códigos de acceso",
+        "makeCodes": "Crear códigos",
         "applyFirst": "Aplica primero",
         "applyFirstHint": "Aplica esta red para que exista el portal y luego crea códigos.",
         "account": "Cuenta",

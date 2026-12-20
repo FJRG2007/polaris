@@ -47,7 +47,9 @@ export interface AccountDeps {
 export type AccountOutcome =
     | { readonly kind: "in"; readonly user: Pick<AccountRow, "id" | "name" | "email"> }
     | { readonly kind: "code"; readonly challenge: string }
-    | { readonly kind: "refused" | "limited" | "badCode" };
+    | { readonly kind: "refused" }
+    | { readonly kind: "limited" }
+    | { readonly kind: "badCode" };
 
 /** A guess at one account counts the same wherever it comes from. */
 export const ACCOUNT_ATTEMPTS = { limit: 10, windowMs: 600_000 } as const;
