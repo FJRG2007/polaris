@@ -60,10 +60,18 @@ const MAX_RESULTS = 60;
 const POPULAR_PATH = "/en/index/us/";
 /** Fewer results than this on a popular page is its last one. */
 const POPULAR_FULL_PAGE = 20;
+/** How long the API is left alone after it refuses a request with no key.
+ *  MyInstants stopped answering anonymous API calls (401) in December 2026;
+ *  the public pages still answer, so asking the API first only cost a round trip. */
+const API_REFUSED_MS = 60 * 60 * 1000;
 
 export class MyInstantsError extends Error {
-    constructor(readonly reason: mi.MyInstantsFailure) {
-        super(`MyInstants: ${reason}`);
+    constructor(
+        readonly reason: mi.MyInstantsFailure,
+        /** The status MyInstants answered with, when it answered at all. */
+        readonly status?: number
+    ) {
+        super(`MyInstants: ${reason}${status ? ` (${status})` : ""}`);
         this.name = "MyInstantsError";
     }
 }
@@ -115,6 +123,7 @@ export function createMyInstantsClient(
     const offline = options.offline ?? internetOffline;
     const searches = coalescer<mi.MyInstantsPage>({ ttlMs: SEARCH_TTL_MS, maxKeys: MAX_SEARCHES });
     const known = new Map<string, { name: string; mediaUrl: string }>();
+    let apiRefusedUntil = 0;
 
     /** One answer from MyInstants, redirects followed by hand on their host only. */
     async function get(
@@ -138,8 +147,12 @@ export function createMyInstantsClient(
                     },
                     timeoutMs
                 });
-            } catch {
-                throw new MyInstantsError(offline() ? "offline" : "unavailable");
+            } catch (caught) {
+                if (offline()) throw new MyInstantsError("offline");
+                // Kept server-side only: which of their addresses failed and how,
+                // so a refusal on screen can be traced without guessing.
+                console.warn(`MyInstants ${url.pathname} failed: ${caught instanceof Error ? caught.message : "no answer"}`);
+                throw new MyInstantsError("unavailable");
             }
             if (response.status >= 300 && response.status < 400) {
                 const next = response.headers.get("location");
@@ -148,9 +161,13 @@ export function createMyInstantsClient(
                 url = new URL(next, url);
                 continue;
             }
-            if (response.status === 429) throw new MyInstantsError("quota");
-            if (response.status === 404) throw new MyInstantsError("notFound");
-            if (!response.ok) throw new MyInstantsError("unavailable");
+            if (response.status === 429) throw new MyInstantsError("quota", 429);
+            if (response.status === 404) throw new MyInstantsError("notFound", 404);
+            if (!response.ok) {
+                await response.body?.cancel().catch(() => undefined);
+                if (!url.pathname.startsWith("/api/")) console.warn(`MyInstants ${url.pathname} answered ${response.status}`);
+                throw new MyInstantsError("unavailable", response.status);
+            }
             const declared = Number(response.headers.get("content-length") ?? "0");
             if (declared > maxBytes) throw new MyInstantsError("tooLarge");
             const bytes = await readCapped(response as never, maxBytes).catch(() => null);
@@ -163,7 +180,14 @@ export function createMyInstantsClient(
 
     async function getJson(address: string): Promise<unknown> {
         const token = await key();
-        const answer = await get(address, "application/json", PAGE_BYTES, PAGE_TIMEOUT_MS, token ? `Token ${token}` : undefined);
+        if (!token && Date.now() < apiRefusedUntil) throw new MyInstantsError("unavailable");
+        const answer = await get(address, "application/json", PAGE_BYTES, PAGE_TIMEOUT_MS, token ? `Token ${token}` : undefined).catch(
+            (caught: unknown) => {
+                const status = caught instanceof MyInstantsError ? caught.status : undefined;
+                if (!token && (status === 401 || status === 403)) apiRefusedUntil = Date.now() + API_REFUSED_MS;
+                throw caught;
+            }
+        );
         try {
             return JSON.parse(new TextDecoder().decode(answer.bytes)) as unknown;
         } catch {
