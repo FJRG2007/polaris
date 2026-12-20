@@ -1046,5 +1046,7 @@
     "waf.ban.lift.signin": "Lifted a ban by signing in",
     "waf.feed.tor": "Changed blocking of Tor",
     "waf.jails.ignore": "Changed the addresses the firewall ignores",
-    "waf.jails.set": "Changed the firewall's ban rules"
+    "waf.jails.set": "Changed the firewall's ban rules",
+    "analytics.visitor.merge": "Merged analytics visitors into one",
+    "analytics.visitor.unmerge": "Undid a merge of analytics visitors"
 }
