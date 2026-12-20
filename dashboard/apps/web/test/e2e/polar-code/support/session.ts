@@ -80,12 +80,12 @@ export async function personContext(browser: Browser): Promise<BrowserContext> {
 }
 
 /** Start a session through the public sessions API, as `plr run` and the MCP tool do. */
-export async function startSession(prompt: string): Promise<string> {
+export async function startSession(prompt: string, agent: string = AGENT, model: string | null = null): Promise<string> {
     const seed = readSeed();
     const response = await fetch(`${BASE_URL}/api/v1/sessions`, {
         method: "POST",
         headers: { authorization: `Bearer ${seed.cliToken}`, "content-type": "application/json" },
-        body: JSON.stringify({ prompt, agent: AGENT })
+        body: JSON.stringify({ prompt, agent, ...(model ? { model } : {}) })
     });
     const body = (await response.json().catch(() => null)) as {
         session?: { id?: string };
