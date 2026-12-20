@@ -49,6 +49,11 @@ vi.mock("@/app/(app)/router/wifi/share-actions", () => ({
 }));
 vi.mock("@/app/(app)/account/step-up-actions", () => ({ proveStepUpAction: vi.fn() }));
 vi.mock("@/lib/session", () => ({}));
+// The access sections read their own actions, which need a server: not what this page test is about.
+vi.mock("@/app/(app)/router/access-actions", () => ({
+    readNetworkAccessAction: vi.fn(() => new Promise(() => undefined)),
+    listGrantsAction: vi.fn(() => new Promise(() => undefined))
+}));
 vi.mock("@/lib/use-password-safety", () => ({ usePasswordBreached: () => false }));
 vi.mock("next/navigation", () => ({
     usePathname: () => "/router/networks/home0001",

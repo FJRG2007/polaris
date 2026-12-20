@@ -21,6 +21,8 @@ import { ReadFailure } from "../read-failure";
 import * as actions from "../equipment/actions";
 import { useEffect, useMemo, useState } from "react";
 import { useLeaveWarning } from "./use-leave-warning";
+import { NetworkAccess } from "./access/network-access";
+import { TimedAccess } from "./access/timed-access";
 import { usePlanDraft } from "../equipment/plan-draft";
 import { NetworkForm } from "../equipment/network-dialog";
 import { useVpnRead } from "@/app/(app)/vpn/use-vpn-read";
@@ -188,6 +190,12 @@ export function NetworkPage({
                         (saved?.networks ?? []).find((one) => one.id === initial.id)?.portal ?? null
                     }
                 />
+                {!creating && (saved?.networks ?? []).some((one) => one.id === initial.id) ? (
+                    <>
+                        <NetworkAccess routerId={routerId} networkId={initial.id} />
+                        <TimedAccess routerId={routerId} networkId={initial.id} />
+                    </>
+                ) : null}
                 {applying ? (
                     <p role="status" className="text-sm text-muted-foreground">
                         {t("applying")}
