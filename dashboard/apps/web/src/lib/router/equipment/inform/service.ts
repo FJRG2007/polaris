@@ -38,10 +38,12 @@ import { onHostLan } from "./source";
 import type { DeviceCommand, DeviceReading, Inform, Reply } from "./messages";
 
 export const NATIVE_KEY = "router.unifi-native";
-/** A home or an office, not a fleet. */
-export const MAX_DEVICES = 64;
-const MAX_WAITING = 32;
-const MAX_CLAIMS = 8;
+/** Adopted access points: a building or an airport; the host's memory is the limit, not a product number. */
+export const MAX_DEVICES = 20_000;
+/** Factory-fresh devices shown as waiting: a bound on what unauthenticated informs can fill. */
+const MAX_WAITING = 1024;
+/** Adoptions over SSH in flight at once. */
+const MAX_CLAIMS = 256;
 /** How long an adoption over SSH waits for the device's first inform. */
 const CLAIM_MS = 15 * 60_000;
 /** A device that has not informed for this long is offline. */

@@ -41,6 +41,7 @@ import {
     type EquipmentSummary,
     type StoredEquipment
 } from "./schema";
+import { driftKey, forgetDrift } from "./wifi-drift-state";
 
 export const EQUIPMENT_KEY = "router.equipment";
 
@@ -363,11 +364,18 @@ export async function removeEquipment(id: string): Promise<StoredEquipment> {
                       wifiKey(id),
                       clientsKey(id),
                       policiesKey(id),
+                      driftKey(id),
                       joinsKey(id),
                       devicesKey(id)
                   ]
                 : [];
         await Promise.all([...owned, ...maps].map((key) => setSetting(key, null)));
+        // Loaded here: the store reads this module's keys.
+        if (found.kind === "routeros")
+            await (await import("./clients/known-store")).forgetKnown(id).catch(() => undefined);
+        if (found.kind === "unifi")
+            for (const router of list.filter((one) => one.kind === "routeros"))
+                await forgetDrift(router.id, id);
         return found;
     });
 }

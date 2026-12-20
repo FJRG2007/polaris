@@ -162,6 +162,9 @@
     "untagged": "Untagged",
     "tagged": "VLAN",
     "vlanChip": "VLAN {vlan}",
+    "networkPick": "Pick a network",
+    "networkSearch": "Search by name, VLAN or subnet",
+    "networkEmpty": "No network by that name",
     "vlanNumberHint": "A number from 2 to 4094. The switch port or modem on this cable must use the same tag.",
     "lineVlanHint": "Leave untagged unless your provider gave you a VLAN number for this line.",
     "lanVlanHint": "Untagged for devices plugged straight in or into a plain switch.",
@@ -429,6 +432,7 @@
         "applyFilters": "Giving a network its own port can cut the whole wired network for a moment.",
         "filteringAgain": "The router stopped filtering networks by port. Applying turns it back on, which can cut the whole wired network for a moment.",
         "applied": "Applied. The router and the Wi-Fi are up to date.",
+        "wifiStuck": "The Wi-Fi saved for this router is not on {names} yet. Polaris keeps retrying; if it stays like this, check that the controller is reachable.",
         "wifiFailed": "The router was updated, but the Wi-Fi could not be updated on: {names}. Apply again to retry.",
         "wifiPending": "The router was updated, but the UniFi controller is not ready yet, so the Wi-Fi was not sent to the access points. Apply again in a minute.",
         "homeAutomationName": "Home automation",
@@ -438,7 +442,12 @@
         "homeNoRouter": "Add your router first",
         "homeNoRouterBody": "The home automation network lives on its own VLAN of the router, and your access points broadcast it.",
         "homeNoUnifi": "No access point controller yet: the network works on cable, but nothing broadcasts its Wi-Fi.",
-        "homeAutomationHint": "Devices here reach Polaris and, if you allow it, the internet; never your phones or computers. The port to your access point is set in Router > Network equipment.",
+        "homeAutomationHint": "The network your smart home devices join. Devices on it reach Polaris and, if you allow it, the internet, never your phones or computers.",
+        "homeServerPortMissing": "Polaris does not know which router port it is plugged into yet, so it cannot reach this network.",
+        "chooseServerPort": "Choose it in Router",
+        "homeNetworkPick": "Network for home devices",
+        "homeNetworkNone": "Choose a network",
+        "homeNetworkTrusted": "{name} is a trusted network: devices on it can reach your phones and computers. Choose the network your smart devices use.",
         "wanTitle": "Internet lines",
         "wanMode": "How lines are used",
         "wanModes": {
@@ -625,6 +634,11 @@
         "reservationAddress": "Address",
         "addReservation": "Add a fixed address",
         "bands": "Bands",
+        "broadcastOn": "Broadcast on",
+        "broadcastAll": "All access points",
+        "broadcastGroups": "Only these groups",
+        "groupName": "{name} ({count})",
+        "broadcastHint": "An access point holds up to 8 Wi-Fi networks. Groups come from your UniFi controller.",
         "bandsHint": "None checked: 2.4 and 5 GHz. 6 GHz needs WPA3.",
         "bandNames": {
             "2g": "2.4 GHz",
@@ -816,7 +830,43 @@
             "invalid": "Check the name and try again."
         }
     },
+    "wifiShare": {
+        "column": "Share",
+        "show": "Show password",
+        "showNamed": "Show the password of {name}",
+        "share": "Share Wi-Fi",
+        "shareNamed": "Share {name}",
+        "title": "Password of {name}",
+        "shareTitle": "Share {name}",
+        "body": "Anyone who scans the code or reads the password can join this network.",
+        "close": "Close",
+        "errors": {
+            "invalid": "That request was not valid.",
+            "missing": "This network has no saved password to show.",
+            "tooMany": "This network has too many active links. Revoke one first.",
+            "generic": "Could not complete that. Try again."
+        },
+        "link": {
+            "title": "Link",
+            "body": "Anyone with the link sees the name and password until it expires or you revoke it.",
+            "expires": "Expires",
+            "ttl": {
+                "1h": "1 hour",
+                "1d": "1 day",
+                "7d": "7 days"
+            },
+            "oneTime": "Works once",
+            "create": "Create link",
+            "address": "link",
+            "shownOnce": "Copy it now: the address cannot be shown again.",
+            "none": "No active links.",
+            "until": "Until {when}",
+            "once": "works once",
+            "revoke": "Revoke"
+        }
+    },
     "wifiPage": {
+        "perAccessPoint": "An access point can broadcast {max} Wi-Fi networks and one is asked for {count}. Put some of them on groups of access points.",
         "intro": "Every Wi-Fi network of the router: its name, security and bands. Open one to change it.",
         "router": "Router",
         "search": "Search by Wi-Fi name or network",
@@ -879,11 +929,27 @@
         "privateMacHint": "This device uses a made-up address, so its maker cannot be told.",
         "noAddress": "No address",
         "wiredOn": "Port {port}",
+        "seenOn": "On {network}",
         "wifiOn": "{ssid} on {ap}",
         "signal": "{dbm} dBm",
         "notConnected": "Not connected",
         "lastSeen": "Last seen {when}",
         "neverSeen": "Never seen",
+        "ownNetwork": "Main network",
+        "internetSide": {
+            "show": "Show internet side",
+            "hint": "Devices only seen on the port facing your provider, such as the provider's own router. They are not clients of this router.",
+            "badge": "Internet side"
+        },
+        "menu": {
+            "for": "Actions for {name}",
+            "details": "Open details",
+            "rename": "Rename",
+            "copyIp": "Copy IP address",
+            "copyMac": "Copy MAC address",
+            "copied": "{what} copied",
+            "access": "Limit speed or restrict access"
+        },
         "refresh": "Refresh",
         "refreshing": "Refreshing",
         "empty": "No devices yet",
@@ -944,6 +1010,7 @@
             "fixedNo": "No, the address can change",
             "connection": "Connection",
             "port": "Port",
+            "portUnknown": "Not reported; it answers on {network}",
             "accessPoint": "Access point",
             "wifiName": "Wi-Fi",
             "band": "Band",
@@ -1153,6 +1220,163 @@
         "errors": {
             "invalid": "Check the highlighted fields.",
             "gone": "That network no longer has a portal. Reload to see the current list."
+        }
+    },
+    "ipServices": {
+        "errors": {
+            "invalid": "Check the highlighted fields.",
+            "noCertificates": "This router has no trusted certificate authorities, so it cannot check a DNS over HTTPS server's certificate. Install them from the DNS settings first.",
+            "noNetworks": "No network with a router address was found to send DNS through.",
+            "forcedNeedsRemote": "DNS is forced through this router, so it has to answer devices. Stop forcing DNS before turning off remote requests.",
+            "listed": "The router already has that entry.",
+            "noServers": "DNS over HTTPS needs at least one upstream server to find the resolver by name.",
+            "unknownNetwork": "That network is no longer on the router. Refresh the page.",
+            "unknownInterface": "That interface is no longer on the router. Refresh the page.",
+            "notEditable": "The router manages that entry itself. Polaris cannot change it.",
+            "tooManyEntries": "That is the most DNS entries Polaris adds to one router.",
+            "caInstallFailed": "The certificate authorities could not be installed on the router. Try again."
+        },
+        "fieldErrors": {
+            "invalid": "Check this value.",
+            "badAddress": "Use an IPv4 or IPv6 address.",
+            "badName": "Use a host name such as printer.example.test.",
+            "badTtl": "Use a number of seconds from 1 to 604800.",
+            "badUrl": "Use an https address without a password or query.",
+            "badCache": "Use a size in KiB from 512 to 1048576.",
+            "tooMany": "That is more than fits.",
+            "tooLong": "That is too long.",
+            "badText": "Remove the special characters.",
+            "badInterface": "Pick an interface.",
+            "needsInterfaces": "Pick the local and the internet interface first.",
+            "sameInterface": "The two interfaces must be different."
+        },
+        "dns": {
+            "title": "DNS",
+            "intro": "The router answers every device's name lookups: from its own entries and cache first, then from the servers below.",
+            "servers": "Upstream servers",
+            "serversHint": "One address per line, such as 9.9.9.9.",
+            "dynamicServers": "One address per line. The internet line also gives: {servers}.",
+            "cacheSize": "Cache size (KiB)",
+            "cacheSizeHint": "At least {min}.",
+            "maxTtl": "Longest an answer is kept (seconds)",
+            "maxTtlHint": "Up to {max}, one week.",
+            "allowRemote": "Answer devices on the network",
+            "allowRemoteForced": "On while DNS is forced through the router: devices need it to answer them.",
+            "allowRemoteHint": "Off, only the router itself can use these DNS settings.",
+            "doh": "DNS over HTTPS",
+            "dohHint": "Encrypts the router's lookups. The server's certificate is always checked.",
+            "dohUrl": "Server address",
+            "providers": {
+                "off": "Off",
+                "cloudflare": "Cloudflare",
+                "google": "Google",
+                "quad9": "Quad9",
+                "custom": "Another server"
+            }
+        },
+        "force": {
+            "title": "Send every device's DNS through the router",
+            "hint": "A device with its own DNS server is answered by the router anyway.",
+            "noNetworks": "No network with a router address was found.",
+            "confirmTitle": "Send all DNS through the router?",
+            "confirmBody": "Devices that use another DNS server, such as a phone with private DNS, get the router's answers instead. A device that insists on its own server may stop resolving names.",
+            "confirm": "Send through the router"
+        },
+        "entries": {
+            "title": "Names the router answers",
+            "add": "Add name",
+            "empty": "No names yet. Add one to reach a device by name on the network.",
+            "disabled": "off",
+            "readOnly": "Managed by the router",
+            "editTitle": "Edit a name",
+            "addTitle": "Add a name",
+            "body": "Devices that ask the router for this name get this answer.",
+            "type": "Kind",
+            "types": {
+                "A": "A (IPv4 address)",
+                "AAAA": "AAAA (IPv6 address)",
+                "CNAME": "CNAME (another name)"
+            },
+            "name": "Name",
+            "nameHint": "Lowercase letters, digits, dots and dashes.",
+            "target": "Points to",
+            "address": "Address",
+            "ttl": "Time to live (seconds)",
+            "ttlHint": "How long devices keep the answer.",
+            "comment": "Note",
+            "removeTitle": "Remove {name}?",
+            "removeBody": "Devices stop finding it by that name."
+        },
+        "cache": {
+            "title": "Cache",
+            "used": "{kib} KiB used",
+            "show": "Show",
+            "hide": "Hide",
+            "flush": "Flush cache",
+            "search": "Search names",
+            "empty": "The cache is empty.",
+            "shown": "Showing {shown} of {matching} matching, {total} in the cache."
+        },
+        "internet": {
+            "title": "Internet name and UPnP"
+        },
+        "cloud": {
+            "title": "MikroTik name (IP Cloud)",
+            "hint": "Gives the router a name that follows its address when the provider changes it. MikroTik learns the router's address.",
+            "name": "Name",
+            "address": "Address",
+            "waiting": "Waiting for the router",
+            "missing": "This router has no IP Cloud."
+        },
+        "upnp": {
+            "title": "UPnP",
+            "hint": "Lets devices open ports on the internet by themselves.",
+            "risk": "Any device or app on the local network can open a port to the internet without asking. Leave it off unless a game console or camera needs it.",
+            "confirmTitle": "Turn on UPnP?",
+            "confirm": "Turn on",
+            "missing": "This router has no UPnP.",
+            "internal": "Local interface",
+            "internalHint": "The one your devices are on.",
+            "external": "Internet interface",
+            "externalHint": "The one facing the internet.",
+            "addInternal": "Add a local interface",
+            "removeInternal": "Remove {name}",
+            "pick": "Choose",
+            "same": "Pick two different interfaces.",
+            "mappings": "Ports opened by devices",
+            "noMappings": "No device has opened a port."
+        },
+        "connections": {
+            "title": "Connections",
+            "show": "Show",
+            "hide": "Hide",
+            "intro": "What is passing through the router now, busiest first. End one to make the device start over.",
+            "protocol": "Protocol",
+            "anyProtocol": "Any protocol",
+            "protocols": {
+                "tcp": "TCP",
+                "udp": "UDP",
+                "icmp": "ICMP",
+                "other": "Other"
+            },
+            "client": "Device or address",
+            "src": "From address",
+            "dst": "To address",
+            "totals": "{all} connections: {tcp} TCP, {udp} UDP, {other} other. {matching} match.",
+            "cut": "Only the first part of a very large table was read.",
+            "empty": "No connection matches.",
+            "endTitle": "End this connection?",
+            "endBody": "{connection} is closed. The device opens a new one if it still needs it.",
+            "end": "End connection",
+            "previous": "Previous page",
+            "next": "Next page"
+        },
+        "authorities": {
+            "missing": "This router trusts no certificate authority, so it cannot check a DNS over HTTPS server. Install the public set first.",
+            "install": "Install trusted certificate authorities",
+            "confirmTitle": "Install trusted certificate authorities?",
+            "confirmBody": "Puts the public certificate authorities Polaris itself trusts (the Mozilla set) on the router. It takes up to a minute. A later run replaces them.",
+            "confirm": "Install"
         }
     }
 }

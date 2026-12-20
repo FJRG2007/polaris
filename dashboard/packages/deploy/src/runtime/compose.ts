@@ -323,7 +323,11 @@ export class ComposeRuntime implements RuntimeDriver {
         let imageTag: string;
         let kept: string | null;
         try {
-            kept = (await loadPrebuilt(plan, ctx)) ?? (await rollbackImageOf(plan, ctx));
+            // A service on the host's network always runs the registry's image: a
+            // kept release is a retag of it, which the daemon cannot vouch for.
+            kept = plan.hostNetwork
+                ? null
+                : ((await loadPrebuilt(plan, ctx)) ?? (await rollbackImageOf(plan, ctx)));
         } catch (error) {
             return fail(ctx, reasonOf(error, RELEASE_IMAGE_GONE));
         }
@@ -418,7 +422,7 @@ export class ComposeRuntime implements RuntimeDriver {
                     deployFailureReason(reasonOf(error, ""), "the image could not be copied")
                 );
             }
-        } else if (!kept) {
+        } else if (!kept && !plan.hostNetwork) {
             imageTag = await pinRelease(imageTag, plan, ctx);
         }
 

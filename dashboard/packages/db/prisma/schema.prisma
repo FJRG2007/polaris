@@ -2340,6 +2340,9 @@ model SessionState {
     // The freshest session per account - presence and the Spotify pass ask it for
     // a page of accounts at a time.
     @@index([userId, lastSeenAt])
+    // Who was here in the last day, counted across every account on the People
+    // screen.
+    @@index([lastSeenAt])
     // The other half of the same question: a session that moved to the address
     // is recorded here rather than on the session row.
     @@index([ip])
@@ -2365,6 +2368,11 @@ model SessionDevice {
     userId      String   @db.Uuid
     // The computer's own name, where a native client read it. Never a guess.
     label       String?
+    // The name the account gave it on the sessions screen, and when. Shown
+    // marked as the user's, with the detected one still beside it: a name
+    // anyone signed in can type never passes for what Polaris saw.
+    customLabel   String?
+    customLabelAt DateTime?
     // The system family (Windows, macOS, ...) and, where a native client said, its version.
     os          String?
     osVersion   String?
@@ -2399,6 +2407,10 @@ model SessionDeviceProof {
     kind     String
     value    String
     deviceId String @db.Uuid
+    // When the account put this proof on the device by hand (Account >
+    // Sessions, "Same device as"), rather than a proof joining it: shown as
+    // the user's doing, never read as proof.
+    joinedByUserAt DateTime?
 
     device SessionDevice @relation(fields: [deviceId], references: [id], onDelete: Cascade)
 
@@ -4677,6 +4689,9 @@ model GeoIpCache {
     // Whoever the address belongs to - the ISP, or the hosting company when it is
     // a rented machine, which is itself worth reading.
     network     String?
+    // Where on the map, when the provider said (Dymo does).
+    latitude    Float?
+    longitude   Float?
     source      String?
     updatedAt   DateTime @updatedAt
 }
@@ -7260,6 +7275,46 @@ model MetricRollup {
     @@index([bucket])
 }
 
+// What a database's Activity charts are drawn from. One row per reading, so a
+// chart of the last day is a read of our own table and never a query against
+// the user's database. `subject` names what is sampled ("c:<connection id>" for
+// a saved connection, "m:<database id>" for one Polaris runs), and is a bare
+// string rather than a foreign key so a connection that is deleted leaves rows
+// that age out by retention instead of blocking the delete.
+//
+// resolution "raw" is a reading every minute holding the engine's cumulative
+// counters, kept two days. resolution "hour" is one row per UTC hour holding how
+// far each counter advanced inside it, kept ninety days. Both are bounded by the
+// collector's own pruning, so the table cannot grow without limit.
+model DatabaseSample {
+    subject    String
+    resolution String
+    ts         DateTime
+    values     Json
+
+    @@id([subject, resolution, ts])
+    @@index([resolution, ts])
+}
+
+// Which databases the collector reads. A database is watched from the moment
+// somebody opens its Activity and for two weeks after the last time they did,
+// so Polaris never holds a connection open to a database nobody looks at.
+// `userId` is the account whose access the collector re-resolves the address
+// with on every reading, so losing access stops the collection.
+model DatabaseWatch {
+    subject       String    @id
+    // connection | managed
+    kind          String
+    userId        String    @db.Uuid
+    ownerId       String    @db.Uuid
+    lastViewedAt  DateTime  @default(now())
+    lastSampledAt DateTime?
+    // Consecutive readings that failed. The collector backs off past a few.
+    failures      Int       @default(0)
+
+    @@index([lastViewedAt])
+}
+
 // ---------------------------------------------------------------------------
 // Watch (monitoring and alerting)
 // ---------------------------------------------------------------------------
@@ -9262,6 +9317,11 @@ model AnalyticsSite {
     labRuns  AnalyticsLabRun[]
     annotations AnalyticsAnnotation[]
     rejections  AnalyticsRejection[]
+    visitors    AnalyticsVisitor[]
+    heatmapCells   AnalyticsHeatmapCell[]
+    heatmapTargets AnalyticsHeatmapTarget[]
+    heatmapPages   AnalyticsHeatmapPage[]
+    replays        AnalyticsReplay[]
 
     /// How often Polaris audits the site's home page with Lighthouse: off | daily | weekly | monthly.
     labFrequency String    @default("off")
@@ -9299,6 +9359,10 @@ model AnalyticsSession {
     os             String
     device         String
     country        String?
+    /// Below the country, filled after the visit by the shared geolocation. Null until
+    /// looked up, "" when the lookup had nothing to say.
+    city           String?
+    region         String?
     language       String?
     screen         String?
     referrerKind   String
@@ -9318,15 +9382,75 @@ model AnalyticsSession {
     distinctId     String?
     /// What `polaris.identify()` said about the visitor, as a JSON string object.
     data           String?
+    /// The visitor id: this site's keyed hash of the browser's fingerprint, only on
+    /// a site that has it on and only once the page said it may be used. Stable
+    /// across days, and joins to nothing outside this site.
+    visitorKey     String?
+    /// The profile this visit belongs to, once there is one (an identified or
+    /// fingerprinted visitor).
+    visitorId      String?  @db.Uuid
+    /// What the user agent or the browser said about the device itself.
+    deviceBrand    String?
+    deviceModel    String?
+    /// The page's viewport, "1280x720", and the pixel ratio of the screen.
+    viewport       String?
+    pixelRatio     Float?
 
     site   AnalyticsSite    @relation(fields: [siteId], references: [id], onDelete: Cascade)
+    visitor AnalyticsVisitor? @relation(fields: [visitorId], references: [id], onDelete: SetNull)
     events AnalyticsEvent[]
     vitals AnalyticsVital[]
 
+    @@index([siteId, visitorId])
+    @@index([siteId, visitorKey])
     @@index([siteId, startedAt])
     @@index([siteId, lastSeenAt])
     @@index([siteId, distinctId])
     @@index([lastSeenAt])
+}
+
+/// Somebody a site's visits can be tied together for: a person the site named with
+/// `polaris.identify()` or the API, or a browser recognized across days by its
+/// per-site visitor id. One row per person; the browsers known to be theirs are
+/// the `AnalyticsVisitorKey` rows.
+model AnalyticsVisitor {
+    id         String   @id @default(uuid(7)) @db.Uuid
+    siteId     String   @db.Uuid
+    /// The visitor id this row was first made for; null when the site named the
+    /// person before any browser was seen.
+    visitorKey String?
+    /// The site's own id for the person.
+    distinctId String?
+    email      String?
+    /// What is known about them, a JSON object. Written by merging, never by
+    /// replacing, so one call cannot erase what another said.
+    traits     String   @default("{}")
+    country    String?
+    firstSeen  DateTime
+    lastSeen   DateTime
+
+    site     AnalyticsSite         @relation(fields: [siteId], references: [id], onDelete: Cascade)
+    keys     AnalyticsVisitorKey[]
+    sessions AnalyticsSession[]
+
+    @@unique([siteId, distinctId])
+    @@index([siteId, lastSeen])
+    @@index([siteId, firstSeen])
+    @@index([siteId, email])
+    @@index([siteId, visitorKey])
+}
+
+/// A browser's visitor id and the person it belongs to. Several browsers can be
+/// one person, which is what "alias" means here.
+model AnalyticsVisitorKey {
+    siteId    String @db.Uuid
+    visitorKey String
+    visitorId String @db.Uuid
+
+    visitor AnalyticsVisitor @relation(fields: [visitorId], references: [id], onDelete: Cascade)
+
+    @@id([siteId, visitorKey])
+    @@index([visitorId])
 }
 
 /// A pageview or a custom event.
@@ -9381,6 +9505,132 @@ model AnalyticsVital {
 
     @@index([siteId, at])
     @@index([sessionId])
+}
+
+/// One bucket of a heatmap: how many clicks (or sampled mouse positions) landed in a
+/// cell of the page's grid on a day, or how many views scrolled to a depth. Counts
+/// only - never an event, a text or a value - which is what lets a heatmap be kept
+/// for as long as the daily totals are.
+model AnalyticsHeatmapCell {
+    siteId   String   @db.Uuid
+    /// The grouped route, as on AnalyticsEvent.
+    path     String
+    /// mobile | tablet | desktop, by the width of the window.
+    viewport String
+    /// click | move | scroll
+    kind     String
+    day      DateTime @db.Date
+    /// Column: percent of the page width (click), or the depth step (scroll).
+    bx       Int
+    /// Row: pixels down the page, in steps (click and move); 0 for scroll.
+    by       Int
+    count    Int
+
+    site AnalyticsSite @relation(fields: [siteId], references: [id], onDelete: Cascade)
+
+    @@id([siteId, path, viewport, kind, day, bx, by])
+    @@index([day])
+}
+
+/// Which elements were clicked, by a hash of their position in the page's own
+/// structure. The tag is the only readable part; text and values are never sent.
+model AnalyticsHeatmapTarget {
+    siteId   String   @db.Uuid
+    path     String
+    viewport String
+    day      DateTime @db.Date
+    hash     String
+    tag      String
+    count    Int
+
+    site AnalyticsSite @relation(fields: [siteId], references: [id], onDelete: Cascade)
+
+    @@id([siteId, path, viewport, day, hash])
+    @@index([day])
+}
+
+/// The pages a site has heatmap data for, for the list the viewer starts from.
+model AnalyticsHeatmapPage {
+    siteId   String   @db.Uuid
+    path     String
+    viewport String
+    /// Views that reported, and clicks they made.
+    views    Int      @default(0)
+    clicks   Int      @default(0)
+    /// A real address of the page (no query), which the viewer loads.
+    sample   String
+    /// Tallest the page was seen, in pixels.
+    height   Int      @default(0)
+    lastAt   DateTime
+
+    site AnalyticsSite @relation(fields: [siteId], references: [id], onDelete: Cascade)
+
+    @@id([siteId, path, viewport])
+    @@index([siteId, lastAt])
+    @@index([lastAt])
+}
+
+/// One recorded visit. The recording itself is a run of gzip chunks in the
+/// uploads storage (AnalyticsReplayChunk); this row is what the list filters on.
+model AnalyticsReplay {
+    /// Chosen by the recorder, so chunks can be sent before any row exists.
+    id           String   @id @db.Uuid
+    siteId       String   @db.Uuid
+    /// The analytics session the recording belongs to, when it has been seen yet.
+    sessionId    String
+    startedAt    DateTime
+    lastAt       DateTime
+    durationMs   Int      @default(0)
+    chunks       Int      @default(0)
+    events       Int      @default(0)
+    /// Compressed bytes held in storage.
+    bytes        Int      @default(0)
+    clicks       Int      @default(0)
+    rageClicks   Int      @default(0)
+    deadClicks   Int      @default(0)
+    /// Custom events of the session, refreshed with every chunk.
+    customEvents Int      @default(0)
+    pages        Int      @default(1)
+    entryPath    String
+    width        Int      @default(0)
+    height       Int      @default(0)
+    maskText     Boolean  @default(false)
+    /// Whether the session's own row has been read for the columns below yet.
+    linked       Boolean  @default(false)
+    country      String?
+    browser      String?
+    os           String?
+    device       String?
+    referrerKind   String?
+    referrerSource String?
+
+    site       AnalyticsSite         @relation(fields: [siteId], references: [id], onDelete: Cascade)
+    chunkFiles AnalyticsReplayChunk[]
+
+    @@index([siteId, startedAt])
+    @@index([siteId, country, startedAt])
+    @@index([siteId, device, startedAt])
+    @@index([siteId, referrerSource, startedAt])
+    @@index([siteId, rageClicks, startedAt])
+    @@index([siteId, customEvents, startedAt])
+    @@index([sessionId])
+    @@index([startedAt])
+}
+
+/// One flushed piece of a recording, as a gzip file of rrweb events.
+model AnalyticsReplayChunk {
+    replayId     String   @db.Uuid
+    seq          Int
+    /// The storage connection it was written to; null is the disk Polaris runs on.
+    connectionId String?
+    path         String
+    bytes        Int
+    events       Int
+    createdAt    DateTime @default(now())
+
+    replay AnalyticsReplay @relation(fields: [replayId], references: [id], onDelete: Cascade)
+
+    @@id([replayId, seq])
 }
 
 /// A day of traffic, folded down.
@@ -14043,7 +14293,8 @@ model PlaceFloor {
 /// A name a place's devices can carry across rooms - "Ceiling", "Night lights",
 /// "Window side" - so an automation can name part of a room, or the same kind
 /// of thing in several, the way a room names all of one. A device carries up
-/// to 20 of them; deleting one leaves its devices where they are.
+/// to 20 of them; deleting one leaves its devices where they are. The lights
+/// that carry one are also a group that can be controlled as one.
 model PlaceLabel {
     id             String @id @default(uuid(7)) @db.Uuid
     // The Home install this belongs to, per the InstalledApp precedent of not
@@ -14051,6 +14302,9 @@ model PlaceLabel {
     installedAppId String @db.Uuid
     placeId        String @db.Uuid
     name           String
+    /// Whether the lights that carry it copy each other: one switched, dimmed or
+    /// colored and the rest follow, either way. Off is a label that only names.
+    keepInSync     Boolean @default(false)
 
     createdAt DateTime @default(now())
     updatedAt DateTime @updatedAt
@@ -14159,6 +14413,11 @@ model Camera {
     /// what finds the camera again after DHCP or a move hands it another IP.
     /// Null until then, and always on a camera reached through another server.
     hardwareAddress String?
+    /// Where it was before it was found again by `hardwareAddress` at a new
+    /// address, and when. Shown on the camera as a notice; null when it has
+    /// never moved.
+    addressMovedFrom String?
+    addressMovedAt   DateTime?
     rtspPort        Int     @default(554)
     /// The ONVIF service port when it speaks ONVIF: 80 on most, 2020 on Tapo.
     /// Null when it does not, which is what makes the movement controls absent
@@ -23775,4 +24034,36 @@ model RouterPortalGuest {
     @@index([routerId, networkId, createdAt])
     @@index([createdAt])
     @@index([expiresAt])
+}
+
+// A device a router has seen and the name an operator gave it, one row per device
+// instead of one document per router, so a building's tens of thousands of devices
+// are written and read a row at a time.
+model RouterKnownClient {
+    id        String   @id @default(uuid(7)) @db.Uuid
+    routerId  String   @db.Uuid
+    mac       String
+    name      String   @default("")
+    firstSeen DateTime
+    lastSeen  DateTime
+    // Seen on the provider's side of the router: not a client, kept hidden once gone.
+    line      Boolean  @default(false)
+
+    @@unique([routerId, mac])
+    @@index([routerId, lastSeen, id])
+}
+
+// Which addresses a device held and when: the IP history of a device.
+model RouterClientAddress {
+    id        String   @id @default(uuid(7)) @db.Uuid
+    routerId  String   @db.Uuid
+    mac       String
+    address   String
+    network   String   @default("")
+    firstSeen DateTime
+    lastSeen  DateTime
+
+    @@unique([routerId, mac, address])
+    @@index([routerId, address, lastSeen])
+    @@index([lastSeen])
 }

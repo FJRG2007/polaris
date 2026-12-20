@@ -160,6 +160,7 @@ network or from anywhere, and lists its steps.
 | Smart Life / Tuya Smart app      | From anywhere | The User Code from the app (Me > gear > Account and Security), then scan the code Polaris shows with the same app                                                                                                                                                     |
 | Tuya cloud project (advanced)    | From anywhere | Access ID, Access Secret and data center of a Tuya IoT console project linked to your app account. Its free IoT Core trial ends; when it does, the connection offers **Switch to Smart Life / Tuya Smart app**, which keeps every device's name, room and automations |
 | Tapo on your own network         | Same network  | The device's IP address and your Tapo app email and password, one connection per device                                                                                                                                                                               |
+| Tapo camera                      | Same network  | Opens the Cameras screen with Tapo already picked; give it there like any other camera, with the device's address and your Tapo app email and password                                                                                                                |
 | Kasa on your own network         | Same network  | The device's IP address; the TP-Link account only on newer firmware                                                                                                                                                                                                   |
 | Shelly on your own network       | Same network  | The Shelly's IP address, and its password if you set one                                                                                                                                                                                                              |
 | Hue Bridge                       | Same network  | The bridge's IP address; press its link button, then Connect within 30 seconds                                                                                                                                                                                        |
@@ -174,10 +175,14 @@ network or from anywhere, and lists its steps.
 | Nuki Web account                 | From anywhere | An API token from Nuki Web that may see and operate your locks                                                                                                                                                                                                        |
 | Nuki on your own network         | Same network  | The address and credentials of the MQTT broker you entered in the Nuki app                                                                                                                                                                                            |
 | A broker on your own network     | Same network  | The address and credentials of an MQTT broker that devices announce themselves on                                                                                                                                                                                     |
+| Matter light, plug, switch or remote | Same network | The 11-digit pairing code, or the QR text starting with `MT:`, from the device's own app (share with another app); its address only if Polaris cannot find it by itself |
 
-Give a device a fixed address in your router where you can, so it keeps
-answering at the address you typed. Hue Bluetooth bulbs and Philips TVs are
-listed but cannot be connected; the screen says why.
+A device with one of these "Same network" addresses is also followed by its
+MAC: if it answers at a different address later, such as after it moves to
+another network, Polaris finds it there and keeps using it. Hue Bluetooth bulbs
+and Philips TVs are listed but cannot be connected; the screen says why. A
+Matter device that needs Thread rather than Wi-Fi also needs a Thread border
+router already on your network; the screen names that if none answers.
 
 ## Linear and Jira
 

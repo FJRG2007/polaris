@@ -30,17 +30,24 @@ type GatePurpose =
     | "breach-response"
     | "ownership-transfer"
     | "lower-security"
-    | "account-profile";
+    | "account-profile"
+    | "router-wifi";
 
 const COPY_KEY: Record<
     GatePurpose,
-    "deviceSecurity" | "breachResponse" | "ownershipTransfer" | "lowerSecurity" | "accountProfile"
+    | "deviceSecurity"
+    | "breachResponse"
+    | "ownershipTransfer"
+    | "lowerSecurity"
+    | "accountProfile"
+    | "routerWifi"
 > = {
     "device-security": "deviceSecurity",
     "breach-response": "breachResponse",
     "ownership-transfer": "ownershipTransfer",
     "lower-security": "lowerSecurity",
-    "account-profile": "accountProfile"
+    "account-profile": "accountProfile",
+    "router-wifi": "routerWifi"
 };
 
 interface Waiting {

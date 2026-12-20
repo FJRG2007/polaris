@@ -10,6 +10,7 @@
  */
 
 import { useWords } from "./words";
+import { PolarBrowserRow } from "./polar-row";
 import * as polar from "@/lib/polar-panel";
 import * as filling from "@/lib/page-filling";
 import * as launcherStore from "@/lib/launcher-settings";
@@ -638,6 +639,7 @@ export function Settings({
                         )}
                         onChange={chooseChat}
                     />
+                    <PolarBrowserRow />
                 </SettingsSection>
             ) : null}
         </main>

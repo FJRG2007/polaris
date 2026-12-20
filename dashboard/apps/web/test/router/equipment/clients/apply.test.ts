@@ -9,6 +9,8 @@ import * as fx from "../fixtures/replay";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const settings = new Map<string, string>();
+const fake = await vi.hoisted(async () => (await import("./known-db")).knownDb());
+vi.mock("@polaris/db", () => ({ prisma: fake.prisma }));
 const ROUTER_ID = "0b6f1c0e-5a3d-4c1e-9d7a-2f4b8c6d1e90";
 
 vi.mock("@/lib/setting-store", () => ({
@@ -102,6 +104,7 @@ const PLAN = {
 
 beforeEach(() => {
     settings.clear();
+    fake.reset();
     view.devices = [];
     applied.length = 0;
     clients.forgetClients(ROUTER_ID);

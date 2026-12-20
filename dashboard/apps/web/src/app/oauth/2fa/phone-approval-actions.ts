@@ -12,7 +12,7 @@
 import { z } from "zod";
 import { describeDevice } from "@polaris/core";
 import { recordAudit } from "@/lib/audit-service";
-import { resolveGeo } from "@/lib/geo-service";
+import { locate } from "@/lib/ip-location";
 import { rateLimit } from "@/lib/rate-limit-service";
 import { clientIp, clientUserAgent } from "@/lib/request-context";
 import { challengeIdentifier, pendingTwoFactorUserId } from "@/lib/two-factor-challenge";
@@ -36,7 +36,7 @@ const PLACE_WAIT_MS = 1_500;
 async function approximatePlace(ip: string | undefined): Promise<string | null> {
     if (!ip) return null;
     const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), PLACE_WAIT_MS));
-    const geo = await Promise.race([resolveGeo(ip).catch(() => null), timeout]);
+    const geo = await Promise.race([locate(ip).catch(() => null), timeout]);
     if (!geo) return null;
     return [geo.city, geo.country].filter(Boolean).join(", ") || null;
 }

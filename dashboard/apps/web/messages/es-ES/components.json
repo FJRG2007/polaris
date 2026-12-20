@@ -138,6 +138,19 @@
     "errors": {
         "unreachable": "Servidor inaccesible"
     },
+    "wifiShare": {
+        "name": "Nombre de red",
+        "password": "Contraseña",
+        "qrLabel": "Código QR para unirse a {name}",
+        "qrHint": "Apunta la cámara del móvil al código para unirte.",
+        "public": {
+            "title": "Red Wi-Fi",
+            "gone": "Este enlace ha caducado o se ha revocado.",
+            "busy": "Demasiados intentos. Inténtalo de nuevo en un minuto.",
+            "oneTime": "Este enlace funciona una vez. Muestra la red solo cuando estés listo para unirte.",
+            "show": "Mostrar red"
+        }
+    },
     "publicShell": {
         "open": "Abrir Polaris",
         "signIn": "Entrar",
@@ -1586,8 +1599,7 @@
         "expires": "Caduca",
         "lastUsed": "Último uso",
         "never": "Nunca",
-        "moveUp": "Subir",
-        "moveDown": "Bajar",
+        "reorder": "Reordenar {name} con las flechas",
         "editNamed": "Editar {name}",
         "more": "Más",
         "moreNamed": "Más para {name}",
@@ -1926,6 +1938,10 @@
             "accountProfile": {
                 "title": "Confirma que eres tú",
                 "description": "Esto rebaja la protección de tu cuenta, así que pide una prueba reciente. Vale hasta dos minutos."
+            },
+            "routerWifi": {
+                "title": "Confirma que eres tú",
+                "description": "Esto muestra o comparte una contraseña de Wi-Fi, así que necesita una prueba reciente. Vale hasta dos minutos."
             }
         },
         "usePasskey": "Usar llave",

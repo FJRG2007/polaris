@@ -33,7 +33,10 @@ export async function operateDevice(
     setting: DeviceCommand | undefined,
     /** Where the browser says it is, for a grant fenced to the place. The
      *  assistant has none, so a fenced grant is refused there. */
-    where: core.ReportedLocation | null = null
+    where: core.ReportedLocation | null = null,
+    /** Beyond the device: whether lights kept in sync with it follow (the
+     *  default). Off when the caller already sent to the whole group. */
+    options: devices.ActOptions = {}
 ): Promise<DeviceView> {
     const lent = await requireDeviceControl(user, deviceId, action);
     const near = lent?.nearbyMeters
@@ -45,7 +48,14 @@ export async function operateDevice(
         : false;
     let device: DeviceView;
     try {
-        device = await devices.actOnDevice(installedAppId, deviceId, action, user.name, setting);
+        device = await devices.actOnDevice(
+            installedAppId,
+            deviceId,
+            action,
+            user.name,
+            setting,
+            options
+        );
     } catch (caught) {
         if (lent) {
             await host.accessGrants.recordGrantUse({

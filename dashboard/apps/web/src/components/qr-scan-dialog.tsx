@@ -34,6 +34,27 @@ const SCAN_INTERVAL_MS = 220;
  *  12-megapixel photograph is a second of work per attempt. */
 const MAX_SIDE = 1600;
 
+/** The browser's own barcode reader, where it has one (Chrome, Edge, recent
+ *  Safari). Faster and better with a small or tilted code than the script
+ *  decoder, which stays as the fallback everywhere else. */
+interface NativeDetector {
+    detect(source: ImageBitmapSource): Promise<{ rawValue: string }[]>;
+}
+
+function nativeDetector(): NativeDetector | null {
+    const Detector = (
+        window as unknown as {
+            BarcodeDetector?: new (options: { formats: string[] }) => NativeDetector;
+        }
+    ).BarcodeDetector;
+    if (!Detector) return null;
+    try {
+        return new Detector({ formats: ["qr_code"] });
+    } catch {
+        return null;
+    }
+}
+
 /** The dialog's words, in the caller's namespace. */
 export interface QrScanCopy {
     readonly title: string;
@@ -42,6 +63,9 @@ export interface QrScanCopy {
     readonly stop: string;
     readonly upload: string;
     readonly noCamera: string;
+    /** The camera was refused by the person or the browser's settings; falls
+     *  back to `noCamera` when a caller has no separate sentence for it. */
+    readonly denied?: string;
     readonly notFound: string;
     readonly notPicture: string;
 }
@@ -55,12 +79,14 @@ export function QrScanDialog({
     open,
     copy,
     acceptsText,
+    reject,
     onFound,
     onOpenChange
 }: {
     open: boolean;
     copy: QrScanCopy;
     acceptsText: (text: string) => boolean;
+    reject?: (value: string) => string | null;
     onFound: (value: string) => void;
     onOpenChange: (open: boolean) => void;
 }) {
@@ -70,7 +96,7 @@ export function QrScanDialog({
                 <DialogHeader>
                     <DialogTitle>{copy.title}</DialogTitle>
                 </DialogHeader>
-                <QrScanPanel open={open} copy={copy} acceptsText={acceptsText} onFound={onFound} onDone={() => onOpenChange(false)} />
+                <QrScanPanel open={open} copy={copy} acceptsText={acceptsText} reject={reject} onFound={onFound} onDone={() => onOpenChange(false)} />
             </DialogContent>
         </Dialog>
     );
@@ -81,6 +107,7 @@ export function QrScanPanel({
     open,
     copy,
     acceptsText,
+    reject,
     onFound,
     onDone
 }: {
@@ -89,6 +116,9 @@ export function QrScanPanel({
     copy: QrScanCopy;
     /** Whether pasted text is itself the value (a link offered beside the square). */
     acceptsText: (text: string) => boolean;
+    /** A sentence when a code that was read is not the kind wanted. The scan
+     *  goes on looking after one, so a wrong square in view does not end it. */
+    reject?: (value: string) => string | null;
     /** What the code said, verbatim. The caller decides whether it is the kind
      *  of link it wanted. */
     onFound: (value: string) => void;
@@ -119,31 +149,60 @@ export function QrScanPanel({
                 if (!live) return;
                 element.srcObject = stream;
                 await element.play();
-            } catch {
+            } catch (failure) {
                 if (!live) return;
+                const name = failure instanceof DOMException ? failure.name : "";
                 setScanning(false);
-                setError(copy.noCamera);
+                setError(
+                    name === "NotAllowedError" || name === "SecurityError"
+                        ? (copy.denied ?? copy.noCamera)
+                        : copy.noCamera
+                );
                 return;
             }
 
+            const native = nativeDetector();
             const { default: jsQR } = await import("jsqr");
+            if (!live) return;
             const canvas = document.createElement("canvas");
             const context = canvas.getContext("2d", { willReadFrequently: true });
             if (!context) return;
 
+            let busy = false;
             timer = window.setInterval(() => {
-                if (!element.videoWidth) return;
-                canvas.width = element.videoWidth;
-                canvas.height = element.videoHeight;
-                context.drawImage(element, 0, 0, canvas.width, canvas.height);
-                const frame = context.getImageData(0, 0, canvas.width, canvas.height);
-                const found = jsQR(frame.data, frame.width, frame.height, {
-                    inversionAttempts: "dontInvert"
-                });
-                if (!found?.data) return;
-                window.clearInterval(timer);
-                onFound(found.data);
-                onDone();
+                if (busy || !element.videoWidth) return;
+                busy = true;
+                void (async () => {
+                    try {
+                        let value = "";
+                        if (native) {
+                            value = (await native.detect(element))[0]?.rawValue ?? "";
+                        } else {
+                            canvas.width = element.videoWidth;
+                            canvas.height = element.videoHeight;
+                            context.drawImage(element, 0, 0, canvas.width, canvas.height);
+                            const frame = context.getImageData(0, 0, canvas.width, canvas.height);
+                            value =
+                                jsQR(frame.data, frame.width, frame.height, {
+                                    inversionAttempts: "dontInvert"
+                                })?.data ?? "";
+                        }
+                        if (!value || !live) return;
+                        const refusal = reject?.(value) ?? null;
+                        if (refusal) {
+                            setError(refusal);
+                            return;
+                        }
+                        window.clearInterval(timer);
+                        live = false;
+                        onFound(value);
+                        onDone();
+                    } catch {
+                        // A frame that cannot be read is skipped; the next one is tried.
+                    } finally {
+                        busy = false;
+                    }
+                })();
             }, SCAN_INTERVAL_MS);
         };
 
@@ -187,14 +246,24 @@ export function QrScanPanel({
             // Both ways round here, unlike the camera: a screenshot may be of a
             // dark-mode page, where the code is light on dark and the ordinary
             // reading finds nothing.
-            const found = jsQR(frame.data, frame.width, frame.height, {
-                inversionAttempts: "attemptBoth"
-            });
-            if (!found?.data) {
+            const value =
+                (await nativeDetector()
+                    ?.detect(canvas)
+                    .then((codes) => codes[0]?.rawValue)
+                    .catch(() => undefined)) ||
+                jsQR(frame.data, frame.width, frame.height, {
+                    inversionAttempts: "attemptBoth"
+                })?.data;
+            if (!value) {
                 setError(copy.notFound);
                 return;
             }
-            onFound(found.data);
+            const refusal = reject?.(value) ?? null;
+            if (refusal) {
+                setError(refusal);
+                return;
+            }
+            onFound(value);
             onDone();
         } catch {
             setError(copy.notPicture);

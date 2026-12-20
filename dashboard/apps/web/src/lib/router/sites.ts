@@ -18,10 +18,10 @@ export const SITES_KEY = "router.sites";
 /** A copy of an unreadable `router.sites`, so a fresh one never overwrites it unseen. */
 export const SITES_BACKUP_KEY = "router.sites.unreadable";
 
-/** Houses, offices and a cabin or two, not a fleet. */
-export const MAX_SITES = 32;
-export const MAX_MEMBERS = 256;
-export const MAX_GATEWAYS = 64;
+/** Bounds on one stored document, sized for a company's sites and gateways; memory is the real limit. */
+export const MAX_SITES = 4096;
+export const MAX_MEMBERS = 65_536;
+export const MAX_GATEWAYS = 4096;
 /** The most servers named as having seen one gateway. */
 const MAX_SEEN_BY = 16;
 

@@ -25,6 +25,17 @@ import {
 const FORTNITE = "fortniteclient-win64-shipping.exe";
 
 describe("which game a report is", () => {
+    it("is GTA V Enhanced by its programs and by Rockstar's short code, apart from GTA V", () => {
+        for (const report of [
+            { key: "gta5_enhanced_be.exe", name: "GTAV Enhanced" },
+            { key: "gta5_enhanced.exe", name: "GTA5_Enhanced" },
+            { key: "unlisted.exe", name: "GTAV Enhanced" }
+        ])
+            expect(identifyGame(report).name).toBe("Grand Theft Auto V Enhanced");
+        expect(identifyGame({ key: "gta5_enhanced_be.exe", name: "x" }).key).toBe("gta5_enhanced.exe");
+        expect(identifyGame({ key: "gta5.exe", name: "GTAV" }).name).toBe("Grand Theft Auto V");
+    });
+
     it("is Fortnite for every program and name it has been reported as", () => {
         const reports = [
             { key: FORTNITE, name: "Fortnite" },

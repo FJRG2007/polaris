@@ -91,7 +91,8 @@ export const TOKEN_PATH_PREFIXES = [
     "sa",
     "t",
     "tr",
-    "vs"
+    "vs",
+    "w"
 ];
 
 /** The CLI protocol versions this server speaks, oldest-newest. Written out
@@ -440,6 +441,19 @@ const nextConfig = {
                 {
                     key: "Content-Security-Policy",
                     value: `frame-ancestors 'self'; frame-src 'self' ${PLAYER_ORIGINS.join(" ")} polaris-plugin: polaris-addon:`
+                },
+                { key: "X-Frame-Options", value: "SAMEORIGIN" }
+            ]
+        },
+        // The heatmap viewer frames the site being measured, which is the one place
+        // Polaris draws somebody else's page. Only this screen may; it is still never
+        // framed by another site, and the frame gets a sandbox of its own.
+        {
+            source: "/analytics/heatmaps",
+            headers: [
+                {
+                    key: "Content-Security-Policy",
+                    value: `frame-ancestors 'self'; frame-src 'self' https: ${PLAYER_ORIGINS.join(" ")}`
                 },
                 { key: "X-Frame-Options", value: "SAMEORIGIN" }
             ]

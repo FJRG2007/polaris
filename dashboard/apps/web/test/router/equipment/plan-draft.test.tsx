@@ -24,6 +24,7 @@ import { EMPTY_NETWORK_PLAN, readNetworkDraft } from "@/lib/router/equipment/net
 
 const actions = vi.hoisted(() => ({
     readNetworkPlanAction: vi.fn(),
+    listApGroupsAction: vi.fn(async () => ({ groups: [] })),
     applyNetworkPlanAction: vi.fn(),
     guessServerPortAction: vi.fn(),
     guessTrunkPortsAction: vi.fn(),
@@ -31,6 +32,13 @@ const actions = vi.hoisted(() => ({
     setJoinAlertAction: vi.fn(async () => ({}))
 }));
 vi.mock("@/app/(app)/router/equipment/actions", () => actions);
+vi.mock("@/app/(app)/router/wifi/share-actions", () => ({
+    revealWifiAction: vi.fn(),
+    listWifiLinksAction: vi.fn(async () => ({ links: [] })),
+    createWifiLinkAction: vi.fn(),
+    revokeWifiLinkAction: vi.fn()
+}));
+vi.mock("@/app/(app)/account/step-up-actions", () => ({ proveStepUpAction: vi.fn() }));
 vi.mock("@/app/(app)/router/equipment/portal-dialog", () => ({ PortalDialog: () => null }));
 vi.mock("@/lib/use-password-safety", () => ({ usePasswordBreached: () => false }));
 vi.mock("next/link", () => ({
@@ -680,5 +688,45 @@ describe("what a kept draft may hold", () => {
         };
         expect(readWanDraft({ ...EMPTY_WAN_PLAN, lines: [line] })?.lines).toEqual([line]);
         expect(readWanDraft({ mode: "failover", lines: [{ id: "a1" }] })).toBeNull();
+    });
+});
+
+describe("the home network in Places", () => {
+    const IOT = {
+        ...HOME,
+        id: "netb",
+        name: "Devices",
+        vlan: 40,
+        cidr: "10.11.0.0/24",
+        gateway: "10.11.0.1",
+        role: "iot",
+        wifi: { ssid: "Devices", security: "wpa2" }
+    };
+    const plan = (homeOn: string) =>
+        readNetworkDraft({
+            ...EMPTY_NETWORK_PLAN,
+            trunkPorts: ["ether9"],
+            serverPort: "ether1",
+            networks: [HOME, IOT].map((one) => ({
+                ...one,
+                polarisReach: true,
+                homeAutomation: one.id === homeOn
+            }))
+        })!;
+
+    it("says a trusted network picked as the home one is not where smart devices belong", async () => {
+        actions.readNetworkPlanAction.mockResolvedValue({ plan: plan("home1"), passwordsKept: ["home1", "netb"] });
+        draw("r-home", true);
+        expect(await screen.findByText(/Home is a trusted network/)).toBeTruthy();
+        expect(screen.getByLabelText("Network for home devices")).toBeTruthy();
+        // The port grid is the router's, and Places has no ports to draw in it.
+        expect(screen.queryByText("Port to this Polaris server")).toBeNull();
+    });
+
+    it("says nothing more when the home network is the home automation one", async () => {
+        actions.readNetworkPlanAction.mockResolvedValue({ plan: plan("netb"), passwordsKept: ["home1", "netb"] });
+        draw("r-iot", true);
+        expect(await screen.findByLabelText("Network for home devices")).toBeTruthy();
+        expect(screen.queryByText(/is a trusted network/)).toBeNull();
     });
 });

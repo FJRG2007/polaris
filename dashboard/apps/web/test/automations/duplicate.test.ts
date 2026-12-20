@@ -120,4 +120,11 @@ describe("duplicating an automation", () => {
         ).rejects.toThrow();
         expect(db.created).toEqual([]);
     });
+
+    it("is refused to an account holding the permission for some automations only", async () => {
+        await expect(
+            service.duplicateAutomation({ ...owner, scoped: true }, db.row!.id as string, String)
+        ).rejects.toThrow();
+        expect(db.created).toEqual([]);
+    });
 });

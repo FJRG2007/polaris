@@ -1,0 +1,141 @@
+"use server";
+
+/**
+ * Showing a Wi-Fi network's password and sharing it. An administrator's alone,
+ * like the rest of the Router app, and each of these also needs this session to
+ * have proved itself a moment ago (`router-wifi`): a signed-in screen left open
+ * is not enough to read a password out of the router. Every one is audited with
+ * the network's id and never the password.
+ *
+ * Nothing here changes a network or its Wi-Fi.
+ */
+
+import { z } from "zod";
+import { requireAdmin } from "@/lib/session";
+import { recordAudit } from "@/lib/audit-service";
+import { getTranslations } from "@/lib/i18n/request";
+import { sharingBaseUrl } from "@/lib/domain-service";
+import { stepUpRefusal, type StepUpRefusal } from "@/lib/step-up-gate";
+import { wifiCredentials } from "@/lib/router/equipment/network-service";
+import { WIFI_LINK_TTLS } from "@/lib/router/wifi-share-options";
+import {
+    createLink,
+    listLinks,
+    revokeLink,
+    WifiShareRefusal,
+    type WifiLinkSummary,
+    type WifiShareCredentials
+} from "@/lib/router/wifi-share";
+
+type Failure = { error: string; stepUp?: undefined } | StepUpRefusal;
+type Result<T = object> = Failure | ({ error?: undefined; stepUp?: undefined } & T);
+
+const networkSchema = z.object({
+    routerId: z.string().uuid(),
+    networkId: z.string().regex(/^[a-z0-9]{1,12}$/)
+});
+
+const createSchema = networkSchema.extend({
+    ttl: z.enum(Object.keys(WIFI_LINK_TTLS) as [keyof typeof WIFI_LINK_TTLS]),
+    oneTime: z.boolean()
+});
+
+const revokeSchema = networkSchema.extend({ id: z.string().regex(/^[0-9a-f]{16}$/) });
+
+async function failure(code: "invalid" | "missing" | "tooMany" | "generic"): Promise<Failure> {
+    const t = await getTranslations("router");
+    return { error: t(`wifiShare.errors.${code}`) };
+}
+
+async function failed(error: unknown): Promise<Failure> {
+    if (error instanceof z.ZodError) return failure("invalid");
+    if (error instanceof WifiShareRefusal) return failure(error.code);
+    console.error("polaris: a Wi-Fi sharing action failed:", error);
+    return failure("generic");
+}
+
+/** The network's name and password, for this screen to show and draw the QR from. */
+export async function revealWifiAction(
+    input: unknown
+): Promise<Result<{ credentials: WifiShareCredentials }>> {
+    const user = await requireAdmin();
+    try {
+        const parsed = networkSchema.parse(input);
+        const unproved = await stepUpRefusal(user, "router-wifi");
+        if (unproved) return unproved;
+        const credentials = await wifiCredentials(parsed.routerId, parsed.networkId);
+        if (!credentials) return failure("missing");
+        await recordAudit({
+            actorId: user.id,
+            action: "router.equipment.wifi.reveal",
+            targetType: "network-equipment",
+            targetId: parsed.routerId,
+            metadata: { networkId: parsed.networkId }
+        });
+        return { credentials };
+    } catch (error) {
+        return failed(error);
+    }
+}
+
+export async function listWifiLinksAction(
+    input: unknown
+): Promise<Result<{ links: WifiLinkSummary[] }>> {
+    await requireAdmin();
+    try {
+        const parsed = networkSchema.parse(input);
+        return { links: await listLinks(parsed.routerId, parsed.networkId) };
+    } catch (error) {
+        return failed(error);
+    }
+}
+
+/** A public link to the network. The address is shown once, here: only a hash is kept. */
+export async function createWifiLinkAction(
+    input: unknown
+): Promise<Result<{ url: string; link: WifiLinkSummary }>> {
+    const user = await requireAdmin();
+    try {
+        const parsed = createSchema.parse(input);
+        const unproved = await stepUpRefusal(user, "router-wifi");
+        if (unproved) return unproved;
+        const made = await createLink({ ...parsed, actorId: user.id });
+        await recordAudit({
+            actorId: user.id,
+            action: "router.equipment.wifi.share.create",
+            targetType: "network-equipment",
+            targetId: parsed.routerId,
+            metadata: { networkId: parsed.networkId, ttl: parsed.ttl, oneTime: parsed.oneTime }
+        });
+        return {
+            url: `${await sharingBaseUrl()}/w/${made.token}`,
+            link: {
+                id: made.id,
+                createdAt: Date.now(),
+                expiresAt: made.expiresAt,
+                oneTime: parsed.oneTime
+            }
+        };
+    } catch (error) {
+        return failed(error);
+    }
+}
+
+export async function revokeWifiLinkAction(input: unknown): Promise<Result> {
+    const user = await requireAdmin();
+    try {
+        const parsed = revokeSchema.parse(input);
+        if (!(await revokeLink(parsed.routerId, parsed.networkId, parsed.id)))
+            return failure("missing");
+        await recordAudit({
+            actorId: user.id,
+            action: "router.equipment.wifi.share.revoke",
+            targetType: "network-equipment",
+            targetId: parsed.routerId,
+            metadata: { networkId: parsed.networkId }
+        });
+        return {};
+    } catch (error) {
+        return failed(error);
+    }
+}

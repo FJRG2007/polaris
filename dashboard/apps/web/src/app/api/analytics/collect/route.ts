@@ -117,7 +117,20 @@ export async function POST(request: Request): Promise<NextResponse> {
         timezone: beat.timezone ?? null,
         countryHeader: request.headers.get("cf-ipcountry"),
         distinctId: beat.distinctId ?? null,
-        data: beat.data ?? null
+        data: beat.data ?? null,
+        // What the request itself says about the client; the page's own words
+        // (language, screen) win over these where both exist.
+        acceptLanguage: request.headers.get("accept-language"),
+        clientHints: {
+            brands: request.headers.get("sec-ch-ua"),
+            mobile: request.headers.get("sec-ch-ua-mobile"),
+            platform: request.headers.get("sec-ch-ua-platform")
+        },
+        // Only what the site switched on is used, whatever the script sent.
+        deviceHints: options.deviceDetail ? (beat.hints ?? null) : null,
+        fingerprint: options.visitorId ? (beat.fp ?? null) : null,
+        viewport: beat.viewport ?? null,
+        pixelRatio: beat.dpr ?? null
     };
 
     try {

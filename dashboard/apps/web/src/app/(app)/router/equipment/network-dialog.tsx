@@ -2,13 +2,16 @@
 
 /** One network of a MikroTik router, added or edited in the draft: VLAN, subnet, role, Wi-Fi. */
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import * as ui from "@polaris/ui";
-import { Plus, Trash2 } from "lucide-react";
+import { KeyRound, Plus, Share2, Trash2 } from "lucide-react";
+import * as actions from "./actions";
+import type { ApGroup } from "@/lib/router/equipment/network-service";
 import { Field } from "../router-field";
 import { PortMultiSelect } from "../port-select";
 import type { PortEntry } from "@/lib/router/ports";
 import { AdvancedSection } from "./advanced-section";
+import { ApGroupPicker } from "./ap-group-picker";
 import { PortalFields } from "./portal-fields";
 import { type PortalConfig } from "@/lib/router/portal/schema";
 import { firstHost } from "@/lib/vpn/networks";
@@ -65,7 +68,8 @@ export function NetworkDialog({
     ports,
     passwordKept,
     onClose,
-    onSave
+    onSave,
+    onShare
 }: {
     initial: RouterNetwork;
     /** The router's ports that can be dedicated to this network, with what each already does. */
@@ -73,6 +77,8 @@ export function NetworkDialog({
     passwordKept: boolean;
     onClose: () => void;
     onSave: (network: RouterNetwork, wifiPassword: string | null) => void;
+    /** Show or share the saved password; given only where Polaris keeps one. It closes this dialog. */
+    onShare?: (mode: "password" | "share") => void;
 }) {
     const t = useTranslations("router");
     const [name, setName] = useState(initial.name);
@@ -108,8 +114,22 @@ export function NetworkDialog({
         initial.reservations.map((one) => ({ ...one }))
     );
     const [bands, setBands] = useState<WifiBand[]>([...(initial.wifi?.bands ?? [])]);
+    const [apGroups, setApGroups] = useState<string[]>([...(initial.wifi?.apGroups ?? [])]);
+    const [groupList, setGroupList] = useState<ApGroup[] | null>(null);
     const [hidden, setHidden] = useState(initial.wifi?.hidden ?? false);
     const [isolation, setIsolation] = useState(initial.wifi?.isolation ?? false);
+
+    // The controller's groups of access points, read once Wi-Fi is on.
+    useEffect(() => {
+        if (!wifiOn || groupList !== null) return;
+        let live = true;
+        void actions.listApGroupsAction().then((answer) => {
+            if (live) setGroupList("groups" in answer ? answer.groups : []);
+        });
+        return () => {
+            live = false;
+        };
+    }, [wifiOn, groupList]);
 
     const candidate = {
         ...initial,
@@ -125,7 +145,7 @@ export function NetworkDialog({
         polarisAddress: (reach || portal) && legAddress.trim() ? legAddress.trim() : null,
         portal,
         accessPorts,
-        wifi: wifiOn ? { ssid: wifiName, security, bands, hidden, isolation } : null,
+        wifi: wifiOn ? { ssid: wifiName, security, bands, hidden, isolation, apGroups } : null,
         pool: poolFirst.trim() || poolLast.trim() ? { first: poolFirst, last: poolLast } : null,
         leaseMinutes,
         dnsServers: dnsServers.split(/[\s,;]+/).filter((one) => one !== ""),
@@ -384,6 +404,28 @@ export function NetworkDialog({
                                     />
                                 </Field>
                                 )}
+                                {!open && onShare ? (
+                                    <div className="flex min-w-0 flex-wrap gap-2">
+                                        <ui.Button
+                                            type="button"
+                                            size="sm"
+                                            variant="ghost"
+                                            onClick={() => onShare("password")}
+                                        >
+                                            <KeyRound className="size-4" aria-hidden />
+                                            {t("wifiShare.show")}
+                                        </ui.Button>
+                                        <ui.Button
+                                            type="button"
+                                            size="sm"
+                                            variant="ghost"
+                                            onClick={() => onShare("share")}
+                                        >
+                                            <Share2 className="size-4" aria-hidden />
+                                            {t("wifiShare.share")}
+                                        </ui.Button>
+                                    </div>
+                                ) : null}
                                 {!open && password !== "" ? (
                                     <Field
                                         id="net-password-repeat"
@@ -711,6 +753,11 @@ export function NetworkDialog({
                                                 </p>
                                             )}
                                         </fieldset>
+                                        <ApGroupPicker
+                                            groups={groupList}
+                                            selected={apGroups}
+                                            onChange={setApGroups}
+                                        />
                                         <label className="flex min-w-0 items-center gap-2 text-sm">
                                             <ui.Checkbox
                                                 checked={hidden}

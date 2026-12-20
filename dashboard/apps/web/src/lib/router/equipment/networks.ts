@@ -36,7 +36,8 @@ import { legAddress, poolRanges, reachesByDefault } from "./legs";
 import { portalSchema } from "../portal/schema";
 import { HOTSPOT_MENUS, HOTSPOT_WRITABLE, portalRecords } from "../portal/hotspot";
 
-export const MAX_NETWORKS = 16;
+/** Networks in one plan: every VLAN id a switch can carry (2 to 4094), the one real maximum. */
+export const MAX_NETWORKS = 4093;
 export const NETWORK_ROLES = ["trusted", "guest", "iot"] as const;
 export type NetworkRole = (typeof NETWORK_ROLES)[number];
 export const WIFI_SECURITY = ["wpa2", "wpa2wpa3", "wpa3", "open"] as const;
@@ -44,10 +45,14 @@ export type WifiSecurity = (typeof WIFI_SECURITY)[number];
 /** The radio bands an access point can broadcast on, as UniFi names them. */
 export const WIFI_BANDS = ["2g", "5g", "6g"] as const;
 export type WifiBand = (typeof WIFI_BANDS)[number];
-/** The most trunk ports a plan holds, and the most dedicated ports a network does. */
-export const MAX_PLAN_PORTS = 32;
-export const MAX_RESERVATIONS = 64;
-export const MAX_DNS_SERVERS = 4;
+/** Bound on one request body, not on the router: far above the ports any switch or router has. */
+export const MAX_PLAN_PORTS = 1024;
+/** Reservations on one network: the hosts of a /16, the largest subnet a plan accepts in practice. */
+export const MAX_RESERVATIONS = 65_534;
+/** DHCP option 6 holds 255 bytes, so 63 IPv4 addresses. */
+export const MAX_DNS_SERVERS = 63;
+/** Groups of access points one Wi-Fi network names: a bound on the request, the controller holds the real list. */
+export const MAX_AP_GROUPS = 1024;
 /** A lease lasts from a minute to thirty days. */
 export const LEASE_MINUTES = { min: 1, max: 43200, default: 30 } as const;
 
@@ -110,7 +115,17 @@ export const wifiSchema = z.object({
     /** Not announced: a device has to know the name to join. */
     hidden: z.boolean().default(false),
     /** Devices on this Wi-Fi cannot reach each other. */
-    isolation: z.boolean().default(false)
+    isolation: z.boolean().default(false),
+    /**
+     * The controller's groups of access points that broadcast it. Empty: every access
+     * point, as before. A UniFi access point holds at most eight Wi-Fi networks, so a
+     * building gives each floor its own group instead of sharing one eight.
+     */
+    apGroups: z
+        .array(z.string().regex(/^[A-Za-z0-9_-]{1,64}$/, "badGroup"))
+        .max(MAX_AP_GROUPS)
+        .default([])
+        .refine((groups) => new Set(groups).size === groups.length, "duplicate")
 });
 export type NetworkWifi = z.infer<typeof wifiSchema>;
 
@@ -171,14 +186,16 @@ export const networkSchema = z
                     issue("poolGateway", ["pool"]);
             }
         }
+        const macs = new Set<string>();
+        const addresses = new Set<string>();
         value.reservations.forEach((one, index) => {
             if (!isHostOf(value.cidr, one.address) || one.address === value.gateway)
                 issue("reservationOutside", ["reservations", index, "address"]);
-            const earlier = value.reservations.slice(0, index);
-            if (earlier.some((other) => other.mac === one.mac))
-                issue("macTaken", ["reservations", index, "mac"]);
-            if (earlier.some((other) => other.address === one.address))
+            if (macs.has(one.mac)) issue("macTaken", ["reservations", index, "mac"]);
+            if (addresses.has(one.address))
                 issue("addressTaken", ["reservations", index, "address"]);
+            macs.add(one.mac);
+            addresses.add(one.address);
         });
         if (
             value.polarisAddress !== null &&
@@ -208,45 +225,105 @@ const planShape = z.object({
     networks: z.array(networkSchema).max(MAX_NETWORKS)
 });
 
+/** `10.1.2.0/24` as its network number and prefix length; null for anything else. */
+function subnetOf(cidr: string): { base: number; prefix: number } | null {
+    const [address, bits, extra] = cidr.split("/");
+    const value = ipv4ToNumber(address ?? "");
+    const prefix = /^\d{1,2}$/.test(bits ?? "") ? Number(bits) : Number.NaN;
+    if (value === null || extra !== undefined || !(prefix >= 0 && prefix <= 32)) return null;
+    const size = 2 ** (32 - prefix);
+    return { base: value - (value % size), prefix };
+}
+
+/**
+ * The positions whose subnet overlaps an earlier one. Subnets are aligned, so two
+ * overlap exactly when one holds the other: each is looked up among the earlier
+ * ones' own and enclosing subnets in 33 lookups, not compared with every other, so
+ * a plan of thousands of networks is checked in the time of one.
+ */
+function overlapping(cidrs: readonly string[]): Set<number> {
+    const found = new Set<number>();
+    const held = new Set<string>();
+    const enclosing = new Set<string>();
+    cidrs.forEach((cidr, index) => {
+        const own = subnetOf(cidr);
+        if (!own) return;
+        const keyAt = (prefix: number) => {
+            const size = 2 ** (32 - prefix);
+            return `${own.base - (own.base % size)}/${prefix}`;
+        };
+        let clash = enclosing.has(keyAt(own.prefix));
+        for (let prefix = 0; prefix <= own.prefix && !clash; prefix += 1)
+            clash = held.has(keyAt(prefix));
+        if (clash) found.add(index);
+        held.add(keyAt(own.prefix));
+        for (let prefix = 0; prefix <= own.prefix; prefix += 1) enclosing.add(keyAt(prefix));
+    });
+    return found;
+}
+
 export const networkPlanSchema = planShape.superRefine((plan, context) => {
+    const clashes = overlapping(plan.networks.map((one) => one.cidr));
+    const vlans = new Set<number>();
+    const ids = new Set<string>();
+    const ports = new Set<string>();
     plan.networks.forEach((one, index) => {
-        const earlier = plan.networks.slice(0, index);
-        if (earlier.some((other) => other.vlan === one.vlan))
+        if (vlans.has(one.vlan))
             context.addIssue({
                 code: "custom",
                 message: "vlanTaken",
                 path: ["networks", index, "vlan"]
             });
-        if (earlier.some((other) => cidrsOverlap(other.cidr, one.cidr)))
+        if (clashes.has(index))
             context.addIssue({
                 code: "custom",
                 message: "subnetOverlap",
                 path: ["networks", index, "cidr"]
             });
-        if (earlier.some((other) => other.id === one.id))
+        if (ids.has(one.id))
             context.addIssue({
                 code: "custom",
                 message: "duplicate",
                 path: ["networks", index, "id"]
             });
         for (const name of one.accessPorts) {
-            if (
-                plan.trunkPorts.includes(name) ||
-                plan.serverPort === name ||
-                earlier.some((other) => other.accessPorts.includes(name))
-            )
+            if (plan.trunkPorts.includes(name) || plan.serverPort === name || ports.has(name))
                 context.addIssue({
                     code: "custom",
                     message: "portTaken",
                     path: ["networks", index, "accessPorts"]
                 });
         }
+        vlans.add(one.vlan);
+        ids.add(one.id);
+        for (const name of one.accessPorts) ports.add(name);
     });
     if (plan.networks.filter((one) => one.homeAutomation).length > 1)
         context.addIssue({ code: "custom", message: "oneHomeAutomation", path: ["networks"] });
 });
 export type NetworkPlan = z.infer<typeof networkPlanSchema>;
 export type NetworkPlanInput = z.input<typeof networkPlanSchema>;
+
+/** Wi-Fi networks one UniFi access point radio broadcasts: the device's own maximum. */
+export const WIFI_PER_ACCESS_POINT = 8;
+
+/**
+ * The most Wi-Fi networks any one access point is asked to broadcast: those on every
+ * access point, plus the most any single group adds. Over `WIFI_PER_ACCESS_POINT`
+ * the access points cannot carry them all; groups are how a building gets past it.
+ */
+export function busiestAccessPoint(plan: Pick<NetworkPlan, "networks">): number {
+    let everywhere = 0;
+    const groups = new Map<string, number>();
+    for (const one of plan.networks) {
+        if (!one.wifi) continue;
+        // A draft kept by the browser before groups existed has none.
+        const named = one.wifi.apGroups ?? [];
+        if (named.length === 0) everywhere += 1;
+        else for (const group of named) groups.set(group, (groups.get(group) ?? 0) + 1);
+    }
+    return everywhere + Math.max(0, ...groups.values());
+}
 
 /** A Wi-Fi network rides tagged to the access point: with no trunk port it never reaches the router. */
 export function wifiWithoutTrunk(plan: Pick<NetworkPlan, "trunkPorts" | "networks">): boolean {
@@ -329,7 +406,7 @@ export function homeAutomationNetwork(plan: NetworkPlan, name: string): RouterNe
         role: "iot",
         internet: false,
         accessPorts: [],
-        wifi: { ssid: name, security: "wpa2", bands: [], hidden: false, isolation: false },
+        wifi: { ssid: name, security: "wpa2", bands: [], hidden: false, isolation: false, apGroups: [] },
         homeAutomation: true,
         pool: null,
         leaseMinutes: LEASE_MINUTES.default,
@@ -363,7 +440,7 @@ export function blankNetwork(
         internet: true,
         accessPorts: [],
         wifi: withWifi
-            ? { ssid: "", security: "wpa2wpa3", bands: [], hidden: false, isolation: false }
+            ? { ssid: "", security: "wpa2wpa3", bands: [], hidden: false, isolation: false, apGroups: [] }
             : null,
         homeAutomation: false,
         polarisReach: false,

@@ -28,7 +28,7 @@ import { RouterOs, type RosRecord } from "./routeros";
 import { syncPortalFiles } from "../portal/files";
 import {
     diff,
-    inBatches,
+    batchesOf,
     inverseScript,
     menusOf,
     released,
@@ -50,6 +50,7 @@ import {
     wanKey,
     wifiKey
 } from "./service";
+import { forgetDrift, stuckControllers } from "./wifi-drift-state";
 import { anyWifiPasswordBreached } from "../wifi-breach";
 import {
     EMPTY_WAN_PLAN,
@@ -91,6 +92,8 @@ export interface NetworkPlanView {
     readonly plan: NetworkPlan;
     /** Networks whose Wi-Fi already has a password kept: the form may leave it blank. */
     readonly passwordsKept: readonly string[];
+    /** Controllers the saved Wi-Fi keeps failing to reach, by name: Polaris retries on its own. */
+    readonly wifiStuck?: readonly string[];
 }
 
 async function readJson(key: string): Promise<unknown> {
@@ -126,18 +129,38 @@ async function linePorts(routerId: string): Promise<string[]> {
     return (await storedWan(routerId)).lines.map((one) => one.interface);
 }
 
-async function storedPasswords(routerId: string): Promise<Record<string, string>> {
+export async function storedPasswords(routerId: string): Promise<Record<string, string>> {
     const opened = openText(await getSetting(wifiKey(routerId)));
     if (!opened) return {};
     const parsed = z.record(z.string(), z.string()).safeParse(JSON.parse(opened));
     return parsed.success ? parsed.data : {};
 }
 
+/**
+ * What joining one Wi-Fi network takes, read from what Polaris applied. Null when
+ * the network has no Wi-Fi or no password is kept. Read-only: nothing here writes
+ * to the router or to the stored plan.
+ */
+export async function wifiCredentials(
+    routerId: string,
+    networkId: string
+): Promise<{ ssid: string; password: string; hidden: boolean } | null> {
+    const [plan, passwords] = await Promise.all([storedPlan(routerId), storedPasswords(routerId)]);
+    const network = plan.networks.find((one) => one.id === networkId);
+    const password = passwords[networkId];
+    if (!network?.wifi || !password) return null;
+    return { ssid: network.wifi.ssid, password, hidden: network.wifi.hidden };
+}
+
 export async function readNetworkPlan(routerId: string): Promise<NetworkPlanView> {
     const router = await findEquipment(routerId);
     if (router.kind !== "routeros") throw new EquipmentRefusal("missing");
     const [plan, passwords] = await Promise.all([storedPlan(routerId), storedPasswords(routerId)]);
-    return { plan, passwordsKept: Object.keys(passwords) };
+    return {
+        plan,
+        passwordsKept: Object.keys(passwords),
+        wifiStuck: await stuckControllers(routerId)
+    };
 }
 
 /** One change at a time per router: two tabs applying would each undo the other. */
@@ -280,7 +303,7 @@ export async function applyDesired(
     if (ops.length === 0) {
         return "unchanged";
     }
-    for (const batch of desired.lists ? inBatches(ops, desired.lists) : [ops])
+    for (const batch of batchesOf(ops, desired))
         await applyOps(router, batch, reconnect);
     return "applied";
 }
@@ -325,7 +348,12 @@ async function applyOps(
 
 const mapSchema = z.record(
     z.string(),
-    z.object({ network: z.string(), wlan: z.string().optional() })
+    z.object({
+        network: z.string(),
+        wlan: z.string().optional(),
+        /** The Wi-Fi network was last put on named groups of access points, not on all of them. */
+        grouped: z.boolean().optional()
+    })
 );
 type UnifiMap = z.infer<typeof mapSchema>;
 
@@ -338,7 +366,28 @@ function idOf(data: readonly unknown[]): string {
 /** What a Wi-Fi network broadcasts on when no band is chosen. */
 const DEFAULT_BANDS = ["2g", "5g"];
 
-function wlanBody(network: RouterNetwork, networkconfId: string, password: string | undefined) {
+/**
+ * What a Wi-Fi network asks of the access points. Named groups: only those. None, as
+ * every plan before groups: the controller's own assignment is left as it is, until
+ * the network had been grouped and is not any more, when it goes back on all of them.
+ */
+function placement(
+    network: RouterNetwork,
+    wasGrouped: boolean,
+    allGroup: string | null
+): Record<string, unknown> {
+    const groups = network.wifi!.apGroups;
+    if (groups.length > 0) return { ap_group_mode: "groups", ap_group_ids: groups };
+    if (wasGrouped && allGroup) return { ap_group_mode: "all", ap_group_ids: [allGroup] };
+    return {};
+}
+
+function wlanBody(
+    network: RouterNetwork,
+    networkconfId: string,
+    password: string | undefined,
+    where: Record<string, unknown> = {}
+) {
     const security = network.wifi!.security;
     // UniFi's `security` is "open", "wpapsk" or "wpaeap"; an open one carries no
     // passphrase and no WPA flags.
@@ -352,6 +401,7 @@ function wlanBody(network: RouterNetwork, networkconfId: string, password: strin
                   wpa3_transition: security === "wpa2wpa3"
               };
     return {
+        ...where,
         name: network.wifi!.ssid,
         enabled: true,
         ...mode,
@@ -437,13 +487,16 @@ async function upsert(
 /**
  * Brings one controller's Wi-Fi networks to the plan's. `save` is handed the map
  * after every record made, so one that fails half-way leaves none unaccounted for.
+ * With `only`, the other networks are left as they are on the controller (they are
+ * still the plan's, so none is taken for a removed one).
  */
 export async function applyToController(
     controller: UnifiController,
     plan: NetworkPlan,
     passwords: Readonly<Record<string, string>>,
     known: UnifiMap,
-    save: (map: UnifiMap) => Promise<void> = async () => undefined
+    save: (map: UnifiMap) => Promise<void> = async () => undefined,
+    only?: ReadonlySet<string>
 ): Promise<UnifiMap> {
     const map: UnifiMap = { ...known };
     const kept = new Set<string>();
@@ -451,6 +504,10 @@ export async function applyToController(
     for (const network of plan.networks) {
         if (!network.wifi) continue;
         const ids = known[network.id];
+        if (only && !only.has(network.id)) {
+            kept.add(network.id);
+            continue;
+        }
         const networkBody = {
             name: network.name,
             purpose: "vlan-only",
@@ -462,7 +519,17 @@ export async function applyToController(
         const made = await upsert(controller, "networkconf", ids?.network, networkBody);
         map[network.id] = { network: made.id, wlan: ids?.wlan };
         if (made.made) await save(map);
-        const body = wlanBody(network, made.id, passwords[network.id]);
+        const grouped = network.wifi!.apGroups.length > 0;
+        const back = !grouped && ids?.grouped === true;
+        const allGroup = back
+            ? defaultGroup(await missingAsNone(controller.apGroups()))
+            : null;
+        const body = wlanBody(
+            network,
+            made.id,
+            passwords[network.id],
+            placement(network, ids?.grouped === true, allGroup)
+        );
         const wlan = await upsert(
             controller,
             "wlanconf",
@@ -470,12 +537,12 @@ export async function applyToController(
             body,
             () => (defaults ??= wlanDefaults(controller))
         );
-        map[network.id] = { network: made.id, wlan: wlan.id };
+        map[network.id] = { network: made.id, wlan: wlan.id, ...(grouped ? { grouped } : {}) };
         if (wlan.made) await save(map);
     }
     let stranded = false;
     for (const [networkId, ids] of Object.entries(map)) {
-        if (kept.has(networkId)) continue;
+        if (only || kept.has(networkId)) continue;
         if (ids.wlan && !(await removed(controller, "wlanconf", ids.wlan))) {
             stranded = true;
             continue;
@@ -508,6 +575,39 @@ async function removed(
         console.error(`polaris: a controller's ${collection} record could not be removed:`, error);
         return false;
     }
+}
+
+/**
+ * Brings one stored controller's Wi-Fi to the plan's, keeping its map of records.
+ * The one path the Apply button and the reconcile both take.
+ */
+export async function applyToStoredController(
+    routerId: string,
+    controller: StoredEquipment,
+    plan: NetworkPlan,
+    passwords: Readonly<Record<string, string>>,
+    transport?: Transport,
+    only?: ReadonlySet<string>
+): Promise<void> {
+    const mapKey = unifiMapKey(routerId, controller.id);
+    const known = mapSchema.safeParse(await readJson(mapKey));
+    const save = (map: UnifiMap) => setSetting(mapKey, JSON.stringify(map));
+    await save(
+        await applyToController(
+            controllerOf(controller, transport),
+            plan,
+            passwords,
+            known.success ? known.data : {},
+            save,
+            only
+        )
+    );
+}
+
+/** The ids the controller's records of one router's networks are kept under. */
+export async function readUnifiMap(routerId: string, controllerId: string): Promise<UnifiMap> {
+    const known = mapSchema.safeParse(await readJson(unifiMapKey(routerId, controllerId)));
+    return known.success ? known.data : {};
 }
 
 export interface ApplyResult {
@@ -592,19 +692,9 @@ export async function applyNetworkPlan(
             controllers = (await storedEquipment()).filter((one) => one.kind === "unifi");
         }
         for (const controller of controllers) {
-            const mapKey = unifiMapKey(stored.id, controller.id);
-            const known = mapSchema.safeParse(await readJson(mapKey));
-            const save = (map: UnifiMap) => setSetting(mapKey, JSON.stringify(map));
             try {
-                await save(
-                    await applyToController(
-                        controllerOf(controller, transport),
-                        plan,
-                        passwords,
-                        known.success ? known.data : {},
-                        save
-                    )
-                );
+                await applyToStoredController(stored.id, controller, plan, passwords, transport);
+                await forgetDrift(stored.id, controller.id);
             } catch (error) {
                 console.error(
                     "polaris: Wi-Fi networks could not be applied to a controller:",
@@ -621,6 +711,41 @@ export async function applyNetworkPlan(
             plan
         };
     });
+}
+
+export interface ApGroup {
+    readonly id: string;
+    readonly name: string;
+    /** Access points in it. */
+    readonly devices: number;
+}
+
+/** The groups of access points the controllers have, for a Wi-Fi network to be placed on. */
+export function readApGroups(rows: readonly unknown[]): ApGroup[] {
+    return rows.flatMap((row) => {
+        const one = row as { _id?: unknown; name?: unknown; device_macs?: unknown };
+        if (typeof one._id !== "string" || typeof one.name !== "string") return [];
+        return [
+            {
+                id: one._id,
+                name: one.name,
+                devices: Array.isArray(one.device_macs) ? one.device_macs.length : 0
+            }
+        ];
+    });
+}
+
+/** Every controller's groups of access points; one that cannot be read has none. */
+export async function listApGroups(transport?: Transport): Promise<ApGroup[]> {
+    const controllers = (await storedEquipment()).filter((one) => one.kind === "unifi");
+    const lists = await Promise.all(
+        controllers.map((one) =>
+            missingAsNone(controllerOf(one, transport).apGroups())
+                .then(readApGroups)
+                .catch(() => [] as ApGroup[])
+        )
+    );
+    return lists.flat();
 }
 
 export const applyWanSchema = z.object({

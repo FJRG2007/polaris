@@ -58,7 +58,7 @@ describe("the list view's add picker", () => {
         fireEvent.change(screen.getByPlaceholderText("Search nodes"), {
             target: { value: "deploy failed" }
         });
-        fireEvent.click(screen.getByText("Deploy failed"));
+        fireEvent.click(screen.getByText("When a deploy fails"));
         const [steps] = onChange.mock.calls[0]!;
         expect(steps).toHaveLength(1);
         expect(steps[0]!.node).toMatchObject({

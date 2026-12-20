@@ -12,6 +12,7 @@
 import Link from "next/link";
 import * as ui from "@polaris/ui";
 import { WifiTable } from "./wifi-table";
+import { WifiShareDialog, type ShareMode } from "./share-dialog";
 import { RadioTower } from "lucide-react";
 import { ReadFailure } from "../read-failure";
 import * as equipment from "../equipment/actions";
@@ -26,6 +27,8 @@ import { isRosPortName, portRoles, rosPortEntries } from "@/lib/router/equipment
 import {
     blankNetwork,
     MAX_NETWORKS,
+    WIFI_PER_ACCESS_POINT,
+    busiestAccessPoint,
     planProblem,
     needsWifiPassword,
     wifiWithoutTrunk,
@@ -134,6 +137,9 @@ function WifiNetworks({
     const saved = read.data?.plan ?? null;
     const kept = read.data?.passwordsKept ?? [];
     const [editing, setEditing] = useState<RouterNetwork | null>(null);
+    const [sharing, setSharing] = useState<{ network: RouterNetwork; mode: ShareMode } | null>(
+        null
+    );
     /** A saved edit the router has not taken yet, with the Wi-Fi passwords typed for it. */
     const [pending, setPending] = useState<NetworkPlan | null>(null);
     const [passwords, setPasswords] = useState<Record<string, string>>({});
@@ -211,6 +217,7 @@ function WifiNetworks({
     }
 
     const full = plan !== null && plan.networks.length >= MAX_NETWORKS;
+    const busiest = plan ? busiestAccessPoint(plan) : 0;
     const add = () => {
         if (plan && !full) setEditing(blankNetwork(plan, true));
     };
@@ -231,6 +238,8 @@ function WifiNetworks({
                     onRouter={onRouter}
                     onOpen={setEditing}
                     onAdd={add}
+                    onShare={(network, mode) => setSharing({ network, mode })}
+                    kept={kept}
                     full={full}
                 />
             )}
@@ -240,6 +249,11 @@ function WifiNetworks({
                     <Link className="underline" href="/router/equipment">
                         {t("equipment.choosePort")}
                     </Link>
+                </p>
+            ) : null}
+            {busiest > WIFI_PER_ACCESS_POINT ? (
+                <p role="status" className="min-w-0 text-sm text-warning">
+                    {t("wifiPage.perAccessPoint", { count: busiest, max: WIFI_PER_ACCESS_POINT })}
                 </p>
             ) : null}
             {applying ? <p className="text-xs text-muted-foreground">{t("applying")}</p> : null}
@@ -291,6 +305,23 @@ function WifiNetworks({
                     passwordKept={isKept(editing.id)}
                     onClose={() => setEditing(null)}
                     onSave={put}
+                    onShare={
+                        kept.includes(editing.id) && editing.wifi
+                            ? (mode) => {
+                                  setSharing({ network: editing, mode });
+                                  setEditing(null);
+                              }
+                            : undefined
+                    }
+                />
+            ) : null}
+            {sharing ? (
+                <WifiShareDialog
+                    routerId={routerId}
+                    networkId={sharing.network.id}
+                    name={sharing.network.wifi?.ssid ?? sharing.network.name}
+                    mode={sharing.mode}
+                    onClose={() => setSharing(null)}
                 />
             ) : null}
             {confirmElement}
