@@ -917,7 +917,7 @@ export function AutomationEditor({
                                                 path={["timezone"]}
                                                 required
                                             >
-                                                {(id, invalid) => (
+                                                {(id) => (
                                                     <TimeZoneSelect
                                                         id={id}
                                                         value={draft.timezone}
