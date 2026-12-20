@@ -259,12 +259,10 @@ describe("the connection form", () => {
         await userEvent.type(host, "db.example.com");
         expect(ssl().getAttribute("aria-checked")).toBe("true");
         expect(
-            (
-                screen.getByRole("radio", {
-                    name: /Check the certificate and the name/
-                }) as HTMLInputElement
-            ).checked
-        ).toBe(true);
+            screen
+                .getByRole("radio", { name: /Check the certificate and the name/ })
+                .getAttribute("aria-checked")
+        ).toBe("true");
 
         await userEvent.clear(host);
         await userEvent.type(host, "10.0.0.4");
@@ -309,8 +307,8 @@ describe("the connection form", () => {
             screen.getByRole("switch", { name: "Enable SSL" }).getAttribute("aria-checked")
         ).toBe("true");
         expect(
-            (screen.getByRole("radio", { name: /Encrypt only/ }) as HTMLInputElement).checked
-        ).toBe(true);
+            screen.getByRole("radio", { name: /Encrypt only/ }).getAttribute("aria-checked")
+        ).toBe("true");
         expect((url as HTMLInputElement).value).toBe("");
         expect(screen.getByRole("status").textContent).toContain("Filled in from the URL");
 

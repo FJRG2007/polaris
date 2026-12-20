@@ -22,7 +22,7 @@
 import { Check } from "lucide-react";
 import { useId, type ReactNode } from "react";
 import { InfoTip } from "@/components/info-tip";
-import { cn, settingType, Switch } from "@polaris/ui";
+import { cn, RadioMark, settingType, Switch } from "@polaris/ui";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { DISPLAY_ROWS, RuleLabel, rowValue } from "@/components/security-profile-rule";
 import { CustomRulesEditor, type CustomRulesControl } from "@/components/security-profile-custom";
@@ -188,26 +188,24 @@ export function SecurityProfilePicker<Choice extends AccountSecurityProfileChoic
             {!customOpen ? note : null}
             {customOpen ? <CustomRulesEditor control={custom} /> : null}
             {offerOff ? (
-                <label
+                <button
+                    type="button"
+                    role="radio"
+                    aria-checked={value === "off"}
+                    disabled={offReason !== null}
+                    onClick={() => onChange("off" as Choice)}
                     className={cn(
-                        "flex w-fit items-center gap-2",
-                        offReason !== null ? "cursor-not-allowed opacity-60" : "cursor-pointer"
+                        "flex w-fit max-w-full items-center gap-2 rounded-sm text-start disabled:cursor-not-allowed disabled:opacity-60"
                     )}
                 >
-                    <input
-                        type="radio"
-                        className="size-3.5 accent-primary"
-                        checked={value === "off"}
-                        disabled={offReason !== null}
-                        onChange={() => onChange("off" as Choice)}
-                    />
+                    <RadioMark checked={value === "off"} />
                     <span className={settingType.body}>{t("securityProfile.levels.off")}</span>
                     {offReason ? (
                         <span className={cn(settingType.small, "text-foreground-subtle")}>
                             {offReason}
                         </span>
                     ) : null}
-                </label>
+                </button>
             ) : null}
             {alwaysAsk ? (
                 <div className="flex items-start justify-between gap-4 rounded-lg border border-border p-3">
