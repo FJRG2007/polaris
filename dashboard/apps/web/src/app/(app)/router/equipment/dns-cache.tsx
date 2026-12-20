@@ -5,6 +5,8 @@
 import { useEffect, useState } from "react";
 import * as ui from "@polaris/ui";
 import { Loader2 } from "lucide-react";
+import { formatBytes } from "@polaris/core";
+import { ttlText } from "./dns-fields";
 import * as actions from "./ip-actions";
 import { ReadFailure } from "../read-failure";
 import { useVpnRead } from "@/app/(app)/vpn/use-vpn-read";
@@ -44,28 +46,35 @@ export function CacheSection({
     );
     const cache = open ? (read.data?.cache ?? null) : null;
     return (
-        <section className="flex min-w-0 flex-col gap-2">
-            <div className="flex min-w-0 flex-wrap items-center gap-2">
-                <h4 className="min-w-0 flex-1 text-sm font-medium">
-                    {t("ipServices.cache.title")}
-                    {usedKiB === null ? "" : ` - ${t("ipServices.cache.used", { kib: usedKiB })}`}
-                </h4>
-                <ui.Button size="sm" variant="outline" onClick={() => setOpen((now) => !now)}>
-                    {open ? t("ipServices.cache.hide") : t("ipServices.cache.show")}
-                </ui.Button>
-                <ui.Button
-                    size="sm"
-                    variant="outline"
-                    aria-disabled={busy}
-                    onClick={async () => {
-                        if (busy) return;
-                        if ((await onFlush()) && open) read.reload();
-                    }}
-                >
-                    {busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
-                    {t("ipServices.cache.flush")}
-                </ui.Button>
-            </div>
+        <ui.Card>
+            <ui.CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0 flex-1 basis-56">
+                    <ui.CardTitle>{t("ipServices.cache.title")}</ui.CardTitle>
+                    <p className="text-xs text-muted-foreground">
+                        {usedKiB === null
+                            ? t("ipServices.cache.intro")
+                            : `${t("ipServices.cache.intro")} ${t("ipServices.cache.used", { size: formatBytes(usedKiB * 1024) })}`}
+                    </p>
+                </div>
+                <div className="flex min-w-0 flex-wrap gap-2">
+                    <ui.Button size="sm" variant="outline" onClick={() => setOpen((now) => !now)}>
+                        {open ? t("ipServices.cache.hide") : t("ipServices.cache.show")}
+                    </ui.Button>
+                    <ui.Button
+                        size="sm"
+                        variant="outline"
+                        aria-disabled={busy}
+                        onClick={async () => {
+                            if (busy) return;
+                            if ((await onFlush()) && open) read.reload();
+                        }}
+                    >
+                        {busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
+                        {t("ipServices.cache.flush")}
+                    </ui.Button>
+                </div>
+            </ui.CardHeader>
+            <ui.CardBody className="flex min-w-0 flex-col gap-2">
             {open ? (
                 <>
                     <ui.Input
@@ -106,6 +115,11 @@ export function CacheSection({
                                         >
                                             {row.data}
                                         </span>
+                                        {row.ttl !== null ? (
+                                            <span className="shrink-0 text-xs text-muted-foreground">
+                                                {ttlText(row.ttl, t)}
+                                            </span>
+                                        ) : null}
                                     </li>
                                 ))}
                             </ul>
@@ -120,6 +134,7 @@ export function CacheSection({
                     )}
                 </>
             ) : null}
-        </section>
+            </ui.CardBody>
+        </ui.Card>
     );
 }

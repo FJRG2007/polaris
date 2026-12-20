@@ -1,28 +1,33 @@
 "use client";
 
 /**
- * A MikroTik router's DNS: the servers it asks, the names it answers itself, the
- * cache it keeps, DNS over HTTPS, and sending every device's DNS through it. The
- * settings paint from the last answer at once and are read again in the
- * background; a change is sent on its own button and read back.
+ * A MikroTik router's DNS, laid out like the Network filter's settings: a card
+ * for who the router asks, one for encrypting those lookups, one for the cache,
+ * one for who may ask it, then the names it answers itself and the cache as it
+ * stands. The settings are one draft with one Save; they paint from the last
+ * answer at once and are read again in the background.
  */
 
-import { useState } from "react";
 import * as ui from "@polaris/ui";
+import { Loader2 } from "lucide-react";
 import * as actions from "./ip-actions";
 import { Field } from "../router-field";
+import { TtlField } from "./dns-fields";
 import { CacheSection } from "./dns-cache";
 import { ReadFailure } from "../read-failure";
+import { useState, type ReactNode } from "react";
 import { issueAt, SwitchRow } from "./ip-shared";
-import { Globe, Loader2, Plus } from "lucide-react";
-import { EntryDialog, EntryRow } from "./dns-entries";
+import { RowsEditor } from "@/components/rows-editor";
+import { EntryDialog } from "./dns-entries";
+import { EntriesCard } from "./dns-entries-table";
 import { useConfirm } from "@/components/confirm-dialog";
 import { useVpnRead } from "@/app/(app)/vpn/use-vpn-read";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import { normalizeResolver, RESOLVER_PRESETS, resolverIssue } from "@/lib/router/equipment/dns-units";
 import {
     dnsSettingsSchema,
     CACHE_KIB,
-    MAX_TTL,
+    MAX_SERVERS,
     type DnsSettings,
     type StaticEntry
 } from "@/lib/router/equipment/ros-dns";
@@ -93,85 +98,53 @@ export function DnsPanel({ routerId }: { routerId: string }) {
     }
 
     return (
-        <ui.Card>
-            <ui.CardHeader className="flex min-w-0 flex-row items-center gap-2">
-                <Globe className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-                <ui.CardTitle className="min-w-0 flex-1 truncate">
-                    {t("ipServices.dns.title")}
-                </ui.CardTitle>
-            </ui.CardHeader>
-            <ui.CardBody className="flex min-w-0 flex-col gap-5">
-                <ReadFailure error={read.error} onRetry={read.reload} />
-                {view === null ? (
-                    read.error ? null : (
-                        <ui.Skeleton className="h-40 w-full" />
-                    )
-                ) : (
+        <div className="flex min-w-0 flex-col gap-4">
+            <p className="min-w-0 text-sm text-muted-foreground">{t("ipServices.dns.intro")}</p>
+            <ReadFailure error={read.error} onRetry={read.reload} />
+            {view === null ? (
+                read.error ? null : (
                     <>
-                        <SettingsForm
-                            key={JSON.stringify({ ...view.settings, cacheUsedKiB: 0 })}
-                            routerId={routerId}
-                            saved={view.settings}
-                            busy={busy === "settings"}
-                            authorities={view.authorities}
-                            forcing={view.force.networks.some((one) => one.forced)}
-                            installing={busy === "authorities"}
-                            onInstall={() => void install()}
-                            onSave={(input) =>
-                                run("settings", () => actions.saveDnsSettingsAction(input))
-                            }
-                            t={t}
-                        />
-                        <ForceSection
-                            networks={view.force.networks}
-                            busy={busy === "force"}
-                            onChange={(next, all) => void forceNetworks(next, all)}
-                            t={t}
-                        />
-                        <section className="flex min-w-0 flex-col gap-2">
-                            <div className="flex min-w-0 flex-wrap items-center gap-2">
-                                <h4 className="min-w-0 flex-1 text-sm font-medium">
-                                    {t("ipServices.entries.title")}
-                                </h4>
-                                <ui.Button
-                                    size="sm"
-                                    variant="outline"
-                                    onClick={() => setEditing("new")}
-                                >
-                                    <Plus className="size-4" aria-hidden />
-                                    {t("ipServices.entries.add")}
-                                </ui.Button>
-                            </div>
-                            {view.entries.length === 0 ? (
-                                <p className="text-sm text-muted-foreground">
-                                    {t("ipServices.entries.empty")}
-                                </p>
-                            ) : (
-                                <ul className="flex min-w-0 flex-col divide-y divide-border">
-                                    {view.entries.map((entry) => (
-                                        <EntryRow
-                                            key={entry.id}
-                                            entry={entry}
-                                            busy={busy === entry.id}
-                                            onEdit={() => setEditing(entry)}
-                                            onRemove={() => void remove(entry)}
-                                            t={t}
-                                        />
-                                    ))}
-                                </ul>
-                            )}
-                        </section>
-                        <CacheSection
-                            routerId={routerId}
-                            usedKiB={view.settings.cacheUsedKiB}
-                            busy={busy === "flush"}
-                            onFlush={() =>
-                                run("flush", () => actions.flushDnsCacheAction({ routerId }))
-                            }
-                        />
+                        <ui.Skeleton className="h-48 w-full" />
+                        <ui.Skeleton className="h-32 w-full" />
+                        <ui.Skeleton className="h-56 w-full" />
                     </>
-                )}
-            </ui.CardBody>
+                )
+            ) : (
+                <>
+                    <SettingsForm
+                        key={JSON.stringify({ ...view.settings, cacheUsedKiB: 0 })}
+                        routerId={routerId}
+                        saved={view.settings}
+                        busy={busy === "settings"}
+                        authorities={view.authorities}
+                        forcing={view.force.networks.some((one) => one.forced)}
+                        installing={busy === "authorities"}
+                        onInstall={() => void install()}
+                        onSave={(input) => run("settings", () => actions.saveDnsSettingsAction(input))}
+                        t={t}
+                    />
+                    <ForceCard
+                        networks={view.force.networks}
+                        busy={busy === "force"}
+                        onChange={(next, all) => void forceNetworks(next, all)}
+                        t={t}
+                    />
+                    <EntriesCard
+                        entries={view.entries}
+                        busy={busy}
+                        onAdd={() => setEditing("new")}
+                        onEdit={setEditing}
+                        onRemove={(entry) => void remove(entry)}
+                        t={t}
+                    />
+                    <CacheSection
+                        routerId={routerId}
+                        usedKiB={view.settings.cacheUsedKiB}
+                        busy={busy === "flush"}
+                        onFlush={() => run("flush", () => actions.flushDnsCacheAction({ routerId }))}
+                    />
+                </>
+            )}
             {editing !== null ? (
                 <EntryDialog
                     routerId={routerId}
@@ -180,15 +153,34 @@ export function DnsPanel({ routerId }: { routerId: string }) {
                     busy={busy === "entry"}
                     onClose={() => setEditing(null)}
                     onSave={async (input, id) => {
-                        const ok = await run("entry", () =>
-                            actions.saveStaticEntryAction(input, id)
-                        );
+                        const ok = await run("entry", () => actions.saveStaticEntryAction(input, id));
                         if (ok) setEditing(null);
                     }}
                     t={t}
                 />
             ) : null}
             {confirmElement}
+        </div>
+    );
+}
+
+/** A titled card holding one part of the DNS settings. */
+function Part({
+    title,
+    intro,
+    children
+}: {
+    title: string;
+    intro?: string;
+    children: ReactNode;
+}) {
+    return (
+        <ui.Card>
+            <ui.CardHeader>
+                <ui.CardTitle>{title}</ui.CardTitle>
+                {intro ? <p className="text-xs text-muted-foreground">{intro}</p> : null}
+            </ui.CardHeader>
+            <ui.CardBody className="flex min-w-0 flex-col gap-3">{children}</ui.CardBody>
         </ui.Card>
     );
 }
@@ -215,25 +207,27 @@ function SettingsForm({
     onSave: (input: unknown) => void;
     t: Translate;
 }) {
-    const [servers, setServers] = useState(saved.servers.join("\n"));
+    const [servers, setServers] = useState<string[]>(saved.servers);
     const [allowRemote, setAllowRemote] = useState(saved.allowRemote);
-    const [cache, setCache] = useState(String(saved.cacheKiB));
-    const [maxTtl, setMaxTtl] = useState(String(saved.cacheMaxTtl));
+    const [cacheKiB, setCacheKiB] = useState(saved.cacheKiB);
+    const [maxTtl, setMaxTtl] = useState(saved.cacheMaxTtl);
     const [provider, setProvider] = useState<Provider>(saved.doh.provider);
     const [url, setUrl] = useState(saved.doh.provider === "custom" ? saved.doh.url : "");
     const doh = provider === "custom" ? { provider, url } : { provider };
-    const list = servers.split(/[\s,]+/).filter(Boolean);
+    const list = servers.map(normalizeResolver).filter(Boolean);
     const parsed = dnsSettingsSchema.safeParse({
         routerId,
         servers: list,
         allowRemote,
-        cacheKiB: Number(cache),
-        cacheMaxTtl: Number(maxTtl),
+        cacheKiB,
+        cacheMaxTtl: maxTtl,
         doh
     });
     const issues = parsed.success ? undefined : parsed.error;
+    const before = (at: number) => servers.filter((_, other) => other < at);
+    const rowProblem = servers.some((one, at) => resolverIssue(one, before(at)) !== null);
     const dirty =
-        JSON.stringify([list, allowRemote, Number(cache), Number(maxTtl), doh]) !==
+        JSON.stringify([list, allowRemote, cacheKiB, maxTtl, doh]) !==
         JSON.stringify([
             saved.servers,
             saved.allowRemote,
@@ -241,103 +235,73 @@ function SettingsForm({
             saved.cacheMaxTtl,
             saved.doh
         ]);
-    const serversError =
-        issues?.issues.find((one) => one.path[0] === "servers") === undefined
-            ? ""
-            : issueAt(
-                  t,
-                  issues,
-                  issues.issues.find((one) => one.path[0] === "servers")!.path.join(".")
-              );
+    const ready = parsed.success && !rowProblem && dirty && !busy;
+    const isSet = (preset: readonly string[]) =>
+        list.length === preset.length && preset.every((one) => list.includes(one));
     return (
         <form
-            className="flex min-w-0 flex-col gap-3"
+            className="flex min-w-0 flex-col gap-4"
             onSubmit={(event) => {
                 event.preventDefault();
-                if (parsed.success && dirty && !busy) onSave(parsed.data);
+                if (ready && parsed.success) onSave(parsed.data);
             }}
         >
-            <p className="min-w-0 text-sm text-muted-foreground">{t("ipServices.dns.intro")}</p>
-            <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
-                <Field
-                    id="dns-servers"
-                    label={t("ipServices.dns.servers")}
-                    hint={
-                        saved.dynamicServers.length
-                            ? t("ipServices.dns.dynamicServers", {
-                                  servers: saved.dynamicServers.join(", ")
-                              })
-                            : t("ipServices.dns.serversHint")
-                    }
-                    error={serversError}
+            <Part title={t("ipServices.dns.servers")} intro={t("ipServices.dns.serversIntro")}>
+                <div
+                    className="flex min-w-0 flex-wrap items-center gap-2"
+                    role="group"
+                    aria-label={t("ipServices.dns.presets")}
                 >
-                    <ui.Textarea
-                        id="dns-servers"
-                        className="font-mono"
-                        rows={3}
-                        value={servers}
-                        onChange={(event) => setServers(event.target.value)}
-                    />
-                </Field>
-                <div className="flex min-w-0 flex-col gap-3">
-                    <Field
-                        id="dns-cache"
-                        label={t("ipServices.dns.cacheSize")}
-                        hint={t("ipServices.dns.cacheSizeHint", { min: CACHE_KIB.min })}
-                        error={issueAt(t, issues, "cacheKiB")}
-                    >
-                        <ui.Input
-                            id="dns-cache"
-                            inputMode="numeric"
-                            value={cache}
-                            onChange={(event) => setCache(event.target.value)}
-                        />
-                    </Field>
-                    <Field
-                        id="dns-ttl"
-                        label={t("ipServices.dns.maxTtl")}
-                        hint={t("ipServices.dns.maxTtlHint", { max: MAX_TTL })}
-                        error={issueAt(t, issues, "cacheMaxTtl")}
-                    >
-                        <ui.Input
-                            id="dns-ttl"
-                            inputMode="numeric"
-                            value={maxTtl}
-                            onChange={(event) => setMaxTtl(event.target.value)}
-                        />
-                    </Field>
+                    <span className="text-xs text-muted-foreground">
+                        {t("ipServices.dns.presets")}
+                    </span>
+                    {RESOLVER_PRESETS.map((preset) => (
+                        <ui.Button
+                            key={preset.id}
+                            type="button"
+                            size="sm"
+                            variant={isSet(preset.servers) ? "primary" : "outline"}
+                            aria-pressed={isSet(preset.servers)}
+                            onClick={() => setServers([...preset.servers])}
+                        >
+                            {t(`ipServices.dns.providers.${preset.id}`)}
+                        </ui.Button>
+                    ))}
                 </div>
-            </div>
-            <SwitchRow
-                label={t("ipServices.dns.allowRemote")}
-                hint={
-                    forcing && allowRemote
-                        ? t("ipServices.dns.allowRemoteForced")
-                        : t("ipServices.dns.allowRemoteHint")
-                }
-                value={allowRemote}
-                disabled={forcing && allowRemote}
-                onChange={setAllowRemote}
-            />
-            <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
-                <Field
-                    id="dns-doh"
-                    label={t("ipServices.dns.doh")}
-                    hint={t("ipServices.dns.dohHint")}
-                >
-                    <ui.Select
-                        id="dns-doh"
-                        aria-label={t("ipServices.dns.doh")}
-                        value={provider}
-                        onValueChange={(value) =>
-                            setProvider(PROVIDERS.find((one) => one === value) ?? "off")
-                        }
-                        options={PROVIDERS.map((one) => ({
-                            value: one,
-                            label: t(`ipServices.dns.providers.${one}`)
-                        }))}
-                    />
-                </Field>
+                <RowsEditor
+                    values={servers}
+                    onChange={setServers}
+                    max={MAX_SERVERS}
+                    placeholder="9.9.9.9"
+                    addLabel={t("ipServices.dns.addServer")}
+                    removeLabel={t("remove")}
+                    rowLabel={(number) => t("ipServices.dns.serverRow", { number })}
+                    issueOf={(value, at) => {
+                        const issue = resolverIssue(value, before(at));
+                        return issue ? t(`ipServices.fieldErrors.${issue}`) : null;
+                    }}
+                />
+                {servers.length === 0 ? (
+                    <p className="text-xs text-muted-foreground">{t("ipServices.dns.noServers")}</p>
+                ) : null}
+                {saved.dynamicServers.length > 0 ? (
+                    <p className="min-w-0 break-words text-xs text-muted-foreground">
+                        {t("ipServices.dns.dynamicServers", {
+                            servers: saved.dynamicServers.join(", ")
+                        })}
+                    </p>
+                ) : null}
+            </Part>
+            <Part title={t("ipServices.dns.doh")} intro={t("ipServices.dns.dohHint")}>
+                <ui.RadioGroup
+                    value={provider}
+                    onValueChange={setProvider}
+                    aria-label={t("ipServices.dns.doh")}
+                    options={PROVIDERS.map((one) => ({
+                        value: one,
+                        label: t(`ipServices.dns.providers.${one}`)
+                    }))}
+                />
                 {provider === "custom" ? (
                     <Field
                         id="dns-doh-url"
@@ -353,41 +317,93 @@ function SettingsForm({
                         />
                     </Field>
                 ) : null}
-            </div>
-            {provider !== "off" && !authorities ? (
-                <div className="flex min-w-0 flex-wrap items-center gap-2 rounded-md border border-border p-3">
-                    <p className="min-w-0 flex-1 basis-64 text-sm">
-                        {t("ipServices.authorities.missing")}
-                    </p>
-                    <ui.Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        aria-disabled={installing}
-                        onClick={() => !installing && onInstall()}
-                    >
-                        {installing ? (
-                            <Loader2 className="size-4 animate-spin" aria-hidden />
-                        ) : null}
-                        {t("ipServices.authorities.install")}
-                    </ui.Button>
+                {provider !== "off" && !authorities ? (
+                    <div className="flex min-w-0 flex-wrap items-center gap-2 rounded-md border border-border p-3">
+                        <p className="min-w-0 flex-1 basis-64 text-sm">
+                            {t("ipServices.authorities.missing")}
+                        </p>
+                        <ui.Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            aria-disabled={installing}
+                            onClick={() => !installing && onInstall()}
+                        >
+                            {installing ? (
+                                <Loader2 className="size-4 animate-spin" aria-hidden />
+                            ) : null}
+                            {t("ipServices.authorities.install")}
+                        </ui.Button>
+                    </div>
+                ) : null}
+            </Part>
+            <Part title={t("ipServices.dns.cacheTitle")} intro={t("ipServices.dns.cacheIntro")}>
+                <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
+                    <div className="flex min-w-0 flex-col gap-1">
+                        <span className="text-sm font-medium">{t("ipServices.dns.cacheSize")}</span>
+                        <ui.SizeField
+                            value={cacheKiB}
+                            stored="KB"
+                            min={CACHE_KIB.min}
+                            max={CACHE_KIB.max}
+                            aria-label={t("ipServices.dns.cacheSize")}
+                            onChange={setCacheKiB}
+                        />
+                        <p className="text-xs text-muted-foreground">
+                            {t("ipServices.dns.cacheSizeHint")}
+                        </p>
+                    </div>
+                    <TtlField
+                        id="dns-ttl"
+                        label={t("ipServices.dns.maxTtl")}
+                        hint={t("ipServices.dns.maxTtlHint")}
+                        error={issueAt(t, issues, "cacheMaxTtl")}
+                        value={maxTtl}
+                        onChange={setMaxTtl}
+                    />
                 </div>
-            ) : null}
-            <div className="flex min-w-0 justify-end">
+            </Part>
+            <Part title={t("ipServices.dns.accessTitle")}>
+                <SwitchRow
+                    label={t("ipServices.dns.allowRemote")}
+                    hint={
+                        forcing && allowRemote
+                            ? t("ipServices.dns.allowRemoteForced")
+                            : t("ipServices.dns.allowRemoteHint")
+                    }
+                    value={allowRemote}
+                    disabled={forcing && allowRemote}
+                    onChange={setAllowRemote}
+                />
+            </Part>
+            <ui.FloatingSaveBar status={dirty ? t("ipServices.unsaved") : null}>
                 <ui.Button
-                    type="submit"
+                    type="button"
+                    variant="ghost"
                     size="sm"
-                    aria-disabled={!parsed.success || !dirty || busy}
+                    aria-disabled={!dirty || busy}
+                    onClick={() => {
+                        if (!dirty || busy) return;
+                        setServers(saved.servers);
+                        setAllowRemote(saved.allowRemote);
+                        setCacheKiB(saved.cacheKiB);
+                        setMaxTtl(saved.cacheMaxTtl);
+                        setProvider(saved.doh.provider);
+                        setUrl(saved.doh.provider === "custom" ? saved.doh.url : "");
+                    }}
                 >
+                    {t("discard")}
+                </ui.Button>
+                <ui.Button type="submit" size="sm" aria-disabled={!ready}>
                     {busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
                     {t("save")}
                 </ui.Button>
-            </div>
+            </ui.FloatingSaveBar>
         </form>
     );
 }
 
-function ForceSection({
+function ForceCard({
     networks,
     busy,
     onChange,
@@ -400,12 +416,10 @@ function ForceSection({
 }) {
     const forced = new Set(networks.filter((one) => one.forced).map((one) => one.id));
     return (
-        <section className="flex min-w-0 flex-col gap-2 rounded-md border border-border p-3">
+        <Part title={t("ipServices.dns.forceTitle")}>
             <SwitchRow
                 label={t("ipServices.force.title")}
-                hint={
-                    networks.length ? t("ipServices.force.hint") : t("ipServices.force.noNetworks")
-                }
+                hint={networks.length ? t("ipServices.force.hint") : t("ipServices.force.noNetworks")}
                 value={forced.size > 0}
                 disabled={busy || networks.length === 0}
                 onChange={(on) =>
@@ -438,6 +452,6 @@ function ForceSection({
                     ))}
                 </ul>
             ) : null}
-        </section>
+        </Part>
     );
 }

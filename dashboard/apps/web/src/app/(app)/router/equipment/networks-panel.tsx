@@ -11,6 +11,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import * as ui from "@polaris/ui";
 import * as actions from "./actions";
 import { networkHref } from "../networks/network-links";
+import { routerPath } from "./sections";
 import { PortalDialog } from "./portal-dialog";
 import { Cable, DoorOpen, Pencil, Plus, Search, Trash2, Wifi } from "lucide-react";
 import { usePathname } from "next/navigation";
@@ -278,7 +279,7 @@ export function NetworksPanel({
                 ) : homeAutomationOnly ? (
                     <>
                         {t("equipment.homeNeedsTrunk")}{" "}
-                        <Link className="underline" href="/router/equipment">
+                        <Link className="underline" href={routerPath(routerId)}>
                             {t("equipment.choosePort")}
                         </Link>
                     </>
@@ -505,7 +506,7 @@ export function NetworksPanel({
             {reaching && plan && homeAutomationOnly && !plan.serverPort ? (
                 <p className="text-xs text-warning">
                     {t("equipment.homeServerPortMissing")}{" "}
-                    <Link className="underline" href="/router/equipment">
+                    <Link className="underline" href={routerPath(routerId)}>
                         {t("equipment.chooseServerPort")}
                     </Link>
                 </p>

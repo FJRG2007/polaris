@@ -12,20 +12,14 @@
 
 import * as ui from "@polaris/ui";
 import * as actions from "./actions";
-import { formatBytes } from "@polaris/core";
 import { useVpnRead } from "@/app/(app)/vpn/use-vpn-read";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useConfirm } from "@/components/confirm-dialog";
-import { WanPanel } from "./wan-panel";
-import { SystemPanel } from "./system-panel";
-import { PortGrid } from "./port-grid";
-import { portRoles } from "@/lib/router/equipment/port-roles";
+import Link from "next/link";
 import { CutNote, ShowMore, useVisible } from "../port-filter";
+import { RouterStatusView } from "./router-status";
+import { ROUTER_SECTIONS, routerPath } from "./sections";
 import { ReadFailure } from "../read-failure";
-import { DnsPanel } from "./dns-panel";
-import { NetworksPanel } from "./networks-panel";
-import { InternetPanel } from "./internet-panel";
-import { ConnectionsPanel } from "./connections-panel";
 import { forgetPlanDrafts } from "./plan-draft";
 import { AddEquipmentDialog } from "./add-equipment-dialog";
 import { AccessPointsPanel } from "./access-points-panel";
@@ -33,27 +27,21 @@ import { LISTED_ROW_FOCUS, listedRowId } from "@/components/already-listed";
 import { ControllerPanel, controllerLink } from "./controller-panel";
 import type { ControllerView } from "@/lib/router/equipment/controller-service";
 import type { UnifiStatus } from "@/lib/router/equipment/unifi";
-import type { RosStatus } from "@/lib/router/equipment/routeros";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import {
-    Clock,
-    Cpu,
     ExternalLink,
     KeyRound,
     Loader2,
-    MemoryStick,
     Plus,
     RefreshCw,
     Router,
     Server,
-    Tag,
     Trash2,
-    Wifi,
-    type LucideIcon
+    Wifi
 } from "lucide-react";
 import type { EquipmentReading } from "@/lib/router/equipment/service";
 import { providerOf } from "@/lib/router/equipment/providers";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { isIpv4 } from "@polaris/core";
 import { equipmentRef } from "@/lib/router/sites";
 import { SiteSwitcher } from "../sites/site-switcher";
@@ -103,14 +91,22 @@ export function EquipmentSection() {
     const view = controller.data?.view ?? null;
     const revealed = useRef("");
     const openedShown = items?.some((item) => item.id === opened) ?? false;
+    const openedRouter = items?.find(
+        (item) => item.id === opened && providerOf(item.kind).role === "router"
+    );
+    const navigate = useRouter();
     useEffect(() => {
-        if (!opened || !openedShown || revealed.current === opened) return;
+        // A router has pages of its own: an old link to it lands on its overview.
+        if (openedRouter) navigate.replace(routerPath(openedRouter.id));
+    }, [openedRouter, navigate]);
+    useEffect(() => {
+        if (!opened || !openedShown || openedRouter || revealed.current === opened) return;
         const row = document.getElementById(listedRowId("equipment", opened));
         if (!row) return;
         revealed.current = opened;
         row.scrollIntoView({ block: "nearest" });
         row.focus();
-    }, [opened, openedShown]);
+    }, [opened, openedShown, openedRouter]);
     const reloadList = list.reload;
     const setController = controller.set;
     const onView = useCallback(
@@ -339,7 +335,13 @@ function EquipmentCard({
             <ui.CardHeader className="flex min-w-0 flex-row flex-wrap items-center gap-2">
                 <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                 <ui.CardTitle className="min-w-0 truncate" title={item.name}>
-                    {item.name}
+                    {provider.role === "router" ? (
+                        <Link className="hover:underline" href={routerPath(item.id)}>
+                            {item.name}
+                        </Link>
+                    ) : (
+                        item.name
+                    )}
                 </ui.CardTitle>
                 <span
                     className="min-w-0 truncate font-mono text-xs text-muted-foreground"
@@ -435,7 +437,8 @@ function EquipmentCard({
                 ) : reading.ok ? (
                     reading.reading.kind === "routeros" ? (
                         <>
-                            <RouterBody routerId={item.id} status={reading.reading.status} t={t} />
+                            <RouterStatusView status={reading.reading.status} t={t} />
+                            <RouterSectionLinks routerId={item.id} t={t} />
                         </>
                     ) : (
                         <UnifiStatusView status={reading.reading.status} t={t} />
@@ -447,142 +450,26 @@ function EquipmentCard({
     );
 }
 
-function Stat({
-    icon: Icon,
-    label,
-    value,
-    percent
-}: {
-    icon: LucideIcon;
-    label: string;
-    value: string;
-    /** Fills a thin bar under the value, for a load. */
-    percent?: number | null;
-}) {
+/** The pages of a router, one link each: the list opens a router, it does not hold it. */
+function RouterSectionLinks({ routerId, t }: { routerId: string; t: Translate }) {
     return (
-        <div className="flex min-w-0 items-center gap-2.5 px-3 py-2">
-            <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-            <div className="flex min-w-0 flex-1 flex-col">
-                <span className="text-xs text-muted-foreground">{label}</span>
-                <span className="truncate text-sm font-medium tabular-nums" title={value}>
-                    {value || "-"}
-                </span>
-                {percent != null ? (
-                    <span aria-hidden className="mt-1 h-1 overflow-hidden rounded-full bg-muted">
-                        <span
-                            className="block h-full rounded-full bg-primary"
-                            style={{ width: `${Math.min(100, Math.max(0, percent))}%` }}
-                        />
-                    </span>
-                ) : null}
-            </div>
-        </div>
-    );
-}
-
-/** The router: its figures, its front panel, its lines and its networks, each read for itself. */
-function RouterBody({
-    routerId,
-    status,
-    t
-}: {
-    routerId: string;
-    status: RosStatus;
-    t: Translate;
-}) {
-    const wan = useVpnRead(
-        `router:equipment:wan:${routerId}`,
-        () => actions.readWanPlanAction({ id: routerId }),
-        t("errors.generic")
-    );
-    const networks = useVpnRead(
-        `router:equipment:networks:${routerId}`,
-        () => actions.readNetworkPlanAction({ id: routerId }),
-        t("errors.generic")
-    );
-    const networkPlan = networks.data?.plan ?? null;
-    const wanLines = wan.data?.wan.lines;
-    const lines = useMemo(
-        () => [
-            ...[...status.wans, ...(wanLines ?? [])].map((one) => one.interface),
-            ...status.wanPorts
-        ],
-        [status.wans, status.wanPorts, wanLines]
-    );
-    const uses = useMemo(() => portRoles(networkPlan, lines), [networkPlan, lines]);
-    const { up: connected, total } = status.portTotals;
-    return (
-        <>
-            <RouterStatusView status={status} t={t} />
-            <section className="flex min-w-0 flex-col gap-2">
-                <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-                    <h3 className="text-sm font-medium">{t("ports")}</h3>
-                    <span className="text-xs text-muted-foreground">
-                        {t("equipment.portsConnected", {
-                            connected,
-                            total
-                        })}
-                    </span>
-                    <CutNote shown={status.ports.length} total={total} />
-                </div>
-                <PortGrid
-                    ports={status.ports}
-                    roles={uses.roles}
-                    vlans={uses.vlans}
-                    label={t("ports")}
-                    board={status.board}
-                />
-            </section>
-            <WanPanel
-                routerId={routerId}
-                status={status}
-                uses={uses}
-                onApplied={(applied) => wan.set({ wan: applied })}
-            />
-            <NetworksPanel
-                routerId={routerId}
-                ports={status.ports}
-                board={status.board}
-                lines={lines}
-                onApplied={(plan) =>
-                    networks.set((now) => ({ passwordsKept: now?.passwordsKept ?? [], plan }))
-                }
-            />
-            <SystemPanel routerId={routerId} />
-            <DnsPanel routerId={routerId} />
-            <InternetPanel routerId={routerId} />
-            <ConnectionsPanel routerId={routerId} />
-        </>
-    );
-}
-
-function RouterStatusView({ status, t }: { status: RosStatus; t: Translate }) {
-    const memory =
-        status.memoryUsed !== null && status.memoryTotal
-            ? `${formatBytes(status.memoryUsed)} / ${formatBytes(status.memoryTotal)}`
-            : "";
-    const memoryPercent =
-        status.memoryUsed !== null && status.memoryTotal
-            ? (status.memoryUsed / status.memoryTotal) * 100
-            : null;
-    return (
-        <div className="grid min-w-0 grid-cols-2 divide-border rounded-md border border-border bg-background sm:grid-cols-3 lg:grid-cols-5 lg:divide-x lg:rtl:divide-x-reverse">
-            <Stat icon={Router} label={t("equipment.model")} value={status.board} />
-            <Stat icon={Tag} label={t("equipment.version")} value={status.version} />
-            <Stat icon={Clock} label={t("equipment.uptime")} value={status.uptime} />
-            <Stat
-                icon={Cpu}
-                label={t("equipment.cpu")}
-                value={status.cpuLoad === null ? "" : `${status.cpuLoad}%`}
-                percent={status.cpuLoad}
-            />
-            <Stat
-                icon={MemoryStick}
-                label={t("equipment.memory")}
-                value={memory}
-                percent={memoryPercent}
-            />
-        </div>
+        <nav
+            className="flex min-w-0 flex-wrap gap-2"
+            aria-label={t("equipment.sections.label")}
+        >
+            {ROUTER_SECTIONS.map((section) => (
+                <ui.Button
+                    key={section.id}
+                    size="sm"
+                    variant={section.id === "overview" ? "primary" : "outline"}
+                    asChild
+                >
+                    <Link href={routerPath(routerId, section.id)}>
+                        {t(`equipment.sections.${section.id}`)}
+                    </Link>
+                </ui.Button>
+            ))}
+        </nav>
     );
 }
 
