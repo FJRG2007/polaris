@@ -94,7 +94,9 @@ locks, air conditioners, purifiers and more - and how: on your own network or
 from anywhere. A look on your own network also covers every other network or
 VLAN Polaris is connected to, such as the **Home network** below, so a device
 there is still found and named with that network. What it finds arrives as
-devices you name and place in a room. The steps for each brand are in
+devices you name and place in a room. A camera make, such as Tapo, is listed
+there too, but opens its add form on the Cameras screen instead of connecting
+from here. The steps for each brand are in
 [Setting up integrations](../integrations-setup.md#places-devices).
 
 Each device shows its state and the controls to work it, and its panel shows

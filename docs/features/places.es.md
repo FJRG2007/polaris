@@ -102,8 +102,10 @@ cómo: en tu propia red o desde cualquier sitio. Una búsqueda en tu propia red
 también recorre cualquier otra red o VLAN a la que Polaris esté conectado,
 como la **Red de casa** de más abajo, así que un dispositivo que está ahí se
 sigue encontrando y aparece nombrado con esa red. Lo que encuentra llega como
-dispositivos que nombras y colocas en una sala. Los pasos de cada marca
-están en [Configurar integraciones](../integrations-setup.es.md#dispositivos-de-lugares).
+dispositivos que nombras y colocas en una sala. Una marca de cámaras, como Tapo,
+también aparece ahí, pero abre su formulario de alta en la pantalla de Cámaras
+en vez de conectarse desde aquí. Los pasos de cada marca están en
+[Configurar integraciones](../integrations-setup.es.md#dispositivos-de-lugares).
 
 Renombra un dispositivo en la app de su fabricante y Places lo sigue en la
 próxima sincronización. Renómbralo aquí y ese nombre se queda, lo llame como

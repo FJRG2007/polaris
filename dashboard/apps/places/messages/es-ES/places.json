@@ -826,6 +826,7 @@
         "nasGone": "NAS inexistente",
         "deviceDisconnected": "Ese dispositivo ya no está conectado",
         "thinqCountry": "LG ThinQ no da servicio en ese país. Elige el país en el que se creó tu cuenta de LG.",
+        "thinqCountryMismatch": "LG dice que la cuenta del token no es del país elegido. Elige el país en el que se creó tu cuenta de LG, que puede no ser donde estás ahora, y vuelve a conectar.",
         "thinqToken": "LG rechazó el token de acceso. Puede que haya caducado o se haya borrado. Crea uno nuevo y vuelve a conectar.",
         "thinqScope": "Al token de acceso le falta un permiso que Polaris necesita. Crea uno nuevo con todos los permisos marcados.",
         "thinqControl": "El token de acceso no permite controlar dispositivos. Crea uno nuevo con el control de dispositivos marcado.",
@@ -991,6 +992,11 @@
                     "label": "Clave de TP-Link"
                 }
             }
+        },
+        "tapo-camera": {
+            "label": "Cámara Tapo",
+            "summary": "Una cámara o timbre Tapo, vista y grabada con la contraseña de tu cuenta Tapo.",
+            "note": "Las cámaras se añaden en la pantalla Cámaras, que esto abre con Tapo ya elegido. Los enchufes, interruptores y bombillas Tapo están en TP-Link."
         },
         "kasa-local": {
             "label": "Kasa en tu propia red",
@@ -1181,9 +1187,10 @@
             "note": "Los controles de cada aparato salen de lo que LG dice que puede hacer. La API ThinQ Connect de LG solo cubre electrodomésticos: los altavoces, las barras de sonido y el LG Sound Suite no están disponibles en ella, así que no aparecen aquí.",
             "steps": {
                 "s0": "Abre la página de tokens de LG e inicia sesión con la cuenta que usas en la app LG ThinQ.",
-                "s1": "Toca Add new token, llámalo Polaris y marca todos los permisos.",
+                "s1": "Toca Add new token, llámalo Polaris y marca los seis permisos: Permission to view all devices, Permission to view all device statuses, All device control rights, All device event subscription rights, All device push notification permissions y Permission to inquiry device energy consumption. Después toca Create token.",
                 "s2": "Copia aquí el token y elige el país en el que se creó tu cuenta de LG."
             },
+            "empty": "LG no ha devuelto ningún aparato de esta cuenta. Comprueba que aparecen en la app LG ThinQ con la misma cuenta, y que el token tiene los seis permisos y el país correcto; si no, crea uno nuevo y vuelve a conectar.",
             "link": "Conseguir un token de LG",
             "fields": {
                 "token": {
@@ -1192,7 +1199,7 @@
                 },
                 "country": {
                     "label": "País",
-                    "hint": "El país en el que se creó tu cuenta de LG ThinQ."
+                    "hint": "El país en el que se creó tu cuenta de LG ThinQ, que puede no ser donde estás ahora. LG rechaza cualquier otro."
                 }
             }
         },
@@ -2376,6 +2383,8 @@
         "label": "Nombre de la conexión",
         "checking": "Comprobando",
         "connect": "Conectar",
+        "cameras": "cámaras",
+        "addCamera": "Añadir cámara",
         "pair": {
             "showCode": "Ver código",
             "start": "Empezar",

@@ -23,14 +23,14 @@ export const dynamic = "force-dynamic";
 export default async function CamerasPage({
     searchParams
 }: {
-    searchParams: Promise<{ open?: string }>;
+    searchParams: Promise<{ open?: string; add?: string }>;
 }) {
     const t = await placesT();
     // A visitor lent one camera lands here too, and sees that one with nothing
     // to manage: both grants below are false for them.
     const { install, canManage, canControl } = await requireHomeReach();
     const place = await currentPlace(install.id);
-    const { open } = await searchParams;
+    const { open, add } = await searchParams;
 
     return (
         <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 2xl:max-w-screen-2xl">
@@ -38,6 +38,7 @@ export default async function CamerasPage({
                 canManage={canManage}
                 canControl={canControl}
                 openId={open ?? null}
+                addVendor={add ?? null}
                 header={
                     <PageHeader
                         title={t("pages.cameras.title")}

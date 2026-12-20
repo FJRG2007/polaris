@@ -245,6 +245,14 @@ export interface DeviceConnection {
      * and the server refuses it like any other unbuilt one.
      */
     readonly unavailable?: string;
+    /**
+     * This way in is a camera, added on the cameras screen with this vendor
+     * profile (`vendors.ts`) rather than by a driver here: the connect dialog
+     * hands over to that form, prefilled, instead of drawing fields. Listed so a
+     * make whose cameras somebody looks for under "Connect devices" is found
+     * there. A connection with it has no fields and no driver.
+     */
+    readonly camera?: string;
 }
 
 /** The TCP port a Dynalite Ethernet gateway listens on unless it was changed. */
@@ -579,6 +587,37 @@ export const DEVICE_CONNECTIONS: readonly DeviceConnection[] = [
             "p300",
             "l530",
             "local"
+        ]
+    },
+    // Tapo cameras are watched, not switched, so they live on the cameras
+    // screen; this card is where somebody looking for "Tapo" under Connect
+    // devices finds them, and it opens that screen's form on the Tapo profile.
+    {
+        id: "tapo-camera",
+        brand: "Tapo",
+        recommended: true,
+        logo: "tapo",
+        label: en("connections.tapo-camera.label"),
+        reach: "same-network",
+        summary: en("connections.tapo-camera.summary"),
+        note: en("connections.tapo-camera.note"),
+        camera: "tapo-cloud",
+        fields: [],
+        kinds: [],
+        search: [
+            "tapo",
+            "tplink",
+            "camera",
+            "cctv",
+            "doorbell",
+            "c100",
+            "c200",
+            "c210",
+            "c310",
+            "c500",
+            "c520",
+            "tc70",
+            "d230"
         ]
     },
     {
@@ -1348,6 +1387,8 @@ export interface DeviceBrand {
     readonly brand: string;
     readonly logo: string;
     readonly count: number;
+    /** Whether one of its ways in is a camera (`DeviceConnection.camera`). */
+    readonly cameras: boolean;
     /** What it can bring in, across all its ways in, so a row can say "switches
      *  and sockets" before anything is typed. */
     readonly kinds: readonly DeviceKind[];
@@ -1370,6 +1411,7 @@ export function deviceBrands(): readonly DeviceBrand[] {
             brand: string;
             logo: string;
             count: number;
+            cameras: boolean;
             kinds: DeviceKind[];
             soldAs: string[];
             apps: string[];
@@ -1379,6 +1421,7 @@ export function deviceBrands(): readonly DeviceBrand[] {
         const held = brands.get(connection.brand);
         if (held) {
             held.count += 1;
+            if (connection.camera) held.cameras = true;
             for (const kind of connection.kinds)
                 if (!held.kinds.includes(kind)) held.kinds.push(kind);
             addMissing(held.soldAs, connection.soldAs);
@@ -1389,6 +1432,7 @@ export function deviceBrands(): readonly DeviceBrand[] {
             brand: connection.brand,
             logo: connection.logo,
             count: 1,
+            cameras: Boolean(connection.camera),
             kinds: [...connection.kinds],
             soldAs: [...(connection.soldAs ?? [])],
             apps: [...(connection.apps ?? [])]
@@ -1527,7 +1571,7 @@ export function fieldsComplete(
      *  one is half typed. A whole MAC is recognized without it. */
     macKeys: readonly string[] = []
 ): boolean {
-    if (connection.unavailable) return false;
+    if (connection.unavailable || connection.camera) return false;
     return connection.fields.every((field) => {
         const value = (fields[field.key] ?? field.defaultValue ?? "").trim();
         if (!value) return field.optional === true;
