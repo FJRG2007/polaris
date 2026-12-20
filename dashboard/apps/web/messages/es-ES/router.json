@@ -367,6 +367,7 @@
             "wifiPassword": "Pon una contraseña Wi-Fi a cada red que se emita como Wi-Fi.",
             "wifiBreached": "Esa clave Wi-Fi aparece en una filtración de datos conocida. Elige otra.",
             "wanNoGateway": "Una línea DHCP aún no tiene concesión, así que no hay puerta de enlace por la que comprobarla. Revisa el cable o el módem y aplica de nuevo.",
+            "wanProbeIsDns": "La sonda de una línea es también un servidor DNS que usa este router, así que el DNS caería con esa línea. Elige otra sonda para ella y aplica de nuevo.",
             "wifiNeedsTrunk": "El Wi-Fi necesita el puerto hacia tu punto de acceso. Marca el puerto donde está conectado y aplica de nuevo.",
             "noBridge": "El router no tiene un bridge que Polaris pueda dar por bueno. Marca el puerto de tu punto de acceso y aplica de nuevo.",
             "portsApart": "Los puertos marcados no están unidos en el router, así que una red no puede llegar a todos. Deja solo los del mismo bridge.",

@@ -59,6 +59,8 @@ import {
     mergeDesired,
     takeover,
     wanDesiredState,
+    dnsServersOf,
+    probeOnDns,
     wanPlanSchema,
     type WanPlan
 } from "./wan";
@@ -245,12 +247,20 @@ export async function applyToRouter(
         ? await syncPortalFiles(router, routerId, plan, wasPortal, false)
         : "";
     const portalMenus = wasPortal;
-    const [lists, clients] = await Promise.all([
+    const [lists, clients, dns] = await Promise.all([
         router.list("/interface/list"),
         [...wan.lines, ...previous.wan.lines].some((line) => line.addressing === "dhcp")
             ? router.list("/ip/dhcp-client")
-            : []
+            : [],
+        wan.lines.length > 1 || previous.wan.lines.length > 1
+            ? router.one("/ip/dns").then(dnsServersOf, () => new Set<string>())
+            : new Set<string>()
     ]);
+    // A probe is reached through its own line only: as the router's DNS server it
+    // would be lost with that line. Asked only when the lines change, so an
+    // unrelated network edit is never held up by it.
+    const clash = JSON.stringify(wan) !== JSON.stringify(previous.wan) ? probeOnDns(wan, dns) : null;
+    if (clash) throw new EquipmentRefusal("wanProbeIsDns", clash.probe);
     const hasLanList = lists.some(
         (one) => one.name === "LAN" && !(one.comment ?? "").startsWith("polaris:")
     );
@@ -269,7 +279,7 @@ export async function applyToRouter(
     if (unready) throw new EquipmentRefusal("wanNoGateway", unready.name);
     const context = { polarisAddress, hasLanList, controllerAddress, portalMenus, fileRoot };
     const stateOf = (plans: AppliedPlans) => {
-        const lines = wanDesiredState(plans.wan, gateways, held);
+        const lines = wanDesiredState(plans.wan, gateways, held, dns);
         return leaveNetworks
             ? linesOnly(lines)
             : mergeDesired(desiredState(plans.plan, context), lines);

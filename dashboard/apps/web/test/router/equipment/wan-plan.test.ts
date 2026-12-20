@@ -175,9 +175,12 @@ describe("load balancing", () => {
         const table = desired.owned.filter(
             (one) => one.menu === "/ip/route" && one.fields["routing-table"] === "polaris-fiber"
         );
+        // Each line's two probes at the same distance: either one keeps it in the table.
         expect(table.map((one) => [one.fields.gateway, one.fields.distance])).toEqual([
             ["1.0.0.1@main", "1"],
-            ["9.9.9.9@main", "2"]
+            ["4.2.2.1@main", "1"],
+            ["9.9.9.9@main", "2"],
+            ["4.2.2.2@main", "2"]
         ]);
     });
 
