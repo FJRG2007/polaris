@@ -137,7 +137,7 @@ import {
     Volume2
 } from "lucide-react";
 import { keepReading, readingPosition, type ReadingPosition } from "./reading-position";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { PublishContext } from "./publish-context";
 import { LocationDialog } from "./location-dialog";
 import * as vanishActions from "./vanish-actions";
@@ -169,6 +169,7 @@ import type { SharedKind } from "./conversation-info";
 import { useUnlockKeepAlive } from "./lock-keepalive";
 import { placed } from "./ring-back";
 import { expectedFrom, takeAnswered } from "./call-expected";
+import { CallRoomFallback } from "./call-room-fallback";
 import { fetchLiveCall } from "./chat-polls";
 import { liveWithoutDeparted, useDepartures } from "./call-departures";
 import { usePolarContext } from "@/components/polar/polar-state";
@@ -208,9 +209,9 @@ const ForumView = dynamic(() => import("./forum-view").then((module) => module.F
  * `usePreloadCallRoom` - so pressing Join does not wait for it.
  */
 const loadCallRoom = () => import("./call-room");
-const CallRoom = dynamic(() => loadCallRoom().then((module) => module.CallRoom), {
-    loading: () => null
-});
+// Lazy rather than `dynamic`, so what is drawn while it loads can be told who is
+// in the call - see `CallRoomFallback`.
+const CallRoom = lazy(() => loadCallRoom().then((module) => ({ default: module.CallRoom })));
 
 /** How long after the conversation is drawn the call screen is fetched anyway,
  *  where the browser never reports an idle moment. */
@@ -467,6 +468,12 @@ export function ChannelView({
         () => liveWithoutDeparted(channelId, heldLive, gone),
         [channelId, heldLive, gone]
     );
+    // A call running here is one press from being joined: its screen is fetched
+    // now, not when the browser next idles, so Join never waits on it.
+    const callRunning = Boolean(live && live.people.length > 0) && may.call && !callsOff;
+    useEffect(() => {
+        if (callRunning) void loadCallRoom().catch(() => undefined);
+    }, [callRunning]);
     /**
      * Whether this reader has put the running call away.
      *
@@ -3919,6 +3926,7 @@ export function ChannelView({
                             callBandHeight(callPlace, staged, expanded)
                         )}
                     >
+                        <Suspense fallback={<CallRoomFallback expected={session?.expected} viewerId={viewerId} />}>
                         <CallRoom
                             place={callPlace}
                             call={call}
@@ -3969,6 +3977,7 @@ export function ChannelView({
                                 router.push(`/chat/c/${to.channelId}`);
                             }}
                         />
+                        </Suspense>
                     </div>
                 )}
 
