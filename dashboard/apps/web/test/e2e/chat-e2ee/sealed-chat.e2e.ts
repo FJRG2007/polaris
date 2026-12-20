@@ -297,6 +297,14 @@ describe("sealed chat between two browsers", () => {
         await session.rowWith(javier, STRINGS.sealingOn).first().waitFor({ state: "visible", timeout: 15_000 });
         expect(await notices(javier), "notices on Javier's screen").toBe(1);
         expect(await notices(demo), "notices on Demo's screen").toBe(1);
+        // The lock beside the name follows the switch on every open screen, with no reload.
+        for (const [who, page] of [["Javier", javier], ["Demo", demo]] as const) {
+            await page
+                .getByRole("button", { name: STRINGS.sealedMark })
+                .first()
+                .waitFor({ state: "visible", timeout: 15_000 })
+                .catch(() => expect.fail(`no lock beside the name on ${who}'s screen after the switch, before any reload`));
+        }
         await javier.reload();
         await session.seen(javier, `${tag} second`, RELOAD_BUDGET_MS);
         expect(await notices(javier), "notices after a reload").toBe(1);

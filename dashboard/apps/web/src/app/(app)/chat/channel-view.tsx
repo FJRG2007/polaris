@@ -62,8 +62,10 @@ import { ScheduledBar, type ScheduledShown } from "./scheduled-bar";
 import { GroupKeyChangeBar, KeyChangeBar, KeyLogNotice } from "./key-change-bar";
 import { ChatKeyNotice } from "./chat-key-notice";
 import { SealedNotice } from "./sealed-notice";
+import { watchSealingNotices } from "@/lib/chat/e2ee/sealing-notice-watch";
 import { useSealedChatActive } from "./sealed-active";
 import {
+    forgetSealing,
     handSealed,
     joinSealedOnOpen,
     onSealedOpened,
@@ -813,6 +815,22 @@ export function ChannelView({
         held.current = next;
         setMessages(next);
     }, []);
+
+    /**
+     * The encryption line of a conversation arriving while it is open (turned on
+     * or off by somebody, on any device): what every screen drew from the answer
+     * read at opening - the lock beside the name, Polar, the pickers - is asked
+     * again, so it follows the live change and not the next reload.
+     */
+    const sealingWatch = useRef<ReturnType<typeof watchSealingNotices> | null>(null);
+    useEffect(() => {
+        const watch = watchSealingNotices();
+        sealingWatch.current = watch;
+        return () => void (sealingWatch.current = null);
+    }, [channelId]);
+    useEffect(() => {
+        if (messages && sealingWatch.current?.observe(messages)) forgetSealing(channelId);
+    }, [messages, channelId]);
 
     /** Reads for this conversation, let go of the moment it is left: an answer
      *  for the previous one is of no use to the next. */

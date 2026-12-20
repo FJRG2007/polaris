@@ -64,6 +64,32 @@ export function reactedByMe(message: ChatMessageView | undefined, emoji: string)
     return withOpenedReactions(message).reactions.some((one) => one.mine && reactionKey(one.emoji) === key);
 }
 
+/** The row each message's sets were last asked for, by message id: one per screen that draws rows. */
+export type AskedReactions = Map<string, ChatMessageView>;
+
+/**
+ * The messages whose sets are worth asking for now: those this screen never
+ * asked for, and those whose row was read again since (a reaction anywhere
+ * publishes a change that brings the row back as a new object). A message
+ * arriving no longer sends every set on the page round again - on a send, that
+ * read queued ahead of the message itself. Marks what it returns as asked;
+ * `askFailed` takes the mark back.
+ */
+export function reactionsDue(asked: AskedReactions, messages: readonly ChatMessageView[]): ChatMessageView[] {
+    const due: ChatMessageView[] = [];
+    for (const message of messages) {
+        if (!message.sealedReactions || asked.get(message.id) === message) continue;
+        asked.set(message.id, message);
+        due.push(message);
+    }
+    return due;
+}
+
+/** A read of these messages' sets failed: they are asked for again with the next rows. */
+export function askFailed(asked: AskedReactions, messageIds: readonly string[]): void {
+    for (const id of messageIds) asked.delete(id);
+}
+
 /** Read and open every set on these messages of one conversation (at most 100). */
 export async function loadSealedReactions(channelId: string, messageIds: readonly string[]): Promise<void> {
     if (!messageIds.length) return;

@@ -393,9 +393,11 @@ export function joinSealedOnOpen(channelId: string): Promise<void> {
     const known = joinedOnOpen.get(channelId);
     if (known) return known;
     const joining = device()
-        .then((mls) => mls.joinOnOpen(channelId))
-        .then((joined) => {
+        .then(async (mls) => {
+            const joined = await mls.joinOnOpen(channelId);
             if (joined) keysArrived(channelId);
+            // The first send here then skips the catch-up and the roster; best effort, the send does them itself otherwise.
+            await mls.warm(channelId).catch(() => undefined);
         })
         .catch((caught: unknown) => {
             joinedOnOpen.delete(channelId);

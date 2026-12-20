@@ -88,6 +88,7 @@ export const STRINGS = {
     notSent: text("errors.notSent"),
     waiting: text("messageList.sealedWaiting", "Waiting for this message. This may take a while."),
     sealingOn: text("messageList.sealingOn", "Messages in this chat are now end-to-end encrypted"),
+    sealedMark: text("sealedNotice.mark", "End-to-end encrypted"),
     receiptRead: text("messageList.receipt.read"),
     receiptDelivered: text("messageList.receipt.delivered"),
     stateInfo: (label: string) => text("messageList.stateInfo").replace("{label}", label),

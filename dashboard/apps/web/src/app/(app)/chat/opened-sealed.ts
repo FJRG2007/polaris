@@ -9,7 +9,7 @@
  */
 
 import type { LinkPreviewView } from "@/lib/chat/link-preview";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useSealedChatActive } from "./sealed-active";
 import * as sealedChat from "@/lib/chat/e2ee/sealed-chat";
 import type { ChatAttachmentView, ChatMessageView } from "@/lib/chat/messages";
@@ -304,27 +304,27 @@ export function useOpenedSealed(
             live = false;
         };
     }, [active, messages, version]);
+    const askedReactions = useRef<sealedReactions.AskedReactions>(new Map());
     // The sealed reaction sets on these messages, read and opened again whenever the rows change
     // (a reaction anywhere publishes a change that brings new rows), at most a page of messages per read.
     useEffect(() => {
         if (!active) return;
         sealedReactions.noteSealedReactions(messages);
         const wanted = new Map<string, string[]>();
-        for (const message of messages)
-            if (message.sealedReactions) wanted.set(message.channelId, [...(wanted.get(message.channelId) ?? []), message.id]);
+        for (const message of sealedReactions.reactionsDue(askedReactions.current, messages)) wanted.set(message.channelId, [...(wanted.get(message.channelId) ?? []), message.id]);
         if (!wanted.size) return;
-        let live = true;
         for (const [channelId, ids] of wanted)
-            for (let at = 0; at < ids.length; at += 100)
+            for (let at = 0; at < ids.length; at += 100) {
+                const batch = ids.slice(at, at + 100);
                 sealedReactions
-                    .loadSealedReactions(channelId, ids.slice(at, at + 100))
-                    .then(() => {
-                        if (live) setVersion((current) => current + 1);
-                    })
-                    .catch((caught: unknown) => console.warn("polaris: sealed reactions could not be opened here:", caught));
-        return () => {
-            live = false;
-        };
+                    .loadSealedReactions(channelId, batch)
+                    // Bumped even when these rows were replaced meanwhile: the sets are kept either way, and the next rows ask for nothing more.
+                    .then(() => setVersion((current) => current + 1))
+                    .catch((caught: unknown) => {
+                        sealedReactions.askFailed(askedReactions.current, batch);
+                        console.warn("polaris: sealed reactions could not be opened here:", caught);
+                    });
+            }
     }, [active, messages]);
     // `version` is what says the cache moved.
     return useMemo(() => {
