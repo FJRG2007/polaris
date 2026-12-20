@@ -634,6 +634,11 @@
         "reservationAddress": "Address",
         "addReservation": "Add a fixed address",
         "bands": "Bands",
+        "broadcastOn": "Broadcast on",
+        "broadcastAll": "All access points",
+        "broadcastGroups": "Only these groups",
+        "groupName": "{name} ({count})",
+        "broadcastHint": "An access point holds up to 8 Wi-Fi networks. Groups come from your UniFi controller.",
         "bandsHint": "None checked: 2.4 and 5 GHz. 6 GHz needs WPA3.",
         "bandNames": {
             "2g": "2.4 GHz",
@@ -764,6 +769,7 @@
         }
     },
     "wifiPage": {
+        "perAccessPoint": "An access point can broadcast {max} Wi-Fi networks and one is asked for {count}. Put some of them on groups of access points.",
         "intro": "Every Wi-Fi network of the router: its name, security and bands. Open one to change it.",
         "router": "Router",
         "search": "Search by Wi-Fi name or network",

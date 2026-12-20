@@ -27,6 +27,8 @@ import { isRosPortName, portRoles, rosPortEntries } from "@/lib/router/equipment
 import {
     blankNetwork,
     MAX_NETWORKS,
+    WIFI_PER_ACCESS_POINT,
+    busiestAccessPoint,
     planProblem,
     needsWifiPassword,
     wifiWithoutTrunk,
@@ -215,6 +217,7 @@ function WifiNetworks({
     }
 
     const full = plan !== null && plan.networks.length >= MAX_NETWORKS;
+    const busiest = plan ? busiestAccessPoint(plan) : 0;
     const add = () => {
         if (plan && !full) setEditing(blankNetwork(plan, true));
     };
@@ -246,6 +249,11 @@ function WifiNetworks({
                     <Link className="underline" href="/router/equipment">
                         {t("equipment.choosePort")}
                     </Link>
+                </p>
+            ) : null}
+            {busiest > WIFI_PER_ACCESS_POINT ? (
+                <p role="status" className="min-w-0 text-sm text-warning">
+                    {t("wifiPage.perAccessPoint", { count: busiest, max: WIFI_PER_ACCESS_POINT })}
                 </p>
             ) : null}
             {applying ? <p className="text-xs text-muted-foreground">{t("applying")}</p> : null}

@@ -26,7 +26,7 @@ import type { RosRecord } from "./routeros";
 import { isRosPortName } from "./port-roles";
 import { FILTER_WRITABLE, type DesiredState, type ForeignSet, type OwnedRecord } from "./reconcile";
 
-export const MAX_WANS = 8;
+export const MAX_WANS = 256;
 export const WAN_MODES = ["failover", "balance"] as const;
 export type WanMode = (typeof WAN_MODES)[number];
 

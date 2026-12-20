@@ -634,6 +634,11 @@
         "reservationAddress": "Dirección",
         "addReservation": "Añadir dirección fija",
         "bands": "Bandas",
+        "broadcastOn": "Emitir en",
+        "broadcastAll": "Todos los puntos",
+        "broadcastGroups": "Solo estos grupos",
+        "groupName": "{name} ({count})",
+        "broadcastHint": "Un punto de acceso admite hasta 8 redes Wi-Fi. Los grupos vienen de tu controlador UniFi.",
         "bandsHint": "Ninguna marcada: 2,4 y 5 GHz. 6 GHz exige WPA3.",
         "bandNames": {
             "2g": "2,4 GHz",
@@ -764,6 +769,7 @@
         }
     },
     "wifiPage": {
+        "perAccessPoint": "Un punto de acceso emite hasta {max} redes Wi-Fi y a uno se le piden {count}. Pon algunas en grupos de puntos de acceso.",
         "intro": "Todas las redes Wi-Fi del router: nombre, seguridad y bandas. Abre una para cambiarla.",
         "router": "Router",
         "search": "Buscar por nombre Wi-Fi o red",

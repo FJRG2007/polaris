@@ -323,6 +323,23 @@ export function inBatches(ops: readonly Op[], lists: readonly string[], size = B
     return batches;
 }
 
+/**
+ * `ops` cut in order into steps of at most `size`, each made under an undo window of
+ * its own, so a change of any size fits the time a window allows. Order is kept, so
+ * what a record needs (an interface before its address, the bridge filtering last)
+ * is made before it and stopping after any step leaves a working router.
+ */
+export function inSteps(ops: readonly Op[], size = BATCH_OPS): Op[][] {
+    const steps: Op[][] = [];
+    for (let at = 0; at < ops.length; at += size) steps.push(ops.slice(at, at + size));
+    return steps;
+}
+
+/** The steps `desired`'s changes are made in: lists matched by rules keep their own order. */
+export function batchesOf(ops: readonly Op[], desired: Pick<DesiredState, "lists">): Op[][] {
+    return desired.lists ? inBatches(ops, desired.lists) : inSteps(ops);
+}
+
 function removal(desired: DesiredState, menu: string, record: RosRecord): Op {
     const writable = desired.writable[menu];
     const restore = Object.fromEntries(
