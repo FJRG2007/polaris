@@ -6,7 +6,7 @@
  * value string through `event.target.value`.
  */
 
-import { Input } from "../src/components/input";
+import { Input } from "../src/components/input-with-dates";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 
@@ -37,6 +37,11 @@ describe("Input with a date type", () => {
         fireEvent.keyDown(screen.getByRole("grid"), { key: "Enter" });
         expect(onChange).toHaveBeenCalled();
         expect(onChange.mock.calls.at(-1)![0].target.value).toBe("2026-03-15");
+    });
+
+    it("keeps aria-required on the field", () => {
+        render(<Input type="date" value="" onChange={() => {}} aria-label="Day" aria-required />);
+        expect(screen.getByRole("button", { name: "Day" }).getAttribute("aria-required")).toBe("true");
     });
 
     it("leaves every other type as the plain field", () => {

@@ -44,7 +44,7 @@ export {
 export { moved, useListOrder } from "./lib/list-order";
 export { isDirty, sameValue } from "./lib/dirty";
 export { Button, buttonVariants, type ButtonProps } from "./components/button";
-export { Input, type InputProps } from "./components/input";
+export { Input, type InputProps } from "./components/input-with-dates";
 export { SizeField, type SizeFieldProps } from "./components/size-field";
 export { ListField, type ListFieldProps } from "./components/list-field";
 export { Textarea, type TextareaProps } from "./components/textarea";
