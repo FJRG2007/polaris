@@ -133,7 +133,9 @@ export async function startModel(
         new sessions.SessionRefusal(`${spec} is not a model this account can start ${cli} on.`);
     if (core.MODEL_CHOICE_AGENT_CLIS.includes(cli)) {
         const [providers, saved] = await Promise.all([
-            models.polarModelOptions(userId),
+            // Plans, computers and servers too: the gateway the session calls
+            // routes them like any key (`compat/run.ts`).
+            models.polarCatalogue(userId),
             defaults.agentDefaultsFor(userId).catch(() => null)
         ]);
         const policy = saved?.get(shared.POLAR_ENGINE);
@@ -146,6 +148,8 @@ export async function startModel(
             policy.models.length === 0 ||
             policy.models.some((entry) => entry.provider === asked.provider && entry.model === asked.model);
         if (!listed || !kept) throw unavailable();
+        // A plan, computer or server answers with no key to pin.
+        if (models.onComputer(asked.provider)) return { provider: asked.provider, model: asked.model, payer: "own" };
         const credential = await access.polarCredentialFor(userId, asked.provider, null);
         if (!credential) throw unavailable();
         // Pinned to the key Polar resolved, so the session spends that one.

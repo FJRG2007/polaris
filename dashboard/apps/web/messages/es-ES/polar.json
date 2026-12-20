@@ -2996,6 +2996,25 @@
             "no_signal": "Sin señal"
         }
     },
+    "sourceProblems": {
+        "line": "{source}: {reason}",
+        "reconnect": "Reconectar",
+        "sources": {
+            "chatgpt-plan": "Plan de ChatGPT",
+            "provider-keys": "Tus claves de proveedor",
+            "agent-models": "Herramientas"
+        },
+        "reasons": {
+            "signed-out": "sin sesión",
+            "expired": "la sesión caducó",
+            "unreachable": "no se pudo contactar",
+            "failed": "modelos no leídos"
+        }
+    },
+    "chatgptPlan": {
+        "label": "ChatGPT (tu plan)",
+        "note": "Usa tu plan de ChatGPT, la sesión que usa Codex."
+    },
     "claudeSubscription": {
         "label": "Claude (tu suscripción)",
         "note": "Anthropic no admite oficialmente usar tu suscripción en otras apps.",

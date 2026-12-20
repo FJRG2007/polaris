@@ -34,6 +34,8 @@ import {
     SheetMenuTrigger
 } from "@/components/polar/elements/sheet-menu";
 import { applyOrder } from "@/lib/polar/picker-order";
+import { SourceProblemNotes } from "@/components/polar/elements/source-problem-notes";
+import type { SourceProblem } from "@/lib/polar/source-problems";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
 import { AgentLogo, IntegrationLogo } from "@/components/logos";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -201,8 +203,11 @@ export function CodeModelPicker({
     disabled,
     open,
     onOpenChange,
-    effort = null
+    effort = null,
+    problems = null
 }: {
+    /** Sources that are connected but listed nothing, with why. */
+    problems?: readonly SourceProblem[] | null;
     /** Null while they are on their way. */
     sources: readonly CodeSource[] | null;
     value: CodePick | null;
@@ -374,6 +379,7 @@ export function CodeModelPicker({
                     </>
                 ) : (
                     <>
+                        {!searching ? <SourceProblemNotes problems={problems} /> : null}
                         {rows.length > 0 ? (
                             <MenuSearch
                                 value={query}

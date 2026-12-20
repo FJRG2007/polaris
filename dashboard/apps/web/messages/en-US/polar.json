@@ -2996,6 +2996,25 @@
             "no_signal": "No signal"
         }
     },
+    "sourceProblems": {
+        "line": "{source}: {reason}",
+        "reconnect": "Reconnect",
+        "sources": {
+            "chatgpt-plan": "ChatGPT plan",
+            "provider-keys": "Your provider keys",
+            "agent-models": "Coding tools"
+        },
+        "reasons": {
+            "signed-out": "not signed in",
+            "expired": "sign-in expired",
+            "unreachable": "could not be reached",
+            "failed": "models could not be read"
+        }
+    },
+    "chatgptPlan": {
+        "label": "ChatGPT (your plan)",
+        "note": "Runs on your ChatGPT plan, the sign-in Codex uses."
+    },
     "claudeSubscription": {
         "label": "Claude (your subscription)",
         "note": "Anthropic does not officially support using your subscription in other apps.",

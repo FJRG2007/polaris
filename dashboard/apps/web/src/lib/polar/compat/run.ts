@@ -31,7 +31,7 @@ import { encodeToolNames, toolNameCodec, toolNamesOf, type ToolNameCodec } from 
 import { answerUsage, polarLimitReached, recordPolarUsage, routeRecord } from "@/lib/polar/usage";
 import { isStepCount, streamText, type ModelMessage, type TextStreamPart, type ToolSet } from "ai";
 import { compatError, providerError, refusalError, type CompatError, type FailedModel } from "@/lib/polar/compat/errors";
-import { answeredBy, failedTurn, polarModelOptions, resolvePolarModel, withServerModels, type ResolvedModel } from "@/lib/polar/models";
+import { answeredBy, failedTurn, polarCatalogue, resolvePolarModel, type ResolvedModel } from "@/lib/polar/models";
 import { fallbackDetailOn } from "@/lib/polar/router/detail-setting";
 import { routingHeaders } from "@/lib/polar/router/headers";
 import { apiConversation } from "@/lib/polar/router/sticky";
@@ -179,8 +179,8 @@ export async function prepareCall(call: CompatCall): Promise<PreparedCall | Comp
     // The key's own limit and its client profile's monthly ceilings.
     const admitted = await gatewayAdmission(call.caller);
     if (admitted) return admitted;
-    // The deployment's own model servers route like any provider (`withServerModels`).
-    const [routing, options] = await Promise.all([polarRouting(userId), polarModelOptions(userId, access).then((listed) => withServerModels(listed, access))]);
+    // The deployment's own model servers route like any provider (`polarCatalogue`).
+    const [routing, options] = await Promise.all([polarRouting(userId), polarCatalogue(userId, access)]);
     // A profile that pins a model runs every call on it, whatever was asked.
     const route = routeFor(profileModel(call.caller, call.model), routing, options);
     if (route === "unknown_model" || route === "unknown_profile") return refusalError(route);
