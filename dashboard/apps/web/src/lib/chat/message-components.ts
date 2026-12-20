@@ -93,7 +93,29 @@ export const formFieldSchema = z.object({
     options: z.array(choiceSchema).max(MOST_CHOICES).optional()
 });
 
+/** The Wi-Fi security names the Router app keeps; the card shows one as a label. */
+export const WIFI_CARD_SECURITY = ["wpa2", "wpa2wpa3", "wpa3", "open"] as const;
+
+/** A Wi-Fi network as it was sent: also what a sealed message carries inside its seal. */
+export const wifiCardSchema = z.object({
+    ssid: z.string().min(1).max(64),
+    security: z.enum(WIFI_CARD_SECURITY),
+    password: z.string().min(1).max(128),
+    hidden: z.boolean(),
+    /** When it was sent, in milliseconds since the epoch. */
+    sentAt: z.number().int().positive()
+});
+export type WifiCardContent = z.infer<typeof wifiCardSchema>;
+
 export const messageComponentSchema = z.discriminatedUnion("type", [
+    /**
+     * A Wi-Fi network somebody sent: its name, security and password as they
+     * were when it was sent. Drawn as a card with the join QR; nothing to press,
+     * and never read again from the router, so a later password change is not
+     * shown. It lives and dies with its message (a deleted or expired message
+     * draws no components).
+     */
+    wifiCardSchema.extend({ type: z.literal("wifi") }),
     z.object({ type: z.literal("link"), label, href: internalPath, icon, disabled }),
     z.object({
         type: z.literal("button"),
@@ -195,7 +217,7 @@ export function componentLook(component: MessageComponent): {
     variant: "primary" | "secondary" | "danger";
     className?: string;
 } {
-    if (component.type === "link") return { variant: "secondary" };
+    if (component.type === "link" || component.type === "wifi") return { variant: "secondary" };
     if (component.type === "select") return { variant: "secondary" };
     switch (component.style) {
         case "primary":

@@ -839,7 +839,15 @@
         "shareTitle": "Compartir {name}",
         "body": "Quien escanee el código o lea la contraseña puede unirse a esta red.",
         "close": "Cerrar",
+        "send": {
+            "title": "Enviar en Polaris",
+            "body": "Recibe un mensaje con la red y su contraseña tal como están ahora.",
+            "person": "Enviar a",
+            "action": "Enviar",
+            "sent": "Enviado a {name}."
+        },
         "errors": {
+            "self": "Elige a otra persona que no seas tú.",
             "invalid": "La solicitud no es válida.",
             "missing": "Esta red no tiene una contraseña guardada que mostrar.",
             "tooMany": "Esta red tiene demasiados enlaces activos. Revoca uno primero.",

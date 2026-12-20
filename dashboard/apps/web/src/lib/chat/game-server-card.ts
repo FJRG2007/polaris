@@ -73,7 +73,7 @@ export interface GameInvite {
 }
 
 /** The characters that would end a link's words early or open new Markdown. */
-function escapeLabel(text: string): string {
+export function escapeLabel(text: string): string {
     return text
         .replace(/\s+/g, " ")
         .trim()

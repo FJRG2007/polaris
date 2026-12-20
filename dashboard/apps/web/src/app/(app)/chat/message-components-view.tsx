@@ -31,6 +31,7 @@ import {
     type LucideIcon
 } from "lucide-react";
 import { useChat } from "./chat-context";
+import { WifiCard } from "./wifi-card";
 import { runAction } from "@/lib/run-action";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import {
@@ -115,6 +116,7 @@ export function MessageComponents({
     return (
         <div className="mt-1.5 flex flex-wrap gap-1.5">
             {components.map((component, index) => {
+                if (component.type === "wifi") return <WifiCard key={index} card={component} />;
                 const look = componentLook(component);
                 if (component.type === "link") {
                     if (component.disabled) {

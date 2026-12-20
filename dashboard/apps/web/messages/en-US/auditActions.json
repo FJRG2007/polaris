@@ -868,6 +868,8 @@
     "router.equipment.wifi.reveal": "Showed a Wi-Fi password",
     "router.equipment.wifi.share.create": "Made a public link to a Wi-Fi network",
     "router.equipment.wifi.share.revoke": "Revoked a public link to a Wi-Fi network",
+    "router.equipment.wifi.send": "Sent a Wi-Fi network to someone in Polaris",
+    "router.equipment.wifi.send.prepare": "Prepared a Wi-Fi network to send sealed in Polaris",
     "router.equipment.controller.reveal": "Revealed the network controller login",
     "router.equipment.controller.start": "Started the network controller",
     "router.equipment.controller.stop": "Stopped the network controller",

@@ -12,6 +12,9 @@ import { NO_WIFI_FILTER, wifiRows } from "@/lib/router/equipment/wifi-rows";
 import { blankNetwork, type RouterNetwork } from "@/lib/router/equipment/networks";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
+// The share dialog reaches the chat actions, which read the server environment on import.
+vi.mock("@/app/(app)/router/wifi/share-dialog", () => ({ WifiShareDialog: () => null }));
+
 const ROUTER = {
     id: "0b6f1c0e-5a3d-4c1e-9d7a-000000000001",
     kind: "routeros",

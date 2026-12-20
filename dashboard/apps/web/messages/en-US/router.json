@@ -839,7 +839,15 @@
         "shareTitle": "Share {name}",
         "body": "Anyone who scans the code or reads the password can join this network.",
         "close": "Close",
+        "send": {
+            "title": "Send in Polaris",
+            "body": "They get a message with the network and its password as they are now.",
+            "person": "Send to",
+            "action": "Send",
+            "sent": "Sent to {name}."
+        },
         "errors": {
+            "self": "Pick someone other than yourself.",
             "invalid": "That request was not valid.",
             "missing": "This network has no saved password to show.",
             "tooMany": "This network has too many active links. Revoke one first.",
