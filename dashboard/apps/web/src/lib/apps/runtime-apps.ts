@@ -16,6 +16,8 @@ import { APP_LAUNCHER_COMMANDS } from "@/lib/search/launcher-commands";
 import {
     registerAppEvents,
     registerAppTemplates,
+    registerAppTemplateLinks,
+    retainAppTemplateLinks,
     retainAppTemplates,
     registerAppMcpTools,
     retainAppMcpTools,
@@ -67,6 +69,7 @@ export function registerRuntimeApps(views: readonly RuntimeAppView[]): void {
                 eventNamespaces: _namespaces,
                 eventPermissions: _asked,
                 automationTemplates: _templates,
+                automationTemplateLinks: _links,
                 notificationKinds: _kinds,
                 notificationSettings: _settings,
                 automationSteps: _steps,
@@ -98,6 +101,13 @@ export function registerRuntimeApps(views: readonly RuntimeAppView[]): void {
     retainAppTemplates(views.filter((view) => view.automationTemplates).map((view) => view.id));
     for (const view of views)
         if (view.automationTemplates) registerAppTemplates(view.id, view.automationTemplates);
+    // Its templates built in its own screens, in the same gallery.
+    retainAppTemplateLinks(
+        views.filter((view) => view.automationTemplateLinks).map((view) => view.id)
+    );
+    for (const view of views)
+        if (view.automationTemplateLinks)
+            registerAppTemplateLinks(view.id, view.automationTemplateLinks);
     // Its automation steps, offered in the editor under the app and run through its bundle.
     // Its Chat slash commands: listed and checked before its bundle loads.
     retainAppChatCommands(views.filter((view) => view.chatCommands).map((view) => view.id));

@@ -60,6 +60,7 @@ export const SCREEN_RECORDS: readonly ScreenRecord[] = [
     { route: "/admin/apps/[appId]/settings", kind: "marketplace app", id: "appId" },
     { route: "/admin/apps/[appId]", kind: "marketplace app", id: "appId" },
     { route: "/analytics/shared/[id]", kind: "analytics site", id: "id" },
+    { route: "/analytics/visitors/[visitorId]", kind: "analytics visitor", id: "visitorId" },
     { route: "/admin/users/[id]/access", kind: "user", id: "id" },
     { route: "/admin/users/[id]/danger", kind: "user", id: "id" },
     { route: "/admin/users/[id]/security", kind: "user", id: "id" },
@@ -84,6 +85,7 @@ export const SCREEN_RECORDS: readonly ScreenRecord[] = [
     { route: "/apps/servers/[serverId]", kind: "server", id: "serverId" },
     // A device's one-time registration id, never a record to pass along.
     { route: "/vpn/register/[authId]", kind: null },
+    { route: "/router/networks/[id]", kind: "router network", id: "id" },
     { route: "/automations/runs/[runId]", kind: "automation run", id: "runId" },
     { route: "/automations/[id]", kind: "automation", id: "id" },
     { route: "/chat/c/[channelId]/settings/[[...section]]", kind: "chat channel", id: "channelId" },

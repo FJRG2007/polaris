@@ -2,7 +2,16 @@
     "network": {
         "address": "Dirección IP",
         "mac": "Dirección MAC",
-        "failed": "No se pudieron leer los datos de red."
+        "failed": "No se pudieron leer los datos de red.",
+        "addressMovedFrom": "Dirección actualizada a {address} (cambió de red). Antes era {from}.",
+        "addressSuggest": "Usar {address} (encontrada por su MAC)",
+        "addressMissing": "Nada responde en esta dirección.",
+        "addressFind": "Buscarla",
+        "addressFinding": "Buscando...",
+        "addressFindNone": "No se encontró ningún dispositivo con el puerto de esta cámara abierto en las redes que Polaris alcanza.",
+        "addressFindUse": "Usar",
+        "addressFindVendor": "Marca desconocida",
+        "addressFindNoMac": "Sin MAC"
     },
     "camera": {
         "batteryNoPicture": "Sin imagen. Abre sus ajustes para probarla.",
@@ -487,6 +496,14 @@
         "justNow": "ahora mismo"
     },
     "refusals": {
+        "lightGroupGone": "Grupo no encontrado",
+        "chooseLights": "Elige luces de este lugar",
+        "chooseOneLight": "Elige al menos una luz",
+        "groupEmpty": "Este grupo aún no tiene luces",
+        "groupNone": "Ninguna luz pudo hacerlo",
+        "replaceSelf": "Elige otro dispositivo a reemplazar",
+        "replaceKind": "Un dispositivo solo puede reemplazar a otro del mismo tipo",
+        "replacePlaces": "Esos dispositivos están en lugares distintos",
         "linkClosed": "Este enlace no abre nada ahora mismo",
         "linkTooMany": "Demasiadas pulsaciones. Espera un minuto y vuelve a probar",
         "linkNotThat": "Este enlace no permite eso",
@@ -781,6 +798,20 @@
         "matterNotCertified": "La cámara no pudo demostrar que es un dispositivo Matter certificado",
         "matterNotCamera": "Ese código de vinculación es de un dispositivo Matter que no es una cámara",
         "matterAddFailed": "No se pudo añadir la cámara. Vuelve a compartirla desde su app e inténtalo otra vez",
+        "matterDeviceMissing": "Escribe el código de emparejamiento que muestra el dispositivo",
+        "matterDeviceInvalid": "Ese código de emparejamiento no es de un dispositivo Matter",
+        "matterDeviceRefused": "El dispositivo rechazó ese código. Vuelve a compartirlo desde su app",
+        "matterDeviceThread": "Ese dispositivo necesita un router de borde Thread en esta red y ninguno respondió. Configura uno y vuelve a añadirlo",
+        "matterDeviceNoAnswer": "El dispositivo no respondió. Si es Thread, hace falta un router de borde Thread en esta red. Comparte su código otra vez y añádelo en pocos minutos",
+        "matterDeviceNotCertified": "El dispositivo no pudo demostrar que es un Matter certificado",
+        "matterDeviceAddFailed": "No se pudo añadir el dispositivo. Comparte su código otra vez desde su app e inténtalo de nuevo",
+        "matterDeviceNeverAdded": "Este dispositivo Matter nunca se añadió. Quítalo y añádelo con su código de emparejamiento.",
+        "matterBridgeGone": "El puente Matter no está en marcha. Quita este dispositivo y añádelo de nuevo.",
+        "matterBridgeNoDevice": "El puente Matter no respondió por este dispositivo",
+        "matterBridgeNoAnswer": "El puente Matter no respondió",
+        "matterDeviceNoTake": "El dispositivo no aceptó eso",
+        "matterRemoteNoAct": "A un mando Matter no se le puede pedir eso",
+        "matterDeviceNoAct": "A un dispositivo Matter no se le puede pedir eso",
         "relayNotAnswering": "El relé de cámaras no responde",
         "relayNoVoice": "El relé de cámaras no aceptó la voz",
         "relayUpdating": "El relé de cámaras se está actualizando para poder llevar tu voz. Vuelve a probar en un minuto",
@@ -795,6 +826,7 @@
         "nasGone": "NAS inexistente",
         "deviceDisconnected": "Ese dispositivo ya no está conectado",
         "thinqCountry": "LG ThinQ no da servicio en ese país. Elige el país en el que se creó tu cuenta de LG.",
+        "thinqCountryMismatch": "LG dice que la cuenta del token no es del país elegido. Elige el país en el que se creó tu cuenta de LG, que puede no ser donde estás ahora, y vuelve a conectar.",
         "thinqToken": "LG rechazó el token de acceso. Puede que haya caducado o se haya borrado. Crea uno nuevo y vuelve a conectar.",
         "thinqScope": "Al token de acceso le falta un permiso que Polaris necesita. Crea uno nuevo con todos los permisos marcados.",
         "thinqControl": "El token de acceso no permite controlar dispositivos. Crea uno nuevo con el control de dispositivos marcado.",
@@ -961,6 +993,11 @@
                 }
             }
         },
+        "tapo-camera": {
+            "label": "Cámara Tapo",
+            "summary": "Una cámara o timbre Tapo, vista y grabada con la contraseña de tu cuenta Tapo.",
+            "note": "Las cámaras se añaden en la pantalla Cámaras, que esto abre con Tapo ya elegido. Los enchufes, interruptores y bombillas Tapo están en TP-Link."
+        },
         "kasa-local": {
             "label": "Kasa en tu propia red",
             "summary": "Un enchufe, regleta o bombilla Kasa antiguo, que responde en su dirección. Casi todos van sin cuenta.",
@@ -1026,6 +1063,28 @@
                 "appKey": {
                     "label": "Clave de app",
                     "hint": "Déjala vacía y Polaris crea una cuando pulses el botón del puente."
+                }
+            }
+        },
+        "matter": {
+            "label": "Luz, enchufe, interruptor o mando Matter",
+            "summary": "Luces, enchufes, interruptores y mandos compatibles con Matter, añadidos con el código o el QR de su app. Nada pasa por la nube.",
+            "note": "Polaris une el dispositivo como una app más, así que su app sigue funcionando. Luces y enchufes se encienden y apagan, regulan y cambian de color si el dispositivo puede. Las pulsaciones de un mando salen en su historial y pueden lanzar automatizaciones. Un dispositivo Thread necesita un router de borde Thread en tu red.",
+            "steps": {
+                "s0": "En la app del dispositivo, elige compartirlo con otra app (Matter). Configura antes un dispositivo nuevo en la app de su fabricante, para que esté en tu red.",
+                "s1": "Copia el código de 11 dígitos, o el texto bajo el QR que empieza por MT:.",
+                "s2": "Pégalo aquí y elige Conectar en pocos minutos."
+            },
+            "fields": {
+                "code": {
+                    "label": "Código Matter",
+                    "hint": "El código de 11 dígitos, o el texto del QR que empieza por MT:.",
+                    "placeholder": "3497-0112-332"
+                },
+                "host": {
+                    "label": "Dirección",
+                    "hint": "Solo si Polaris no lo encuentra por sí solo.",
+                    "placeholder": "192.0.2.10"
                 }
             }
         },
@@ -1128,9 +1187,10 @@
             "note": "Los controles de cada aparato salen de lo que LG dice que puede hacer. La API ThinQ Connect de LG solo cubre electrodomésticos: los altavoces, las barras de sonido y el LG Sound Suite no están disponibles en ella, así que no aparecen aquí.",
             "steps": {
                 "s0": "Abre la página de tokens de LG e inicia sesión con la cuenta que usas en la app LG ThinQ.",
-                "s1": "Toca Add new token, llámalo Polaris y marca todos los permisos.",
+                "s1": "Toca Add new token, llámalo Polaris y marca los seis permisos: Permission to view all devices, Permission to view all device statuses, All device control rights, All device event subscription rights, All device push notification permissions y Permission to inquiry device energy consumption. Después toca Create token.",
                 "s2": "Copia aquí el token y elige el país en el que se creó tu cuenta de LG."
             },
+            "empty": "LG no ha devuelto ningún aparato de esta cuenta. Comprueba que aparecen en la app LG ThinQ con la misma cuenta, y que el token tiene los seis permisos y el país correcto; si no, crea uno nuevo y vuelve a conectar.",
             "link": "Conseguir un token de LG",
             "fields": {
                 "token": {
@@ -1139,7 +1199,7 @@
                 },
                 "country": {
                     "label": "País",
-                    "hint": "El país en el que se creó tu cuenta de LG ThinQ."
+                    "hint": "El país en el que se creó tu cuenta de LG ThinQ, que puede no ser donde estás ahora. LG rechaza cualquier otro."
                 }
             }
         },
@@ -1267,6 +1327,8 @@
         "notEmail": "Escribe un email completo, como nombre@ejemplo.com.",
         "notPort": "Escribe un número de puerto del 1 al 65535.",
         "notAreas": "Escribe números de área del 1 al 255, separados por comas, hasta 64.",
+        "matterCodeFormat": "Escribe el código de 11 dígitos, o el que empieza por MT:",
+        "matterCodeCheck": "Un dígito no es correcto. Compara el código con el que muestra el dispositivo",
         "macShort": "Una MAC tiene 12 dígitos.",
         "macReserved": "Esa no es la MAC de un dispositivo.",
         "chooseFile": "Elegir archivo",
@@ -1582,6 +1644,7 @@
             "switch": "Interruptor",
             "outlet": "Enchufe",
             "light": "Luz",
+            "remote": "Mando",
             "sensor": "Sensor",
             "climate": "Aire acondicionado",
             "air": "Purificador",
@@ -1597,6 +1660,7 @@
             "switch": "Interruptores y enchufes",
             "outlet": "Interruptores y enchufes",
             "light": "Luces",
+            "remote": "Mandos",
             "sensor": "Sensores",
             "climate": "Clima",
             "air": "Aire",
@@ -1696,6 +1760,12 @@
         "failedBecause": "{line} - {note}",
         "withNote": "{line} - {note}",
         "failed": "{line} - no terminó",
+        "presses": {
+            "short": "Botón {button} pulsado",
+            "double": "Botón {button} pulsado dos veces",
+            "triple": "Botón {button} pulsado tres veces",
+            "long": "Botón {button} mantenido"
+        },
         "readings": {
             "open": "Abierto",
             "closed": "Cerrado",
@@ -2023,6 +2093,7 @@
         "nothingTitle": "La cuenta no devolvió nada.",
         "nothingBody": "Comprueba que es la cuenta en la que están los dispositivos y que lo que se usó para conectarla puede verlos.",
         "nothingRead": "Sin lecturas",
+        "nothingPressed": "Sin pulsaciones",
         "notPlaced": "Sin ubicar",
         "disconnectBody": "Sus dispositivos se van con ella, y también todo lo que han hecho. Polaris no guarda copia de un edificio del que le han dicho que no es asunto suyo.",
         "disconnect": "Desconectar",
@@ -2234,6 +2305,11 @@
         "shareName": "Compartir {name}"
     },
     "deviceDialog": {
+        "replaces": "Reemplaza a",
+        "replacesNone": "Nada",
+        "replacesHint": "Elige la entrada antigua de una lámpara que reiniciaste o cambiaste. Su nombre, sala, grupos, automatizaciones, accesos compartidos e historial pasan a este, y la entrada antigua se elimina.",
+        "replaceConfirm": "Reemplazarlo",
+        "replacing": "Reemplazando",
         "sourceName": "En la app del fabricante se llama \"{name}\".",
         "useSourceName": "Usar ese nombre",
         "connected": "Conectado a través de la cuenta en la que está.",
@@ -2276,6 +2352,20 @@
         "confirmDeleteLabel": "Eliminar en todo",
         "deleteLabelUsed": "{count, plural, one {# automatización la usa y dejará de actuar sobre ella.} other {# automatizaciones la usan y dejarán de actuar sobre ella.}}"
     },
+    "matterScan": {
+        "scan": "Escanear QR",
+        "typeInstead": "Escribir el código",
+        "title": "Escanear código QR",
+        "intro": "Apunta la cámara al código QR de Matter del dispositivo o de su app, o elige una foto de él.",
+        "start": "Abrir cámara",
+        "stop": "Parar cámara",
+        "upload": "Elegir una foto",
+        "noCamera": "No se pudo abrir ninguna cámara aquí. Elige una foto del código QR o escribe el código.",
+        "denied": "Se bloqueó el acceso a la cámara. Permítelo para este sitio en el navegador, elige una foto del código o escribe el código.",
+        "notFound": "No se encontró ningún código QR en esa foto. Prueba con una más nítida o escribe el código.",
+        "notPicture": "No se pudo leer ese archivo como una foto.",
+        "notMatter": "Ese código QR no es de Matter. Usa el del dispositivo o el de su app."
+    },
     "connect": {
         "reconnectTitle": "Reconectar {name}",
         "recommended": "Recomendado",
@@ -2293,6 +2383,8 @@
         "label": "Nombre de la conexión",
         "checking": "Comprobando",
         "connect": "Conectar",
+        "cameras": "cámaras",
+        "addCamera": "Añadir cámara",
         "pair": {
             "showCode": "Ver código",
             "start": "Empezar",
@@ -2592,7 +2684,7 @@
         "list": {
             "intro": "Lo que este sitio hace solo. Cada una actúa como quien la guardó por última vez.",
             "unmovedTitle": "Sin mover todavía",
-            "unmovedHint": "Siguen funcionando aquí. Pasarán a la lista de arriba cuando puedan.",
+            "unmovedHint": "Aún no se pudieron pasar a la lista de automatizaciones, así que siguen funcionando aquí. Puedes apagarlas, ejecutarlas o quitarlas.",
             "new": "Crear nueva",
             "blank": "Empezar vacía",
             "emptyTitle": "Sin automatizaciones",
@@ -2822,6 +2914,7 @@
                 "switch": "{count, plural, one {# interruptor} other {# interruptores}}",
                 "outlet": "{count, plural, one {# enchufe} other {# enchufes}}",
                 "light": "{count, plural, one {# luz} other {# luces}}",
+                "remote": "{count, plural, one {# mando} other {# mandos}}",
                 "sensor": "{count, plural, one {# sensor} other {# sensores}}",
                 "appliance": "{count, plural, one {# electrodoméstico} other {# electrodomésticos}}",
                 "litter": "{count, plural, one {# arenero} other {# areneros}}",
@@ -3525,5 +3618,25 @@
         },
         "failed": "No se pudieron leer las rutas. Se actualizan solas en unos segundos.",
         "loading": "Midiendo rutas"
+    },
+    "lightGroups": {
+        "title": "Grupos de luces",
+        "new": "Nuevo grupo",
+        "edit": "Editar grupo",
+        "controls": "Controles",
+        "name": "Nombre",
+        "namePlaceholder": "Salón",
+        "members": "Luces",
+        "noLights": "Aún no hay luces en este lugar.",
+        "sync": "Sincronizar",
+        "synced": "Enlazado",
+        "syncHint": "Enciende, atenúa o colorea una luz y las demás la siguen, en cualquier sentido.",
+        "count": "{count, plural, one {# luz} other {# luces}}",
+        "lit": "{lit} de {total} encendidas",
+        "switchName": "Cambiar {name}",
+        "delete": "Eliminar grupo",
+        "deleteHint": "Las luces siguen como estaban, sin este grupo.",
+        "notDone": "No lo siguieron: {names}",
+        "unreachable": "Ninguna luz del grupo responde ahora mismo."
     }
 }

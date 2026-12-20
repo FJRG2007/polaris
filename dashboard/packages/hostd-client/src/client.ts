@@ -377,7 +377,7 @@ export class HostdClient {
      * with the daemon's sentence.
      */
     public async setNetworkLegs(
-        legs: ReadonlyArray<{ vlan: number; address: string; prefix: number }>
+        legs: ReadonlyArray<{ vlan: number; address: string; prefix: number; portal?: boolean }>
     ): Promise<HostdLegsReport | { update: true }> {
         const response = await this.call("POST", "/v1/host/legs", JSON.stringify({ legs }));
         if (response.status === 404 || response.status === 501) return { update: true };

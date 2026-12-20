@@ -94,7 +94,9 @@ locks, air conditioners, purifiers and more - and how: on your own network or
 from anywhere. A look on your own network also covers every other network or
 VLAN Polaris is connected to, such as the **Home network** below, so a device
 there is still found and named with that network. What it finds arrives as
-devices you name and place in a room. The steps for each brand are in
+devices you name and place in a room. A camera make, such as Tapo, is listed
+there too, but opens its add form on the Cameras screen instead of connecting
+from here. The steps for each brand are in
 [Setting up integrations](../integrations-setup.md#places-devices).
 
 Each device shows its state and the controls to work it, and its panel shows
@@ -102,6 +104,12 @@ its history, battery and firmware where the device reports them. A device from
 an account arrives without a place, so it is listed on every place until you
 open it and say which one it belongs to. Connecting devices needs the right to
 administer Places; everybody else sees and uses what is connected.
+
+A Matter light, plug, switch or remote is added with the pairing code or QR
+its own app shares - nothing goes through the cloud. A remote's button
+presses show in its history and can start automations; a device that needs
+Thread rather than Wi-Fi needs a Thread border router already on your
+network, and the screen says so by name if none answers.
 
 Rename a device in its maker's own app and Places follows, next time it syncs.
 Rename it here instead, and that name stays, whatever the maker's app calls it
@@ -115,6 +123,16 @@ MikroTik and UniFi; add one there first if you have not. The network it creates
 reaches Polaris and, if you allow it, the internet, and nothing else - a UniFi
 access point broadcasts it as Wi-Fi, or it stays wired-only without one.
 Opening it needs administrator rights, since it changes the router.
+
+Devices and cameras that sit on a fixed IP are followed by their hardware (MAC)
+address, so moving them to another network does not leave them "not answering".
+Polaris learns the MAC the first time a device answers (from the server's own
+view of the network and from the clients your router lists) and, when the
+device goes quiet, looks it up again, moves the stored address to where it
+answers now and notes it in the audit trail. In a camera's Address field,
+Polaris suggests the address its MAC answers on, or lists the devices with the
+camera's port open under **Find it** when it does not know the MAC yet. Nothing
+is changed on the router.
 
 ## Device automations
 

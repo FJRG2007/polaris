@@ -12,6 +12,9 @@ import { NO_WIFI_FILTER, wifiRows } from "@/lib/router/equipment/wifi-rows";
 import { blankNetwork, type RouterNetwork } from "@/lib/router/equipment/networks";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
+// The share dialog reaches the chat actions, which read the server environment on import.
+vi.mock("@/app/(app)/router/wifi/share-dialog", () => ({ WifiShareDialog: () => null }));
+
 const ROUTER = {
     id: "0b6f1c0e-5a3d-4c1e-9d7a-000000000001",
     kind: "routeros",
@@ -74,6 +77,18 @@ vi.mock("@/app/(app)/router/equipment/actions", () => ({
     })),
     readWanPlanAction: vi.fn(async () => ({ wan: { lines: [] } })),
     applyNetworkPlanAction: (input: unknown) => applied(input)
+}));
+
+// Sharing a network is a server action that reads the session; the table only opens its dialog.
+vi.mock("@/app/(app)/router/wifi/share-actions", () => ({
+    revealWifiAction: vi.fn(),
+    listWifiLinksAction: vi.fn(async () => ({ links: [] })),
+    createWifiLinkAction: vi.fn(),
+    revokeWifiLinkAction: vi.fn()
+}));
+
+vi.mock("@/app/(app)/account/step-up-actions", () => ({
+    proveStepUpAction: vi.fn()
 }));
 
 // The dialog has its own tests: here it is the way a row's network is edited and saved.

@@ -15,6 +15,7 @@ import { Feedback, SettingCard } from "./setting-card";
 import { useDisplayFormat } from "@/components/display-format";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { verifyReceiptAction, type ReceiptCheckResult } from "./receipt-actions";
+import { looksLikeReceipt } from "@/lib/receipts/format";
 import {
     Button,
     Dialog,
@@ -41,7 +42,8 @@ export function ReceiptCard() {
 
     const check = useCallback(
         async (value: string) => {
-            if (!value.trim()) return;
+            // Only something shaped like a receipt is worth a trip to the server.
+            if (!looksLikeReceipt(value)) return;
             setBusy(true);
             setResult(null);
             const answer = await verifyReceiptAction(value).catch(() => ({
@@ -64,6 +66,10 @@ export function ReceiptCard() {
         setOpen(true);
         void check(token);
     }, [check]);
+
+    const wellFormed = looksLikeReceipt(pasted);
+    // Said once there is something to judge: an empty box is incomplete, not wrong.
+    const malformed = pasted.trim() !== "" && !wellFormed;
 
     const show = (next: boolean) => {
         setOpen(next);
@@ -115,12 +121,23 @@ export function ReceiptCard() {
                                 spellCheck={false}
                                 autoComplete="off"
                                 className="break-all font-mono"
+                                placeholder="plr_..."
+                                aria-invalid={malformed}
+                                aria-describedby={malformed ? `${fieldId}-format` : undefined}
                                 value={pasted}
                                 onChange={(event) => {
                                     setPasted(event.target.value);
                                     setResult(null);
                                 }}
                             />
+                            {malformed ? (
+                                <p
+                                    id={`${fieldId}-format`}
+                                    className={settingType.error}
+                                >
+                                    {t("receipts.notAReceipt")}
+                                </p>
+                            ) : null}
                         </div>
                         {result && "error" in result ? <Feedback error={result.error} /> : null}
                         {result && "valid" in result ? (
@@ -190,7 +207,7 @@ export function ReceiptCard() {
                             </Button>
                             <Button
                                 type="submit"
-                                aria-disabled={busy || !pasted.trim()}
+                                aria-disabled={busy || !wellFormed}
                                 disabled={busy}
                             >
                                 {busy ? t("receipts.checking") : t("receipts.check")}

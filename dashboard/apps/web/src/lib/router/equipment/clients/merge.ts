@@ -15,7 +15,7 @@
 
 import { z } from "zod";
 import { normalizeMac } from "../networks";
-import type { RosRecord } from "../routeros";
+import { wanPortsOf, type RosRecord } from "../routeros";
 import { isHostOf } from "@/lib/vpn/networks";
 import { isPrivateMac, vendorOf } from "./vendor";
 import type { BandName } from "../inform/messages";
@@ -29,6 +29,8 @@ export interface KnownClient {
     readonly name: string;
     readonly firstSeen: string;
     readonly lastSeen: string;
+    /** Last seen only on a port facing the provider: still hidden once it leaves the ARP table. */
+    readonly line?: boolean;
 }
 
 /** A client one of Polaris's own access points reports. */
@@ -48,10 +50,14 @@ export interface ClientNetwork {
     readonly name: string;
     readonly vlan: number | null;
     readonly cidr: string | null;
+    /** The router's own network on a bridge no plan network describes: named for people, not by its interface. */
+    readonly native?: boolean;
 }
 
 export type ClientPath =
     | { readonly kind: "wired"; readonly port: string; readonly vlan: number | null }
+    /** Answering on a router interface that no port or Wi-Fi table places it behind. */
+    | { readonly kind: "seen"; readonly interface: string }
     | {
           readonly kind: "wifi";
           readonly ap: string;
@@ -78,6 +84,8 @@ export interface Client {
     readonly ip6: readonly string[];
     /** The router interface its address was learned on (a bridge, a VLAN). */
     readonly interface: string | null;
+    /** Only seen on a port facing the provider: the router's internet side, not one of its clients. */
+    readonly line: boolean;
     readonly network: ClientNetwork | null;
     /** Null when nothing says how it is connected: it is offline. */
     readonly path: ClientPath | null;
@@ -133,6 +141,10 @@ export interface MergeInput {
     readonly rules?: ClientRules;
     /** MAC -> the policy a device was given. */
     readonly policies?: Readonly<Record<string, ClientPolicy>>;
+    /** Ports facing the provider (lines, the WAN list, DHCP clients): what is behind them is not a client. */
+    readonly outside?: readonly string[];
+    /** Names of the router's bridges: a network learned on one is the router's own. */
+    readonly bridges?: readonly string[];
     /** Milliseconds since the epoch. */
     readonly now: number;
 }
@@ -198,7 +210,11 @@ interface Draft {
     fresh: boolean;
 }
 
-function networkOf(draft: Draft, networks: readonly ClientNetwork[]): ClientNetwork | null {
+function networkOf(
+    draft: Draft,
+    networks: readonly ClientNetwork[],
+    bridges: ReadonlySet<string>
+): ClientNetwork | null {
     const ip = draft.ip;
     if (ip) {
         const found = networks.find((one) => one.cidr !== null && isHostOf(one.cidr, ip));
@@ -206,7 +222,13 @@ function networkOf(draft: Draft, networks: readonly ClientNetwork[]): ClientNetw
     }
     // A network Polaris did not make: the interface the router saw it on names it.
     return draft.arpInterface
-        ? { id: `if:${draft.arpInterface}`, name: draft.arpInterface, vlan: null, cidr: null }
+        ? {
+              id: `if:${draft.arpInterface}`,
+              name: draft.arpInterface,
+              vlan: null,
+              cidr: null,
+              ...(bridges.has(draft.arpInterface) ? { native: true } : {})
+          }
         : null;
 }
 
@@ -309,9 +331,16 @@ export function mergeClients(input: MergeInput): Client[] {
     }
 
     const nowIso = new Date(input.now).toISOString();
+    const outside = new Set(input.outside ?? []);
+    const bridges = new Set(input.bridges ?? []);
     return [...drafts.values()].map((draft) => {
         const known = input.known[draft.mac];
         const online = draft.station !== null || draft.host !== null || draft.fresh;
+        // Learned only on a port facing the provider: the ISP's own router and what it hands out.
+        const line =
+            draft.station === null &&
+            draft.host === null &&
+            (draft.arpInterface ? outside.has(draft.arpInterface) : known?.line === true);
         const path: ClientPath | null = draft.station
             ? {
                   kind: "wifi",
@@ -323,7 +352,10 @@ export function mergeClients(input: MergeInput): Client[] {
               }
             : draft.host
               ? { kind: "wired", port: draft.host.port, vlan: draft.host.vlan }
-              : null;
+              : // Answering on an interface but in no host table: say where, never "not connected".
+                draft.fresh && draft.arpInterface
+                ? { kind: "seen", interface: draft.arpInterface }
+                : null;
         const leaseSeen =
             draft.leaseSeenAgo === null
                 ? null
@@ -344,7 +376,8 @@ export function mergeClients(input: MergeInput): Client[] {
             ips,
             ip6: [...draft.ip6].sort(),
             interface: draft.arpInterface || null,
-            network: networkOf(draft, input.networks),
+            line,
+            network: networkOf(draft, input.networks, bridges),
             path: online ? path : null,
             online,
             lastSeen: online ? nowIso : (known?.lastSeen ?? leaseSeen),
@@ -372,6 +405,11 @@ export const clientQuerySchema = z.object({
     network: z.string().trim().max(64).default(""),
     online: z.enum(["all", "online", "offline"]).default("all"),
     via: z.enum(["all", "wired", "wifi"]).default("all"),
+    /** Also list what is only seen on the router's internet side. */
+    internet: z
+        .enum(["true", "false"])
+        .default("false")
+        .transform((value) => value === "true"),
     cursor: z.string().max(200).default(""),
     limit: z.coerce.number().int().min(1).max(CLIENT_PAGE.max).default(CLIENT_PAGE.default)
 });
@@ -418,7 +456,11 @@ function haystack(client: Client): string {
         client.device.model ?? "",
         client.device.kind === "unknown" ? "" : client.device.kind,
         client.policy?.name ?? "",
-        path?.kind === "wifi" ? `${path.ssid} ${path.ap}` : (path?.port ?? "")
+        path?.kind === "wifi"
+            ? `${path.ssid} ${path.ap}`
+            : path?.kind === "wired"
+              ? path.port
+              : (path?.interface ?? "")
     ]
         .join("\u0000")
         .toLowerCase();
@@ -429,7 +471,6 @@ interface Indexed {
     readonly sorted: readonly Client[];
     readonly keys: readonly string[];
     readonly words: readonly string[];
-    readonly online: number;
 }
 
 const indexes = new WeakMap<readonly Client[], Indexed>();
@@ -444,8 +485,7 @@ function indexOf(all: readonly Client[]): Indexed {
     const made: Indexed = {
         sorted: sorted.map((one) => one.client),
         keys: sorted.map((one) => one.key),
-        words: sorted.map((one) => haystack(one.client)),
-        online: all.filter((client) => client.online).length
+        words: sorted.map((one) => haystack(one.client))
     };
     indexes.set(all, made);
     return made;
@@ -456,14 +496,19 @@ export function pageClients(
     query: ClientQuery,
     selfIp: string | null = null
 ): ClientPage {
-    const { sorted, keys, words, online } = indexOf(all);
+    const { sorted, keys, words } = indexOf(all);
     const needle = query.q.toLowerCase();
     const after = decodeCursor(query.cursor);
     const items: Client[] = [];
     let matching = 0;
     let more = false;
+    let counted = 0;
+    let onlineCount = 0;
     for (let index = 0; index < sorted.length; index += 1) {
         const client = sorted[index]!;
+        if (client.line && !query.internet) continue;
+        counted += 1;
+        if (client.online) onlineCount += 1;
         if (query.online === "online" && !client.online) continue;
         if (query.online === "offline" && client.online) continue;
         if (query.via !== "all" && client.path?.kind !== query.via) continue;
@@ -482,14 +527,27 @@ export function pageClients(
                 : items.map((one) => (holdsAddress(one, selfIp) ? { ...one, self: true } : one)),
         next: last && more ? encodeCursor(sortKey(last)) : null,
         matching,
-        total: all.length,
-        online
+        total: counted,
+        online: onlineCount
     };
 }
 
 /** The networks the filter offers: every one the devices are on, by name. */
 export function networkChoices(all: readonly Client[]): ClientNetwork[] {
     const seen = new Map<string, ClientNetwork>();
-    for (const client of all) if (client.network) seen.set(client.network.id, client.network);
+    for (const client of all)
+        if (client.network && !client.line) seen.set(client.network.id, client.network);
     return [...seen.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** Ports facing the provider, from what the router says about them. Pure. */
+export function outsidePorts(input: {
+    readonly lines: readonly string[];
+    readonly members: readonly RosRecord[];
+    readonly dhcpClients: readonly RosRecord[];
+}): string[] {
+    const asking = input.dhcpClients
+        .filter((one) => !yes(one.disabled))
+        .map((one) => one.interface ?? "");
+    return [...new Set([...input.lines, ...wanPortsOf(input.members), ...asking].filter(Boolean))];
 }

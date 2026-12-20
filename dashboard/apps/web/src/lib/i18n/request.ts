@@ -50,13 +50,13 @@ async function countryOf(
     if (!ip) return { country: null, answered: true };
     // Imported when needed: it reaches the database and the network, and the
     // common case - a browser that names a language - never gets this far.
-    const { resolveGeo } = await import("@/lib/geo-service");
+    const { locate } = await import("@/lib/ip-location");
     let timer: ReturnType<typeof setTimeout> | undefined;
     const late = new Promise<null>((resolve) => {
         timer = setTimeout(() => resolve(null), COUNTRY_WAIT_MS);
     });
     try {
-        const found = await Promise.race([resolveGeo(ip).then((geo) => geo.countryCode), late]);
+        const found = await Promise.race([locate(ip).then((geo) => geo.countryCode), late]);
         return found === null
             ? { country: null, answered: false }
             : { country: found, answered: true };

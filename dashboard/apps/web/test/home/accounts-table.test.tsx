@@ -93,6 +93,31 @@ describe("connected accounts table", () => {
         expect(within(back).getAllByText(/not checked yet/).length).toBeGreaterThan(0);
     });
 
+    it("says why a working LG connection brought in nothing, once it has been read", () => {
+        const lg = {
+            brand: "LG",
+            connection: "lg-thinq",
+            connectionLabel: "LG ThinQ account",
+            deviceCount: 0
+        };
+        render(
+            <AccountsTable
+                {...props({
+                    accounts: [
+                        account({ ...lg, id: "lg", label: "Kitchen LG" }),
+                        account({ ...lg, id: "new", label: "Fresh LG", lastSyncedAt: null }),
+                        account({ id: "nuki", label: "Empty Nuki", deviceCount: 0 })
+                    ]
+                })}
+            />
+        );
+        const row = (name: string) => screen.getByRole("button", { name }).closest("tr")!;
+        expect(within(row("Kitchen LG")).getByText(/LG listed no appliances/)).toBeTruthy();
+        expect(within(row("Fresh LG")).queryByText(/LG listed no appliances/)).toBeNull();
+        // A make with nothing to say about an empty account says nothing.
+        expect(within(row("Empty Nuki")).queryByText(/listed no/)).toBeNull();
+    });
+
     it("searches, filters by state and sorts by a column", () => {
         render(<AccountsTable {...props()} />);
         fireEvent.change(screen.getByRole("searchbox", { name: "Search accounts" }), {

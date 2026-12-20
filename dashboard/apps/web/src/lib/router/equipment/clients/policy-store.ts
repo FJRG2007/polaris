@@ -17,13 +17,13 @@ import { limitSchema, restrictionSchema } from "./shapes";
 import { policiesKey } from "../service";
 import { getSetting, setSetting } from "@/lib/setting-store";
 
-export const MAX_POLICIES = 32;
+export const MAX_POLICIES = 1024;
 /** Devices in policies, all together. A member is one address-list entry per address. */
-export const MAX_MEMBERS = 20_000;
+export const MAX_MEMBERS = 100_000;
 /** Addresses of one member kept in its policy's lists, of each family. */
-export const MAX_ADDRESSES = 16;
+export const MAX_ADDRESSES = 64;
 /** Members with a speed cap in all: each is its own queue on the router. */
-export const MAX_POLICY_LIMITED = 96;
+export const MAX_POLICY_LIMITED = 20_000;
 
 export const policySchema = z.object({
     id: z.string().uuid(),

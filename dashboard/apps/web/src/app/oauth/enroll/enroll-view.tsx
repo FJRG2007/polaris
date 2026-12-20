@@ -212,7 +212,14 @@ export function EmailFactor({
 
     async function arm(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
-        if (!isWholeCode(code)) return;
+        if (busy) return;
+        // aria-disabled, never `disabled`: a disabled default button makes the
+        // browser drop Enter without a word.
+        if (!isWholeCode(code)) {
+            setError(t("form.codeIncomplete"));
+            event.currentTarget.querySelector<HTMLInputElement>("input[name='code']")?.focus();
+            return;
+        }
         const form = new FormData(event.currentTarget);
         setBusy(true);
         setProtecting(false);
@@ -269,7 +276,7 @@ export function EmailFactor({
                         </>
                     ) : null}
                     <div className="flex flex-wrap items-center gap-2">
-                        <Button type="submit" disabled={busy || !isWholeCode(code)}>
+                        <Button type="submit" disabled={busy} aria-disabled={!isWholeCode(code)}>
                             {busy ? (
                                 <SlowSubmitLabel busyLabel={t("enroll.turningOn")} protecting={protecting} />
                             ) : (
@@ -293,7 +300,7 @@ export function EmailFactor({
                     </div>
                 </form>
 
-                {shownError ? <p className="text-xs text-danger">{shownError}</p> : null}
+                {shownError ? <p role="alert" className="text-xs text-danger">{shownError}</p> : null}
                 {onBack ? (
                     <button
                         type="button"
@@ -377,7 +384,12 @@ function AuthenticatorFactor({
 
     async function verify(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
-        if (!isWholeCode(code)) return;
+        if (busy) return;
+        if (!isWholeCode(code)) {
+            setError(t("form.codeIncomplete"));
+            event.currentTarget.querySelector<HTMLInputElement>("input[name='code']")?.focus();
+            return;
+        }
         setBusy(true);
         setError(null);
         const { error: verifyError } = await authClient.twoFactor.verifyTotp({ code });
@@ -490,13 +502,13 @@ function AuthenticatorFactor({
                                 required
                             />
                         </label>
-                        <Button type="submit" disabled={busy || !isWholeCode(code)}>
+                        <Button type="submit" disabled={busy} aria-disabled={!isWholeCode(code)}>
                             {busy ? t("enroll.turningOn") : t("enroll.turnOn")}
                         </Button>
                     </form>
                 )}
 
-                {error ? <p className="text-xs text-danger">{error}</p> : null}
+                {error ? <p role="alert" className="text-xs text-danger">{error}</p> : null}
                 {onBack ? (
                     <button
                         type="button"

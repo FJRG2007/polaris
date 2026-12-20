@@ -37,7 +37,7 @@ import * as acpProviders from "./acp/providers";
 import * as acpDrivers from "./acp/session-drivers";
 import * as handoff from "./acp/handoff";
 import { AcpRefusal } from "./acp/session-driver";
-import { CodexAppServerMissing } from "./codex/session-driver";
+import { CodexAppServerMissing, CodexNotInstalled } from "./codex/session-driver";
 import { touchSession } from "./session-live";
 import { borrowSsh } from "@/lib/connection-pool";
 import { appBaseUrl } from "@/lib/domain-service";
@@ -2043,6 +2043,10 @@ async function acpPrompt(sessionId: string, cli: string, text: string): Promise<
     try {
         return await acpCall(() => acpDrivers.acpDriver(sessionId, cli).prompt(text));
     } catch (error) {
+        if (error instanceof CodexNotInstalled) {
+            const placement = await sessionPlacement(sessionId);
+            return refuseUninstalled(sessionId, placement ?? { place: "local", containerId: null });
+        }
         if (!(error instanceof CodexAppServerMissing)) throw error;
         console.error(`[agent-session] ${sessionId}: this Codex has no app-server, back to the terminal`);
         await switchSessionSurface(sessionId, "terminal");
@@ -2093,6 +2097,8 @@ async function remoteTurn(
         chatFailures.delete(sessionId);
         return true;
     } catch (error) {
+        // No Codex on the machine: the terminal has nothing to run either.
+        if (error instanceof CodexNotInstalled) return refuseUninstalled(sessionId, placement);
         // A turn still running in Chat is the person's to wait for or stop.
         if (route === "chat" && error instanceof AcpRefusal && acpDrivers.acpDriver(sessionId, placement.cli).busy)
             throw new SessionRefusal(error.message);
@@ -2117,7 +2123,9 @@ async function acpCall<T>(work: () => Promise<T>): Promise<T> {
     try {
         return await work();
     } catch (error) {
-        if (error instanceof AcpRefusal) throw new SessionRefusal(error.message);
+        // Not Codex's missing install: the caller ends the start for that one.
+        if (error instanceof AcpRefusal && !(error instanceof CodexNotInstalled))
+            throw new SessionRefusal(error.message);
         throw error;
     }
 }
@@ -2511,17 +2519,45 @@ export async function sweepStalledStarts(now = new Date()): Promise<number> {
         }
         if (!(await failStart(session.id, startDeadline.bootStalled(screen)))) continue;
         failed += 1;
-        // The same teardown as Stop's, for the place it was on.
-        if (session.place === "host")
-            await runInSession(session.id, `tmux kill-session -t ${shellQuote(commands.TMUX_SESSION)} || true`, {
-                evenIfFinished: true
-            }).catch(() => undefined);
-        else if (session.containerId)
-            await endContainerSession(session.id).catch((error) => {
-                console.error(`polaris: could not end the container of session ${session.id}:`, error);
-            });
+        await tearDownFailedStart(session);
     }
     return failed;
+}
+
+/** The same teardown as Stop's, for the place a failed start was on. */
+async function tearDownFailedStart(session: {
+    id: string;
+    place: string;
+    containerId: string | null;
+}): Promise<void> {
+    if (session.place === "host")
+        await runInSession(session.id, `tmux kill-session -t ${shellQuote(commands.TMUX_SESSION)} || true`, {
+            evenIfFinished: true
+        }).catch(() => undefined);
+    else if (session.containerId)
+        await endContainerSession(session.id).catch((error) => {
+            console.error(`polaris: could not end the container of session ${session.id}:`, error);
+        });
+}
+
+/**
+ * A message for a Codex session whose machine has no Codex: say why on the
+ * session, leave "Starting" and take the machine down, and refuse the
+ * message with the same sentence. The terminal is no way out - its boot
+ * ended at the same missing binary - so nothing falls back to it.
+ *
+ * Only a session still starting is failed; one that ran before keeps its
+ * state and just refuses this message.
+ */
+async function refuseUninstalled(
+    sessionId: string,
+    placement: { place: string; containerId: string | null }
+): Promise<never> {
+    const screen = await captureSession(sessionId).catch(() => "");
+    const step = startDeadline.lastBootLine(screen);
+    const reason = `${new CodexNotInstalled().message}${step ? ` Last step: ${step}` : ""} Send a message to try again.`;
+    if (await failStart(sessionId, reason)) await tearDownFailedStart({ id: sessionId, ...placement });
+    throw new SessionRefusal(reason);
 }
 
 /** Fail a session that is still starting, for the reason given. False when it

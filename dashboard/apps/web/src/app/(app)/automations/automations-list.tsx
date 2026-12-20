@@ -25,6 +25,7 @@ import {
     type LucideIcon
 } from "lucide-react";
 import { findApp } from "@/lib/apps/catalog";
+import { filterGallery, galleryCards } from "./gallery";
 import {
     Badge,
     Button,
@@ -957,6 +958,18 @@ export function CreateDialog({ onClose }: { onClose: () => void }) {
         const key = template as core.BuiltInTemplate;
         return { name: t(`templates.${key}.name`), description: t(`templates.${key}.description`) };
     };
+    // One gallery: Polaris's own, the installed apps' and the ones an app opens in its own screens.
+    const cards = galleryCards({
+        builtIn: templates
+            .filter((template) => !appTemplates.has(template))
+            .map((key) => ({ key, app: null, ...templateWords(key) })),
+        appTemplates: templates
+            .filter((template) => appTemplates.has(template))
+            .map((key) => ({ key, app: appTemplates.get(key)!.app, ...templateWords(key) })),
+        linked: loaded?.linkedTemplates ?? []
+    });
+    const [term, setTerm] = useState("");
+    const shown = filterGallery(cards, term, (app) => findApp(app)?.name);
 
     const create = (template?: core.AutomationTemplate) =>
         start(async () => {
@@ -1016,36 +1029,51 @@ export function CreateDialog({ onClose }: { onClose: () => void }) {
                     disabled={pending}
                     onSent={onClose}
                 />
-                {(loaded && templates.length === 0) ||
+                {(loaded && cards.length === 0) ||
                 (!shelves.data && shelves.error !== null) ? null : (
-                    <section className="space-y-1">
+                    <section className="space-y-2">
                         <h3 className="text-xs font-semibold uppercase text-muted-foreground">
                             {t("create.templates")}
                         </h3>
+                        {cards.length > 4 ? (
+                            <Input
+                                type="search"
+                                value={term}
+                                aria-label={t("create.searchTemplates")}
+                                placeholder={t("create.searchTemplates")}
+                                onChange={(event) => setTerm(event.target.value)}
+                            />
+                        ) : null}
                         {!shelves.data ? (
                             <div className="space-y-1" aria-hidden="true">
                                 <Skeleton className="h-12 w-full" />
                                 <Skeleton className="h-12 w-full" />
                             </div>
+                        ) : shown.length === 0 ? (
+                            <p className="py-3 text-center text-sm text-muted-foreground">
+                                {t("create.noTemplates", { term: term.trim() })}
+                            </p>
                         ) : (
                             <ul className="space-y-1">
-                                {templates.map((template) => {
+                                {shown.map((card) => {
                                     // An app's template wears the app's own icon, from its manifest.
-                                    const own = appTemplates.get(template);
                                     const Icon =
-                                        (own
-                                            ? findApp(own.app)?.icon
-                                            : TEMPLATE_ICONS[template as core.BuiltInTemplate]) ??
+                                        (card.app
+                                            ? findApp(card.app)?.icon
+                                            : TEMPLATE_ICONS[card.key as core.BuiltInTemplate]) ??
                                         Puzzle;
-                                    const words = templateWords(template);
                                     return (
                                         <StartOption
-                                            key={template}
+                                            key={card.key}
                                             icon={<Icon aria-hidden="true" />}
-                                            label={words.name}
-                                            description={words.description}
+                                            label={card.name}
+                                            description={card.description}
                                             disabled={pending}
-                                            onPick={() => create(template)}
+                                            onPick={() =>
+                                                card.href
+                                                    ? router.push(card.href)
+                                                    : create(card.key)
+                                            }
                                         />
                                     );
                                 })}

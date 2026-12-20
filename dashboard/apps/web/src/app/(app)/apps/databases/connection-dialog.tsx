@@ -87,7 +87,8 @@ import {
     Switch,
     Textarea,
     cn,
-    isDirty
+    isDirty,
+    RadioGroup
 } from "@polaris/ui";
 import { useChooseFiles } from "@/components/file-picker/use-choose-files";
 import * as polls from "./databases-polls";
@@ -1459,46 +1460,18 @@ function SslModes({
     onChange: (next: schema.TlsMode) => void;
 }) {
     const t = useTranslations("databases");
-    const group = useId();
     return (
-        <div role="radiogroup" aria-label={t("dialog.sslStrict")} className="flex flex-col gap-2">
-            {(["require", "verify-ca", "verify-full"] as const).map((mode) => (
-                <label
-                    key={mode}
-                    className={cn(
-                        "flex cursor-pointer items-start gap-2.5 rounded-lg border px-3 py-2 transition-colors",
-                        value === mode
-                            ? "border-primary bg-primary/5"
-                            : "border-border hover:bg-muted"
-                    )}
-                >
-                    <input
-                        type="radio"
-                        name={group}
-                        value={mode}
-                        checked={value === mode}
-                        onChange={() => onChange(mode)}
-                        aria-labelledby={`${group}-${mode}`}
-                        aria-describedby={`${group}-${mode}-hint`}
-                        className="mt-0.5 shrink-0 accent-primary"
-                    />
-                    <span className="flex min-w-0 flex-col gap-0.5">
-                        <span
-                            id={`${group}-${mode}`}
-                            className="text-sm font-medium text-foreground"
-                        >
-                            {t(`dialog.sslModes.${mode}.label`)}
-                        </span>
-                        <span
-                            id={`${group}-${mode}-hint`}
-                            className="text-xs text-muted-foreground"
-                        >
-                            {t(`dialog.sslModes.${mode}.hint`)}
-                        </span>
-                    </span>
-                </label>
-            ))}
-        </div>
+        <RadioGroup
+            variant="card"
+            aria-label={t("dialog.sslStrict")}
+            value={value}
+            onValueChange={onChange}
+            options={(["require", "verify-ca", "verify-full"] as const).map((mode) => ({
+                value: mode,
+                label: t(`dialog.sslModes.${mode}.label`),
+                description: t(`dialog.sslModes.${mode}.hint`)
+            }))}
+        />
     );
 }
 

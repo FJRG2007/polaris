@@ -404,7 +404,6 @@
             "sat": "Sáb"
         },
         "quietHint": "Para que se quede en silencio sin que nadie lo vuelva a arrancar, deja el horario desactivado y activa <setting>Pausar si no juega nadie</setting> en Ajustes. El servidor conserva su dirección, deja de usar el procesador y vuelve en cuanto alguien entra.",
-        "yourZone": "{zone} (la tuya)",
         "actions": {
             "restart": "Reiniciar",
             "broadcast": "Avisar a todos",

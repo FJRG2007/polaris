@@ -7,6 +7,7 @@
  */
 
 import { MessagesWrapper } from "../../../setup/i18n";
+import { rowMenuTrigger } from "@polaris/ui";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
@@ -255,6 +256,56 @@ describe("the list", () => {
         open();
         expect(await screen.findByText("Polaris could not reach it.")).toBeTruthy();
         expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+    });
+});
+
+describe("a row's menu", () => {
+    const menuOf = async (name: string) => {
+        const trigger = await screen.findByRole("button", { name: `Actions for ${name}` });
+        fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+        return screen.findByRole("menu");
+    };
+
+    it("sits on every row, so a right-click finds it", async () => {
+        open();
+        await screen.findByText("Kitchen display");
+        const rows = screen.getAllByRole("listitem");
+        for (const row of rows) expect(row.querySelectorAll("[data-menu-trigger]")).toHaveLength(1);
+        expect(rowMenuTrigger(rows[0]!.querySelector("button")!)).toBe(
+            rows[0]!.querySelector("[data-menu-trigger]")
+        );
+    });
+
+    it("blocks after the same question the sheet asks", async () => {
+        open();
+        await screen.findByText("Kitchen display");
+        const menu = await menuOf("Kitchen display");
+        fireEvent.click(within(menu).getByRole("menuitem", { name: "Block device" }));
+        await screen.findByText("Block this device?");
+        const confirmButtons = screen.getAllByRole("button", { name: "Block device" });
+        await act(async () => fireEvent.click(confirmButtons.at(-1)!));
+        expect(block).toHaveBeenCalledWith({
+            routerId: router().id,
+            mac: "AA:11:22:33:44:01",
+            blocked: true,
+            confirmSelf: false
+        });
+    });
+
+    it("opens the sheet for details", async () => {
+        open();
+        await screen.findByText("Kitchen display");
+        const menu = await menuOf("Kitchen display");
+        fireEvent.click(within(menu).getByRole("menuitem", { name: "Open details" }));
+        expect(await screen.findByText("Identity")).toBeTruthy();
+    });
+
+    it("asks the server for the internet side only when switched on", async () => {
+        open();
+        await screen.findByText("Kitchen display");
+        expect(asked.at(-1)).toContain("internet=false");
+        fireEvent.click(screen.getByRole("switch", { name: "Show internet side" }));
+        await waitFor(() => expect(asked.at(-1)).toContain("internet=true"));
     });
 });
 

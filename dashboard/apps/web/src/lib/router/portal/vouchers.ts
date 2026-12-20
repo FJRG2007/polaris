@@ -84,11 +84,13 @@ const TEN_MINUTES = 600_000;
  * guess costs a few seconds of a real guest's patience at most.
  */
 export function attemptLimits(
-    action: "voucher" | "register",
+    action: "voucher" | "register" | "account",
     source: string,
     ref: { r: string; n: string }
 ): PortalLimit[] {
-    const perAddress = action === "voucher" ? 8 : 6;
+    // Typing a password takes more tries than a form of a name and a contact; each
+    // account has its own count too (`account-sign-in.ts`).
+    const perAddress = action === "voucher" ? 8 : action === "account" ? 10 : 6;
     const perNetwork = action === "voucher" ? 120 : 300;
     return [
         { key: `portal:${action}:ip:${source}`, limit: perAddress, windowMs: TEN_MINUTES },

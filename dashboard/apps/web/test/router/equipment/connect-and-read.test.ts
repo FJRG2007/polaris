@@ -230,6 +230,35 @@ describe("a router's status", () => {
         expect(wans.map((one) => one.interface)).toEqual(["ether1"]);
     });
 
+    it("tells a static line the router cannot reach from one standing by", () => {
+        const route = (gateway: string, extra: Record<string, string>) => ({
+            "dst-address": "0.0.0.0/0",
+            gateway,
+            ...extra
+        });
+        const { wans } = readStatus({
+            resource: {},
+            interfaces: [],
+            addresses: [],
+            routes: [
+                route("203.0.113.1", { active: "true" }),
+                route("198.51.100.1", { active: "false" }),
+                route("192.0.2.1", { active: "false", inactive: "true" }),
+                route("192.0.2.9", { "gateway-status": "192.0.2.9 unreachable" }),
+                route("192.0.2.17", { disabled: "true", inactive: "true" })
+            ],
+            dhcpClients: [],
+            listMembers: []
+        });
+        expect(wans.map((one) => [one.gateway, one.unreachable])).toEqual([
+            ["203.0.113.1", false],
+            ["198.51.100.1", false],
+            ["192.0.2.1", true],
+            ["192.0.2.9", true],
+            ["192.0.2.17", false]
+        ]);
+    });
+
     it("names each cage by its RouterOS port name", () => {
         expect(
             ["ether1", "sfp1", "sfp-sfpplus1", "sfp28-1", "qsfpplus1-1", "qsfp28-1-1"].map(cageOf)

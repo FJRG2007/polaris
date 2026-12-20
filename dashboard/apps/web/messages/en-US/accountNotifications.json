@@ -461,6 +461,34 @@
             "label": "The connection's speed recovers",
             "description": "Speed tests are back to what the line usually gives."
         },
+        "networkRouterLineDown": {
+            "label": "A router's internet line goes down",
+            "description": "A line stayed down for several checks in a row."
+        },
+        "networkRouterLineUp": {
+            "label": "A router's internet line comes back",
+            "description": "The line works again, with how long it was down."
+        },
+        "networkRouterApOffline": {
+            "label": "An access point goes offline",
+            "description": "An access point stopped answering for several checks in a row."
+        },
+        "networkRouterApOnline": {
+            "label": "An access point comes back",
+            "description": "The access point answers again, with how long it was gone."
+        },
+        "networkRouterNewDevice": {
+            "label": "A new device joins a network",
+            "description": "A device never seen on a network connects. Chosen per network in Router; on for trusted networks, off for guest and IoT."
+        },
+        "networkRouterApplyFailed": {
+            "label": "A router refuses a change",
+            "description": "A change saved from Router was not applied, with the reason the router gave."
+        },
+        "networkRouterUnreachable": {
+            "label": "A router stops answering",
+            "description": "Polaris cannot reach a router or controller it manages."
+        },
         "integrationAttention": {
             "label": "An integration needs attention",
             "description": "A service somebody tried to connect an account of refused the authorization."

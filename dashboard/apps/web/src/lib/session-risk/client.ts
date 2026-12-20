@@ -17,8 +17,9 @@
  */
 
 import * as recognition from "@/lib/device-sessions/device-recognition";
+import * as collectors from "./fingerprint-collectors.cjs";
 import { reportedPrivateMode } from "./private-mode";
-import { FINGERPRINT_PARTS, type FingerprintPart } from "@polaris/core";
+import { FINGERPRINT_PARTS, polarisAppName, type FingerprintPart } from "@polaris/core";
 
 export const RISK_ENDPOINT = "/api/session/risk";
 const DB_NAME = "polaris-device-keys";
@@ -133,76 +134,9 @@ export async function signChallenge(key: CryptoKey, challenge: string): Promise<
     return toBase64Url(await crypto.subtle.sign("HMAC", key, message));
 }
 
-async function digest(value: string): Promise<string> {
-    if (!secure()) return value.slice(0, 512);
-    return toBase64Url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)));
-}
-
-const FONTS = [
-    "Arial",
-    "Calibri",
-    "Cambria",
-    "Consolas",
-    "Courier New",
-    "Georgia",
-    "Helvetica",
-    "Menlo",
-    "Monaco",
-    "Roboto",
-    "Segoe UI",
-    "SF Pro Text",
-    "Tahoma",
-    "Times New Roman",
-    "Ubuntu",
-    "Verdana"
-];
-
-function canvasPart(): string {
-    const canvas = document.createElement("canvas");
-    canvas.width = 220;
-    canvas.height = 30;
-    const context = canvas.getContext("2d");
-    if (!context) return "";
-    context.textBaseline = "top";
-    context.font = "14px Arial";
-    context.fillStyle = "#f60";
-    context.fillRect(100, 1, 62, 20);
-    context.fillStyle = "#069";
-    context.fillText("Polaris session check", 2, 15);
-    return canvas.toDataURL();
-}
-
-function webglPart(): string {
-    const canvas = document.createElement("canvas");
-    const gl = canvas.getContext("webgl");
-    if (!gl) return "";
-    const info = gl.getExtension("WEBGL_debug_renderer_info");
-    const vendor = info ? gl.getParameter(info.UNMASKED_VENDOR_WEBGL) : gl.getParameter(gl.VENDOR);
-    const renderer = info
-        ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL)
-        : gl.getParameter(gl.RENDERER);
-    return `${String(vendor)}|${String(renderer)}`;
-}
-
-function fontsPart(): string {
-    const canvas = document.createElement("canvas");
-    const context = canvas.getContext("2d");
-    if (!context) return "";
-    const sample = "mmmmmmmmmmlli10OO";
-    const width = (font: string) => {
-        context.font = `16px ${font}`;
-        return context.measureText(sample).width;
-    };
-    const base = width("monospace");
-    return FONTS.filter((font) => width(`"${font}", monospace`) !== base).join(",");
-}
-
-function hintsPart(): string {
-    const data = (
-        navigator as Navigator & { userAgentData?: { platform?: string; mobile?: boolean } }
-    ).userAgentData;
-    return data ? `${data.platform ?? ""}|${data.mobile ? 1 : 0}` : "";
-}
+// The collectors are shared with the analytics tracker's visitor id, so the two
+// read the same parts the same way (see fingerprint-collectors.cjs).
+const { digest, canvasPart, webglPart, fontsPart, hintsPart, screenPart, timezonePart } = collectors;
 
 /** The fingerprint parts this page can read, each digested. */
 export async function collectFingerprint(): Promise<Partial<Record<FingerprintPart, string>>> {
@@ -210,9 +144,8 @@ export async function collectFingerprint(): Promise<Partial<Record<FingerprintPa
         canvas: canvasPart,
         webgl: webglPart,
         fonts: fontsPart,
-        screen: () =>
-            `${screen.width}x${screen.height}x${screen.colorDepth}@${window.devicePixelRatio}`,
-        timezone: () => Intl.DateTimeFormat().resolvedOptions().timeZone ?? "",
+        screen: screenPart,
+        timezone: timezonePart,
         hints: hintsPart
     };
     const out: Partial<Record<FingerprintPart, string>> = {};
@@ -310,6 +243,10 @@ export async function detectAdBlocker(): Promise<boolean | null> {
 
 /** The browser's name, from what it reports about itself. */
 export function browserName(): string {
+    // The Polaris app is an Electron window or a phone WebView, whose brand
+    // hints say Chrome; its own token in the user-agent says what it is.
+    const app = polarisAppName(navigator.userAgent);
+    if (app) return app;
     const data = (navigator as Navigator & { userAgentData?: { brands?: { brand: string }[] } })
         .userAgentData;
     const brand = data?.brands

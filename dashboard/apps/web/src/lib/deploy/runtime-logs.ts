@@ -21,6 +21,7 @@
  */
 
 import { prisma } from "@polaris/db";
+import { rebuildBloatedIndexes } from "@/lib/db-index-bloat";
 import type { RuntimePorts } from "@polaris/deploy";
 import { getPorts, type TargetRow } from "./runtime";
 import { currentReleaseRef, type ReleaseSubject } from "./releases";
@@ -231,6 +232,8 @@ export async function pruneRuntimeLogs(now = new Date()): Promise<number> {
             })
         ).count;
     }
+    // Deleting the oldest lines every hour leaves the indexes mostly empty pages.
+    if (removed > 0) await rebuildBloatedIndexes("RuntimeLogLine");
     return removed;
 }
 

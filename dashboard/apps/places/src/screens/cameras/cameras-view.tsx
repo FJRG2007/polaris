@@ -24,7 +24,7 @@ import { CameraDialog } from "./camera-dialog";
 import { ZonesDialog } from "./zones-dialog";
 import { usePlacesT } from "../use-places-t";
 import type { PlacesKey } from "../../../messages";
-import { usesAccountPassword, vendorLabel } from "../../lib/vendors";
+import { cameraVendor, usesAccountPassword, vendorLabel } from "../../lib/vendors";
 import { brandOfCamera } from "../../lib/camera-models";
 import { filterCameras, zonesOf } from "../../lib/camera-filter";
 import { DiscoverDialog } from "./discover-dialog";
@@ -134,12 +134,16 @@ export function CamerasView({
     canManage,
     canControl,
     openId,
+    addVendor = null,
     header,
     switcher
 }: {
     canManage: boolean;
     canControl: boolean;
     openId: string | null;
+    /** A make whose add form a link opens on - "Connect devices" sends a
+     *  camera make here. Ignored unless it names a known profile. */
+    addVendor?: string | null;
     /** The page's title, drawn by the page. */
     header: ReactNode;
     /** The place picker, drawn by the page. */
@@ -254,6 +258,8 @@ export function CamerasView({
                     const wanted = list.cameras?.find((camera) => camera.id === openId);
                     if (wanted) setEditing(wanted);
                 }
+                if (addVendor && canManage && cameraVendor(addVendor).id === addVendor)
+                    setAdding({ address: "", vendor: addVendor });
                 // Only worth asking once there is something to ask about.
                 if (list.cameras?.length) {
                     void actions.liveCamerasAction().then(
@@ -296,7 +302,7 @@ export function CamerasView({
         return () => {
             cancelled = true;
         };
-    }, [openId, canManage]);
+    }, [openId, addVendor, canManage]);
 
     const privacy = useCameraPrivacy({
         cameras,

@@ -675,3 +675,39 @@ export async function deleteUser(actorId: string, userId: string): Promise<{ err
     });
     return {};
 }
+
+/** The figures above the directory: how many accounts, and of what kind. */
+export interface DirectoryCounts {
+    total: number;
+    admins: number;
+    limited: number;
+    banned: number;
+    /** Accounts with a session used in the last day. */
+    activeToday: number;
+    /** Accounts made in the last 30 days. */
+    newThisMonth: number;
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Each figure is a count in the database, so it costs the same at ten accounts or ten million. */
+export async function directoryCounts(now = Date.now()): Promise<DirectoryCounts> {
+    const since = new Date(now - DAY_MS);
+    const [total, admins, limited, banned, active, newThisMonth] = await Promise.all([
+        prisma.user.count(),
+        prisma.user.count({ where: directoryWhere("admins", "") }),
+        prisma.user.count({ where: directoryWhere("limited", "") }),
+        prisma.user.count({ where: directoryWhere("banned", "") }),
+        prisma.$queryRaw<{ count: bigint }[]>`
+            SELECT COUNT(DISTINCT "userId") AS count FROM "SessionState" WHERE "lastSeenAt" >= ${since}`,
+        prisma.user.count({ where: { createdAt: { gte: new Date(now - 30 * DAY_MS) } } })
+    ]);
+    return {
+        total,
+        admins,
+        limited,
+        banned,
+        activeToday: Number(active[0]?.count ?? 0),
+        newThisMonth
+    };
+}

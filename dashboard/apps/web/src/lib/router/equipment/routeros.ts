@@ -211,6 +211,8 @@ export interface RosWan {
     readonly gateway: string | null;
     /** The router routes the internet through this line right now. */
     readonly active: boolean;
+    /** A static line whose route the router itself marks unusable: its gateway or probe stopped answering. */
+    readonly unreachable?: boolean;
 }
 
 export interface RosStatus {
@@ -315,7 +317,10 @@ export function readStatus(replies: RosStatusReplies): RosStatus {
             status: "static",
             address: null,
             gateway: gateway || null,
-            active: yes(route.active)
+            active: yes(route.active),
+            unreachable:
+                !yes(route.disabled) &&
+                (yes(route.inactive) || /unreachable/i.test(route["gateway-status"] ?? ""))
         });
     }
     return {

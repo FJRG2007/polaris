@@ -2,7 +2,16 @@
     "network": {
         "address": "IP address",
         "mac": "MAC address",
-        "failed": "Could not read the network details."
+        "failed": "Could not read the network details.",
+        "addressMovedFrom": "Address updated to {address} (it moved networks). It was {from}.",
+        "addressSuggest": "Use {address} (found by its MAC)",
+        "addressMissing": "Nothing answers at this address.",
+        "addressFind": "Find it",
+        "addressFinding": "Looking...",
+        "addressFindNone": "No device with this camera's port open was found on the networks Polaris reaches.",
+        "addressFindUse": "Use",
+        "addressFindVendor": "Unknown maker",
+        "addressFindNoMac": "MAC unknown"
     },
     "camera": {
         "batteryNoPicture": "No image. Open its settings to test it.",
@@ -487,6 +496,14 @@
         "justNow": "just now"
     },
     "refusals": {
+        "lightGroupGone": "Light group not found",
+        "chooseLights": "Choose lights at this place",
+        "chooseOneLight": "Choose at least one light",
+        "groupEmpty": "This group has no lights yet",
+        "groupNone": "None of the lights could do that",
+        "replaceSelf": "Choose another device to replace",
+        "replaceKind": "A device can only replace one of the same kind",
+        "replacePlaces": "Those devices are at different places",
         "linkClosed": "This link does not open anything right now",
         "linkTooMany": "Too many presses. Wait a minute and try again",
         "linkNotThat": "This link does not allow that",
@@ -781,6 +798,20 @@
         "matterNotCertified": "The camera could not prove it is a certified Matter device",
         "matterNotCamera": "That pairing code belongs to a Matter device that is not a camera",
         "matterAddFailed": "The camera could not be added. Share it again from its app and try once more",
+        "matterDeviceMissing": "Type the pairing code the device shows",
+        "matterDeviceInvalid": "That pairing code is not one a Matter device gives",
+        "matterDeviceRefused": "The device refused that pairing code. Share it again from its app",
+        "matterDeviceThread": "That device needs a Thread border router on this network and none answered. Set one up, then add the device again",
+        "matterDeviceNoAnswer": "The device did not answer. If it is a Thread device, a Thread border router has to be on this network. Share its code again and add it within a few minutes",
+        "matterDeviceNotCertified": "The device could not prove it is a certified Matter device",
+        "matterDeviceAddFailed": "The device could not be added. Share its code again from its app and try once more",
+        "matterDeviceNeverAdded": "This Matter device was never added. Remove it and add it with its pairing code.",
+        "matterBridgeGone": "The Matter bridge is not running. Remove this device and add it again.",
+        "matterBridgeNoDevice": "The Matter bridge did not answer for this device",
+        "matterBridgeNoAnswer": "The Matter bridge did not answer",
+        "matterDeviceNoTake": "The device did not take that",
+        "matterRemoteNoAct": "A Matter remote cannot be told to do that",
+        "matterDeviceNoAct": "A Matter device cannot be told to do that",
         "relayNotAnswering": "The camera relay is not answering",
         "relayNoVoice": "The camera relay would not take a voice",
         "relayUpdating": "The camera relay is updating so it can carry your voice. Try again in a minute",
@@ -795,6 +826,7 @@
         "nasGone": "NAS not found",
         "deviceDisconnected": "That device is no longer connected",
         "thinqCountry": "LG ThinQ does not serve that country. Pick the country your LG account was made in.",
+        "thinqCountryMismatch": "LG says the token's account is not in the country picked. Pick the country your LG account was made in, which can differ from where you are now, and connect again.",
         "thinqToken": "LG refused the access token. It may have expired or been deleted. Make a new one and connect again.",
         "thinqScope": "The access token is missing a permission Polaris needs. Make a new one with every permission checked.",
         "thinqControl": "The access token is not allowed to control devices. Make a new one with device control checked.",
@@ -961,6 +993,11 @@
                 }
             }
         },
+        "tapo-camera": {
+            "label": "Tapo camera",
+            "summary": "A Tapo camera or doorbell, watched and recorded with the password of your Tapo account.",
+            "note": "Cameras are added on the Cameras screen, which this opens with Tapo already picked. Tapo plugs, switches and bulbs are under TP-Link."
+        },
         "kasa-local": {
             "label": "Kasa on your own network",
             "summary": "An older Kasa plug, strip or bulb, answered directly at its address. Most need no account.",
@@ -1026,6 +1063,28 @@
                 "appKey": {
                     "label": "Application key",
                     "hint": "Leave it empty and Polaris makes one when you press the bridge's button."
+                }
+            }
+        },
+        "matter": {
+            "label": "Matter light, plug, switch or remote",
+            "summary": "Lights, plugs, switches and remotes that work with Matter, added with the code or QR their own app shows. Nothing goes through the cloud.",
+            "note": "Polaris joins the device as one more app, so its own app keeps working. Lights and plugs switch on and off, dim and change color where the device can. A remote's button presses show in its history and can start automations. A Thread device needs a Thread border router on your network.",
+            "steps": {
+                "s0": "In the device's own app, choose to share it with another app (Matter). Set up a new device in its maker's app first, so it is on your network.",
+                "s1": "Copy the 11-digit code, or the text under the QR that starts with MT:.",
+                "s2": "Paste it here and select Connect within a few minutes."
+            },
+            "fields": {
+                "code": {
+                    "label": "Pairing code",
+                    "hint": "The 11-digit code, or the QR text starting with MT:.",
+                    "placeholder": "3497-0112-332"
+                },
+                "host": {
+                    "label": "Device address",
+                    "hint": "Only if Polaris cannot find it by itself.",
+                    "placeholder": "192.0.2.10"
                 }
             }
         },
@@ -1128,9 +1187,10 @@
             "note": "Each appliance's controls come from what LG reports it can do. LG's ThinQ Connect API covers home appliances only: speakers, soundbars and the LG Sound Suite are not available through it, so they do not appear here.",
             "steps": {
                 "s0": "Open LG's token page and sign in with the account you use in the LG ThinQ app.",
-                "s1": "Tap Add new token, name it Polaris and check every permission.",
+                "s1": "Tap Add new token, name it Polaris and select all six permissions: Permission to view all devices, Permission to view all device statuses, All device control rights, All device event subscription rights, All device push notification permissions, and Permission to inquiry device energy consumption. Then tap Create token.",
                 "s2": "Copy the token here and pick the country your LG account was made in."
             },
+            "empty": "LG listed no appliances on this account. Check that they show in the LG ThinQ app under the same account, and that the token has all six permissions and the right country; if not, make a new one and reconnect.",
             "link": "Get a token from LG",
             "fields": {
                 "token": {
@@ -1139,7 +1199,7 @@
                 },
                 "country": {
                     "label": "Country",
-                    "hint": "The country your LG ThinQ account was made in."
+                    "hint": "The country your LG ThinQ account was made in, which can differ from where you are now. LG refuses any other."
                 }
             }
         },
@@ -1267,6 +1327,8 @@
         "notEmail": "Type a whole email address, like name@example.com.",
         "notPort": "Type a port number from 1 to 65535.",
         "notAreas": "Type area numbers from 1 to 255, separated by commas, up to 64 of them.",
+        "matterCodeFormat": "Type the 11-digit code, or the one starting with MT:",
+        "matterCodeCheck": "A digit is wrong. Check the code against the one the device shows",
         "macShort": "A MAC address has 12 digits.",
         "macReserved": "That is not a device's MAC address.",
         "chooseFile": "Choose file",
@@ -1582,6 +1644,7 @@
             "switch": "Switch",
             "outlet": "Socket",
             "light": "Light",
+            "remote": "Remote",
             "sensor": "Sensor",
             "climate": "Air conditioner",
             "air": "Air purifier",
@@ -1597,6 +1660,7 @@
             "switch": "Switches and sockets",
             "outlet": "Switches and sockets",
             "light": "Lights",
+            "remote": "Remotes",
             "sensor": "Sensors",
             "climate": "Climate",
             "air": "Air",
@@ -1696,6 +1760,12 @@
         "failedBecause": "{line} - {note}",
         "withNote": "{line} - {note}",
         "failed": "{line} - it did not finish",
+        "presses": {
+            "short": "Button {button} pressed",
+            "double": "Button {button} pressed twice",
+            "triple": "Button {button} pressed three times",
+            "long": "Button {button} held"
+        },
         "readings": {
             "open": "Open",
             "closed": "Closed",
@@ -2023,6 +2093,7 @@
         "nothingTitle": "The account answered with nothing.",
         "nothingBody": "Check that this is the account the devices are on, and that what it was connected with may see them.",
         "nothingRead": "Nothing read yet",
+        "nothingPressed": "Not pressed yet",
         "notPlaced": "Not placed",
         "disconnectBody": "Its devices go with it, and so does everything they have done. Polaris keeps no copy of a building it has been told it has no business with.",
         "disconnect": "Disconnect",
@@ -2234,6 +2305,11 @@
         "shareName": "Share {name}"
     },
     "deviceDialog": {
+        "replaces": "Replaces",
+        "replacesNone": "Nothing",
+        "replacesHint": "Pick the old entry of a lamp you reset or swapped. Its name, room, groups, automations, shared access and history move here, and the old entry is removed.",
+        "replaceConfirm": "Replace it",
+        "replacing": "Replacing",
         "sourceName": "Its maker's app calls it \"{name}\".",
         "useSourceName": "Use that name",
         "connected": "Connected through the account it is on.",
@@ -2276,6 +2352,20 @@
         "confirmDeleteLabel": "Delete everywhere",
         "deleteLabelUsed": "{count, plural, one {# automation names it and will stop acting on it.} other {# automations name it and will stop acting on it.}}"
     },
+    "matterScan": {
+        "scan": "Scan QR code",
+        "typeInstead": "Type the code instead",
+        "title": "Scan the QR code",
+        "intro": "Point the camera at the Matter QR code on the device or in its app, or choose a photo of it.",
+        "start": "Open camera",
+        "stop": "Stop camera",
+        "upload": "Choose a photo",
+        "noCamera": "No camera could be opened here. Choose a photo of the QR code, or type the code.",
+        "denied": "Camera access was blocked. Allow it for this site in the browser, choose a photo of the code, or type the code.",
+        "notFound": "No QR code was found in that photo. Try a sharper one, or type the code.",
+        "notPicture": "That file could not be read as a photo.",
+        "notMatter": "That QR code is not a Matter code. Use the one on the device or in its app."
+    },
     "connect": {
         "reconnectTitle": "Reconnect {name}",
         "recommended": "Recommended",
@@ -2293,6 +2383,8 @@
         "label": "Name for this connection",
         "checking": "Checking",
         "connect": "Connect",
+        "cameras": "cameras",
+        "addCamera": "Add camera",
         "pair": {
             "showCode": "Show code",
             "start": "Start",
@@ -2592,7 +2684,7 @@
         "list": {
             "intro": "What this place does by itself. Each one acts as whoever last saved it.",
             "unmovedTitle": "Not moved yet",
-            "unmovedHint": "These run as before here. They move to the list above once they can.",
+            "unmovedHint": "These could not be moved to the automations list yet, so they keep running here. You can switch them off, run them or remove them.",
             "new": "New automation",
             "blank": "Start empty",
             "emptyTitle": "No automations yet",
@@ -2822,6 +2914,7 @@
                 "switch": "{count, plural, one {# switch} other {# switches}}",
                 "outlet": "{count, plural, one {# socket} other {# sockets}}",
                 "light": "{count, plural, one {# light} other {# lights}}",
+                "remote": "{count, plural, one {# remote} other {# remotes}}",
                 "sensor": "{count, plural, one {# sensor} other {# sensors}}",
                 "appliance": "{count, plural, one {# kitchen appliance} other {# kitchen appliances}}",
                 "litter": "{count, plural, one {# litter box} other {# litter boxes}}",
@@ -3525,5 +3618,25 @@
         },
         "failed": "Could not read the routes. They refresh on their own in a few seconds.",
         "loading": "Measuring routes"
+    },
+    "lightGroups": {
+        "title": "Light groups",
+        "new": "New group",
+        "edit": "Edit group",
+        "controls": "Controls",
+        "name": "Group name",
+        "namePlaceholder": "Living room",
+        "members": "Lights",
+        "noLights": "There are no lights at this place yet.",
+        "sync": "Keep in sync",
+        "synced": "In sync",
+        "syncHint": "Switch, dim or color one light and the others follow, in either direction.",
+        "count": "{count, plural, one {# light} other {# lights}}",
+        "lit": "{lit} of {total} on",
+        "switchName": "Switch {name}",
+        "delete": "Delete group",
+        "deleteHint": "The lights stay as they are, without this group.",
+        "notDone": "Did not follow: {names}",
+        "unreachable": "No light in this group can be reached right now."
     }
 }

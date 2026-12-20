@@ -771,6 +771,14 @@
                         "breakdown": "Lista de desgloses separada por comas; todos si se omite"
                     }
                 },
+                "postAnalyticsIdentify": {
+                    "summary": "Nombrar a un visitante de un sitio desde un servidor",
+                    "description": "Pide analytics.write. Los rasgos se suman a lo que el sitio sabe y nunca lo sustituyen; un rasgo enviado como null se borra. Un anonymousId une un id usado antes de iniciar sesión con la persona."
+                },
+                "postAnalyticsEvents": {
+                    "summary": "Registrar un evento de un visitante desde un servidor",
+                    "description": "Pide analytics.write. El evento se suma a la visita del día de la persona; si aún no se conocía, se crea."
+                },
                 "getSessions": {
                     "summary": "Listar sesiones",
                     "description": "Las más nuevas primero, 50 por página. Pide agents.read."

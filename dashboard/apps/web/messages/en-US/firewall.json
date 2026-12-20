@@ -657,7 +657,42 @@
     "trusted": {
         "title": "Trusted addresses",
         "intro": "Never banned and never reported as an anomaly. Loopback is always trusted. Add your own address or range so your everyday use of the instance is not read as an attack on it.",
-        "trustSelf": "Trust this device (<mono>{ip}</mono>)"
+        "trustSelf": "Trust this device (<mono>{ip}</mono>)",
+        "add": "Add an address",
+        "addTitle": "Trust an address or range",
+        "addBody": "Bans on it are lifted and it is never banned again.",
+        "address": "Address or range",
+        "addressHint": "An IP address or a range such as 203.0.113.0/24.",
+        "note": "Note",
+        "notePlaceholder": "Whose is it? Office, home, monitoring...",
+        "exists": "That address is already trusted.",
+        "search": "Search trusted addresses",
+        "none": "Nothing is trusted yet. Add your own address so everyday use is never read as an attack.",
+        "columns": {
+            "address": "Address",
+            "note": "Note",
+            "addedBy": "Added by",
+            "added": "Added"
+        },
+        "before": "Before this was recorded",
+        "remove": "Remove",
+        "removeNamed": "Stop trusting {ip}",
+        "removeManyTitle": "Stop trusting {count, plural, one {# address} other {# addresses}}?",
+        "removeManyBody": "They can be banned again the next time they earn it.",
+        "selection": "Chosen addresses",
+        "selectAll": "Select all addresses",
+        "selectNamed": "Select {ip}",
+        "liftFailed": "Still blocked on some servers",
+        "liftFailedHint": "The ban was lifted here, but a server did not answer, so its own firewall may still refuse this address.",
+        "retry": "Try again"
+    },
+    "nav": {
+        "label": "Sections of the firewall",
+        "rules": "Rules",
+        "traffic": "Traffic",
+        "trusted": "Trusted",
+        "bans": "Blocked",
+        "jails": "Jails"
     },
     "intel": {
         "title": "Reputation providers",

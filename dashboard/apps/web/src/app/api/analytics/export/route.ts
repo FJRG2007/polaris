@@ -52,6 +52,7 @@ export async function GET(request: Request): Promise<Response> {
     const to = Date.now();
     const from = to - core.VISIT_RANGE_SPEC[query.data.range].ms;
     const where = {
+        kind: { not: "resource" },
         siteId: access.site.id,
         at: { gte: new Date(from), lt: new Date(to) },
         ...(filters.length ? { session: { is: sessionWhere(filters) } } : {})

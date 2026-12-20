@@ -63,7 +63,9 @@ export const STEP_UP_PURPOSES = [
     // second step, sign-in checks, automatic updates or security fixes.
     "lower-security",
     // An account lowering, or turning off, the security profile it holds itself to.
-    "account-profile"
+    "account-profile",
+    // Router > Wi-Fi: showing a network's password, or making a link to it.
+    "router-wifi"
 ] as const;
 
 export type StepUpPurpose = (typeof STEP_UP_PURPOSES)[number];

@@ -41,6 +41,14 @@ import { DatabaseOperationError } from "@/lib/database-ops/ops";
 import { requireDatabaseAccess } from "@/lib/deploy-project-access";
 import { engineStatsAt, type DatabaseStats } from "@/lib/data/stats";
 import { databaseInsightsAt, type DatabaseInsights } from "@/lib/data/insights";
+import * as analytics from "@/lib/data/analytics/service";
+import { RANGE_KEYS } from "@/lib/data/analytics/series";
+import type {
+    EnableOutcome,
+    SeriesReport,
+    StatementsReport,
+    TablesReport
+} from "@/lib/data/analytics/types";
 import { rowDeleteSchema, rowInsertSchema, tableDraftSchema } from "@/lib/data/row-edit-schema";
 import {
     cachedHealth,
@@ -288,6 +296,65 @@ export async function managedInsightsAction(
 ): Promise<{ insights?: DatabaseInsights; error?: string }> {
     const result = await guard(async () => databaseInsightsAt((await open(source)).address));
     return result.error ? { error: result.error } : { insights: result.value };
+}
+
+/** The database the Activity history is kept under: the same subject the
+ *  Databases app uses for it, so both screens read the same readings. */
+async function activityTarget(source: ManagedSource): Promise<analytics.Target> {
+    const opened = await open(source);
+    return {
+        subject: `m:${opened.databaseId}`,
+        kind: "managed",
+        userId: opened.userId,
+        ownerId: opened.ownerId,
+        address: opened.address,
+        managedId: opened.databaseId
+    };
+}
+
+export async function managedActivitySeriesAction(
+    source: ManagedSource,
+    range: string
+): Promise<{ series?: SeriesReport; error?: string }> {
+    const result = await guard(async () =>
+        analytics.readSeries(
+            await activityTarget(source),
+            parse(z.enum(RANGE_KEYS as [string, ...string[]]), range) as (typeof RANGE_KEYS)[number]
+        )
+    );
+    return result.error ? { error: result.error } : { series: result.value };
+}
+
+export async function managedActivityTablesAction(
+    source: ManagedSource
+): Promise<{ tables?: TablesReport; error?: string }> {
+    const result = await guard(async () => analytics.readTablesFor(await activityTarget(source)));
+    return result.error ? { error: result.error } : { tables: result.value };
+}
+
+export async function managedActivityStatementsAction(
+    source: ManagedSource
+): Promise<{ statements?: StatementsReport; error?: string }> {
+    const result = await guard(async () =>
+        analytics.readStatementsFor(await activityTarget(source))
+    );
+    return result.error ? { error: result.error } : { statements: result.value };
+}
+
+export async function managedEnableStatementsAction(
+    source: ManagedSource
+): Promise<{ outcome?: EnableOutcome; error?: string }> {
+    const result = await guard(async () => {
+        const target = await activityTarget({ ...parse(sourceSchema, source), writable: true });
+        return analytics.enableStatements(target, async (databaseId) => {
+            await admin.setStatStatements(databaseId, target.ownerId, target.userId, true);
+            forgetHealth(databaseId);
+            await audit(target.userId, "deploy.db.extension.install", databaseId, {
+                extension: "pg_stat_statements"
+            });
+        });
+    });
+    return result.error ? { error: result.error } : { outcome: result.value };
 }
 
 // ---------------------------------------------------------------------------

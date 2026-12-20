@@ -74,6 +74,14 @@ export function matterCodeIssue(raw: string): MatterCodeIssue | null {
     return verhoeffValid(code) ? null : "check";
 }
 
+/** The code a scanned QR carries, or null when the square is not a Matter
+ *  onboarding payload. The bridge takes the `MT:` text as it is, so it goes on
+ *  as read, in the one form every typed code is kept in. */
+export function matterCodeFromScan(text: string): string | null {
+    const code = normalizeMatterCode(text);
+    return code.startsWith("MT:") && matterCodeIssue(code) === null ? code : null;
+}
+
 /** Where a commissioned camera is, as the relay's path into the bridge. Stored
  *  in the camera's main path, which is what that field is for every make. */
 export function matterStreamPath(nodeId: number, endpointId: number): string {
@@ -100,6 +108,26 @@ export function parseMatterPath(path: string | null | undefined): {
 export function matterRelaySource(bridgeUrl: string, path: string, token: string): string {
     const ws = bridgeUrl.replace(/^http/, "ws").replace(/\/$/, "");
     return `webrtc:${ws}${path}/webrtc?${new URLSearchParams({ token }).toString()}`;
+}
+
+/** The bridge's reason for a device it could not add, as a sentence for the
+ *  person who typed the code. Exported for its test. */
+export function deviceCommissionSentence(reason: unknown): string {
+    switch (reason) {
+        case "invalid-payload":
+            return "That pairing code is not one a Matter device gives";
+        case "passcode-mismatch":
+            return "The device refused that pairing code. Share it again from its app";
+        case "thread-only":
+            return "That device needs a Thread border router on this network and none answered. Set one up, then add the device again";
+        case "not-discovered":
+        case "timeout":
+            return "The device did not answer. If it is a Thread device, a Thread border router has to be on this network. Share its code again and add it within a few minutes";
+        case "attestation-rejected":
+            return "The device could not prove it is a certified Matter device";
+        default:
+            return "The device could not be added. Share its code again from its app and try once more";
+    }
 }
 
 /** The machine whose bridge a camera reached this way is commissioned on. */

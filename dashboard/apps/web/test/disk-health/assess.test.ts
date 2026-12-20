@@ -6,11 +6,13 @@
 import { describe, expect, it } from "vitest";
 import {
     BACKUP_COOLDOWN_MS,
+    GROWTH_WINDOW_MS,
     REMIND_AFTER_MS,
     announcedFrom,
     assessDisks,
     isNews,
     kernelLineDevice,
+    nextCounters,
     shouldBackupNow,
     worstLevel
 } from "@/lib/disk-health/assess";
@@ -213,6 +215,46 @@ describe("isNews", () => {
         expect(isNews(failing, announcedFrom(failing, now), now + REMIND_AFTER_MS)).toBe(true);
         const warn = assessDisks(report({ percentageUsed: 92 }));
         expect(isNews(warn, announcedFrom(warn, now), now + REMIND_AFTER_MS)).toBe(false);
+    });
+});
+
+describe("lifetime media errors", () => {
+    const now = 1_000_000_000;
+    const at = (errors: number) => report({ mediaErrors: errors });
+    const level = (errors: number, counters: ReturnType<typeof nextCounters>, when: number) =>
+        assessDisks(at(errors), counters, when).map((f) => `${f.code}:${f.level}`);
+
+    it("is critical when the count first appears and while it grew in the last week", () => {
+        const first = nextCounters(at(1), {}, now);
+        expect(level(1, first, now)).toEqual(["mediaErrors:critical"]);
+        expect(level(1, first, now + GROWTH_WINDOW_MS - 1)).toEqual(["mediaErrors:critical"]);
+    });
+
+    it("drops to a warning once the count has not grown for a week, so no copy or daily reminder follows", () => {
+        const first = nextCounters(at(1), {}, now);
+        const later = now + GROWTH_WINDOW_MS;
+        const kept = nextCounters(at(1), first, later);
+        expect(kept).toEqual(first);
+        const found = assessDisks(at(1), kept, later);
+        expect(found.map((f) => `${f.code}:${f.level}`)).toEqual(["mediaErrorsSteady:warning"]);
+        expect(shouldBackupNow(found, null, later)).toBe(false);
+        const critical = assessDisks(at(1), first, now);
+        expect(isNews(found, announcedFrom(critical, now), later + REMIND_AFTER_MS)).toBe(false);
+    });
+
+    it("is critical again, and news, the moment the count grows", () => {
+        const later = now + GROWTH_WINDOW_MS * 2;
+        const steady = { "mediaErrors:nvme0n1": { value: 1, changedAt: now } };
+        const quiet = assessDisks(at(1), steady, later);
+        const grown = nextCounters(at(2), steady, later);
+        expect(grown["mediaErrors:nvme0n1"]).toEqual({ value: 2, changedAt: later });
+        const found = assessDisks(at(2), grown, later);
+        expect(found.map((f) => `${f.code}:${f.level}`)).toEqual(["mediaErrors:critical"]);
+        expect(isNews(found, announcedFrom(quiet, later), later + 1)).toBe(true);
+    });
+
+    it("forgets a disk whose count is gone, as a replaced one", () => {
+        expect(nextCounters(at(0), { "mediaErrors:nvme0n1": { value: 1, changedAt: now } }, now)).toEqual({});
     });
 });
 

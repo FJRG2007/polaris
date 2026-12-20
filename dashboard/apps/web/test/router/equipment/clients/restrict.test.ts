@@ -10,6 +10,8 @@ import * as fx from "../fixtures/replay";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const settings = new Map<string, string>();
+const fake = await vi.hoisted(async () => (await import("./known-db")).knownDb());
+vi.mock("@polaris/db", () => ({ prisma: fake.prisma }));
 const ROUTER_ID = "0b6f1c0e-5a3d-4c1e-9d7a-2f4b8c6d1e90";
 
 vi.mock("@/lib/setting-store", () => ({
@@ -92,6 +94,7 @@ const rulesWritten = (transport: ReturnType<typeof router>) =>
 
 beforeEach(() => {
     settings.clear();
+    fake.reset();
     clients.forgetClients(ROUTER_ID);
     settings.set(
         service.EQUIPMENT_KEY,
@@ -744,15 +747,16 @@ describe("a policy that holds", () => {
         const id = await policyWith(transport, { down: 5, up: 2 });
         const key = service.policiesKey(ROUTER_ID);
         const stored = JSON.parse(settings.get(key)!);
-        for (let index = 0; index < 120; index += 1)
-            stored.members[`AA:22:00:00:00:${index.toString(16).padStart(2, "0").toUpperCase()}`] =
+        const ceiling = (await import("@/lib/router/equipment/clients/policy-store")).MAX_POLICY_LIMITED;
+        for (let index = 0; index < ceiling; index += 1)
+            stored.members[`AA:22:${index.toString(16).padStart(8, "0").toUpperCase().replace(/(..)(?=.)/g, "$1:")}`] =
                 {
                     policy: id,
                     ips: [],
                     ip6: []
                 };
         settings.set(key, JSON.stringify(stored));
-        expect((await policies.listPolicies(ROUTER_ID)).capped).toBe(121);
+        expect((await policies.listPolicies(ROUTER_ID)).capped).toBe(ceiling + 1);
         await expect(
             policies.assignPolicy({ routerId: ROUTER_ID, mac: TV, policyId: id }, transport)
         ).rejects.toMatchObject({ code: "clientTooMany" });

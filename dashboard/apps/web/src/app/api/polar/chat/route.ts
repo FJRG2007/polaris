@@ -983,10 +983,16 @@ export async function POST(request: Request): Promise<Response> {
                   provider: answered.option.providerName,
                   standInFor: resolved.option.name,
                   // Which model it was, for the composer to move to (`choiceAfterAnswer`).
-                  answeredWith: {
-                      provider: answered.option.provider,
-                      model: answered.option.model
-                  },
+                  // Not for a model kept to itself that was only busy: it
+                  // stays the person's pick for the next message.
+                  ...(keptToPick
+                      ? {}
+                      : {
+                            answeredWith: {
+                                provider: answered.option.provider,
+                                model: answered.option.model
+                            }
+                        }),
                   ...(passedOver.length > 0 ? { passedOver } : {})
               };
     };

@@ -2745,6 +2745,21 @@
         "callApproved": "Approved.",
         "callCancelled": "Canceled. Nothing was changed."
     },
+    "wifiCard": {
+        "label": "Wi-Fi: {name}",
+        "security": {
+            "wpa2": "WPA2",
+            "wpa2wpa3": "WPA2/WPA3",
+            "wpa3": "WPA3",
+            "open": "Open (no password)"
+        },
+        "hidden": "Hidden network",
+        "qrLabel": "QR code to join {name}",
+        "password": "Password",
+        "show": "Show password",
+        "hide": "Hide password",
+        "snapshot": "Sent {when}. The password may have changed since."
+    },
     "gameServerCard": {
         "gameServer": "Game server",
         "version": "Version {version}",
@@ -2896,11 +2911,13 @@
         "gone": "No longer available",
         "openedBy": "Opened by {count, plural, one {# person} other {# people}}",
         "phoneOnly": "This opens only once, from its message.",
+        "onPhone": "Open it on your phone, in the Polaris app.",
         "onlyMedia": "Only a photo, a video or a recording you attach can be sent to be seen once.",
         "notScheduled": "A message with a view-once file cannot be scheduled. Send it now or turn view once off.",
         "tooMany": "Too many attempts. Try again in a minute.",
         "refused": {
             "notFound": "This is no longer available.",
+            "elsewhere": "Open it on your phone, in the Polaris app.",
             "own": "You sent this one, so it is not yours to open.",
             "opened": "You already opened this.",
             "device": "This phone is not set up to open it. Update the Polaris app and try again.",

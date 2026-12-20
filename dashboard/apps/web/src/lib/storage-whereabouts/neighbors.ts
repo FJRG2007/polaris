@@ -27,12 +27,36 @@ const RESPONDER_FILTER = encodeURIComponent(
 );
 
 /**
- * `/proc/net/arp` reduced to address, flags and hardware address per line.
+ * Complete entries of `/proc/net/arp`, as address, flags and hardware address
+ * per line, one page at a time, then a `# <total>` line.
  *
  * Reduced in the container rather than here because the daemon cuts what an exec
- * says at 16 KB, and a full /24 in the kernel's own layout is past that.
+ * says at 16 KB. Every sweep of a /24 leaves an incomplete entry per silent
+ * address, so a host with a few networks holds hundreds of them: read whole, the
+ * table was cut long before the device being asked about, and a NAS that had not
+ * moved could not be confirmed. Incomplete entries are dropped in the container,
+ * and what is left is read in pages that each fit under the cut.
  */
-const READ_TABLE = ["awk", "NR > 1 { print $1, $3, $4 }", "/proc/net/arp"];
+const READ_PAGE = [
+    "awk",
+    '$4 != "00:00:00:00:00:00" && NR > 1 { n++; if (n > from && n <= to) print $1, $3, $4 } END { print "#", n + 0 }',
+    "/proc/net/arp"
+] as const;
+
+/** Lines per page: the longest line is 38 bytes, so a page stays under 16 KB. */
+export const NEIGHBOR_PAGE = 400;
+
+/** The awk command for one page of complete entries, after `from` of them. */
+export function neighborPageCommand(from: number): string[] {
+    const [awk, program, file] = READ_PAGE;
+    return [awk, "-v", `from=${from}`, "-v", `to=${from + NEIGHBOR_PAGE}`, program, file];
+}
+
+/** The total a page reports, or null when the page did not finish. */
+export function neighborPageTotal(output: string): number | null {
+    const match = /^# (\d+)\s*$/m.exec(output);
+    return match ? Number(match[1]) : null;
+}
 
 /** IP address -> hardware address, complete entries only. */
 export type NeighborTable = ReadonlyMap<string, string>;
@@ -83,9 +107,15 @@ export async function readNeighborTable(client = new HostdClient()): Promise<Nei
             ? (parsed[0] as { Id?: unknown } | undefined)
             : undefined;
         if (typeof first?.Id !== "string") return complain("the mDNS responder is not running");
-        const run = await client.execRun(first.Id, [...READ_TABLE]);
-        if (run.code !== 0) return complain(`the read exited ${run.code}`);
-        return parseNeighborTable(run.output);
+        const table = new Map<string, string>();
+        for (let from = 0; ; from += NEIGHBOR_PAGE) {
+            const run = await client.execRun(first.Id, neighborPageCommand(from));
+            if (run.code !== 0) return complain(`the read exited ${run.code}`);
+            const total = neighborPageTotal(run.output);
+            if (total === null) return complain("a page of the table came back cut");
+            for (const [address, mac] of parseNeighborTable(run.output)) table.set(address, mac);
+            if (from + NEIGHBOR_PAGE >= total) return table;
+        }
     } catch (error) {
         return complain(error instanceof Error ? error.message : String(error));
     }

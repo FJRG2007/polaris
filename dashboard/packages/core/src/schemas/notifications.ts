@@ -1042,6 +1042,70 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         defaults: { inapp: true, email: false }
     },
     {
+        id: "network.routerLineDown",
+        group: "network",
+        label: "A router's internet line goes down",
+        description: "A line stayed down for several checks in a row.",
+        level: "warning",
+        target: "/router/equipment",
+        defaults: { inapp: true, email: false }
+    },
+    {
+        id: "network.routerLineUp",
+        group: "network",
+        label: "A router's internet line comes back",
+        description: "The line works again, with how long it was down.",
+        level: "success",
+        target: "/router/equipment",
+        defaults: { inapp: true, email: false }
+    },
+    {
+        id: "network.routerApOffline",
+        group: "network",
+        label: "An access point goes offline",
+        description: "An access point stopped answering for several checks in a row.",
+        level: "warning",
+        target: "/router/equipment",
+        defaults: { inapp: true, email: false }
+    },
+    {
+        id: "network.routerApOnline",
+        group: "network",
+        label: "An access point comes back",
+        description: "The access point answers again, with how long it was gone.",
+        level: "success",
+        target: "/router/equipment",
+        defaults: { inapp: true, email: false }
+    },
+    {
+        id: "network.routerNewDevice",
+        group: "network",
+        label: "A new device joins a network",
+        description:
+            "A device never seen on a network connects. Chosen per network in Router; on for trusted networks, off for guest and IoT.",
+        level: "info",
+        target: "/router/clients",
+        defaults: { inapp: true, email: false }
+    },
+    {
+        id: "network.routerApplyFailed",
+        group: "network",
+        label: "A router refuses a change",
+        description: "A change saved from Router was not applied, with the reason the router gave.",
+        level: "warning",
+        target: "/router/equipment",
+        defaults: { inapp: true, email: false }
+    },
+    {
+        id: "network.routerUnreachable",
+        group: "network",
+        label: "A router stops answering",
+        description: "Polaris cannot reach a router or controller it manages.",
+        level: "warning",
+        target: "/router/equipment",
+        defaults: { inapp: true, email: false }
+    },
+    {
         id: "integration.attention",
         group: "system",
         label: "An integration needs attention",

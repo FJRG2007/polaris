@@ -167,3 +167,27 @@ describe("reaping a session that ended on its own", () => {
         expect(state.releaseContainer).toHaveBeenCalledWith(`${PREFIX}${ID}`);
     });
 });
+
+describe("what compose leaves standing", () => {
+    it("removes by name only the containers of the project, forced and without volumes", async () => {
+        const calls: string[] = [];
+        const daemon = {
+            dockerRequest: async (method: string, path: string) => {
+                calls.push(`${method} ${path}`);
+                return { status: 204, body: "" };
+            }
+        };
+        const mine = container(ID);
+        const theirs = container(OTHER);
+        const { removeStragglers } = await import("@/lib/agents/leftover-containers");
+        const removed = await removeStragglers(daemon as never, [mine, theirs], mine.project);
+        expect(removed).toBe(1);
+        expect(calls).toEqual([`DELETE /containers/${PREFIX}${ID}?force=1&v=0`]);
+    });
+
+    it("does not count a container the engine refused to remove", async () => {
+        const daemon = { dockerRequest: async () => ({ status: 409, body: "" }) };
+        const { removeStragglers } = await import("@/lib/agents/leftover-containers");
+        expect(await removeStragglers(daemon as never, [container(ID)], `${PREFIX}${ID}`)).toBe(0);
+    });
+});
