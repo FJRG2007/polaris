@@ -47,6 +47,8 @@
  *   data-consent="required"    - hold the visitor id until polaris.consent(true) is called
  *   data-heatmaps="true"       - collect click and scroll heatmaps (also switchable for the site in Polaris)
  *   data-replay="true"         - record sessions for replay (likewise; inputs are always masked)
+ *   data-private-paths="/a,/b" - screens whose heatmaps and recordings are never collected (a path
+ *                                prefix each); their page titles are not sent either
  *   data-before-send="fnName"  - a global function that sees every beat first and
  *                                returns it (changed or not), or a falsy value to drop it
  *   data-prop-<name>="value"   - a property sent with every page view of this tag
@@ -112,6 +114,15 @@
         const match = /^data-prop-(.+)$/.exec(attribute.name);
         if (match) tagProps[match[1].slice(0, 60)] = attribute.value.slice(0, 240);
     }
+    // Screens that must never reach a heatmap or a recording: a prefix each.
+    const privatePaths = (script.getAttribute("data-private-paths") || "")
+        .split(",")
+        .map((entry) => entry.trim().toLowerCase())
+        .filter((entry) => entry.charAt(0) === "/");
+    const privateNow = () => {
+        const path = location.pathname.toLowerCase();
+        return privatePaths.some((prefix) => path === prefix || path.indexOf(prefix + "/") === 0);
+    };
     const beforeSendName = script.getAttribute("data-before-send");
 
     // The opt-out link: ?polaris-ignore=on stops counting this browser, =off undoes it.
@@ -237,7 +248,7 @@
         ]) {
             const on = script.hasAttribute(name) ? script.getAttribute(name) === "true" : options[name] === true;
             if (!on || document.querySelector(`script[data-polaris-recorder="${file}"]`)) continue;
-            window.polarisRecorder = window.polarisRecorder || { key, host, tag: script, silenced, options: {} };
+            window.polarisRecorder = window.polarisRecorder || { key, host, tag: script, silenced, privatePaths, options: {} };
             Object.assign(window.polarisRecorder.options, options);
             const loader = document.createElement("script");
             loader.src = `${host}/${file}`;
@@ -433,7 +444,7 @@
         // is this site linking to itself, which the server files as a self referral
         // and discards anyway.
         if (document.referrer) body.referrer = document.referrer;
-        if (document.title) body.title = document.title.slice(0, 120);
+        if (document.title && !privateNow()) body.title = document.title.slice(0, 120);
         const extra = { ...tagProps, ...(props && typeof props === "object" ? props : {}) };
         if (Object.keys(extra).length) body.props = extra;
         send(body, false);
@@ -550,6 +561,16 @@
     if (flag("data-404")) whenIdle(() => event("404", { path: currentUrl().slice(0, 240) }));
 
     startVitals();
+
+    // A tab that is open and visible is still a visitor, even when nothing changes on the
+    // page for a while: one quiet beat a minute keeps "online" true for as long as it is read.
+    setInterval(() => {
+        try {
+            if (document.visibilityState === "visible" && lastUrl) send({ ...base("ping"), url: lastUrl }, false);
+        } catch {
+            /* ignore */
+        }
+    }, 60000);
 
     // The options set for the site in Polaris. Only switches are taken from the
     // answer; anything else in it is ignored.
