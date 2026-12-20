@@ -122,8 +122,8 @@ async function addHome() {
         <NetworkPage
             routerId={url.searchParams.get("router")!}
             networkId="new"
-            kindHome={url.searchParams.get("kind") === "home"}
-            homeView={url.searchParams.get("view") === "home"}
+            kindHome={url.searchParams.get("kind") === "iot"}
+            homeView={url.searchParams.get("view") === "scoped"}
             backTo={url.searchParams.get("return") ?? "/router/equipment"}
         />,
         { wrapper: MessagesWrapper }
