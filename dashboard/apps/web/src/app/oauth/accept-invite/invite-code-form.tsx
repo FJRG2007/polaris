@@ -6,7 +6,7 @@
  * finds out immediately instead of after filling in a whole profile.
  */
 
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { captchaProof } from "@/lib/captcha/client";
 import { formatInviteCode, INVITE_CODE_LENGTH, normalizeInviteCode } from "@polaris/core";
 import { Button, Card, CardBody, CardHeader, CardTitle, Input, PolarisMark } from "@polaris/ui";
@@ -20,17 +20,25 @@ export function InviteCodeForm() {
     const [invite, setInvite] = useState<{ email: string; needsPassword: boolean } | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [pending, setPending] = useState(false);
+    const codeRef = useRef<HTMLInputElement>(null);
 
     const normalized = normalizeInviteCode(code);
 
     async function onSubmit(event: FormEvent) {
         event.preventDefault();
+        if (pending) return;
+        if (normalized.length !== INVITE_CODE_LENGTH) {
+            setError(t("form.codeIncomplete"));
+            codeRef.current?.focus();
+            return;
+        }
         setPending(true);
         setError(null);
         const result = await lookupInviteCodeAction(normalized, await captchaProof());
         setPending(false);
         if (result.error || !result.invite) {
             setError(result.error ?? t("invite.codeNoMatch"));
+            codeRef.current?.focus();
             return;
         }
         setInvite(result.invite);
@@ -56,6 +64,7 @@ export function InviteCodeForm() {
                 <CardBody>
                     <form onSubmit={onSubmit} noValidate className="flex flex-col gap-3">
                         <Input
+                            ref={codeRef}
                             autoComplete="off"
                             autoFocus
                             spellCheck={false}
@@ -66,10 +75,11 @@ export function InviteCodeForm() {
                             value={formatInviteCode(code)}
                             onChange={(event) => setCode(normalizeInviteCode(event.target.value))}
                         />
-                        {error ? <p className="text-sm text-danger">{error}</p> : null}
+                        {error ? <p role="alert" className="text-sm text-danger">{error}</p> : null}
                         <Button
                             type="submit"
-                            disabled={pending || normalized.length !== INVITE_CODE_LENGTH}
+                            disabled={pending}
+                            aria-disabled={normalized.length !== INVITE_CODE_LENGTH}
                         >
                             {pending ? t("invite.checking") : t("invite.continue")}
                         </Button>
