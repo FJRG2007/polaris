@@ -64,6 +64,7 @@ vi.mock("@/lib/chat/messages", () => ({
         return "message-1";
     }
 }));
+vi.mock("@/lib/chat/e2ee/flag", () => ({ chatE2eeState: async () => "on" }));
 vi.mock("@/lib/chat/access", () => ({
     ChatAccessError: class ChatAccessError extends Error {
         constructor(readonly text: { key: string }) {
@@ -77,7 +78,7 @@ vi.mock("@/lib/chat/access", () => ({
 
 import { ChatAccessError } from "@/lib/chat/access";
 import { readComponents } from "@/lib/chat/message-components";
-import { sendWifiAction } from "@/app/(app)/router/wifi/share-actions";
+import { prepareWifiSendAction, sendWifiAction } from "@/app/(app)/router/wifi/share-actions";
 
 const ROUTER = "0b9d3d8c-5a0f-4c1e-9d55-3f1c1e1f0a11";
 const input = { routerId: ROUTER, networkId: "main", recipientId: "user-2" };
@@ -176,11 +177,49 @@ describe("sending a Wi-Fi network in chat", () => {
         expect(sent.calls).toHaveLength(0);
     });
 
-    it("says so when the chat is sealed, and gives chat's reason otherwise", async () => {
-        sent.fail = new ChatAccessError({ key: "errors.sealedOnly" } as never);
-        expect(await sendWifiAction(input)).toEqual({ error: "wifiShare.errors.sealed" });
+    it("gives chat's reason when the person cannot be messaged", async () => {
         sent.fail = new ChatAccessError({ key: "errors.blocked" } as never);
         expect(await sendWifiAction(input)).toEqual({ error: "refused:errors.blocked" });
         expect(audits).toHaveLength(0);
+    });
+});
+
+describe("preparing a sealed Wi-Fi card", () => {
+    it("hands this browser the network and the conversation, and posts nothing", async () => {
+        const answer = await prepareWifiSendAction(input);
+        expect(answer).toEqual({
+            channelId: "channel-1",
+            credentials: credentials.current,
+            userId: "admin-1",
+            e2ee: "on"
+        });
+        expect(sent.directs[0]).toEqual([{ id: "admin-1" }, ["user-2"]]);
+        // The server never writes a sealed card: it would hold the password in clear.
+        expect(sent.calls).toHaveLength(0);
+        expect(JSON.stringify(audits)).not.toContain("hunter2");
+        expect(audits[0]).toMatchObject({ action: "router.equipment.wifi.send.prepare" });
+    });
+
+    it("needs the proof, the administrator, valid input and somebody else", async () => {
+        gate.refusal = { error: "confirm", stepUp: true };
+        expect(await prepareWifiSendAction(input)).toEqual(gate.refusal);
+        gate.refusal = null;
+        admin.denied = true;
+        await expect(prepareWifiSendAction(input)).rejects.toThrow("NEXT_REDIRECT");
+        admin.denied = false;
+        expect(await prepareWifiSendAction({ ...input, routerId: "nope" })).toEqual({
+            error: "wifiShare.errors.invalid"
+        });
+        expect(await prepareWifiSendAction({ ...input, recipientId: "admin-1" })).toEqual({
+            error: "wifiShare.errors.self"
+        });
+        expect(sent.directs).toHaveLength(0);
+        expect(audits).toHaveLength(0);
+    });
+
+    it("hands over nothing for a network with no saved password", async () => {
+        credentials.current = null;
+        expect(await prepareWifiSendAction(input)).toEqual({ error: "wifiShare.errors.missing" });
+        expect(sent.directs).toHaveLength(0);
     });
 });

@@ -101,9 +101,11 @@ export function withOpened(
         // The card the sender sealed with it: the server attaches none to a sealed row.
         const card = content.link ? { link: content.link.url, preview: openedCard(content.link), previewPending: false } : {};
         const forwarded = content.forwarded ? { sealedForwarded: true } : {};
+        // The Wi-Fi card the sender sealed: drawn like the plain one, from what the seal holds.
+        const wifi = content.wifi ? { components: [{ type: "wifi" as const, ...content.wifi }] } : {};
         // The reader's mark, read here from the opened words as the server reads a plain body (`sealed-mentions-client.ts`).
         const named = !message.mentionsYou && viewerId !== null && namesViewer(content.body, viewerId, message.authorId === viewerId) ? { mentionsYou: true } : {};
-        if (!content.files || !message.attachments) return { ...message, body: content.body, poll, ...card, ...forwarded, ...named };
+        if (!content.files || !message.attachments) return { ...message, body: content.body, poll, ...card, ...forwarded, ...wifi, ...named };
         const refs = new Map(content.files.map((ref) => [ref.id, ref]));
         return {
             ...message,
@@ -111,6 +113,7 @@ export function withOpened(
             poll,
             ...card,
             ...forwarded,
+            ...wifi,
             ...named,
             attachments: message.attachments.map((file) => {
                 const ref = file.sealed ? refs.get(file.id) : undefined;

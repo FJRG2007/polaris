@@ -849,7 +849,6 @@
         },
         "errors": {
             "self": "Elige a otra persona que no seas tú.",
-            "sealed": "Ese chat está cifrado de extremo a extremo y no puede llevar una tarjeta de Wi-Fi.",
             "invalid": "La solicitud no es válida.",
             "missing": "Esta red no tiene una contraseña guardada que mostrar.",
             "tooMany": "Esta red tiene demasiados enlaces activos. Revoca uno primero.",

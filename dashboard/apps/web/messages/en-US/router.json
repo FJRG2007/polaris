@@ -849,7 +849,6 @@
         },
         "errors": {
             "self": "Pick someone other than yourself.",
-            "sealed": "That chat is end-to-end encrypted and cannot carry a Wi-Fi card.",
             "invalid": "That request was not valid.",
             "missing": "This network has no saved password to show.",
             "tooMany": "This network has too many active links. Revoke one first.",

@@ -14,6 +14,8 @@
 import * as ui from "@polaris/ui";
 import * as actions from "./share-actions";
 import { Link2, Loader2, Send, Trash2 } from "lucide-react";
+import * as sealedChat from "@/lib/chat/e2ee/sealed-chat";
+import { escapeLabel } from "@/lib/chat/game-server-card";
 import { ChatPeoplePicker } from "@/app/(app)/chat/chat-people-picker";
 import type { PickedPerson } from "@/components/people-picker";
 import { useStepUpGate } from "@/components/use-step-up-gate";
@@ -41,6 +43,7 @@ export function WifiShareDialog({
     onClose: () => void;
 }) {
     const t = useTranslations("router");
+    const chat = useTranslations("chat");
     const format = useDisplayFormat();
     const gate = useStepUpGate("router-wifi");
     const [credentials, setCredentials] = useState<WifiShareCredentials | null>(null);
@@ -101,9 +104,41 @@ export function WifiShareDialog({
         setSending(true);
         setError("");
         setSentTo("");
-        const answer = await gate.run(() =>
-            actions.sendWifiAction({ ...target, recipientId: person.id })
+        const prepared = await gate.run(() =>
+            actions.prepareWifiSendAction({ ...target, recipientId: person.id })
         );
+        if (prepared === null || prepared.error !== undefined) {
+            setSending(false);
+            if (prepared) setError(prepared.error);
+            return;
+        }
+        let answer: { error?: string } | null;
+        try {
+            // A sealed conversation takes the card sealed in this browser, so the
+            // server only ever stores ciphertext; any other one is posted by the server.
+            // This page is not Chat, so it turns sealed chat on the way Chat does.
+            if (prepared.e2ee !== "off") {
+                sealedChat.configureSealedChat(prepared.userId, { held: prepared.e2ee === "held" });
+                sealedChat.prepareSealedDevice();
+            }
+            if (await sealedChat.sealsSendsIn(prepared.channelId)) {
+                const { ssid, security, password, hidden } = prepared.credentials;
+                await sealedChat.sendSealedMessage({
+                    channelId: prepared.channelId,
+                    clientKey: crypto.randomUUID(),
+                    body: escapeLabel(chat("wifiCard.label", { name: ssid })) || "Wi-Fi",
+                    wifi: { ssid, security, password, hidden, sentAt: Date.now() }
+                });
+                answer = {};
+            } else {
+                answer = await gate.run(() =>
+                    actions.sendWifiAction({ ...target, recipientId: person.id })
+                );
+            }
+        } catch (caught) {
+            console.warn("polaris: a Wi-Fi card was not sent:", caught);
+            answer = { error: t("wifiShare.errors.generic") };
+        }
         setSending(false);
         if (answer === null) return;
         if (answer.error !== undefined) {
