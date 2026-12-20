@@ -207,10 +207,6 @@ export function WafEditor({
     /** Whether the reader runs the instance. Only they can change something that is
      *  one switch for all of it, which the Tor list is. */
     canOperate = false,
-    /** Traffic, bans and jails, which are instance-wide and belong under the rule list
-     *  rather than under whichever rule happens to be open. Rendered by the caller
-     *  because it is a server component; shown here only on the list. */
-    instancePanels,
     /** The rule to open on rather than the list, from a link that named one. */
     initialRule
 }: {
@@ -220,7 +216,6 @@ export function WafEditor({
     offerLogin?: boolean;
     callerIp?: string | null;
     canOperate?: boolean;
-    instancePanels?: React.ReactNode;
     initialRule?: "login";
 }) {
     const t = useTranslations("firewall");
@@ -785,11 +780,6 @@ export function WafEditor({
             <p className="text-xs text-muted-foreground">
                 {scopeType === "polaris" ? t("scope.polarisNote") : t("scope.remoteNote")}
             </p>
-
-            {/* Under the rules rather than under whichever rule is open: what the
-                firewall has been doing is instance-wide, and repeating it below every
-                rule page made it read as part of that rule. */}
-            {instancePanels}
         </div>
     );
 }

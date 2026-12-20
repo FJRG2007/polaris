@@ -1,5 +1,6 @@
 /**
- * The firewall (/apps/firewall).
+ * The firewall's rules (/apps/firewall). The instance-wide sections - traffic, trusted
+ * addresses, bans, jails - are the pages beside it (`firewall-sections.ts`).
  *
  * Structured the way a firewall is actually used, which is the way Cloudflare
  * structures one: pick what the rules apply to at the top, then work down through the
@@ -17,7 +18,6 @@ import { WafEditor } from "./waf-editor";
 import { notFound } from "next/navigation";
 import { ScopePicker } from "./scope-picker";
 import { clientIp } from "@/lib/request-context";
-import { FirewallInstancePanels } from "./instance-panels";
 import { requirePermission, userHasManage } from "@/lib/session";
 import { WAF_SCOPE_TYPES, type WafScopeType } from "@polaris/core";
 import { firewallSlot } from "@/lib/app-extensions/registry";
@@ -108,7 +108,7 @@ export default async function FirewallPage({
     const callerIp = (await clientIp()) ?? null;
 
     return (
-        <div className="mx-auto flex w-full max-w-5xl flex-col gap-5">
+        <div className="flex w-full flex-col gap-5">
             <div className="flex flex-col gap-3">
                 <div className="flex min-w-0 items-baseline gap-2">
                     <h1 className="text-[1.0625rem] font-semibold tracking-tight">
@@ -155,14 +155,6 @@ export default async function FirewallPage({
                         initialRule={rule === "login" ? "login" : undefined}
                         callerIp={callerIp}
                         canOperate={canOperate}
-                        // Traffic, bans and jails are instance-wide however narrow the
-                        // scope above happens to be, so they are shown to whoever runs
-                        // the instance rather than to a project's members. Handed to the
-                        // editor rather than rendered beside it: they belong under the
-                        // rule LIST, and a rule opened from it is a page of its own.
-                        instancePanels={
-                            canOperate ? <FirewallInstancePanels callerIp={callerIp} /> : null
-                        }
                     />
                 </>
             )}
