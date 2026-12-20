@@ -37,6 +37,19 @@ export class CodexAppServerMissing extends Error {
     }
 }
 
+/**
+ * There is no Codex on the session's machine: its install did not finish, so
+ * neither Chat nor the terminal has an agent to talk to. A refusal, because
+ * the sentence is for the person; `session-runtime.ts` also ends the start
+ * instead of sending the message to a terminal with nothing in it.
+ */
+export class CodexNotInstalled extends AcpRefusal {
+    constructor() {
+        super("Codex is not installed on this session's machine, and Polaris could not install it there.");
+        this.name = "CodexNotInstalled";
+    }
+}
+
 /** What a driver needs from the session and the machine. Tests replace it. */
 export interface CodexDriverDeps {
     /**
@@ -233,6 +246,7 @@ export class CodexSessionDriver {
         const session = await this.deps.session(this.sessionId);
         if (!session) throw new AcpRefusal("That session no longer exists.");
         const help = await this.deps.help(this.sessionId).catch(() => null);
+        if (protocol.isNotInstalled(help)) throw new CodexNotInstalled();
         if (!protocol.hasAppServer(help)) throw new CodexAppServerMissing();
         await this.deps.start(this.sessionId, protocol.CODEX_APP_SERVER_ARGV);
         const io = await this.deps.pipe(this.sessionId);

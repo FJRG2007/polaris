@@ -9,7 +9,8 @@
 import { prisma, type Prisma } from "@polaris/db";
 import * as core from "@polaris/core";
 import { acpBinding, usesAppServer } from "./providers";
-import { CODEX_APP_SERVER_ARGV } from "../codex/protocol";
+import { helpProbe } from "../codex/protocol";
+import { withAgentPath } from "../session-commands";
 import { touchSession } from "../session-live";
 import { sessionDrafts } from "../session-drafts";
 import { storeHistoryRows } from "../session-history";
@@ -69,7 +70,10 @@ const deps: DriverDeps = {
         };
     },
     async version(sessionId, binary) {
-        const result = await runInSession(sessionId, `${shellQuote(binary)} --version 2>/dev/null | head -c 200`);
+        const result = await runInSession(
+            sessionId,
+            withAgentPath(`${shellQuote(binary)} --version 2>/dev/null | head -c 200`)
+        );
         return result.code === 0 ? result.output : null;
     },
     start: startAcpAgent,
@@ -121,8 +125,7 @@ const codexDeps: CodexDriverDeps = {
         };
     },
     async help(sessionId) {
-        const argv = [...CODEX_APP_SERVER_ARGV, "--help"].map(shellQuote).join(" ");
-        const result = await runInSession(sessionId, `${argv} 2>&1 | head -c 4000`);
+        const result = await runInSession(sessionId, withAgentPath(helpProbe(shellQuote)));
         return result.code === 0 ? result.output : null;
     },
     start: startAcpAgent,

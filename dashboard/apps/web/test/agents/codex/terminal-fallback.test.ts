@@ -11,13 +11,15 @@ const mocks = vi.hoisted(() => ({
     commands: [] as string[],
     prompt: vi.fn(),
     closeAcpDriver: vi.fn(),
-    update: vi.fn()
+    update: vi.fn(),
+    updateMany: vi.fn(async () => ({ count: 1 }))
 }));
 
 vi.mock("@polaris/db", () => ({
     prisma: {
         agentSession: {
             update: mocks.update,
+            updateMany: mocks.updateMany,
             findUnique: vi.fn(async () => ({ vendorSessionId: null }))
         }
     }
@@ -67,8 +69,9 @@ vi.mock("@/lib/agents/session-ports", async () => {
     };
 });
 
-const { CodexAppServerMissing } = await import("@/lib/agents/codex/session-driver");
+const { CodexAppServerMissing, CodexNotInstalled } = await import("@/lib/agents/codex/session-driver");
 const commands = await import("@/lib/agents/session-commands");
+const { SessionRefusal } = await import("@/lib/agents/session-service");
 const { promptSession } = await import("@/lib/agents/session-runtime");
 
 describe("Codex without an app-server", () => {
@@ -94,6 +97,22 @@ describe("Codex without an app-server", () => {
         expect(mocks.surface).toBe("terminal");
         const queue = commands.queuePromptCommand(`${commands.SESSION_ROOT}/polaris`, "Fix the build");
         expect(mocks.commands.some((command) => command.includes(queue))).toBe(true);
+    });
+
+    it("ends a start whose Codex never installed, with the reason, instead of the terminal", async () => {
+        mocks.prompt.mockRejectedValue(new CodexNotInstalled());
+        const failure = await promptSession("s-1", "Review the repo").catch((error: unknown) => error);
+        expect(failure).toBeInstanceOf(SessionRefusal);
+        expect((failure as Error).message).toContain("Codex is not installed");
+        // Leaves "Starting": failed, with the reason on both columns the screens read.
+        expect(mocks.updateMany).toHaveBeenCalledWith(
+            expect.objectContaining({
+                where: { id: "s-1", state: "starting" },
+                data: expect.objectContaining({ state: "failed", error: (failure as Error).message })
+            })
+        );
+        // Nothing was handed to a terminal that has no agent.
+        expect(mocks.update).not.toHaveBeenCalledWith(expect.objectContaining({ data: { surface: "terminal" } }));
     });
 
     it("leaves any other failure to the caller, in Chat", async () => {

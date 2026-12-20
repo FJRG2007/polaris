@@ -98,6 +98,30 @@ async function listed(daemon: HostdClient, prefix: string): Promise<ListedContai
     }
 }
 
+/**
+ * Remove what the compose teardown left standing. A project whose compose
+ * files are gone, or a container crash-looping under a restart policy, comes
+ * through `composeDown` untouched - and its error is swallowed, so the pass
+ * counted it as reaped and the container ran on. The engine is asked directly,
+ * by the name it listed; forced, so a running one is stopped first, and `v=0`
+ * so no volume goes with it.
+ */
+export async function removeStragglers(
+    daemon: Pick<HostdClient, "dockerRequest">,
+    containers: readonly ListedContainer[],
+    project: string
+): Promise<number> {
+    let removed = 0;
+    for (const container of containers) {
+        if ((container.project ?? container.name) !== project || !container.name) continue;
+        const reply = await daemon
+            .dockerRequest("DELETE", `/containers/${encodeURIComponent(container.name)}?force=1&v=0`)
+            .catch(() => null);
+        if (reply && (reply.status === 204 || reply.status === 200)) removed += 1;
+    }
+    return removed;
+}
+
 interface Ended {
     readonly at: Map<string, Date | null>;
     /** Sessions whose work was never looked at: one that ended through its own
@@ -168,6 +192,7 @@ export async function reapLeftoverContainers(now = new Date()): Promise<number> 
             // A session takes its checkout with it. See `releaseContainer`.
             if (kind === "session") {
                 await releaseContainer(project);
+                await removeStragglers(daemon, containers, project);
                 reaped += 1;
                 continue;
             }
@@ -175,6 +200,7 @@ export async function reapLeftoverContainers(now = new Date()): Promise<number> 
                 .composeDown(project)
                 .then(() => (reaped += 1))
                 .catch(() => undefined);
+            await removeStragglers(daemon, containers, project);
         }
     }
     return reaped;

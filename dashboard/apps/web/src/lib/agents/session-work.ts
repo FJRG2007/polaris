@@ -395,6 +395,32 @@ async function markContainerEnded(containerId: string, hostId: string | null): P
     });
 }
 
+/** Why work could not be saved, when the reason is the machine rather than the
+ *  work: nothing answered, or git said nothing usable. */
+const MACHINE_REASONS: readonly SessionWorkReason[] = ["unreachable", "other"];
+
+/**
+ * Whether a "kept" outcome is only a machine that could not be asked, about a
+ * session whose agent never ran: it was over before the agent reported
+ * anything or opened a conversation, and no commit is waiting. There is no
+ * work to keep there, and keeping the container for it left a failed start
+ * running for days. Work that was committed, or a reason that is about the
+ * work itself (a refused push, no credential), is still kept.
+ */
+export async function neverStarted(sessionId: string, outcome: SaveOutcome): Promise<boolean> {
+    if (outcome.kind !== "kept" || outcome.commits > 0 || !MACHINE_REASONS.includes(outcome.reason)) return false;
+    const row = await prisma.agentSession.findUnique({
+        where: { id: sessionId },
+        select: { state: true, lastEventAt: true, vendorSessionId: true }
+    });
+    return (
+        !!row &&
+        (row.state === "failed" || row.state === "stopped") &&
+        row.lastEventAt === null &&
+        row.vendorSessionId === null
+    );
+}
+
 /**
  * Save the work, then take the container down - or keep it, when the work
  * could not be saved. The one path Stop, the sweep, Try again and the reaper of
@@ -408,7 +434,8 @@ export async function endContainerSession(sessionId: string): Promise<SaveOutcom
         where: { id: sessionId },
         select: { containerId: true, hostId: true }
     });
-    const outcome = await saveSessionWork(sessionId);
+    const saved = await saveSessionWork(sessionId);
+    const outcome = (await neverStarted(sessionId, saved)) ? ({ kind: "none" } as const) : saved;
     await recordOutcome(sessionId, outcome).catch((error) => {
         console.error(
             `polaris: could not record what became of session ${sessionId}'s work:`,
