@@ -48,17 +48,6 @@ export function detectTimeZone(): string {
     }
 }
 
-/** Whether the runtime knows `zone` as an IANA time zone. */
-export function isTimeZone(zone: string): boolean {
-    if (zone.trim() === "") return false;
-    try {
-        new Intl.DateTimeFormat("en-US", { timeZone: zone });
-        return true;
-    } catch {
-        return false;
-    }
-}
-
 /** Every zone the runtime lists, in name order, with `UTC` always present. */
 export function supportedTimeZones(): string[] {
     const supported = (Intl as { supportedValuesOf?: (key: string) => string[] }).supportedValuesOf;
