@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import * as ui from "@polaris/ui";
-import { KeyRound, Plus, Share2, Trash2 } from "lucide-react";
+import { Plus, Share2, Trash2 } from "lucide-react";
 import * as actions from "./actions";
 import type { ApGroup } from "@/lib/router/equipment/network-service";
 import { Field } from "../router-field";
@@ -412,15 +412,6 @@ export function NetworkForm({
                     )}
                     {!open && onShare ? (
                         <div className="flex min-w-0 flex-wrap gap-2">
-                            <ui.Button
-                                type="button"
-                                size="sm"
-                                variant="ghost"
-                                onClick={() => onShare("password")}
-                            >
-                                <KeyRound className="size-4" aria-hidden />
-                                {t("wifiShare.show")}
-                            </ui.Button>
                             <ui.Button
                                 type="button"
                                 size="sm"

@@ -10,7 +10,7 @@
 import * as ui from "@polaris/ui";
 import type { ShareMode } from "./share-dialog";
 import { useCallback, useMemo } from "react";
-import { KeyRound, Plus, RadioTower, Share2 } from "lucide-react";
+import { Plus, RadioTower, Share2 } from "lucide-react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { LoadPage } from "@/components/paged-list/use-paged-list";
 import type { NetworkPlan, RouterNetwork } from "@/lib/router/equipment/networks";
@@ -234,20 +234,6 @@ export function WifiTable({
                             <span className="flex items-center justify-end gap-1">
                                 {kept.includes(network.id) ? (
                                     <>
-                                        <ui.Button
-                                            size="sm"
-                                            variant="ghost"
-                                            title={t("wifiShare.show")}
-                                            aria-label={t("wifiShare.showNamed", {
-                                                name: network.wifi.ssid
-                                            })}
-                                            onClick={(event) => {
-                                                event.stopPropagation();
-                                                onShare(network, "password");
-                                            }}
-                                        >
-                                            <KeyRound className="size-4" aria-hidden />
-                                        </ui.Button>
                                         <ui.Button
                                             size="sm"
                                             variant="ghost"

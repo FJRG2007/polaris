@@ -844,8 +844,6 @@
     },
     "wifiShare": {
         "column": "Enviar",
-        "show": "Ver contraseña",
-        "showNamed": "Ver la contraseña de {name}",
         "share": "Enviar Wi-Fi",
         "shareNamed": "Compartir {name}",
         "title": "Contraseña de {name}",

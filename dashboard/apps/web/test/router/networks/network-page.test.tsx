@@ -132,12 +132,9 @@ describe("an existing network", () => {
         expect(screen.getByRole("button", { name: "Cancel" })).toBeTruthy();
     });
 
-    it("offers the saved Wi-Fi password to show and share", async () => {
+    it("offers the saved Wi-Fi password to share", async () => {
         open();
-        const buttons = await screen.findAllByRole("button", { name: "Show password" });
-        // The field's own eye, and the saved password's.
-        expect(buttons.length).toBe(2);
-        expect(screen.getByRole("button", { name: "Share Wi-Fi" })).toBeTruthy();
+        expect(await screen.findByRole("button", { name: "Share Wi-Fi" })).toBeTruthy();
     });
 
     it("applies the plan with the change through the same action as the panel", async () => {
