@@ -657,7 +657,42 @@
     "trusted": {
         "title": "Direcciones fiables",
         "intro": "Nunca se bloquean ni se marcan como anomalía. Loopback siempre es de confianza. Añade tu propia dirección o rango para que tu uso diario de la instancia no se lea como un ataque.",
-        "trustSelf": "Confiar en este dispositivo (<mono>{ip}</mono>)"
+        "trustSelf": "Confiar en este dispositivo (<mono>{ip}</mono>)",
+        "add": "Añadir dirección",
+        "addTitle": "Confiar en una dirección",
+        "addBody": "Se levantan sus bloqueos y no vuelve a bloquearse.",
+        "address": "Dirección o rango",
+        "addressHint": "Una dirección IP o un rango como 203.0.113.0/24.",
+        "note": "Nota",
+        "notePlaceholder": "¿De quién es? Oficina, casa, monitorización...",
+        "exists": "Esa dirección ya es de confianza.",
+        "search": "Buscar direcciones fiables",
+        "none": "Aún no hay nada de confianza. Añade tu dirección para que el uso diario no se lea como un ataque.",
+        "columns": {
+            "address": "Dirección",
+            "note": "Nota",
+            "addedBy": "Añadida por",
+            "added": "Añadida"
+        },
+        "before": "Antes de registrarse",
+        "remove": "Quitar",
+        "removeNamed": "Dejar de confiar en {ip}",
+        "removeManyTitle": "¿Dejar de confiar en {count, plural, one {# dirección} other {# direcciones}}?",
+        "removeManyBody": "Podrán bloquearse de nuevo la próxima vez que lo merezcan.",
+        "selection": "Direcciones elegidas",
+        "selectAll": "Elegir todas",
+        "selectNamed": "Elegir {ip}",
+        "liftFailed": "Sigue bloqueada en algunos servidores",
+        "liftFailedHint": "El bloqueo se levantó aquí, pero un servidor no respondió, así que su propio cortafuegos aún puede rechazar esta dirección.",
+        "retry": "Reintentar"
+    },
+    "nav": {
+        "label": "Secciones del cortafuegos",
+        "rules": "Reglas",
+        "traffic": "Tráfico",
+        "trusted": "Fiables",
+        "bans": "Bloqueos",
+        "jails": "Jaulas"
     },
     "intel": {
         "title": "Proveedores de reputación",

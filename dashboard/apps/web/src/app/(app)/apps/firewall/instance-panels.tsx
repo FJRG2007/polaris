@@ -10,14 +10,12 @@
  * the state comes first and the settings sit under it.
  *
  * Rendered only for `system.manage`: bans, jails and the trusted list apply to the
- * whole instance and are not a project's to change. Rendered under the rule LIST rather
- * than beside the editor, so a rule opened from that list gets a page to itself instead
- * of one with the whole instance's traffic stapled underneath it.
+ * whole instance and are not a project's to change. Each page of the firewall draws one
+ * section (`firewall-sections.ts`) and reads only what that section shows.
  */
 
 import Link from "next/link";
 import { grouped } from "./grouped";
-import { ChipList, validAddress } from "@/components/rules/chip-list";
 import { AddressAccounts } from "./address-accounts";
 import { localizeJail } from "./waf-words";
 import { scopeKindLabel } from "./scope-kinds";
@@ -45,7 +43,7 @@ import {
     lookupWafBlockAction,
     setAddressListedAction,
     setWafAnomalySettingsAction,
-    setWafIgnoreListAction,
+    addWafTrustedAction,
     setWafJailsAction,
     type WafBanView
 } from "./actions";
@@ -69,6 +67,9 @@ import {
     TimeSeriesChart
 } from "@polaris/ui";
 import * as polls from "./firewall-polls";
+import { AddressLink } from "./address-link";
+import { TrustedTable } from "./trusted-table";
+import { overviewParts, type InstanceSection } from "./firewall-sections";
 
 type Overview = Awaited<ReturnType<typeof getWafOverviewAction>>;
 
@@ -95,11 +96,14 @@ export type Mutate = (
 ) => void;
 
 export function FirewallInstancePanels({
+    /** Which page of the firewall this is: it draws, and reads, only that section. */
+    section,
     /** The address this page is being read over. Marked wherever it appears, and
      *  offered to the trusted list in one click - "is that me?" is the first question
      *  anybody asks of a finding, and the page is the only thing that can answer it. */
     callerIp
 }: {
+    section: InstanceSection;
     callerIp?: string | null;
 }) {
     const t = useTranslations("firewall");
@@ -114,9 +118,9 @@ export function FirewallInstancePanels({
 
     const load = useCallback((window: number) => {
         startRefresh(async () => {
-            setData(await getWafOverviewAction(window));
+            setData(await getWafOverviewAction(window, overviewParts(section)));
         });
-    }, []);
+    }, [section]);
 
     useEffect(() => load(hours), [hours, load]);
 
@@ -159,57 +163,72 @@ export function FirewallInstancePanels({
      */
     const trust = useCallback(
         (ip: string) => {
-            // Seeded from what the server holds, not from anything half-typed below:
-            // the panel drops its draft when this lands, so the two cannot disagree.
-            const next = [...new Set([...(data?.trusted ?? []), ip])];
             mutate(
                 (current) => ({
                     ...current,
-                    trusted: next,
+                    trusted: [...new Set([...(current.trusted ?? []), ip])],
                     anomalies: current.anomalies?.filter((entry) => entry.ip !== ip)
                 }),
-                () => setWafIgnoreListAction(next)
+                // Adds this one address; the list is not sent back whole, so a slow
+                // reply cannot overwrite an entry somebody added in the meantime.
+                () => addWafTrustedAction([{ address: ip }])
             );
         },
-        [data, mutate]
+        [mutate]
     );
 
     return (
         <div className="flex flex-col gap-4">
-            <TrafficPanel
-                traffic={data?.traffic}
-                hours={hours}
-                onHours={setHours}
-                loading={!data}
-                refreshing={refreshing}
-                onRefresh={() => load(hours)}
-                onInspect={setInspecting}
-            />
-            <AnomaliesPanel
-                anomalies={data?.anomalies}
-                settings={data?.anomalySettings}
-                loading={!data}
-                callerIp={callerIp}
-                mutate={mutate}
-                onTrust={trust}
-                onInspect={setInspecting}
-            />
-            <TrustedPanel
-                trusted={data?.trusted}
-                loading={!data}
-                callerIp={callerIp}
-                onSaved={() => load(hours)}
-            />
-            <BlockLookupPanel callerIp={callerIp} onInspect={setInspecting} />
-            <BansPanel
-                bans={data?.bans}
-                loading={!data}
-                callerIp={callerIp}
-                mutate={mutate}
-                onInspect={setInspecting}
-            />
-            <JailsPanel jails={data?.jails} loading={!data} onSaved={() => load(hours)} />
-            <IntelPanel />
+            {section === "traffic" ? (
+                <>
+                    <TrafficPanel
+                        traffic={data?.traffic}
+                        hours={hours}
+                        onHours={setHours}
+                        loading={!data}
+                        refreshing={refreshing}
+                        onRefresh={() => load(hours)}
+                        onInspect={setInspecting}
+                    />
+                    <AnomaliesPanel
+                        anomalies={data?.anomalies}
+                        settings={data?.anomalySettings}
+                        loading={!data}
+                        callerIp={callerIp}
+                        mutate={mutate}
+                        onTrust={trust}
+                        onInspect={setInspecting}
+                    />
+                </>
+            ) : null}
+            {section === "trusted" ? (
+                <TrustedTable
+                    entries={data?.trustedEntries}
+                    loading={!data}
+                    callerIp={callerIp}
+                    mutate={mutate}
+                    onReload={() => load(hours)}
+                    onInspect={setInspecting}
+                />
+            ) : null}
+            {section === "bans" ? (
+                <>
+                    <BlockLookupPanel callerIp={callerIp} onInspect={setInspecting} />
+                    <BansPanel
+                        bans={data?.bans}
+                        loading={!data}
+                        callerIp={callerIp}
+                        mutate={mutate}
+                        onInspect={setInspecting}
+                    />
+                </>
+            ) : null}
+            {section === "jails" ? (
+                <>
+                    <JailsPanel jails={data?.jails} loading={!data} onSaved={() => load(hours)} />
+                    <IntelPanel />
+                </>
+            ) : null}
             {failure ? <p className="text-sm text-danger">{failure}</p> : null}
             {data?.error ? <p className="text-sm text-danger">{data.error}</p> : null}
             <AddressDialog
@@ -220,48 +239,6 @@ export function FirewallInstancePanels({
                 onChanged={() => load(hours)}
             />
         </div>
-    );
-}
-
-/**
- * An address, wherever one is shown. It opens what that address did rather than
- * sitting there as text to be copied into a search somewhere else - the next question
- * after seeing an address on this page is always "what did it do", and this is the
- * only screen that can answer it.
- */
-function AddressLink({
-    ip,
-    callerIp,
-    onInspect
-}: {
-    ip: string;
-    /** The address the page is being read over. Marked, because a home connection
-     *  puts everyone behind one address and a finding about it is usually the
-     *  operator looking at their own traffic. */
-    callerIp?: string | null;
-    onInspect: (ip: string) => void;
-}) {
-    const t = useTranslations("firewall");
-    const mine = callerIp !== null && callerIp !== undefined && callerIp === ip;
-    return (
-        <span className="inline-flex items-baseline gap-1.5">
-            <button
-                type="button"
-                onClick={() => onInspect(ip)}
-                title={t("panels.whatDoing", { ip })}
-                className="rounded font-mono underline-offset-2 hover:text-foreground hover:underline "
-            >
-                {ip}
-            </button>
-            {mine ? (
-                <span
-                    className="shrink-0 rounded bg-muted px-1 py-0.5 text-[0.625rem] font-medium uppercase tracking-wide text-muted-foreground"
-                    title={t("panels.youHint")}
-                >
-                    {t("panels.you")}
-                </span>
-            ) : null}
-        </span>
     );
 }
 
@@ -1055,108 +1032,6 @@ function NumberField({
  * ordinary visitor that is a flood, and a detector that reports it is a detector nobody
  * believes the day it is right.
  */
-function TrustedPanel({
-    trusted,
-    loading,
-    callerIp,
-    onSaved
-}: {
-    trusted: string[] | undefined;
-    loading: boolean;
-    callerIp?: string | null;
-    onSaved: () => void;
-}) {
-    const t = useTranslations("firewall");
-    const tcommon = useTranslations("common");
-    const [draft, setDraft] = useState<string[] | null>(null);
-    const [error, setError] = useState<string | null>(null);
-    const [pending, start] = useTransition();
-    const current = draft ?? trusted ?? [];
-    const dirty =
-        draft !== null &&
-        trusted !== undefined &&
-        JSON.stringify(draft) !== JSON.stringify(trusted);
-    const canAddSelf = callerIp !== null && callerIp !== undefined && !current.includes(callerIp);
-
-    // The list can also be added to from a finding in the panel above, and a draft
-    // typed here would then be a stale copy that took the new address back out again
-    // the moment somebody pressed Save. The server's answer wins; what was half-typed
-    // was never a decision.
-    const saved = JSON.stringify(trusted ?? []);
-    useEffect(() => {
-        setDraft(null);
-    }, [saved]);
-
-    function save(entries: string[]) {
-        setError(null);
-        start(async () => {
-            const result = await setWafIgnoreListAction(entries);
-            if (result.error) {
-                setError(result.error);
-                return;
-            }
-            setDraft(null);
-            onSaved();
-        });
-    }
-
-    return (
-        <Card>
-            <CardHeader className="flex flex-wrap items-center justify-between gap-2">
-                <CardTitle className="flex items-center gap-2">
-                    <ShieldCheck className="size-4 text-muted-foreground" />
-                    {t("trusted.title")}
-                </CardTitle>
-                {dirty ? (
-                    <Button
-                        type="button"
-                        size="sm"
-                        disabled={pending}
-                        onClick={() => save(current)}
-                    >
-                        {tcommon("actions.save")}
-                    </Button>
-                ) : null}
-            </CardHeader>
-            <CardBody className="flex flex-col gap-3">
-                <p className="text-xs text-muted-foreground">{t("trusted.intro")}</p>
-                {loading ? (
-                    <Skeleton className="h-16 w-full" />
-                ) : (
-                    <>
-                        <ChipList
-                            entries={current}
-                            placeholder={t("rules.ipExample")}
-                            disabled={pending}
-                            validate={validAddress}
-                            invalidMessage={t("rules.invalidAddress")}
-                            onChange={setDraft}
-                        />
-                        {canAddSelf ? (
-                            <button
-                                type="button"
-                                disabled={pending}
-                                onClick={() => save([...current, callerIp])}
-                                className="w-fit text-xs text-primary underline-offset-2 hover:underline disabled:opacity-50"
-                            >
-                                {t.rich("trusted.trustSelf", {
-                                    ip: callerIp,
-                                    mono: (chunks) => (
-                                        <span key="ip" className="font-mono">
-                                            {chunks}
-                                        </span>
-                                    )
-                                })}
-                            </button>
-                        ) : null}
-                    </>
-                )}
-                {error ? <p className="text-xs text-danger">{error}</p> : null}
-            </CardBody>
-        </Card>
-    );
-}
-
 function IntelPanel() {
     const t = useTranslations("firewall");
     return (
