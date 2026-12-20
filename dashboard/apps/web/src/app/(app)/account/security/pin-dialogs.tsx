@@ -68,6 +68,7 @@ export function SetPinDialog({
 
     async function onSubmit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
+        if (busy) return;
         const parsed = setPinSchema.safeParse(input);
         if (!parsed.success) {
             const issue = parsed.error.issues[0]?.message;
@@ -141,7 +142,7 @@ export function SetPinDialog({
                         <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
                             {tc("actions.cancel")}
                         </Button>
-                        <Button type="submit" disabled={busy || !ready}>
+                        <Button type="submit" disabled={busy} aria-disabled={!ready}>
                             {busy ? (
                                 <SlowSubmitLabel
                                     busyLabel={tc("actions.saving")}

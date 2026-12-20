@@ -163,7 +163,7 @@ export function AccountChooser({
                     </li>
                 ))}
             </ul>
-            {error ? <p className="text-sm text-danger">{error}</p> : null}
+            {error ? <p role="alert" className="text-sm text-danger">{error}</p> : null}
             <p className="text-center text-xs text-muted-foreground">{t("login.chooserOr")}</p>
         </section>
     );

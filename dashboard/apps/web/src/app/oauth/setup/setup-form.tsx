@@ -64,11 +64,19 @@ export function SetupForm({
         form.revalidate(next);
     }
 
-    async function onSubmit(event: FormEvent) {
+    async function onSubmit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
+        if (pending) return;
         const parsed = form.submit(values);
         if (!parsed || passwordError) {
             if (passwordError) setError(passwordError);
+            // To the first field that needs attention, in the order they are drawn.
+            const failed = new Set<unknown>();
+            const checked = setupSchema.safeParse(values);
+            if (!checked.success) for (const issue of checked.error.issues) failed.add(issue.path[0]);
+            const order: Field[] = ["name", "username", "email", "password"];
+            const first = order.find((field) => failed.has(field)) ?? "password";
+            event.currentTarget.querySelector<HTMLInputElement>(`#setup-${first}`)?.focus();
             return;
         }
         setPending(true);
@@ -194,8 +202,15 @@ export function SetupForm({
                             const isName = field.name === "name";
                             return (
                                 <div key={field.name} className="flex flex-col gap-1">
-                                    <label className="text-sm">{field.label}</label>
+                                    <label className="text-sm" htmlFor={`setup-${field.name}`}>
+                                        {field.label}
+                                    </label>
                                     <Input
+                                        id={`setup-${field.name}`}
+                                        name={field.name}
+                                        aria-describedby={
+                                            fieldError ? `setup-${field.name}-error` : undefined
+                                        }
                                         type={field.type ?? "text"}
                                         {...(field.type === "password"
                                             ? { generate: "account" as const }
@@ -226,12 +241,18 @@ export function SetupForm({
                                         aria-invalid={Boolean(fieldError)}
                                     />
                                     {fieldError ? (
-                                        <p className="text-xs text-danger">{fieldError}</p>
+                                        <p
+                                            id={`setup-${field.name}-error`}
+                                            role="alert"
+                                            className="text-xs text-danger"
+                                        >
+                                            {fieldError}
+                                        </p>
                                     ) : null}
                                 </div>
                             );
                         })}
-                        {error ? <p className="text-sm text-danger">{error}</p> : null}
+                        {error ? <p role="alert" className="text-sm text-danger">{error}</p> : null}
                         <Button type="submit" disabled={pending}>
                             {pending
                                 ? t("setup.creating")

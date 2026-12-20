@@ -170,6 +170,7 @@ export function LoginForm({
     const [notice, setNotice] = useState<NamespaceKey<"auth"> | null>(null);
     const [pending, setPending] = useState(false);
     const passwordRef = useRef<HTMLInputElement>(null);
+    const identifierRef = useRef<HTMLInputElement>(null);
     // Whether this submit is running the password key stretching right now:
     // it picks the line a slow submit shows (components/slow-submit-label.tsx).
     const [protecting, setProtecting] = useState(false);
@@ -415,11 +416,23 @@ export function LoginForm({
         form.revalidate(next);
     }
 
-    async function onSubmit(event: FormEvent) {
+    async function onSubmit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
-        if (blocked) return;
+        // The button says it is not live with aria-disabled, never `disabled`:
+        // a disabled default button makes the browser drop Enter without a word.
+        // Enter lands here instead, and what is in the way gets the focus.
+        if (pending) return;
+        if (blocked) {
+            event.currentTarget
+                .querySelector<HTMLElement>("[data-testid='signed-in-match'] button")
+                ?.focus();
+            return;
+        }
         const parsed = form.submit(values);
-        if (!parsed) return;
+        if (!parsed) {
+            (values.identifier.trim() ? passwordRef : identifierRef).current?.focus();
+            return;
+        }
         setPending(true);
         setProtecting(false);
         setSecuring(false);
@@ -429,6 +442,7 @@ export function LoginForm({
         if (!email) {
             setPending(false);
             setError(t("login.invalid"));
+            passwordRef.current?.focus();
             return;
         }
         // With the password lock on: the OPAQUE sign-in first (one Argon2id, in a
@@ -489,6 +503,7 @@ export function LoginForm({
                 return;
             }
             setError(await refusalMessage(signInRefusal(signInError) ?? "credentials", t));
+            passwordRef.current?.focus();
             return;
         }
         // The password was just accepted the old way: move the account onto
@@ -595,7 +610,14 @@ export function LoginForm({
                         >
                             <div className="flex flex-col gap-1">
                                 <Input
+                                    ref={identifierRef}
+                                    name="identifier"
                                     placeholder={t("login.identifier")}
+                                    aria-label={t("login.identifier")}
+                                    aria-required
+                                    aria-describedby={
+                                        form.error("identifier") ? "login-identifier-error" : undefined
+                                    }
                                     autoComplete="username"
                                     value={values.identifier}
                                     onChange={(event) => update("identifier", event.target.value)}
@@ -605,7 +627,11 @@ export function LoginForm({
                                     aria-invalid={Boolean(form.error("identifier"))}
                                 />
                                 {form.error("identifier") ? (
-                                    <p className="text-xs text-danger">
+                                    <p
+                                        id="login-identifier-error"
+                                        role="alert"
+                                        className="text-xs text-danger"
+                                    >
                                         {validationMessage(tv, form.error("identifier"))}
                                     </p>
                                 ) : null}
@@ -617,7 +643,18 @@ export function LoginForm({
                                 <Input
                                     ref={passwordRef}
                                     type="password"
+                                    name="password"
                                     placeholder={t("login.password")}
+                                    aria-label={t("login.password")}
+                                    aria-required
+                                    aria-describedby={
+                                        [
+                                            form.error("password") ? "login-password-error" : null,
+                                            error ? "login-error" : null
+                                        ]
+                                            .filter(Boolean)
+                                            .join(" ") || undefined
+                                    }
                                     autoComplete="current-password"
                                     value={values.password}
                                     onChange={(event) => update("password", event.target.value)}
@@ -625,17 +662,25 @@ export function LoginForm({
                                     aria-invalid={Boolean(form.error("password"))}
                                 />
                                 {form.error("password") ? (
-                                    <p className="text-xs text-danger">
+                                    <p
+                                        id="login-password-error"
+                                        role="alert"
+                                        className="text-xs text-danger"
+                                    >
                                         {validationMessage(tv, form.error("password"))}
                                     </p>
                                 ) : null}
                             </div>
-                            {error ? <p className="text-sm text-danger">{error}</p> : null}
+                            {error ? (
+                                <p id="login-error" role="alert" className="text-sm text-danger">
+                                    {error}
+                                </p>
+                            ) : null}
                             <Button
                                 type="submit"
-                                disabled={pending || blocked}
+                                aria-disabled={pending || blocked}
                                 aria-busy={pending}
-                                className={pending ? "disabled:opacity-100" : undefined}
+                                className={pending ? "aria-disabled:opacity-100" : undefined}
                             >
                                 {pending ? (
                                     <SlowSubmitLabel

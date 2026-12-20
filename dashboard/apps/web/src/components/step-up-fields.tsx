@@ -265,7 +265,7 @@ export function StepUpFields({
             )}
 
             {sent && !shownError && <p className="text-muted-foreground text-xs">{sent}</p>}
-            {shownError && <p className="text-danger text-xs">{shownError}</p>}
+            {shownError && <p role="alert" className="text-danger text-xs">{shownError}</p>}
         </div>
     );
 }
