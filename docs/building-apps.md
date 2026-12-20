@@ -67,24 +67,24 @@ The check runs at build and publish time only. An install reads published
 entries with the runtime schema, which defaults what is missing, so a bundle
 published before these rules keeps loading.
 
-| Surface | Key | Section |
-| --- | --- | --- |
-| Name, summary, description | `name`, `summary`, `description` | [Words and i18n](#words-and-i18n) |
-| Store entry | `category`, `keywords`, `icon`, `opensAt`, `store` | [Catalog entry](#catalog-entry) |
-| Rail and switcher | `nav` (object or `null`) | [Nav and sections](#nav-and-sections) |
-| Screens in search and the launcher | `sections` | [Nav and sections](#nav-and-sections) |
-| Admin settings | `settingsAt` (path or `null`) | [Settings](#settings) |
-| Per-person settings | `userSettingsAt` (`null` for now) | [Settings](#settings) |
-| Permissions, API key and MCP scopes | `permissions`, `permissionDefs` | [Permissions](#permissions) |
-| Automation triggers, steps, nodes | `events`, `automationSteps`, `automationNodes` | [Automations](#automations) |
-| Notification kinds | `notificationKinds` | [Notifications](#notifications) |
-| MCP tools, search, resources, prompts | `mcpTools`, `mcpSearch`, `mcpResources`, `mcpPrompts` | [MCP and Polar](#mcp-and-polar) |
-| Polar tools | `polarTools` (`[]`) | [MCP and Polar](#mcp-and-polar) |
-| Developer API routes | `apiRoutes` | [Developer API](#developer-api) |
-| Launcher commands | `launcherCommands` | [Launcher and search](#launcher-and-search) |
-| Widgets, Deck actions, nodes with settings, export/import, favorites, record search | `provides` | [Bundle surfaces](#bundle-surfaces) |
-| Chat slash commands, message components | `chatCommands`, `chatComponents` (`[]`) | [Chat](#chat) |
-| Deep links, audit types | `deepLinks`, `auditTypes` (`[]`) | [Surfaces without a host reader](#surfaces-without-a-host-reader) |
+| Surface                                                                             | Key                                                   | Section                                                           |
+| ----------------------------------------------------------------------------------- | ----------------------------------------------------- | ----------------------------------------------------------------- |
+| Name, summary, description                                                          | `name`, `summary`, `description`                      | [Words and i18n](#words-and-i18n)                                 |
+| Store entry                                                                         | `category`, `keywords`, `icon`, `opensAt`, `store`    | [Catalog entry](#catalog-entry)                                   |
+| Rail and switcher                                                                   | `nav` (object or `null`)                              | [Nav and sections](#nav-and-sections)                             |
+| Screens in search and the launcher                                                  | `sections`                                            | [Nav and sections](#nav-and-sections)                             |
+| Admin settings                                                                      | `settingsAt` (path or `null`)                         | [Settings](#settings)                                             |
+| Per-person settings                                                                 | `userSettingsAt` (`null` for now)                     | [Settings](#settings)                                             |
+| Permissions, API key and MCP scopes                                                 | `permissions`, `permissionDefs`                       | [Permissions](#permissions)                                       |
+| Automation triggers, steps, nodes                                                   | `events`, `automationSteps`, `automationNodes`        | [Automations](#automations)                                       |
+| Notification kinds                                                                  | `notificationKinds`                                   | [Notifications](#notifications)                                   |
+| MCP tools, search, resources, prompts                                               | `mcpTools`, `mcpSearch`, `mcpResources`, `mcpPrompts` | [MCP and Polar](#mcp-and-polar)                                   |
+| Polar tools                                                                         | `polarTools` (`[]`)                                   | [MCP and Polar](#mcp-and-polar)                                   |
+| Developer API routes                                                                | `apiRoutes`                                           | [Developer API](#developer-api)                                   |
+| Launcher commands                                                                   | `launcherCommands`                                    | [Launcher and search](#launcher-and-search)                       |
+| Widgets, Deck actions, nodes with settings, export/import, favorites, record search | `provides`                                            | [Bundle surfaces](#bundle-surfaces)                               |
+| Chat slash commands, message components                                             | `chatCommands`, `chatComponents` (`[]`)               | [Chat](#chat)                                                     |
+| Deep links, audit types                                                             | `deepLinks`, `auditTypes` (`[]`)                      | [Surfaces without a host reader](#surfaces-without-a-host-reader) |
 
 `polaris.integrations` is required too ([Integrations](#integrations)).
 
@@ -94,6 +94,29 @@ A failure names the app, the key and the section:
 app manifest incomplete:
   - @polaris-app/bakery (bakery): polaris.catalog.mcpTools is missing - declare it explicitly, a list (may be empty). See docs/building-apps.md#mcp-and-polar
 ```
+
+### Splitting a large manifest
+
+`polaris` may be written inline or across files beside `package.json`; the
+bundler, the catalog writer and the image's copy all read it through
+`scripts/app-package.mjs` and see the same object either way. Hosts only ever
+receive the assembled result, so an app can be split without a host update.
+
+- `{ "$ref": "manifest/catalog/mcpTools.json" }` anywhere in `polaris` is
+  replaced by that file (relative to the app, `.json`, and under its
+  `manifest/` folder - the one place `app-only-publish.mjs` treats a change as
+  the manifest rather than the app's own code).
+- `"locales": "manifest/locales"` names a folder of flat `<locale>.json` files
+  (`{ "key": "text" }`, the way VS Code's `package.nls.<locale>.json` and
+  Chrome's `_locales` work). A string that is exactly `%key%` becomes the
+  localized text from every file that has the key. en-US is required, and a key
+  no manifest string uses is an error.
+- Anything the app's own code reads by importing `package.json` (such as
+  `orgPermissionDefs` or `shareSubjects`) stays inline: that import sees the
+  file as written. A test holds this.
+- `node scripts/app-manifest-split.mjs apps/<id> [--keep <key,...>]` splits an
+  inline manifest and refuses to write unless the result assembles back to the
+  same manifest.
 
 ## Words and i18n
 
@@ -174,6 +197,18 @@ each node the bundle's `automationNodes` adds). Emit events with
 the app's own pages and defaults. Never critical; refused once the app is
 uninstalled.
 
+`notificationSettings` (optional, at most 8): choices the app adds to its own
+card in Account > Notifications. Each has an `id` (`camelCase`), a `label` and
+`description`, 2 to 8 `options` (`value` in `kebab-case`, `label`, optional
+`hint`), a `default` that is one of them, and optionally `unavailable` (`message`, optional `action` with a
+`label` and a host `path`) shown while the choice cannot be made. The host
+draws it, validates the value against the options and stores it; the app's
+extension answers `notificationSettingReady(settingId, userId)` when a choice
+needs something first. An account that cannot open the app is offered a choice
+only while that answer is yes, so whoever it already acts on can turn it off.
+A choice the account already held before apps could declare one names a host `binding` (today `inGameMessages`); any other
+choice is kept in the host's own table and needs no setup.
+
 ## MCP and Polar
 
 - `mcpTools` (`<id>_<name>`, own `permission` as the scope, typed `fields` and
@@ -205,14 +240,14 @@ declared in `provides` and answered by the bundle.
 `provides` names what the bundle adds to surfaces that are still code, and the
 host drops anything undeclared for a delivered app:
 
-| Key | What | Bundle field |
-| --- | --- | --- |
-| `overviewCards` | Overview widget kinds | `overviewWidgets` |
-| `deckActions` | Stream Deck action ids | `deckActions` |
-| `automationNodes` | node types with their own settings | `automationNodes` |
-| `backupSources` | resource kinds in the whole-Polaris export and import | `backupSources` |
-| `favorites` | whether it lists pinned items | `favorites` |
-| `searchRecords` | whether search's `/records` asks it | `searchRecords` |
+| Key               | What                                                  | Bundle field      |
+| ----------------- | ----------------------------------------------------- | ----------------- |
+| `overviewCards`   | Overview widget kinds                                 | `overviewWidgets` |
+| `deckActions`     | Stream Deck action ids                                | `deckActions`     |
+| `automationNodes` | node types with their own settings                    | `automationNodes` |
+| `backupSources`   | resource kinds in the whole-Polaris export and import | `backupSources`   |
+| `favorites`       | whether it lists pinned items                         | `favorites`       |
+| `searchRecords`   | whether search's `/records` asks it                   | `searchRecords`   |
 
 All six keys are required. Keep them equal to what the extension returns.
 
@@ -274,8 +309,10 @@ Put them under `dashboard/apps/web/test/apps/` named after the app
   checked, output matches the declared shape.
 - The manifest guards, which already cover every app: `bundled-apps.test.ts`
   (shapes, generated copy), `scripts/test/app-manifest-rules.test.mjs`
-  (every surface declared), `test/build/app-boundaries.test.ts` (core names no
-  app), `app-permissions-not-in-core.test.ts`.
+  (every surface declared), `scripts/test/app-package.test.mjs` (a split
+  manifest assembles back to the same one written inline),
+  `test/build/app-boundaries.test.ts` (core names no app),
+  `app-permissions-not-in-core.test.ts`.
 - Uninstall leaves nothing behind (see below), once that contract lands.
 
 ## Publishing and updates

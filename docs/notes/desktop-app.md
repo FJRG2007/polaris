@@ -16,7 +16,7 @@ the same dashboard runs fine.
   Run that work through `process-queue.ts`'s queue (at most N at once, two for
   the listing) so each process creation is its own turn of the event loop.
   `clients/desktop/test/main/process-queue.test.ts` is the regression test;
-  `docs/bugs/BUG-0379-desktop-freezes-while-editing.md` has the measurements.
+  `docs/bugs/desktop-and-clients/BUG-0379-desktop-freezes-while-editing.md` has the measurements.
 - **A window without the graphics card drops the backdrop blur, and the card
   can go away after the window opens.** Software compositing redraws a
   full-window `backdrop-filter` (every dialog's dimmed backdrop) on the CPU
@@ -41,7 +41,7 @@ the same dashboard runs fine.
   event loop through `next-turn.ts`'s `eachInTurn`/`nextTurn`, a newer pass
   stopping an older one; `settings.ts` parses `settings.json` again only when
   its modification time or size changed. `clients/desktop/test/main/shortcut-icon.test.ts`
-  is the regression test; `docs/bugs/BUG-0382-desktop-not-responding-during-updates.md`
+  is the regression test; `docs/bugs/desktop-and-clients/BUG-0382-desktop-not-responding-during-updates.md`
   has the measurements.
 - **A plugin package or toolchain archive is hundreds of megabytes, and
   `unzipSync` inflates it in one turn.** fflate's async `unzip` is no cure: it
@@ -100,7 +100,7 @@ the same dashboard runs fine.
   listing windows by name only for 5 minutes; a capture that never answers
   (nepriyatelev/tolki#135) frees the picker after 8 s instead of holding it
   shut. `clients/desktop/test/main/screen-share-freeze.test.ts` is the
-  regression test; `docs/bugs/BUG-0397-desktop-freezes-while-share-picker-open.md`
+  regression test; `docs/bugs/calls/BUG-0397-desktop-freezes-while-share-picker-open.md`
   has the measurements.
 - **A security product can refuse every `CreateProcessW` from this app at
   once, for an hour, with no update running and no trace in Defender's own
@@ -113,5 +113,5 @@ the same dashboard runs fine.
   notice says so with Copy link, and game detection shows a system notice
   once (cleared the next time a start works). `clients/desktop/test/main/spawn-guard.test.ts`
   and `launch-retry.test.ts` cover it;
-  `docs/bugs/BUG-0398-desktop-spawn-eperm-links-and-game-detection.md` has the
+  `docs/bugs/desktop-and-clients/BUG-0398-desktop-spawn-eperm-links-and-game-detection.md` has the
   timeline.

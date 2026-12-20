@@ -49,6 +49,7 @@ import {
     Input,
     Select,
     Skeleton,
+    TimeZoneSelect,
     cn,
     isDirty,
     settingType
@@ -916,13 +917,12 @@ export function AutomationEditor({
                                                 path={["timezone"]}
                                                 required
                                             >
-                                                {(id, invalid) => (
-                                                    <Input
+                                                {(id) => (
+                                                    <TimeZoneSelect
                                                         id={id}
                                                         value={draft.timezone}
-                                                        aria-invalid={invalid}
-                                                        onChange={(event) =>
-                                                            set("timezone", event.target.value)
+                                                        onValueChange={(zone) =>
+                                                            set("timezone", zone)
                                                         }
                                                     />
                                                 )}

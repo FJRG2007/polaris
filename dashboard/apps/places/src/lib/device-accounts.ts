@@ -22,7 +22,8 @@ import { ATTENTION_STATUSES, tellConnectionFailed } from "./account-alerts";
 import * as registry from "./device-connections";
 import * as handover from "./device-handover";
 import { accountName } from "./account-names";
-import { withAddresses } from "./driver-addresses";
+import { announceMoves, withAddresses } from "./driver-addresses";
+import { legNetworkLookup } from "./integrations/lan-unit";
 import { decryptSecret, encryptSecret } from "@polaris/storage";
 import { NUKI_WEB, nukiWebDriver } from "./drivers/nuki-web";
 import { NUKI_LOCAL, nukiLocalDriver } from "./drivers/nuki-local";
@@ -35,6 +36,7 @@ import { PETKIT_CLOUD, petkitCloudDriver } from "./drivers/petkit-cloud";
 import { HOME_ASSISTANT, homeAssistantDriver } from "./drivers/home-assistant";
 import { DIRIGERA_HUB, dirigeraHubDriver } from "./drivers/dirigera-hub";
 import { HUE_BRIDGE, hueBridgeDriver } from "./drivers/hue-bridge";
+import { MATTER, matterDriver } from "./drivers/matter";
 import { PHILIPS_DYNALITE, philipsDynaliteDriver } from "./drivers/philips-dynalite";
 import { SHELLY_LOCAL, shellyLocalDriver } from "./drivers/shelly-local";
 import { GREE_LOCAL, greeLocalDriver } from "./drivers/gree-local";
@@ -69,6 +71,7 @@ const BUILT: Readonly<Record<string, DeviceDriver>> = {
     [PETKIT_CLOUD]: petkitCloudDriver,
     [SHELLY_LOCAL]: shellyLocalDriver,
     [HUE_BRIDGE]: hueBridgeDriver,
+    [MATTER]: matterDriver,
     [DIRIGERA_HUB]: dirigeraHubDriver,
     [HOME_ASSISTANT]: homeAssistantDriver,
     [SWITCHBOT_CLOUD]: switchBotCloudDriver,
@@ -320,9 +323,30 @@ async function renewed(
     const renewal = next;
     const written = await rewriteSecret({ id }, (current) => ({
         ...optionsOf(connection, current),
-        ...renewal
+        ...mergeRenewal(credentials, renewal, current)
     }));
+    if (written) void announceMoves(id, connection, credentials, written);
     return written ?? { ...optionsOf(connection, credentials), ...renewal };
+}
+
+/**
+ * A renewal worked out from `read`, laid over what is stored now: a field the
+ * renewal changed takes the renewal's value, and a field it left as it was read
+ * keeps whatever was written since, so a switch flipped or a link added during
+ * the renewal is not put back.
+ */
+export function mergeRenewal(
+    read: Credentials,
+    renewal: Credentials,
+    current: Credentials
+): Record<string, string> {
+    const merged: Record<string, string> = {};
+    const keys = new Set([...Object.keys(read), ...Object.keys(renewal), ...Object.keys(current)]);
+    for (const key of keys) {
+        const value = renewal[key] === read[key] ? current[key] : renewal[key];
+        if (value !== undefined) merged[key] = value;
+    }
+    return merged;
 }
 
 /**
@@ -494,27 +518,62 @@ export async function reconnectAccount(
             );
         }
     }
-    const row = await prisma.placeDeviceAccount.update({
-        where: { id: existing.id },
-        data: {
-            ...(identityKey ? { identityKey } : {}),
-            label: input.label.trim() || existing.label,
-            secret: sealCredentials({
-                ...localLinkOf(readCredentials(existing.secret)),
-                ...optionsOf(existing.connection, readCredentials(existing.secret)),
-                ...(paired ?? input.fields)
-            }),
-            status: "ok",
-            statusNote: null
-        },
-        select: ACCOUNT_FIELDS
-    });
     const previous = readCredentials(existing.secret);
     const next = paired ?? input.fields;
+    const carried = await carriedDevices(existing.id, connection.id, previous, next);
+    const [row] = await prisma.$transaction([
+        prisma.placeDeviceAccount.update({
+            where: { id: existing.id },
+            data: {
+                ...(identityKey ? { identityKey } : {}),
+                label: input.label.trim() || existing.label,
+                secret: sealCredentials({
+                    ...localLinkOf(previous),
+                    ...optionsOf(existing.connection, previous),
+                    ...next
+                }),
+                status: "ok",
+                statusNote: null
+            },
+            select: ACCOUNT_FIELDS
+        }),
+        ...carried.map((move) =>
+            prisma.placeDevice.update({
+                where: { id: move.id },
+                data: { externalId: move.externalId }
+            })
+        )
+    ]);
     if (previous && !(previous.terminalId && previous.terminalId === next.terminalId)) {
         await signOut(existing.connection, existing.secret);
     }
     return toView(row);
+}
+
+/**
+ * The account's devices under the ids a reconnect moves them to, for a driver
+ * whose devices change id when they are paired again. A device whose new id is
+ * already taken on the account stays as it is.
+ */
+async function carriedDevices(
+    accountId: string,
+    connection: string,
+    previous: Credentials | null,
+    next: Credentials
+): Promise<{ id: string; externalId: string }[]> {
+    const carry = previous ? driverFor(connection).carryIds?.(previous, next) : null;
+    if (!carry) return [];
+    const rows = await prisma.placeDevice.findMany({
+        where: { accountId },
+        select: { id: true, externalId: true }
+    });
+    const taken = new Set(rows.map((row) => row.externalId));
+    return rows.flatMap((row) => {
+        const externalId = carry(row.externalId);
+        if (!externalId || externalId === row.externalId || taken.has(externalId)) return [];
+        taken.add(externalId);
+        return [{ id: row.id, externalId }];
+    });
 }
 
 /** The connection's options as they are set on these fields, which a
@@ -912,6 +971,16 @@ const scans = new Map<string, { at: number; running: boolean; value: Promise<Dis
 /** A scan answers for this long before the network is asked again. */
 const SCAN_TTL_MS = 15_000;
 
+/** Each unit tagged with the leg network it is on, where it is not on Polaris's own. */
+async function withNetworks(units: DiscoveredUnit[]): Promise<DiscoveredUnit[]> {
+    if (units.length === 0) return units;
+    const networkOf = await legNetworkLookup();
+    return units.map((unit) => {
+        const network = networkOf(unit.address);
+        return network ? { ...unit, network } : unit;
+    });
+}
+
 /** The units a connection finds on the network by itself, for the connect
  *  dialog to offer. `fresh` is somebody pressing "look again"; a scan that is
  *  still running is joined either way. */
@@ -927,7 +996,7 @@ export async function discoverUnits(connection: string, fresh = false): Promise<
     const entry = {
         at: Date.now(),
         running: true,
-        value: speaking(() => driver.discover!())
+        value: speaking(async () => withNetworks(await driver.discover!()))
     };
     scans.set(connection, entry);
     entry.value.then(

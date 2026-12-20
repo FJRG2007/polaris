@@ -30,21 +30,33 @@ const REFRESH_MS = 10_000;
 
 export function AccessPointsPanel({
     controller,
-    onControllerStopped
+    onControllerStopped,
+    adoptAddress = null,
+    onAdoptAddressTaken
 }: {
     /** The controller container, while one runs: the screen offers to stop it. */
     controller: ControllerView | null;
     onControllerStopped: () => void;
+    /** An access point picked elsewhere on the page: the adopt dialog opens on it. */
+    adoptAddress?: string | null;
+    onAdoptAddressTaken?: () => void;
 }) {
     const t = useTranslations("router");
     const read = useVpnRead("router:native-aps", actions.nativeViewAction, t("errors.generic"));
     const [confirm, confirmElement] = useConfirm();
     const [check, setCheck] = useState<Check | null>(null);
     const [checking, setChecking] = useState(false);
-    const [adopting, setAdopting] = useState(false);
+    /** The address the adopt dialog opens with; "" types one in, null is closed. */
+    const [adopting, setAdopting] = useState<string | null>(null);
     const [busy, setBusy] = useState<string | null>(null);
     const view = read.data?.view ?? null;
     const poll = read.poll;
+
+    useEffect(() => {
+        if (adoptAddress === null) return;
+        setAdopting(adoptAddress);
+        onAdoptAddressTaken?.();
+    }, [adoptAddress, onAdoptAddressTaken]);
 
     useEffect(() => {
         const timer = setInterval(() => {
@@ -130,7 +142,7 @@ export function AccessPointsPanel({
                 <ui.CardTitle className="min-w-0 flex-1 truncate">
                     {t("equipment.native.title")}
                 </ui.CardTitle>
-                <ui.Button size="sm" variant="outline" onClick={() => setAdopting(true)}>
+                <ui.Button size="sm" variant="outline" onClick={() => setAdopting("")}>
                     <Plus className="size-4" aria-hidden />
                     {t("equipment.native.adoptByAddress")}
                 </ui.Button>
@@ -232,11 +244,12 @@ export function AccessPointsPanel({
                     {t("equipment.native.wifiNote")}
                 </p>
             </ui.CardBody>
-            {adopting ? (
+            {adopting !== null ? (
                 <AdoptDialog
-                    onClose={() => setAdopting(false)}
+                    initialAddress={adopting}
+                    onClose={() => setAdopting(null)}
                     onAdopted={() => {
-                        setAdopting(false);
+                        setAdopting(null);
                         read.reload();
                     }}
                 />
@@ -397,9 +410,17 @@ function Fact({ label, value, mono = false }: { label: string; value: string; mo
 
 const PROBLEMS = ["required", "tooLong", "badText", "badHost", "notLan"] as const;
 
-function AdoptDialog({ onClose, onAdopted }: { onClose: () => void; onAdopted: () => void }) {
+function AdoptDialog({
+    initialAddress,
+    onClose,
+    onAdopted
+}: {
+    initialAddress: string;
+    onClose: () => void;
+    onAdopted: () => void;
+}) {
     const t = useTranslations("router");
-    const [address, setAddress] = useState("");
+    const [address, setAddress] = useState(initialAddress);
     const [username, setUsername] = useState("ubnt");
     const [password, setPassword] = useState("");
     const [sending, setSending] = useState(false);
@@ -451,7 +472,7 @@ function AdoptDialog({ onClose, onAdopted }: { onClose: () => void; onAdopted: (
                     >
                         <ui.Input
                             id="ap-address"
-                            autoFocus
+                            autoFocus={initialAddress === ""}
                             className="font-mono"
                             placeholder="192.168.1.20"
                             autoComplete="off"
@@ -480,6 +501,7 @@ function AdoptDialog({ onClose, onAdopted }: { onClose: () => void; onAdopted: (
                         <ui.Input
                             id="ap-password"
                             type="password"
+                            autoFocus={initialAddress !== ""}
                             autoComplete="off"
                             value={password}
                             onChange={(event) => setPassword(event.target.value)}

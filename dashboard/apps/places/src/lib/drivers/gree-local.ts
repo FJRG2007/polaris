@@ -243,7 +243,8 @@ function unitsOf(credentials: Credentials): gree.GreeUnit[] {
 }
 
 /** Where a scan for units is sent when nobody typed an address: the broadcast,
- *  and every address on this server's own network. */
+ *  and every address on this server's own network and on every network it
+ *  holds a leg on. */
 async function scanTargets(): Promise<string[]> {
     return [GREE_BROADCAST, ...(await subnetTargets())];
 }

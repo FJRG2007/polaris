@@ -1,0 +1,359 @@
+[
+    {
+        "name": "hospitality_open_orders",
+        "title": "%catalog.mcpTools.hospitality_open_orders.title%",
+        "description": "%catalog.mcpTools.hospitality_open_orders.description%",
+        "permission": "hospitality.orders.read",
+        "readOnly": true,
+        "fields": [
+            {
+                "key": "venueId",
+                "kind": "id",
+                "label": "%catalog.mcpTools.hospitality_open_orders.fields.venueId.label%",
+                "hint": "%catalog.mcpTools.hospitality_open_orders.fields.venueId.hint%"
+            }
+        ],
+        "output": {
+            "count": "number"
+        },
+        "items": {
+            "orderId": "id",
+            "venueId": "id",
+            "table": "string",
+            "covers": "number",
+            "total": "number",
+            "waiter": "string",
+            "openedAt": "string"
+        }
+    },
+    {
+        "name": "hospitality_product_availability",
+        "title": "%catalog.mcpTools.hospitality_product_availability.title%",
+        "description": "%catalog.mcpTools.hospitality_product_availability.description%",
+        "permission": "hospitality.menu.availability",
+        "readOnly": true,
+        "fields": [
+            {
+                "key": "productId",
+                "kind": "id",
+                "label": "%catalog.mcpTools.hospitality_product_availability.fields.productId.label%",
+                "required": true
+            },
+            {
+                "key": "venueId",
+                "kind": "id",
+                "label": "%catalog.mcpTools.hospitality_product_availability.fields.venueId.label%",
+                "hint": "%catalog.mcpTools.hospitality_product_availability.fields.venueId.hint%"
+            }
+        ],
+        "output": {
+            "productId": "id",
+            "name": "string",
+            "available": "boolean"
+        }
+    },
+    {
+        "name": "hospitality_sales",
+        "title": "%catalog.mcpTools.hospitality_sales.title%",
+        "description": "%catalog.mcpTools.hospitality_sales.description%",
+        "permission": "hospitality.reports.read",
+        "readOnly": true,
+        "fields": [
+            {
+                "key": "venueId",
+                "kind": "id",
+                "label": "%catalog.mcpTools.hospitality_sales.fields.venueId.label%",
+                "hint": "%catalog.mcpTools.hospitality_sales.fields.venueId.hint%"
+            },
+            {
+                "key": "period",
+                "kind": "choice",
+                "label": "%catalog.mcpTools.hospitality_sales.fields.period.label%",
+                "options": [
+                    {
+                        "value": "today",
+                        "label": "%catalog.mcpTools.hospitality_sales.fields.period.options.0.label%"
+                    },
+                    {
+                        "value": "yesterday",
+                        "label": "%catalog.mcpTools.hospitality_sales.fields.period.options.1.label%"
+                    },
+                    {
+                        "value": "last7",
+                        "label": "%catalog.mcpTools.hospitality_sales.fields.period.options.2.label%"
+                    },
+                    {
+                        "value": "last30",
+                        "label": "%catalog.mcpTools.hospitality_sales.fields.period.options.3.label%"
+                    },
+                    {
+                        "value": "thisMonth",
+                        "label": "%catalog.mcpTools.hospitality_sales.fields.period.options.4.label%"
+                    },
+                    {
+                        "value": "lastMonth",
+                        "label": "%catalog.mcpTools.hospitality_sales.fields.period.options.5.label%"
+                    },
+                    {
+                        "value": "custom",
+                        "label": "%catalog.mcpTools.hospitality_sales.fields.period.options.6.label%"
+                    }
+                ]
+            },
+            {
+                "key": "from",
+                "kind": "string",
+                "label": "%catalog.mcpTools.hospitality_sales.fields.from.label%",
+                "hint": "%catalog.mcpTools.hospitality_sales.fields.from.hint%"
+            },
+            {
+                "key": "to",
+                "kind": "string",
+                "label": "%catalog.mcpTools.hospitality_sales.fields.to.label%",
+                "hint": "%catalog.mcpTools.hospitality_sales.fields.to.hint%"
+            }
+        ],
+        "output": {
+            "venueId": "id",
+            "venue": "string",
+            "currency": "string",
+            "from": "string",
+            "to": "string",
+            "timeZone": "string",
+            "sales": "number",
+            "net": "number",
+            "checks": "number",
+            "covers": "number",
+            "averageCheck": "number",
+            "tips": "number",
+            "discounts": "number",
+            "comps": "number",
+            "promotions": "number",
+            "serviceCharge": "number",
+            "voids": "number",
+            "refunds": "number",
+            "previousSales": "number",
+            "changePercent": "number",
+            "count": "number"
+        },
+        "items": {
+            "name": "string",
+            "category": "string",
+            "quantity": "number",
+            "gross": "number"
+        }
+    },
+    {
+        "name": "hospitality_import_start",
+        "title": "%catalog.mcpTools.hospitality_import_start.title%",
+        "description": "%catalog.mcpTools.hospitality_import_start.description%",
+        "permission": "hospitality.menu.write",
+        "readOnly": false,
+        "fields": [
+            {
+                "key": "venueId",
+                "kind": "id",
+                "required": true,
+                "label": "%catalog.mcpTools.hospitality_import_start.fields.venueId.label%"
+            },
+            {
+                "key": "source",
+                "kind": "choice",
+                "label": "%catalog.mcpTools.hospitality_import_start.fields.source.label%",
+                "hint": "%catalog.mcpTools.hospitality_import_start.fields.source.hint%",
+                "options": [
+                    {
+                        "value": "maitre",
+                        "label": "%catalog.mcpTools.hospitality_import_start.fields.source.options.0.label%"
+                    },
+                    {
+                        "value": "numier",
+                        "label": "%catalog.mcpTools.hospitality_import_start.fields.source.options.1.label%"
+                    },
+                    {
+                        "value": "generic",
+                        "label": "%catalog.mcpTools.hospitality_import_start.fields.source.options.2.label%"
+                    }
+                ]
+            },
+            {
+                "key": "chunks",
+                "kind": "number",
+                "required": true,
+                "min": 1,
+                "max": 40,
+                "label": "%catalog.mcpTools.hospitality_import_start.fields.chunks.label%"
+            }
+        ],
+        "output": {
+            "runId": "id",
+            "status": "string",
+            "received": "number",
+            "total": "number"
+        }
+    },
+    {
+        "name": "hospitality_import_append",
+        "title": "%catalog.mcpTools.hospitality_import_append.title%",
+        "description": "%catalog.mcpTools.hospitality_import_append.description%",
+        "permission": "hospitality.menu.write",
+        "readOnly": false,
+        "fields": [
+            {
+                "key": "runId",
+                "kind": "id",
+                "required": true,
+                "label": "%catalog.mcpTools.hospitality_import_append.fields.runId.label%",
+                "hint": "%catalog.mcpTools.hospitality_import_append.fields.runId.hint%"
+            },
+            {
+                "key": "index",
+                "kind": "number",
+                "required": true,
+                "min": 0,
+                "max": 39,
+                "label": "%catalog.mcpTools.hospitality_import_append.fields.index.label%"
+            },
+            {
+                "key": "text",
+                "kind": "text",
+                "required": true,
+                "max": 20000,
+                "label": "%catalog.mcpTools.hospitality_import_append.fields.text.label%"
+            },
+            {
+                "key": "encoding",
+                "kind": "choice",
+                "label": "%catalog.mcpTools.hospitality_import_append.fields.encoding.label%",
+                "options": [
+                    {
+                        "value": "text",
+                        "label": "%catalog.mcpTools.hospitality_import_append.fields.encoding.options.0.label%"
+                    },
+                    {
+                        "value": "base64",
+                        "label": "%catalog.mcpTools.hospitality_import_append.fields.encoding.options.1.label%"
+                    }
+                ]
+            }
+        ],
+        "output": {
+            "runId": "id",
+            "status": "string",
+            "received": "number",
+            "total": "number"
+        }
+    },
+    {
+        "name": "hospitality_import_preview",
+        "title": "%catalog.mcpTools.hospitality_import_preview.title%",
+        "description": "%catalog.mcpTools.hospitality_import_preview.description%",
+        "permission": "hospitality.menu.write",
+        "readOnly": true,
+        "fields": [
+            {
+                "key": "runId",
+                "kind": "id",
+                "required": true,
+                "label": "%catalog.mcpTools.hospitality_import_preview.fields.runId.label%",
+                "hint": "%catalog.mcpTools.hospitality_import_preview.fields.runId.hint%"
+            },
+            {
+                "key": "areaId",
+                "kind": "id",
+                "label": "%catalog.mcpTools.hospitality_import_preview.fields.areaId.label%",
+                "hint": "%catalog.mcpTools.hospitality_import_preview.fields.areaId.hint%"
+            },
+            {
+                "key": "mappings",
+                "kind": "text",
+                "max": 20000,
+                "label": "%catalog.mcpTools.hospitality_import_preview.fields.mappings.label%",
+                "hint": "%catalog.mcpTools.hospitality_import_preview.fields.mappings.hint%"
+            }
+        ],
+        "output": {
+            "added": "number",
+            "conflicts": "number",
+            "unchanged": "number",
+            "stations": "number",
+            "staff": "number",
+            "customers": "number",
+            "issues": "number",
+            "signature": "string"
+        }
+    },
+    {
+        "name": "hospitality_import_commit",
+        "title": "%catalog.mcpTools.hospitality_import_commit.title%",
+        "description": "%catalog.mcpTools.hospitality_import_commit.description%",
+        "permission": "hospitality.menu.write",
+        "readOnly": false,
+        "fields": [
+            {
+                "key": "runId",
+                "kind": "id",
+                "required": true,
+                "label": "%catalog.mcpTools.hospitality_import_commit.fields.runId.label%",
+                "hint": "%catalog.mcpTools.hospitality_import_commit.fields.runId.hint%"
+            },
+            {
+                "key": "areaId",
+                "kind": "id",
+                "label": "%catalog.mcpTools.hospitality_import_commit.fields.areaId.label%",
+                "hint": "%catalog.mcpTools.hospitality_import_commit.fields.areaId.hint%"
+            },
+            {
+                "key": "mappings",
+                "kind": "text",
+                "max": 20000,
+                "label": "%catalog.mcpTools.hospitality_import_commit.fields.mappings.label%",
+                "hint": "%catalog.mcpTools.hospitality_import_commit.fields.mappings.hint%"
+            },
+            {
+                "key": "signature",
+                "kind": "string",
+                "required": true,
+                "max": 64,
+                "label": "%catalog.mcpTools.hospitality_import_commit.fields.signature.label%",
+                "hint": "%catalog.mcpTools.hospitality_import_commit.fields.signature.hint%"
+            },
+            {
+                "key": "choices",
+                "kind": "text",
+                "max": 20000,
+                "label": "%catalog.mcpTools.hospitality_import_commit.fields.choices.label%",
+                "hint": "%catalog.mcpTools.hospitality_import_commit.fields.choices.hint%"
+            }
+        ],
+        "output": {
+            "added": "number",
+            "repriced": "number",
+            "skipped": "number",
+            "stations": "number",
+            "staff": "number",
+            "customers": "number"
+        }
+    },
+    {
+        "name": "hospitality_import_undo",
+        "title": "%catalog.mcpTools.hospitality_import_undo.title%",
+        "description": "%catalog.mcpTools.hospitality_import_undo.description%",
+        "permission": "hospitality.menu.write",
+        "readOnly": false,
+        "destructive": true,
+        "fields": [
+            {
+                "key": "runId",
+                "kind": "id",
+                "required": true,
+                "label": "%catalog.mcpTools.hospitality_import_undo.fields.runId.label%",
+                "hint": "%catalog.mcpTools.hospitality_import_undo.fields.runId.hint%"
+            }
+        ],
+        "output": {
+            "removed": "number",
+            "kept": "number"
+        }
+    }
+]

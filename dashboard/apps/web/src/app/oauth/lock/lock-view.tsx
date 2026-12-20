@@ -41,7 +41,14 @@ export function LockView({
     async function onSubmit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
         const secret = method === "pin" ? pin : String(new FormData(event.currentTarget).get("secret") ?? "");
-        if (checking.current || (method === "pin" && !pinReady(pin, pinLength))) return;
+        if (checking.current) return;
+        // aria-disabled, never `disabled`: a disabled default button makes the
+        // browser drop Enter without a word.
+        if (method === "pin" && !pinReady(pin, pinLength)) {
+            setError(t("form.codeIncomplete"));
+            box.current?.focus();
+            return;
+        }
         checking.current = true;
         setPending(true);
         setProtecting(false);
@@ -104,8 +111,12 @@ export function LockView({
                                 />
                             )}
                         </label>
-                        {error ? <p className="text-sm text-danger">{error}</p> : null}
-                        <Button type="submit" disabled={pending || (method === "pin" && !pinReady(pin, pinLength))}>
+                        {error ? <p role="alert" className="text-sm text-danger">{error}</p> : null}
+                        <Button
+                            type="submit"
+                            disabled={pending}
+                            aria-disabled={method === "pin" && !pinReady(pin, pinLength)}
+                        >
                             {pending ? (
                                 <SlowSubmitLabel busyLabel={t("lock.unlocking")} protecting={protecting} />
                             ) : (

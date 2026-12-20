@@ -34,6 +34,7 @@
  */
 
 import { useDataSource } from "./data-source";
+import { ActivityPanel } from "./activity/activity-panel";
 import { formatBytes } from "@polaris/core";
 import { Loader2, RefreshCw } from "lucide-react";
 import { dataText, statText } from "@/lib/data/words";
@@ -166,20 +167,27 @@ export function StatsPanel() {
     const rateKeys = rates.keys.filter((key) => latest?.counters[key] !== undefined);
     const shown = chosen || rateKeys[0] || "";
 
+    // PostgreSQL has its own history and per-table analytics (`ActivityPanel`);
+    // the two lists below are what the other engines have instead.
+    const history = engine === "postgres";
+
     if (!latest) {
         return (
-            <Card>
-                <CardBody className="flex items-center gap-2 p-8 text-sm text-muted-foreground">
-                    {error ? (
-                        <span className="text-danger">{error}</span>
-                    ) : (
-                        <>
-                            <Loader2 className="size-4 animate-spin" />
-                            {t("stats.first")}
-                        </>
-                    )}
-                </CardBody>
-            </Card>
+            <div className="flex flex-col gap-3">
+                <Card>
+                    <CardBody className="flex items-center gap-2 p-8 text-sm text-muted-foreground">
+                        {error ? (
+                            <span className="text-danger">{error}</span>
+                        ) : (
+                            <>
+                                <Loader2 className="size-4 animate-spin" />
+                                {t("stats.first")}
+                            </>
+                        )}
+                    </CardBody>
+                </Card>
+                <ActivityPanel key="activity" />
+            </div>
         );
     }
 
@@ -211,6 +219,8 @@ export function StatsPanel() {
                     </Card>
                 ))}
             </div>
+
+            <ActivityPanel key="activity" />
 
             {rateKeys.length > 0 && (
                 <Card>
@@ -279,8 +289,8 @@ export function StatsPanel() {
                 </Card>
             )}
 
-            <BiggestPanel insights={insights} />
-            <FrequentPanel insights={insights} />
+            {history ? null : <BiggestPanel insights={insights} />}
+            {history ? null : <FrequentPanel insights={insights} />}
         </div>
     );
 }

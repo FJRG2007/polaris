@@ -16,7 +16,10 @@
  */
 
 import { prisma } from "@polaris/db";
+import { host } from "@polaris/app-host";
+import { portOpen } from "./discovery";
 import { cameraTarget } from "./cameras";
+import { mayRediscover, pickNewAddress } from "./address-follow";
 import { locateMac, macsAt } from "./integrations/mac-locate";
 import { endCameraTalk } from "./talk";
 import { keepsWarm, publishCamera, type RelayEndpoint } from "./relay";
@@ -27,6 +30,8 @@ export interface FollowedCamera {
     readonly installedAppId: string;
     readonly address: string;
     readonly hardwareAddress: string | null;
+    readonly rtspPort?: number;
+    readonly onvifPort?: number | null;
     readonly reachVia: string;
     readonly vendor: string;
     readonly power: string;
@@ -75,6 +80,23 @@ export async function recordCameraHardware(cameras: readonly FollowedCamera[]): 
     return recorded;
 }
 
+/** When each camera was last looked for by its MAC: one that is simply off is
+ *  not searched for again on every pass. */
+const lookedFor = new Map<string, number>();
+
+/** For tests: forget when cameras were last looked for. */
+export function resetRediscovery(): void {
+    lookedFor.clear();
+}
+
+/** Whether the camera's service port accepts a connection at an address: what
+ *  tells a camera apart from some other unit that merely holds the address. */
+async function answersAt(camera: FollowedCamera, address: string): Promise<boolean> {
+    const ports = [camera.rtspPort ?? 554, ...(camera.onvifPort ? [camera.onvifPort] : [])];
+    const open = await Promise.all(ports.map((port) => portOpen(address, port, 1500)));
+    return open.some(Boolean);
+}
+
 /**
  * Where a camera that stopped answering is now, by its hardware address. When it
  * answers somewhere else, the stored address is moved there and the relay is
@@ -90,9 +112,28 @@ export async function relocateCamera(
     if (!camera.hardwareAddress || !followable(camera)) return null;
     try {
         const current = camera.address.trim();
-        const address = await locateMac(camera.hardwareAddress, { fresh: true, avoid: current });
-        if (!address || address === current) return null;
-        await prisma.camera.update({ where: { id: camera.id }, data: { address } });
+        const now = Date.now();
+        if (!mayRediscover(lookedFor.get(camera.id), now)) return null;
+        lookedFor.set(camera.id, now);
+        const found = await locateMac(camera.hardwareAddress, { fresh: true, avoid: current });
+        if (!found) return null;
+        const address = pickNewAddress(current, camera.hardwareAddress, [
+            { address: found, mac: camera.hardwareAddress, answers: await answersAt(camera, found) }
+        ]);
+        if (!address) return null;
+        await prisma.camera.update({
+            where: { id: camera.id },
+            data: { address, addressMovedFrom: current, addressMovedAt: new Date() }
+        });
+        await host.auditService
+            .recordAudit({
+                actorId: null,
+                action: "places.camera.address-followed",
+                targetType: "camera",
+                targetId: camera.id,
+                metadata: { from: current, to: address }
+            })
+            .catch(() => undefined);
         await endCameraTalk(camera.id);
         const target = await cameraTarget(camera.installedAppId, camera.id);
         if (target && camera.enabled && !camera.privacy)

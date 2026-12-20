@@ -1616,7 +1616,7 @@ jobs:
       # image before then had its pages checked against a build GitHub had no
       # manifest for yet, and every file of code the new build added read as
       # changed - the warning over the page and the locked password fields, on a
-      # server serving exactly what CI built (docs/bugs/BUG-0330).
+      # server serving exactly what CI built (docs/bugs/accounts-and-security/BUG-0330).
       - name: Tag the dashboard
         if: ${{ env.PUBLISH == 'true' && needs.web.result == 'success' && env.WEB_OK == 'true' && steps.tunnel.outputs.ready == 'true' && needs.integrity.result == 'success' }}
         run: |
@@ -1710,7 +1710,7 @@ jobs:
   # image is tagged, and `tag` waits for it: the manifest has to be there by the
   # time any server can pull the build, or the first pages it serves are judged
   # against a build with no manifest and its new files read as changed
-  # (docs/bugs/BUG-0330). A manifest for a build that is then held back vouches
+  # (docs/bugs/accounts-and-security/BUG-0330). A manifest for a build that is then held back vouches
   # for code CI built and nothing pulls, which is harmless. See docs/integrity.md.
   # The published app catalogue (docs/addons-delivery.md): every app that opts in
   # with `polaris.catalog`, pinned to the bundle this run just published and `tag`
@@ -1731,8 +1731,10 @@ jobs:
         with:
           sparse-checkout: |
             dashboard/apps/*/package.json
+            dashboard/apps/*/manifest/**
             dashboard/packages/app-host/package.json
             dashboard/scripts/app-catalog.mjs
+            dashboard/scripts/app-package.mjs
             dashboard/scripts/app-manifest-rules.mjs
             dashboard/scripts/test/app-catalog.test.mjs
           sparse-checkout-cone-mode: false

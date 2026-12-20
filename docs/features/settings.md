@@ -90,4 +90,5 @@ Chat has [rules for the whole instance](chat.md#rules-for-the-whole-instance),
 [settings per channel](chat.md#channel-settings) and
 [your own privacy](chat.md#your-privacy); Mail has
 [its own settings](mail.md#settings); Drive has
-[storage limits](drive.md#storage-limits).
+[storage limits](drive.md#storage-limits) and
+[how far sharing can go](drive.md#how-far-sharing-can-go).

@@ -14,7 +14,7 @@ import type { NotificationRule } from "@polaris/core";
 import type { DeliveryView } from "@/lib/notification-service";
 import type { DestinationView } from "@/lib/notifications/destinations";
 import type { SmsSenderView } from "@/lib/notifications/sms-service";
-import type { InGameChoice } from "@/lib/chat/in-game-choice";
+import type { AppNotificationSettingsCard } from "@/lib/notifications/app-settings";
 import { NotificationsView } from "./notifications-view";
 import { NotificationSettingsView } from "./notification-settings-view";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -26,8 +26,7 @@ export function NotificationsPageView({
     destinations,
     senders,
     deliveries,
-    messagesInGame,
-    inGameReady = true,
+    appSettings = [],
     badgesClearOnVisit = null,
     quiet = null,
     paused = null,
@@ -39,10 +38,8 @@ export function NotificationsPageView({
     destinations: DestinationView[];
     senders: SmsSenderView[];
     deliveries: DeliveryView[];
-    /** Which Chat messages are shown inside a game, or null where no app can. */
-    messagesInGame: InGameChoice | null;
-    /** Whether a server knows which of its players this account is. */
-    inGameReady?: boolean;
+    /** The choices installed apps declared for their own cards. */
+    appSettings?: readonly AppNotificationSettingsCard[];
     /** Whether opening a screen clears its badge, or null for nobody with one. */
     badgesClearOnVisit?: boolean | null;
     /** Quiet hours and the zone they are read in; null leaves the card out. */
@@ -73,7 +70,12 @@ export function NotificationsPageView({
     return (
         <div className="flex flex-col gap-4">
             {paused?.on ? (
-                <div className={cn(settingType.body, "rounded-md border border-border bg-muted/40 px-3 py-2")}>
+                <div
+                    className={cn(
+                        settingType.body,
+                        "rounded-md border border-border bg-muted/40 px-3 py-2"
+                    )}
+                >
                     <p className="font-medium">
                         {paused.until
                             ? t("dnd.pausedUntil", { time: untilLabel(paused.until) })
@@ -93,7 +95,8 @@ export function NotificationsPageView({
                         onClick={() => setTab(entry.id)}
                         aria-current={tab === entry.id ? "page" : undefined}
                         className={cn(
-                            settingType.body, "-mb-px flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2 transition-colors",
+                            settingType.body,
+                            "-mb-px flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2 transition-colors",
                             tab === entry.id
                                 ? "border-primary text-foreground"
                                 : "border-transparent text-muted-foreground hover:text-foreground"
@@ -112,8 +115,7 @@ export function NotificationsPageView({
                     destinations={destinations}
                     senders={senders}
                     deliveries={deliveries}
-                    messagesInGame={messagesInGame}
-                    inGameReady={inGameReady}
+                    appSettings={appSettings}
                     badgesClearOnVisit={badgesClearOnVisit}
                     quiet={quiet}
                     holds={holds}

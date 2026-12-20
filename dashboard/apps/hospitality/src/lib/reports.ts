@@ -27,7 +27,19 @@ import { Prisma, prisma } from "@polaris/db";
 import { HospitalityRefusal } from "./outcome";
 import { venueZone } from "../model/availability";
 import { resolveRange, type ReportInput, type ReportRange } from "../model/report-ranges";
-import { ADJUSTMENT_KINDS, foldReport, type AdjustmentRow, type MethodRow, type OrderGroupRow, type ProductRow, type RefundRow, type ReportRows, type SalesReport, type TipShareRow, type VoidRow } from "../model/report-shape";
+import {
+    ADJUSTMENT_KINDS,
+    foldReport,
+    type AdjustmentRow,
+    type MethodRow,
+    type OrderGroupRow,
+    type ProductRow,
+    type RefundRow,
+    type ReportRows,
+    type SalesReport,
+    type TipShareRow,
+    type VoidRow
+} from "../model/report-shape";
 import { ALL_VENUES_CAP, allVenues, type AllVenuesReport } from "../model/report-venues";
 
 /** The longest lists one report returns; their totals are counted before the cut. */
@@ -211,25 +223,31 @@ function methods(venueId: string, range: ReportRange): Prisma.Sql {
         SELECT p.method, COUNT(*)::int AS count, SUM(p.amount + p.rounding)::bigint AS amount, SUM(p.tip)::bigint AS tips
         FROM "HospitalityPayment" p JOIN "HospitalityOrder" o ON o.id = p."orderId"
         WHERE ${closed(venueId, ["paid"], range.start, range.end)}
+          -- A payment voided before the check was paid never paid it (lib/corrections).
+          AND NOT EXISTS (SELECT 1 FROM "HospitalityRefund" v WHERE v."paymentId" = p.id)
         GROUP BY p.method`;
 }
 
 function walkouts(venueId: string, range: ReportRange): Prisma.Sql {
     return Prisma.sql`
         SELECT COUNT(*)::int AS count,
-               COALESCE(SUM(o.total - COALESCE((SELECT SUM(p.amount + p.rounding) FROM "HospitalityPayment" p WHERE p."orderId" = o.id), 0)), 0)::bigint AS lost
+               COALESCE(SUM(o.total - COALESCE((SELECT SUM(p.amount + p.rounding) FROM "HospitalityPayment" p WHERE p."orderId" = o.id
+                   AND NOT EXISTS (SELECT 1 FROM "HospitalityRefund" v WHERE v."paymentId" = p.id)), 0)), 0)::bigint AS lost
         FROM "HospitalityOrder" o
         WHERE ${closed(venueId, ["walkout"], range.start, range.end)}`;
 }
 
-/** Money given back in `[start, end)` at the venue, whenever its check was paid. */
+/**
+ * Money given back in `[start, end)` at the venue, whenever its check was paid.
+ * A payment voided on a check still open is left out: the check's sale counts once, when it was paid.
+ */
 function refunds(venueId: string, start: Date, end: Date, cap: number): Prisma.Sql {
     return Prisma.sql`
         SELECT r.kind, r.method, r.reason, COUNT(*)::int AS count, SUM(r.amount)::bigint AS amount,
                SUM(CASE WHEN r.kind = 'reopen' THEN 0 ELSE SUM(r.amount) END) OVER ()::bigint AS "allRefunds",
                SUM(CASE WHEN r.kind = 'reopen' THEN SUM(r.amount) ELSE 0 END) OVER ()::bigint AS "allReopened"
         FROM "HospitalityRefund" r JOIN "HospitalityOrder" o ON o.id = r."orderId"
-        WHERE o."venueId" = ${venueId}::uuid AND r."createdAt" >= ${start} AND r."createdAt" < ${end}
+        WHERE o."venueId" = ${venueId}::uuid AND r."createdAt" >= ${start} AND r."createdAt" < ${end} AND r.kind <> 'void'
         GROUP BY r.kind, r.method, r.reason
         ORDER BY amount DESC
         LIMIT ${cap}`;
@@ -255,7 +273,7 @@ function summary(venueId: string, start: Date, end: Date): Prisma.Sql {
     return Prisma.sql`
         SELECT COUNT(*)::int AS orders, COALESCE(SUM(o.total), 0)::bigint AS sales, COALESCE(SUM(o.covers), 0)::bigint AS covers,
                (SELECT COALESCE(SUM(r.amount), 0) FROM "HospitalityRefund" r JOIN "HospitalityOrder" x ON x.id = r."orderId"
-                WHERE x."venueId" = ${venueId}::uuid AND r."createdAt" >= ${start} AND r."createdAt" < ${end})::bigint AS refunded
+                WHERE x."venueId" = ${venueId}::uuid AND r."createdAt" >= ${start} AND r."createdAt" < ${end} AND r.kind <> 'void')::bigint AS refunded
         FROM "HospitalityOrder" o
         WHERE ${closed(venueId, ["paid"], start, end)}`;
 }
@@ -290,15 +308,39 @@ export function readRows(raw: {
     const orders: OrderGroupRow[] = raw.orders.map((row) => {
         const dim = text(row.dim) as OrderGroupRow["dim"];
         const key =
-            dim === "hour" ? String(num(row.hour))
-            : dim === "day" ? text(row.day)
-            : dim === "waiter" ? text(row.waiter)
-            : dim === "table" ? (row.tableId ? String(row.tableId) : null)
-            : dim === "area" ? (row.areaId ? String(row.areaId) : null)
-            : dim === "channel" ? text(row.channel) || null
-            : null;
-        const name = dim === "waiter" ? text(row.waiter) : dim === "table" ? text(row.tableName) || null : dim === "area" ? text(row.areaName) || null : null;
-        return { dim, key, name, orders: num(row.orders), sales: num(row.sales), covers: num(row.covers) };
+            dim === "hour"
+                ? String(num(row.hour))
+                : dim === "day"
+                  ? text(row.day)
+                  : dim === "waiter"
+                    ? text(row.waiter)
+                    : dim === "table"
+                      ? row.tableId
+                          ? String(row.tableId)
+                          : null
+                      : dim === "area"
+                        ? row.areaId
+                            ? String(row.areaId)
+                            : null
+                        : dim === "channel"
+                          ? text(row.channel) || null
+                          : null;
+        const name =
+            dim === "waiter"
+                ? text(row.waiter)
+                : dim === "table"
+                  ? text(row.tableName) || null
+                  : dim === "area"
+                    ? text(row.areaName) || null
+                    : null;
+        return {
+            dim,
+            key,
+            name,
+            orders: num(row.orders),
+            sales: num(row.sales),
+            covers: num(row.covers)
+        };
     });
     const products: ProductRow[] = raw.products.map((row) => ({
         productId: row.productId ? String(row.productId) : null,
@@ -317,10 +359,31 @@ export function readRows(raw: {
     }));
     const voidRows = raw.voids.filter((row) => row.dim === "void");
     const remake = raw.voids.find((row) => row.dim === "remake");
-    const voided: VoidRow[] = voidRows.map((row) => ({ reason: text(row.reason), by: text(row.staff), count: num(row.count), quantity: num(row.quantity), amount: num(row.amount) }));
-    const methodRows: MethodRow[] = raw.methods.map((row) => ({ method: text(row.method), count: num(row.count), amount: num(row.amount), tips: num(row.tips) }));
-    const refundRows: RefundRow[] = raw.refunds.map((row) => ({ kind: text(row.kind), method: text(row.method), reason: text(row.reason), count: num(row.count), amount: num(row.amount) }));
-    const shares: TipShareRow[] = (raw.tipShares ?? []).map((row) => ({ name: text(row.name), amount: num(row.amount), shifts: num(row.shifts) }));
+    const voided: VoidRow[] = voidRows.map((row) => ({
+        reason: text(row.reason),
+        by: text(row.staff),
+        count: num(row.count),
+        quantity: num(row.quantity),
+        amount: num(row.amount)
+    }));
+    const methodRows: MethodRow[] = raw.methods.map((row) => ({
+        method: text(row.method),
+        count: num(row.count),
+        amount: num(row.amount),
+        tips: num(row.tips)
+    }));
+    const refundRows: RefundRow[] = raw.refunds.map((row) => ({
+        kind: text(row.kind),
+        method: text(row.method),
+        reason: text(row.reason),
+        count: num(row.count),
+        amount: num(row.amount)
+    }));
+    const shares: TipShareRow[] = (raw.tipShares ?? []).map((row) => ({
+        name: text(row.name),
+        amount: num(row.amount),
+        shifts: num(row.shifts)
+    }));
     const walk = raw.walkouts[0] ?? {};
     const before = raw.previous[0] ?? {};
     return {
@@ -333,7 +396,12 @@ export function readRows(raw: {
             refunds: refundRows,
             walkouts: { count: num(walk.count), lost: num(walk.lost) },
             remakes: { count: num(remake?.count), quantity: num(remake?.quantity) },
-            previous: { orders: num(before.orders), sales: num(before.sales), covers: num(before.covers), refunded: num(before.refunded) },
+            previous: {
+                orders: num(before.orders),
+                sales: num(before.sales),
+                covers: num(before.covers),
+                refunded: num(before.refunded)
+            },
             tipShares: shares
         },
         sums: {
@@ -381,18 +449,46 @@ export interface ReportVenue {
     readonly dayEndsAt: number;
 }
 
-const VENUE_FIELDS = { id: true, name: true, currency: true, country: true, timeZone: true, dayEndsAt: true } as const;
+const VENUE_FIELDS = {
+    id: true,
+    name: true,
+    currency: true,
+    country: true,
+    timeZone: true,
+    dayEndsAt: true
+} as const;
 const VENUE_ORDER = [{ position: "asc" as const }, { createdAt: "asc" as const }];
 
-type VenueRow = { id: string; name: string; currency: string; country: string; timeZone: string; dayEndsAt: number };
+type VenueRow = {
+    id: string;
+    name: string;
+    currency: string;
+    country: string;
+    timeZone: string;
+    dayEndsAt: number;
+};
 
 function asReportVenue(venue: VenueRow, readerZone?: string | null): ReportVenue {
-    return { id: venue.id, name: venue.name, currency: venue.currency, zone: venueZone(venue, readerZone), dayEndsAt: venue.dayEndsAt };
+    return {
+        id: venue.id,
+        name: venue.name,
+        currency: venue.currency,
+        zone: venueZone(venue, readerZone),
+        dayEndsAt: venue.dayEndsAt
+    };
 }
 
 /** The venue asked for (or the first one) with the zone its days are counted in and when they end. */
-export async function reportVenue(venueId: string | null, readerZone?: string | null, shelf: Prisma.HospitalityVenueWhereInput = {}): Promise<ReportVenue | null> {
-    const venue = await prisma.hospitalityVenue.findFirst({ where: { ...(venueId ? { id: venueId } : {}), ...shelf }, orderBy: VENUE_ORDER, select: VENUE_FIELDS });
+export async function reportVenue(
+    venueId: string | null,
+    readerZone?: string | null,
+    shelf: Prisma.HospitalityVenueWhereInput = {}
+): Promise<ReportVenue | null> {
+    const venue = await prisma.hospitalityVenue.findFirst({
+        where: { ...(venueId ? { id: venueId } : {}), ...shelf },
+        orderBy: VENUE_ORDER,
+        select: VENUE_FIELDS
+    });
     return venue ? asReportVenue(venue, readerZone) : null;
 }
 
@@ -407,15 +503,36 @@ export interface VenueChoice {
 export const VENUE_CHOICES = 200;
 
 /** `shelf` narrows the venues to the open workspace's (see `shelf.ts`); empty for an API key. */
-export async function venueChoices(shelf: Prisma.HospitalityVenueWhereInput = {}): Promise<VenueChoice[]> {
-    return prisma.hospitalityVenue.findMany({ where: shelf, orderBy: VENUE_ORDER, select: { id: true, name: true, currency: true }, take: VENUE_CHOICES });
+export async function venueChoices(
+    shelf: Prisma.HospitalityVenueWhereInput = {}
+): Promise<VenueChoice[]> {
+    return prisma.hospitalityVenue.findMany({
+        where: shelf,
+        orderBy: VENUE_ORDER,
+        select: { id: true, name: true, currency: true },
+        take: VENUE_CHOICES
+    });
 }
 
 /** One venue's report for a range, as of `now`. */
-export async function salesReport(venue: ReportVenue, input: Pick<ReportInput, "preset" | "from" | "to">, now: Date = new Date()): Promise<SalesReport> {
+export async function salesReport(
+    venue: ReportVenue,
+    input: Pick<ReportInput, "preset" | "from" | "to">,
+    now: Date = new Date()
+): Promise<SalesReport> {
     const range = resolveRange(input, venue.zone, now, venue.dayEndsAt);
     const run = (sql: Prisma.Sql) => prisma.$queryRaw<Raw[]>(sql);
-    const [orders, productRows, adjustmentRows, voidRows, methodRows, walkoutRows, refundRows, previous, shareRows] = await prisma.$transaction(
+    const [
+        orders,
+        productRows,
+        adjustmentRows,
+        voidRows,
+        methodRows,
+        walkoutRows,
+        refundRows,
+        previous,
+        shareRows
+    ] = await prisma.$transaction(
         [
             run(orderGroups(venue.id, range)),
             run(products(venue.id, range)),
@@ -429,12 +546,29 @@ export async function salesReport(venue: ReportVenue, input: Pick<ReportInput, "
         ],
         { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead }
     );
-    const { rows, sums } = readRows({ orders, products: productRows, adjustments: adjustmentRows, voids: voidRows, methods: methodRows, walkouts: walkoutRows, refunds: refundRows, previous, tipShares: shareRows });
-    return withSums(foldReport(rows, range, { id: venue.id, name: venue.name, currency: venue.currency }), sums);
+    const { rows, sums } = readRows({
+        orders,
+        products: productRows,
+        adjustments: adjustmentRows,
+        voids: voidRows,
+        methods: methodRows,
+        walkouts: walkoutRows,
+        refunds: refundRows,
+        previous,
+        tipShares: shareRows
+    });
+    return withSums(
+        foldReport(rows, range, { id: venue.id, name: venue.name, currency: venue.currency }),
+        sums
+    );
 }
 
 /** The report a manager asked for: their venue (or the first), refused when there is none to read. */
-export async function readReport(input: ReportInput, now: Date = new Date(), shelf: Prisma.HospitalityVenueWhereInput = {}): Promise<SalesReport | null> {
+export async function readReport(
+    input: ReportInput,
+    now: Date = new Date(),
+    shelf: Prisma.HospitalityVenueWhereInput = {}
+): Promise<SalesReport | null> {
     const venue = await reportVenue(input.venueId, input.zone, shelf);
     if (!venue) {
         if (input.venueId) throw new HospitalityRefusal("orders.gone");
@@ -450,16 +584,29 @@ const AT_ONCE = 4;
  * Every venue's report for the same period, each on its own days, put
  * together per currency. Null with no venue at all.
  */
-export async function readAllVenues(input: ReportInput, now: Date = new Date(), shelf: Prisma.HospitalityVenueWhereInput = {}): Promise<AllVenuesReport | null> {
+export async function readAllVenues(
+    input: ReportInput,
+    now: Date = new Date(),
+    shelf: Prisma.HospitalityVenueWhereInput = {}
+): Promise<AllVenuesReport | null> {
     const [rows, count] = await Promise.all([
-        prisma.hospitalityVenue.findMany({ where: shelf, orderBy: VENUE_ORDER, select: VENUE_FIELDS, take: ALL_VENUES_CAP }),
+        prisma.hospitalityVenue.findMany({
+            where: shelf,
+            orderBy: VENUE_ORDER,
+            select: VENUE_FIELDS,
+            take: ALL_VENUES_CAP
+        }),
         prisma.hospitalityVenue.count({ where: shelf })
     ]);
     if (rows.length === 0) return null;
     const venues = rows.map((row) => asReportVenue(row, input.zone));
     const reports: SalesReport[] = [];
     for (let i = 0; i < venues.length; i += AT_ONCE) {
-        reports.push(...(await Promise.all(venues.slice(i, i + AT_ONCE).map((venue) => salesReport(venue, input, now)))));
+        reports.push(
+            ...(await Promise.all(
+                venues.slice(i, i + AT_ONCE).map((venue) => salesReport(venue, input, now))
+            ))
+        );
     }
     return allVenues(reports, count - rows.length);
 }
@@ -469,8 +616,13 @@ export async function readAllVenues(input: ReportInput, now: Date = new Date(), 
  * picked "All venues" and there is more than one - every venue's, and the
  * venues to pick from either way.
  */
-export async function readReports(input: ReportInput, now: Date = new Date(), shelf: Prisma.HospitalityVenueWhereInput = {}): Promise<{ report: SalesReport | null; all: AllVenuesReport | null; venues: VenueChoice[] }> {
+export async function readReports(
+    input: ReportInput,
+    now: Date = new Date(),
+    shelf: Prisma.HospitalityVenueWhereInput = {}
+): Promise<{ report: SalesReport | null; all: AllVenuesReport | null; venues: VenueChoice[] }> {
     const venues = await venueChoices(shelf);
-    if (input.all && venues.length > 1) return { report: null, all: await readAllVenues(input, now, shelf), venues };
+    if (input.all && venues.length > 1)
+        return { report: null, all: await readAllVenues(input, now, shelf), venues };
     return { report: await readReport(input, now, shelf), all: null, venues };
 }

@@ -52,6 +52,7 @@ import {
 } from "@polaris/ui";
 import { WeekdayPicker } from "@/components/weekday-picker";
 import { NotificationGroupMark } from "@/components/notification-group-mark";
+import { notificationGroupGate } from "@/lib/notifications/group-apps";
 import { useDisplayFormat } from "@/components/display-format";
 import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
@@ -127,9 +128,11 @@ export function EventGroups({
     useEffect(() => setOpen(readOpenGroups()), []);
     // A group with no rule handed in is one the account cannot open: the page
     // leaves out the rules of apps it has no access to.
-    const groups = core.notificationGroups().filter((group) =>
-        core.notificationEvents().some((entry) => entry.group === group && state.has(entry.id))
-    );
+    const groups = core
+        .notificationGroups()
+        .filter((group) =>
+            core.notificationEvents().some((entry) => entry.group === group && state.has(entry.id))
+        );
 
     function toggle(group: string) {
         setOpen((current) => {
@@ -141,12 +144,23 @@ export function EventGroups({
         });
     }
 
+    // An app muted as a whole sits inside its own group's card when it has
+    // one (Chat's missed calls and its messages are one Chat card); only an app
+    // with no group on the page keeps a card of its own.
+    const foldedInto = new Map<string, core.AppHoldId>();
+    for (const group of groups) {
+        const app = appHolds.find((id) => notificationGroupGate(group) === id);
+        if (app) foldedInto.set(group, app);
+    }
+    const folded = new Set(foldedInto.values());
+
     return (
         <div className="flex flex-col gap-2">
             {groups.map((group) => (
                 <EventGroup
                     key={group}
                     group={group}
+                    appHold={foldedInto.get(group)}
                     open={open.has(group)}
                     onToggle={() => toggle(group)}
                     state={state}
@@ -155,9 +169,11 @@ export function EventGroups({
                     hold={hold}
                 />
             ))}
-            {appHolds.map((app) => (
-                <AppHoldCard key={app} app={app} hold={hold} />
-            ))}
+            {appHolds
+                .filter((app) => !folded.has(app))
+                .map((app) => (
+                    <AppHoldCard key={app} app={app} hold={hold} />
+                ))}
         </div>
     );
 }
@@ -177,7 +193,10 @@ function AppHoldCard({ app, hold }: { app: core.AppHoldId; hold: HoldControls })
                     <span className={cn(settingType.body, "truncate font-semibold")} title={label}>
                         {label}
                     </span>
-                    <span className={cn(settingType.hint, "hidden truncate sm:inline")} title={hint}>
+                    <span
+                        className={cn(settingType.hint, "hidden truncate sm:inline")}
+                        title={hint}
+                    >
                         {hint}
                     </span>
                 </div>
@@ -190,6 +209,7 @@ function AppHoldCard({ app, hold }: { app: core.AppHoldId; hold: HoldControls })
 
 export function EventGroup({
     group,
+    appHold,
     open,
     onToggle,
     state,
@@ -198,6 +218,9 @@ export function EventGroup({
     hold
 }: {
     group: core.NotificationGroup;
+    /** The app muted as a whole that this group belongs to: its mute is the
+     *  first row of the card, and shows on the header while it holds. */
+    appHold?: core.AppHoldId;
     open: boolean;
     onToggle: () => void;
     state: Map<string, core.NotificationRule>;
@@ -211,6 +234,7 @@ export function EventGroup({
     const target: core.HoldTarget = { kind: "group", id: group };
     const label = groupLabel(t, group);
     const panelId = `notify-group-${group}`;
+    const appTarget: core.HoldTarget | null = appHold ? { kind: "app", id: appHold } : null;
 
     return (
         <Card className="overflow-visible">
@@ -233,15 +257,44 @@ export function EventGroup({
                     <span className={cn(settingType.body, "truncate font-semibold")} title={label}>
                         {label}
                     </span>
-                    <span className={cn(settingType.hint, "min-w-0 max-w-full shrink-0 truncate")} title={t("holds.summary", { on, total })}>
+                    <span
+                        className={cn(settingType.hint, "min-w-0 max-w-full shrink-0 truncate")}
+                        title={t("holds.summary", { on, total })}
+                    >
                         {t("holds.summary", { on, total })}
                     </span>
                 </button>
+                {appTarget ? <HoldState target={appTarget} hold={hold} compact /> : null}
                 <HoldState target={target} hold={hold} compact />
                 <HoldMenu target={target} name={label} hold={hold} />
             </div>
             {open ? (
                 <ul id={panelId} className="divide-y divide-border border-t border-border">
+                    {appHold && appTarget ? (
+                        <li className="flex items-center gap-1 px-3 py-2">
+                            <div className="min-w-0 flex-1">
+                                <p
+                                    className={cn(settingType.body, "truncate font-medium")}
+                                    title={t(`appHolds.${appHold}`)}
+                                >
+                                    {t(`appHolds.${appHold}`)}
+                                </p>
+                                <p
+                                    className={cn(settingType.hint, "truncate")}
+                                    title={t(`appHolds.${appHold}Hint`)}
+                                >
+                                    {t(`appHolds.${appHold}Hint`)}
+                                </p>
+                            </div>
+                            <HoldState target={appTarget} hold={hold} compact />
+                            <HoldMenu
+                                target={appTarget}
+                                name={t(`appHolds.${appHold}`)}
+                                hold={hold}
+                                schedulable={false}
+                            />
+                        </li>
+                    ) : null}
                     {events.map((entry) => {
                         const rule = state.get(entry.id);
                         if (!rule) return null;
@@ -254,7 +307,10 @@ export function EventGroup({
                             >
                                 <div className="min-w-0 sm:flex-1">
                                     <div className="flex min-w-0 items-center gap-2">
-                                        <p className={cn(settingType.body, "truncate font-medium")} title={name}>
+                                        <p
+                                            className={cn(settingType.body, "truncate font-medium")}
+                                            title={name}
+                                        >
                                             {name}
                                         </p>
                                         {core.isMuted(rule) ? (
@@ -348,7 +404,9 @@ function HoldState({
     }
 
     return (
-        <div className={cn(settingType.hint, "mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5")}>
+        <div
+            className={cn(settingType.hint, "mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5")}
+        >
             {muted ? (
                 <span className="flex min-w-0 items-center gap-1">
                     <BellOff className="size-3.5 shrink-0" aria-hidden />
@@ -698,7 +756,8 @@ function Chip({
             title={title ?? label}
             aria-pressed={on}
             className={cn(
-                settingType.small, "inline-flex max-w-48 items-center gap-1 rounded-full border px-2 py-0.5 font-medium transition-colors",
+                settingType.small,
+                "inline-flex max-w-48 items-center gap-1 rounded-full border px-2 py-0.5 font-medium transition-colors",
                 on
                     ? "border-transparent bg-primary/15 text-primary"
                     : "border-border bg-muted text-muted-foreground hover:text-foreground",

@@ -92,6 +92,7 @@ export async function sectionMetadata(id: PolarSettingsSection): Promise<Metadat
         api: t("gatewayApi.nav"),
         "coding-tools": t("settings.nav.codingTools"),
         environments: t("environments.nav"),
+        "code-review": t("codeReview.nav"),
         providers: t("settings.nav.providers"),
         marketplace: t("settings.nav.marketplace"),
         usage: t("settings.nav.usage"),
@@ -511,6 +512,9 @@ export async function SettingsSectionPage({
         }
         case "data":
             return <DataSettings />;
+        case "code-review":
+            // A page of its own (`code-review/page.tsx`).
+            redirect(settingsSection("code-review"));
     }
 }
 

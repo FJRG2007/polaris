@@ -7,9 +7,10 @@
 
 import { cn, settingType } from "@polaris/ui";
 import { doNotDisturbOf } from "@/lib/presence-service";
-import { getTranslations } from "@/lib/i18n/request";
+import { getLocale, getTranslations } from "@/lib/i18n/request";
 import { accessFor, requireUser, sessionCan } from "@/lib/session";
 import { reachableApps } from "@/lib/app-access";
+import { aliasedAppId } from "@/lib/app-aliases";
 import { notificationEvent } from "@polaris/core";
 import { visibleNotificationGroups } from "@/lib/notifications/group-apps";
 import { listDeliveries } from "@/lib/notification-service";
@@ -23,9 +24,8 @@ import { listDestinations } from "@/lib/notifications/destinations";
 import { listSmsSenders } from "@/lib/notifications/sms-service";
 import { NotificationsPageView } from "./notifications-page-view";
 import { prisma } from "@polaris/db";
-import { inGameChoice } from "@/lib/chat/in-game-choice";
 import { clearsOnVisit } from "@/lib/badge-seen";
-import { chatRelayReady, relaysChatToGames } from "@/lib/app-extensions/registry";
+import { appNotificationSettingsFor } from "@/lib/notifications/app-settings";
 
 export const dynamic = "force-dynamic";
 
@@ -37,8 +37,6 @@ export default async function NotificationsPage() {
         destinations,
         senders,
         deliveries,
-        inGameOffered,
-        inGameReady,
         account,
         quietHours,
         display,
@@ -51,13 +49,9 @@ export default async function NotificationsPage() {
         listDestinations(user.id),
         listSmsSenders(user.id),
         listDeliveries(user.id),
-        // Offered only where an installed app can show a message in a game.
-        relaysChatToGames().catch(() => false),
-        // And chosen only once a server knows which of its players is them.
-        chatRelayReady(user.id).catch(() => false),
         prisma.user.findUnique({
             where: { id: user.id },
-            select: { inGameMessages: true, badgesClearOnVisit: true }
+            select: { badgesClearOnVisit: true }
         }),
         getQuietHours(user.id),
         resolveDisplayPreferencesFor(user.id),
@@ -72,11 +66,17 @@ export default async function NotificationsPage() {
         reachableApps(accessFor(user))
     ]);
     const reachable = new Set(apps.map((app) => app.id));
+    // What the installed apps declared for their own cards: unreadable, it only means none are drawn.
+    const appSettings = await appNotificationSettingsFor(
+        user.id,
+        reachable,
+        await getLocale()
+    ).catch(() => []);
     const groups = new Set(visibleNotificationGroups(reachable));
     const shownRules = rules.filter((entry) => {
         const group = notificationEvent(entry.event)?.group;
         // An installed app's own kinds (`<app>.<kind>`) only to who can open that app.
-        if (group === "apps") return reachable.has(entry.event.split(".")[0] ?? "");
+        if (group === "apps") return reachable.has(aliasedAppId(entry.event.split(".")[0] ?? ""));
         return group !== undefined && groups.has(group);
     });
 
@@ -86,15 +86,16 @@ export default async function NotificationsPage() {
                 <h1 className="text-[1.0625rem] font-semibold tracking-tight">
                     {t("settings.page.title")}
                 </h1>
-                <p className={cn(settingType.body, "text-muted-foreground")}>{t("settings.page.intro")}</p>
+                <p className={cn(settingType.body, "text-muted-foreground")}>
+                    {t("settings.page.intro")}
+                </p>
             </div>
             <NotificationsPageView
                 rules={shownRules}
                 destinations={destinations}
                 senders={senders}
                 deliveries={deliveries}
-                messagesInGame={inGameOffered ? inGameChoice(account?.inGameMessages) : null}
-                inGameReady={inGameReady}
+                appSettings={appSettings}
                 quiet={{ hours: quietHours, timeZone: display.timeZone }}
                 paused={paused?.on ? paused : null}
                 holds={holds}

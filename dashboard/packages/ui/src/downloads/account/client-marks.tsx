@@ -32,6 +32,7 @@
 
 import { cn } from "../../index";
 import { mark } from "./brand-icons";
+import { PolarisStar } from "../../shell/app-shell";
 import { useId, type SVGProps } from "react";
 import type { VaultClientKind } from "@polaris/core";
 import {
@@ -388,9 +389,8 @@ export function BrowserMark({ browser, className }: { browser: string; className
     if (browser === "Edge") return <EdgeMark className={size} />;
     if (browser === "Opera") return <OperaMark className={size} />;
     if (browser === "Vivaldi") return <VivaldiMark className={size} />;
-    // The Polaris desktop app: the same glyph its connected-client row draws.
-    if (browser === "Polaris Desktop")
-        return <Monitor aria-hidden className={cn(size, "text-muted-foreground")} />;
+    // Polaris' own apps (desktop and phone) wear Polaris' mark, not a stand-in glyph.
+    if (/^Polaris (Desktop|Mobile)\b/.test(browser)) return <PolarisStar className={cn(size, "shrink-0 text-primary")} />;
     return <Globe aria-hidden className={cn(size, "text-muted-foreground")} />;
 }
 

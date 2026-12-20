@@ -340,6 +340,22 @@ export class HostdClient {
     }
 
     /**
+     * How the disks of the host are doing, as the daemon read them: NVMe health
+     * logs, kernel I/O errors, filesystem error counts. The report is returned as
+     * parsed JSON for `lib/disk-health` to validate; null from a daemon that
+     * predates the call, or whose reading did not finish.
+     */
+    public async hostDiskHealth(): Promise<unknown | null> {
+        const response = await this.call("GET", "/v1/host/disk-health");
+        if (response.status === 404 || response.status === 504) return null;
+        if (response.status !== 200) {
+            throw new Error(`hostd disk health reading failed (${response.status})`);
+        }
+        const parsed = JSON.parse(response.body) as { report?: unknown };
+        return parsed.report ?? null;
+    }
+
+    /**
      * The addresses on the host's own interfaces (the dashboard only sees its
      * docker bridge). Null from a daemon that predates the call.
      */
@@ -352,6 +368,51 @@ export class HostdClient {
         const parsed = JSON.parse(response.body) as { addresses?: unknown };
         if (!Array.isArray(parsed.addresses)) return null;
         return parsed.addresses.filter((entry): entry is string => typeof entry === "string");
+    }
+
+    /**
+     * Bring the host to exactly these legs: VLAN subinterfaces on its LAN
+     * interface so Polaris sits on the isolated networks the router serves.
+     * `{ update: true }` from a daemon that predates the call; a refusal throws
+     * with the daemon's sentence.
+     */
+    public async setNetworkLegs(
+        legs: ReadonlyArray<{ vlan: number; address: string; prefix: number; portal?: boolean }>
+    ): Promise<HostdLegsReport | { update: true }> {
+        const response = await this.call("POST", "/v1/host/legs", JSON.stringify({ legs }));
+        if (response.status === 404 || response.status === 501) return { update: true };
+        if (response.status !== 200) throw new Error(response.body.trim() || `hostd legs failed (${response.status})`);
+        return JSON.parse(response.body) as HostdLegsReport;
+    }
+
+    /**
+     * Send a WS-Discovery probe out of every leg and return what answered:
+     * the dashboard sits behind docker's bridge, where multicast cannot leave.
+     * Null from a daemon that predates the call.
+     */
+    public async probeNetworkLegs(
+        message: string,
+        windowMs?: number
+    ): Promise<Array<{ from: string; leg: string; body: string }> | null> {
+        const response = await this.call(
+            "POST",
+            "/v1/host/legs/probe",
+            JSON.stringify({ message, window_ms: windowMs })
+        );
+        if (response.status === 404 || response.status === 501) return null;
+        if (response.status !== 200) throw new Error(`hostd leg probe failed (${response.status})`);
+        const parsed = JSON.parse(response.body) as { answers?: unknown };
+        return Array.isArray(parsed.answers)
+            ? (parsed.answers as Array<{ from: string; leg: string; body: string }>)
+            : [];
+    }
+
+    /** The legs the host holds, its LAN interface and that interface's MAC. Null from an older daemon. */
+    public async networkLegs(): Promise<HostdLegsReport | null> {
+        const response = await this.call("GET", "/v1/host/legs");
+        if (response.status === 404 || response.status === 501) return null;
+        if (response.status !== 200) throw new Error(`hostd legs reading failed (${response.status})`);
+        return JSON.parse(response.body) as HostdLegsReport;
     }
 
     /**
@@ -605,9 +666,15 @@ export class HostdClient {
         contextTar: Buffer,
         builder: "docker" | "nixpacks" = "docker",
         root = "",
-        options: { readonly target?: string; readonly buildArgs?: Readonly<Record<string, string>> } = {}
+        options: {
+            readonly target?: string;
+            readonly buildArgs?: Readonly<Record<string, string>>;
+        } = {}
     ): Promise<IncomingMessage> {
-        const args = options.buildArgs && Object.keys(options.buildArgs).length > 0 ? options.buildArgs : null;
+        const args =
+            options.buildArgs && Object.keys(options.buildArgs).length > 0
+                ? options.buildArgs
+                : null;
         return this.callStream("POST", "/v1/deploy/build", contextTar, {
             // Only sent when set: a daemon too old to read them ignores them, and the
             // caller checks its capability before asking for either.
@@ -826,11 +893,14 @@ export class HostdClient {
     }
 
     /** Create an interactive exec in a container; returns the exec id. */
-    public async execCreate(spec: {
-        container: string;
-        cmd: string[];
-        tty?: boolean;
-    }, options?: CallOptions): Promise<string> {
+    public async execCreate(
+        spec: {
+            container: string;
+            cmd: string[];
+            tty?: boolean;
+        },
+        options?: CallOptions
+    ): Promise<string> {
         const response = await this.call("POST", "/v1/deploy/exec/create", JSON.stringify(spec), {
             idleMs: EXEC_OPEN_MS,
             ...options
@@ -883,7 +953,11 @@ export class HostdClient {
             const onClose = (): void => fail(new Error("hostd closed the exec before it started"));
             const onTimeout = (): void => fail(new Error("hostd did not start the exec in time"));
             const onAbort = (): void =>
-                fail(options?.signal?.reason instanceof Error ? options.signal.reason : new Error("aborted"));
+                fail(
+                    options?.signal?.reason instanceof Error
+                        ? options.signal.reason
+                        : new Error("aborted")
+                );
             socket.once("error", onError);
             socket.once("close", onClose);
             socket.setTimeout(options?.idleMs ?? EXEC_OPEN_MS);
@@ -907,7 +981,8 @@ export class HostdClient {
                 buffer = Buffer.concat([buffer, chunk]);
                 const end = buffer.indexOf("\r\n\r\n");
                 if (end === -1) {
-                    if (buffer.length > 16 * 1024) fail(new Error("hostd exec start header too large"));
+                    if (buffer.length > 16 * 1024)
+                        fail(new Error("hostd exec start header too large"));
                     return;
                 }
                 socket.off("data", onData);
@@ -988,7 +1063,8 @@ export class HostdClient {
                 // than leaving it pending with nothing left to resolve it.
                 res.on("error", reject);
                 res.on("close", () => {
-                    if (!res.complete) reject(new Error(`hostd ${path} ended before its answer did`));
+                    if (!res.complete)
+                        reject(new Error(`hostd ${path} ended before its answer did`));
                 });
             });
             req.setTimeout(options?.idleMs ?? CALL_IDLE_MS, () =>
@@ -1029,6 +1105,13 @@ function isHealth(value: unknown): value is HostdHealth {
         "systemd",
         "autoUpdate"
     ].every((key) => typeof flags[key] === "boolean");
+}
+
+/** What a daemon reports about its legs. */
+export interface HostdLegsReport {
+    parent: string;
+    mac: string | null;
+    legs: Array<{ vlan: number; name: string; address: string; prefix: number }>;
 }
 
 /** One UPS a host daemon found on its USB bus. */

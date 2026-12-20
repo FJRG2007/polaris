@@ -1092,7 +1092,9 @@ function TrackerPanel({
                     </span>
                 </label>
 
-                {data.site.trackerEnabled ? (
+                {data.site.trackerEnabled && scope === "polaris" ? (
+                    <p className="text-xs text-muted-foreground">{t("tracker.builtIn")}</p>
+                ) : data.site.trackerEnabled ? (
                     <div className="flex flex-col gap-2">
                         <span className="text-xs font-medium text-muted-foreground">
                             {t("tracker.paste")}

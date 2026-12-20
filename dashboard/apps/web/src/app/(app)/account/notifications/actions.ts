@@ -13,8 +13,8 @@ import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import * as webPush from "@/lib/notifications/web-push";
 import { prisma } from "@polaris/db";
-import { requireUser } from "@/lib/session";
-import { getTranslations } from "@/lib/i18n/request";
+import { accessFor, requireUser } from "@/lib/session";
+import { getLocale, getTranslations } from "@/lib/i18n/request";
 import { applyHoldMute } from "@/lib/app-mutes";
 import { rateLimit } from "@/lib/rate-limit-service";
 import { testDestination } from "@/lib/notifications/dispatch";
@@ -58,30 +58,50 @@ import {
     type NotificationPage
 } from "@/lib/notification-service";
 import { openShelfFor } from "@/lib/workspace-scope";
-import { chatRelayReady } from "@/lib/app-extensions/registry";
-import { IN_GAME_CHOICES, storedInGame, type InGameChoice } from "@/lib/chat/in-game-choice";
+import { reachableApps } from "@/lib/app-access";
+import { entryText } from "@/lib/apps/runtime-catalog-schema";
+import { declaredNotificationSettings } from "@/lib/apps/app-notification-settings";
+import { saveAppNotificationSetting } from "@/lib/notifications/app-settings";
 
 /**
- * Which of this account's Chat messages are shown inside the game it is playing
- * on. Saved on the account, so it holds on every device.
+ * Save one of the choices an installed app declares for its notification card.
+ * Saved on the account, so it holds on every device.
  */
-export async function setMessagesInGameAction(
-    choice: unknown
-): Promise<{ choice?: InGameChoice; error?: string }> {
+export async function setAppNotificationSettingAction(
+    appId: unknown,
+    settingId: unknown,
+    value: unknown
+): Promise<{ value?: string; error?: string }> {
     const user = await requireUser();
-    const parsed = z.enum(IN_GAME_CHOICES).safeParse(choice);
-    if (!parsed.success)
-        return { error: (await getTranslations("accountNotifications"))("errors.notSaved") };
-    // The same test the screen draws from: nothing to choose until a server
-    // knows which of its players is this account.
-    if (!(await chatRelayReady(user.id).catch(() => false))) {
-        return { error: (await getTranslations("accountNotifications"))("inGame.notReady") };
+    const t = await getTranslations("accountNotifications");
+    const parsed = z
+        .object({
+            appId: z.string().max(48),
+            settingId: z.string().max(40),
+            value: z.string().max(32)
+        })
+        .safeParse({ appId, settingId, value });
+    if (!parsed.success) return { error: t("errors.notSaved") };
+    const reachable = new Set((await reachableApps(accessFor(user))).map((app) => app.id));
+    const saved = await saveAppNotificationSetting(
+        user.id,
+        reachable,
+        parsed.data.appId,
+        parsed.data.settingId,
+        parsed.data.value
+    );
+    if (saved.ok) return { value: parsed.data.value };
+    if (saved.refusal === "unavailable") {
+        // Said in the app's own words, the same sentence the card shows in its place.
+        const words = declaredNotificationSettings(parsed.data.appId).find(
+            (one) => one.id === parsed.data.settingId
+        );
+        const message = words?.unavailable
+            ? entryText(words.unavailable.message, await getLocale())
+            : null;
+        return { error: message ?? t("errors.notSaved") };
     }
-    await prisma.user.update({
-        where: { id: user.id },
-        data: { inGameMessages: storedInGame(parsed.data) }
-    });
-    return { choice: parsed.data };
+    return { error: t("errors.notSaved") };
 }
 
 /**

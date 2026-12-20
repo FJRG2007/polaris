@@ -238,6 +238,27 @@ export const AGENT_HOME_ENV: readonly string[] = [
 ];
 
 /**
+ * The PATH the agent has, for a command run in the machine through the daemon's
+ * exec rather than inside the session's window.
+ *
+ * An exec is root with the container's own environment, and the tools are
+ * installed for the agent: in `$POLARIS_HOME/.npm-global/bin` (npm) or
+ * `.local/bin` (the vendors' scripts), or the session's `bin` (Polaris's own
+ * agent). None of them is on that PATH, so a probe for `codex` answered "not
+ * found" on a machine where the agent was running happily - and Chat took that
+ * for a Codex that was not there.
+ */
+export const AGENT_EXEC_PATH =
+    'if [ -n "$POLARIS_HOME" ]; then PATH="$POLARIS_HOME/.npm-global/bin:$POLARIS_HOME/.local/bin:$PATH"; fi; ' +
+    'if [ -n "$POLARIS_STATE_DIR" ] && [ -d "$POLARIS_STATE_DIR/bin" ]; then PATH="$POLARIS_STATE_DIR/bin:$PATH"; fi; ' +
+    "export PATH";
+
+/** A command that finds the agent's tools where the agent does. */
+export function withAgentPath(command: string): string {
+    return `${AGENT_EXEC_PATH}\n${command}`;
+}
+
+/**
  * Who the agent will be, and the home it keeps.
  *
  * First, because everything after it depends on both. The account is decided

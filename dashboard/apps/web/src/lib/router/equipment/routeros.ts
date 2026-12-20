@@ -12,6 +12,7 @@
  */
 
 import type { Transport } from "./transport";
+import { MAX_PORTS, totalsOf, type PortTotals } from "../ports";
 
 /** A record as RouterOS sends it: every value a string. */
 export type RosRecord = Readonly<Record<string, string>>;
@@ -28,6 +29,34 @@ export class RouterOsError extends Error {
         super(detail || code);
         this.name = "RouterOsError";
     }
+}
+
+/** Field names whose values never reach a log. */
+const SECRET_FIELD = /pass|secret|key|token|script|contents/i;
+
+/** Menus where a field the pattern above does not catch is a credential: a voucher's code is a Hotspot user's `name`. */
+const SECRET_BY_MENU: Readonly<Record<string, readonly string[]>> = {
+    "/ip/hotspot/user": ["name"]
+};
+
+/** A request body as a log line: field names and values, secrets and file contents hidden. */
+export function loggable(body: unknown, path = ""): string {
+    if (typeof body !== "object" || body === null) return "";
+    const menu = path.replace(/\/\*[0-9A-F]+$/, "");
+    const secret = SECRET_BY_MENU[menu] ?? [];
+    return JSON.stringify(
+        Object.fromEntries(
+            Object.entries(body).map(([field, value]) => [
+                field,
+                SECRET_FIELD.test(field) || secret.includes(field)
+                    ? "[hidden]"
+                    : (typeof value === "object" ? JSON.stringify(value) : String(value)).slice(
+                          0,
+                          120
+                      )
+            ])
+        )
+    );
 }
 
 export interface RosTarget {
@@ -85,12 +114,21 @@ export class RouterOs {
             },
             body: body === undefined ? undefined : JSON.stringify(body)
         });
-        if (answer.status >= 300)
+        if (answer.status >= 300) {
+            // A write the router refused: the screen says so in one sentence, so the
+            // router's own reason is kept here, where it can be read.
+            if (method !== "GET")
+                console.error(
+                    `polaris: RouterOS refused ${method} ${path} (${answer.status}):`,
+                    errorDetail(answer.text) || "no reason given",
+                    loggable(body, path)
+                );
             throw new RouterOsError(
                 refusalOf(answer.status),
                 answer.status,
                 errorDetail(answer.text)
             );
+        }
         if (answer.text.trim() === "") return null;
         try {
             return JSON.parse(answer.text);
@@ -100,10 +138,21 @@ export class RouterOs {
     }
 
     /** Every record of a menu, or one menu's single record (`/system/resource`). */
-    async list(menu: string, proplist?: readonly string[]): Promise<RosRecord[]> {
+    async list(
+        menu: string,
+        proplist?: readonly string[],
+        /** Only the records whose fields equal these: `{ list: "name" }`. */
+        where?: Readonly<Record<string, string>>
+    ): Promise<RosRecord[]> {
         if (!MENU.test(menu)) throw new Error(`bad menu ${menu}`);
-        const query = proplist?.length ? `?.proplist=${proplist.join(",")}` : "";
-        const reply = await this.call("GET", `${menu}${query}`);
+        const parts = [
+            ...(proplist?.length ? [`.proplist=${proplist.join(",")}`] : []),
+            ...Object.entries(where ?? {}).map(([field, value]) => {
+                if (!/^[a-z][a-z0-9-]*$/.test(field)) throw new Error(`bad field ${field}`);
+                return `${field}=${encodeURIComponent(value)}`;
+            })
+        ];
+        const reply = await this.call("GET", `${menu}${parts.length ? `?${parts.join("&")}` : ""}`);
         return (Array.isArray(reply) ? reply : [reply]).filter(isRecord);
     }
 
@@ -162,6 +211,8 @@ export interface RosWan {
     readonly gateway: string | null;
     /** The router routes the internet through this line right now. */
     readonly active: boolean;
+    /** A static line whose route the router itself marks unusable: its gateway or probe stopped answering. */
+    readonly unreachable?: boolean;
 }
 
 export interface RosStatus {
@@ -172,7 +223,14 @@ export interface RosStatus {
     readonly memoryUsed: number | null;
     readonly memoryTotal: number | null;
     readonly ports: readonly RosPort[];
+    /** Counted over every port the router has, whatever `ports` holds. */
+    readonly portTotals: PortTotals;
+    /** The router has more ports than `MAX_PORTS`: `ports` is the first of them. */
+    readonly portsTruncated: boolean;
     readonly wans: readonly RosWan[];
+    /** The ports the router itself keeps for internet providers, in use or not:
+     *  the members of its `WAN` interface list. */
+    readonly wanPorts: readonly string[];
 }
 
 /** What a status read asks for, all in parallel. */
@@ -182,6 +240,7 @@ export interface RosStatusReplies {
     readonly addresses: readonly RosRecord[];
     readonly routes: readonly RosRecord[];
     readonly dhcpClients: readonly RosRecord[];
+    readonly listMembers: readonly RosRecord[];
 }
 
 function number(value: string | undefined): number | null {
@@ -215,12 +274,16 @@ export function readStatus(replies: RosStatusReplies): RosStatus {
     const { resource } = replies;
     const free = number(resource["free-memory"]);
     const total = number(resource["total-memory"]);
-    const addressesOf = (name: string) =>
-        replies.addresses
-            .filter((one) => one.interface === name && !yes(one.disabled))
-            .map((one) => one.address ?? "")
-            .filter(Boolean);
-    const ports = replies.interfaces
+    // One pass over the addresses, not one per port: a stack has thousands of both.
+    const addressesBy = new Map<string, string[]>();
+    for (const one of replies.addresses) {
+        if (!one.interface || !one.address || yes(one.disabled)) continue;
+        const held = addressesBy.get(one.interface);
+        if (held) held.push(one.address);
+        else addressesBy.set(one.interface, [one.address]);
+    }
+    const addressesOf = (name: string) => addressesBy.get(name) ?? [];
+    const every = replies.interfaces
         .filter((one) => PHYSICAL.has(one.type ?? ""))
         .map((one) => ({
             name: one.name ?? "",
@@ -233,6 +296,7 @@ export function readStatus(replies: RosStatusReplies): RosStatus {
             addresses: addressesOf(one.name ?? "")
         }))
         .filter((one) => one.name !== "");
+    const ports = every.slice(0, MAX_PORTS);
     const defaults = replies.routes.filter((one) => one["dst-address"] === "0.0.0.0/0");
     const wans: RosWan[] = replies.dhcpClients.map((client) => {
         const gateway = client.gateway || null;
@@ -253,7 +317,10 @@ export function readStatus(replies: RosStatusReplies): RosStatus {
             status: "static",
             address: null,
             gateway: gateway || null,
-            active: yes(route.active)
+            active: yes(route.active),
+            unreachable:
+                !yes(route.disabled) &&
+                (yes(route.inactive) || /unreachable/i.test(route["gateway-status"] ?? ""))
         });
     }
     return {
@@ -264,17 +331,42 @@ export function readStatus(replies: RosStatusReplies): RosStatus {
         memoryUsed: free !== null && total !== null ? total - free : null,
         memoryTotal: total,
         ports,
-        wans
+        portTotals: totalsOf(every.map((one) => ({ up: one.running, disabled: one.disabled }))),
+        portsTruncated: every.length > ports.length,
+        wans,
+        wanPorts: wanPortsOf(replies.listMembers)
     };
 }
 
+/**
+ * The ports in the router's `WAN` interface list, which is where an operator says
+ * which ports are for providers. A port waiting for its line has no address and
+ * no route, so nothing else on the router tells it from a free one.
+ */
+export function wanPortsOf(members: readonly RosRecord[]): string[] {
+    const names = members
+        .filter((one) => one.list?.toUpperCase() === "WAN" && !yes(one.disabled))
+        .map((one) => one.interface ?? "")
+        .filter((name) => name !== "");
+    return [...new Set(names)];
+}
+
 export async function fetchStatus(router: RouterOs): Promise<RosStatus> {
-    const [resource, interfaces, addresses, routes, dhcpClients] = await Promise.all([
+    const [resource, interfaces, addresses, routes, dhcpClients, listMembers] = await Promise.all([
         router.one("/system/resource"),
-        router.list("/interface"),
-        router.list("/ip/address"),
+        router.list("/interface", ["name", "type", "running", "disabled", "comment"]),
+        router.list("/ip/address", ["interface", "address", "disabled"]),
         router.list("/ip/route"),
-        router.list("/ip/dhcp-client")
+        router.list("/ip/dhcp-client"),
+        // Only marks ports: a router that will not answer this still has a status.
+        router.list("/interface/list/member").catch(() => [])
     ]);
-    return readStatus({ resource, interfaces, addresses, routes, dhcpClients });
+    return readStatus({
+        resource,
+        interfaces,
+        addresses,
+        routes,
+        dhcpClients,
+        listMembers
+    });
 }

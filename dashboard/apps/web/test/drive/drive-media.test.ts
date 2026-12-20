@@ -50,8 +50,25 @@ describe("isMediaFolder", () => {
         expect(isMediaFolder(album)).toBe(true);
     });
 
-    it("is not one with too few files, however many are pictures", () => {
-        expect(isMediaFolder(["a.jpg", "b.jpg", "c.jpg"].map((name) => file(name)))).toBe(false);
+    it("is one at any size when it holds nothing but pictures and videos", () => {
+        expect(isMediaFolder([file("clip.mp4")])).toBe(true);
+        expect(isMediaFolder(["a.mkv", "b.avi", "c.mov"].map((name) => file(name)))).toBe(true);
+        expect(isMediaFolder([file("a.jpg"), file("b.mp4"), dir("Edits")])).toBe(true);
+    });
+
+    it("is not one with too few files when any of them is something else", () => {
+        expect(isMediaFolder(["a.jpg", "b.jpg", "notes.txt"].map((name) => file(name)))).toBe(
+            false
+        );
+    });
+
+    it("is not one at any size when folders outnumber its files", () => {
+        const root = [file("cover.jpg"), ...Array.from({ length: 4 }, (_, i) => dir(`d${i}`))];
+        expect(isMediaFolder(root)).toBe(false);
+    });
+
+    it("is not one when it holds no files at all", () => {
+        expect(isMediaFolder([dir("Edits")])).toBe(false);
     });
 
     it("is not one when documents are more than three in ten", () => {

@@ -8,7 +8,8 @@ import { fileURLToPath } from "node:url";
 import { join, dirname } from "node:path";
 import { catalogEntry } from "../app-catalog.mjs";
 import { SURFACES, assertManifest, manifestProblems } from "../app-manifest-rules.mjs";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, existsSync } from "node:fs";
+import { readAppPackage } from "../app-package.mjs";
+import { mkdirSync, mkdtempSync, readdirSync, existsSync } from "node:fs";
 
 const dashboard = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
@@ -133,7 +134,7 @@ test("every app under dashboard/apps declares every surface", () => {
     for (const name of readdirSync(apps)) {
         const file = join(apps, name, "package.json");
         if (!existsSync(file)) continue;
-        const pkg = JSON.parse(readFileSync(file, "utf8"));
+        const pkg = readAppPackage(file);
         if (!pkg.polaris) continue;
         assert.deepEqual(manifestProblems(pkg, join(apps, name)), [], name);
     }
@@ -170,9 +171,43 @@ test("every bundled app's organization permissions pass the group rule", () => {
     for (const name of readdirSync(apps)) {
         const file = join(apps, name, "package.json");
         if (!existsSync(file)) continue;
-        const pkg = JSON.parse(readFileSync(file, "utf8"));
+        const pkg = readAppPackage(file);
         if (!pkg.polaris?.orgPermissionDefs) continue;
-        const problems = manifestProblems(pkg).filter((problem) => problem.includes("orgPermissionDefs"));
+        const problems = manifestProblems(pkg).filter((problem) =>
+            problem.includes("orgPermissionDefs")
+        );
         assert.deepEqual(problems, [], name);
     }
+});
+
+test("a notification setting the host would refuse fails the build", () => {
+    const text = { "en-US": "Calls", "es-ES": "Llamadas" };
+    const options = (count) =>
+        Array.from({ length: count }, (_, index) => ({ value: `option-${index}`, label: text }));
+    const setting = (changes = {}) => ({
+        id: "ringCalls",
+        label: text,
+        description: text,
+        options: options(8),
+        default: "option-0",
+        ...changes
+    });
+    const problems = (settings) => {
+        const pkg = complete();
+        pkg.polaris.catalog.notificationSettings = settings;
+        return manifestProblems(pkg);
+    };
+    assert.deepEqual(problems([setting()]), []);
+    const one = { value: "All", label: text };
+    for (const bad of [
+        setting({ options: options(9) }),
+        setting({ options: options(1) }),
+        setting({ id: "ring-calls" }),
+        setting({ options: [one, ...options(2)], default: "option-0" })
+    ]) {
+        assert.equal(problems([bad]).length, 1);
+        assert.match(problems([bad])[0], /2 to 8 distinct options/);
+    }
+    const many = Array.from({ length: 9 }, (_, index) => setting({ id: `ring${index}` }));
+    assert.match(problems(many)[0], /at most 8/);
 });

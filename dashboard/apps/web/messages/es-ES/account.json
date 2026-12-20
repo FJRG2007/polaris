@@ -314,6 +314,7 @@
             "enforced": "Sesión cerrada por un límite del administrador",
             "device": "Sesión cerrada: este equipo está bloqueado",
             "compromised": "Sesión cerrada: usada desde otro navegador o red",
+            "expired": "Sesión cerrada: llegó a su límite de tiempo",
             "lockdown": "Rechazado: la cuenta está bloqueada"
         }
     },
@@ -769,6 +770,14 @@
                         "filters": "Lista JSON de filtros, como la lleva la dirección de Analítica",
                         "breakdown": "Lista de desgloses separada por comas; todos si se omite"
                     }
+                },
+                "postAnalyticsIdentify": {
+                    "summary": "Nombrar a un visitante de un sitio desde un servidor",
+                    "description": "Pide analytics.write. Los rasgos se suman a lo que el sitio sabe y nunca lo sustituyen; un rasgo enviado como null se borra. Un anonymousId une un id usado antes de iniciar sesión con la persona."
+                },
+                "postAnalyticsEvents": {
+                    "summary": "Registrar un evento de un visitante desde un servidor",
+                    "description": "Pide analytics.write. El evento se suma a la visita del día de la persona; si aún no se conocía, se crea."
                 },
                 "getSessions": {
                     "summary": "Listar sesiones",
@@ -2943,6 +2952,8 @@
         },
         "pages": {
             "title": "Páginas",
+            "menu": "Acciones de {name}",
+            "hint": "Las páginas de tu dispositivo. Abre el menú de una página, o haz clic derecho en ella, para renombrarla, moverla, duplicarla o eliminarla.",
             "numbered": "Página {page}",
             "add": "Añadir página",
             "rename": "Renombrar",
@@ -3271,9 +3282,21 @@
                 "tools": "Herramientas"
             }
         },
+        "steps": {
+            "add": "Añadir una acción",
+            "full": "Hasta {count} acciones",
+            "held": "Esta acción dura mientras se mantiene, así que va sola.",
+            "update": "Actualiza Polaris para escritorio para añadir más acciones.",
+            "drag": "Arrastra y mueve",
+            "step": "Acción {index}",
+            "wait": "Segundos de espera antes de la acción {index}",
+            "up": "Subir la acción {index}",
+            "down": "Bajar la acción {index}",
+            "remove": "Quitar la acción {index}"
+        },
         "replica": {
             "library": "Acciones",
-            "libraryHint": "Arrástrala a una rueda o un botón, o elige un control y pulsa una.",
+            "libraryHint": "Arrástrala a una rueda o un botón, o elige un control y pulsa una. Se añade después de las demás.",
             "find": "Buscar una acción",
             "volume": "Volumen",
             "call": "En llamada",
@@ -3285,6 +3308,9 @@
             "screen": "Pantalla",
             "target": "La acción que elijas de la lista va aquí",
             "swap": "Cambiar con",
+            "added": "{name} añadida a {control}.",
+            "refused": "{name} no puede ir con las demás acciones de {control}. Mantén Alt para sustituirlas.",
+            "replaceInstead": "Dejar solo esta",
             "holds": "{name}: {value}",
             "page": "Página {index} de {count}, como en el aparato",
             "programs": {

@@ -350,6 +350,10 @@ export async function syncDashboardRoute(): Promise<boolean> {
         await import("./router/equipment/inform/edge")
             .then((module) => module.syncInformRoute(dashboardOrigin()))
             .catch(() => undefined);
+        // The captive portal's login page on guest networks, on the same occasions.
+        await import("./router/portal/edge")
+            .then((module) => module.syncPortalRoute(dashboardOrigin()))
+            .catch(() => undefined);
         // The `.local` name the responder won, when it is not the one the compose
         // labels carry (a second Polaris on the network takes `polaris-2.local`).
         await import("./local-name")

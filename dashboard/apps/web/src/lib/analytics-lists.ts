@@ -221,6 +221,7 @@ export async function realtimeSnapshot(siteId: string, filters: readonly VisitFi
         prisma.analyticsEvent.findMany({
             where: {
                 siteId,
+                kind: { not: "resource" },
                 at: { gte: new Date(from), lt: new Date(now) },
                 ...(filters.length ? { session: { is: narrow } } : {})
             },

@@ -402,6 +402,8 @@
     "body": {
         "readerTheme": "Show this in the Polaris theme",
         "ownPage": "Show this on its own white page",
+        "actualSize": "Show at actual size",
+        "fitWidth": "Fit to screen",
         "empty": "This message has nothing in it.",
         "and": " and ",
         "trackers": "Trackers from {named} were served through Polaris, so they learned nothing about you.",

@@ -114,7 +114,14 @@ export function StepUpView({
 
     async function verify(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
-        if (!method) return;
+        if (!method || pending) return;
+        // aria-disabled, never `disabled`: a disabled default button makes the
+        // browser drop Enter without a word.
+        if (!isWholeCode(code)) {
+            setError(t("form.codeIncomplete"));
+            event.currentTarget.querySelector<HTMLInputElement>("input[name='code']")?.focus();
+            return;
+        }
         const result = await run(() => proveStepUpFactorAction({ method, code }));
         if (!result.error && !result.complete) {
             setCode("");
@@ -124,6 +131,13 @@ export function StepUpView({
 
     async function answer(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
+        if (pending) return;
+        const empty = answers.findIndex((value) => value.trim() === "");
+        if (empty >= 0) {
+            setError(t("form.fieldsIncomplete"));
+            event.currentTarget.querySelectorAll<HTMLInputElement>("input")[empty]?.focus();
+            return;
+        }
         await run(() => answerStepUpQuestionsAction({ answers }));
     }
 
@@ -168,8 +182,12 @@ export function StepUpView({
                                     />
                                 </label>
                             ))}
-                            {error ? <p className="text-sm text-danger">{error}</p> : null}
-                            <Button type="submit" disabled={pending || answers.some((value) => value.trim() === "")}>
+                            {error ? <p role="alert" className="text-sm text-danger">{error}</p> : null}
+                            <Button
+                                type="submit"
+                                disabled={pending}
+                                aria-disabled={answers.some((value) => value.trim() === "")}
+                            >
                                 {pending ? t("twoFactor.verifying") : t("twoFactor.verify")}
                             </Button>
                         </form>
@@ -258,14 +276,14 @@ export function StepUpView({
                                         {method === "totp" ? t("twoFactor.authenticatorCode") : t("twoFactor.sentCode")}
                                         <CodeInput name="code" autoSubmit value={code} onValueChange={setCode} required />
                                     </label>
-                                    {error ? <p className="text-sm text-danger">{error}</p> : null}
-                                    <Button type="submit" disabled={pending || !isWholeCode(code)}>
+                                    {error ? <p role="alert" className="text-sm text-danger">{error}</p> : null}
+                                    <Button type="submit" disabled={pending} aria-disabled={!isWholeCode(code)}>
                                         {pending ? t("twoFactor.verifying") : t("twoFactor.verify")}
                                     </Button>
                                 </form>
                             ) : (
                                 <>
-                                    {error ? <p className="text-sm text-danger">{error}</p> : null}
+                                    {error ? <p role="alert" className="text-sm text-danger">{error}</p> : null}
                                     <p className="text-sm text-muted-foreground">{t("stepUp.nothingLeft")}</p>
                                 </>
                             )}

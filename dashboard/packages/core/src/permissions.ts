@@ -41,6 +41,7 @@ export const PERMISSIONS = [
     "arcade.calls",
     "deploy.read",
     "deploy.manage",
+    "analytics.write",
     "games.read",
     "games.moderate",
     "games.console",
@@ -327,6 +328,14 @@ export const PERMISSION_META: Readonly<Record<Permission, PermissionMeta>> = {
     "arcade.calls": { area: "Games", app: "arcade", label: "Play games in calls" },
     "deploy.read": { area: "Apps", label: "See deployments, servers and containers" },
     "deploy.manage": { area: "Apps", label: "Deploy, restart and configure apps" },
+    // Sending visitors and events into Analytics with an API key, from a server.
+    // Reading the numbers stays with the screens and `deploy.manage`; this is only
+    // the write door, so a key on a web server can be given just that.
+    "analytics.write": {
+        area: "Analytics",
+        app: "analytics",
+        label: "Send visitors and events to Analytics"
+    },
     "games.read": {
         area: "Game servers",
         app: "game-servers",
@@ -579,6 +588,7 @@ export const IMPLIED_PERMISSIONS: Readonly<Partial<Record<Permission, readonly P
     // who set their roles up before these existed does not have to redo them.
     "deploy.manage": [
         "deploy.read",
+        "analytics.write",
         "games.read",
         "games.moderate",
         "games.console",

@@ -538,6 +538,8 @@ export interface GameActivity {
     /** The store's id for it (`steam:252950`), when it runs from a store game's
      *  folder. The dashboard finds the store's own art by it; no picture is sent. */
     readonly store?: string;
+    /** The other games running at the same moment, best first; the dashboard picks among them. */
+    readonly also?: readonly { readonly key: string; readonly name: string; readonly store?: string }[];
 }
 
 /** The song the Spotify app on this computer is playing, as the dashboard is

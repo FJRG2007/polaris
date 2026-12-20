@@ -94,6 +94,8 @@ const DEVICE_DEFAULTS = {
 vi.mock("@polaris/db", () => ({
     Prisma: { DbNull: null },
     prisma: {
+        $transaction: async (run: (tx: unknown) => Promise<unknown>) =>
+            run((await import("@polaris/db")).prisma),
         placeDeviceAccount: {
             findFirst: async ({ where }: { where: Row }) =>
                 tables.accounts.find((row) => matches(row, where)) ?? null,
@@ -111,6 +113,10 @@ vi.mock("@polaris/db", () => ({
             findFirst: async ({ where }: { where: Row }) => {
                 const row = tables.devices.find((each) => matches(each, where));
                 return row ? shaped(row) : null;
+            },
+            update: async ({ where, data }: { where: Row; data: Row }) => {
+                const row = tables.devices.find((each) => matches(each, where))!;
+                return shaped(Object.assign(row, data));
             },
             updateMany: async ({ where, data }: { where: Row; data: Row }) => {
                 const rows = tables.devices.filter((row) => matches(row, where));
@@ -163,12 +169,14 @@ vi.mock("@polaris/db", () => ({
 let reading: string[] = [];
 /** A refusal the account being read answers with, its devices read another way. */
 let refusing: "lapsed" | null = null;
+/** What the source calls each device now; unset is its default name. */
+let calledNow: string | null = null;
 const accountFailed = vi.fn(async (..._args: unknown[]) => undefined);
 function snapshotsFor(ids: readonly string[]) {
     return ids.map((externalId) => ({
         externalId,
         kind: "outlet",
-        name: `Smart Plug ${externalId}`,
+        name: calledNow ?? `Smart Plug ${externalId}`,
         model: "",
         firmware: "",
         state: "on",
@@ -242,6 +250,9 @@ function device(id: string, accountId: string, externalId: string, overrides: Ro
         kind: "outlet",
         externalId,
         name: "Desk lamp",
+        // Named here, over what the source calls it: a row from after the source
+        // name was kept.
+        sourceName: `Smart Plug ${externalId}`,
         state: "off",
         doorState: "none",
         batteryPercent: null,
@@ -271,6 +282,7 @@ beforeEach(() => {
     tables.events = [];
     reading = [];
     refusing = null;
+    calledNow = null;
     accountFailed.mockClear();
     dropGrantsFor.mockClear();
 });
@@ -279,7 +291,11 @@ describe("the same owner switching connections", () => {
     it("moves the Tuya cloud project's device onto the Smart Life one, row and all", async () => {
         account("cloud", "tuya-cloud", 1, MINE, "lapsed");
         account("app", "tuya-app", 2);
-        device("lamp", "cloud", "bf01", { name: "Warehouse lamp", roomId: "room-1" });
+        device("lamp", "cloud", "bf01", {
+            name: "Warehouse lamp",
+            sourceName: "Smart Plug bf01",
+            roomId: "room-1"
+        });
         tables.events.push({ id: "e1", deviceId: "lamp", action: "turn-on", at: new Date(5) });
 
         await sync("app", "bf01");
@@ -556,5 +572,121 @@ describe("who keeps a device", () => {
             "tuya-cloud"
         ]);
         expect(handover.connectionsSharingIds("hue-bridge")).toEqual([]);
+    });
+});
+
+describe("a name changed at the source", () => {
+    async function syncCalled(accountId: string, name: string | null, id: string): Promise<void> {
+        calledNow = name;
+        await sync(accountId, id);
+    }
+
+    it("is recorded on import and follows the source while never renamed here", async () => {
+        account("app", "tuya-app", 1);
+
+        await syncCalled("app", "Plug A", "bf01");
+        expect(rowsOf("bf01")[0]).toMatchObject({ name: "Plug A", sourceName: "Plug A" });
+
+        await syncCalled("app", "Plug B", "bf01");
+        expect(rowsOf("bf01")[0]).toMatchObject({ name: "Plug B", sourceName: "Plug B" });
+
+        await syncCalled("app", "Plug C", "bf01");
+        expect(rowsOf("bf01")[0]).toMatchObject({ name: "Plug C", sourceName: "Plug C" });
+    });
+
+    it("never replaces a name set here, and keeps tracking the source behind it", async () => {
+        account("app", "tuya-app", 1);
+        await syncCalled("app", "Plug A", "bf01");
+        const id = rowsOf("bf01")[0]!.id as string;
+
+        await devices.updateDevice(MINE, id, {
+            name: "Hall lamp",
+            zone: "",
+            placeId: null,
+            controllable: true
+        });
+        await syncCalled("app", "Plug B", "bf01");
+
+        expect(rowsOf("bf01")[0]).toMatchObject({ name: "Hall lamp", sourceName: "Plug B" });
+    });
+
+    it("keeps a rename made here on a row that predates the source name", async () => {
+        account("app", "tuya-app", 1);
+        device("lamp", "app", "bf01", { name: "Old name", sourceName: null });
+
+        await devices.updateDevice(MINE, "lamp", {
+            name: "Hall lamp",
+            zone: "",
+            placeId: null,
+            controllable: true
+        });
+        await syncCalled("app", "Plug B", "bf01");
+
+        expect(rowsOf("bf01")[0]).toMatchObject({ name: "Hall lamp", sourceName: "Plug B" });
+    });
+
+    it("keeps the name of a row that predates the source name, and records the source", async () => {
+        account("app", "tuya-app", 1);
+        device("lamp", "app", "bf01", { name: "Hall lamp", sourceName: null });
+
+        await syncCalled("app", "Plug B", "bf01");
+        expect(rowsOf("bf01")[0]).toMatchObject({ name: "Hall lamp", sourceName: "Plug B" });
+
+        await syncCalled("app", "Plug C", "bf01");
+        expect(rowsOf("bf01")[0]).toMatchObject({ name: "Hall lamp", sourceName: "Plug C" });
+    });
+
+    it("follows the source on a legacy row once it is renamed to the source's name", async () => {
+        account("app", "tuya-app", 1);
+        device("lamp", "app", "bf01", { name: "Plug A", sourceName: null });
+        await syncCalled("app", "Plug B", "bf01");
+
+        await devices.updateDevice(MINE, "lamp", {
+            name: "Plug B",
+            zone: "",
+            placeId: null,
+            controllable: true
+        });
+        await syncCalled("app", "Plug C", "bf01");
+
+        expect(rowsOf("bf01")[0]).toMatchObject({ name: "Plug C", sourceName: "Plug C" });
+    });
+
+    it.each([
+        ["the source keeps its name", "Plug A"],
+        ["the source renames it too", "Plug B"]
+    ])("keeps a rename made here while a sync is under way, when %s", async (_, source) => {
+        account("app", "tuya-app", 1);
+        await syncCalled("app", "Plug A", "bf01");
+        const db = (await import("@polaris/db")).prisma;
+        const findMany = db.placeDevice.findMany;
+        let renamed = false;
+        const spy = vi
+            .spyOn(db.placeDevice, "findMany")
+            .mockImplementation(async (args: { where: Row; select?: Row }) => {
+                const found = await findMany(args);
+                if (!renamed && args.select?.sourceName && !args.select.id) {
+                    renamed = true;
+                    Object.assign(rowsOf("bf01")[0]!, { name: "Hall lamp", sourceName: "Plug A" });
+                }
+                return found;
+            });
+
+        await syncCalled("app", source, "bf01");
+        spy.mockRestore();
+        expect(renamed).toBe(true);
+        expect(rowsOf("bf01")[0]).toMatchObject({ name: "Hall lamp" });
+
+        await syncCalled("app", source, "bf01");
+        expect(rowsOf("bf01")[0]).toMatchObject({ name: "Hall lamp", sourceName: source });
+    });
+
+    it("does not blank a name when the source lists none", async () => {
+        account("app", "tuya-app", 1);
+        await syncCalled("app", "Plug A", "bf01");
+
+        await syncCalled("app", "  ", "bf01");
+
+        expect(rowsOf("bf01")[0]).toMatchObject({ name: "Plug A", sourceName: "Plug A" });
     });
 });

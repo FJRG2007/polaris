@@ -96,7 +96,7 @@ export function DevicesInUseView({ cap, devices }: { cap: number; devices: SeatR
                     <p className="text-center text-xs text-muted-foreground">
                         {t("devicesInUse.hint")}
                     </p>
-                    {error ? <p className="text-center text-sm text-danger">{error}</p> : null}
+                    {error ? <p role="alert" className="text-center text-sm text-danger">{error}</p> : null}
                     <button
                         type="button"
                         className="text-xs text-muted-foreground underline-offset-2 hover:underline"

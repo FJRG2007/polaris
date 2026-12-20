@@ -386,6 +386,9 @@ function seedDevice(id: string, accountId: string, externalId: string, extra: Ro
         kind: "outlet",
         externalId,
         name: "Hall lamp",
+        // Named here, over what the source calls it: a row from after the source
+        // name was kept.
+        sourceName: `Smart Plug ${externalId}`,
         state: "off",
         doorState: "none",
         batteryPercent: null,

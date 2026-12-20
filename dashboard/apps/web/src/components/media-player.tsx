@@ -305,51 +305,61 @@ export function MediaPlayer({
             style={style}
             onClick={onClick}
         >
-            {kind === "video" ? (
-                <video
-                    ref={(node) => {
-                        element.current = node;
-                    }}
-                    // Keyed on the source so a new one really is a new element:
-                    // Plyr is built against the element it was given, and handing
-                    // that element a different file underneath it leaves the
-                    // controls describing the previous one.
-                    key={src}
-                    src={src}
-                    data-name={name}
-                    poster={poster}
-                    preload={preload}
-                    controls
-                    playsInline
-                    autoPlay={autoPlay}
-                    onLoadedMetadata={
-                        onShape
-                            ? (event) => {
-                                  const { videoWidth, videoHeight } = event.currentTarget;
-                                  if (videoWidth > 0 && videoHeight > 0) onShape(videoWidth / videoHeight);
-                              }
-                            : undefined
-                    }
-                    className={cn(
-                        "w-full object-contain",
-                        maxVideoHeight &&
-                            "max-h-[var(--media-max-h)] [.plyr--fullscreen-fallback_&]:max-h-none [:fullscreen_&]:max-h-none"
-                    )}
-                    style={maxVideoHeight ? ({ "--media-max-h": maxVideoHeight } as CSSProperties) : undefined}
-                />
-            ) : (
-                <audio
-                    ref={(node) => {
-                        element.current = node;
-                    }}
-                    key={src}
-                    src={src}
-                    preload={preload}
-                    controls
-                    autoPlay={autoPlay}
-                    className="w-full"
-                />
-            )}
+            {/* Keyed on the source so a new one really is a new element: Plyr is
+                built against the element it was given, and handing that element
+                a different file underneath it leaves the controls describing the
+                previous one. The key sits on a wrapper React owns rather than on
+                the element itself, because Plyr moves the element into a frame of
+                its own: React, told to drop the old element, would look for it
+                where it left it and throw ("removeChild ... not a child"), taking
+                the page down on the next file. Dropping the wrapper takes Plyr's
+                frame with it whatever Plyr did inside. */}
+            <div key={src} className="w-full">
+                {kind === "video" ? (
+                    <video
+                        ref={(node) => {
+                            element.current = node;
+                        }}
+                        src={src}
+                        data-name={name}
+                        poster={poster}
+                        preload={preload}
+                        controls
+                        playsInline
+                        autoPlay={autoPlay}
+                        onLoadedMetadata={
+                            onShape
+                                ? (event) => {
+                                      const { videoWidth, videoHeight } = event.currentTarget;
+                                      if (videoWidth > 0 && videoHeight > 0)
+                                          onShape(videoWidth / videoHeight);
+                                  }
+                                : undefined
+                        }
+                        className={cn(
+                            "w-full object-contain",
+                            maxVideoHeight &&
+                                "max-h-[var(--media-max-h)] [.plyr--fullscreen-fallback_&]:max-h-none [:fullscreen_&]:max-h-none"
+                        )}
+                        style={
+                            maxVideoHeight
+                                ? ({ "--media-max-h": maxVideoHeight } as CSSProperties)
+                                : undefined
+                        }
+                    />
+                ) : (
+                    <audio
+                        ref={(node) => {
+                            element.current = node;
+                        }}
+                        src={src}
+                        preload={preload}
+                        controls
+                        autoPlay={autoPlay}
+                        className="w-full"
+                    />
+                )}
+            </div>
             {overlay ? overlay({ atMs, picture, surface }) : null}
         </div>
     );

@@ -80,7 +80,17 @@ export interface RouteStep extends StandInTarget {
      *  whose window cannot hold the call - its messages and its tool list - is
      *  passed over rather than sent a turn it would truncate. */
     contextTokens?: number;
+    /** Set on a stand-in for a model the person picked by hand: it is asked
+     *  only when every earlier step of the call was refused for one of these
+     *  reasons (a rate limit, an overload), never for a refused key or an empty
+     *  account. The picked model is retried first, after the wait its provider
+     *  asked for, because nothing else may answer for it until then. */
+    onlyAfter?: ReadonlySet<FailureKind>;
 }
+
+/** The refusals that say a model is busy rather than wrong for the person: what a
+ *  model picked by hand may be handed on after, once it has been retried. */
+export const TRANSIENT_KINDS: ReadonlySet<FailureKind> = new Set(["rate", "busy"]);
 
 /** The refusals the router moves past. A malformed request, a refusal of the
  *  content and a dropped connection are the call's, not the model's: another
@@ -646,6 +656,8 @@ export function routeMiddleware(steps: readonly RouteStep[], hooks: RouteHooks =
         if (broke?.kind) ruleOut(ruled, steps[broke.index]!, broke.kind);
         let lastError: unknown = null;
         let lastKind: FailureKind | null = null;
+        /** Every reason a step of this call was refused, for `onlyAfter`. */
+        const refusedKinds = new Set<FailureKind>();
 
         // A later step of the turn goes to the step that answered the first.
         // If that one is refused now - a tool loop that ran into a rate limit
@@ -666,6 +678,7 @@ export function routeMiddleware(steps: readonly RouteStep[], hooks: RouteHooks =
                 // The reason this call ends on if nothing else answers.
                 lastError = error;
                 lastKind = kind;
+                refusedKinds.add(kind);
             }
         }
         const cooled: number[] = [];
@@ -682,6 +695,7 @@ export function routeMiddleware(steps: readonly RouteStep[], hooks: RouteHooks =
         const fits = (index: number, ignoreWindow = false): boolean => {
             const step = steps[index]!;
             if (ruledOut(ruled, step)) return false;
+            if (step.onlyAfter && [...refusedKinds].some((kind) => !step.onlyAfter!.has(kind))) return false;
             if (!ignoreWindow && !holds(index)) return false;
             if (index === 0) return true;
             return !step.reads || readsSentFiles(params, step.reads);
@@ -701,7 +715,9 @@ export function routeMiddleware(steps: readonly RouteStep[], hooks: RouteHooks =
                 cooled.push(index);
                 return null;
             }
-            const later = steps.some((_, other) => other > index && fits(other, ignoreWindow));
+            // A stand-in for a picked model that waits for it to be busy is not
+            // somewhere else to go: the picked model is retried first.
+            const later = steps.some((candidate, other) => other > index && !candidate.onlyAfter && fits(other, ignoreWindow));
             let waited = 0;
             for (let retry = 0; ; retry++) {
                 try {
@@ -757,6 +773,7 @@ export function routeMiddleware(steps: readonly RouteStep[], hooks: RouteHooks =
                     firstRefusal ??= kind;
                     lastError = error;
                     lastKind = kind;
+                    refusedKinds.add(kind);
                     ruleOut(ruled, step, kind);
                     refused(index, failure, error);
                     return null;

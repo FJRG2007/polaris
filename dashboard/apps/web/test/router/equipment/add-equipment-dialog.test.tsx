@@ -12,7 +12,9 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 
 vi.mock("@/app/(app)/router/equipment/actions", () => ({
     probeEquipmentAction: vi.fn(),
-    addEquipmentAction: vi.fn()
+    addEquipmentAction: vi.fn(),
+    hostGatewayAction: vi.fn(async () => ({ gateway: null })),
+    discoverNetworkAction: vi.fn(() => new Promise(() => undefined))
 }));
 
 const { AddEquipmentDialog } = await import("@/app/(app)/router/equipment/add-equipment-dialog");

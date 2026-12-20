@@ -167,6 +167,7 @@ la misma red o desde donde sea, y lista sus pasos.
 | App Smart Life / Tuya Smart       | Desde donde sea | El User Code de la app (Yo > engranaje > Cuenta y seguridad) y después escanear con la misma app el código que muestra Polaris                                                                                                                                                                                  |
 | Proyecto de Tuya Cloud (avanzado) | Desde donde sea | Access ID, Access Secret y centro de datos de un proyecto de la consola Tuya IoT vinculado a tu cuenta de la app. Su prueba gratuita de IoT Core termina; cuando pasa, la conexión ofrece **Cambiar a App Smart Life / Tuya Smart**, que conserva el nombre, la sala y las automatizaciones de cada dispositivo |
 | Tapo en tu propia red             | En la misma red | La IP del dispositivo y el correo y la contraseña de la app Tapo, una conexión por dispositivo                                                                                                                                                                                                                  |
+| Cámara Tapo                       | En la misma red | Abre la pantalla de Cámaras con Tapo ya elegida; dala de alta ahí como cualquier otra cámara, con la dirección del dispositivo y el correo y la contraseña de la app Tapo                                                                                                                                       |
 | Kasa en tu propia red             | En la misma red | La IP del dispositivo; la cuenta de TP-Link solo con firmware reciente                                                                                                                                                                                                                                          |
 | Shelly en tu propia red           | En la misma red | La IP del Shelly, y su contraseña si le pusiste una                                                                                                                                                                                                                                                             |
 | Hue Bridge                        | En la misma red | La IP del bridge; pulsa su botón de enlace y después Conectar antes de 30 segundos                                                                                                                                                                                                                              |
@@ -181,11 +182,15 @@ la misma red o desde donde sea, y lista sus pasos.
 | Cuenta de Nuki Web                | Desde donde sea | Un token de API de Nuki Web que pueda ver y manejar tus cerraduras                                                                                                                                                                                                                                              |
 | Nuki en tu propia red             | En la misma red | La dirección y las credenciales del bróker MQTT que pusiste en la app Nuki                                                                                                                                                                                                                                      |
 | Un bróker en tu propia red        | En la misma red | La dirección y las credenciales de un bróker MQTT en el que los dispositivos se anuncian                                                                                                                                                                                                                        |
+| Luz, enchufe, interruptor o mando Matter | En la misma red | El código de 11 dígitos, o el texto del QR que empieza por `MT:`, de la app del propio dispositivo (compartir con otra app); su dirección solo si Polaris no lo encuentra por sí mismo |
 
-Da a cada dispositivo una dirección fija en tu router cuando puedas, para que
-siga respondiendo en la dirección que escribiste. Las bombillas Hue Bluetooth y
-los televisores Philips aparecen en la lista pero no se pueden conectar; la
-pantalla explica por qué.
+Un dispositivo con una de estas direcciones "En la misma red" también se sigue
+por su MAC: si más tarde responde en otra dirección, por ejemplo tras pasar a
+otra red, Polaris lo encuentra ahí y sigue usándolo. Las bombillas Hue
+Bluetooth y los televisores Philips aparecen en la lista pero no se pueden
+conectar; la pantalla explica por qué. Un dispositivo Matter que necesita Thread
+en vez de Wi-Fi también necesita un border router de Thread ya en tu red; la
+pantalla lo dice por su nombre si ninguno responde.
 
 ## Linear y Jira
 

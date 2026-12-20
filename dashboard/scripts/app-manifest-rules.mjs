@@ -27,6 +27,13 @@ export const GUIDE = "docs/building-apps.md";
 
 const LOCALES = ["en-US", "es-ES"];
 
+// What the host accepts for `notificationSettings` (`runtime-catalog-schema.ts`):
+// past any of these it refuses the app's whole entry, so the build refuses first.
+const MAX_NOTIFICATION_SETTINGS = 8;
+const MAX_NOTIFICATION_OPTIONS = 8;
+const NOTIFICATION_SETTING_ID = /^[a-z][a-zA-Z0-9]{1,39}$/;
+const NOTIFICATION_OPTION_VALUE = /^[a-z][a-z0-9-]{0,31}$/;
+
 const isObject = (value) => Boolean(value) && typeof value === "object" && !Array.isArray(value);
 const isList = (value) => Array.isArray(value);
 const isPath = (value) => typeof value === "string" && value.startsWith("/");
@@ -282,18 +289,64 @@ export function manifestProblems(pkg, dir) {
             `${who}: polaris.catalog.${path} is missing - every word the manifest shows needs en-US and es-ES. See ${GUIDE}#words-and-i18n`
         );
     }
+    // Optional: the choices the app adds to its card in Account > Notifications.
+    if (about.notificationSettings !== undefined) {
+        const where = `${GUIDE}#notifications`;
+        if (
+            !isList(about.notificationSettings) ||
+            about.notificationSettings.length > MAX_NOTIFICATION_SETTINGS
+        ) {
+            problems.push(
+                `${who}: polaris.catalog.notificationSettings must be a list of at most ${MAX_NOTIFICATION_SETTINGS}. See ${where}`
+            );
+        } else {
+            about.notificationSettings.forEach((setting, index) => {
+                const name = `polaris.catalog.notificationSettings[${index}]`;
+                const options = isObject(setting) && isList(setting.options) ? setting.options : [];
+                const values = options.map((option) =>
+                    isObject(option) ? option.value : undefined
+                );
+                const sound =
+                    isObject(setting) &&
+                    typeof setting.id === "string" &&
+                    NOTIFICATION_SETTING_ID.test(setting.id) &&
+                    isText(setting.label) &&
+                    isText(setting.description) &&
+                    options.length >= 2 &&
+                    options.length <= MAX_NOTIFICATION_OPTIONS &&
+                    options.every(
+                        (option) =>
+                            isObject(option) &&
+                            typeof option.value === "string" &&
+                            NOTIFICATION_OPTION_VALUE.test(option.value) &&
+                            isText(option.label)
+                    ) &&
+                    new Set(values).size === values.length &&
+                    values.includes(setting.default);
+                if (!sound) {
+                    problems.push(
+                        `${who}: ${name} needs an id (letters and digits, starting in lowercase, 2 to 40), a label and description in en-US and es-ES, 2 to ${MAX_NOTIFICATION_OPTIONS} distinct options (each a lowercase value of letters, digits and dashes, and a label) and a default that is one of them. See ${where}`
+                    );
+                }
+            });
+        }
+    }
     // An organization role editor groups permissions by the app they act in, so
     // every organization permission an app declares names that group (its own
     // name) in every locale, and one app is one group.
     if (app.orgPermissionDefs !== undefined) {
         const defs = isList(app.orgPermissionDefs) ? app.orgPermissionDefs : [];
         if (!isList(app.orgPermissionDefs)) {
-            problems.push(`${who}: polaris.orgPermissionDefs must be a list. See ${GUIDE}#permissions`);
+            problems.push(
+                `${who}: polaris.orgPermissionDefs must be a list. See ${GUIDE}#permissions`
+            );
         }
         defs.forEach((def, index) => {
             const where = `polaris.orgPermissionDefs[${index}]${isObject(def) && typeof def.key === "string" ? ` (${def.key})` : ""}`;
             if (!isObject(def) || !isText(def.label)) {
-                problems.push(`${who}: ${where}.label needs en-US and es-ES. See ${GUIDE}#permissions`);
+                problems.push(
+                    `${who}: ${where}.label needs en-US and es-ES. See ${GUIDE}#permissions`
+                );
             }
             if (!isObject(def) || !isText(def.area)) {
                 problems.push(
@@ -301,7 +354,9 @@ export function manifestProblems(pkg, dir) {
                 );
             }
         });
-        const groups = new Set(defs.filter((def) => isObject(def) && isText(def.area)).map((def) => def.area["en-US"]));
+        const groups = new Set(
+            defs.filter((def) => isObject(def) && isText(def.area)).map((def) => def.area["en-US"])
+        );
         if (groups.size > 1) {
             problems.push(
                 `${who}: polaris.orgPermissionDefs files its permissions under ${[...groups].map((group) => JSON.stringify(group)).join(", ")} - one app is one group in the role editor. See ${GUIDE}#permissions`

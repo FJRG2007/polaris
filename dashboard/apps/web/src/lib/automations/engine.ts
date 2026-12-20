@@ -69,11 +69,38 @@ export async function loadGraph(versionId: string): Promise<core.AutomationGraph
         select: { graph: true }
     });
     if (!version) return null;
-    const parsed = core.automationGraphSchema.safeParse(version.graph);
+    return keepGraph(versionId, version.graph);
+}
+
+function keepGraph(versionId: string, graph: unknown): core.AutomationGraph | null {
+    const parsed = core.automationGraphSchema.safeParse(graph);
     if (!parsed.success) return null;
     if (graphs.size >= GRAPH_CACHE) graphs.delete(graphs.keys().next().value!);
     graphs.set(versionId, parsed.data);
     return parsed.data;
+}
+
+/** Several versions' graphs, the ones not cached read in one query. A missing or unreadable one is left out. */
+export async function loadGraphs(
+    versionIds: readonly string[]
+): Promise<Map<string, core.AutomationGraph>> {
+    const found = new Map<string, core.AutomationGraph>();
+    const missing: string[] = [];
+    for (const versionId of new Set(versionIds)) {
+        const cached = graphs.get(versionId);
+        if (cached) found.set(versionId, cached);
+        else missing.push(versionId);
+    }
+    if (missing.length === 0) return found;
+    const versions = await prisma.automationVersion.findMany({
+        where: { id: { in: missing } },
+        select: { id: true, graph: true }
+    });
+    for (const version of versions) {
+        const graph = keepGraph(version.id, version.graph);
+        if (graph) found.set(version.id, graph);
+    }
+    return found;
 }
 
 // ---------------------------------------------------------------------------
@@ -92,6 +119,8 @@ export interface Firing {
     readonly parentStepId?: string;
     /** A test run of the draft from the editor: never held back by the mode or the rate limit, never counted against them. */
     readonly test?: boolean;
+    /** Already found to be running away in a loop: written as refused, never started. */
+    readonly looping?: boolean;
 }
 
 export interface StartedRun {
@@ -146,9 +175,10 @@ export async function startRun(firing: Firing): Promise<StartedRun | null> {
             }
         })
     ]);
+    const loop = firing.depth > L.depth || firing.looping === true;
     const admission: core.Admission = firing.test
         ? "start"
-        : firing.depth > L.depth
+        : loop
           ? "skip"
           : core.admitRun({
                 mode,
@@ -159,26 +189,24 @@ export async function startRun(firing: Firing): Promise<StartedRun | null> {
                 recent
             });
 
-    const status =
-        firing.depth > L.depth
-            ? "refused"
-            : admission === "start" || admission === "restart"
-              ? "running"
-              : admission === "queue"
-                ? "queued"
-                : admission === "limit"
-                  ? "limited"
-                  : "skipped";
-    const error =
-        firing.depth > L.depth
-            ? "loop"
-            : admission === "skip"
-              ? mode === "single"
-                  ? "alreadyRunning"
-                  : "queueFull"
-              : admission === "limit"
-                ? "rateLimited"
-                : null;
+    const status = loop
+        ? "refused"
+        : admission === "start" || admission === "restart"
+          ? "running"
+          : admission === "queue"
+            ? "queued"
+            : admission === "limit"
+              ? "limited"
+              : "skipped";
+    const error = loop
+        ? "loop"
+        : admission === "skip"
+          ? mode === "single"
+              ? "alreadyRunning"
+              : "queueFull"
+          : admission === "limit"
+            ? "rateLimited"
+            : null;
     const finished = core.runFinished(status);
 
     let run: StartedRun;

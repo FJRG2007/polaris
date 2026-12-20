@@ -232,7 +232,9 @@
         }
     },
     "labels": {
+        "Device": "Device",
         "Device plugins": "Device plugins",
+        "Heatmaps": "Heatmaps",
         "Network filter": "Network filter",
         "Your terminals": "Your terminals",
         "AI assistants": "AI assistants",
@@ -472,6 +474,9 @@
         "Router": "Router",
         "Linux machine": "Linux machine",
         "Network equipment": "Network equipment",
+        "Wi-Fi": "Wi-Fi",
+        "Clients": "Clients",
+        "Sites": "Sites",
         "All tools": "All tools",
         "Images": "Images",
         "Glossaries": "Glossaries",

@@ -24,6 +24,26 @@ import * as selectionMenu from "@/lib/selection-menu";
 export type MessagePaper = "own" | "reader";
 
 /**
+ * How the frame is fitted to a phone.
+ *
+ * `narrow` is a screen the width of a phone: text is larger there (13px is a
+ * desktop size), and a message built for a fixed width - the 600px newsletter -
+ * is scaled down to the width of the screen instead of scrolling sideways, which
+ * is what Gmail and Apple Mail do. `fit` false turns the scaling off, for a
+ * reader who wants the message at its real size and is willing to scroll across
+ * it. A responsive message never overflows, so it is never scaled: it keeps its
+ * own layout.
+ */
+export interface MessageFit {
+    narrow: boolean;
+    fit: boolean;
+}
+
+/** The smallest a fixed-width message is scaled to. Past it the text is too
+ *  small to read at all, and the rest scrolls sideways like at real size. */
+export const MIN_FIT_SCALE = 0.35;
+
+/**
  * Whether the message brought a page of its own.
  *
  * A background is the test, and a text color is not. A newsletter that set a
@@ -76,7 +96,8 @@ export function frameDocument(
     body: string,
     showRemote: boolean,
     paper: MessagePaper,
-    origin: string
+    origin: string,
+    view: MessageFit = { narrow: false, fit: true }
 ): string {
     // Only this origin, and only when the mailbox draws pictures at all. Not
     // `https:` - that would let a message fetch straight from its sender and
@@ -107,6 +128,15 @@ export function frameDocument(
             ? `#polaris-body,#polaris-body *:not(a){color:inherit!important;background-color:transparent!important;}
   #polaris-body a{color:${linkColor}!important;}`
             : "";
+    const narrow = view.narrow;
+    // On a phone a table is allowed to be as wide as its author made it, so its
+    // natural width can be measured and scaled to fit; clipping it to the screen
+    // squeezed a 600px layout into columns of single words.
+    const phone = narrow
+        ? `body{font-size:15px;line-height:1.55;}
+  table{max-width:none;}
+  pre{white-space:pre-wrap;}`
+        : "";
     return `<!doctype html><html><head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; ${images} style-src 'unsafe-inline'; font-src data:; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none';">
@@ -123,6 +153,7 @@ export function frameDocument(
      layout, and a long address must wrap rather than widen the frame. */
   .plain{white-space:pre-wrap;word-break:break-word;}
   .quoted{opacity:.65;}
+  ${phone}
   a{color:${linkColor};}
   ${adapt}
 </style>
@@ -148,7 +179,26 @@ export function frameDocument(
         html ? Math.ceil(html.getBoundingClientRect().height) : 0
       );
     }
-    function tell() { parent.postMessage({ polarisMailHeight: measure() }, "*"); }
+    var NARROW = ${narrow ? "true" : "false"};
+    var FIT = ${view.fit ? "true" : "false"};
+    // What a fixed-width message needs, and what it is scaled by to fit. Measured
+    // at full size every time, so the answer does not depend on the last one.
+    function fitted() {
+      var root = document.getElementById("polaris-body");
+      if (!NARROW || !root) return { scale: 1, width: 0 };
+      root.style.zoom = "";
+      var room = root.clientWidth;
+      var need = root.scrollWidth;
+      if (!(room > 0) || need <= room + 1) return { scale: 1, width: 0 };
+      var scale = Math.max(${MIN_FIT_SCALE}, room / need);
+      if (FIT) root.style.zoom = String(scale);
+      var around = Math.max(0, document.documentElement.clientWidth - room);
+      return { scale: scale, width: Math.ceil(need + around) };
+    }
+    function tell() {
+      var fit = fitted();
+      parent.postMessage({ polarisMailHeight: measure(), polarisMailScale: fit.scale, polarisMailWidth: fit.width }, "*");
+    }
     function watch() {
       var root = document.getElementById("polaris-body");
       if (root && typeof ResizeObserver === "function") new ResizeObserver(tell).observe(root);

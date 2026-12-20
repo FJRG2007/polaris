@@ -33,8 +33,12 @@ import { pruneRiskDevices } from "@/lib/session-risk/prune";
 import { runPerformanceJob } from "@/lib/telemetry/performance-store";
 import { runAutoscale } from "@/lib/deploy/autoscaler";
 import { appJobs } from "@/lib/app-extensions/registry";
+import { resumePurges } from "@/lib/backups/purge";
 import { sweepDueBackups } from "@/lib/backups/service";
 import { sweepRetention } from "@/lib/retention-service";
+import { syncAllPolicies } from "@/lib/router/equipment/clients/policies";
+import { reconcileSavedWifi } from "@/lib/router/equipment/wifi-reconcile";
+import { watchRouters } from "@/lib/router/alerts/service";
 import { runAnnouncementClock } from "@/lib/announcements/service";
 import { compactOutages } from "@/lib/connectivity/outage-tracker";
 import { sampleConnectivity } from "@/lib/connectivity/line-sampler";
@@ -56,6 +60,7 @@ import { tickDeployAutomations } from "@/lib/deploy/automations";
 import { evaluateAlarms } from "@/lib/watch/alarm-evaluator";
 import { scanServiceUpdates } from "@/lib/deploy/update-scan";
 import { tickAppUpdates } from "@/lib/app-bundles/auto-update";
+import { pruneDriveInvites, restoreDriveInviteRemainders } from "@/lib/drive-invites";
 import { expireTransfers } from "@/lib/drive-transfer-service";
 import { sweepDisposableTransfers } from "@/lib/disposable-transfer-service";
 import { runMailServerPass } from "@/lib/mail-server/scheduled";
@@ -97,6 +102,8 @@ import { backfillCategories, sweepExpiredCodes } from "@/lib/mailbox/categories"
 import { sweepHostSpace, sweepServerSpace } from "@/lib/deploy/host-housekeeping";
 import { sweepReleaseImages } from "@/lib/deploy/release-retention";
 import { watchDisks } from "@/lib/deploy/disk-watch";
+import { watchDiskHealth } from "@/lib/disk-health/service";
+import { ensureOwnProtection } from "@/lib/backups/own-protection";
 import { runCutoverPass } from "@/lib/deploy/dns-cutover-service";
 import { reapplyAfterClockChange } from "@/lib/dns-blocker/service";
 import { followQueryLog, rollUpHistory } from "@/lib/dns-blocker/insights";
@@ -246,6 +253,45 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         run: sweepRetention
     },
     {
+        key: "router-device-policies",
+        // Every minute: a device that takes a new DHCP address or a new IPv6 address
+        // is outside its policy's lists until this has moved them, and that is the
+        // whole length of the gap a restriction can be walked around in.
+        everyMs: MINUTE,
+        // Leased: two runners would each rewrite the same router's rules and one
+        // of them would hold its undo window against the other.
+        leaseMs: 2 * MINUTE,
+        // Reaches into the operator's routers.
+        heavy: true,
+        // Only the routers that have devices in a policy, and one that does not
+        // answer is skipped until the next pass.
+        run: () => syncAllPolicies()
+    },
+    {
+        key: "router-saved-wifi",
+        // Every two minutes: saved Wi-Fi that a failed apply left off the controller
+        // is put on without anybody pressing Apply. A pass that finds nothing missing
+        // only lists the controller's Wi-Fi networks, and a failing one backs off.
+        everyMs: 2 * MINUTE,
+        // Leased: two runners would each create the same missing network.
+        leaseMs: 5 * MINUTE,
+        // Reaches into the operator's controllers.
+        heavy: true,
+        run: () => reconcileSavedWifi()
+    },
+    {
+        key: "router-alerts",
+        // Every minute: a state must hold for three passes before it is announced.
+        everyMs: MINUTE,
+        // Leased: two runners would announce the same drop twice.
+        leaseMs: 2 * MINUTE,
+        // Reaches into the operator's routers.
+        heavy: true,
+        // Reuses the status and the device list Router already reads; a router that
+        // does not answer is itself the news, and the rest keep their state.
+        run: () => watchRouters()
+    },
+    {
         key: "connectivity-outages",
         // Every six hours. It folds outages that have just turned a year old into
         // their month, and nothing reads that roll-up closer than a month apart.
@@ -390,6 +436,21 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         run: () => pruneRiskDevices()
     },
     {
+        key: "drive-invites-prune",
+        // Every ten minutes, for the step that puts back what an accepted
+        // invitation left for after an earlier end date: a person waits that long
+        // for the rest of their access. What the prune removes was over weeks ago,
+        // and a pass takes one batch, so a large backlog goes within days.
+        everyMs: 10 * MINUTE,
+        // Unleased. Two runners delete the same rows and one of them counts zero;
+        // a remainder is taken under the grant's lock, so two put one back once.
+        leaseMs: null,
+        run: async () => {
+            const restored = await restoreDriveInviteRemainders();
+            return { ...(await pruneDriveInvites()), restored: restored.restored };
+        }
+    },
+    {
         key: "telemetry-performance",
         // Every ten minutes: a page that turned slow is an issue within the
         // quarter hour, and each pass reads only the routes that reported in
@@ -477,7 +538,10 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         run: async () =>
             (await (await import("@/lib/backup-access")).dataSaverActive())
                 ? { skipped: "Data saver: on backup access" }
-                : sweepDueBackups()
+                : {
+                      ...(await resumePurges().catch(() => ({ resumed: 0 }))),
+                      ...(await sweepDueBackups())
+                  }
     },
     {
         key: "connection-health",
@@ -977,6 +1041,25 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         // Leased: a low disk is swept here, and two sweeps of one store race.
         leaseMs: 30 * MINUTE,
         run: watchDisks
+    },
+    {
+        key: "disk-health",
+        // Ten minutes. A disk that is dying gives minutes of notice at best -
+        // the first read errors, then a filesystem remounted read-only - and
+        // this is what turns the first of them into a notice and a copy of
+        // Polaris's own data off the machine. Reading one is a question to the
+        // host daemon or one short SSH command per server.
+        everyMs: Number(process.env.POLARIS_DISK_HEALTH_MS) || 10 * MINUTE,
+        leaseMs: 20 * MINUTE,
+        run: async () => (await watchDiskHealth()).filter((one) => one.level !== null).length
+    },
+    {
+        key: "own-data-protection",
+        // Half an hour. Cheap queries; it only acts the first time a NAS is
+        // connected and nothing copies Polaris's own data off this machine.
+        everyMs: Number(process.env.POLARIS_OWN_PROTECTION_MS) || 30 * MINUTE,
+        leaseMs: 60 * MINUTE,
+        run: async () => (await ensureOwnProtection()).action
     },
     {
         key: "orphan-releases",

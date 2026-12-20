@@ -93,6 +93,49 @@ describe("searchEverywhere", () => {
         expect(answer.refs.map((ref) => ref.id)).toEqual(["d1"]);
     });
 
+    it("leads with the house for a question about devices, over mail that names a brand", async () => {
+        const places = provider("places.things", "places.read", async () => [
+            { id: "d1", name: "Hallway lamp", kind: "device" },
+            { id: "d2", name: "Kitchen plug", kind: "device" },
+            { id: "r1", name: "Kitchen", kind: "room" }
+        ]);
+        const mail = provider("mail.x", "mail.read", async () => [
+            { id: "m1", name: "Your IKEA order is on its way", kind: "mail" }
+        ]);
+        for (const query of ["my IKEA lights", "ikea devices at home", "luces de ikea"]) {
+            const answer = await searchEverywhere({
+                query,
+                caller: caller(["places.read", "mail.read"]),
+                providers: [mail, places],
+                tools: [],
+                limit: 10
+            });
+            expect(answer.refs[0]!.id, query).not.toBe("m1");
+            expect(
+                answer.refs.slice(0, 3).every((ref) => ref.id !== "m1"),
+                query
+            ).toBe(true);
+        }
+    });
+
+    it("keeps mail first when the question names a message", async () => {
+        const answer = await searchEverywhere({
+            query: "the IKEA email about my lights",
+            caller: caller(["places.read", "mail.read"]),
+            providers: [
+                provider("mail.x", "mail.read", async () => [
+                    { id: "m1", name: "IKEA email: lights order", kind: "mail" }
+                ]),
+                provider("places.things", "places.read", async () => [
+                    { id: "d1", name: "Hallway lamp", kind: "device" }
+                ])
+            ],
+            tools: [],
+            limit: 10
+        });
+        expect(answer.refs[0]!.id).toBe("m1");
+    });
+
     it("leaves out, and names, a provider that throws or does not answer in time", async () => {
         const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
         const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);

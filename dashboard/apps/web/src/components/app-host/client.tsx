@@ -73,6 +73,12 @@ const FilePickerDialog = dynamic(
     { ssr: false }
 );
 
+/** The QR scanner (camera or picture), drawn inside the dialog that asks for it. */
+const QrScanPanel = dynamic(
+    () => import("@/components/qr-scan-dialog").then((module) => module.QrScanPanel),
+    { ssr: false }
+);
+
 /** The crop dialog every picture upload goes through: framing, resize, WebP. */
 const ImageCropDialog = dynamic(
     () => import("@/components/image-cropper").then((module) => module.ImageCropDialog),
@@ -352,6 +358,7 @@ export const clientHost = {
     pagedPicker: { PagedPicker },
     polar: { usePolarAllowed },
     qrCode: { QRCodeSVG },
+    qrScan: { QrScanPanel },
     appUrl: { useAppUrl },
     metricsHistory: { CONSUMPTION_METRICS, MetricsHistory, PLAYER_METRICS },
     relativeTime: { RelativeTime, relativeTime },
