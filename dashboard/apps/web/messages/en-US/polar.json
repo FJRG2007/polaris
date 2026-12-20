@@ -3058,7 +3058,8 @@
                 "models": "Models",
                 "downloads": "Downloads",
                 "server": "Server",
-                "presets": "Presets"
+                "presets": "Presets",
+                "install": "Install"
             },
             "engine": {
                 "none": "No model server",
@@ -3272,7 +3273,12 @@
             },
             "notAnsweringTitle": "The model server is not answering",
             "restart": "Restart model server",
-            "restarting": "Restarting the model server. Your models are kept."
+            "restarting": "Restarting the model server. Your models are kept.",
+            "install": {
+                "heading": "Model server and catalog",
+                "hint": "Models downloaded here answer in Polar for people allowed to use this deployment's servers.",
+                "unread": "This server's models could not be read. Try again in a moment."
+            }
         },
         "errors": {
             "offline": "Open Polaris on that computer to use its models here.",

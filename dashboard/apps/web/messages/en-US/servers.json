@@ -285,7 +285,9 @@
         "reachYourself": "Reach it yourself",
         "removeTitle": "Remove this server",
         "giveUpHint": "The machine Polaris runs on stays listed. Only the SSH login it was enrolled with is given back, so the shell and its files stop being offered here.",
-        "removeHint": "What this would take with it is worked out first, and anything deployed here can be moved to another server rather than lost."
+        "removeHint": "What this would take with it is worked out first, and anything deployed here can be moved to another server rather than lost.",
+        "modelsInPolar": "Local AI models are managed in Polar.",
+        "modelsInPolarOpen": "Open Polar models"
     },
     "space": {
         "images": "Images",
@@ -1344,10 +1346,5 @@
         "memory": "Memory",
         "server": "Server",
         "notMeasured": "Not measured"
-    },
-    "models": {
-        "heading": "Models for Polar",
-        "hint": "Models downloaded here answer in Polar for people allowed to use this deployment's servers.",
-        "unread": "This server's models could not be read. Try again in a moment."
     }
 }

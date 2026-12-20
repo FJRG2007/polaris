@@ -285,7 +285,9 @@
         "reachYourself": "Accede tú mismo",
         "removeTitle": "Quitar este servidor",
         "giveUpHint": "La máquina donde corre Polaris sigue en la lista. Solo se suelta el acceso SSH con el que se registró, así que aquí dejan de ofrecerse la terminal y sus archivos.",
-        "removeHint": "Primero se calcula lo que se llevaría por delante, y lo que esté desplegado aquí se puede mover a otro servidor en lugar de perderlo."
+        "removeHint": "Primero se calcula lo que se llevaría por delante, y lo que esté desplegado aquí se puede mover a otro servidor en lugar de perderlo.",
+        "modelsInPolar": "Los modelos de IA locales se gestionan en Polar.",
+        "modelsInPolarOpen": "Abrir modelos de Polar"
     },
     "space": {
         "images": "Imágenes",
@@ -1344,10 +1346,5 @@
         "memory": "Memoria",
         "server": "Servidor",
         "notMeasured": "Sin medir"
-    },
-    "models": {
-        "heading": "Modelos para Polar",
-        "hint": "Los modelos descargados aquí responden en Polar a quienes pueden usar los servidores de esta instalación.",
-        "unread": "No se pudieron leer los modelos de este servidor. Vuelve a intentarlo en un momento."
     }
 }
