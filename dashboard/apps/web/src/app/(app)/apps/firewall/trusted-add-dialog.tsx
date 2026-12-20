@@ -14,6 +14,7 @@ import {
     Dialog,
     DialogContent,
     DialogDescription,
+    DialogFooter,
     DialogHeader,
     DialogTitle,
     Input
@@ -103,14 +104,14 @@ export function TrustedAddDialog({
                             onChange={(event) => setNote(event.target.value)}
                         />
                     </label>
-                    <div className="flex justify-end gap-2">
+                    <DialogFooter className="mt-0">
                         <Button type="button" variant="ghost" onClick={onClose}>
                             {tcommon("actions.cancel")}
                         </Button>
                         <Button type="submit" aria-disabled={!ready} disabled={!ready}>
                             {t("trusted.add")}
                         </Button>
-                    </div>
+                    </DialogFooter>
                 </form>
             </DialogContent>
         </Dialog>
