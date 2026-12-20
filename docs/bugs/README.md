@@ -425,6 +425,7 @@ A new folder is for a subject with several reports, never for one. A report left
 | [BUG-0429](infrastructure/BUG-0429-runtime-log-indexes-bloated.md) | The kept service logs took 375 MB, almost all of it empty index pages | infrastructure | Deploy, database | Fixed, watching | - | 2026-12-19 |
 | [BUG-0430](chat/BUG-0430-myinstants-sound-not-sent.md) | "MyInstants didn't send that sound" with no cause to trace | chat | Chat, soundboard | Fixed, watching | - | 2026-12-19 |
 | [BUG-0432](accounts-and-security/BUG-0432-wrong-ip-location-locked-the-owner-out.md) | A wrong IP location deleted every session and refused the owner's sign-in | accounts-and-security | Sign-in; Session guard; Geolocation | Fixed, watching | dashboard/apps/web/src/lib/ip-location.ts, dashboard/apps/web/src/lib/session-guard.ts | 2026-12-20 |
+| [BUG-0433](desktop-and-clients/BUG-0433-comet-opens-off-center-on-a-wide-display.md) | Comet sometimes opened far to the right of the screen, over another app | desktop-and-clients | Desktop app | Fixed, watching | clients/desktop/src/main/launcher.ts | 2026-12-20 |
 | ID | Title | Category | Area | Status | Location | Reported |
 | -- | ----- | -------- | ---- | ------ | -------- | -------- |
 | [BUG-0433](desktop-and-clients/BUG-0433-comet-opens-off-center-on-a-wide-display.md) | Comet sometimes opened far to the right of the screen, over another app | desktop-and-clients | Desktop app | Fixed, watching | clients/desktop/src/main/launcher.ts, clients/desktop/src/main/launcher-placement.ts | 2026-12-20 |
