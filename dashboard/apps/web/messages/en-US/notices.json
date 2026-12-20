@@ -5,7 +5,9 @@
         "awaitingApproval": "A new sign-in is waiting for your approval",
         "newDevice": "Your account was signed in to from a new device",
         "newDeviceHeld": "A new device is trying to sign in to your account",
-        "newDeviceRefused": "A sign-in from a new device was refused"
+        "newDeviceRefused": "A sign-in from a new device was refused",
+        "geoHeld": "A sign-in was held for a security check",
+        "geoHeldBody": "Its location looked like {country} ({ip}), which this account's rules do not allow, but that could not be confirmed. It had to prove who it was again."
     },
     "breach": {
         "signedOut": "{reason} It has been signed out.",

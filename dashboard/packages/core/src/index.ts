@@ -22,6 +22,8 @@ export * from "./camera-tracking.js";
 export * from "./camera-zones.js";
 export * from "./client-surface.js";
 export * from "./cidr.js";
+export * from "./geofeed.js";
+export * from "./geo-refusal.js";
 export * from "./geo.js";
 export * from "./games-catalog.js";
 export * from "./minecraft-software.js";

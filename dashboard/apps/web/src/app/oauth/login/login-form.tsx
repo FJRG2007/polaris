@@ -16,7 +16,7 @@ import { CAPTCHA_REFUSED } from "@/lib/captcha/shared";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { EnrollView } from "@/app/oauth/enroll/enroll-view";
 import type { NamespaceKey } from "@/lib/i18n/types";
-import { useTranslations } from "@/components/i18n/i18n-provider";
+import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
 import { validationMessage } from "@/components/i18n/validation-message";
 import {
     signInWithPasskeys,
@@ -97,6 +97,16 @@ function sessionNotice(): NamespaceKey<"auth"> | null {
     return Object.hasOwn(CONNECTION_NOTICES, outcome) ? CONNECTION_NOTICES[outcome]! : null;
 }
 
+/** A country's name in the reader's language, or its code, or a plain "an unknown place". */
+function countryName(code: string | null, locale: string): string {
+    if (!code) return "?";
+    try {
+        return new Intl.DisplayNames([locale], { type: "region" }).of(code) ?? code;
+    } catch {
+        return code;
+    }
+}
+
 /** An outside service this deployment can sign somebody in with. */
 export interface SignInProvider {
     slug: string;
@@ -116,6 +126,7 @@ export interface AddingAccount {
 }
 
 export function LoginForm({
+    blockedFrom = null,
     awaitingSetup,
     providers,
     add = null,
@@ -153,9 +164,13 @@ export function LoginForm({
     phoneCountry?: PhoneCountry | null;
     /** The session-security status icon (components/session-risk). */
     riskStatus?: ReactNode;
+    /** After a refusal over location: the address this request came from and the
+     *  country it was read as, so a wrong reading can be seen and reported. */
+    blockedFrom?: { ip: string; countryCode: string | null } | null;
 }) {
     const router = useRouter();
     const t = useTranslations("auth");
+    const locale = useLocale();
     const tv = useTranslations("validation");
     const form = useZodForm(loginSchema);
     const [values, setValues] = useState({ identifier: "", password: "" });
@@ -600,7 +615,12 @@ export function LoginForm({
                         ) : null}
                         {notice ? (
                             <p className="mb-3 rounded-md border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
-                                {t(notice)}
+                                {notice === "login.sessionNotices.blocked" && blockedFrom
+                                    ? t("login.sessionNotices.blockedFrom", {
+                                          country: countryName(blockedFrom.countryCode, locale),
+                                          ip: blockedFrom.ip
+                                      })
+                                    : t(notice)}
                             </p>
                         ) : null}
                         <form

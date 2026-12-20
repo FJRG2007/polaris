@@ -19,6 +19,8 @@ import { requestPhoneCountry } from "@/lib/phone-country";
 import type { SignedInHere } from "./signed-in-match";
 import type { DeviceAccount } from "@polaris/auth";
 import { stemmedHeaders } from "@/lib/host-cookies";
+import { clientIp } from "@/lib/request-context";
+import { locate } from "@/lib/ip-location";
 import { endedAccounts, presentedDigests, type EndedAccount } from "@/lib/ended-sessions";
 
 export const dynamic = "force-dynamic";
@@ -104,6 +106,22 @@ async function signedOutHere(onDevice: readonly DeviceAccount[]): Promise<EndedA
     }
 }
 
+/**
+ * Where this request appears to come from, for the refusal notice: the caller's own
+ * address and the country it was read as, so a wrong answer is something they can
+ * see and report rather than a dead end. Nothing about the rule that refused it.
+ */
+async function detectedHere(): Promise<{ ip: string; countryCode: string | null } | null> {
+    try {
+        const ip = await clientIp();
+        if (!ip) return null;
+        const { countryCode } = await locate(ip);
+        return countryCode ? { ip, countryCode } : null;
+    } catch {
+        return null;
+    }
+}
+
 export default async function LoginPage({
     searchParams
 }: {
@@ -169,6 +187,7 @@ export default async function LoginPage({
           }));
     return (
         <LoginForm
+            blockedFrom={params.blocked === "1" ? await detectedHere() : null}
             awaitingSetup={awaitingSetup}
             providers={providers}
             add={add}

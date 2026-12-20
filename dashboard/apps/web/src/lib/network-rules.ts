@@ -19,6 +19,12 @@ export interface NetworkDecision {
     reason: "ip" | "geo" | null;
     /** The resolved country, when a lookup happened. Stored alongside sessions. */
     country: string | null;
+    /**
+     * For a "geo" refusal: the country is backed by a geofeed or two independent
+     * sources. False when one provider alone said it, which is not enough to end
+     * anything over (`geoRefusalOutcome` in @polaris/core). Always true otherwise.
+     */
+    corroborated: boolean;
 }
 
 /** True when the rules impose no restriction at all. */
@@ -35,23 +41,29 @@ export async function evaluateNetworkRules(
     rules: EffectiveAccessRules,
     ip: string | undefined
 ): Promise<NetworkDecision> {
-    if (rulesAreEmpty(rules)) return { allowed: true, reason: null, country: null };
+    if (rulesAreEmpty(rules)) return { allowed: true, reason: null, country: null, corroborated: true };
 
     if (rules.allowedCidrs.length > 0) {
         // No resolvable address with an IP allowlist in force is a refusal: the
         // rule exists precisely to name where access may come from.
         if (!ip || !ipAllowed(ip, rules.allowedCidrs)) {
-            return { allowed: false, reason: "ip", country: null };
+            return { allowed: false, reason: "ip", country: null, corroborated: true };
         }
     }
 
     if (rules.allowedCountries.length === 0 && rules.allowedContinents.length === 0) {
-        return { allowed: true, reason: null, country: null };
+        return { allowed: true, reason: null, country: null, corroborated: true };
     }
 
-    const { countryCode } = ip ? await locate(ip) : { countryCode: null };
+    const located = ip ? await locate(ip) : null;
+    const countryCode = located?.countryCode ?? null;
     const allowed = geoAllowed(countryCode, rules.allowedCountries, rules.allowedContinents);
-    return { allowed, reason: allowed ? null : "geo", country: countryCode };
+    return {
+        allowed,
+        reason: allowed ? null : "geo",
+        country: countryCode,
+        corroborated: allowed || located?.corroborated === true
+    };
 }
 
 /**
