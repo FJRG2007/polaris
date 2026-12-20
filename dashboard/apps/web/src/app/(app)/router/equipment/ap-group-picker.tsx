@@ -24,24 +24,17 @@ export function ApGroupPicker({
     return (
         <fieldset className="flex min-w-0 flex-col gap-1 sm:col-span-2">
             <legend className="text-sm font-medium">{t("equipment.broadcastOn")}</legend>
-            <label className="flex items-center gap-1.5 text-sm">
-                <input
-                    type="radio"
-                    name="broadcast"
-                    checked={!grouped}
-                    onChange={() => onChange([])}
-                />
-                {t("equipment.broadcastAll")}
-            </label>
-            <label className="flex items-center gap-1.5 text-sm">
-                <input
-                    type="radio"
-                    name="broadcast"
-                    checked={grouped}
-                    onChange={() => onChange(grouped ? [...selected] : [groups[0]!.id])}
-                />
-                {t("equipment.broadcastGroups")}
-            </label>
+            <ui.RadioGroup
+                aria-label={t("equipment.broadcastOn")}
+                value={grouped ? "groups" : "all"}
+                onValueChange={(next) =>
+                    onChange(next === "all" ? [] : grouped ? [...selected] : [groups[0]!.id])
+                }
+                options={[
+                    { value: "all", label: t("equipment.broadcastAll") },
+                    { value: "groups", label: t("equipment.broadcastGroups") }
+                ]}
+            />
             {grouped ? (
                 <div className="flex min-w-0 flex-wrap gap-x-4 gap-y-1 ps-6">
                     {groups.map((group) => (

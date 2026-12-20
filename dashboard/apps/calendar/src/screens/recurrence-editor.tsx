@@ -14,8 +14,8 @@
 import { ToggleChip } from "./ui";
 import * as engine from "../engine";
 import { useCalendarT, useRuleT } from "./i18n";
-import { useId, useMemo, useState } from "react";
-import { Button, Checkbox, Input, Select, DateInput } from "@polaris/ui";
+import { useMemo, useState } from "react";
+import { Button, Checkbox, Input, Select, DateInput, RadioGroup } from "@polaris/ui";
 import { AlertTriangle, Repeat } from "lucide-react";
 
 type Model = engine.RuleEditorModel;
@@ -70,7 +70,6 @@ export function RecurrenceEditor({
 }) {
     const t = useCalendarT();
     const { words, locale } = useRuleT();
-    const ids = useId();
     const [replacing, setReplacing] = useState(false);
     const unsupported = rule !== null && !rule.supported && !replacing;
 
@@ -220,25 +219,17 @@ export function RecurrenceEditor({
 
             {value.frequency === "MONTHLY" ? (
                 <div className="flex flex-col gap-2">
-                    <div
-                        role="radiogroup"
+                    <RadioGroup
                         aria-label={t("repeat.monthlyMode")}
-                        className="flex flex-wrap gap-3 text-xs"
-                    >
-                        {(["day", "ordinal"] as const).map((mode) => (
-                            <label key={mode} className="flex items-center gap-1.5">
-                                <input
-                                    type="radio"
-                                    name={`${ids}-mode`}
-                                    checked={value.monthlyMode === mode}
-                                    disabled={disabled}
-                                    onChange={() => set({ monthlyMode: mode })}
-                                    className="accent-[hsl(var(--primary))]"
-                                />
-                                {t(`repeat.mode.${mode}`)}
-                            </label>
-                        ))}
-                    </div>
+                        orientation="horizontal"
+                        disabled={disabled}
+                        value={value.monthlyMode}
+                        onValueChange={(mode) => set({ monthlyMode: mode })}
+                        options={(["day", "ordinal"] as const).map((mode) => ({
+                            value: mode,
+                            label: t(`repeat.mode.${mode}`)
+                        }))}
+                    />
                     {value.monthlyMode === "day" ? (
                         <div
                             role="group"

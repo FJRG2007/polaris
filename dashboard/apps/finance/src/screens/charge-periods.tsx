@@ -13,7 +13,7 @@ import { FormDialog } from "./parts";
 import { hostUi } from "@polaris/app-host/client";
 import { Check, CircleDashed } from "lucide-react";
 import { unwrap, useFinanceT, useMoney } from "./i18n";
-import { Badge, cn, useToast } from "@polaris/ui";
+import { Badge, cn, useToast, RadioGroup } from "@polaris/ui";
 import { chargeCandidatesAction, linkChargeAction, unlinkChargeAction } from "../actions/extras";
 import type { ChargeCandidateView, SubscriptionPeriodsView, SubscriptionView } from "../model/views";
 
@@ -105,19 +105,29 @@ function LinkChargeDialog({ subscription, period, onClose, onSaved }: { subscrip
             ) : candidates.length === 0 ? (
                 <p className="text-sm text-muted-foreground">{t("subscriptions.noCandidates")}</p>
             ) : (
-                <ul className="flex max-h-80 flex-col divide-y overflow-y-auto rounded-lg border" role="radiogroup" aria-label={t("subscriptions.link")}>
-                    {candidates.map((one) => (
-                        <li key={one.id}>
-                            <label className={cn("flex min-w-0 cursor-pointer items-center gap-3 px-3 py-2 text-sm", picked === one.id && "bg-muted")}>
-                                <input type="radio" name="charge" className="shrink-0" checked={picked === one.id} onChange={() => setPicked(one.id)} />
+                <RadioGroup
+                    aria-label={t("subscriptions.link")}
+                    variant="row"
+                    className="max-h-80 overflow-y-auto"
+                    value={picked}
+                    onValueChange={setPicked}
+                    options={candidates.map((one) => ({
+                        value: one.id,
+                        title: one.concept,
+                        label: (
+                            <span className="flex min-w-0 items-center gap-3 font-normal">
                                 <span className="w-20 shrink-0 text-xs tabular-nums text-muted-foreground">{format.date(`${one.date}T12:00:00Z`)}</span>
-                                <span className="min-w-0 flex-1 truncate" title={one.concept}>{one.concept}</span>
+                                <span className="min-w-0 flex-1 truncate">{one.concept}</span>
+                            </span>
+                        ),
+                        trailing: (
+                            <span className="flex items-center gap-3">
                                 {one.likely ? <Badge variant="success">{t("subscriptions.likely")}</Badge> : null}
-                                <span className="shrink-0 tabular-nums">{money(one.amountCents, subscription.currency)}</span>
-                            </label>
-                        </li>
-                    ))}
-                </ul>
+                                <span className="tabular-nums">{money(one.amountCents, subscription.currency)}</span>
+                            </span>
+                        )
+                    }))}
+                />
             )}
         </FormDialog>
     );

@@ -12,7 +12,7 @@
 
 import { Search } from "lucide-react";
 import { useMemo, useState } from "react";
-import { Checkbox, Input, cn, settingType } from "@polaris/ui";
+import { Checkbox, Input, cn, settingType, RadioGroup } from "@polaris/ui";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { DatabaseReach } from "@/lib/mcp/oauth/database-reach";
 
@@ -59,27 +59,16 @@ export function DatabaseReachPicker({
                 {t("connectedApps.databases.title")}
             </legend>
             <p className={settingType.hint}>{t("connectedApps.databases.hint")}</p>
-            {(["all", "chosen"] as const).map((mode) => {
-                const active = mode === "all" ? reach === null : reach !== null;
-                return (
-                    <label
-                        key={mode}
-                        className={cn(
-                            settingType.body, "flex min-w-0 items-start gap-2 rounded-md border border-border p-2.5",
-                            active && "border-primary/60 bg-primary/5"
-                        )}
-                    >
-                        <input
-                            type="radio"
-                            name="database-reach"
-                            className="mt-1"
-                            checked={active}
-                            onChange={() => onChange(mode === "all" ? null : chosen)}
-                        />
-                        <span className="min-w-0">{t(`connectedApps.databases.${mode}`)}</span>
-                    </label>
-                );
-            })}
+            <RadioGroup
+                variant="card"
+                aria-label={t("connectedApps.databases.title")}
+                value={reach === null ? "all" : "chosen"}
+                onValueChange={(mode) => onChange(mode === "all" ? null : chosen)}
+                options={(["all", "chosen"] as const).map((mode) => ({
+                    value: mode,
+                    label: t(`connectedApps.databases.${mode}`)
+                }))}
+            />
             {reach !== null ? (
                 <div className="flex min-w-0 flex-col gap-2 ps-6">
                     {databases.length === 0 ? (

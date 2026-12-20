@@ -40,7 +40,8 @@ import {
     DialogTitle,
     cn,
     Checkbox,
-    settingType
+    settingType,
+    RadioGroup
 } from "@polaris/ui";
 
 function samePolicy(a: IpPolicy, b: IpPolicy): boolean {
@@ -98,46 +99,23 @@ export function IpRuleDialog({
                     </DialogTitle>
                     <DialogDescription>{t("connectedApps.ip.hint")}</DialogDescription>
                 </DialogHeader>
-                <fieldset className="flex flex-col gap-2">
-                    <legend className="sr-only">{t("connectedApps.ip.legend")}</legend>
-                    {IP_POLICY_MODES.map((option) => {
-                        const unavailable = option === "origin" && !approvedIp;
-                        return (
-                            <label
-                                key={option}
-                                className={cn(
-                                    settingType.body,
-                                    "flex min-w-0 items-start gap-2 rounded-md border border-border p-2.5",
-                                    mode === option && "border-primary/60 bg-primary/5",
-                                    unavailable && "cursor-not-allowed opacity-60"
-                                )}
-                            >
-                                <input
-                                    type="radio"
-                                    name="ip-rule"
-                                    className="mt-1"
-                                    checked={mode === option}
-                                    disabled={unavailable}
-                                    onChange={() => setMode(option)}
-                                />
-                                <span className="flex min-w-0 flex-col">
-                                    <span>{t(`connectedApps.ip.modes.${option}.label`)}</span>
-                                    <span
-                                        className={cn(settingType.hint, "[overflow-wrap:anywhere]")}
-                                    >
-                                        {option === "origin"
-                                            ? approvedIp
-                                                ? t("connectedApps.ip.modes.origin.hint", {
-                                                      ip: approvedIp
-                                                  })
-                                                : t("connectedApps.ip.noOrigin")
-                                            : t(`connectedApps.ip.modes.${option}.hint`)}
-                                    </span>
-                                </span>
-                            </label>
-                        );
-                    })}
-                </fieldset>
+                <RadioGroup
+                    variant="card"
+                    aria-label={t("connectedApps.ip.legend")}
+                    value={mode}
+                    onValueChange={setMode}
+                    options={IP_POLICY_MODES.map((option) => ({
+                        value: option,
+                        disabled: option === "origin" && !approvedIp,
+                        label: t(`connectedApps.ip.modes.${option}.label`),
+                        description:
+                            option === "origin"
+                                ? approvedIp
+                                    ? t("connectedApps.ip.modes.origin.hint", { ip: approvedIp })
+                                    : t("connectedApps.ip.noOrigin")
+                                : t(`connectedApps.ip.modes.${option}.hint`)
+                    }))}
+                />
                 {mode === "list" ? (
                     <div className="flex flex-col gap-3">
                         <RuleListInput

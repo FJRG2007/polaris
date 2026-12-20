@@ -1,13 +1,12 @@
 "use client";
 
-/** One network of a MikroTik router, added or edited in the draft: VLAN, subnet, role, Wi-Fi. */
-
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import * as ui from "@polaris/ui";
 import { KeyRound, Plus, Share2, Trash2 } from "lucide-react";
 import * as actions from "./actions";
 import type { ApGroup } from "@/lib/router/equipment/network-service";
 import { Field } from "../router-field";
+import { Section } from "@/components/rules/page-parts";
 import { PortMultiSelect } from "../port-select";
 import type { PortEntry } from "@/lib/router/ports";
 import { AdvancedSection } from "./advanced-section";
@@ -63,23 +62,33 @@ const PROBLEMS = [
 /** Lease lengths offered, in minutes: the router's own 30 minutes and what is usual. */
 const LEASES = [10, 30, 60, 240, 720, 1440, 10080, 43200];
 
-export function NetworkDialog({
+export interface NetworkFormProps {
+    initial: RouterNetwork;
+    /** The router's ports that can be dedicated to this network, with what each already does. */
+    ports: readonly PortEntry[];
+    passwordKept: boolean;
+    /** Cancel: the dialog closes, the page goes back. */
+    onClose: () => void;
+    onSave: (network: RouterNetwork, wifiPassword: string | null) => void;
+    /** Show or share the saved password; given only where Polaris keeps one. */
+    onShare?: (mode: "password" | "share") => void;
+    /** `page` is the full screen of /router/networks; `dialog` is the same fields in a dialog. */
+    variant: "dialog" | "page";
+    /** Told whenever the fields start or stop differing from what was opened. */
+    onDirtyChange?: (dirty: boolean) => void;
+}
+
+/** One network of a MikroTik router, added or edited: VLAN, subnet, role, Wi-Fi. */
+export function NetworkForm({
     initial,
     ports,
     passwordKept,
     onClose,
     onSave,
-    onShare
-}: {
-    initial: RouterNetwork;
-    /** The router's ports that can be dedicated to this network, with what each already does. */
-    ports: readonly PortEntry[];
-    passwordKept: boolean;
-    onClose: () => void;
-    onSave: (network: RouterNetwork, wifiPassword: string | null) => void;
-    /** Show or share the saved password; given only where Polaris keeps one. It closes this dialog. */
-    onShare?: (mode: "password" | "share") => void;
-}) {
+    onShare,
+    variant,
+    onDirtyChange
+}: NetworkFormProps) {
     const t = useTranslations("router");
     const [name, setName] = useState(initial.name);
     const [vlan, setVlan] = useState(String(initial.vlan));
@@ -187,609 +196,650 @@ export function NetworkDialog({
         (!passwordNeeded || password !== "") &&
         (open || password === "" || repeat === password);
 
+    const snapshot = JSON.stringify([
+        name, vlan, cidr, gateway, role, internet, dhcp, reach, portal, legAddress, accessPorts,
+        wifiOn, ssid, security, password, repeat, poolFirst, poolLast, leaseMinutes, dnsServers,
+        domain, ntpServer, reservations, bands, apGroups, hidden, isolation
+    ]);
+    const first = useRef(snapshot);
+    const dirty = snapshot !== first.current;
+    useEffect(() => {
+        onDirtyChange?.(dirty);
+    }, [dirty, onDirtyChange]);
+
+    const fields = (
+        <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
+            <Field id="net-name" label={`${t("name")} *`} error={issueOf("name", name)}>
+                <ui.Input
+                    id="net-name"
+                    value={name}
+                    maxLength={32}
+                    onChange={(event) => setName(event.target.value)}
+                />
+            </Field>
+            <Field
+                id="net-vlan"
+                label={`${t("vlanTag")} *`}
+                error={issueOf("vlan", vlan)}
+                hint={t("equipment.vlanHint")}
+            >
+                <ui.Input
+                    id="net-vlan"
+                    className="font-mono"
+                    inputMode="numeric"
+                    value={vlan}
+                    onChange={(event) => setVlan(event.target.value)}
+                />
+            </Field>
+            <Field
+                id="net-cidr"
+                label={`${t("subnet")} *`}
+                error={issueOf("cidr", cidr)}
+                hint={t("subnetHint")}
+            >
+                <ui.Input
+                    id="net-cidr"
+                    className="font-mono"
+                    value={cidr}
+                    onChange={(event) => setCidr(event.target.value)}
+                />
+            </Field>
+            <Field
+                id="net-gateway"
+                label={t("routerAddress")}
+                error={issueOf("gateway", gateway)}
+                hint={t("routerAddressHint")}
+            >
+                <ui.Input
+                    id="net-gateway"
+                    className="font-mono"
+                    placeholder={firstHost(cidr)}
+                    value={gateway}
+                    onChange={(event) => setGateway(event.target.value)}
+                />
+            </Field>
+            <Field
+                id="net-role"
+                label={t("equipment.role")}
+                hint={t(`equipment.roleHints.${role}`)}
+            >
+                <ui.Select
+                    id="net-role"
+                    aria-label={t("equipment.role")}
+                    value={role}
+                    onValueChange={(value) => {
+                        const next: NetworkRole =
+                            value === "guest"
+                                ? "guest"
+                                : value === "iot"
+                                  ? "iot"
+                                  : "trusted";
+                        setRole(next);
+                        if (!reachTouched) setReach(reachesByDefault(next));
+                    }}
+                    options={[
+                        { value: "trusted", label: t("equipment.roles.trusted") },
+                        { value: "guest", label: t("equipment.roles.guest") },
+                        { value: "iot", label: t("equipment.roles.iot") }
+                    ]}
+                />
+            </Field>
+            <div className="flex min-w-0 flex-col gap-2 pt-6">
+                <label className="flex min-w-0 items-center gap-2 text-sm">
+                    <ui.Checkbox
+                        checked={internet}
+                        onChange={(event) => setInternet(event.target.checked)}
+                    />
+                    {t("internet")}
+                </label>
+                <label className="flex min-w-0 items-center gap-2 text-sm">
+                    <ui.Checkbox
+                        checked={dhcp}
+                        onChange={(event) => setDhcp(event.target.checked)}
+                    />
+                    {t("equipment.dhcp")}
+                </label>
+                <label className="flex min-w-0 items-center gap-2 text-sm">
+                    <ui.Checkbox
+                        checked={reach || portal !== null}
+                        disabled={portal !== null}
+                        onChange={(event) => {
+                            setReachTouched(true);
+                            setReach(event.target.checked);
+                        }}
+                    />
+                    {t("equipment.legReach")}
+                </label>
+                {reach || portal ? (
+                    <p className="text-xs text-muted-foreground">
+                        {t("equipment.legReachHint")}
+                    </p>
+                ) : null}
+            </div>
+            <label className="flex min-w-0 items-center gap-2 text-sm font-medium sm:col-span-2">
+                <ui.Checkbox
+                    checked={wifiOn}
+                    onChange={(event) => setWifiOn(event.target.checked)}
+                />
+                {t("equipment.wifiOn")}
+            </label>
+            {wifiOn ? (
+                <>
+                    <Field
+                        id="net-ssid"
+                        label={t("wifiName")}
+                        error={issueOf("wifi.ssid", wifiName)}
+                    >
+                        <ui.Input
+                            id="net-ssid"
+                            value={ssid}
+                            placeholder={name.trim()}
+                            onChange={(event) => setSsid(event.target.value)}
+                        />
+                    </Field>
+                    <Field
+                        id="net-security"
+                        label={t("equipment.security")}
+                        hint={t(
+                            `equipment.securityHints.${security === "open" && portal ? "openPortal" : security}`
+                        )}
+                    >
+                        <ui.Select
+                            id="net-security"
+                            aria-label={t("equipment.security")}
+                            value={security}
+                            onValueChange={(value) =>
+                                setSecurity(
+                                    value === "wpa2" ||
+                                        value === "wpa3" ||
+                                        value === "open"
+                                        ? value
+                                        : "wpa2wpa3"
+                                )
+                            }
+                            options={[
+                                {
+                                    value: "wpa2wpa3",
+                                    label: t("equipment.securityNames.wpa2wpa3")
+                                },
+                                {
+                                    value: "wpa3",
+                                    label: t("equipment.securityNames.wpa3")
+                                },
+                                {
+                                    value: "wpa2",
+                                    label: t("equipment.securityNames.wpa2")
+                                },
+                                {
+                                    value: "open",
+                                    label: t("equipment.securityNames.open")
+                                }
+                            ]}
+                        />
+                    </Field>
+                    {/* A Wi-Fi passphrase for devices to join: WPA's own rule, and the
+                        breach corpus as it is typed (the server asks again on Apply).
+                        enigma:allow-identity-password */}
+                    {open ? null : (
+                    <Field
+                        id="net-password"
+                        label={`${t("wifiPassword")}${passwordNeeded ? " *" : ""}`}
+                        error={
+                            passwordBad
+                                ? t("equipment.problems.badWifiPassword")
+                                : passwordLeaked
+                                  ? t("equipment.problems.wifiBreached")
+                                  : null
+                        }
+                        hint={
+                            passwordKept
+                                ? t("keepPassword")
+                                : t("equipment.wifiPasswordHint")
+                        }
+                    >
+                        <ui.Input
+                            id="net-password"
+                            type="password"
+                            generate="wifi"
+                            onGenerate={(made) => {
+                                setPassword(made);
+                                setRepeat(made);
+                            }}
+                            autoComplete="new-password"
+                            value={password}
+                            onChange={(event) => setPassword(event.target.value)}
+                        />
+                    </Field>
+                    )}
+                    {!open && onShare ? (
+                        <div className="flex min-w-0 flex-wrap gap-2">
+                            <ui.Button
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => onShare("password")}
+                            >
+                                <KeyRound className="size-4" aria-hidden />
+                                {t("wifiShare.show")}
+                            </ui.Button>
+                            <ui.Button
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => onShare("share")}
+                            >
+                                <Share2 className="size-4" aria-hidden />
+                                {t("wifiShare.share")}
+                            </ui.Button>
+                        </div>
+                    ) : null}
+                    {!open && password !== "" ? (
+                        <Field
+                            id="net-password-repeat"
+                            label={`${t("wifiPasswordRepeat")}${repeatMissing ? " *" : ""}`}
+                            error={
+                                repeatWrong
+                                    ? t("equipment.problems.wifiPasswordMismatch")
+                                    : null
+                            }
+                        >
+                            <ui.Input
+                                id="net-password-repeat"
+                                type="password"
+                                autoComplete="new-password"
+                                value={repeat}
+                                onChange={(event) => setRepeat(event.target.value)}
+                            />
+                        </Field>
+                    ) : null}
+                </>
+            ) : null}
+            <PortalFields
+                value={portal}
+                onChange={(next) => {
+                    setPortal(next);
+                    if (next && !dhcp) setDhcp(true);
+                }}
+                error={issueAt}
+            />
+            {dhcp || wifiOn || reach || portal || ports.length > 0 ? (
+                <AdvancedSection
+                    className="sm:col-span-2"
+                    open={initial.accessPorts.length > 0}
+                >
+                    {ports.length > 0 ? (
+                        <Field
+                            id="net-access-ports"
+                            label={t("equipment.accessPorts")}
+                            hint={
+                                accessPorts.length >= MAX_PLAN_PORTS
+                                    ? t("equipment.portsFull", {
+                                          count: MAX_PLAN_PORTS
+                                      })
+                                    : t("equipment.accessPortsHint")
+                            }
+                        >
+                            <PortMultiSelect
+                                id="net-access-ports"
+                                aria-label={t("equipment.accessPorts")}
+                                values={accessPorts}
+                                onValuesChange={setAccessPorts}
+                                ports={ports}
+                                max={MAX_PLAN_PORTS}
+                                placeholder={t("equipment.accessPortsPick")}
+                            />
+                        </Field>
+                    ) : null}
+                    {reach || portal ? (
+                        <Field
+                            id="net-leg-address"
+                            label={t("equipment.legAddress")}
+                            error={issueAt("polarisAddress")}
+                            hint={t("equipment.legAddressHint")}
+                        >
+                            <ui.Input
+                                id="net-leg-address"
+                                className="font-mono"
+                                placeholder={t("equipment.legAddressAuto")}
+                                value={legAddress}
+                                onChange={(event) => setLegAddress(event.target.value)}
+                            />
+                        </Field>
+                    ) : null}
+                    {dhcp ? (
+                        <>
+                            <Field
+                                id="net-pool-first"
+                                label={t("equipment.poolFirst")}
+                                error={issueAt("pool.first") ?? issueAt("pool")}
+                                hint={t("equipment.poolHint")}
+                            >
+                                <ui.Input
+                                    id="net-pool-first"
+                                    className="font-mono"
+                                    placeholder={t("equipment.poolAuto")}
+                                    value={poolFirst}
+                                    onChange={(event) =>
+                                        setPoolFirst(event.target.value)
+                                    }
+                                />
+                            </Field>
+                            <Field
+                                id="net-pool-last"
+                                label={t("equipment.poolLast")}
+                                error={issueAt("pool.last")}
+                            >
+                                <ui.Input
+                                    id="net-pool-last"
+                                    className="font-mono"
+                                    placeholder={t("equipment.poolAuto")}
+                                    value={poolLast}
+                                    onChange={(event) =>
+                                        setPoolLast(event.target.value)
+                                    }
+                                />
+                            </Field>
+                            <Field
+                                id="net-lease"
+                                label={t("equipment.leaseTime")}
+                                hint={t("equipment.leaseHint")}
+                            >
+                                <ui.Select
+                                    id="net-lease"
+                                    aria-label={t("equipment.leaseTime")}
+                                    value={String(leaseMinutes)}
+                                    onValueChange={(value) =>
+                                        setLeaseMinutes(
+                                            Number(value) || LEASE_MINUTES.default
+                                        )
+                                    }
+                                    options={leases.map((minutes) => ({
+                                        value: String(minutes),
+                                        label: leaseTime(minutes)
+                                    }))}
+                                />
+                            </Field>
+                            <Field
+                                id="net-dns"
+                                label={t("equipment.dnsServers")}
+                                error={issueAt("dnsServers") ?? issueAt("dnsServers.0")}
+                                hint={t("equipment.dnsHint")}
+                            >
+                                <ui.Input
+                                    id="net-dns"
+                                    className="font-mono"
+                                    placeholder={gateway.trim() || firstHost(cidr)}
+                                    value={dnsServers}
+                                    onChange={(event) =>
+                                        setDnsServers(event.target.value)
+                                    }
+                                />
+                            </Field>
+                            <Field
+                                id="net-domain"
+                                label={t("equipment.domain")}
+                                error={issueAt("domain")}
+                            >
+                                <ui.Input
+                                    id="net-domain"
+                                    className="font-mono"
+                                    value={domain}
+                                    onChange={(event) => setDomain(event.target.value)}
+                                />
+                            </Field>
+                            <Field
+                                id="net-ntp"
+                                label={t("equipment.ntpServer")}
+                                error={issueAt("ntpServer")}
+                            >
+                                <ui.Input
+                                    id="net-ntp"
+                                    className="font-mono"
+                                    value={ntpServer}
+                                    onChange={(event) =>
+                                        setNtpServer(event.target.value)
+                                    }
+                                />
+                            </Field>
+                            <fieldset className="flex min-w-0 flex-col gap-2 sm:col-span-2">
+                                <legend className="text-sm font-medium">
+                                    {t("equipment.reservations")}
+                                </legend>
+                                <p className="text-xs text-muted-foreground">
+                                    {t("equipment.reservationsHint")}
+                                </p>
+                                {reservations.map((one, index) => (
+                                    <div
+                                        key={index}
+                                        className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-start gap-2"
+                                    >
+                                        <div className="flex min-w-0 flex-col gap-1">
+                                            <ui.Input
+                                                aria-label={t(
+                                                    "equipment.reservationMac"
+                                                )}
+                                                placeholder={t(
+                                                    "equipment.reservationMac"
+                                                )}
+                                                className="font-mono"
+                                                value={one.mac}
+                                                onChange={(event) =>
+                                                    setReservations((now) =>
+                                                        now.map((row, at) =>
+                                                            at === index
+                                                                ? {
+                                                                      ...row,
+                                                                      mac: event.target
+                                                                          .value
+                                                                  }
+                                                                : row
+                                                        )
+                                                    )
+                                                }
+                                            />
+                                            {issueAt(`reservations.${index}.mac`) ? (
+                                                <p
+                                                    role="alert"
+                                                    className="text-xs text-danger"
+                                                >
+                                                    {issueAt(
+                                                        `reservations.${index}.mac`
+                                                    )}
+                                                </p>
+                                            ) : null}
+                                        </div>
+                                        <div className="flex min-w-0 flex-col gap-1">
+                                            <ui.Input
+                                                aria-label={t(
+                                                    "equipment.reservationAddress"
+                                                )}
+                                                placeholder={t(
+                                                    "equipment.reservationAddress"
+                                                )}
+                                                className="font-mono"
+                                                value={one.address}
+                                                onChange={(event) =>
+                                                    setReservations((now) =>
+                                                        now.map((row, at) =>
+                                                            at === index
+                                                                ? {
+                                                                      ...row,
+                                                                      address:
+                                                                          event.target
+                                                                              .value
+                                                                  }
+                                                                : row
+                                                        )
+                                                    )
+                                                }
+                                            />
+                                            {issueAt(
+                                                `reservations.${index}.address`
+                                            ) ? (
+                                                <p
+                                                    role="alert"
+                                                    className="text-xs text-danger"
+                                                >
+                                                    {issueAt(
+                                                        `reservations.${index}.address`
+                                                    )}
+                                                </p>
+                                            ) : null}
+                                        </div>
+                                        <ui.Button
+                                            type="button"
+                                            variant="ghost"
+                                            size="icon-sm"
+                                            aria-label={t("remove")}
+                                            title={t("remove")}
+                                            onClick={() =>
+                                                setReservations((now) =>
+                                                    now.filter((_, at) => at !== index)
+                                                )
+                                            }
+                                        >
+                                            <Trash2 className="size-4" aria-hidden />
+                                        </ui.Button>
+                                    </div>
+                                ))}
+                                {reservations.length < MAX_RESERVATIONS ? (
+                                    <ui.Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        className="self-start"
+                                        onClick={() =>
+                                            setReservations((now) => [
+                                                ...now,
+                                                { mac: "", address: "" }
+                                            ])
+                                        }
+                                    >
+                                        <Plus className="size-4" aria-hidden />
+                                        {t("equipment.addReservation")}
+                                    </ui.Button>
+                                ) : null}
+                            </fieldset>
+                        </>
+                    ) : null}
+                    {wifiOn ? (
+                        <>
+                            <fieldset className="flex min-w-0 flex-col gap-1 sm:col-span-2">
+                                <legend className="text-sm font-medium">
+                                    {t("equipment.bands")}
+                                </legend>
+                                <div className="flex min-w-0 flex-wrap gap-x-4 gap-y-1">
+                                    {WIFI_BANDS.map((band) => (
+                                        <label
+                                            key={band}
+                                            className="flex items-center gap-1.5 text-sm"
+                                        >
+                                            <ui.Checkbox
+                                                checked={bands.includes(band)}
+                                                onChange={(event) =>
+                                                    setBands((now) =>
+                                                        event.target.checked
+                                                            ? [...now, band]
+                                                            : now.filter(
+                                                                  (one) => one !== band
+                                                              )
+                                                    )
+                                                }
+                                            />
+                                            {t(`equipment.bandNames.${band}`)}
+                                        </label>
+                                    ))}
+                                </div>
+                                {issueAt("wifi.bands") ? (
+                                    <p role="alert" className="text-xs text-danger">
+                                        {issueAt("wifi.bands")}
+                                    </p>
+                                ) : (
+                                    <p className="text-xs text-muted-foreground">
+                                        {t("equipment.bandsHint")}
+                                    </p>
+                                )}
+                            </fieldset>
+                            <ApGroupPicker
+                                groups={groupList}
+                                selected={apGroups}
+                                onChange={setApGroups}
+                            />
+                            <label className="flex min-w-0 items-center gap-2 text-sm">
+                                <ui.Checkbox
+                                    checked={hidden}
+                                    onChange={(event) =>
+                                        setHidden(event.target.checked)
+                                    }
+                                />
+                                {t("equipment.hiddenSsid")}
+                            </label>
+                            <label className="flex min-w-0 items-center gap-2 text-sm">
+                                <ui.Checkbox
+                                    checked={isolation}
+                                    onChange={(event) =>
+                                        setIsolation(event.target.checked)
+                                    }
+                                />
+                                {t("equipment.clientIsolation")}
+                            </label>
+                        </>
+                    ) : null}
+                </AdvancedSection>
+            ) : null}
+        </div>
+    );
+    const buttons = (
+        <>
+            <ui.Button type="button" variant="ghost" size="sm" onClick={onClose}>
+                {t("cancel")}
+            </ui.Button>
+            <ui.Button type="submit" size="sm" aria-disabled={!valid}>
+                {t("apply")}
+            </ui.Button>
+        </>
+    );
+
     return (
-        <ui.Dialog open onOpenChange={(open) => !open && onClose()}>
+        <form
+            className={variant === "page" ? "flex min-w-0 flex-col gap-4" : "contents"}
+            onSubmit={(event) => {
+                event.preventDefault();
+                if (valid && parsed.success) onSave(parsed.data, open ? null : password || null);
+            }}
+        >
+            {variant === "page" ? (
+                <>
+                    <Section title={t("equipment.networkTitle")} hint={t("equipment.networkBody")}>
+                        {fields}
+                    </Section>
+                    <ui.FloatingSaveBar
+                        status={dirty ? t("equipment.networkPage.unsaved") : undefined}
+                    >
+                        {buttons}
+                    </ui.FloatingSaveBar>
+                </>
+            ) : (
+                <>
+                    {fields}
+                    <ui.DialogFooter>{buttons}</ui.DialogFooter>
+                </>
+            )}
+        </form>
+    );
+}
+
+/** The form in a dialog, for the screens that still edit a network over the page. */
+export function NetworkDialog(props: Omit<NetworkFormProps, "variant" | "onDirtyChange">) {
+    const t = useTranslations("router");
+    return (
+        <ui.Dialog open onOpenChange={(open) => !open && props.onClose()}>
             <ui.DialogContent className="max-h-[90vh] overflow-y-auto overscroll-contain">
                 <ui.DialogHeader>
                     <ui.DialogTitle>{t("equipment.networkTitle")}</ui.DialogTitle>
                     <ui.DialogDescription>{t("equipment.networkBody")}</ui.DialogDescription>
                 </ui.DialogHeader>
-                <form
-                    className="contents"
-                    onSubmit={(event) => {
-                        event.preventDefault();
-                        if (valid && parsed.success) onSave(parsed.data, open ? null : password || null);
-                    }}
-                >
-                    <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
-                        <Field id="net-name" label={`${t("name")} *`} error={issueOf("name", name)}>
-                            <ui.Input
-                                id="net-name"
-                                value={name}
-                                maxLength={32}
-                                onChange={(event) => setName(event.target.value)}
-                            />
-                        </Field>
-                        <Field
-                            id="net-vlan"
-                            label={`${t("vlanTag")} *`}
-                            error={issueOf("vlan", vlan)}
-                            hint={t("equipment.vlanHint")}
-                        >
-                            <ui.Input
-                                id="net-vlan"
-                                className="font-mono"
-                                inputMode="numeric"
-                                value={vlan}
-                                onChange={(event) => setVlan(event.target.value)}
-                            />
-                        </Field>
-                        <Field
-                            id="net-cidr"
-                            label={`${t("subnet")} *`}
-                            error={issueOf("cidr", cidr)}
-                            hint={t("subnetHint")}
-                        >
-                            <ui.Input
-                                id="net-cidr"
-                                className="font-mono"
-                                value={cidr}
-                                onChange={(event) => setCidr(event.target.value)}
-                            />
-                        </Field>
-                        <Field
-                            id="net-gateway"
-                            label={t("routerAddress")}
-                            error={issueOf("gateway", gateway)}
-                            hint={t("routerAddressHint")}
-                        >
-                            <ui.Input
-                                id="net-gateway"
-                                className="font-mono"
-                                placeholder={firstHost(cidr)}
-                                value={gateway}
-                                onChange={(event) => setGateway(event.target.value)}
-                            />
-                        </Field>
-                        <Field
-                            id="net-role"
-                            label={t("equipment.role")}
-                            hint={t(`equipment.roleHints.${role}`)}
-                        >
-                            <ui.Select
-                                id="net-role"
-                                aria-label={t("equipment.role")}
-                                value={role}
-                                onValueChange={(value) => {
-                                    const next: NetworkRole =
-                                        value === "guest"
-                                            ? "guest"
-                                            : value === "iot"
-                                              ? "iot"
-                                              : "trusted";
-                                    setRole(next);
-                                    if (!reachTouched) setReach(reachesByDefault(next));
-                                }}
-                                options={[
-                                    { value: "trusted", label: t("equipment.roles.trusted") },
-                                    { value: "guest", label: t("equipment.roles.guest") },
-                                    { value: "iot", label: t("equipment.roles.iot") }
-                                ]}
-                            />
-                        </Field>
-                        <div className="flex min-w-0 flex-col gap-2 pt-6">
-                            <label className="flex min-w-0 items-center gap-2 text-sm">
-                                <ui.Checkbox
-                                    checked={internet}
-                                    onChange={(event) => setInternet(event.target.checked)}
-                                />
-                                {t("internet")}
-                            </label>
-                            <label className="flex min-w-0 items-center gap-2 text-sm">
-                                <ui.Checkbox
-                                    checked={dhcp}
-                                    onChange={(event) => setDhcp(event.target.checked)}
-                                />
-                                {t("equipment.dhcp")}
-                            </label>
-                            <label className="flex min-w-0 items-center gap-2 text-sm">
-                                <ui.Checkbox
-                                    checked={reach || portal !== null}
-                                    disabled={portal !== null}
-                                    onChange={(event) => {
-                                        setReachTouched(true);
-                                        setReach(event.target.checked);
-                                    }}
-                                />
-                                {t("equipment.legReach")}
-                            </label>
-                            {reach || portal ? (
-                                <p className="text-xs text-muted-foreground">
-                                    {t("equipment.legReachHint")}
-                                </p>
-                            ) : null}
-                        </div>
-                        <label className="flex min-w-0 items-center gap-2 text-sm font-medium sm:col-span-2">
-                            <ui.Checkbox
-                                checked={wifiOn}
-                                onChange={(event) => setWifiOn(event.target.checked)}
-                            />
-                            {t("equipment.wifiOn")}
-                        </label>
-                        {wifiOn ? (
-                            <>
-                                <Field
-                                    id="net-ssid"
-                                    label={t("wifiName")}
-                                    error={issueOf("wifi.ssid", wifiName)}
-                                >
-                                    <ui.Input
-                                        id="net-ssid"
-                                        value={ssid}
-                                        placeholder={name.trim()}
-                                        onChange={(event) => setSsid(event.target.value)}
-                                    />
-                                </Field>
-                                <Field
-                                    id="net-security"
-                                    label={t("equipment.security")}
-                                    hint={t(
-                                        `equipment.securityHints.${security === "open" && portal ? "openPortal" : security}`
-                                    )}
-                                >
-                                    <ui.Select
-                                        id="net-security"
-                                        aria-label={t("equipment.security")}
-                                        value={security}
-                                        onValueChange={(value) =>
-                                            setSecurity(
-                                                value === "wpa2" ||
-                                                    value === "wpa3" ||
-                                                    value === "open"
-                                                    ? value
-                                                    : "wpa2wpa3"
-                                            )
-                                        }
-                                        options={[
-                                            {
-                                                value: "wpa2wpa3",
-                                                label: t("equipment.securityNames.wpa2wpa3")
-                                            },
-                                            {
-                                                value: "wpa3",
-                                                label: t("equipment.securityNames.wpa3")
-                                            },
-                                            {
-                                                value: "wpa2",
-                                                label: t("equipment.securityNames.wpa2")
-                                            },
-                                            {
-                                                value: "open",
-                                                label: t("equipment.securityNames.open")
-                                            }
-                                        ]}
-                                    />
-                                </Field>
-                                {/* A Wi-Fi passphrase for devices to join: WPA's own rule, and the
-                                    breach corpus as it is typed (the server asks again on Apply).
-                                    enigma:allow-identity-password */}
-                                {open ? null : (
-                                <Field
-                                    id="net-password"
-                                    label={`${t("wifiPassword")}${passwordNeeded ? " *" : ""}`}
-                                    error={
-                                        passwordBad
-                                            ? t("equipment.problems.badWifiPassword")
-                                            : passwordLeaked
-                                              ? t("equipment.problems.wifiBreached")
-                                              : null
-                                    }
-                                    hint={
-                                        passwordKept
-                                            ? t("keepPassword")
-                                            : t("equipment.wifiPasswordHint")
-                                    }
-                                >
-                                    <ui.Input
-                                        id="net-password"
-                                        type="password"
-                                        generate="wifi"
-                                        onGenerate={(made) => {
-                                            setPassword(made);
-                                            setRepeat(made);
-                                        }}
-                                        autoComplete="new-password"
-                                        value={password}
-                                        onChange={(event) => setPassword(event.target.value)}
-                                    />
-                                </Field>
-                                )}
-                                {!open && onShare ? (
-                                    <div className="flex min-w-0 flex-wrap gap-2">
-                                        <ui.Button
-                                            type="button"
-                                            size="sm"
-                                            variant="ghost"
-                                            onClick={() => onShare("password")}
-                                        >
-                                            <KeyRound className="size-4" aria-hidden />
-                                            {t("wifiShare.show")}
-                                        </ui.Button>
-                                        <ui.Button
-                                            type="button"
-                                            size="sm"
-                                            variant="ghost"
-                                            onClick={() => onShare("share")}
-                                        >
-                                            <Share2 className="size-4" aria-hidden />
-                                            {t("wifiShare.share")}
-                                        </ui.Button>
-                                    </div>
-                                ) : null}
-                                {!open && password !== "" ? (
-                                    <Field
-                                        id="net-password-repeat"
-                                        label={`${t("wifiPasswordRepeat")}${repeatMissing ? " *" : ""}`}
-                                        error={
-                                            repeatWrong
-                                                ? t("equipment.problems.wifiPasswordMismatch")
-                                                : null
-                                        }
-                                    >
-                                        <ui.Input
-                                            id="net-password-repeat"
-                                            type="password"
-                                            autoComplete="new-password"
-                                            value={repeat}
-                                            onChange={(event) => setRepeat(event.target.value)}
-                                        />
-                                    </Field>
-                                ) : null}
-                            </>
-                        ) : null}
-                        <PortalFields
-                            value={portal}
-                            onChange={(next) => {
-                                setPortal(next);
-                                if (next && !dhcp) setDhcp(true);
-                            }}
-                            error={issueAt}
-                        />
-                        {dhcp || wifiOn || reach || portal || ports.length > 0 ? (
-                            <AdvancedSection
-                                className="sm:col-span-2"
-                                open={initial.accessPorts.length > 0}
-                            >
-                                {ports.length > 0 ? (
-                                    <Field
-                                        id="net-access-ports"
-                                        label={t("equipment.accessPorts")}
-                                        hint={
-                                            accessPorts.length >= MAX_PLAN_PORTS
-                                                ? t("equipment.portsFull", {
-                                                      count: MAX_PLAN_PORTS
-                                                  })
-                                                : t("equipment.accessPortsHint")
-                                        }
-                                    >
-                                        <PortMultiSelect
-                                            id="net-access-ports"
-                                            aria-label={t("equipment.accessPorts")}
-                                            values={accessPorts}
-                                            onValuesChange={setAccessPorts}
-                                            ports={ports}
-                                            max={MAX_PLAN_PORTS}
-                                            placeholder={t("equipment.accessPortsPick")}
-                                        />
-                                    </Field>
-                                ) : null}
-                                {reach || portal ? (
-                                    <Field
-                                        id="net-leg-address"
-                                        label={t("equipment.legAddress")}
-                                        error={issueAt("polarisAddress")}
-                                        hint={t("equipment.legAddressHint")}
-                                    >
-                                        <ui.Input
-                                            id="net-leg-address"
-                                            className="font-mono"
-                                            placeholder={t("equipment.legAddressAuto")}
-                                            value={legAddress}
-                                            onChange={(event) => setLegAddress(event.target.value)}
-                                        />
-                                    </Field>
-                                ) : null}
-                                {dhcp ? (
-                                    <>
-                                        <Field
-                                            id="net-pool-first"
-                                            label={t("equipment.poolFirst")}
-                                            error={issueAt("pool.first") ?? issueAt("pool")}
-                                            hint={t("equipment.poolHint")}
-                                        >
-                                            <ui.Input
-                                                id="net-pool-first"
-                                                className="font-mono"
-                                                placeholder={t("equipment.poolAuto")}
-                                                value={poolFirst}
-                                                onChange={(event) =>
-                                                    setPoolFirst(event.target.value)
-                                                }
-                                            />
-                                        </Field>
-                                        <Field
-                                            id="net-pool-last"
-                                            label={t("equipment.poolLast")}
-                                            error={issueAt("pool.last")}
-                                        >
-                                            <ui.Input
-                                                id="net-pool-last"
-                                                className="font-mono"
-                                                placeholder={t("equipment.poolAuto")}
-                                                value={poolLast}
-                                                onChange={(event) =>
-                                                    setPoolLast(event.target.value)
-                                                }
-                                            />
-                                        </Field>
-                                        <Field
-                                            id="net-lease"
-                                            label={t("equipment.leaseTime")}
-                                            hint={t("equipment.leaseHint")}
-                                        >
-                                            <ui.Select
-                                                id="net-lease"
-                                                aria-label={t("equipment.leaseTime")}
-                                                value={String(leaseMinutes)}
-                                                onValueChange={(value) =>
-                                                    setLeaseMinutes(
-                                                        Number(value) || LEASE_MINUTES.default
-                                                    )
-                                                }
-                                                options={leases.map((minutes) => ({
-                                                    value: String(minutes),
-                                                    label: leaseTime(minutes)
-                                                }))}
-                                            />
-                                        </Field>
-                                        <Field
-                                            id="net-dns"
-                                            label={t("equipment.dnsServers")}
-                                            error={issueAt("dnsServers") ?? issueAt("dnsServers.0")}
-                                            hint={t("equipment.dnsHint")}
-                                        >
-                                            <ui.Input
-                                                id="net-dns"
-                                                className="font-mono"
-                                                placeholder={gateway.trim() || firstHost(cidr)}
-                                                value={dnsServers}
-                                                onChange={(event) =>
-                                                    setDnsServers(event.target.value)
-                                                }
-                                            />
-                                        </Field>
-                                        <Field
-                                            id="net-domain"
-                                            label={t("equipment.domain")}
-                                            error={issueAt("domain")}
-                                        >
-                                            <ui.Input
-                                                id="net-domain"
-                                                className="font-mono"
-                                                value={domain}
-                                                onChange={(event) => setDomain(event.target.value)}
-                                            />
-                                        </Field>
-                                        <Field
-                                            id="net-ntp"
-                                            label={t("equipment.ntpServer")}
-                                            error={issueAt("ntpServer")}
-                                        >
-                                            <ui.Input
-                                                id="net-ntp"
-                                                className="font-mono"
-                                                value={ntpServer}
-                                                onChange={(event) =>
-                                                    setNtpServer(event.target.value)
-                                                }
-                                            />
-                                        </Field>
-                                        <fieldset className="flex min-w-0 flex-col gap-2 sm:col-span-2">
-                                            <legend className="text-sm font-medium">
-                                                {t("equipment.reservations")}
-                                            </legend>
-                                            <p className="text-xs text-muted-foreground">
-                                                {t("equipment.reservationsHint")}
-                                            </p>
-                                            {reservations.map((one, index) => (
-                                                <div
-                                                    key={index}
-                                                    className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-start gap-2"
-                                                >
-                                                    <div className="flex min-w-0 flex-col gap-1">
-                                                        <ui.Input
-                                                            aria-label={t(
-                                                                "equipment.reservationMac"
-                                                            )}
-                                                            placeholder={t(
-                                                                "equipment.reservationMac"
-                                                            )}
-                                                            className="font-mono"
-                                                            value={one.mac}
-                                                            onChange={(event) =>
-                                                                setReservations((now) =>
-                                                                    now.map((row, at) =>
-                                                                        at === index
-                                                                            ? {
-                                                                                  ...row,
-                                                                                  mac: event.target
-                                                                                      .value
-                                                                              }
-                                                                            : row
-                                                                    )
-                                                                )
-                                                            }
-                                                        />
-                                                        {issueAt(`reservations.${index}.mac`) ? (
-                                                            <p
-                                                                role="alert"
-                                                                className="text-xs text-danger"
-                                                            >
-                                                                {issueAt(
-                                                                    `reservations.${index}.mac`
-                                                                )}
-                                                            </p>
-                                                        ) : null}
-                                                    </div>
-                                                    <div className="flex min-w-0 flex-col gap-1">
-                                                        <ui.Input
-                                                            aria-label={t(
-                                                                "equipment.reservationAddress"
-                                                            )}
-                                                            placeholder={t(
-                                                                "equipment.reservationAddress"
-                                                            )}
-                                                            className="font-mono"
-                                                            value={one.address}
-                                                            onChange={(event) =>
-                                                                setReservations((now) =>
-                                                                    now.map((row, at) =>
-                                                                        at === index
-                                                                            ? {
-                                                                                  ...row,
-                                                                                  address:
-                                                                                      event.target
-                                                                                          .value
-                                                                              }
-                                                                            : row
-                                                                    )
-                                                                )
-                                                            }
-                                                        />
-                                                        {issueAt(
-                                                            `reservations.${index}.address`
-                                                        ) ? (
-                                                            <p
-                                                                role="alert"
-                                                                className="text-xs text-danger"
-                                                            >
-                                                                {issueAt(
-                                                                    `reservations.${index}.address`
-                                                                )}
-                                                            </p>
-                                                        ) : null}
-                                                    </div>
-                                                    <ui.Button
-                                                        type="button"
-                                                        variant="ghost"
-                                                        size="icon-sm"
-                                                        aria-label={t("remove")}
-                                                        title={t("remove")}
-                                                        onClick={() =>
-                                                            setReservations((now) =>
-                                                                now.filter((_, at) => at !== index)
-                                                            )
-                                                        }
-                                                    >
-                                                        <Trash2 className="size-4" aria-hidden />
-                                                    </ui.Button>
-                                                </div>
-                                            ))}
-                                            {reservations.length < MAX_RESERVATIONS ? (
-                                                <ui.Button
-                                                    type="button"
-                                                    variant="outline"
-                                                    size="sm"
-                                                    className="self-start"
-                                                    onClick={() =>
-                                                        setReservations((now) => [
-                                                            ...now,
-                                                            { mac: "", address: "" }
-                                                        ])
-                                                    }
-                                                >
-                                                    <Plus className="size-4" aria-hidden />
-                                                    {t("equipment.addReservation")}
-                                                </ui.Button>
-                                            ) : null}
-                                        </fieldset>
-                                    </>
-                                ) : null}
-                                {wifiOn ? (
-                                    <>
-                                        <fieldset className="flex min-w-0 flex-col gap-1 sm:col-span-2">
-                                            <legend className="text-sm font-medium">
-                                                {t("equipment.bands")}
-                                            </legend>
-                                            <div className="flex min-w-0 flex-wrap gap-x-4 gap-y-1">
-                                                {WIFI_BANDS.map((band) => (
-                                                    <label
-                                                        key={band}
-                                                        className="flex items-center gap-1.5 text-sm"
-                                                    >
-                                                        <ui.Checkbox
-                                                            checked={bands.includes(band)}
-                                                            onChange={(event) =>
-                                                                setBands((now) =>
-                                                                    event.target.checked
-                                                                        ? [...now, band]
-                                                                        : now.filter(
-                                                                              (one) => one !== band
-                                                                          )
-                                                                )
-                                                            }
-                                                        />
-                                                        {t(`equipment.bandNames.${band}`)}
-                                                    </label>
-                                                ))}
-                                            </div>
-                                            {issueAt("wifi.bands") ? (
-                                                <p role="alert" className="text-xs text-danger">
-                                                    {issueAt("wifi.bands")}
-                                                </p>
-                                            ) : (
-                                                <p className="text-xs text-muted-foreground">
-                                                    {t("equipment.bandsHint")}
-                                                </p>
-                                            )}
-                                        </fieldset>
-                                        <ApGroupPicker
-                                            groups={groupList}
-                                            selected={apGroups}
-                                            onChange={setApGroups}
-                                        />
-                                        <label className="flex min-w-0 items-center gap-2 text-sm">
-                                            <ui.Checkbox
-                                                checked={hidden}
-                                                onChange={(event) =>
-                                                    setHidden(event.target.checked)
-                                                }
-                                            />
-                                            {t("equipment.hiddenSsid")}
-                                        </label>
-                                        <label className="flex min-w-0 items-center gap-2 text-sm">
-                                            <ui.Checkbox
-                                                checked={isolation}
-                                                onChange={(event) =>
-                                                    setIsolation(event.target.checked)
-                                                }
-                                            />
-                                            {t("equipment.clientIsolation")}
-                                        </label>
-                                    </>
-                                ) : null}
-                            </AdvancedSection>
-                        ) : null}
-                    </div>
-                    <ui.DialogFooter>
-                        <ui.Button type="button" variant="ghost" size="sm" onClick={onClose}>
-                            {t("cancel")}
-                        </ui.Button>
-                        <ui.Button type="submit" size="sm" aria-disabled={!valid}>
-                            {t("apply")}
-                        </ui.Button>
-                    </ui.DialogFooter>
-                </form>
+                <NetworkForm {...props} variant="dialog" />
             </ui.DialogContent>
         </ui.Dialog>
     );

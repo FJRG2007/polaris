@@ -309,8 +309,8 @@ describe("the connection form", () => {
             screen.getByRole("switch", { name: "Enable SSL" }).getAttribute("aria-checked")
         ).toBe("true");
         expect(
-            (screen.getByRole("radio", { name: /Encrypt only/ }) as HTMLInputElement).checked
-        ).toBe(true);
+            screen.getByRole("radio", { name: /Encrypt only/ }).getAttribute("aria-checked")
+        ).toBe("true");
         expect((url as HTMLInputElement).value).toBe("");
         expect(screen.getByRole("status").textContent).toContain("Filled in from the URL");
 

@@ -396,6 +396,18 @@
         "networksHint": "Each network gets its own VLAN, addresses and DHCP on the router, and its Wi-Fi on every access point controller.",
         "networkTitle": "Network",
         "networkBody": "Devices on this network get an address from the router and only reach what its role allows.",
+        "networkPage": {
+            "newTitle": "New network",
+            "editTitle": "Network",
+            "back": "Back to networks",
+            "backToNetworks": "Back to networks",
+            "unsaved": "Changes not applied yet.",
+            "missing": "This network is not in the router's plan any more.",
+            "full": "The router already has the most networks Polaris manages.",
+            "leaveTitle": "Leave without applying?",
+            "leaveBody": "What you changed in this network is lost.",
+            "leaveConfirm": "Leave"
+        },
         "vlanHint": "2 to 4094, different for each network.",
         "role": "Role",
         "joinAlert": "Alert when a new device joins {name}",

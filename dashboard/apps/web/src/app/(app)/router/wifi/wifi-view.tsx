@@ -16,14 +16,13 @@ import { WifiShareDialog, type ShareMode } from "./share-dialog";
 import { RadioTower } from "lucide-react";
 import { ReadFailure } from "../read-failure";
 import * as equipment from "../equipment/actions";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useVpnRead } from "@/app/(app)/vpn/use-vpn-read";
 import { NetworkDialog } from "../equipment/network-dialog";
-import type { RosPort } from "@/lib/router/equipment/routeros";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useApplyNetworks } from "../equipment/use-apply-networks";
-import type { EquipmentReading } from "@/lib/router/equipment/service";
-import { isRosPortName, portRoles, rosPortEntries } from "@/lib/router/equipment/port-roles";
+import { dedicatedPortEntries } from "@/lib/router/equipment/port-roles";
+import { useRouterPorts } from "../equipment/use-router-ports";
 import {
     blankNetwork,
     MAX_NETWORKS,
@@ -31,13 +30,12 @@ import {
     busiestAccessPoint,
     planProblem,
     needsWifiPassword,
+    withNetwork,
     wifiWithoutTrunk,
     type NetworkPlan,
     type RouterNetwork
 } from "@/lib/router/equipment/networks";
 
-const NO_PORTS: readonly RosPort[] = [];
-const NO_LINES: readonly string[] = [];
 
 export function WifiSection() {
     const t = useTranslations("router");
@@ -72,50 +70,6 @@ export function WifiSection() {
             routers={routers.map((one) => ({ value: one.id, label: one.name }))}
             onRouter={setChosen}
         />
-    );
-}
-
-/** The router's front panel and internet lines, for the dialog's port choices. */
-function useRouterPorts(routerId: string) {
-    const t = useTranslations("router");
-    const wan = useVpnRead(
-        `router:equipment:wan:${routerId}`,
-        () => equipment.readWanPlanAction({ id: routerId }),
-        t("errors.generic")
-    );
-    const [reading, setReading] = useState<EquipmentReading | null>(null);
-    useEffect(() => {
-        let current = true;
-        void (async () => {
-            try {
-                const response = await fetch(
-                    `/api/router/equipment/${encodeURIComponent(routerId)}`,
-                    { cache: "no-store" }
-                );
-                const answer = (await response.json()) as { reading?: EquipmentReading };
-                if (current && answer.reading) setReading(answer.reading);
-            } catch {
-                // Without the front panel the dialog offers no dedicated ports; the rest works.
-            }
-        })();
-        return () => {
-            current = false;
-        };
-    }, [routerId]);
-    const ros = reading?.ok && reading.reading.kind === "routeros" ? reading.reading.status : null;
-    const wanLines = wan.data?.wan.lines;
-    return useMemo(
-        () =>
-            ros
-                ? {
-                      ports: ros.ports,
-                      lines: [
-                          ...[...ros.wans, ...(wanLines ?? [])].map((one) => one.interface),
-                          ...ros.wanPorts
-                      ]
-                  }
-                : { ports: NO_PORTS, lines: NO_LINES },
-        [ros, wanLines]
     );
 }
 
@@ -162,20 +116,13 @@ function WifiNetworks({
 
     // The ports a network can still take, with what each already does.
     const editingId = editing?.id;
-    const dedicated = useMemo(() => {
-        const trunk = new Set(plan?.trunkPorts ?? []);
-        const others = (plan?.networks ?? []).filter((one) => one.id !== editingId);
-        return rosPortEntries(
-            router.ports.filter(
-                (port) => !port.disabled && !trunk.has(port.name) && isRosPortName(port.name)
+    const dedicated = useMemo(
+        () =>
+            dedicatedPortEntries(router.ports, plan, editingId, router.lines, (role) =>
+                t(`equipment.portRoles.${role}`)
             ),
-            portRoles(
-                { trunkPorts: [], serverPort: plan?.serverPort ?? null, networks: others },
-                router.lines
-            ),
-            (role) => t(`equipment.portRoles.${role}`)
-        );
-    }, [router, plan, editingId, t]);
+        [router, plan, editingId, t]
+    );
 
     /** Applies what is pending; refused or failed, it stays pending to fix or retry. */
     async function send(next: NetworkPlan, typed: Record<string, string>) {
@@ -195,13 +142,7 @@ function WifiNetworks({
     /** Saving a network in its dialog is applying it, as the networks panel does. */
     function put(network: RouterNetwork, password: string | null) {
         if (!plan) return;
-        const exists = plan.networks.some((one) => one.id === network.id);
-        const next: NetworkPlan = {
-            ...plan,
-            networks: exists
-                ? plan.networks.map((one) => (one.id === network.id ? network : one))
-                : [...plan.networks, network]
-        };
+        const next = withNetwork(plan, network);
         const typed = password ? { ...passwords, [network.id]: password } : passwords;
         latest.current = next;
         setPending(next);

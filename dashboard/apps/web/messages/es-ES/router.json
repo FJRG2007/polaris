@@ -396,6 +396,18 @@
         "networksHint": "Cada red tiene su VLAN, sus direcciones y su DHCP en el router, y su Wi-Fi en cada controlador de puntos de acceso.",
         "networkTitle": "Red",
         "networkBody": "Los equipos de esta red reciben dirección del router y solo llegan a lo que su función permite.",
+        "networkPage": {
+            "newTitle": "Nueva red",
+            "editTitle": "Red",
+            "back": "Volver a las redes",
+            "backToNetworks": "Volver a las redes",
+            "unsaved": "Cambios sin aplicar.",
+            "missing": "Esta red ya no está en el plan del router.",
+            "full": "El router ya tiene el máximo de redes que Polaris gestiona.",
+            "leaveTitle": "¿Salir sin aplicar?",
+            "leaveBody": "Se pierde lo que cambiaste en esta red.",
+            "leaveConfirm": "Salir"
+        },
         "vlanHint": "De 2 a 4094, distinta para cada red.",
         "role": "Función",
         "joinAlert": "Avisar cuando un dispositivo nuevo entre en {name}",

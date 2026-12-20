@@ -31,7 +31,8 @@ import {
     Select,
     Switch,
     cn,
-    settingType
+    settingType,
+    RadioGroup
 } from "@polaris/ui";
 import {
     AccessRulesEditor,
@@ -159,41 +160,23 @@ export function InviteDialog({
                             <legend className={cn(settingType.body, "pb-1")}>
                                 {t("usersInvite.method")}
                             </legend>
-                            {METHODS.map((option) => {
-                                const unavailable = option === "magic" && !canSendMail;
-                                return (
-                                    <label
-                                        key={option}
-                                        className={cn(
-                                            settingType.body,
-                                            "flex cursor-pointer items-start gap-2 rounded-md border p-2 transition-colors",
-                                            method === option
-                                                ? "border-primary bg-primary/5"
-                                                : "border-border hover:bg-muted",
-                                            unavailable && "cursor-not-allowed opacity-60"
-                                        )}
-                                    >
-                                        <input
-                                            type="radio"
-                                            name="invite-method"
-                                            className="mt-1"
-                                            checked={method === option}
-                                            disabled={unavailable}
-                                            onChange={() => setMethod(option)}
-                                        />
-                                        <span className="min-w-0">
-                                            <span className="block">
-                                                {t(`usersInvite.methods.${option}.label`)}
-                                            </span>
-                                            <span className={cn(settingType.hint, "block")}>
-                                                {unavailable
-                                                    ? t("usersInvite.noMail")
-                                                    : t(`usersInvite.methods.${option}.hint`)}
-                                            </span>
-                                        </span>
-                                    </label>
-                                );
-                            })}
+                            <RadioGroup
+                                variant="card"
+                                aria-label={t("usersInvite.method")}
+                                value={method}
+                                onValueChange={setMethod}
+                                options={METHODS.map((option) => {
+                                    const unavailable = option === "magic" && !canSendMail;
+                                    return {
+                                        value: option,
+                                        disabled: unavailable,
+                                        label: t(`usersInvite.methods.${option}.label`),
+                                        description: unavailable
+                                            ? t("usersInvite.noMail")
+                                            : t(`usersInvite.methods.${option}.hint`)
+                                    };
+                                })}
+                            />
                         </fieldset>
 
                         <div className="flex flex-col gap-3 border-t border-border pt-3">

@@ -21,7 +21,7 @@ import { useState } from "react";
 import { useBusy } from "@/app/(app)/mail/use-busy";
 import { AccountPicker } from "../account-picker";
 import { refusalOf } from "@/app/(app)/mail/refusal";
-import { Button, cn, Select, settingType, Switch, useToast } from "@polaris/ui";
+import { Button, cn, Select, settingType, Switch, useToast, RadioGroup } from "@polaris/ui";
 import type { MailAccountView } from "@/lib/mailbox/accounts";
 import { setPrivacyAction, trustSenderAction } from "@/app/(app)/mail/actions";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -90,29 +90,17 @@ export function PrivacyView({
             <section className="space-y-2">
                 <h2 className="text-[13px] font-medium">{t("privacy.title")}</h2>
                 <p className={settingType.hint}>{t("privacy.lead")}</p>
-                <ul className="space-y-1.5">
-                    {MODES.map((mode) => (
-                        <li key={mode}>
-                            <label className="flex cursor-pointer items-start gap-2 rounded-md border border-border px-3 py-2">
-                                <input
-                                    type="radio"
-                                    name="remote-content"
-                                    className="mt-0.5"
-                                    checked={remoteContent === mode}
-                                    onChange={() => setRemoteContent(mode)}
-                                />
-                                <span className="min-w-0">
-                                    <span className={cn(settingType.body, "block text-foreground")}>
-                                        {t(`privacy.modes.${mode}.title`)}
-                                    </span>
-                                    <span className={cn(settingType.hint, "block")}>
-                                        {t(`privacy.modes.${mode}.body`)}
-                                    </span>
-                                </span>
-                            </label>
-                        </li>
-                    ))}
-                </ul>
+                <RadioGroup
+                    variant="card"
+                    aria-label={t("privacy.title")}
+                    value={remoteContent}
+                    onValueChange={setRemoteContent}
+                    options={MODES.map((mode) => ({
+                        value: mode,
+                        label: t(`privacy.modes.${mode}.title`),
+                        description: t(`privacy.modes.${mode}.body`)
+                    }))}
+                />
             </section>
 
             <section className="mt-4 space-y-3">

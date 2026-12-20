@@ -19,7 +19,7 @@ import * as core from "@polaris/core";
 import { TriangleAlert } from "lucide-react";
 import { PageHeader, Section } from "@/components/rules/page-parts";
 import { ConditionBuilder } from "./condition-builder";
-import { Button, Checkbox, Input, Select, isDirty } from "@polaris/ui";
+import { Button, Checkbox, Input, Select, isDirty, RadioGroup } from "@polaris/ui";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
 
@@ -282,21 +282,15 @@ export function RuleEditor({
             </Section>
 
             <Section title={t("list.columns.status")} hint={t("editor.statusHint")}>
-                <fieldset className="flex flex-col gap-2">
-                    <legend className="sr-only">{t("list.columns.status")}</legend>
-                    <Radio
-                        name="rule-status"
-                        label={t("list.active")}
-                        checked={rule.enabled}
-                        onSelect={() => setRule({ ...rule, enabled: true })}
-                    />
-                    <Radio
-                        name="rule-status"
-                        label={t("editor.disabled")}
-                        checked={!rule.enabled}
-                        onSelect={() => setRule({ ...rule, enabled: false })}
-                    />
-                </fieldset>
+                <RadioGroup
+                    aria-label={t("list.columns.status")}
+                    value={rule.enabled ? "active" : "disabled"}
+                    onValueChange={(next) => setRule({ ...rule, enabled: next === "active" })}
+                    options={[
+                        { value: "active", label: t("list.active") },
+                        { value: "disabled", label: t("editor.disabled") }
+                    ]}
+                />
             </Section>
 
             {blocked ? (
@@ -335,29 +329,3 @@ function startingPosition(index: number | null): RulePosition {
     return index === 0 ? { kind: "first" } : { kind: "after", index: index - 1 };
 }
 
-/** A radio, styled to match the design system. Native input so the arrow-key
- *  behavior, the label association and the announcement come for free. */
-function Radio({
-    name,
-    label,
-    checked,
-    onSelect
-}: {
-    name: string;
-    label: string;
-    checked: boolean;
-    onSelect: () => void;
-}) {
-    return (
-        <label className="flex w-fit cursor-pointer items-center gap-2 text-sm">
-            <input
-                type="radio"
-                name={name}
-                checked={checked}
-                onChange={onSelect}
-                className="size-4 shrink-0 accent-[var(--color-primary)]"
-            />
-            {label}
-        </label>
-    );
-}

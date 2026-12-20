@@ -10,10 +10,10 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as ui from "@polaris/ui";
 import * as actions from "./actions";
-import { NetworkDialog } from "./network-dialog";
-import { WifiShareDialog, type ShareMode } from "../wifi/share-dialog";
+import { networkHref } from "../networks/network-links";
 import { PortalDialog } from "./portal-dialog";
 import { Cable, DoorOpen, Pencil, Plus, Search, Trash2, Wifi } from "lucide-react";
+import { usePathname } from "next/navigation";
 import { useVpnRead } from "@/app/(app)/vpn/use-vpn-read";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { PortGrid } from "./port-grid";
@@ -23,10 +23,8 @@ import { usePlanDraft } from "./plan-draft";
 import { useApplyNetworks } from "./use-apply-networks";
 import { serverPortApart } from "@/lib/router/equipment/carrier";
 import type { RosPort, RosRecord } from "@/lib/router/equipment/routeros";
-import { isRosPortName, portRoles, rosPortEntries } from "@/lib/router/equipment/port-roles";
+import { isRosPortName, portRoles } from "@/lib/router/equipment/port-roles";
 import {
-    homeAutomationNetwork,
-    blankNetwork,
     planProblem,
     readNetworkDraft,
     wifiWithoutTrunk,
@@ -73,11 +71,8 @@ export function NetworksPanel({
         t("errors.generic")
     );
     const [passwords, setPasswords] = useState<Record<string, string>>({});
-    const [editing, setEditing] = useState<RouterNetwork | null>(null);
     const [portalOf, setPortalOf] = useState<RouterNetwork | null>(null);
-    const [sharing, setSharing] = useState<{ network: RouterNetwork; mode: ShareMode } | null>(
-        null
-    );
+    const back = usePathname();
     const [finding, setFinding] = useState(false);
     const [found, setFound] = useState<"none" | "limited" | "update" | null>(null);
 
@@ -275,38 +270,6 @@ export function NetworksPanel({
             ),
         [networks, trunked, lines]
     );
-    const editingId = editing?.id;
-    // The ports a network can still take, with what each already does.
-    const dedicated = useMemo(() => {
-        const trunk = new Set(trunked ?? []);
-        const others = (networks ?? []).filter((one) => one.id !== editingId);
-        return rosPortEntries(
-            ports.filter(
-                (port) => !port.disabled && !trunk.has(port.name) && isRosPortName(port.name)
-            ),
-            portRoles({ trunkPorts: [], serverPort, networks: others }, lines),
-            (role) => t(`equipment.portRoles.${role}`)
-        );
-    }, [ports, trunked, networks, serverPort, lines, editingId, t]);
-
-    /** Saving a network in its dialog is applying it: the dialog was the confirmation. */
-    function put(network: RouterNetwork, password: string | null) {
-        if (!plan) return;
-        const exists = plan.networks.some((one) => one.id === network.id);
-        const next = {
-            ...plan,
-            networks: exists
-                ? plan.networks.map((one) => (one.id === network.id ? network : one))
-                : [...plan.networks, network]
-        };
-        setDraft(next, password ? network.id : undefined);
-        const typedNow = password ? { ...passwords, [network.id]: password } : passwords;
-        if (password) setPasswords(typedNow);
-        setEditing(null);
-        if (planProblem(next) === null)
-            void apply(next, typedNow, password ? [...typed, network.id] : typed, false);
-    }
-
     const trunkStatus = needsTrunk ? (
         <div className="flex min-w-0 flex-wrap items-center gap-2">
             <p role="status" className="min-w-0 text-xs text-warning">
@@ -356,35 +319,20 @@ export function NetworksPanel({
                 </h3>
                 <div className="ms-auto flex flex-wrap gap-2">
                     {plan && !plan.networks.some((one) => one.homeAutomation) ? (
-                        <ui.Button
-                            size="sm"
-                            variant="outline"
-                            aria-disabled={plan.networks.length >= MAX_NETWORKS}
-                            onClick={() =>
-                                plan.networks.length < MAX_NETWORKS &&
-                                setEditing(
-                                    homeAutomationNetwork(plan, t("equipment.homeAutomationName"))
-                                )
-                            }
-                        >
-                            <Wifi className="size-4" aria-hidden />
-                            {t("equipment.addHomeAutomation")}
-                        </ui.Button>
+                        <AddNetwork
+                            full={plan.networks.length >= MAX_NETWORKS}
+                            href={networkHref(routerId, "new", { home: true, homeView: homeAutomationOnly, back })}
+                            icon={<Wifi className="size-4" aria-hidden />}
+                            label={t("equipment.addHomeAutomation")}
+                        />
                     ) : null}
                     {homeAutomationOnly ? null : (
-                        <ui.Button
-                            size="sm"
-                            variant="outline"
-                            aria-disabled={!plan || plan.networks.length >= MAX_NETWORKS}
-                            onClick={() =>
-                                plan &&
-                                plan.networks.length < MAX_NETWORKS &&
-                                setEditing(blankNetwork(plan))
-                            }
-                        >
-                            <Plus className="size-4" aria-hidden />
-                            {t("addNetwork")}
-                        </ui.Button>
+                        <AddNetwork
+                            full={!plan || plan.networks.length >= MAX_NETWORKS}
+                            href={networkHref(routerId, "new", { homeView: homeAutomationOnly, back })}
+                            icon={<Plus className="size-4" aria-hidden />}
+                            label={t("addNetwork")}
+                        />
                     )}
                 </div>
             </div>
@@ -429,14 +377,13 @@ export function NetworksPanel({
                             key={network.id}
                             className="flex min-w-0 flex-wrap items-center gap-2 p-2 text-sm"
                         >
-                            <button
-                                type="button"
+                            <Link
                                 className="min-w-0 truncate rounded-sm text-start font-medium hover:underline focus-visible:outline-2 focus-visible:outline-ring"
                                 title={network.name}
-                                onClick={() => setEditing(network)}
+                                href={networkHref(routerId, network.id, { homeView: homeAutomationOnly, back })}
                             >
                                 {network.name}
-                            </button>
+                            </Link>
                             {waiting(network) ? (
                                 <ui.Badge variant="warning">{t("equipment.notApplied")}</ui.Badge>
                             ) : null}
@@ -492,9 +439,11 @@ export function NetworksPanel({
                                     size="icon-sm"
                                     aria-label={t("edit")}
                                     title={t("edit")}
-                                    onClick={() => setEditing(network)}
+                                    asChild
                                 >
-                                    <Pencil className="size-4" aria-hidden />
+                                    <Link href={networkHref(routerId, network.id, { homeView: homeAutomationOnly, back })}>
+                                        <Pencil className="size-4" aria-hidden />
+                                    </Link>
                                 </ui.Button>
                                 <ui.Button
                                     variant="ghost"
@@ -683,34 +632,6 @@ export function NetworksPanel({
                     </ui.Button>
                 </div>
             ) : null}
-            {editing ? (
-                <NetworkDialog
-                    initial={editing}
-                    ports={dedicated}
-                    passwordKept={kept.has(editing.id)}
-                    onClose={() => setEditing(null)}
-                    onSave={put}
-                    onShare={
-                        editing.wifi &&
-                        saved?.networks.some((one) => one.id === editing.id && one.wifi) &&
-                        (read.data?.passwordsKept ?? []).includes(editing.id)
-                            ? (mode) => {
-                                  setSharing({ network: editing, mode });
-                                  setEditing(null);
-                              }
-                            : undefined
-                    }
-                />
-            ) : null}
-            {sharing ? (
-                <WifiShareDialog
-                    routerId={routerId}
-                    networkId={sharing.network.id}
-                    name={sharing.network.wifi?.ssid ?? sharing.network.name}
-                    mode={sharing.mode}
-                    onClose={() => setSharing(null)}
-                />
-            ) : null}
             {portalOf?.portal ? (
                 <PortalDialog
                     routerId={routerId}
@@ -722,6 +643,35 @@ export function NetworksPanel({
             ) : null}
             {confirmElement}
         </section>
+    );
+}
+
+/** A button to the new-network page; at the network limit it stays, said to be unavailable. */
+function AddNetwork({
+    full,
+    href,
+    icon,
+    label
+}: {
+    full: boolean;
+    href: string;
+    icon: React.ReactNode;
+    label: string;
+}) {
+    if (full)
+        return (
+            <ui.Button size="sm" variant="outline" aria-disabled>
+                {icon}
+                {label}
+            </ui.Button>
+        );
+    return (
+        <ui.Button size="sm" variant="outline" asChild>
+            <Link href={href}>
+                {icon}
+                {label}
+            </Link>
+        </ui.Button>
     );
 }
 

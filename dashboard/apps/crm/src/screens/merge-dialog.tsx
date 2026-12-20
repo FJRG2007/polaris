@@ -18,7 +18,8 @@ import {
     DialogFooter,
     DialogHeader,
     DialogTitle,
-    useToast
+    useToast,
+    RadioGroup
 } from "@polaris/ui";
 
 export interface MergeDialogProps {
@@ -58,28 +59,17 @@ export function MergeDialog({ object, records, onMerged, onClose }: MergeDialogP
                         <DialogTitle>{t("merge.title", { count: records.length })}</DialogTitle>
                         <DialogDescription>{t("merge.keep")}</DialogDescription>
                     </DialogHeader>
-                    <fieldset className="flex max-h-64 min-h-0 flex-col gap-1 overflow-y-auto overscroll-contain">
-                        {records.map((record) => {
+                    <RadioGroup
+                        aria-label={t("merge.keep")}
+                        variant="row"
+                        className="max-h-64 min-h-0 overflow-y-auto overscroll-contain"
+                        value={keepId}
+                        onValueChange={setKeepId}
+                        options={records.map((record) => {
                             const name = recordName(object, record);
-                            return (
-                                <label
-                                    key={record.id}
-                                    className="flex min-w-0 cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-hover"
-                                >
-                                    <input
-                                        type="radio"
-                                        name="crm-merge-keep"
-                                        value={record.id}
-                                        checked={keepId === record.id}
-                                        onChange={() => setKeepId(record.id)}
-                                    />
-                                    <span className="min-w-0 truncate" title={name}>
-                                        {name}
-                                    </span>
-                                </label>
-                            );
+                            return { value: record.id, label: name, title: name };
                         })}
-                    </fieldset>
+                    />
                     <DialogFooter>
                         <Button type="button" variant="ghost" onClick={onClose} disabled={busy}>
                             {t("actions.cancel")}

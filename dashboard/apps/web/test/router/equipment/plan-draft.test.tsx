@@ -24,6 +24,7 @@ import { EMPTY_NETWORK_PLAN, readNetworkDraft } from "@/lib/router/equipment/net
 
 const actions = vi.hoisted(() => ({
     readNetworkPlanAction: vi.fn(),
+    readWanPlanAction: vi.fn(async () => ({ wan: { lines: [] } })),
     listApGroupsAction: vi.fn(async () => ({ groups: [] })),
     applyNetworkPlanAction: vi.fn(),
     guessServerPortAction: vi.fn(),
@@ -42,10 +43,21 @@ vi.mock("@/app/(app)/account/step-up-actions", () => ({ proveStepUpAction: vi.fn
 vi.mock("@/app/(app)/router/equipment/portal-dialog", () => ({ PortalDialog: () => null }));
 vi.mock("@/lib/use-password-safety", () => ({ usePasswordBreached: () => false }));
 vi.mock("next/link", () => ({
-    default: ({ children }: { children: React.ReactNode }) => <span>{children}</span>
+    default: ({ children, href, ...rest }: { children: React.ReactNode; href: string }) => (
+        <a href={href} {...rest}>
+            {children}
+        </a>
+    )
+}));
+const navigation = vi.hoisted(() => ({ push: vi.fn() }));
+vi.mock("next/navigation", () => ({
+    usePathname: () => "/router/equipment",
+    useRouter: () => ({ push: navigation.push }),
+    useSearchParams: () => new URLSearchParams()
 }));
 
 const { NetworksPanel } = await import("@/app/(app)/router/equipment/networks-panel");
+const { NetworkPage } = await import("@/app/(app)/router/networks/network-page");
 const { forgetPlanDrafts, usePlanDraft } = await import("@/app/(app)/router/equipment/plan-draft");
 
 const HOME = {
@@ -87,21 +99,53 @@ const APART = { ...SERVER, members: SERVER.members.slice(0, 1) };
 const APPLIED = { ...DRAFT, networks: [{ ...DRAFT.networks[0]!, name: "Office" }] };
 
 const keyOf = (id: string, account = "") => `polaris.router-draft.v1:${account}:networks:${id}`;
-const draw = (id: string, places = false) =>
-    render(<NetworksPanel routerId={id} ports={PORTS} homeAutomationOnly={places} />, {
+let last = { id: "", places: false };
+const draw = (id: string, places = false) => {
+    last = { id, places };
+    return render(<NetworksPanel routerId={id} ports={PORTS} homeAutomationOnly={places} />, {
         wrapper: MessagesWrapper
     });
+};
 
-/** Adds the home automation network through its dialog, with a Wi-Fi password. */
+/**
+ * Adds the home automation network the way it is now: the link opens the network's
+ * page, the page applies it, and the panel is what is found on coming back.
+ */
 async function addHome() {
-    fireEvent.click(await screen.findByRole("button", { name: /home automation/i }));
-    const dialog = await screen.findByRole("dialog");
+    const link = await screen.findByRole("link", { name: /home automation/i });
+    const url = new URL(link.getAttribute("href")!, "http://polaris.test");
+    expect(url.pathname).toBe("/router/networks/new");
+    cleanup();
+    navigation.push.mockClear();
+    const sent = actions.applyNetworkPlanAction.mock.calls.length;
+    render(
+        <NetworkPage
+            routerId={url.searchParams.get("router")!}
+            networkId="new"
+            kindHome={url.searchParams.get("kind") === "home"}
+            homeView={url.searchParams.get("view") === "home"}
+            backTo={url.searchParams.get("return") ?? "/router/equipment"}
+        />,
+        { wrapper: MessagesWrapper }
+    );
+    const form = (await waitFor(() => {
+        const field = document.querySelector("#net-password");
+        expect(field).not.toBeNull();
+        return field!.closest("form")!;
+    })) as HTMLFormElement;
     for (const id of ["net-password", "net-password-repeat"])
-        fireEvent.change(dialog.querySelector(`#${id}`)!, {
-            target: { value: "made-up-pass-1" }
-        });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Apply" }));
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+        fireEvent.change(form.querySelector(`#${id}`)!, { target: { value: "made-up-pass-1" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Apply" }));
+    // Applied it leaves the page; refused or failed it stays with what went wrong.
+    await waitFor(() =>
+        expect(
+            navigation.push.mock.calls.length > 0 ||
+                actions.applyNetworkPlanAction.mock.calls.length > sent
+        ).toBe(true)
+    );
+    await act(async () => undefined);
+    cleanup();
+    draw(last.id, last.places);
 }
 
 /** Leaves `plan` unapplied over `base`, through the hook the panels use. */
@@ -258,8 +302,11 @@ describe("the port to the access point", () => {
         draw("r8", true);
         await addHome();
         expect(await screen.findByText("Your access point is on ether9.")).toBeTruthy();
+        // The page's apply failed, so the draft stays; the password it was typed with
+        // is not kept, and the panel asks for it again rather than applying without.
+        expect(screen.getByRole("alert").textContent).toContain("Home automation");
         expect(screen.getByRole("button", { name: "Apply" }).getAttribute("aria-disabled")).toBe(
-            "false"
+            "true"
         );
     });
 
@@ -450,7 +497,7 @@ describe("giving a network a port of its own", () => {
     });
 });
 
-describe("a network saved in its dialog", () => {
+describe("a network saved on its page", () => {
     it("is applied right away, with its Wi-Fi password, and no second button to press", async () => {
         actions.guessTrunkPortsAction.mockResolvedValue({ ports: ["ether9"] });
         actions.applyNetworkPlanAction.mockImplementation(async ({ plan }) => ({
@@ -469,9 +516,7 @@ describe("a network saved in its dialog", () => {
             "Home automation"
         ]);
         expect(Object.values(sent.wifiPasswords)).toEqual(["made-up-pass-1"]);
-        expect(
-            await screen.findByText("Applied. The router and the Wi-Fi are up to date.")
-        ).toBeTruthy();
+        await waitFor(() => expect(navigation.push).toHaveBeenCalledWith("/router/equipment"));
         expect(screen.queryByRole("button", { name: "Apply" })).toBeNull();
         expect(screen.queryByRole("dialog")).toBeNull();
     });

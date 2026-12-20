@@ -78,3 +78,24 @@ export function rosPortEntries(
         };
     });
 }
+
+/**
+ * The ports a network can still take as its own, with what each already does: not
+ * disabled, not a trunk port, a name the plan can hold, and in use by no network
+ * but the one being edited. Shared by the networks panel and the network page.
+ */
+export function dedicatedPortEntries(
+    ports: readonly RosPort[],
+    plan: Pick<NetworkPlan, "trunkPorts" | "serverPort" | "networks"> | null,
+    editingId: string | undefined,
+    lines: readonly string[],
+    labelOf: (role: PortRole) => string
+): PortEntry[] {
+    const trunk = new Set(plan?.trunkPorts ?? []);
+    const others = (plan?.networks ?? []).filter((one) => one.id !== editingId);
+    return rosPortEntries(
+        ports.filter((port) => !port.disabled && !trunk.has(port.name) && isRosPortName(port.name)),
+        portRoles({ trunkPorts: [], serverPort: plan?.serverPort ?? null, networks: others }, lines),
+        labelOf
+    );
+}

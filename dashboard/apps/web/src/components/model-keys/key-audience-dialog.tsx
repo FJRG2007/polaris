@@ -19,7 +19,8 @@ import {
     DialogContent,
     DialogDescription,
     DialogHeader,
-    DialogTitle
+    DialogTitle,
+    RadioGroup
 } from "@polaris/ui";
 
 /** How the dialog reaches the server for one owner. */
@@ -88,27 +89,15 @@ export function KeyAudienceDialog({
                             {t("modelKeys.audience.unreadable")}
                         </p>
                     ) : null}
-                    <fieldset className="flex flex-col gap-2">
-                        <legend className="sr-only">{t("modelKeys.audience.action")}</legend>
-                        <label className="flex items-center gap-2 text-sm">
-                            <input
-                                type="radio"
-                                name="audience"
-                                checked={!restricted}
-                                onChange={() => setRestricted(false)}
-                            />
-                            {t("modelKeys.audience.everyone")}
-                        </label>
-                        <label className="flex items-center gap-2 text-sm">
-                            <input
-                                type="radio"
-                                name="audience"
-                                checked={restricted}
-                                onChange={() => setRestricted(true)}
-                            />
-                            {t("modelKeys.audience.only")}
-                        </label>
-                    </fieldset>
+                    <RadioGroup
+                        aria-label={t("modelKeys.audience.action")}
+                        value={restricted ? "only" : "everyone"}
+                        onValueChange={(next) => setRestricted(next === "only")}
+                        options={[
+                            { value: "everyone", label: t("modelKeys.audience.everyone") },
+                            { value: "only", label: t("modelKeys.audience.only") }
+                        ]}
+                    />
                     {restricted
                         ? actions.kinds.map((kind) => (
                               <AudiencePicker
