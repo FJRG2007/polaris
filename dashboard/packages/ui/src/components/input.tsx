@@ -3,12 +3,22 @@
 /**
  * Text input primitive with the shared field styling. Password fields get a
  * working show/hide eye automatically, so every form gets the same behavior for
- * free just by using <Input type="password" />.
+ * free just by using <Input type="password" />. A date, a time or a date and time
+ * is drawn as Polaris's own calendar field (`DateInput`) instead of the
+ * browser's control, with the same value strings and `event.target.value`.
  */
 
 import { cn } from "../lib/cn";
 import { Dices, Eye, EyeOff } from "lucide-react";
-import { forwardRef, useEffect, useRef, useState, type InputHTMLAttributes } from "react";
+import { DateInput, type DateInputChange, type DateInputMode, type DateInputProps } from "./date-input";
+import {
+    forwardRef,
+    useEffect,
+    useRef,
+    useState,
+    type ChangeEvent,
+    type InputHTMLAttributes
+} from "react";
 import { generatePasswordFor, type PasswordPolicy, type PasswordPolicyName } from "@polaris/core/password-policy";
 import { useUiStrings } from "../lib/ui-strings";
 
@@ -68,6 +78,16 @@ function setNativeValue(input: HTMLInputElement | null, value: string): void {
     input.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
+/** The native types drawn as `DateInput`, and the mode each one becomes. */
+const DATE_MODES: Readonly<Record<string, DateInputMode>> = {
+    date: "date",
+    "datetime-local": "datetime",
+    time: "time"
+};
+
+const asText = (value: InputHTMLAttributes<HTMLInputElement>["value"]) =>
+    value === undefined || value === null ? undefined : String(value);
+
 export const Input = forwardRef<HTMLInputElement, InputProps>(
     ({ className, type, bare, generate, onGenerate, twinName, ...props }, ref) => {
         const [revealed, setRevealed] = useState(false);
@@ -96,6 +116,42 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
             setAnnounce("");
             clearTimeout(announceTimer.current);
             announceTimer.current = setTimeout(() => setAnnounce(words.passwordGenerated), 100);
+        }
+
+        const dateMode = type ? DATE_MODES[type] : undefined;
+        if (dateMode) {
+            const { onChange, onBlur } = props;
+            return (
+                <DateInput
+                    mode={dateMode}
+                    value={asText(props.value)}
+                    defaultValue={asText(props.defaultValue)}
+                    // Callers read `event.target.value` (and `name`), which is all a
+                    // DateInput change carries.
+                    onChange={
+                        onChange
+                            ? (event: DateInputChange) =>
+                                  onChange(event as unknown as ChangeEvent<HTMLInputElement>)
+                            : undefined
+                    }
+                    onBlur={onBlur ? () => onBlur({} as never) : undefined}
+                    name={props.name}
+                    id={props.id}
+                    min={asText(props.min)}
+                    max={asText(props.max)}
+                    step={props.step}
+                    required={props.required}
+                    disabled={props.disabled || props.readOnly}
+                    placeholder={props.placeholder}
+                    className={className}
+                    autoFocus={props.autoFocus}
+                    title={props.title}
+                    aria-label={props["aria-label"]}
+                    aria-labelledby={props["aria-labelledby"]}
+                    aria-describedby={props["aria-describedby"]}
+                    aria-invalid={props["aria-invalid"] as DateInputProps["aria-invalid"]}
+                />
+            );
         }
 
         const field = (
