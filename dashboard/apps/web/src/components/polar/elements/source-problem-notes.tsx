@@ -19,7 +19,7 @@ export function SourceProblemNotes({ problems }: { problems: readonly SourceProb
             {problems.map((problem) => (
                 <li key={`${problem.source}-${problem.reason}`} role="status" className="flex min-w-0 flex-wrap items-start gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
                     <TriangleAlert className="mt-0.5 size-3.5 shrink-0 text-warning-ink" aria-hidden />
-                    <span className="min-w-0 flex-1 break-words">
+                    <span className="min-w-0 flex-1 basis-40 break-words">
                         {t("sourceProblems.line", {
                             source: t(`sourceProblems.sources.${problem.source}`),
                             reason: t(`sourceProblems.reasons.${problem.reason}`)
