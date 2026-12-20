@@ -108,22 +108,26 @@ describe("moving connections when a line goes", () => {
     });
 
     it("drops connections only once both probes are silent, after the routes moved", () => {
-        const down = downScript(plan, plan.lines[0]!, "4.2.2.1");
+        const down = downScript(plan.lines[0]!, "4.2.2.1");
         expect(down.startsWith(":delay 25s;")).toBe(true);
         expect(down).toContain("([/ping 208.67.222.222 count=3]+[/ping 4.2.2.1 count=3])=0");
         expect(down).toContain(":global polarisWanDownfiber true");
-        expect(down).toContain(flushScript(plan));
+        // Only the dead line's connections: the other line's are fine.
+        expect(down).toContain(flushScript([plan.lines[0]!]));
+        expect(down).not.toContain('"ether2"');
     });
 
     it("moves them back only after a real outage", () => {
         const up = upScript(plan, plan.lines[0]!);
         expect(up).toContain(":if ($polarisWanDownfiber=true)");
         expect(up).toContain(":set polarisWanDownfiber false");
-        expect(up).toContain(flushScript(plan));
+        // The ones that moved to the other line come back.
+        expect(up).toContain(flushScript([plan.lines[1]!]));
+        expect(up).not.toContain('"sfp-sfpplus1"');
     });
 
     it("drops only connections that leave through one of the lines", () => {
-        const flush = flushScript(plan);
+        const flush = flushScript(plan.lines);
         expect(flush).toContain('in={"sfp-sfpplus1";"ether2"}');
         // Both ways RouterOS writes the address: bare (7.23) and with its port.
         expect(flush).toContain('(reply-dst-address=$ip or reply-dst-address~("^" . $ip . ":"))');
@@ -149,5 +153,15 @@ describe("a probe that is also the router's DNS", () => {
         });
         expect(probeOnDns(clash, new Set(["1.1.1.1", "9.9.9.9"]))?.id).toBe("starlink");
         expect(probeOnDns(plan, new Set(["1.1.1.1", "9.9.9.9"]))).toBeNull();
+    });
+
+    it("leaves a line already applied with that probe alone", () => {
+        const clash = wanPlanSchema.parse({
+            mode: "failover",
+            lines: [fiber, { ...starlink, probe: "9.9.9.9" }]
+        });
+        const dns = new Set(["9.9.9.9"]);
+        expect(probeOnDns(clash, dns, clash)).toBeNull();
+        expect(probeOnDns(clash, dns, plan)?.id).toBe("starlink");
     });
 });

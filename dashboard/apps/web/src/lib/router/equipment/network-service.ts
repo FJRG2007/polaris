@@ -257,9 +257,9 @@ export async function applyToRouter(
             : new Set<string>()
     ]);
     // A probe is reached through its own line only: as the router's DNS server it
-    // would be lost with that line. Asked only when the lines change, so an
-    // unrelated network edit is never held up by it.
-    const clash = JSON.stringify(wan) !== JSON.stringify(previous.wan) ? probeOnDns(wan, dns) : null;
+    // would be lost with that line. A line already applied with it is not asked
+    // about, so an unrelated network edit is never held up by it.
+    const clash = probeOnDns(wan, dns, previous.wan);
     if (clash) throw new EquipmentRefusal("wanProbeIsDns", clash.probe);
     const hasLanList = lists.some(
         (one) => one.name === "LAN" && !(one.comment ?? "").startsWith("polaris:")

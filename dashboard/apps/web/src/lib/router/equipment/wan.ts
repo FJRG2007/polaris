@@ -194,9 +194,14 @@ export function backupProbes(
 /** The first line whose probe is also one of the router's DNS servers. */
 export function probeOnDns(
     plan: Pick<WanPlan, "lines">,
-    dns: ReadonlySet<string>
+    dns: ReadonlySet<string>,
+    previous: Pick<WanPlan, "lines"> = { lines: [] }
 ): RouterWanLine | null {
-    return plan.lines.find((line) => dns.has(line.probe)) ?? null;
+    // A line already applied with that probe is left alone: refusing it would
+    // hold up every unrelated change to the router.
+    const kept = (line: RouterWanLine) =>
+        previous.lines.some((one) => one.id === line.id && one.probe === line.probe);
+    return plan.lines.find((line) => dns.has(line.probe) && !kept(line)) ?? null;
 }
 
 /** The addresses in RouterOS's `/ip/dns` lists ("1.1.1.1,9.9.9.9"). */
@@ -210,13 +215,13 @@ export function dnsServersOf(record: Readonly<Record<string, string | undefined>
 }
 
 /**
- * Drops every connection that leaves through one of the lines, so after a switch
- * each one starts again on the line now carrying the internet. Without it a
- * call, a VPN or a game keeps sending through the dead line - its address is
- * part of the connection - until it gives up on its own.
+ * Drops the connections that leave through these lines, so after a switch each
+ * one starts again on the line now carrying it. Without it a call, a VPN or a
+ * game keeps sending with the old line's address - it is part of the connection -
+ * until it gives up on its own.
  */
-export function flushScript(plan: Pick<WanPlan, "lines">): string {
-    const ports = plan.lines.map((line) => `"${line.interface}"`).join(";");
+export function flushScript(lines: readonly Pick<RouterWanLine, "interface">[]): string {
+    const ports = lines.map((line) => `"${line.interface}"`).join(";");
     const address = ":local ip [/ip address get $a address];:set ip [:pick $ip 0 [:find $ip \"/\"]]";
     // RouterOS 7.23 keeps the port apart from the address; earlier releases wrote "ip:port".
     const remove =
@@ -232,23 +237,29 @@ function downFlag(line: Pick<RouterWanLine, "id">): string {
  * What the router runs when a line's probe stops answering. It waits for the
  * routes to move (`check-gateway` needs about 20 s), then looks again through
  * both probes: one probe having a bad moment is not a dead line, and nothing is
- * dropped for it.
+ * dropped for it. Only the dead line's connections go; the other lines' are fine.
  */
 export function downScript(
-    plan: Pick<WanPlan, "lines">,
-    line: Pick<RouterWanLine, "id" | "probe">,
+    line: Pick<RouterWanLine, "id" | "probe" | "interface">,
     backup: string | undefined
 ): string {
     const replies = [line.probe, ...(backup ? [backup] : [])]
         .map((probe) => `[/ping ${probe} count=3]`)
         .join("+");
-    return `:delay 25s;:if ((${replies})=0) do={:global ${downFlag(line)} true;${flushScript(plan)}}`;
+    return `:delay 25s;:if ((${replies})=0) do={:global ${downFlag(line)} true;${flushScript([line])}}`;
 }
 
-/** What it runs when the probe answers again: only after a real outage do connections move back. */
-export function upScript(plan: Pick<WanPlan, "lines">, line: Pick<RouterWanLine, "id">): string {
+/**
+ * What it runs when the probe answers again: only after a real outage, the
+ * connections that moved to the other lines come back to this one.
+ */
+export function upScript(
+    plan: Pick<WanPlan, "lines">,
+    line: Pick<RouterWanLine, "id" | "interface">
+): string {
     const flag = downFlag(line);
-    return `:global ${flag};:if ($${flag}=true) do={:set ${flag} false;:delay 15s;${flushScript(plan)}}`;
+    const others = plan.lines.filter((one) => one.id !== line.id);
+    return `:global ${flag};:if ($${flag}=true) do={:set ${flag} false;:delay 15s;${flushScript(others)}}`;
 }
 
 /** A Starlink line hands out an address from the carrier-grade NAT range. */
@@ -407,7 +418,7 @@ export function wanDesiredState(
                     type: "simple",
                     interval: "10s",
                     timeout: "1s",
-                    "down-script": downScript(plan, line, backup),
+                    "down-script": downScript(line, backup),
                     "up-script": upScript(plan, line)
                 });
         }
