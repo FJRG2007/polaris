@@ -12,7 +12,7 @@ import { recordAudit } from "@/lib/audit-service";
 import { getTranslations } from "@/lib/i18n/request";
 import * as portal from "@/lib/router/portal/service";
 import { refSchema } from "@/lib/router/portal/schema";
-import type { PortalSession } from "@/lib/router/portal/hotspot";
+
 
 type Result<T = object> = { error: string } | ({ error?: undefined } & T);
 
@@ -28,7 +28,7 @@ export interface PortalOverview {
     readonly vouchers: portal.VoucherView[];
     readonly guests: portal.GuestView[];
     /** Null when the router could not be asked. */
-    readonly sessions: PortalSession[] | null;
+    readonly sessions: portal.SessionView[] | null;
 }
 
 export async function readPortalAction(input: unknown): Promise<Result<PortalOverview>> {

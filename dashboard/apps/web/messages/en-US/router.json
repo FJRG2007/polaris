@@ -345,7 +345,7 @@
             "portalNeedsLeg": "A portal needs Polaris to have an address on this network.",
             "portalNeedsDhcp": "A portal needs DHCP on this network.",
             "portalNotHere": "A home automation network cannot have a portal.",
-            "badSession": "Choose between 5 minutes and 30 days.",
+            "badSession": "Use at least 5 minutes.",
             "badRetention": "Use a number of days between 1 and 365."
         },
         "errors": {
@@ -1189,7 +1189,7 @@
         "terms": "Terms of use",
         "termsHint": "Shown on the page with an accept box. Leave empty to skip it.",
         "badge": "Portal",
-        "manage": "Guests",
+        "manage": "Guests and codes",
         "title": "Guest portal of {name}",
         "body": "Codes, who is online, and the guests who registered.",
         "tabs": {
@@ -1204,7 +1204,7 @@
         "validFor": "Valid for",
         "validForHint": "Days from now the code can still be entered.",
         "label": "Note",
-        "labelHint": "For you, such as a room or an event. Not shown to guests.",
+        "labelHint": "For you, such as a group or an event. Not shown to guests.",
         "issue": "Issue codes",
         "issued": "{count} codes issued.",
         "print": "Print",
@@ -1236,8 +1236,38 @@
         "close": "Close",
         "errors": {
             "invalid": "Check the highlighted fields.",
-            "gone": "That network no longer has a portal. Reload to see the current list."
-        }
+            "gone": "That network no longer has a portal. Reload to see the current list.",
+            "badLength": "Use a length of at least 1 minute."
+        },
+        "access": "Who can get in",
+        "accesses": {
+            "anyone": "Anyone",
+            "accounts": "Only accounts of this Polaris"
+        },
+        "accessHints": {
+            "anyone": "Guests give a name and an email or phone.",
+            "accounts": "Guests sign in with their account email and password, and a code when their account asks for one. Passkeys do not work on the portal page."
+        },
+        "sessionNoEnd": "No end: whoever registers stays online until you remove them.",
+        "custom": {
+            "option": "Custom length",
+            "d": "Days",
+            "h": "Hours",
+            "m": "Minutes"
+        },
+        "noLimitDialog": {
+            "title": "Let guests stay online with no end?",
+            "body": "Whoever registers stays online with no end until you remove them by hand.",
+            "risk": "Anyone who holds the device keeps access, even after the guest has left. Remove guests from the Guests tab when they should stop.",
+            "accept": "I understand and accept this",
+            "cancel": "Cancel",
+            "confirm": "Use no limit"
+        },
+        "makeCodes": "Make access codes",
+        "applyFirst": "Apply first",
+        "applyFirstHint": "Apply this network so the portal exists, then make codes.",
+        "account": "Account",
+        "noEnd": "No end"
     },
     "ipServices": {
         "errors": {
