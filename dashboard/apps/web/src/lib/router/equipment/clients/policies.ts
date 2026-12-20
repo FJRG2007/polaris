@@ -22,6 +22,8 @@ import * as rules from "./rules";
 import * as store from "./policy-store";
 import { isIPv4 } from "node:net";
 import { macOf } from "./merge";
+import { deriveMembers } from "../access/records";
+import { accessContext, NO_CONTEXT, type AccessContext } from "../access/context";
 import type { Transport } from "../transport";
 import { forgetClients, readClients, type Held } from "./service";
 import { EquipmentRefusal, findRouter, listEquipment } from "../service";
@@ -67,11 +69,56 @@ function addressesNow(
     return all.slice(0, store.MAX_ADDRESSES).sort();
 }
 
+/**
+ * Who each network lets in, from the operator's decisions and the devices read now.
+ * An addressless read keeps what it did not find: a device it missed is not let out.
+ */
+function withAccess(
+    current: store.PolicyStore,
+    read: Addresses,
+    context: AccessContext
+): store.AccessStore | undefined {
+    if (!current.access) return undefined;
+    const granted = new Set(current.access.grants.map((one) => one.mac));
+    const networks = Object.fromEntries(
+        Object.entries(current.access.networks).map(([id, rule]) => {
+            const fact = context.facts[id];
+            const members: store.NetworkAccess["members"] = {};
+            for (const [mac, found] of Object.entries(
+                deriveMembers(id, rule, read.clients, context.exempt, granted)
+            ))
+                members[mac] = {
+                    ips: addressesNow(
+                        found.ips.filter(isIPv4),
+                        rule.members[mac]?.ips ?? [],
+                        read.addressed
+                    ),
+                    ip6: addressesNow(found.ip6, rule.members[mac]?.ip6 ?? [], read.addressed)
+                };
+            if (!read.addressed)
+                for (const [mac, before] of Object.entries(rule.members))
+                    if (!(mac in members) && !read.clients.some((one) => one.mac === mac))
+                        members[mac] = before;
+            return [
+                id,
+                { ...rule, members, iface: fact?.iface ?? rule.iface, extra: fact?.extra ?? rule.extra }
+            ];
+        })
+    );
+    return { ...current.access, networks };
+}
+
 /** Each member's addresses as the router knows them now; none when the device has none. */
-function withAddresses(current: store.PolicyStore, read: Addresses): store.PolicyStore {
+function withAddresses(
+    current: store.PolicyStore,
+    read: Addresses,
+    context: AccessContext = NO_CONTEXT
+): store.PolicyStore {
     const byMac = new Map(read.clients.map((one) => [one.mac, one]));
+    const access = withAccess(current, read, context);
     return {
         ...current,
+        ...(access ? { access } : {}),
         members: Object.fromEntries(
             Object.entries(current.members).map(([mac, member]) => {
                 const seen = byMac.get(mac);
@@ -105,6 +152,12 @@ function refuseCeiling(next: store.PolicyStore, current: store.PolicyStore): voi
     if (over((one) => Object.keys(one.members).length, store.MAX_MEMBERS))
         throw new EquipmentRefusal("policyTooMany");
     if (over(queuesOf, store.MAX_POLICY_LIMITED)) throw new EquipmentRefusal("clientTooMany");
+    const admitted = (one: store.PolicyStore) =>
+        Object.values(store.accessOf(one).networks).reduce(
+            (sum, rule) => sum + Object.keys(rule.members).length,
+            0
+        );
+    if (over(admitted, store.MAX_MEMBERS)) throw new EquipmentRefusal("policyTooMany");
 }
 
 export interface PolicyView extends store.Policy {
@@ -138,16 +191,17 @@ export async function listPolicies(routerId: string): Promise<PolicyList> {
 const settled = new Set<string>();
 
 /** Writes `next` to the router and, once that held, keeps it as the stored policies. */
-async function commit(
+export async function commit(
     routerId: string,
     read: Addresses,
     transport: Transport | undefined,
     build: (current: store.PolicyStore) => store.PolicyStore,
     syncing = false
 ): Promise<ChangeOutcome> {
+    const context = await accessContext(routerId).catch(() => NO_CONTEXT);
     try {
         const outcome = await store.changeStore(routerId, async (current) => {
-            const next = withAddresses(build(current), read);
+            const next = withAddresses(build(current), read, context);
             refuseCeiling(next, current);
             const result = await changeRules(routerId, [], transport, {
                 store: next,
@@ -289,13 +343,18 @@ export async function syncAddresses(
 ): Promise<boolean> {
     if (now - read.at > SYNC_EVERY_MS || now - (lastSync.get(routerId) ?? 0) < every) return false;
     const held = await store.readStore(routerId);
-    if (Object.keys(held.members).length === 0) return false;
-    const next = withAddresses(held, read);
+    if (Object.keys(held.members).length === 0 && !store.hasAccess(held)) return false;
+    const context = await accessContext(routerId).catch(() => NO_CONTEXT);
+    const next = withAddresses(held, read, context);
     const moved = Object.entries(held.members).some(([mac, before]) => {
         const after = next.members[mac]!;
         return before.ips.join() !== after.ips.join() || before.ip6.join() !== after.ip6.join();
     });
-    if (!moved && settled.has(routerId)) return false;
+    // Timed access is also written again every pass: its state is measured on the router's clock.
+    const changed =
+        JSON.stringify(store.accessOf(next)) !== JSON.stringify(store.accessOf(held)) ||
+        store.accessOf(held).grants.length > 0;
+    if (!moved && !changed && settled.has(routerId)) return false;
     lastSync.set(routerId, now);
     return (await commit(routerId, read, transport, (current) => current, true)) === "applied";
 }
@@ -312,7 +371,8 @@ export async function syncAllPolicies(
     for (const one of await listEquipment()) {
         if (one.kind !== "routeros") continue;
         try {
-            if (Object.keys((await store.readStore(one.id)).members).length === 0) continue;
+            const held = await store.readStore(one.id);
+            if (Object.keys(held.members).length === 0 && !store.hasAccess(held)) continue;
             const read = await readClients(one.id, { transport, fresh: true });
             if (await syncAddresses(one.id, read, transport, Date.now(), 0)) synced += 1;
         } catch {

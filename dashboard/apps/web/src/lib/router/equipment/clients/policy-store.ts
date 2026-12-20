@@ -14,6 +14,7 @@
 import { z } from "zod";
 import { macOf } from "./merge";
 import { limitSchema, restrictionSchema } from "./shapes";
+import { DEVICE_KINDS, hoursSchema, MAX_DECIDED, MAX_GRANTS } from "../access/shapes";
 import { policiesKey } from "../service";
 import { getSetting, setSetting } from "@/lib/setting-store";
 
@@ -49,9 +50,50 @@ export const memberSchema = z.object({
 });
 export type Member = z.infer<typeof memberSchema>;
 
+/**
+ * What one network lets in. `approved` and `denied` are the operator's decisions;
+ * `members` is what they come to now (who is let in, at which addresses), worked out
+ * again at every sync, since a lease moves and a device of a kind arrives or leaves.
+ */
+export const networkAccessSchema = z.object({
+    /** Null: any kind. A list: only these kinds are let in. */
+    kinds: z.array(z.enum(DEVICE_KINDS)).nullable().default(null),
+    /** New devices wait until they are approved. */
+    strict: z.boolean().default(false),
+    approved: z.record(z.string(), z.object({ at: z.number() })).default({}),
+    denied: z.array(z.string().max(17)).max(MAX_DECIDED).default([]),
+    members: z.record(z.string(), z.object({ ips: z.array(z.string().max(45)).max(MAX_ADDRESSES).default([]), ip6: z.array(z.string().max(45)).max(MAX_ADDRESSES).default([]) })).default({}),
+    /** Addresses always let in: Polaris's own on this network. */
+    extra: z.array(z.string().max(45)).max(16).default([]),
+    /** The network's VLAN interface on the router. */
+    iface: z.string().max(32).default("")
+});
+export type NetworkAccess = z.infer<typeof networkAccessSchema>;
+
+/** Timed access for one device: from `start` to `end` on the router's clock, optionally only at set hours. */
+export const grantSchema = z.object({
+    id: z.string().uuid(),
+    mac: z.string().max(17),
+    label: z.string().max(64).default(""),
+    start: z.string().max(16),
+    end: z.string().max(16),
+    hours: hoursSchema.nullable().default(null),
+    /** Where it came from: by hand, or a source such as a booking or an access code. */
+    source: z.string().max(32).default("manual")
+});
+export type Grant = z.infer<typeof grantSchema>;
+
+export const accessSchema = z.object({
+    networks: z.record(z.string(), networkAccessSchema).default({}),
+    grants: z.array(grantSchema).max(MAX_GRANTS).default([])
+});
+export type AccessStore = z.infer<typeof accessSchema>;
+export const NO_ACCESS: AccessStore = { networks: {}, grants: [] };
+
 const storeSchema = z.object({
     policies: z.array(policySchema).max(MAX_POLICIES).default([]),
-    members: z.record(z.string(), memberSchema).default({})
+    members: z.record(z.string(), memberSchema).default({}),
+    access: accessSchema.optional()
 });
 export type PolicyStore = z.infer<typeof storeSchema>;
 
@@ -105,6 +147,17 @@ export function changeStore<T>(
         await setSetting(policiesKey(routerId), JSON.stringify(made.store));
         return made.result;
     });
+}
+
+/** Whatever the store holds about who a network lets in and timed access. */
+export function accessOf(store: PolicyStore): AccessStore {
+    return store.access ?? NO_ACCESS;
+}
+
+/** Whether the store has any rule that needs the router kept in step with the clients. */
+export function hasAccess(store: PolicyStore): boolean {
+    const access = accessOf(store);
+    return access.grants.length > 0 || Object.values(access.networks).some((one) => one.strict || one.kinds !== null);
 }
 
 /** The members of one policy, by MAC. */

@@ -14,22 +14,26 @@ export function newCode(): string {
 }
 
 export interface VoucherRow {
+    /** A code made for later cannot be entered before this; absent or null can be entered at once. */
+    readonly startsAt?: Date | null;
     readonly expiresAt: Date;
     readonly firstUsedAt: Date | null;
     readonly revokedAt: Date | null;
 }
 
 /**
+ * - scheduled: made for a later start, not yet enterable;
  * - unused: never entered, can still be;
  * - used: entered at least once and still inside its validity;
  * - expired: its validity ran out, used or not;
  * - revoked: staff took it back, whatever else is true.
  */
-export type VoucherStatus = "unused" | "used" | "expired" | "revoked";
+export type VoucherStatus = "scheduled" | "unused" | "used" | "expired" | "revoked";
 
 export function voucherStatus(row: VoucherRow, now: Date): VoucherStatus {
     if (row.revokedAt) return "revoked";
     if (row.expiresAt.getTime() <= now.getTime()) return "expired";
+    if (row.startsAt && row.startsAt.getTime() > now.getTime()) return "scheduled";
     return row.firstUsedAt ? "used" : "unused";
 }
 
@@ -46,7 +50,9 @@ export interface NewVoucher {
     readonly label: string;
     readonly limitMinutes: number | null;
     readonly limitMegabytes: number | null;
+    readonly startsAt: Date | null;
     readonly expiresAt: Date;
+    readonly sourceRef: string | null;
 }
 
 /** The rows of a batch: distinct codes, one expiry. `make` is injected so a test picks the codes. */
@@ -57,7 +63,10 @@ export function voucherBatch(
 ): NewVoucher[] {
     const codes = new Set<string>();
     while (codes.size < batch.count) codes.add(make());
-    const expiresAt = new Date(now.getTime() + batch.validDays * 86_400_000);
+    // Validity counts from the start when there is a later one, so "7 days" is 7 days of use.
+    const later = batch.startsAt ? new Date(batch.startsAt) : null;
+    const startsAt = later && later.getTime() > now.getTime() ? later : null;
+    const expiresAt = new Date((startsAt ?? now).getTime() + batch.validDays * 86_400_000);
     return [...codes].map((code) => ({
         routerId: batch.r,
         networkId: batch.n,
@@ -65,8 +74,56 @@ export function voucherBatch(
         label: batch.label,
         limitMinutes: batch.limitMinutes,
         limitMegabytes: batch.limitMegabytes,
-        expiresAt
+        startsAt,
+        expiresAt,
+        sourceRef: null
     }));
+}
+
+/** A span another source lists: a code is made for exactly it. */
+export interface TimeSlot {
+    readonly id: string;
+    readonly label: string;
+    readonly start: string;
+    readonly end: string;
+}
+
+/**
+ * One code per slot that has not ended, valid from its start to its end. `source`
+ * names where it came from, so asking again makes only the slots not yet made.
+ */
+export function slotVouchers(
+    ref: { r: string; n: string },
+    source: string,
+    slots: readonly TimeSlot[],
+    made: ReadonlySet<string>,
+    now: Date,
+    make: () => string = newCode
+): NewVoucher[] {
+    const codes = new Set<string>();
+    const out: NewVoucher[] = [];
+    for (const slot of slots) {
+        const sourceRef = `${source}:${slot.id}`;
+        const startsAt = new Date(slot.start);
+        const expiresAt = new Date(slot.end);
+        if (made.has(sourceRef) || !(expiresAt.getTime() > now.getTime())) continue;
+        if (!(startsAt.getTime() < expiresAt.getTime())) continue;
+        let code = make();
+        while (codes.has(code)) code = make();
+        codes.add(code);
+        out.push({
+            routerId: ref.r,
+            networkId: ref.n,
+            code,
+            label: slot.label.slice(0, 40),
+            limitMinutes: null,
+            limitMegabytes: null,
+            startsAt: startsAt.getTime() > now.getTime() ? startsAt : null,
+            expiresAt,
+            sourceRef
+        });
+    }
+    return out;
 }
 
 export interface PortalLimit {

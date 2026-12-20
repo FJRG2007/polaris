@@ -234,7 +234,12 @@ export const voucherBatchSchema = refSchema.extend({
         .min(1, "badLimit")
         .max(1048576, "badLimit")
         .nullable(),
-    /** Days the code can still be used for, counted from now. */
+    /**
+     * When the codes start working, as an instant; null is at once. The days below then
+     * count from this start. A start in the past is the same as at once.
+     */
+    startsAt: z.string().datetime("badStart").nullable().default(null),
+    /** Days the code can still be used for, counted from its start (now when it has none). */
     validDays: z
         .number()
         .int("badValidity")

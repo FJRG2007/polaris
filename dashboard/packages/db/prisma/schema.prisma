@@ -24056,12 +24056,17 @@ model RouterPortalVoucher {
     // Online time and data the code allows; null is no limit.
     limitMinutes   Int?
     limitMegabytes Int?
+    // A code made for a future time cannot be entered before this; null can be entered at once.
+    startsAt       DateTime?
     expiresAt      DateTime
     firstUsedAt    DateTime?
     revokedAt      DateTime?
     createdAt      DateTime  @default(now())
     createdById    String?   @db.Uuid
+    // What a code made from another source stands for ("provider:id"), so it is made once.
+    sourceRef      String?
 
+    @@unique([routerId, networkId, sourceRef])
     @@index([routerId, networkId, createdAt])
     @@index([expiresAt])
 }
