@@ -75,10 +75,12 @@ export async function decideAction(input: unknown): Promise<Done> {
     try {
         const parsed = shapes.decideInputSchema.parse(input);
         const outcome = await access.decide(parsed, undefined, (await clientIp()) ?? null);
-        await audited(`router.equipment.access.${parsed.decision}`, parsed.routerId, {
-            network: parsed.networkId,
-            devices: parsed.macs.length
-        });
+        const meta = { network: parsed.networkId, devices: parsed.macs.length };
+        if (parsed.decision === "approve")
+            await audited("router.equipment.access.approve", parsed.routerId, meta);
+        else if (parsed.decision === "deny")
+            await audited("router.equipment.access.deny", parsed.routerId, meta);
+        else await audited("router.equipment.access.forget", parsed.routerId, meta);
         return { outcome };
     } catch (error) {
         return failed(error);

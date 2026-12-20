@@ -22,6 +22,9 @@ import { grantInputSchema } from "@/lib/router/equipment/access/shapes";
 
 type Day = (typeof DAYS)[number];
 
+/** The refusals the schema gives, each with its sentence. */
+const ERRORS = ["badTime", "badRange", "badMac", "badDays", "tooLong", "badText"] as const;
+
 /** `2026-12-20T09:30` plus whole days, as the same kind of stamp. */
 function plusDays(stamp: string, days: number): string {
     const date = new Date(`${stamp}:00Z`);
@@ -197,7 +200,7 @@ function GrantDialog({
                 : parsed.error.issues.find((one) => one.path.join(".").startsWith(path))?.message
             : undefined;
     const say = (message: string | undefined) =>
-        message ? t(`access.timed.errors.${message}`) : undefined;
+        message ? t(`access.timed.errors.${ERRORS.find((one) => one === message) ?? "badText"}`) : undefined;
 
     async function save(confirmSelf = false) {
         setTouched(true);
