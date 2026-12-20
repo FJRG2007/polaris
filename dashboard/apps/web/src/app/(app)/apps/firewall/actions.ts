@@ -21,6 +21,19 @@ import { syncDashboardRoute } from "@/lib/domain-edge";
 import { requirePermission, requireUser, userHasManage } from "@/lib/session";
 import { accountsAtAddress, type AddressAccounts } from "@/lib/address-accounts";
 import { liftHostBlocks } from "@/lib/waf-ssh-service";
+import {
+    addTrusted,
+    liftTrustedOnHosts,
+    listTrusted,
+    removeTrusted,
+    replaceTrusted
+} from "@/lib/waf-trusted-service";
+import {
+    trustedAddBatchSchema,
+    trustedRemoveSchema,
+    type TrustedAddInput,
+    type TrustedEntry
+} from "@/lib/waf-trusted";
 import { lookupWafBlock, type WafBlockLookup } from "@/lib/waf-block-lookup";
 import { getWafJails, setWafJails, type WafJailSettings } from "@/lib/waf-ban-service";
 import { wafAddressActivity, wafLogWindow, wafTraffic } from "@/lib/waf-analytics-service";
@@ -487,28 +500,34 @@ export async function findWafPeopleAction(query: string): Promise<{
  *
  * The Tor list is not here: it is a rule now, and it is read with the rest of them.
  */
-export async function getWafOverviewAction(hours = 24): Promise<{
+export async function getWafOverviewAction(
+    hours = 24,
+    /** Which parts the page in front of the reader shows; every part is read when omitted. */
+    only?: readonly WafOverviewPart[]
+): Promise<{
     traffic?: WafTrafficSummary;
     bans?: WafBanView[];
     jails?: WafJail[];
     trusted?: string[];
+    trustedEntries?: TrustedEntry[];
     anomalies?: WafAnomaly[];
     anomalySettings?: WafAnomalySettings;
     error?: string;
 }> {
     await requirePermission("system.manage");
     try {
-        const [traffic, bans, jails, trusted, anomalies, anomalySettings] = await Promise.all([
-            wafTraffic(hours),
-            intel.listWafBans(),
-            getWafJails(),
-            intel.getWafIgnoreList(),
-            currentWafAnomalies(),
-            getWafAnomalySettings()
+        const wants = (part: WafOverviewPart) => !only || only.includes(part);
+        const [traffic, bans, jails, trustedRows, anomalies, anomalySettings] = await Promise.all([
+            wants("traffic") ? wafTraffic(hours) : undefined,
+            wants("bans") ? intel.listWafBans() : undefined,
+            wants("jails") ? getWafJails() : undefined,
+            wants("trusted") ? listTrusted() : undefined,
+            wants("anomalies") ? currentWafAnomalies() : undefined,
+            wants("anomalies") ? getWafAnomalySettings() : undefined
         ]);
         return {
             traffic,
-            bans: bans.map((ban) => ({
+            bans: bans?.map((ban) => ({
                 ip: ban.ip,
                 reason: ban.reason,
                 source: ban.source,
@@ -518,7 +537,8 @@ export async function getWafOverviewAction(hours = 24): Promise<{
                 challenge: ban.challenge
             })),
             jails,
-            trusted,
+            trusted: trustedRows?.map((row) => row.address),
+            trustedEntries: trustedRows,
             anomalies,
             anomalySettings
         };
@@ -528,6 +548,9 @@ export async function getWafOverviewAction(hours = 24): Promise<{
         };
     }
 }
+
+/** The independently loaded parts of the overview. */
+export type WafOverviewPart = "traffic" | "bans" | "jails" | "trusted" | "anomalies";
 
 /** A ban as the panel renders it - dates as strings, so it crosses the boundary. */
 export interface WafBanView {
@@ -651,18 +674,27 @@ export async function setWafJailsAction(jails: WafJailSettings[]): Promise<{ err
     }
 }
 
+/** What a person is called in the record of who trusted an address. */
+function authorOf(user: { id: string; name?: string | null; email?: string | null }) {
+    return { id: user.id, name: user.name || user.email || user.id };
+}
+
+/**
+ * Replace the trusted list wholesale. Kept for the anomaly panel and any older caller;
+ * the Trusted addresses page adds and removes entry by entry instead.
+ *
+ * Only what was newly added is lifted from the machines' firewalls, and that happens
+ * after this has answered: it used to run for every address on the list, one machine at
+ * a time, inside the request, and a page's server actions run one at a time, so a slow
+ * server froze everything else on the page.
+ */
 export async function setWafIgnoreListAction(entries: string[]): Promise<{ error?: string }> {
     const user = await requirePermission("system.manage");
     const parsed = z.array(core.cidrOrIp).max(core.WAF_LIST_MAX).safeParse(entries);
     if (!parsed.success) return { error: await say("errors.addresses") };
     try {
-        await intel.setWafIgnoreList(parsed.data);
-        // Trusting lifts the bans, and a ban reaches the machines as well as the edge.
-        for (const ip of parsed.data) {
-            await liftHostBlocks(ip).catch((error) => {
-                console.error("polaris: could not lift a host-level block:", error);
-            });
-        }
+        const added = await replaceTrusted(parsed.data, authorOf(user));
+        void liftTrustedOnHosts(added);
         await recordAudit({
             actorId: user.id,
             action: "waf.jails.ignore",
@@ -673,6 +705,62 @@ export async function setWafIgnoreListAction(entries: string[]): Promise<{ error
     } catch (caught) {
         return { error: await failure(caught, "errors.listSave") };
     }
+}
+
+export interface TrustedResult {
+    readonly entries?: TrustedEntry[];
+    readonly error?: string;
+}
+
+/** Trust addresses or ranges, each with an optional note. Answers as soon as the list is
+ *  saved; reaching the machines' firewalls follows and is reported on the entry. */
+export async function addWafTrustedAction(items: TrustedAddInput[]): Promise<TrustedResult> {
+    const user = await requirePermission("system.manage");
+    const parsed = trustedAddBatchSchema.safeParse(items);
+    if (!parsed.success) return { error: await say("errors.addresses") };
+    try {
+        const { added, entries } = await addTrusted(parsed.data, authorOf(user));
+        void liftTrustedOnHosts(added);
+        await recordAudit({
+            actorId: user.id,
+            action: "waf.jails.ignore",
+            targetType: "global",
+            targetId: "ignore",
+            metadata: { added: added.length }
+        });
+        return { entries };
+    } catch (caught) {
+        return { error: await failure(caught, "errors.listSave") };
+    }
+}
+
+/** Stop trusting addresses. */
+export async function removeWafTrustedAction(addresses: string[]): Promise<TrustedResult> {
+    const user = await requirePermission("system.manage");
+    const parsed = trustedRemoveSchema.safeParse(addresses);
+    if (!parsed.success) return { error: await say("errors.addresses") };
+    try {
+        const entries = await removeTrusted(parsed.data);
+        await recordAudit({
+            actorId: user.id,
+            action: "waf.jails.ignore",
+            targetType: "global",
+            targetId: "ignore",
+            metadata: { removed: parsed.data.length }
+        });
+        return { entries };
+    } catch (caught) {
+        return { error: await failure(caught, "errors.listSave") };
+    }
+}
+
+/** Try again to lift one address from the machines whose firewall it was left in. */
+export async function retryWafTrustedLiftAction(address: string): Promise<{ error?: string }> {
+    await requirePermission("system.manage");
+    const parsed = core.cidrOrIp.safeParse(address);
+    if (!parsed.success) return { error: await say("errors.address") };
+    void liftTrustedOnHosts([parsed.data]);
+    return {};
 }
 
 /**
