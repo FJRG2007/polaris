@@ -17,6 +17,7 @@ import { getTranslations } from "@/lib/i18n/request";
 import { HEATMAP_VIEWPORTS } from "@/lib/analytics-heatmap-model";
 import { VISIT_RANGE_SPEC, visitRangeSchema } from "@polaris/core";
 import { allows, siteAccess, type SiteLevel } from "./site-access";
+import { setTrackerEnabled } from "@/lib/analytics-service";
 import { readTrackerOptions, switchTrackerOn } from "@/lib/analytics-tracker-options";
 import { deleteReplay, listReplays, replayChunks, type ReplayRow } from "@/lib/analytics-replay";
 import {
@@ -50,6 +51,8 @@ async function reach(input: unknown, needed: SiteLevel) {
 export interface RecordingState {
     readonly heatmaps: boolean;
     readonly replay: boolean;
+    /** Whether the site accepts the script's beats at all; without it nothing arrives. */
+    readonly collecting: boolean;
     /** The address of the site's own pages, for the heatmap preview; null when none is known. */
     readonly origin: string | null;
     readonly canEdit: boolean;
@@ -67,6 +70,7 @@ export async function getRecordingStateAction(
         state: {
             heatmaps: options.heatmaps,
             replay: options.replay,
+            collecting: reached.access.site.trackerEnabled,
             origin: host ? `https://${host}` : null,
             canEdit: allows(reached.access.level, "edit")
         }
@@ -85,10 +89,29 @@ export async function turnOnRecordingAction(input: unknown): Promise<{ error?: s
     );
     if ("error" in reached) return reached;
     if (!parsed.success) return { error: (await getTranslations("analytics"))("errors.settings") };
+    // A feature that is on while the site refuses the script's beats can never show data.
+    if (!reached.access.site.trackerEnabled) await setTrackerEnabled(reached.access.site.id, true);
     if (await switchTrackerOn(reached.access.site.id, parsed.data.feature)) {
         await recordAudit({
             actorId: reached.userId,
             action: "analytics.site.tracker",
+            targetType: "analytics",
+            targetId: reached.access.site.id
+        });
+    }
+    return {};
+}
+
+/** Starts accepting the script's beats for the site, from the screen that says nothing can arrive
+ *  without it. Needs `edit`, the same as the switch in Settings. */
+export async function turnOnCollectingAction(input: unknown): Promise<{ error?: string }> {
+    const reached = await reach(input, "edit");
+    if ("error" in reached) return reached;
+    if (!reached.access.site.trackerEnabled) {
+        await setTrackerEnabled(reached.access.site.id, true);
+        await recordAudit({
+            actorId: reached.userId,
+            action: "analytics.tracker.enable",
             targetType: "analytics",
             targetId: reached.access.site.id
         });

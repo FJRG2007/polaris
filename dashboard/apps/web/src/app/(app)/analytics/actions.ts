@@ -859,6 +859,12 @@ export async function setTrackerOptionsAction(input: {
     const parsed = trackerOptions.trackerOptionsSchema.safeParse(input.options);
     if (!parsed.success) return { error: await say("trackerOptions.invalid") };
     await trackerOptions.writeTrackerOptions(reached.access.site.id, parsed.data);
+    // Heatmaps and replay on while the site refuses the script's beats could never fill:
+    // switching either on also starts collecting.
+    if ((parsed.data.heatmaps || parsed.data.replay) && !reached.access.site.trackerEnabled) {
+        await setTrackerEnabled(reached.access.site.id, true);
+        revalidatePath(ANALYTICS_PATH);
+    }
     await recordAudit({
         actorId: reached.userId,
         action: "analytics.site.tracker",
