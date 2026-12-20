@@ -30,6 +30,9 @@
  *   `Tile`, then the box art. A desktop app never reports this id (an AUMID is
  *   not a product id): it is found by the game's name (`game-art-lookup.ts`),
  *   which is how Fortnite, Valorant, League of Legends and Roblox get theirs.
+ * - **Wikidata logo** - when a store has only box art for a game, Wikidata's
+ *   icon (P2910) and logo (P154) for the item carrying that store id are taken
+ *   instead, as the 256px raster Commons redirects to (`wikidataLogoUrl`).
  * - **Epic, Ubisoft, packaged apps** - not asked by their own id. Epic's catalog
  *   has no public, documented endpoint (its store's GraphQL is undocumented and
  *   needs a session), Ubisoft publishes none, and a packaged app's AUMID is not a
@@ -275,6 +278,85 @@ export function artCandidates(ref: string, body: unknown): ArtCandidate[] {
     return [];
 }
 
+/** The Wikidata property each store's id is kept under (`P1733` Steam, `P2725` GOG, `P5885` Microsoft Store). */
+const WIKIDATA_ID_PROPERTY = { steam: "P1733", gog: "P2725", msstore: "P5885" } as const;
+
+/**
+ * The address of the Wikidata query that finds a game's own logo (P154) and
+ * icon (P2910) by the store id already known, or null for a store not asked.
+ * Asked only when the store's own answer has no icon or logo - box art alone
+ * reads as a thumbnail of the game, not the game. The id is a store id that
+ * passed `resolvable` (digits, or 12 letters and digits), so it cannot break out
+ * of the string it is placed in.
+ */
+export function wikidataLogoUrl(ref: string): string | null {
+    if (!resolvable(ref)) return null;
+    const store = core.gameStoreOf(ref);
+    if (store !== "steam" && store !== "gog" && store !== "msstore") return null;
+    const id = idOf(ref);
+    if (!/^[0-9A-Za-z]{1,12}$/.test(id)) return null;
+    const query = `SELECT ?item ?logo ?icon WHERE {
+?item wdt:${WIKIDATA_ID_PROPERTY[store]} "${id}" .
+?item wdt:P31 wd:Q7889 .
+OPTIONAL { ?item wdt:P154 ?logo } OPTIONAL { ?item wdt:P2910 ?icon }
+}`;
+    return `https://query.wikidata.org/sparql?format=json&query=${encodeURIComponent(query)}`;
+}
+
+/** A file on Wikimedia Commons as Wikidata writes it: `Special:FilePath/<name>`, the name percent-encoded. */
+const COMMONS_FILE = /^[A-Za-z0-9%_.,()'!~-]{1,200}\.(?:svg|png|jpe?g|webp)$/i;
+
+/** A Commons file Wikidata names, as the address of a 256px raster of it (Commons redirects to the PNG thumbnail), or null. */
+function commonsRaster(value: unknown): string | null {
+    if (typeof value !== "string") return null;
+    let url: URL;
+    try {
+        url = new URL(value);
+    } catch {
+        return null;
+    }
+    const prefix = "/wiki/Special:FilePath/";
+    if (url.hostname !== "commons.wikimedia.org" || !url.pathname.startsWith(prefix)) return null;
+    const file = url.pathname.slice(prefix.length);
+    if (!COMMONS_FILE.test(file) || /%2f/i.test(file) || file.includes("..")) return null;
+    return `https://commons.wikimedia.org${prefix}${file}?width=256`;
+}
+
+/**
+ * The icon and logo Wikidata holds for the one game with this store id, as
+ * candidates. Two games sharing an id is ambiguous and gives none, as in
+ * `game-art-lookup.ts`; of several files on one item the first by name is taken.
+ */
+export function wikidataLogoCandidates(body: unknown): ArtCandidate[] {
+    const rows = (body as { results?: { bindings?: unknown[]; }; } | null)?.results?.bindings;
+    if (!Array.isArray(rows)) return [];
+    const items = new Set<string>();
+    const logos = new Set<string>();
+    const icons = new Set<string>();
+    for (const row of rows) {
+        const value = (key: string): unknown => (row as Record<string, { value?: unknown; } | undefined> | null)?.[key]?.value;
+        const item = value("item");
+        if (typeof item !== "string" || !/^http:\/\/www\.wikidata\.org\/entity\/Q\d+$/.test(item)) continue;
+        items.add(item);
+        const logo = commonsRaster(value("logo"));
+        if (logo) logos.add(logo);
+        const icon = commonsRaster(value("icon"));
+        if (icon) icons.add(icon);
+    }
+    if (items.size !== 1) return [];
+    const found: ArtCandidate[] = [];
+    const icon = [...icons].sort()[0];
+    if (icon) found.push({ url: icon, kind: "icon" });
+    const logo = [...logos].sort()[0];
+    if (logo) found.push({ url: logo, kind: "logo" });
+    return found;
+}
+
+/** Whether none of these is a game's own icon or logo - only box art, or nothing. */
+export function lacksIconOrLogo(candidates: readonly ArtCandidate[]): boolean {
+    return !candidates.some((candidate) => candidate.kind !== "boxart");
+}
+
 /** Every candidate from every answer, best kind first, the order given kept within a kind. */
 export function rankCandidates(...lists: ArtCandidate[][]): ArtCandidate[] {
     const seen = new Set<string>();
@@ -297,10 +379,10 @@ export function artUrlFrom(ref: string, body: unknown): string | null {
  * not drawn again, and every picture this server kept from before `ART_SINCE`
  * is fetched again (`game-art.ts`).
  */
-export const ART_VERSION = 2;
+export const ART_VERSION = 3;
 
 /** Pictures kept from before this were chosen by an older rule (box art and headers). */
-export const ART_SINCE = new Date("2026-12-02T23:00:00.000Z");
+export const ART_SINCE = new Date("2026-12-20T10:00:00.000Z");
 /** Where a reader's browser asks this server for a game's picture. */
 export function artRoute(ref: string): string {
     return `/api/activity/game-art/${encodeURIComponent(ref)}?v=${ART_VERSION}`;
