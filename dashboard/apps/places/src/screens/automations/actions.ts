@@ -206,15 +206,6 @@ export async function getAutomationAction(
     };
 }
 
-/** What an automation has done lately, newest first. */
-export async function automationRunsAction(
-    id: string
-): Promise<{ runs?: auto.RunView[]; error?: string }> {
-    const { install } = await requireHome("home.read");
-    const result = await guard(() => automations.listRuns(install.id, String(id)));
-    return result.error ? { error: result.error } : { runs: result.value };
-}
-
 /**
  * Save an automation, new (`id` null) or changed.
  *

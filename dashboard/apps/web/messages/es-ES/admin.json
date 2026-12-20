@@ -4095,14 +4095,16 @@
                     "project": "Proyecto",
                     "domain": "Dominio",
                     "space": "Espacio",
-                    "drive": "Carpeta de Drive"
+                    "drive": "Carpeta de Drive",
+                    "automation": "Regla"
                 },
                 "every": {
                     "install": "Cada app instalada",
                     "project": "Cada proyecto",
                     "domain": "Cada dominio",
                     "space": "Cada espacio",
-                    "drive": "Cada carpeta de Drive"
+                    "drive": "Cada carpeta de Drive",
+                    "automation": "Cada regla"
                 }
             }
         },

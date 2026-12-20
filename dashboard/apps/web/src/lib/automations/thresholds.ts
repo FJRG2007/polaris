@@ -230,7 +230,7 @@ export async function evaluateThresholds(
             nodeId: true,
             nextDueAt: true,
             state: true,
-            automation: { select: { runAsId: true, orgId: true, userId: true } }
+            automation: { select: { id: true, runAsId: true, orgId: true, userId: true } }
         }
     });
     const started: StartedRun[] = [];

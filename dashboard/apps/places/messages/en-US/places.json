@@ -2675,7 +2675,7 @@
         "list": {
             "intro": "What this place does by itself. Each one acts as whoever last saved it.",
             "unmovedTitle": "Not moved yet",
-            "unmovedHint": "These run as before here. They move to the list above once they can.",
+            "unmovedHint": "These could not be moved to the automations list yet, so they keep running here. You can switch them off, run them or remove them.",
             "new": "New automation",
             "blank": "Start empty",
             "emptyTitle": "No automations yet",

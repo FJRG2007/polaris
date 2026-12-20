@@ -85,12 +85,9 @@ describe("the places automation list, on the shared rule pieces", () => {
         open();
         expect(await screen.findByText("Porch light at dusk")).toBeTruthy();
         expect(screen.getByRole("switch", { name: "Switch off Porch light at dusk" })).toBeTruthy();
-        expect(screen.getByRole("link", { name: "Porch light at dusk" })).toHaveProperty(
-            "href",
-            expect.stringContaining(
-                "/places/devices/automations/99999999-9999-4999-8999-999999999999"
-            )
-        );
+        // There is no editor for it here: it is listed, not opened. Its old address
+        // goes to the central editor, or back to this list while it has no twin.
+        expect(screen.queryByRole("link", { name: "Porch light at dusk" })).toBeNull();
     });
 
     it("switches one off at once, and back on when the server refuses", async () => {
@@ -131,7 +128,7 @@ describe("the places automation list, on the shared rule pieces", () => {
         ).toHaveProperty("disabled", true);
         expect(screen.queryByRole("button", { name: /Run .* now/ })).toBeNull();
         expect(screen.queryByRole("button", { name: /Remove/ })).toBeNull();
-        expect(screen.getByRole("link", { name: "What Porch light at dusk did" })).toBeTruthy();
+        expect(screen.queryByRole("link", { name: "What Porch light at dusk did" })).toBeNull();
     });
 
     it("lists only what has not moved, of the place it is about", async () => {

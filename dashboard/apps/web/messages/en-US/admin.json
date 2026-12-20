@@ -4095,14 +4095,16 @@
                     "project": "Project",
                     "domain": "Domain",
                     "space": "Space",
-                    "drive": "Drive folder"
+                    "drive": "Drive folder",
+                    "automation": "Automation"
                 },
                 "every": {
                     "install": "Every installed app",
                     "project": "Every project",
                     "domain": "Every domain",
                     "space": "Every space",
-                    "drive": "Every drive folder"
+                    "drive": "Every drive folder",
+                    "automation": "Every automation"
                 }
             }
         },

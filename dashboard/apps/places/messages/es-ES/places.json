@@ -2675,7 +2675,7 @@
         "list": {
             "intro": "Lo que este sitio hace solo. Cada una actúa como quien la guardó por última vez.",
             "unmovedTitle": "Sin mover todavía",
-            "unmovedHint": "Siguen funcionando aquí. Pasarán a la lista de arriba cuando puedan.",
+            "unmovedHint": "Aún no se pudieron pasar a la lista de automatizaciones, así que siguen funcionando aquí. Puedes apagarlas, ejecutarlas o quitarlas.",
             "new": "Crear nueva",
             "blank": "Empezar vacía",
             "emptyTitle": "Sin automatizaciones",

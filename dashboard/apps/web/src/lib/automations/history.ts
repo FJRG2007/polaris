@@ -69,8 +69,10 @@ export async function listRuns(
     automationId?: string,
     page: { cursor?: string; filter?: RunFilter } = {}
 ): Promise<RunsPage> {
-    if (!(await mayReadShelf(actor, shelf))) return { rows: [], next: null };
-    const canEdit = await mayEditShelf(actor, shelf);
+    // A scoped account reads the runs of one automation it was given, never the shelf's.
+    const gate = actor.scoped && automationId ? { ...shelf, id: automationId } : shelf;
+    if (!(await mayReadShelf(actor, gate))) return { rows: [], next: null };
+    const canEdit = await mayEditShelf(actor, gate);
     const after = readCursor(page.cursor);
     const size = L.runsPage;
     const rows = await prisma.automationRun.findMany({
@@ -169,7 +171,8 @@ export async function listLegacyRuns(
     shelf: Shelf,
     automationId: string
 ): Promise<LegacyRunRow[]> {
-    if (!(await mayReadShelf(actor, shelf))) return [];
+    const gate = actor.scoped ? { ...shelf, id: automationId } : shelf;
+    if (!(await mayReadShelf(actor, gate))) return [];
     const row = await prisma.automation.findFirst({
         where: { id: automationId, ...shelfWhere(shelf) },
         select: { origin: true, legacyRef: true }
