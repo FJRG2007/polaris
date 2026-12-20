@@ -2751,13 +2751,13 @@
             "wpa2": "WPA2",
             "wpa2wpa3": "WPA2/WPA3",
             "wpa3": "WPA3",
-            "open": "Abierta (sin contraseña)"
+            "open": "Sin contraseña"
         },
         "hidden": "Red oculta",
         "qrLabel": "Código QR para unirse a {name}",
         "password": "Contraseña",
         "show": "Ver contraseña",
-        "hide": "Ocultar contraseña",
+        "hide": "Ocultar clave",
         "snapshot": "Enviada {when}. La contraseña puede haber cambiado desde entonces."
     },
     "gameServerCard": {

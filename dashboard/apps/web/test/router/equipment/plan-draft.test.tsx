@@ -22,6 +22,9 @@ import { SessionScopeProvider } from "@/components/session-scope";
 import { EMPTY_WAN_PLAN, readWanDraft } from "@/lib/router/equipment/wan";
 import { EMPTY_NETWORK_PLAN, readNetworkDraft } from "@/lib/router/equipment/networks";
 
+// The share dialog reaches the chat actions, which read the server environment on import.
+vi.mock("@/app/(app)/router/wifi/share-dialog", () => ({ WifiShareDialog: () => null }));
+
 const actions = vi.hoisted(() => ({
     readNetworkPlanAction: vi.fn(),
     listApGroupsAction: vi.fn(async () => ({ groups: [] })),

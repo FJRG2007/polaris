@@ -866,6 +866,8 @@
     "router.equipment.wifi.reveal": "Mostró una contraseña de Wi-Fi",
     "router.equipment.wifi.share.create": "Creó un enlace público a una red Wi-Fi",
     "router.equipment.wifi.share.revoke": "Revocó un enlace público a una red Wi-Fi",
+    "router.equipment.wifi.send": "Envió una red Wi-Fi a alguien en Polaris",
+    "router.equipment.wifi.send.prepare": "Preparó una red Wi-Fi para enviarla cifrada en Polaris",
     "router.equipment.controller.reveal": "Mostró el acceso al controlador de red",
     "router.equipment.controller.start": "Inició el controlador de red",
     "router.equipment.controller.stop": "Detuvo el controlador de red",
