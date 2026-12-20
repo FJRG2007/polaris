@@ -7,9 +7,8 @@
  */
 
 import { MessagesWrapper } from "../setup/i18n";
-import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import type { ChatAttachmentView } from "@/lib/chat/messages";
 
 const crypto = vi.hoisted(() => ({ fails: false }));
@@ -80,15 +79,6 @@ describe("openOnceHere", () => {
     });
 });
 
-const opener = vi.hoisted(() => ({ next: null as null | (() => Promise<unknown>) }));
-vi.mock("@/app/(app)/chat/view-once-open", async (importOriginal) => {
-    const real = await importOriginal<typeof import("@/app/(app)/chat/view-once-open")>();
-    return {
-        ...real,
-        openOnceHere: (...args: Parameters<typeof real.openOnceHere>) => (opener.next ? opener.next() : real.openOnceHere(...args))
-    };
-});
-
 const { ViewOnceCard } = await import("@/app/(app)/chat/view-once-card");
 
 const FILE = {
@@ -100,34 +90,9 @@ const FILE = {
 } as unknown as ChatAttachmentView & { viewOnce: NonNullable<ChatAttachmentView["viewOnce"]> };
 
 describe("the view-once card", () => {
-    it("is not left opening when opening throws, and says it did not open", async () => {
-        opener.next = async () => {
-            throw new Error("module failed to load");
-        };
+    it("in a browser says to open it on the phone and offers nothing to press", async () => {
         render(<ViewOnceCard file={FILE} mine={false} />, { wrapper: MessagesWrapper });
-        await userEvent.click(screen.getByRole("button"));
-        expect(await screen.findByText("It could not be opened. Try again.")).toBeTruthy();
-        expect(screen.queryByText("Opening...")).toBeNull();
-        // Still offered: nothing was spent.
-        expect(screen.getByRole("button").getAttribute("aria-busy")).toBeNull();
-        opener.next = null;
-    });
-
-    it("says a spent one that was never shown, rather than only 'Opened'", async () => {
-        opener.next = async () => ({ error: "", spent: true, lost: true });
-        render(<ViewOnceCard file={FILE} mine={false} />, { wrapper: MessagesWrapper });
-        await userEvent.click(screen.getByRole("button"));
-        await waitFor(() => expect(screen.getByText("Opened, but it could not be shown here.")).toBeTruthy());
+        expect(await screen.findByText("Open it on your phone, in the Polaris app.")).toBeTruthy();
         expect(screen.queryByRole("button")).toBeNull();
-        opener.next = null;
-    });
-
-    it("keeps a 410's sentence on the card and offers it again", async () => {
-        opener.next = async () => ({ error: "That file is no longer stored.", spent: false });
-        render(<ViewOnceCard file={FILE} mine={false} />, { wrapper: MessagesWrapper });
-        await userEvent.click(screen.getByRole("button"));
-        expect(await screen.findByText("That file is no longer stored.")).toBeTruthy();
-        expect(screen.getByRole("button")).toBeTruthy();
-        opener.next = null;
     });
 });

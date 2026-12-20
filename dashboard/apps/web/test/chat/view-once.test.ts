@@ -111,12 +111,11 @@ describe("opening", () => {
         await expect(attempt(device)).rejects.toMatchObject({ reason: "opened" });
     });
 
-    it("opens once from a browser with the session alone, and the phone is refused after it", async () => {
+    it("refuses a browser or the desktop app with the session alone, and keeps the open for the phone", async () => {
         const device = phone();
         keys.set(device.spki, { id: "k1", userId: "me" });
-        await expect(once.claimViewOnce("me", file(), null)).resolves.toBeUndefined();
-        await expect(once.claimViewOnce("me", file(), null)).rejects.toMatchObject({ reason: "opened" });
-        await expect(attempt(device)).rejects.toMatchObject({ reason: "opened" });
+        await expect(once.claimViewOnce("me", file(), null)).rejects.toMatchObject({ reason: "elsewhere" });
+        await expect(attempt(device)).resolves.toBeUndefined();
         await expect(once.claimViewOnce("me", file("me"), null)).rejects.toMatchObject({ reason: "own" });
     });
 
