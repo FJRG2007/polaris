@@ -310,6 +310,7 @@ export const STAGE_PRESETS: Readonly<Record<PresetCapability, StageLevels>> = {
     "arcade.calls": [O, C, C, Y, Y],
     "deploy.read": BUILDER,
     "deploy.manage": BUILDER,
+    "analytics.write": BUILDER,
     "games.read": [O, O, Y, Y, Y],
     "games.moderate": BUILDER,
     "games.console": BUILDER,

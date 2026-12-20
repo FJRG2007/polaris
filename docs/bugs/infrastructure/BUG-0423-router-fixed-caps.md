@@ -56,7 +56,7 @@ scan and stays, set far above any site and tied to a real limit where there is o
 - **Known devices** move from the `router.equipment.clients.<id>` JSON row to
   `RouterKnownClient` (unique per router and MAC) plus `RouterClientAddress`, the
   addresses a device held with first and last time seen (its IP history). Additive
-  migration `20290327000000_router_known_clients`. The old row is copied in on the
+  migration `20290402000000_router_known_clients`. The old row is copied in on the
   first read of a router, only for devices the table lacks, and removed once the
   copy is in; one that cannot be read is left where it is. Writes are one statement
   per 2000 devices. Unnamed devices and addresses unseen for 400 days are forgotten

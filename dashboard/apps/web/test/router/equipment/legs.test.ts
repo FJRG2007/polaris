@@ -366,3 +366,26 @@ describe("applying legs on the host", () => {
         expect(refused.detail).toBe("");
     });
 });
+
+describe("a guest network's portal", () => {
+    it("asks the host for the portal's door only on a network that has one", () => {
+        const plan = {
+            serverPort: "ether5",
+            networks: [
+                { ...cameras, vlan: 40 },
+                {
+                    ...cameras,
+                    id: "guests",
+                    vlan: 41,
+                    cidr: "10.99.41.0/24",
+                    gateway: "10.99.41.1",
+                    polarisReach: true,
+                    portal: { mode: "both", terms: "", sessionMinutes: 60, retentionDays: 30 }
+                }
+            ]
+        } as unknown as Pick<NetworkPlan, "networks" | "serverPort">;
+        const legs = legSpecs(plan);
+        expect(legs.find((leg) => leg.vlan === 40)).not.toHaveProperty("portal");
+        expect(legs.find((leg) => leg.vlan === 41)).toMatchObject({ address: "10.99.41.2", portal: true });
+    });
+});

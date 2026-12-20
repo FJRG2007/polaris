@@ -18,6 +18,7 @@ import { RelativeTime } from "@/components/relative-time";
 import { SessionsTable } from "@/components/sessions-table";
 import { countryName } from "@/components/map/country-name";
 import { listSessionDevicesPageAction } from "../list-actions";
+import { DeviceHeading } from "./device-heading";
 import { ChevronDown, ChevronRight, MapPin } from "lucide-react";
 import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
 import type { SessionDeviceView } from "@/lib/account-lists/session-devices";
@@ -183,6 +184,7 @@ function DeviceBlock({ device, rows }: { device: SessionDeviceView; rows: RowPro
 
     return (
         <div className="flex min-w-0 flex-col gap-2">
+            <DeviceHeading device={device} />
             {rowCount > 0 ? (
                 <SessionsTable
                     {...rows}

@@ -4,8 +4,9 @@
  *
  * They run on the central engine now, so this address is only the way in: it
  * opens the central list narrowed to Places' automations at the place being
- * looked at. Somebody the central list is not open to still gets this screen.
- * A visitor lent one door never sees either: it is the house's own standing
+ * looked at. Somebody the central list is not open to yet (an account with no
+ * automation of its own) gets the New menu and whatever could not be moved. A
+ * visitor lent one door never sees either: it is the house's own standing
  * instructions.
  */
 
@@ -26,7 +27,7 @@ export default async function AutomationsPage() {
     const t = await placesT();
     const { user, install, canManage } = await requireHomeUser("home.read");
     const place = await currentPlace(install.id);
-    if (await host.session.sessionCan(user, "automations.use"))
+    if (await host.session.sessionCanAny(user, "automations.use"))
         redirect(placesAutomationsHref(place.current.id));
 
     return (

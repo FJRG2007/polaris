@@ -55,6 +55,16 @@ describe("deriveCapabilities", () => {
         expect(deriveCapabilities(named).privateNames).toBe(true);
     });
 
+    it("keeps the Matter bridge on an isolated network under a daemon that predates host networking", () => {
+        expect(deriveCapabilities(fullHealth).hostNetwork).toBe(false);
+        expect(deriveCapabilities(null).hostNetwork).toBe(false);
+        const current = {
+            ...fullHealth,
+            capabilities: { ...fullHealth.capabilities, hostNetwork: true }
+        };
+        expect(deriveCapabilities(current).hostNetwork).toBe(true);
+    });
+
     it("never claims sealed networks for a daemon that does not report them", () => {
         expect(deriveCapabilities(fullHealth).sealedNetworks).toBe(false);
         expect(deriveCapabilities(null).sealedNetworks).toBe(false);

@@ -107,7 +107,8 @@ export function ownedKey(record: RosRecord): string | null {
  * the record named `<prefix><id>` is the one with key `<keyPrefix><id>`.
  */
 export const COMMENTLESS: Readonly<Record<string, { namePrefix: string; keyPrefix: string }>> = {
-    "/ip/hotspot/profile": { namePrefix: "polaris-", keyPrefix: "hs:" }
+    "/ip/hotspot/profile": { namePrefix: "polaris-", keyPrefix: "hs:" },
+    "/ip/hotspot": { namePrefix: "polaris-", keyPrefix: "hs:" }
 };
 
 /** The key of a record Polaris owns in `menu`, by comment or, for a comment-less menu, by name. */

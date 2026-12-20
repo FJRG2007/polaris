@@ -19,7 +19,7 @@ import { z } from "zod";
 import { RouterOsError, type RosRecord } from "../routeros";
 import type { Transport } from "../transport";
 import { nativeView } from "../inform/service";
-import { storedPlan } from "../network-service";
+import { storedPlan, storedWan } from "../network-service";
 import { findRouter, refusalFrom, routerOf } from "../service";
 import * as merge from "./merge";
 import * as rules from "./rules";
@@ -92,10 +92,34 @@ export function forgetClients(routerId: string): void {
     held.delete(routerId);
 }
 
+/**
+ * Which ports face the provider and which interfaces are bridges. Only marks rows: a
+ * router that will not answer these still has its devices, with nothing set aside.
+ */
+async function readSides(
+    router: Pick<ReturnType<typeof routerOf>, "list">,
+    routerId: string
+): Promise<{ outside: string[]; bridges: string[] }> {
+    const [members, dhcpClients, interfaces, wan] = await Promise.all([
+        router.list("/interface/list/member", ["list", "interface", "disabled"]).catch(() => []),
+        router.list("/ip/dhcp-client", ["interface", "disabled"]).catch(() => []),
+        router.list("/interface", ["name", "type"]).catch(() => []),
+        storedWan(routerId).catch(() => null)
+    ]);
+    return {
+        outside: merge.outsidePorts({
+            lines: wan?.lines.map((one) => one.interface) ?? [],
+            members,
+            dhcpClients
+        }),
+        bridges: interfaces.filter((one) => one.type === "bridge").map((one) => one.name ?? "")
+    };
+}
+
 async function readFromRouter(routerId: string, transport?: Transport, now = Date.now()) {
     const router = routerOf(await findRouter(routerId), transport);
     const names = Object.keys(SOURCES) as (keyof typeof SOURCES)[];
-    const [answers, plan, known, stations, policies] = await Promise.all([
+    const [answers, plan, known, stations, policies, sides] = await Promise.all([
         Promise.allSettled(
             names.map((name) =>
                 name === "leases"
@@ -109,7 +133,8 @@ async function readFromRouter(routerId: string, transport?: Transport, now = Dat
         storedPlan(routerId),
         store.readKnown(routerId),
         accessPointStations(now),
-        memberPolicies(routerId).catch(() => ({}))
+        memberPolicies(routerId).catch(() => ({})),
+        readSides(router, routerId)
     ]);
     const refused = names.flatMap((name, index) => {
         const answer = answers[index]!;
@@ -144,6 +169,8 @@ async function readFromRouter(routerId: string, transport?: Transport, now = Dat
         networks,
         known,
         policies,
+        outside: sides.outside,
+        bridges: sides.bridges,
         now
     });
     // A failed write loses nothing the next read cannot write again.

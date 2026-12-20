@@ -80,6 +80,7 @@ export function catalogEntry(pkg, bundle, hostApi, published) {
         events: about.events ?? [],
         ...(about.eventNamespaces ? { eventNamespaces: about.eventNamespaces } : {}),
         ...(about.automationTemplates ? { automationTemplates: about.automationTemplates } : {}),
+        ...(about.automationTemplateLinks ? { automationTemplateLinks: about.automationTemplateLinks } : {}),
         notificationKinds: about.notificationKinds ?? [],
         // Optional: an entry from before they existed omits it, and a host that predates them ignores it.
         ...(about.notificationSettings ? { notificationSettings: about.notificationSettings } : {}),

@@ -460,3 +460,43 @@ describe("the devices kept in the database", () => {
         expect(fake.upserts.length).toBeGreaterThan(0);
     });
 });
+
+describe("seenChanges on the internet side", () => {
+    const NOW = Date.parse("2026-12-16T12:00:00.000Z");
+    const mac = "B8:27:EB:00:00:09";
+    const was = {
+        name: "",
+        firstSeen: "2026-01-01T00:00:00.000Z",
+        lastSeen: "2026-01-02T00:00:00.000Z"
+    };
+    const seen = (line: boolean) => ({ mac, online: true, line, ips: [] }) as never;
+    const none = { fresh: [], due: [], marked: [], cleared: [] };
+
+    it("never saves a device first seen on the line", () => {
+        expect(store.seenChanges({}, [seen(true)], NOW)).toEqual(none);
+    });
+
+    it("marks a device saved before the line was told apart, so it stays hidden once gone", () => {
+        expect(store.seenChanges({ [mac]: was }, [seen(true)], NOW)).toEqual({
+            ...none,
+            marked: [mac]
+        });
+        expect(store.seenChanges({ [mac]: { ...was, line: true } }, [seen(true)], NOW)).toEqual(
+            none
+        );
+    });
+
+    it("drops the mark once it turns up inside", () => {
+        expect(store.seenChanges({ [mac]: { ...was, line: true } }, [seen(false)], NOW)).toEqual({
+            ...none,
+            cleared: [mac]
+        });
+    });
+
+    it("keeps the mark in the database and clears it with the new last-seen", async () => {
+        fake.reset();
+        const inside = { ...seen(false), mac: "B8:27:EB:00:00:0A" };
+        await store.recordSeen(ROUTER_ID, {}, [seen(true), inside], NOW);
+        expect(Object.keys(await store.readKnown(ROUTER_ID))).toEqual(["B8:27:EB:00:00:0A"]);
+    });
+});

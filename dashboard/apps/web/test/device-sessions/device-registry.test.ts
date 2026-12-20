@@ -21,6 +21,10 @@ interface Row {
 let steps: { op: string; args: unknown }[] = [];
 let recorded: Row[] = [];
 let addresses = 0;
+let named: Row | null = null;
+let owned = 2;
+let targetHasCustomLabel = false;
+let topDeviceUpdateMany = { count: 1 };
 
 const sql = (strings: TemplateStringsArray) => strings.join("?");
 const op =
@@ -53,6 +57,14 @@ const tx = {
             search: "",
             lastSeenAt: SEEN
         })),
+        findFirst: op("device.findFirst", () => named),
+        count: async (args: Row) => {
+            steps.push({ op: "device.count", args });
+            const idFilter = (args["where"] as Row)["id"];
+            const isOwnershipCheck =
+                !!idFilter && typeof idFilter === "object" && "in" in (idFilter as Row);
+            return isOwnershipCheck ? owned : targetHasCustomLabel ? 1 : 0;
+        },
         update: op("device.update"),
         updateMany: op("device.updateMany"),
         deleteMany: op("device.deleteMany"),
@@ -67,10 +79,15 @@ const tx = {
 
 vi.mock("@polaris/db", () => ({
     Prisma: {},
-    prisma: { $transaction: async (run: (client: typeof tx) => Promise<unknown>) => run(tx) }
+    prisma: {
+        $transaction: async (run: (client: typeof tx) => Promise<unknown>) => run(tx),
+        sessionDevice: {
+            updateMany: op("top.device.updateMany", () => topDeviceUpdateMany)
+        }
+    }
 }));
 
-const { noteDeviceAddress, syncAccountDevices } =
+const { joinSessionDevices, nameSessionDevice, noteDeviceAddress, syncAccountDevices } =
     await import("@/lib/device-sessions/device-registry");
 
 function browserSession(id: string, mark: string, extra: Row = {}): Row {
@@ -91,6 +108,10 @@ beforeEach(() => {
     steps = [];
     recorded = [];
     addresses = 0;
+    named = null;
+    owned = 2;
+    targetHasCustomLabel = false;
+    topDeviceUpdateMany = { count: 1 };
 });
 
 describe("syncAccountDevices", () => {
@@ -162,5 +183,75 @@ describe("noteDeviceAddress", () => {
         });
         expect(steps.map((step) => step.op)).toEqual(["lock", "address"]);
         expect(steps[1]!.args).toContain("ON CONFLICT");
+    });
+});
+
+describe("nameSessionDevice", () => {
+    it("writes the account's own name on its device, scoped to the account", async () => {
+        const ok = await nameSessionDevice(ADA, OLD, "Work laptop");
+        expect(ok).toBe(true);
+        const write = steps.find((step) => step.op === "top.device.updateMany")!.args as {
+            where: Row;
+            data: Row;
+        };
+        expect(write.where).toEqual({ id: OLD, userId: ADA });
+        expect(write.data["customLabel"]).toBe("Work laptop");
+        expect(write.data["customLabelAt"]).toBeInstanceOf(Date);
+    });
+
+    it("clears the name and its timestamp together with null", async () => {
+        await nameSessionDevice(ADA, OLD, null);
+        const write = steps.find((step) => step.op === "top.device.updateMany")!.args as {
+            data: Row;
+        };
+        expect(write.data).toEqual({ customLabel: null, customLabelAt: null });
+    });
+
+    it("is false for a device that is not the account's", async () => {
+        topDeviceUpdateMany = { count: 0 };
+        expect(await nameSessionDevice(ADA, OLD, "Work laptop")).toBe(false);
+    });
+});
+
+describe("joinSessionDevices", () => {
+    it("is false when the two devices are the same", async () => {
+        expect(await joinSessionDevices(ADA, OLD, OLD)).toBe(false);
+        expect(steps).toHaveLength(0);
+    });
+
+    it("is false when either device is not the account's own", async () => {
+        owned = 1;
+        expect(await joinSessionDevices(ADA, OLD, NEW)).toBe(false);
+        expect(steps.some((step) => step.op === "proof.updateMany")).toBe(false);
+    });
+
+    it("folds the source into the target and marks its proofs as put there by the account", async () => {
+        const ok = await joinSessionDevices(ADA, OLD, NEW);
+        expect(ok).toBe(true);
+        expect(steps[0]!.op).toBe("lock");
+        const marked = steps.find((step) => step.op === "proof.updateMany")!.args as {
+            where: Row;
+            data: Row;
+        };
+        expect(marked.where).toEqual({ userId: ADA, deviceId: OLD });
+        expect(marked.data["joinedByUserAt"]).toBeInstanceOf(Date);
+        const gone = steps.find((step) => step.op === "device.deleteMany")!.args as { where: Row };
+        expect(gone.where).toEqual({ id: { in: [OLD] } });
+    });
+
+    it("keeps the name the account gave the device it folds in, when the target had none", async () => {
+        named = { id: OLD, customLabel: "Work laptop", customLabelAt: SEEN };
+        targetHasCustomLabel = false;
+        await joinSessionDevices(ADA, OLD, NEW);
+        const update = steps.find((step) => step.op === "device.update")!.args as { data: Row };
+        expect(update.data["customLabel"]).toBe("Work laptop");
+    });
+
+    it("never overwrites a name the target already has with the one it folds in", async () => {
+        named = { id: NEW, customLabel: "Already named", customLabelAt: SEEN };
+        targetHasCustomLabel = true;
+        await joinSessionDevices(ADA, OLD, NEW);
+        const update = steps.find((step) => step.op === "device.update")!.args as { data: Row };
+        expect(update.data["customLabel"]).toBeUndefined();
     });
 });

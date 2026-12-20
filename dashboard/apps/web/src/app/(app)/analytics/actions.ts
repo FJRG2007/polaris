@@ -35,6 +35,7 @@ import * as lists from "@/lib/analytics-lists";
 import * as alerts from "@/lib/analytics-alerts";
 import * as shareLinks from "@/lib/analytics-share";
 import * as lab from "@/lib/analytics-lab";
+import * as recordings from "@/lib/analytics-recordings";
 import * as trackerOptions from "@/lib/analytics-tracker-options";
 import * as annotations from "@/lib/analytics-annotations";
 import * as rejections from "@/lib/analytics-rejections";
@@ -779,6 +780,7 @@ export async function resetSiteDataAction(input: {
     const reached = await reach(input, "edit");
     if ("error" in reached) return reached;
     await reports.resetSiteData(reached.access.site.id);
+    await recordings.resetSiteRecordings(reached.access.site.id);
     await recordAudit({
         actorId: reached.userId,
         action: "analytics.site.reset",

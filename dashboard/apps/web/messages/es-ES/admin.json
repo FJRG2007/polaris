@@ -3859,9 +3859,33 @@
             "limited": "limitada",
             "expires": "Caduca el {expires}",
             "expiresEmailed": "Caduca el {expires} - enviada el {sent}",
-            "revokeLabel": "Revocar la invitación de {email}",
             "revoke": "Revocar",
-            "noMail": "No hay ningún canal de correo designado, así que Polaris no puede enviar invitaciones por sí mismo."
+            "noMail": "No hay ningún canal de correo designado, así que Polaris no puede enviar invitaciones por sí mismo.",
+            "revokeTitle": "¿Revocar la invitación de {email}?",
+            "search": "Busca invitaciones por email o rol",
+            "noMatch": "Ninguna invitación coincide.",
+            "fromOrg": "organización",
+            "expired": "Caducada",
+            "emailed": "Enviada",
+            "pending": "En espera",
+            "actionsFor": "Acciones de la invitación de {email}",
+            "changeRole": "Cambiar rol",
+            "changeRoleIntro": "{email} entra con este rol. El enlace o código ya enviado sigue funcionando.",
+            "extend": "Darle otra semana",
+            "extended": "La invitación de {email} dura otra semana más.",
+            "resend": "Reenviar",
+            "resent": "La invitación se envió de nuevo a {email}, con un enlace nuevo.",
+            "roleChanged": "{email} entra ahora como {role}.",
+            "changeFailed": "No se guardó el cambio. Inténtalo de nuevo.",
+            "cancel": "Cancelar",
+            "save": "Guardar",
+            "columns": {
+                "email": "Email",
+                "role": "Rol",
+                "status": "Estado",
+                "expires": "Caduca",
+                "actions": "Acciones"
+            }
         },
         "ban": {
             "lengths": {
@@ -3935,6 +3959,20 @@
             "checkDays": "Revisa el número de días.",
             "checkSettings": "Revisa los ajustes y vuelve a intentarlo",
             "alreadyDecided": "Esa solicitud ya se ha decidido."
+        },
+        "tabs": {
+            "label": "Personas e invitaciones",
+            "people": "Personas ({count})",
+            "invites": "Invitaciones ({count})"
+        },
+        "counts": {
+            "total": "Cuentas",
+            "activeToday": "Activas hoy",
+            "newThisMonth": "Nuevas en 30 días",
+            "admins": "Administradores",
+            "limited": "Limitadas",
+            "banned": "Suspendidas",
+            "invites": "Invitaciones"
         }
     },
     "usersDetail": {
@@ -4057,14 +4095,16 @@
                     "project": "Proyecto",
                     "domain": "Dominio",
                     "space": "Espacio",
-                    "drive": "Carpeta de Drive"
+                    "drive": "Carpeta de Drive",
+                    "automation": "Regla"
                 },
                 "every": {
                     "install": "Cada app instalada",
                     "project": "Cada proyecto",
                     "domain": "Cada dominio",
                     "space": "Cada espacio",
-                    "drive": "Cada carpeta de Drive"
+                    "drive": "Cada carpeta de Drive",
+                    "automation": "Cada regla"
                 }
             }
         },

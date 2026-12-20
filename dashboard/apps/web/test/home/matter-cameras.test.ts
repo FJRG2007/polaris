@@ -58,6 +58,23 @@ describe("Matter pairing codes", () => {
     });
 });
 
+describe("a scanned Matter QR code", () => {
+    it("is kept as read, in the one form typed codes are kept in", () => {
+        expect(code.matterCodeFromScan("MT:Y.K90SY00KAA0648G00")).toBe("MT:Y.K90SY00KAA0648G00");
+        expect(code.matterCodeFromScan("  mt:y.k90sy00kaa0648g00\n")).toBe(
+            "MT:Y.K90SY00KAA0648G00"
+        );
+    });
+
+    it("refuses a square that is not a Matter onboarding payload", () => {
+        expect(code.matterCodeFromScan("https://example.com/?x=MT:Y.K90SY00KAA0648G00")).toBeNull();
+        expect(code.matterCodeFromScan("otpauth://totp/a?secret=ABC")).toBeNull();
+        expect(code.matterCodeFromScan("MT:SHORT")).toBeNull();
+        expect(code.matterCodeFromScan("34970112332")).toBeNull();
+        expect(code.matterCodeFromScan("")).toBeNull();
+    });
+});
+
 describe("a Matter camera that changes machine", () => {
     const added = { vendor: "matter", mainPath: "/cameras/7/1", reachVia: "server:a" };
 

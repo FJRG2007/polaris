@@ -81,6 +81,11 @@ export async function registerNode(): Promise<void> {
     const { startMetricsCollector } = await import("./lib/metrics-collector-service");
     void afterPredecessor().then(startMetricsCollector);
 
+    // The history behind each database's Activity charts: the databases somebody
+    // has opened Activity on, read once a minute. Nothing else is dialed.
+    const { startDatabaseSampler } = await import("./lib/data/analytics/sampler");
+    void afterPredecessor().then(startDatabaseSampler);
+
     // Watch every UPS: its history, its alerts and the shutdown of the machines
     // it protects. After the predecessor, like the collector, so an update's
     // overlap never sends one shutdown twice.
@@ -160,6 +165,13 @@ export async function registerNode(): Promise<void> {
             );
         }
     }).catch((error) => console.error("polaris: could not close direct host ports:", error));
+
+    // A guest network's captive portal needs the host to let port 80 in on its
+    // leg, which a daemon updated after the plan was applied has not been told.
+    void whenAlone(async () => {
+        const { syncPortalLegs } = await import("./lib/router/equipment/leg-service");
+        await syncPortalLegs();
+    }).catch((error) => console.error("polaris: could not re-send the portal legs:", error));
 
     // Port shares that expired, or whose sharing end stopped calling in, come down.
     // One process only, so two dashboards never stop the same share at once.

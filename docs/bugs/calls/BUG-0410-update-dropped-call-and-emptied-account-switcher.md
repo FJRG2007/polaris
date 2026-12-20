@@ -69,6 +69,10 @@ go through routes.
 
 ## Not covered
 
+The router's own full page load: a `router.refresh()` answered by the new build
+(or dropped by the old container) still replaced the page during a call. Found
+and fixed in [BUG-0426](BUG-0426-update-reloaded-every-call-through-router-refresh.md).
+
 Presses made during a call that are still server actions (moderation, polls,
 soundboard) fail with the update message on a stale page; they are not what ends
 a call.

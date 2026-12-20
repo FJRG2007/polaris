@@ -31,7 +31,8 @@ const legacySchema = z.record(
     z.object({
         name: z.string().max(64).default(""),
         firstSeen: z.string(),
-        lastSeen: z.string()
+        lastSeen: z.string(),
+        line: z.boolean().optional()
     })
 );
 
@@ -75,7 +76,8 @@ async function backfill(routerId: string): Promise<void> {
                       mac,
                       name: one.name,
                       firstSeen: dateOf(one.firstSeen, now),
-                      lastSeen: dateOf(one.lastSeen, now)
+                      lastSeen: dateOf(one.lastSeen, now),
+                      line: one.line === true
                   }
               ]
             : [];
@@ -90,7 +92,7 @@ export async function readKnown(routerId: string): Promise<Record<string, KnownC
     await backfill(routerId);
     const rows = await prisma.routerKnownClient.findMany({
         where: { routerId },
-        select: { mac: true, name: true, firstSeen: true, lastSeen: true }
+        select: { mac: true, name: true, firstSeen: true, lastSeen: true, line: true }
     });
     return Object.fromEntries(
         rows.map((one) => [
@@ -98,7 +100,8 @@ export async function readKnown(routerId: string): Promise<Record<string, KnownC
             {
                 name: one.name,
                 firstSeen: one.firstSeen.toISOString(),
-                lastSeen: one.lastSeen.toISOString()
+                lastSeen: one.lastSeen.toISOString(),
+                ...(one.line ? { line: true } : {})
             }
         ])
     );
@@ -115,21 +118,32 @@ async function prune(now: number): Promise<void> {
     await prisma.routerClientAddress.deleteMany({ where: { lastSeen: { lt: before } } });
 }
 
-/** What a read that saw `clients` changes: the devices new here, and those due a new last-seen. */
+/**
+ * What a read that saw `clients` changes: the devices new here, those due a new
+ * last-seen, those only the provider's side showed (`marked`, never saved when new,
+ * so they stay hidden once gone), and those that turned up inside (`cleared`).
+ */
 export function seenChanges(
     known: Readonly<Record<string, KnownClient>>,
     clients: readonly Client[],
     now: number
-): { fresh: string[]; due: string[] } {
+): { fresh: string[]; due: string[]; marked: string[]; cleared: string[] } {
     const fresh: string[] = [];
     const due: string[] = [];
+    const marked: string[] = [];
+    const cleared: string[] = [];
     for (const client of clients) {
-        if (!client.online) continue;
         const was = known[client.mac];
-        if (!was) fresh.push(client.mac);
+        if (client.line) {
+            if (was && !was.line) marked.push(client.mac);
+            continue;
+        }
+        if (!client.online) continue;
+        if (was?.line) cleared.push(client.mac);
+        else if (!was) fresh.push(client.mac);
         else if (now - Date.parse(was.lastSeen) >= SEEN_EVERY_MS) due.push(client.mac);
     }
-    return { fresh, due };
+    return { fresh, due, marked, cleared };
 }
 
 /** Writes what a read of the router saw: new devices, a fresher last-seen, the addresses held. */
@@ -140,7 +154,7 @@ export async function recordSeen(
     now: number
 ): Promise<void> {
     const stamp = new Date(now);
-    const { fresh, due } = seenChanges(known, clients, now);
+    const { fresh, due, marked, cleared } = seenChanges(known, clients, now);
     for (const part of chunks(fresh))
         await prisma.routerKnownClient.createMany({
             data: part.map((mac) => ({
@@ -156,10 +170,20 @@ export async function recordSeen(
             where: { routerId, mac: { in: part } },
             data: { lastSeen: stamp }
         });
+    for (const part of chunks(marked))
+        await prisma.routerKnownClient.updateMany({
+            where: { routerId, mac: { in: part } },
+            data: { line: true }
+        });
+    for (const part of chunks(cleared))
+        await prisma.routerKnownClient.updateMany({
+            where: { routerId, mac: { in: part } },
+            data: { line: false, lastSeen: stamp }
+        });
     // One row per device and address: the statement cannot touch a row twice.
     const held = new Map<string, { mac: string; address: string; network: string }>();
     for (const client of clients)
-        if (client.online)
+        if (client.online && !client.line)
             for (const address of client.ips)
                 held.set(`${client.mac}|${address}`, {
                     mac: client.mac,

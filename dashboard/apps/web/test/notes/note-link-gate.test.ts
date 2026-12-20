@@ -21,7 +21,7 @@ vi.mock("@/lib/domain-service", () => ({ sharingBaseUrl: async () => "https://ex
 vi.mock("@/lib/notes/access", () => ({}));
 vi.mock("@/lib/request-context", () => ({ clientIp: async () => "198.51.100.7" }));
 vi.mock("@/lib/dymo-service", () => ({ dymoIpAllowed: async () => ({ allowed: true }) }));
-vi.mock("@/lib/geo-service", () => ({ geoAllowedForIp: async () => true }));
+vi.mock("@/lib/ip-location", () => ({ geoAllowedForIp: async () => true }));
 vi.mock("@/lib/i18n/request", () => ({ getTranslations: async () => (key: string) => key }));
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }) }));
 let viewer: { id: string } | null = null;
