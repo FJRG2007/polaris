@@ -47,6 +47,7 @@ import {
     clashFix,
     hostCount,
     linksOf,
+    looksLikePublicServer,
     networkOf,
     portClashes,
     singleWiredPort,
@@ -1195,6 +1196,12 @@ function Status({
                     </IconButton>
                 </span>
             </div>
+            {plan === null && reading !== null && looksLikePublicServer(reading.ports) ? (
+                <div role="alert" className="flex min-w-0 flex-col gap-0.5 text-sm text-warning">
+                    <span className="font-medium">{t("overview.publicTitle")}</span>
+                    <span className="text-xs">{t("overview.publicBody")}</span>
+                </div>
+            ) : null}
             {facts.length > 0 ? (
                 <p className="text-xs text-muted-foreground">{facts.join(" - ")}</p>
             ) : reading !== null ? (

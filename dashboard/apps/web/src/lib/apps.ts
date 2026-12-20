@@ -2822,22 +2822,11 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
     ],
     router: [
         {
-            label: "Linux machine", // i18n-ignore
+            label: "Overview", // i18n-ignore
             href: "/router",
             adminOnly: true,
             icon: Router,
-            keywords: [
-                "router",
-                "wan",
-                "lan",
-                "vlan",
-                "dhcp",
-                "firewall",
-                "failover",
-                "raspberry pi",
-                "starlink",
-                "port forward"
-            ]
+            keywords: ["router", "overview", "internet lines", "networks", "guests", "failover"]
         },
         {
             label: "Network equipment", // i18n-ignore
@@ -2887,6 +2876,24 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             adminOnly: true,
             icon: MapPin,
             keywords: ["site", "location", "office", "house", "gateway", "routers"]
+        },
+        {
+            label: "Linux machine", // i18n-ignore
+            href: "/router/linux",
+            adminOnly: true,
+            icon: Server,
+            keywords: [
+                "router",
+                "wan",
+                "lan",
+                "vlan",
+                "dhcp",
+                "firewall",
+                "failover",
+                "raspberry pi",
+                "starlink",
+                "port forward"
+            ]
         }
     ],
     // Every tool that is built, beside the front page that lists them all; one
