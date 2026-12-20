@@ -77,6 +77,41 @@ describe("RouterSection", () => {
         expect(await screen.findByText("No machines yet")).toBeTruthy();
     });
 
+    it("warns that a machine with only public addresses is not a LAN router", async () => {
+        listMachinesAction.mockResolvedValue({
+            hasMachines: true,
+            first: MACHINE,
+            privateNetworks: []
+        });
+        readRouterAction.mockResolvedValue({
+            plan: null,
+            reading: { ...READING, ports: [{ ...PORT, name: "eth0", addresses: ["9.9.9.9/24"] }] }
+        });
+        render(<RouterSection />, { wrapper: MessagesWrapper });
+        expect(await screen.findByText("This looks like a public server")).toBeTruthy();
+    });
+
+    it("does not warn when the machine has a port for a local network", async () => {
+        listMachinesAction.mockResolvedValue({
+            hasMachines: true,
+            first: MACHINE,
+            privateNetworks: []
+        });
+        readRouterAction.mockResolvedValue({
+            plan: null,
+            reading: {
+                ...READING,
+                ports: [
+                    { ...PORT, name: "eth0", addresses: ["9.9.9.9/24"] },
+                    { ...PORT, name: "eth1", addresses: [] }
+                ]
+            }
+        });
+        render(<RouterSection />, { wrapper: MessagesWrapper });
+        expect(await screen.findByText("Not a router yet")).toBeTruthy();
+        expect(screen.queryByText("This looks like a public server")).toBeNull();
+    });
+
     it("shows the ports and does not offer Apply until something changed", async () => {
         listMachinesAction.mockResolvedValue({
             hasMachines: true,
