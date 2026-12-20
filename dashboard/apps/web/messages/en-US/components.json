@@ -2806,6 +2806,11 @@
         "delete": "Delete {count}",
         "clear": "Clear the selection"
     },
+    "timeZoneSelect": {
+        "label": "Time zone",
+        "search": "Search by city, country or offset",
+        "empty": "No time zone matches."
+    },
     "phoneInput": {
         "country": "Country or region",
         "search": "Search by country or code",

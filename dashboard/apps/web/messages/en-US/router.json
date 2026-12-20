@@ -698,8 +698,6 @@
             "saved": "Saved.",
             "clockNow": "Router clock: {date} {time}",
             "timeZone": "Time zone",
-            "timeZoneHint": "For example Europe/Madrid or America/New_York.",
-            "timeZonePlaceholder": "Europe/Madrid",
             "ntp": "Set the clock from the internet",
             "ntpServers": "Time servers",
             "ntpHint": "Up to {max}, separated by commas.",

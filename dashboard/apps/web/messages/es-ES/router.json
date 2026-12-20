@@ -698,8 +698,6 @@
             "saved": "Guardado.",
             "clockNow": "Reloj del router: {date} {time}",
             "timeZone": "Zona horaria",
-            "timeZoneHint": "Por ejemplo Europe/Madrid o America/New_York.",
-            "timeZonePlaceholder": "Europe/Madrid",
             "ntp": "Poner la hora desde internet",
             "ntpServers": "Servidores NTP",
             "ntpHint": "Hasta {max}, separados por comas.",
