@@ -73,6 +73,7 @@ export type EquipmentRefusalCode =
     | "wifiPassword"
     | "wifiBreached"
     | "wanNoGateway"
+    | "wanProbeIsDns"
     | "wifiNeedsTrunk"
     | "noBridge"
     | "portsApart"

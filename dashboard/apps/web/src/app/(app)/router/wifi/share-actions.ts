@@ -17,6 +17,11 @@ import { getTranslations } from "@/lib/i18n/request";
 import { sharingBaseUrl } from "@/lib/domain-service";
 import { stepUpRefusal, type StepUpRefusal } from "@/lib/step-up-gate";
 import { wifiCredentials } from "@/lib/router/equipment/network-service";
+import { ChatAccessError } from "@/lib/chat/access";
+import { chatE2eeState, type ChatE2eeState } from "@/lib/chat/e2ee/flag";
+import { openDirect } from "@/lib/chat/chat-service";
+import { sendWifiCard } from "@/lib/chat/wifi-card-post";
+import { getUserLocale } from "@/lib/i18n/locale-service";
 import { WIFI_LINK_TTLS } from "@/lib/router/wifi-share-options";
 import {
     createLink,
@@ -40,9 +45,13 @@ const createSchema = networkSchema.extend({
     oneTime: z.boolean()
 });
 
+const sendSchema = networkSchema.extend({ recipientId: z.string().min(1).max(64) });
+
 const revokeSchema = networkSchema.extend({ id: z.string().regex(/^[0-9a-f]{16}$/) });
 
-async function failure(code: "invalid" | "missing" | "tooMany" | "generic"): Promise<Failure> {
+async function failure(
+    code: "invalid" | "missing" | "tooMany" | "generic" | "self"
+): Promise<Failure> {
     const t = await getTranslations("router");
     return { error: t(`wifiShare.errors.${code}`) };
 }
@@ -73,6 +82,91 @@ export async function revealWifiAction(
             metadata: { networkId: parsed.networkId }
         });
         return { credentials };
+    } catch (error) {
+        return failed(error);
+    }
+}
+
+/**
+ * The first step of sending a network to somebody in Polaris: the conversation
+ * with them (opened here) and the network as it is now, for this browser to seal
+ * into the card when that conversation is end-to-end encrypted. The server never
+ * writes a sealed card: it would hold the password in clear. Where the
+ * conversation is not sealed, `sendWifiAction` posts the card instead.
+ * Needs the same proof and permission as showing the password.
+ */
+export async function prepareWifiSendAction(
+    input: unknown
+): Promise<
+    Result<{
+        channelId: string;
+        credentials: WifiShareCredentials;
+        /** The signed-in account and where sealed chat stands, for this page to seal as Chat does. */
+        userId: string;
+        e2ee: ChatE2eeState;
+    }>
+> {
+    const user = await requireAdmin();
+    try {
+        const parsed = sendSchema.parse(input);
+        if (parsed.recipientId === user.id) return failure("self");
+        const unproved = await stepUpRefusal(user, "router-wifi");
+        if (unproved) return unproved;
+        const credentials = await wifiCredentials(parsed.routerId, parsed.networkId);
+        if (!credentials) return failure("missing");
+        let channelId: string;
+        try {
+            channelId = await openDirect({ id: user.id }, [parsed.recipientId]);
+        } catch (error) {
+            if (!(error instanceof ChatAccessError)) throw error;
+            return { error: error.textIn(await getUserLocale(user.id)) };
+        }
+        await recordAudit({
+            actorId: user.id,
+            action: "router.equipment.wifi.send.prepare",
+            targetType: "network-equipment",
+            targetId: parsed.routerId,
+            metadata: { networkId: parsed.networkId, recipientId: parsed.recipientId }
+        });
+        return { channelId, credentials, userId: user.id, e2ee: await chatE2eeState() };
+    } catch (error) {
+        return failed(error);
+    }
+}
+
+/**
+ * The network, as it is now, sent to somebody in Polaris as a chat card. The
+ * card keeps what it was sent with; the audit names the network and the
+ * recipient, never the password.
+ */
+export async function sendWifiAction(input: unknown): Promise<Result> {
+    const user = await requireAdmin();
+    try {
+        const parsed = sendSchema.parse(input);
+        if (parsed.recipientId === user.id) return failure("self");
+        const unproved = await stepUpRefusal(user, "router-wifi");
+        if (unproved) return unproved;
+        const credentials = await wifiCredentials(parsed.routerId, parsed.networkId);
+        if (!credentials) return failure("missing");
+        try {
+            await sendWifiCard({
+                senderId: user.id,
+                recipientId: parsed.recipientId,
+                credentials
+            });
+        } catch (error) {
+            if (!(error instanceof ChatAccessError)) throw error;
+            // Why the person cannot be messaged, in the sender's own language.
+            return { error: error.textIn(await getUserLocale(user.id)) };
+        }
+        await recordAudit({
+            actorId: user.id,
+            action: "router.equipment.wifi.send",
+            targetType: "network-equipment",
+            targetId: parsed.routerId,
+            metadata: { networkId: parsed.networkId, recipientId: parsed.recipientId }
+        });
+        return {};
     } catch (error) {
         return failed(error);
     }

@@ -132,6 +132,8 @@ export * from "./paths.js";
 export * from "./scope.js";
 export * from "./faces.js";
 export * from "./search-text.js";
+export * from "./time-zones.js";
+export { ZONE_LINKS } from "./i18n/time-zone-links.js";
 export * from "./typed-url.js";
 export * from "./entity-match.js";
 export * from "./labels.js";

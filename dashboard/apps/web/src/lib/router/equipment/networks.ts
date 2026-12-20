@@ -304,6 +304,17 @@ export const networkPlanSchema = planShape.superRefine((plan, context) => {
 export type NetworkPlan = z.infer<typeof networkPlanSchema>;
 export type NetworkPlanInput = z.input<typeof networkPlanSchema>;
 
+/** The plan with a network put in it: replacing the one with its id, else added last. */
+export function withNetwork(plan: NetworkPlan, network: RouterNetwork): NetworkPlan {
+    return {
+        ...plan,
+        networks: plan.networks.some((one) => one.id === network.id)
+            ? plan.networks.map((one) => (one.id === network.id ? network : one))
+            : [...plan.networks, network]
+    };
+}
+
+
 /** Wi-Fi networks one UniFi access point radio broadcasts: the device's own maximum. */
 export const WIFI_PER_ACCESS_POINT = 8;
 

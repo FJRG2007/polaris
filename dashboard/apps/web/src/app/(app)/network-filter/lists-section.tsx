@@ -20,16 +20,15 @@ import {
     DialogHeader,
     DialogTitle,
     Input,
-    SearchableSelect,
     Select,
     Switch,
+    TimeZoneSelect,
     DateInput,
     useResetOnOpen
 } from "@polaris/ui";
 import * as dns from "@/lib/dns-blocker/settings";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { NamespaceKey } from "@/lib/i18n/types";
-import { timeZones } from "./fields";
 import { DnsRulesEditor } from "./rules-editor";
 import { DnsReputationCard } from "./reputation-card";
 import { useDnsBlocker, useField } from "./dns-blocker-context";
@@ -356,17 +355,11 @@ export function DnsListsSection() {
                                 ) : null}
                                 <div className="flex min-w-0 flex-col gap-1 text-sm">
                                     <span aria-hidden>{t("schedules.zone")}</span>
-                                    <SearchableSelect
+                                    <TimeZoneSelect
                                         className="w-full sm:w-64"
                                         value={timeZone}
                                         aria-label={t("schedules.zone")}
                                         onValueChange={setTimeZone}
-                                        searchPlaceholder={t("schedules.zoneSearch")}
-                                        emptyText={t("schedules.zoneEmpty")}
-                                        options={timeZones(timeZone).map((zone) => ({
-                                            value: zone,
-                                            label: zone.replace(/_/g, " ")
-                                        }))}
                                     />
                                 </div>
                             </div>

@@ -74,6 +74,8 @@ export interface AsyncSelectProps<T> extends AsyncPickerBaseProps<T> {
     onValueChange: (value: string, item: T | null) => void;
     /** The chosen value's words, when the screen already has them. */
     selectedLabel?: string;
+    /** Drawn before the chosen value on the trigger, as a row's icon is in the list. */
+    selectedIcon?: ReactNode;
     /**
      * The "New ..." entry, drawn last with the + every picker's has, whatever
      * is searched. Picking it calls `onValueChange` with its value and a null
@@ -385,7 +387,12 @@ export function AsyncSelect<T>(props: AsyncSelectProps<T>) {
                 label === null && value && resolved.pending ? (
                     <span aria-hidden className="h-3.5 w-24 animate-pulse rounded bg-muted" />
                 ) : (
-                    <TriggerText label={label} placeholder={props.placeholder} />
+                    <span className="flex min-w-0 items-center gap-2">
+                        {label !== null && props.selectedIcon ? (
+                            <span className="flex shrink-0 items-center">{props.selectedIcon}</span>
+                        ) : null}
+                        <TriggerText label={label} placeholder={props.placeholder} />
+                    </span>
                 )
             }
         />

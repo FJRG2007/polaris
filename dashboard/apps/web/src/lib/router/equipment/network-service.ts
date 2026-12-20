@@ -59,6 +59,8 @@ import {
     mergeDesired,
     takeover,
     wanDesiredState,
+    dnsServersOf,
+    probeOnDns,
     wanPlanSchema,
     type WanPlan
 } from "./wan";
@@ -72,7 +74,8 @@ import {
     needsWifiPassword,
     wifiWithoutTrunk,
     type NetworkPlan,
-    type RouterNetwork
+    type RouterNetwork,
+    type WifiSecurity
 } from "./networks";
 
 export { ROLLBACK_SECONDS };
@@ -144,12 +147,17 @@ export async function storedPasswords(routerId: string): Promise<Record<string, 
 export async function wifiCredentials(
     routerId: string,
     networkId: string
-): Promise<{ ssid: string; password: string; hidden: boolean } | null> {
+): Promise<{ ssid: string; password: string; hidden: boolean; security: WifiSecurity } | null> {
     const [plan, passwords] = await Promise.all([storedPlan(routerId), storedPasswords(routerId)]);
     const network = plan.networks.find((one) => one.id === networkId);
     const password = passwords[networkId];
     if (!network?.wifi || !password) return null;
-    return { ssid: network.wifi.ssid, password, hidden: network.wifi.hidden };
+    return {
+        ssid: network.wifi.ssid,
+        password,
+        hidden: network.wifi.hidden,
+        security: network.wifi.security
+    };
 }
 
 export async function readNetworkPlan(routerId: string): Promise<NetworkPlanView> {
@@ -245,12 +253,20 @@ export async function applyToRouter(
         ? await syncPortalFiles(router, routerId, plan, wasPortal, false)
         : "";
     const portalMenus = wasPortal;
-    const [lists, clients] = await Promise.all([
+    const [lists, clients, dns] = await Promise.all([
         router.list("/interface/list"),
         [...wan.lines, ...previous.wan.lines].some((line) => line.addressing === "dhcp")
             ? router.list("/ip/dhcp-client")
-            : []
+            : [],
+        wan.lines.length > 1 || previous.wan.lines.length > 1
+            ? router.one("/ip/dns").then(dnsServersOf, () => new Set<string>())
+            : new Set<string>()
     ]);
+    // A probe is reached through its own line only: as the router's DNS server it
+    // would be lost with that line. A line already applied with it is not asked
+    // about, so an unrelated network edit is never held up by it.
+    const clash = probeOnDns(wan, dns, previous.wan);
+    if (clash) throw new EquipmentRefusal("wanProbeIsDns", clash.probe);
     const hasLanList = lists.some(
         (one) => one.name === "LAN" && !(one.comment ?? "").startsWith("polaris:")
     );
@@ -269,7 +285,7 @@ export async function applyToRouter(
     if (unready) throw new EquipmentRefusal("wanNoGateway", unready.name);
     const context = { polarisAddress, hasLanList, controllerAddress, portalMenus, fileRoot };
     const stateOf = (plans: AppliedPlans) => {
-        const lines = wanDesiredState(plans.wan, gateways, held);
+        const lines = wanDesiredState(plans.wan, gateways, held, dns);
         return leaveNetworks
             ? linesOnly(lines)
             : mergeDesired(desiredState(plans.plan, context), lines);
