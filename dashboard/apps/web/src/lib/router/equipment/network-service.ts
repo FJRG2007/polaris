@@ -72,7 +72,8 @@ import {
     needsWifiPassword,
     wifiWithoutTrunk,
     type NetworkPlan,
-    type RouterNetwork
+    type RouterNetwork,
+    type WifiSecurity
 } from "./networks";
 
 export { ROLLBACK_SECONDS };
@@ -144,12 +145,17 @@ export async function storedPasswords(routerId: string): Promise<Record<string, 
 export async function wifiCredentials(
     routerId: string,
     networkId: string
-): Promise<{ ssid: string; password: string; hidden: boolean } | null> {
+): Promise<{ ssid: string; password: string; hidden: boolean; security: WifiSecurity } | null> {
     const [plan, passwords] = await Promise.all([storedPlan(routerId), storedPasswords(routerId)]);
     const network = plan.networks.find((one) => one.id === networkId);
     const password = passwords[networkId];
     if (!network?.wifi || !password) return null;
-    return { ssid: network.wifi.ssid, password, hidden: network.wifi.hidden };
+    return {
+        ssid: network.wifi.ssid,
+        password,
+        hidden: network.wifi.hidden,
+        security: network.wifi.security
+    };
 }
 
 export async function readNetworkPlan(routerId: string): Promise<NetworkPlanView> {

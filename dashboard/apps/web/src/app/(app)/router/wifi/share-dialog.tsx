@@ -13,7 +13,9 @@
 
 import * as ui from "@polaris/ui";
 import * as actions from "./share-actions";
-import { Link2, Loader2, Trash2 } from "lucide-react";
+import { Link2, Loader2, Send, Trash2 } from "lucide-react";
+import { ChatPeoplePicker } from "@/app/(app)/chat/chat-people-picker";
+import type { PickedPerson } from "@/components/people-picker";
 import { useStepUpGate } from "@/components/use-step-up-gate";
 import { useDisplayFormat } from "@/components/display-format";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -48,6 +50,9 @@ export function WifiShareDialog({
     const [oneTime, setOneTime] = useState(false);
     const [making, setMaking] = useState(false);
     const [made, setMade] = useState("");
+    const [recipient, setRecipient] = useState<readonly PickedPerson[]>([]);
+    const [sending, setSending] = useState(false);
+    const [sentTo, setSentTo] = useState("");
     const target = { routerId, networkId };
     const started = useRef(false);
 
@@ -90,6 +95,25 @@ export function WifiShareDialog({
         setLinks((current) => [answer.link, ...(current ?? [])]);
     }
 
+    async function send() {
+        const person = recipient[0];
+        if (!person || sending) return;
+        setSending(true);
+        setError("");
+        setSentTo("");
+        const answer = await gate.run(() =>
+            actions.sendWifiAction({ ...target, recipientId: person.id })
+        );
+        setSending(false);
+        if (answer === null) return;
+        if (answer.error !== undefined) {
+            setError(answer.error);
+            return;
+        }
+        setSentTo(person.name);
+        setRecipient([]);
+    }
+
     async function revoke(id: string) {
         const answer = await actions.revokeWifiLinkAction({ ...target, id });
         if (answer.error !== undefined) {
@@ -124,6 +148,47 @@ export function WifiShareDialog({
                                 <p role="alert" className="text-sm text-danger">
                                     {error}
                                 </p>
+                            ) : null}
+                            {mode === "share" && credentials ? (
+                                <section className="flex min-w-0 flex-col gap-3 border-t border-border pt-4">
+                                    <h3 className="text-sm font-medium">
+                                        {t("wifiShare.send.title")}
+                                    </h3>
+                                    <p className="text-xs text-muted-foreground">
+                                        {t("wifiShare.send.body")}
+                                    </p>
+                                    <ChatPeoplePicker
+                                        forGroup={false}
+                                        picked={recipient}
+                                        onChange={(next) => {
+                                            setRecipient(next.slice(-1));
+                                            setSentTo("");
+                                        }}
+                                        label={t("wifiShare.send.person")}
+                                    />
+                                    <div className="flex min-w-0 flex-wrap items-center gap-3">
+                                        <ui.Button
+                                            size="sm"
+                                            aria-disabled={sending || recipient.length === 0}
+                                            onClick={() => void send()}
+                                        >
+                                            {sending ? (
+                                                <Loader2
+                                                    className="size-4 animate-spin"
+                                                    aria-hidden
+                                                />
+                                            ) : (
+                                                <Send className="size-4" aria-hidden />
+                                            )}
+                                            {t("wifiShare.send.action")}
+                                        </ui.Button>
+                                        {sentTo ? (
+                                            <p role="status" className="min-w-0 text-sm text-muted-foreground">
+                                                {t("wifiShare.send.sent", { name: sentTo })}
+                                            </p>
+                                        ) : null}
+                                    </div>
+                                </section>
                             ) : null}
                             {mode === "share" && credentials ? (
                                 <section className="flex min-w-0 flex-col gap-3 border-t border-border pt-4">

@@ -2745,6 +2745,21 @@
         "callApproved": "Aprobado.",
         "callCancelled": "Cancelado. No se ha cambiado nada."
     },
+    "wifiCard": {
+        "label": "Wi-Fi: {name}",
+        "security": {
+            "wpa2": "WPA2",
+            "wpa2wpa3": "WPA2/WPA3",
+            "wpa3": "WPA3",
+            "open": "Abierta (sin contraseña)"
+        },
+        "hidden": "Red oculta",
+        "qrLabel": "Código QR para unirse a {name}",
+        "password": "Contraseña",
+        "show": "Ver contraseña",
+        "hide": "Ocultar contraseña",
+        "snapshot": "Enviada {when}. La contraseña puede haber cambiado desde entonces."
+    },
     "gameServerCard": {
         "gameServer": "Servidor",
         "version": "Versión {version}",
