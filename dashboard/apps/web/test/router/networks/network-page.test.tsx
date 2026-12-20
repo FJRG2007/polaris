@@ -51,6 +51,7 @@ vi.mock("@/app/(app)/router/equipment/portal-actions", () => ({
     readPortalAction: vi.fn(async () => ({ vouchers: [], guests: [], sessions: [] }))
 }));
 vi.mock("@/app/(app)/account/step-up-actions", () => ({ proveStepUpAction: vi.fn() }));
+vi.mock("@/lib/session", () => ({}));
 vi.mock("@/lib/use-password-safety", () => ({ usePasswordBreached: () => false }));
 vi.mock("next/navigation", () => ({
     usePathname: () => "/router/networks/home0001",
