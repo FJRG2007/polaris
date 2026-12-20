@@ -19,6 +19,7 @@ import type { RouterOs, RosRecord } from "../equipment/routeros";
 import { findEquipment, routerOf, storedEquipment } from "../equipment/service";
 import {
     CODE_ALPHABET,
+    takesAccounts,
     takesRegistration,
     takesVouchers,
     voucherBatchSchema,
@@ -33,9 +34,18 @@ import {
     USER_COMMENT,
     type PortalSession
 } from "./hotspot";
+import { signInAccount, type AccountDeps } from "./account-sign-in";
 import { redeemable, voucherBatch, voucherStatus, type VoucherStatus } from "./vouchers";
 
-export type PortalRefusalCode = "gone" | "badCode" | "terms" | "router" | "mode";
+export type PortalRefusalCode =
+    | "gone"
+    | "badCode"
+    | "terms"
+    | "router"
+    | "mode"
+    | "account"
+    | "limited"
+    | "code";
 
 export class PortalRefusal extends Error {
     constructor(readonly code: PortalRefusalCode) {
@@ -147,24 +157,31 @@ export function termsHash(terms: string): string {
     return createHash("sha256").update(terms).digest("hex").slice(0, 16);
 }
 
-/** Registers a guest and sends the browser to the Hotspot to log in with the user made for them. */
-export async function registerGuest(
-    input: Extract<PortalSubmit, { action: "register" }>,
-    now: Date = new Date()
-): Promise<string> {
-    const target = await portalTarget(input.r, input.n);
-    if (!target) throw new PortalRefusal("gone");
-    if (!takesRegistration(target.config)) throw new PortalRefusal("mode");
-    if (target.config.terms !== "" && input.accept !== "on") throw new PortalRefusal("terms");
+interface Admission {
+    readonly name: string;
+    readonly contactKind: string;
+    readonly contact: string;
+    readonly userId: string | null;
+    readonly mac: string;
+    readonly dst: string;
+}
+
+/**
+ * Makes the Hotspot user for a guest who is in, keeps the record of who it was,
+ * and sends the browser to the Hotspot to log in. A null session length makes
+ * a user with no uptime limit and a record with no end.
+ */
+async function admitGuest(target: PortalTarget, who: Admission, now: Date): Promise<string> {
     const id = randomUUID();
     const user = { name: `g-${id.slice(0, 8)}`, password: password() };
+    const minutes = target.config.sessionMinutes;
     try {
         await addUser(
             target.router,
             hotspotUser({
                 ...user,
                 server: target.server,
-                limitMinutes: target.config.sessionMinutes,
+                limitMinutes: minutes,
                 limitMegabytes: null,
                 comment: `${USER_COMMENT}g:${id}`
             })
@@ -176,18 +193,84 @@ export async function registerGuest(
     await prisma.routerPortalGuest.create({
         data: {
             id,
-            routerId: input.r,
-            networkId: input.n,
+            routerId: target.routerId,
+            networkId: target.network.id,
+            name: who.name,
+            contactKind: who.contactKind,
+            contact: who.contact,
+            userId: who.userId,
+            mac: who.mac,
+            termsHash: termsHash(target.config.terms),
+            acceptedTermsAt: now,
+            expiresAt: minutes === null ? null : new Date(now.getTime() + minutes * 60_000)
+        }
+    });
+    return loginRedirect(target.network.gateway, user, who.dst);
+}
+
+/** Registers a guest and sends the browser to the Hotspot to log in with the user made for them. */
+export async function registerGuest(
+    input: Extract<PortalSubmit, { action: "register" }>,
+    now: Date = new Date()
+): Promise<string> {
+    const target = await portalTarget(input.r, input.n);
+    if (!target) throw new PortalRefusal("gone");
+    if (!takesRegistration(target.config) || takesAccounts(target.config))
+        throw new PortalRefusal("mode");
+    if (target.config.terms !== "" && input.accept !== "on") throw new PortalRefusal("terms");
+    return admitGuest(
+        target,
+        {
             name: input.name,
             contactKind: input.contact.kind,
             contact: input.contact.value,
+            userId: null,
             mac: input.mac,
-            termsHash: termsHash(target.config.terms),
-            acceptedTermsAt: now,
-            expiresAt: new Date(now.getTime() + target.config.sessionMinutes * 60_000)
-        }
-    });
-    return loginRedirect(target.network.gateway, user, input.dst);
+            dst: input.dst
+        },
+        now
+    );
+}
+
+export type AccountEntry =
+    | { readonly kind: "redirect"; readonly to: string }
+    | { readonly kind: "code"; readonly challenge: string };
+
+/**
+ * The portal of a network that lets in accounts only: an account of this
+ * Polaris proves itself, then gets the same Hotspot login a registration gets,
+ * tied to the account. `deps` is replaced in tests; nothing here opens a
+ * dashboard session.
+ */
+export async function enterWithAccount(
+    input: Extract<PortalSubmit, { action: "account" | "account-code" }>,
+    deps?: AccountDeps,
+    now: Date = new Date()
+): Promise<AccountEntry> {
+    const target = await portalTarget(input.r, input.n);
+    if (!target) throw new PortalRefusal("gone");
+    if (!takesRegistration(target.config) || !takesAccounts(target.config))
+        throw new PortalRefusal("mode");
+    if (target.config.terms !== "" && input.accept !== "on") throw new PortalRefusal("terms");
+    const real = deps ?? (await import("./account-deps")).realAccountDeps();
+    const outcome = await signInAccount(input, { r: input.r, n: input.n }, real);
+    if (outcome.kind === "limited") throw new PortalRefusal("limited");
+    if (outcome.kind === "badCode") throw new PortalRefusal("code");
+    if (outcome.kind === "refused") throw new PortalRefusal("account");
+    if (outcome.kind === "code") return { kind: "code", challenge: outcome.challenge };
+    const to = await admitGuest(
+        target,
+        {
+            name: outcome.user.name,
+            contactKind: "account",
+            contact: outcome.user.email,
+            userId: outcome.user.id,
+            mac: input.mac,
+            dst: input.dst
+        },
+        now
+    );
+    return { kind: "redirect", to };
 }
 
 /* ------------------------------------------------------------------ staff */
@@ -263,7 +346,10 @@ export interface GuestView {
     readonly contact: string;
     readonly contactKind: string;
     readonly createdAt: string;
-    readonly expiresAt: string;
+    /** Null when the access has no end. */
+    readonly expiresAt: string | null;
+    /** An account of this Polaris signed in, rather than a guest who typed a name. */
+    readonly account: boolean;
     readonly revoked: boolean;
 }
 
@@ -279,7 +365,8 @@ export async function listGuests(routerId: string, networkId: string): Promise<G
         contact: row.contact,
         contactKind: row.contactKind,
         createdAt: row.createdAt.toISOString(),
-        expiresAt: row.expiresAt.toISOString(),
+        expiresAt: row.expiresAt?.toISOString() ?? null,
+        account: row.userId !== null,
         revoked: row.revokedAt !== null
     }));
 }
@@ -323,17 +410,50 @@ export async function revokeGuest(id: string, forget: boolean, now: Date = new D
     else await prisma.routerPortalGuest.update({ where: { id }, data: { revokedAt: now } });
 }
 
+export interface SessionView extends PortalSession {
+    /** Who is online: the guest's or account's name, a code's note, or "". */
+    readonly who: string;
+    readonly account: boolean;
+}
+
 export async function listSessions(
     routerId: string,
     networkId: string
-): Promise<PortalSession[] | null> {
+): Promise<SessionView[] | null> {
     const target = await portalTarget(routerId, networkId);
     if (!target) return null;
     const [active, users] = await Promise.all([
         target.router.list("/ip/hotspot/active"),
         target.router.list("/ip/hotspot/user")
     ]);
-    return readSessions(active, users, target.server);
+    const sessions = readSessions(active, users, target.server);
+    const owned = (kind: string) =>
+        sessions.flatMap((one) => {
+            const [k, id] = one.owner.split(":");
+            return k === kind && id ? [id] : [];
+        });
+    const [guests, vouchers] = await Promise.all([
+        prisma.routerPortalGuest.findMany({
+            where: { id: { in: owned("g") } },
+            select: { id: true, name: true, userId: true }
+        }),
+        prisma.routerPortalVoucher.findMany({
+            where: { id: { in: owned("v") } },
+            select: { id: true, label: true }
+        })
+    ]);
+    const guestById = new Map(guests.map((one) => [one.id, one] as const));
+    const voucherById = new Map(vouchers.map((one) => [one.id, one] as const));
+    return sessions.map((one) => {
+        const [kind, id] = one.owner.split(":");
+        const guest = kind === "g" && id ? guestById.get(id) : undefined;
+        const voucher = kind === "v" && id ? voucherById.get(id) : undefined;
+        return {
+            ...one,
+            who: guest?.name ?? voucher?.label ?? "",
+            account: guest ? guest.userId !== null : false
+        };
+    });
 }
 
 /** Ends one session and takes back what let it in, so it cannot simply log in again. */
@@ -377,10 +497,12 @@ export function ownerOf(user: RosRecord): { kind: "v" | "g"; id: string } | null
  * is gone, revoked, or past its validity.
  */
 export function userIsDead(
-    row: { expiresAt: Date; revokedAt: Date | null } | undefined,
-    now: Date
+    row: { expiresAt: Date | null; revokedAt: Date | null } | undefined,
+    now: Date,
+    accountGone = false
 ): boolean {
-    return !row || row.revokedAt !== null || row.expiresAt.getTime() <= now.getTime();
+    if (!row || row.revokedAt !== null || accountGone) return true;
+    return row.expiresAt !== null && row.expiresAt.getTime() <= now.getTime();
 }
 
 /** Deletes guests past the network's retention, and finished vouchers past it too. */
@@ -391,8 +513,14 @@ export async function purgeExpired(
     now: Date
 ): Promise<void> {
     const cutoff = new Date(now.getTime() - retentionDays * DAY);
+    // An access with no end is still in use: its record goes when it is revoked, not by age.
     await prisma.routerPortalGuest.deleteMany({
-        where: { routerId, networkId, createdAt: { lt: cutoff } }
+        where: {
+            routerId,
+            networkId,
+            createdAt: { lt: cutoff },
+            OR: [{ expiresAt: { not: null } }, { revokedAt: { not: null } }]
+        }
     });
     await prisma.routerPortalVoucher.deleteMany({
         where: {
@@ -418,12 +546,24 @@ async function sweepNetwork(target: PortalTarget, now: Date): Promise<void> {
         }),
         prisma.routerPortalGuest.findMany({
             where: { id: { in: owned.filter((one) => one.owner.kind === "g").map((one) => one.owner.id) } },
-            select: { id: true, expiresAt: true, revokedAt: true }
+            select: { id: true, expiresAt: true, revokedAt: true, userId: true }
         })
     ]);
+    // An account that was banned or deleted stops being let in, even with no end to its access.
+    const accountIds = guests.flatMap((one) => (one.userId ? [one.userId] : []));
+    const standing = accountIds.length
+        ? await prisma.user.findMany({
+              where: { id: { in: accountIds }, bannedAt: null },
+              select: { id: true }
+          })
+        : [];
+    const fine = new Set(standing.map((one) => one.id));
+    const gone = new Set(
+        guests.filter((one) => one.userId && !fine.has(one.userId)).map((one) => one.id)
+    );
     const rows = new Map([...vouchers, ...guests].map((row) => [row.id, row] as const));
     for (const { user, owner } of owned)
-        if (userIsDead(rows.get(owner.id), now) && user.name)
+        if (userIsDead(rows.get(owner.id), now, gone.has(owner.id)) && user.name)
             await dropUser(target.router, target.server, user.name).catch(() => undefined);
 }
 

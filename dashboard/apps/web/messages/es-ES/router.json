@@ -345,7 +345,7 @@
             "portalNeedsLeg": "Un portal necesita que Polaris tenga una dirección en esta red.",
             "portalNeedsDhcp": "Un portal necesita DHCP en esta red.",
             "portalNotHere": "Una red de domótica no puede tener portal.",
-            "badSession": "Elige entre 5 minutos y 30 días.",
+            "badSession": "Usa al menos 5 minutos.",
             "badRetention": "Usa un número de días entre 1 y 365."
         },
         "errors": {
@@ -1189,7 +1189,7 @@
         "terms": "Condiciones",
         "termsHint": "Se muestran en la página con una casilla para aceptar. Déjalo vacío para no pedirlo.",
         "badge": "Portal",
-        "manage": "Invitados",
+        "manage": "Invitados y códigos",
         "title": "Portal de invitados de {name}",
         "body": "Códigos, quién está conectado y los invitados registrados.",
         "tabs": {
@@ -1204,7 +1204,7 @@
         "validFor": "Duración",
         "validForHint": "Días desde ahora en los que aún se puede introducir el código.",
         "label": "Nota",
-        "labelHint": "Para ti, como una habitación o un evento. No se muestra a los invitados.",
+        "labelHint": "Para ti, como un grupo o un evento. No se muestra a los invitados.",
         "issue": "Crear códigos",
         "issued": "{count} códigos creados.",
         "print": "Imprimir",
@@ -1236,8 +1236,38 @@
         "close": "Cerrar",
         "errors": {
             "invalid": "Revisa los campos marcados.",
-            "gone": "Esa red ya no tiene portal. Recarga para ver la lista actual."
-        }
+            "gone": "Esa red ya no tiene portal. Recarga para ver la lista actual.",
+            "badLength": "Usa una duración de al menos 1 minuto."
+        },
+        "access": "Quién puede entrar",
+        "accesses": {
+            "anyone": "Todos",
+            "accounts": "Solo cuentas de este Polaris"
+        },
+        "accessHints": {
+            "anyone": "El invitado da un nombre y un correo o teléfono.",
+            "accounts": "El invitado entra con el correo y la contraseña de su cuenta, y un código si su cuenta lo pide. Las llaves de acceso no funcionan en la página del portal."
+        },
+        "sessionNoEnd": "Sin final: quien se registra sigue conectado hasta que lo quites.",
+        "custom": {
+            "option": "Duración exacta",
+            "d": "Días",
+            "h": "Horas",
+            "m": "Minutos"
+        },
+        "noLimitDialog": {
+            "title": "¿Dejar a los invitados conectados sin final?",
+            "body": "Quien se registra sigue conectado sin final hasta que lo quites a mano.",
+            "risk": "Quien tenga el dispositivo conserva el acceso, aunque el invitado ya se haya ido. Quita a los invitados desde la pestaña Invitados cuando deban dejar de tener acceso.",
+            "accept": "Lo entiendo y lo acepto",
+            "cancel": "Cancelar",
+            "confirm": "Sin límite"
+        },
+        "makeCodes": "Crear códigos",
+        "applyFirst": "Aplica primero",
+        "applyFirstHint": "Aplica esta red para que exista el portal y luego crea códigos.",
+        "account": "Cuenta",
+        "noEnd": "Sin final"
     },
     "ipServices": {
         "errors": {

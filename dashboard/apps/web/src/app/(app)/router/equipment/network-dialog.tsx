@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import * as ui from "@polaris/ui";
 import { Plus, Share2, Trash2 } from "lucide-react";
 import * as actions from "./actions";
@@ -11,7 +11,7 @@ import type { PortEntry } from "@/lib/router/ports";
 import { AdvancedSection } from "./advanced-section";
 import { ApGroupPicker } from "./ap-group-picker";
 import { PortalFields } from "./portal-fields";
-import { type PortalConfig } from "@/lib/router/portal/schema";
+import { takesVouchers, type PortalConfig } from "@/lib/router/portal/schema";
 import { firstHost } from "@/lib/vpn/networks";
 import { reachesByDefault } from "@/lib/router/equipment/legs";
 import { usePasswordBreached } from "@/lib/use-password-safety";
@@ -58,6 +58,11 @@ const PROBLEMS = [
     "badRetention"
 ] as const;
 
+/** The staff screen of the portal loads when it is opened: it is never part of editing a network. */
+const PortalDialog = lazy(() =>
+    import("./portal-dialog").then((module) => ({ default: module.PortalDialog }))
+);
+
 /** Lease lengths offered, in minutes: the router's own 30 minutes and what is usual. */
 const LEASES = [10, 30, 60, 240, 720, 1440, 10080, 43200];
 
@@ -75,6 +80,10 @@ export interface NetworkFormProps {
     variant: "dialog" | "page";
     /** Told whenever the fields start or stop differing from what was opened. */
     onDirtyChange?: (dirty: boolean) => void;
+    /** The router this network is on, which lets its portal's codes be made from here. */
+    routerId?: string;
+    /** The portal the router has applied for this network, or null while it has none. */
+    appliedPortal?: PortalConfig | null;
 }
 
 /** One network of a MikroTik router, added or edited: VLAN, subnet, role, Wi-Fi. */
@@ -86,9 +95,13 @@ export function NetworkForm({
     onSave,
     onShare,
     variant,
-    onDirtyChange
+    onDirtyChange,
+    routerId,
+    appliedPortal = null
 }: NetworkFormProps) {
     const t = useTranslations("router");
+    const formRef = useRef<HTMLFormElement>(null);
+    const [codesOpen, setCodesOpen] = useState(false);
     const [name, setName] = useState(initial.name);
     const [vlan, setVlan] = useState(String(initial.vlan));
     const [cidr, setCidr] = useState(initial.cidr);
@@ -451,6 +464,15 @@ export function NetworkForm({
                     if (next && !dhcp) setDhcp(true);
                 }}
                 error={issueAt}
+                codes={
+                    routerId
+                        ? {
+                              applied: appliedPortal !== null && takesVouchers(appliedPortal),
+                              onOpen: () => setCodesOpen(true),
+                              onApply: () => formRef.current?.requestSubmit()
+                          }
+                        : null
+                }
             />
             {dhcp || wifiOn || reach || portal || ports.length > 0 ? (
                 <AdvancedSection
@@ -791,7 +813,9 @@ export function NetworkForm({
     );
 
     return (
+        <>
         <form
+            ref={formRef}
             className={variant === "page" ? "flex min-w-0 flex-col gap-4" : "contents"}
             onSubmit={(event) => {
                 event.preventDefault();
@@ -816,6 +840,19 @@ export function NetworkForm({
                 </>
             )}
         </form>
+        {codesOpen && routerId && appliedPortal ? (
+            <Suspense fallback={null}>
+                <PortalDialog
+                    routerId={routerId}
+                    networkId={initial.id}
+                    networkName={initial.name}
+                    mode={appliedPortal.mode}
+                    firstTab="vouchers"
+                    onClose={() => setCodesOpen(false)}
+                />
+            </Suspense>
+        ) : null}
+        </>
     );
 }
 

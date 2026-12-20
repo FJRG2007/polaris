@@ -24027,13 +24027,18 @@ model RouterPortalGuest {
     mac             String    @default("")
     termsHash       String    @default("")
     acceptedTermsAt DateTime  @default(now())
-    expiresAt       DateTime
+    // Null is no end: the guest stays online until removed by hand.
+    expiresAt       DateTime?
     revokedAt       DateTime?
     createdAt       DateTime  @default(now())
+    // The Polaris account that signed in, when the portal lets in accounts only.
+    // No relation: the sweep ends the access of an account that is gone or banned.
+    userId          String?   @db.Uuid
 
     @@index([routerId, networkId, createdAt])
     @@index([createdAt])
     @@index([expiresAt])
+    @@index([userId])
 }
 
 // A device a router has seen and the name an operator gave it, one row per device

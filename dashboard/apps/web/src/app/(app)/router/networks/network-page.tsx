@@ -183,6 +183,10 @@ export function NetworkPage({
                     onSave={(network, password) => void save(network, password)}
                     onDirtyChange={setDirty}
                     onShare={shared ? (mode) => setSharing({ network: initial, mode }) : undefined}
+                    routerId={routerId}
+                    appliedPortal={
+                        (saved?.networks ?? []).find((one) => one.id === initial.id)?.portal ?? null
+                    }
                 />
                 {applying ? (
                     <p role="status" className="text-sm text-muted-foreground">
