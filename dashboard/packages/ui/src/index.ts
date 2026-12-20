@@ -171,6 +171,7 @@ export {
 export { LocaleSelect, localeChoices, type LocaleSelectProps } from "./components/locale-select";
 export { LanguageFlag, languageFlagCode } from "./components/language-flag";
 export { CountryFlag, flagKey } from "./components/country-flag";
+export { TimeZoneSelect, type TimeZoneSelectProps } from "./components/time-zone-select";
 export {
     findPhoneCountries,
     PhoneInput,

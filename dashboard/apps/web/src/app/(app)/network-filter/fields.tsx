@@ -26,19 +26,6 @@ export function serviceName(id: string): string {
     return dns.DNS_SERVICES.find((service) => service.id === id)?.name ?? id;
 }
 
-/** Every zone this browser knows, with `current` kept even when it does not
- *  list it (an older runtime without `supportedValuesOf`). */
-export function timeZones(current: string): string[] {
-    const supported = (Intl as { supportedValuesOf?: (key: string) => string[] }).supportedValuesOf;
-    let zones: string[] = [];
-    try {
-        zones = supported ? supported("timeZone") : [];
-    } catch {
-        zones = [];
-    }
-    return zones.includes(current) ? zones : [current, ...zones];
-}
-
 /** The zone this browser is in, which a first schedule is written in. */
 export function browserTimeZone(): string {
     try {

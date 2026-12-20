@@ -281,15 +281,11 @@ function ClockForm({
                 id="system-zone"
                 label={`${t("equipment.system.timeZone")} *`}
                 error={zoneProblem}
-                hint={t("equipment.system.timeZoneHint")}
             >
-                <ui.Input
+                <ui.TimeZoneSelect
                     id="system-zone"
-                    className="font-mono"
-                    placeholder={t("equipment.system.timeZonePlaceholder")}
                     value={timeZone}
-                    aria-invalid={zoneProblem !== null}
-                    onChange={(event) => setTimeZone(event.target.value)}
+                    onValueChange={setTimeZone}
                 />
             </Field>
             <label className="flex min-w-0 items-center gap-2 text-sm">

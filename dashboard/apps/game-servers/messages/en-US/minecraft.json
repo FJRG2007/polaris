@@ -404,7 +404,6 @@
             "sat": "Sat"
         },
         "quietHint": "To have it go quiet without anybody starting it again, leave the schedule off and set <setting>Pause when nobody is playing</setting> under Settings. The server keeps its address, stops using the processor, and comes back the moment somebody joins.",
-        "yourZone": "{zone} (yours)",
         "actions": {
             "restart": "Restart the server",
             "broadcast": "Tell everyone",

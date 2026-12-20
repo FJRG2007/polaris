@@ -2806,6 +2806,11 @@
         "delete": "Eliminar {count}",
         "clear": "Quitar la selección"
     },
+    "timeZoneSelect": {
+        "label": "Zona horaria",
+        "search": "Busca por ciudad, país o desfase",
+        "empty": "Ninguna zona horaria coincide."
+    },
     "phoneInput": {
         "country": "País o región",
         "search": "Busca por país o prefijo",
