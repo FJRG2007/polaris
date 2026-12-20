@@ -13,6 +13,7 @@ const GB = 1024 * 1024 * 1024;
 let disks: number[] = [];
 const passes: { keepRecentBuilds?: boolean }[] = [];
 let freedPerPass: number[] = [];
+let superseded = 0;
 
 vi.mock("@polaris/db", () => ({ prisma: {}, VISIBLE_USER: {} }));
 vi.mock("@/lib/notifications/dispatch", () => ({ notify: vi.fn() }));
@@ -28,6 +29,7 @@ vi.mock("@/lib/deploy/local-disk", () => ({
 }));
 vi.mock("@/lib/deploy/host-space", () => ({
     hostSpace: vi.fn(async () => ({ reclaimable: 8 * GB })),
+    reclaimSupersededImages: vi.fn(async () => superseded),
     reclaimHostSpace: vi.fn(async (options: { keepRecentBuilds?: boolean }) => {
         passes.push({ keepRecentBuilds: options.keepRecentBuilds });
         return freedPerPass.shift() ?? 0;
@@ -37,6 +39,7 @@ vi.mock("@/lib/deploy/host-space", () => ({
 const { sweepHostSpace } = await import("@/lib/deploy/host-housekeeping");
 
 beforeEach(() => {
+    superseded = 0;
     disks = [];
     passes.length = 0;
     freedPerPass = [];
@@ -64,5 +67,20 @@ describe("the timed sweep", () => {
         const sweep = await sweepHostSpace();
         expect(passes).toEqual([]);
         expect(sweep.reclaimed).toBe(false);
+    });
+
+    it("removes what an update replaced even on a disk with room, and nothing more", async () => {
+        disks = [15];
+        superseded = 8 * GB;
+        const sweep = await sweepHostSpace();
+        expect(passes).toEqual([]);
+        expect(sweep).toMatchObject({ freed: 8 * GB, reclaimed: true });
+    });
+
+    it("counts what an update replaced into a full pass", async () => {
+        disks = [95, 70];
+        superseded = 2 * GB;
+        freedPerPass = [5 * GB];
+        expect(await sweepHostSpace()).toMatchObject({ freed: 7 * GB, reclaimed: true });
     });
 });

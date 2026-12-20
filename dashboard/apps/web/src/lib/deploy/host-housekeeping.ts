@@ -36,7 +36,7 @@ import { prisma, VISIBLE_USER } from "@polaris/db";
 import { notify } from "@/lib/notifications/dispatch";
 import { getSetting, setSetting } from "@/lib/setting-store";
 import { diskFullness, localDisk } from "@/lib/deploy/local-disk";
-import { hostSpace, reclaimHostSpace } from "@/lib/deploy/host-space";
+import { hostSpace, reclaimHostSpace, reclaimSupersededImages } from "@/lib/deploy/host-space";
 import { ImageStoreBusy, LOCAL_MACHINE } from "@/lib/deploy/image-store-lock";
 import {
     reclaimServerSpace,
@@ -112,6 +112,9 @@ export async function sweepHostSpace(): Promise<HousekeepingSweep> {
     // A look at the volumes on every sweep, so "unused for" keeps counting with
     // nobody on the storage screen: reading them is what notes them.
     await hostVolumes().catch(() => null);
+    // What an update or a redeploy replaced goes on every pass, full disk or not:
+    // no pull or build ever asks for an untagged image again.
+    const superseded = await reclaimSupersededImages().catch(() => null);
     const disk = await localDisk();
     const before = disk ? diskFullness(disk) : null;
 
@@ -122,7 +125,7 @@ export async function sweepHostSpace(): Promise<HousekeepingSweep> {
         // exactly the one that would otherwise pass in silence every six hours.
         if (before !== null && before >= STILL_TIGHT) await warn(before, 0);
         else await clearWarning();
-        return { before, after: before, freed: 0, reclaimed: false };
+        return { before, after: before, freed: superseded ?? 0, reclaimed: (superseded ?? 0) > 0 };
     }
 
     // Skipped, not queued, while a deploy is fetching or building here: that
@@ -136,7 +139,7 @@ export async function sweepHostSpace(): Promise<HousekeepingSweep> {
     let freed: number;
     let after: number | null;
     try {
-        freed = (await reclaimHostSpace({ whenIdle: true, keepRecentBuilds: true })) ?? 0;
+        freed = (superseded ?? 0) + ((await reclaimHostSpace({ whenIdle: true, keepRecentBuilds: true })) ?? 0);
         const settled = await localDisk();
         after = settled ? diskFullness(settled) : before;
     } catch (error) {

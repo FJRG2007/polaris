@@ -35,6 +35,7 @@ const {
     reclaimBuildCache,
     reclaimHostSpace,
     staleBuildCachePrunePath,
+    supersededImagesPrunePath,
     unusedImagesPrunePath
 } = await import("@/lib/deploy/host-space");
 
@@ -157,6 +158,17 @@ describe("giving room back", () => {
         expect(filters["dangling"]).toEqual(["false"]);
         expect(filters["label!"]).toEqual(["polaris.release"]);
         // No spaces: the daemon's allowlist refuses a path carrying one.
+        expect(path).not.toContain(" ");
+    });
+
+    it("asks only for untagged images when clearing what an update replaced, never a pinned release", () => {
+        const path = supersededImagesPrunePath();
+        const filters = JSON.parse(decodeURIComponent(path.split("filters=")[1] ?? "{}")) as Record<
+            string,
+            string[]
+        >;
+        expect(filters["dangling"]).toEqual(["true"]);
+        expect(filters["label!"]).toEqual(["polaris.release"]);
         expect(path).not.toContain(" ");
     });
 

@@ -164,6 +164,21 @@ export function unusedImagesPrunePath(): string {
 }
 
 /**
+ * The images an update or a redeploy left behind: untagged, on no container,
+ * and not a pinned release.
+ *
+ * Unlike the unused tagged images above, nothing ever asks for one of these
+ * again - the tag moved to the version that replaced it - so they are not cache
+ * worth keeping on a disk with room to spare. Each Polaris update left the
+ * previous dashboard image (about 2.7 GB) behind, three in one day on lirio-0,
+ * because the timed sweep only ran above 85% full.
+ */
+export function supersededImagesPrunePath(): string {
+    const filters = JSON.stringify({ dangling: ["true"], "label!": [RELEASE_LABEL] });
+    return `/images/prune?filters=${encodeURIComponent(filters)}`;
+}
+
+/**
  * The build cache, all of it that no build is using right now.
  *
  * `all=true` is the difference between this and what the button used to send.
@@ -238,6 +253,14 @@ export async function reclaimBuildCache(
  * It waits for the machine to go quiet, or with `whenIdle` it does not run at
  * all and throws ImageStoreBusy - see `image-store-lock`.
  */
+/** Remove only the superseded images, whatever the disk says. Null when the
+ *  daemon did not answer. Throws `ImageStoreBusy` while a deploy holds the store. */
+export async function reclaimSupersededImages(): Promise<number | null> {
+    return withImagePrune(LOCAL_MACHINE, () => prune(new HostdClient(), supersededImagesPrunePath()), {
+        whenIdle: true
+    });
+}
+
 export async function reclaimHostSpace(
     options: { whenIdle?: boolean; keepRecentBuilds?: boolean } = {}
 ): Promise<number | null> {
