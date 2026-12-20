@@ -728,6 +728,41 @@
             "invalid": "Revisa el nombre e inténtalo de nuevo."
         }
     },
+    "wifiShare": {
+        "column": "Enviar",
+        "show": "Ver contraseña",
+        "showNamed": "Ver la contraseña de {name}",
+        "share": "Enviar Wi-Fi",
+        "shareNamed": "Compartir {name}",
+        "title": "Contraseña de {name}",
+        "shareTitle": "Compartir {name}",
+        "body": "Quien escanee el código o lea la contraseña puede unirse a esta red.",
+        "close": "Cerrar",
+        "errors": {
+            "invalid": "La solicitud no es válida.",
+            "missing": "Esta red no tiene una contraseña guardada que mostrar.",
+            "tooMany": "Esta red tiene demasiados enlaces activos. Revoca uno primero.",
+            "generic": "No se pudo completar. Inténtalo de nuevo."
+        },
+        "link": {
+            "title": "Enlace",
+            "body": "Quien tenga el enlace ve el nombre y la contraseña hasta que caduque o lo revoques.",
+            "expires": "Caduca",
+            "ttl": {
+                "1h": "1 hora",
+                "1d": "1 día",
+                "7d": "7 días"
+            },
+            "oneTime": "Un solo uso",
+            "create": "Crear enlace",
+            "address": "enlace",
+            "shownOnce": "Cópialo ahora: la dirección no se puede volver a mostrar.",
+            "none": "No hay enlaces activos.",
+            "until": "Hasta {when}",
+            "once": "un solo uso",
+            "revoke": "Revocar"
+        }
+    },
     "wifiPage": {
         "intro": "Todas las redes Wi-Fi del router: nombre, seguridad y bandas. Abre una para cambiarla.",
         "router": "Router",

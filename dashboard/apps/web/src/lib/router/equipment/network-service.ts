@@ -136,6 +136,22 @@ export async function storedPasswords(routerId: string): Promise<Record<string, 
     return parsed.success ? parsed.data : {};
 }
 
+/**
+ * What joining one Wi-Fi network takes, read from what Polaris applied. Null when
+ * the network has no Wi-Fi or no password is kept. Read-only: nothing here writes
+ * to the router or to the stored plan.
+ */
+export async function wifiCredentials(
+    routerId: string,
+    networkId: string
+): Promise<{ ssid: string; password: string; hidden: boolean } | null> {
+    const [plan, passwords] = await Promise.all([storedPlan(routerId), storedPasswords(routerId)]);
+    const network = plan.networks.find((one) => one.id === networkId);
+    const password = passwords[networkId];
+    if (!network?.wifi || !password) return null;
+    return { ssid: network.wifi.ssid, password, hidden: network.wifi.hidden };
+}
+
 export async function readNetworkPlan(routerId: string): Promise<NetworkPlanView> {
     const router = await findEquipment(routerId);
     if (router.kind !== "routeros") throw new EquipmentRefusal("missing");

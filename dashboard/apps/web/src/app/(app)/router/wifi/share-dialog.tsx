@@ -1,0 +1,237 @@
+"use client";
+
+/**
+ * One Wi-Fi network's password, and the ways to hand it on: the QR a phone camera
+ * joins with, and public links that expire.
+ *
+ * Opening it asks this session to prove itself first (`router-wifi`), in place of
+ * the dialog's body so a second modal never stacks on this one; backing out of the
+ * proof closes it. The password is read once on open and kept only in this state.
+ * Making a link asks for the proof again if it has lapsed, and shows the address
+ * once: the server keeps only a hash, so an old link can be revoked but not shown.
+ */
+
+import * as ui from "@polaris/ui";
+import * as actions from "./share-actions";
+import { Link2, Loader2, Trash2 } from "lucide-react";
+import { useStepUpGate } from "@/components/use-step-up-gate";
+import { useDisplayFormat } from "@/components/display-format";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useTranslations } from "@/components/i18n/i18n-provider";
+import { WifiCredentials } from "@/components/router/wifi-credentials";
+import type { WifiLinkSummary, WifiShareCredentials } from "@/lib/router/wifi-share";
+import { DEFAULT_WIFI_LINK_TTL, type WifiLinkTtl } from "@/lib/router/wifi-share-options";
+
+export type ShareMode = "password" | "share";
+
+export function WifiShareDialog({
+    routerId,
+    networkId,
+    name,
+    mode,
+    onClose
+}: {
+    routerId: string;
+    networkId: string;
+    /** What the network is called on the router, for the title. */
+    name: string;
+    mode: ShareMode;
+    onClose: () => void;
+}) {
+    const t = useTranslations("router");
+    const format = useDisplayFormat();
+    const gate = useStepUpGate("router-wifi");
+    const [credentials, setCredentials] = useState<WifiShareCredentials | null>(null);
+    const [error, setError] = useState("");
+    const [links, setLinks] = useState<WifiLinkSummary[] | null>(null);
+    const [ttl, setTtl] = useState<string>(DEFAULT_WIFI_LINK_TTL);
+    const [oneTime, setOneTime] = useState(false);
+    const [making, setMaking] = useState(false);
+    const [made, setMade] = useState("");
+    const target = { routerId, networkId };
+    const started = useRef(false);
+
+    const reveal = useCallback(async () => {
+        const answer = await gate.run(() => actions.revealWifiAction(target));
+        if (answer === null) return onClose();
+        if (answer.error !== undefined) {
+            setError(answer.error);
+            return;
+        }
+        setCredentials(answer.credentials);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [routerId, networkId]);
+
+    useEffect(() => {
+        if (started.current) return;
+        started.current = true;
+        void reveal();
+        if (mode === "share")
+            void actions.listWifiLinksAction(target).then((answer) => {
+                if (answer.error === undefined) setLinks(answer.links);
+            });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+
+    async function make() {
+        if (making) return;
+        setMaking(true);
+        setError("");
+        const answer = await gate.run(() =>
+            actions.createWifiLinkAction({ ...target, ttl, oneTime })
+        );
+        setMaking(false);
+        if (answer === null) return;
+        if (answer.error !== undefined) {
+            setError(answer.error);
+            return;
+        }
+        setMade(answer.url);
+        setLinks((current) => [answer.link, ...(current ?? [])]);
+    }
+
+    async function revoke(id: string) {
+        const answer = await actions.revokeWifiLinkAction({ ...target, id });
+        if (answer.error !== undefined) {
+            setError(answer.error);
+            return;
+        }
+        setLinks((current) => (current ?? []).filter((one) => one.id !== id));
+    }
+
+    return (
+        <ui.Dialog open onOpenChange={(open) => !open && onClose()}>
+            <ui.DialogContent className="max-h-[90vh] overflow-y-auto overscroll-contain">
+                {gate.pending ? (
+                    gate.panel
+                ) : (
+                    <>
+                        <ui.DialogHeader>
+                            <ui.DialogTitle className="min-w-0 truncate">
+                                {t(mode === "share" ? "wifiShare.shareTitle" : "wifiShare.title", {
+                                    name
+                                })}
+                            </ui.DialogTitle>
+                            <ui.DialogDescription>{t("wifiShare.body")}</ui.DialogDescription>
+                        </ui.DialogHeader>
+                        <div className="flex min-w-0 flex-col gap-4">
+                            {credentials ? (
+                                <WifiCredentials {...credentials} />
+                            ) : error ? null : (
+                                <ui.Skeleton className="h-64 w-full" />
+                            )}
+                            {error ? (
+                                <p role="alert" className="text-sm text-danger">
+                                    {error}
+                                </p>
+                            ) : null}
+                            {mode === "share" && credentials ? (
+                                <section className="flex min-w-0 flex-col gap-3 border-t border-border pt-4">
+                                    <h3 className="text-sm font-medium">
+                                        {t("wifiShare.link.title")}
+                                    </h3>
+                                    <p className="text-xs text-muted-foreground">
+                                        {t("wifiShare.link.body")}
+                                    </p>
+                                    <div className="flex min-w-0 flex-wrap items-center gap-3">
+                                        <ui.Select
+                                            className="w-44"
+                                            aria-label={t("wifiShare.link.expires")}
+                                            value={ttl}
+                                            onValueChange={setTtl}
+                                            options={[
+                                                { value: "1h", label: t("wifiShare.link.ttl.1h") },
+                                                { value: "1d", label: t("wifiShare.link.ttl.1d") },
+                                                { value: "7d", label: t("wifiShare.link.ttl.7d") }
+                                            ] satisfies { value: WifiLinkTtl; label: string }[]}
+                                        />
+                                        <label className="flex min-w-0 items-center gap-2 text-sm">
+                                            <ui.Checkbox
+                                                checked={oneTime}
+                                                onChange={(event) =>
+                                                    setOneTime(event.target.checked)
+                                                }
+                                            />
+                                            {t("wifiShare.link.oneTime")}
+                                        </label>
+                                        <ui.Button
+                                            size="sm"
+                                            aria-disabled={making}
+                                            onClick={() => void make()}
+                                        >
+                                            {making ? (
+                                                <Loader2
+                                                    className="size-4 animate-spin"
+                                                    aria-hidden
+                                                />
+                                            ) : (
+                                                <Link2 className="size-4" aria-hidden />
+                                            )}
+                                            {t("wifiShare.link.create")}
+                                        </ui.Button>
+                                    </div>
+                                    {made ? (
+                                        <>
+                                            <div className="flex min-w-0 items-center gap-2 rounded-md border border-border px-3 py-2">
+                                                <span className="min-w-0 flex-1 break-all font-mono text-xs select-all">
+                                                    {made}
+                                                </span>
+                                                <ui.CopyButton
+                                                    value={made}
+                                                    label={t("wifiShare.link.address")}
+                                                    className="shrink-0"
+                                                />
+                                            </div>
+                                            <p className="text-xs text-muted-foreground">
+                                                {t("wifiShare.link.shownOnce")}
+                                            </p>
+                                        </>
+                                    ) : null}
+                                    {links === null ? (
+                                        <ui.Skeleton className="h-10 w-full" />
+                                    ) : links.length === 0 ? (
+                                        <p className="text-xs text-muted-foreground">
+                                            {t("wifiShare.link.none")}
+                                        </p>
+                                    ) : (
+                                        <ul className="flex min-w-0 flex-col gap-1">
+                                            {links.map((link) => (
+                                                <li
+                                                    key={link.id}
+                                                    className="flex min-w-0 items-center gap-2 text-sm"
+                                                >
+                                                    <span className="min-w-0 flex-1 truncate">
+                                                        {t("wifiShare.link.until", {
+                                                            when: format.dateTime(link.expiresAt)
+                                                        })}
+                                                        {link.oneTime
+                                                            ? ` - ${t("wifiShare.link.once")}`
+                                                            : ""}
+                                                    </span>
+                                                    <ui.Button
+                                                        size="sm"
+                                                        variant="ghost"
+                                                        className="shrink-0"
+                                                        onClick={() => void revoke(link.id)}
+                                                    >
+                                                        <Trash2 className="size-4" aria-hidden />
+                                                        {t("wifiShare.link.revoke")}
+                                                    </ui.Button>
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    )}
+                                </section>
+                            ) : null}
+                        </div>
+                        <ui.DialogFooter>
+                            <ui.Button type="button" variant="ghost" size="sm" onClick={onClose}>
+                                {t("wifiShare.close")}
+                            </ui.Button>
+                        </ui.DialogFooter>
+                    </>
+                )}
+            </ui.DialogContent>
+        </ui.Dialog>
+    );
+}

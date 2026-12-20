@@ -8,8 +8,9 @@
  */
 
 import * as ui from "@polaris/ui";
+import type { ShareMode } from "./share-dialog";
 import { useCallback, useMemo } from "react";
-import { Plus, RadioTower } from "lucide-react";
+import { KeyRound, Plus, RadioTower, Share2 } from "lucide-react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { LoadPage } from "@/components/paged-list/use-paged-list";
 import type { NetworkPlan, RouterNetwork } from "@/lib/router/equipment/networks";
@@ -42,6 +43,8 @@ export function WifiTable({
     onRouter,
     onOpen,
     onAdd,
+    onShare,
+    kept,
     full
 }: {
     plan: NetworkPlan;
@@ -50,6 +53,9 @@ export function WifiTable({
     onRouter: (id: string) => void;
     onOpen: (network: RouterNetwork) => void;
     onAdd: () => void;
+    /** Show the password, or share the network; offered only where Polaris keeps the password. */
+    onShare: (network: RouterNetwork, mode: ShareMode) => void;
+    kept: readonly string[];
     full: boolean;
 }) {
     const t = useTranslations("router");
@@ -76,7 +82,8 @@ export function WifiTable({
         { label: t("wifiPage.columns.security") },
         { label: t("wifiPage.columns.bands") },
         { label: t("wifiPage.columns.hidden") },
-        { label: t("wifiPage.columns.isolation") }
+        { label: t("wifiPage.columns.isolation") },
+        { label: t("wifiShare.column"), className: "w-px" }
     ];
     const addButton = (
         <ui.Button
@@ -222,6 +229,42 @@ export function WifiTable({
                                     {t("wifiPage.isolatedNo")}
                                 </span>
                             )}
+                        </td>
+                        <td className={ui.cn(CELL, "whitespace-nowrap")}>
+                            <span className="flex items-center justify-end gap-1">
+                                {kept.includes(network.id) ? (
+                                    <>
+                                        <ui.Button
+                                            size="sm"
+                                            variant="ghost"
+                                            title={t("wifiShare.show")}
+                                            aria-label={t("wifiShare.showNamed", {
+                                                name: network.wifi.ssid
+                                            })}
+                                            onClick={(event) => {
+                                                event.stopPropagation();
+                                                onShare(network, "password");
+                                            }}
+                                        >
+                                            <KeyRound className="size-4" aria-hidden />
+                                        </ui.Button>
+                                        <ui.Button
+                                            size="sm"
+                                            variant="ghost"
+                                            title={t("wifiShare.share")}
+                                            aria-label={t("wifiShare.shareNamed", {
+                                                name: network.wifi.ssid
+                                            })}
+                                            onClick={(event) => {
+                                                event.stopPropagation();
+                                                onShare(network, "share");
+                                            }}
+                                        >
+                                            <Share2 className="size-4" aria-hidden />
+                                        </ui.Button>
+                                    </>
+                                ) : null}
+                            </span>
                         </td>
                     </tr>
                 )}
