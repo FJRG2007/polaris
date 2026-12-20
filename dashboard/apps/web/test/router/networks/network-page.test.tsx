@@ -273,7 +273,7 @@ describe("the address of the page", () => {
             "/router/networks/new?router=r1&return=%2Frouter%2Fequipment"
         );
         expect(networkHref("r1", "abc", { home: true, homeView: true })).toBe(
-            "/router/networks/abc?router=r1&kind=home&view=home"
+            "/router/networks/abc?router=r1&kind=iot&view=scoped"
         );
     });
 

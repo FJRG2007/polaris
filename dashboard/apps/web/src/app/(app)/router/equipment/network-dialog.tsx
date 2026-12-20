@@ -6,7 +6,6 @@ import { KeyRound, Plus, Share2, Trash2 } from "lucide-react";
 import * as actions from "./actions";
 import type { ApGroup } from "@/lib/router/equipment/network-service";
 import { Field } from "../router-field";
-import { Section } from "@/components/rules/page-parts";
 import { PortMultiSelect } from "../port-select";
 import type { PortEntry } from "@/lib/router/ports";
 import { AdvancedSection } from "./advanced-section";
@@ -826,6 +825,19 @@ export function NetworkForm({
                 </>
             )}
         </form>
+    );
+}
+
+/** One titled block of the page: an edge and a surface, like the firewall's sections. */
+function Section({ title, hint, children }: { title: string; hint: string; children: React.ReactNode }) {
+    return (
+        <section className="flex flex-col gap-3 rounded-lg border border-border bg-card px-4 py-4">
+            <div className="flex flex-col gap-1">
+                <h3 className="text-sm font-semibold">{title}</h3>
+                <p className="text-xs text-muted-foreground">{hint}</p>
+            </div>
+            {children}
+        </section>
     );
 }
 

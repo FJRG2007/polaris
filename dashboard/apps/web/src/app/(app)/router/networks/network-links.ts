@@ -15,8 +15,8 @@ export function networkHref(
     options: { home?: boolean; homeView?: boolean; back?: string } = {}
 ): string {
     const query = new URLSearchParams({ router: routerId });
-    if (options.home) query.set("kind", "home");
-    if (options.homeView) query.set("view", "home");
+    if (options.home) query.set("kind", "iot");
+    if (options.homeView) query.set("view", "scoped");
     if (options.back) query.set("return", options.back);
     return `/router/networks/${encodeURIComponent(network)}?${query.toString()}`;
 }

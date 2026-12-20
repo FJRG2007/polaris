@@ -89,6 +89,10 @@ const ALLOWED: Record<string, { count: number; reason: string }> = {
         count: 1,
         reason: "the controller runs on this same host; opened from this browser, never shared"
     },
+    "apps/web/src/app/(app)/router/networks/use-leave-warning.tsx": {
+        count: 1,
+        reason: "holds a click on a link to this same site, never builds one to share"
+    },
     "apps/web/src/app/(app)/vault/settings/vault-passkeys.tsx": { count: 1, reason: PASSKEY },
     "apps/web/src/app/oauth/security-key/security-key-view.tsx": { count: 1, reason: PASSKEY },
     "apps/web/src/components/app-url.tsx": {

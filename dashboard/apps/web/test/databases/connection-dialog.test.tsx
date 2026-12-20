@@ -259,12 +259,10 @@ describe("the connection form", () => {
         await userEvent.type(host, "db.example.com");
         expect(ssl().getAttribute("aria-checked")).toBe("true");
         expect(
-            (
-                screen.getByRole("radio", {
-                    name: /Check the certificate and the name/
-                }) as HTMLInputElement
-            ).checked
-        ).toBe(true);
+            screen
+                .getByRole("radio", { name: /Check the certificate and the name/ })
+                .getAttribute("aria-checked")
+        ).toBe("true");
 
         await userEvent.clear(host);
         await userEvent.type(host, "10.0.0.4");

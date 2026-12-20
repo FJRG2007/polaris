@@ -85,6 +85,7 @@ export const SCREEN_RECORDS: readonly ScreenRecord[] = [
     { route: "/apps/servers/[serverId]", kind: "server", id: "serverId" },
     // A device's one-time registration id, never a record to pass along.
     { route: "/vpn/register/[authId]", kind: null },
+    { route: "/router/networks/[id]", kind: "router network", id: "id" },
     { route: "/automations/runs/[runId]", kind: "automation run", id: "runId" },
     { route: "/automations/[id]", kind: "automation", id: "id" },
     { route: "/chat/c/[channelId]/settings/[[...section]]", kind: "chat channel", id: "channelId" },

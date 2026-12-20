@@ -43,8 +43,8 @@ export default async function NetworkRoutePage({
         <NetworkPage
             routerId={parsed.data.router}
             networkId={id}
-            kindHome={parsed.data.kind === "home"}
-            homeView={parsed.data.view === "home"}
+            kindHome={parsed.data.kind === "iot"}
+            homeView={parsed.data.view === "scoped"}
             backTo={backTo}
         />
     );
