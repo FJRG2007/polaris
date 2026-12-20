@@ -423,5 +423,6 @@ A new folder is for a subject with several reports, never for one. A report left
 | [BUG-0427](ci-and-releases/BUG-0427-call-fix-publish-held-back-by-origin-guard.md) | The call fix's publish was held back by the shared-link origin guard | ci-and-releases | CI | Fixed, watching | - | 2026-12-19 |
 | [BUG-0428](infrastructure/BUG-0428-one-old-disk-error-alarmed-forever.md) | One old disk read error kept the "disk is failing" alarm up for good | infrastructure | Servers, disk health | Fixed, watching | - | 2026-12-19 |
 | [BUG-0429](infrastructure/BUG-0429-runtime-log-indexes-bloated.md) | The kept service logs took 375 MB, almost all of it empty index pages | infrastructure | Deploy, database | Fixed, watching | - | 2026-12-19 |
+| [BUG-0432](accounts-and-security/BUG-0432-wrong-ip-location-locked-the-owner-out.md) | A wrong IP location deleted every session and refused the owner's sign-in | accounts-and-security | Sign-in; Session guard; Geolocation | Fixed, watching | dashboard/apps/web/src/lib/ip-location.ts, dashboard/apps/web/src/lib/session-guard.ts | 2026-12-20 |
 | ID | Title | Category | Area | Status | Location | Reported |
 | -- | ----- | -------- | ---- | ------ | -------- | -------- |

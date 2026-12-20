@@ -17,6 +17,14 @@
  * hard boundary. Private and reserved addresses are never looked up. Node runtime
  * (Prisma and fetch).
  *
+ * Geofeeds come first. A network that publishes where its own ranges are (RFC 8805) knows
+ * better than any third-party database, and the networks worth listing are the ones the
+ * databases get wrong: carrier-grade NAT and satellite ISPs, whose addresses sit at a
+ * ground station or in another country. Feeds are fetched through the SSRF-safe fetch,
+ * size-capped, refreshed daily and held in memory; a feed answer wins over the cache and
+ * over every provider, and is never written to the cache, so a corrected feed takes
+ * effect at the next refresh and a wrong cached row cannot outlive it.
+ *
  * Nothing outside this file reads the database file, calls a provider or asks Dymo where
  * an address is; test/geo/one-engine.test.ts holds that.
  */
@@ -25,7 +33,8 @@ import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
 import { prisma } from "@polaris/db";
 import { loadEnv } from "@polaris/config";
-import { continentOf, geoAllowed } from "@polaris/core";
+import { continentOf, geoAllowed, lookupGeofeed, parseGeofeed, type Geofeed } from "@polaris/core";
+import { configuredRequest, readCapped } from "@/lib/safe-fetch";
 import { Reader, type CountryResponse } from "mmdb-lib";
 import { locateIp } from "@/lib/integrations/dymo";
 import { takeServedLookup } from "@/lib/integrations/provider-pause";
@@ -217,6 +226,12 @@ export interface GeoLocation {
     latitude: number | null;
     longitude: number | null;
     source: string | null;
+    /**
+     * The country can be relied on to refuse somebody over: a published geofeed, or
+     * the local country file agrees with the answer, so two independent sources. A lone
+     * provider's answer is an opinion (`geoRefusalOutcome` in @polaris/core). Never stored.
+     */
+    corroborated?: boolean;
 }
 
 const UNKNOWN: GeoLocation = {
@@ -437,6 +452,118 @@ async function lookupFromDymo(ip: string): Promise<GeoLocation | null> {
     }
 }
 
+// --- published geofeeds ------------------------------------------------------------
+
+/**
+ * Networks known to publish an RFC 8805 geofeed, checked live on 2026-12-20:
+ * - Starlink: https://geoip.starlinkisp.net/feed.csv (~550 kB, 200 OK). The incident
+ *   behind this (BUG-0432) was 150.228.85.0/24 published as ES, Madrid while Dymo said US.
+ * Discovery for a network not listed here is RFC 9632: the `geofeed:` attribute of the RIR
+ * inetnum/inet6num object, or a `Geofeed <url>` remark in ARIN's RDAP. That needs a
+ * whois/RDAP query per unknown prefix and is not built here. Also published but left out
+ * on purpose: Cloudflare (https://api.cloudflare.com/local-ip-ranges.csv, ~6 MB) and iCloud
+ * Private Relay (https://mask-api.icloud.com/egress-ip-ranges.csv, ~12 MB). Both describe
+ * relay egress rather than an ISP's customers and cost far more memory.
+ */
+export const GEOFEEDS: ReadonlyArray<{ name: string; url: string; network: string; }> = [
+    { name: "starlink", url: "https://geoip.starlinkisp.net/feed.csv", network: "Starlink" }
+];
+
+/** A feed is a few hundred kB; far larger is not the file asked for. */
+const GEOFEED_MAX_BYTES = 8 * 1024 * 1024;
+const GEOFEED_TIMEOUT_MS = 20_000;
+const GEOFEED_REFRESH_MS = 24 * 60 * 60 * 1000;
+const GEOFEED_RETRY_MS = 60 * 60 * 1000;
+
+interface FeedState {
+    feed: Geofeed | null;
+    loadedAt: number;
+    failedAt: number;
+    pending: Promise<void> | null;
+}
+
+const feedStates = new Map<string, FeedState>();
+
+async function fetchGeofeed(url: string): Promise<Geofeed> {
+    const response = await configuredRequest(
+        url,
+        { headers: { "User-Agent": "Polaris", Accept: "text/csv,text/plain" }, timeoutMs: GEOFEED_TIMEOUT_MS },
+        { allowPrivate: false }
+    );
+    if (!response.ok) throw new Error(`geofeed answered ${response.status}`);
+    const bytes = await readCapped(response, GEOFEED_MAX_BYTES);
+    if (!bytes) throw new Error("geofeed is larger than expected");
+    const feed = parseGeofeed(Buffer.from(bytes).toString("utf8"));
+    // An error page parses to nothing; keep the copy already held rather than swap it for empty.
+    if (feed.size === 0) throw new Error("geofeed holds no prefixes");
+    return feed;
+}
+
+/** Make sure every listed feed is loaded and under a day old. Never throws and never runs
+ *  one feed's fetch twice at once; a failure keeps the old copy and waits an hour. */
+export async function ensureGeofeeds(
+    feeds: ReadonlyArray<{ name: string; url: string; }> = GEOFEEDS,
+    fetcher: (url: string) => Promise<Geofeed> = fetchGeofeed
+): Promise<void> {
+    await Promise.all(
+        feeds.map((entry) => {
+            let held = feedStates.get(entry.name);
+            if (!held) {
+                held = { feed: null, loadedAt: 0, failedAt: 0, pending: null };
+                feedStates.set(entry.name, held);
+            }
+            if (held.pending) return held.pending;
+            const now = Date.now();
+            if (held.feed && now - held.loadedAt < GEOFEED_REFRESH_MS) return undefined;
+            if (held.failedAt && now - held.failedAt < GEOFEED_RETRY_MS) return undefined;
+            const state = held;
+            state.pending = (async () => {
+                try {
+                    state.feed = await fetcher(entry.url);
+                    state.loadedAt = Date.now();
+                    state.failedAt = 0;
+                } catch (error) {
+                    state.failedAt = Date.now();
+                    console.error(
+                        `polaris: geofeed ${entry.name} could not be fetched:`,
+                        error instanceof Error ? error.message : error
+                    );
+                } finally {
+                    state.pending = null;
+                }
+            })();
+            return state.pending;
+        })
+    );
+}
+
+/** The published place of an address from the feeds loaded now, or null. */
+export function geofeedLocation(ip: string): GeoLocation | null {
+    for (const entry of GEOFEEDS) {
+        const feed = feedStates.get(entry.name)?.feed;
+        const hit = feed ? lookupGeofeed(feed, ip) : null;
+        if (!hit) continue;
+        return {
+            ...UNKNOWN,
+            countryCode: hit.countryCode,
+            continent: continentOf(hit.countryCode),
+            region: hit.region,
+            city: hit.city,
+            network: entry.network,
+            source: "geofeed"
+        };
+    }
+    return null;
+}
+
+/** For tests: forget every loaded feed, or install some. */
+export function resetGeofeedsForTests(installed?: Record<string, Geofeed>): void {
+    feedStates.clear();
+    for (const [name, feed] of Object.entries(installed ?? {})) {
+        feedStates.set(name, { feed, loadedAt: Date.now(), failedAt: 0, pending: null });
+    }
+}
+
 /** Lookups in progress, so a burst for one address is one lookup. */
 const inFlight = new Map<string, Promise<GeoLocation>>();
 
@@ -449,12 +576,25 @@ export function locate(ip: string): Promise<GeoLocation> {
     if (isPrivateAddress(ip)) return Promise.resolve(UNKNOWN);
     const running = inFlight.get(ip);
     if (running) return running;
-    const lookup = resolveUncached(ip).finally(() => inFlight.delete(ip));
+    const lookup = resolveUncached(ip)
+        .then((found) => ({ ...found, corroborated: isCorroborated(ip, found) }))
+        .finally(() => inFlight.delete(ip));
     inFlight.set(ip, lookup);
     return lookup;
 }
 
+function isCorroborated(ip: string, found: GeoLocation): boolean {
+    if (!found.countryCode) return false;
+    if (found.source === "geofeed") return true;
+    return found.source !== "local" && countryOf(ip) === found.countryCode;
+}
+
 async function resolveUncached(ip: string): Promise<GeoLocation> {
+    // The network's own word first, over a cached row and over every provider.
+    await ensureGeofeeds();
+    const published = geofeedLocation(ip);
+    if (published) return published;
+
     const cached = await prisma.geoIpCache.findUnique({ where: { ip } }).catch(() => null);
     if (cached && Date.now() - cached.updatedAt.getTime() < CACHE_TTL_MS) {
         return {
