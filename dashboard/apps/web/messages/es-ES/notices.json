@@ -5,7 +5,9 @@
         "awaitingApproval": "Un nuevo inicio de sesión espera tu aprobación",
         "newDevice": "Se inició sesión en tu cuenta desde un dispositivo nuevo",
         "newDeviceHeld": "Un dispositivo nuevo intenta iniciar sesión en tu cuenta",
-        "newDeviceRefused": "Se rechazó un inicio de sesión desde un dispositivo nuevo"
+        "newDeviceRefused": "Se rechazó un inicio de sesión desde un dispositivo nuevo",
+        "geoHeld": "Un inicio de sesión quedó retenido para una comprobación",
+        "geoHeldBody": "Su ubicación parecía {country} ({ip}), que las reglas de esta cuenta no permiten, pero no se pudo confirmar. Tuvo que demostrar de nuevo quién era."
     },
     "breach": {
         "signedOut": "{reason} Se ha cerrado su sesión.",

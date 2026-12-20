@@ -26,7 +26,13 @@ export function JoinCodeForm({ signedIn }: { signedIn: boolean }) {
 
     async function onSubmit(event: FormEvent) {
         event.preventDefault();
-        if (!ready || busy) return;
+        if (busy) return;
+        // aria-disabled, never `disabled`: a disabled default button makes the
+        // browser drop Enter without a word.
+        if (!ready) {
+            setError(t("meetingCode.notFound"));
+            return;
+        }
         setBusy(true);
         setError("");
         try {
@@ -80,7 +86,7 @@ export function JoinCodeForm({ signedIn }: { signedIn: boolean }) {
                                 {error}
                             </p>
                         )}
-                        <Button type="submit" disabled={!ready || busy}>
+                        <Button type="submit" disabled={busy} aria-disabled={!ready}>
                             {busy && <Loader2 className="size-4 animate-spin" />}
                             {t("meetingCode.join")}
                         </Button>

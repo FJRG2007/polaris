@@ -45,6 +45,7 @@ export function LinkPasswordForm({
 
     function onSubmit(event: FormEvent) {
         event.preventDefault();
+        if (pending) return;
         setError(null);
         const wait = cooldownRemaining(token);
         if (wait > 0) {
@@ -90,8 +91,14 @@ export function LinkPasswordForm({
                             placeholder={label}
                             aria-label={label}
                         />
-                        {error ? <p className="text-sm text-danger">{error}</p> : null}
-                        <Button type="submit" disabled={pending || !secret}>
+                        {error ? (
+                            <p role="alert" className="text-sm text-danger">
+                                {error}
+                            </p>
+                        ) : null}
+                        {/* aria-disabled, never `disabled`: a disabled default button makes
+                            the browser drop Enter on an empty field without a word. */}
+                        <Button type="submit" disabled={pending} aria-disabled={!secret}>
                             {pending ? t("linkPassword.checking") : t("linkPassword.unlock")}
                         </Button>
                     </form>

@@ -76,7 +76,7 @@ Ranked by: no key needed, license allows display, coverage, rate limits, stabili
 | SteamCMD API (`api.steamcmd.net/v1/info/<appid>`) | none | serves Valve's PICS info; the icon itself comes from Steam's CDN | Steam only | not published; one call per game per 30 days per server | medium; volunteer-run, open source | yes, for the client icon and library logo |
 | Steam store (`storesearch`, `IStoreBrowseService/GetItems`) | none | publisher store assets, shown to identify the game (Steam Web API Terms) | Steam only | 100,000 Web API calls/day | high; Valve's own clients use them | yes, by id and by name |
 | Microsoft Store catalog (`displaycatalog.mp.microsoft.com`) | none | no terms published for the catalog; the publisher's store art, shown only to identify the game, as with Steam | Fortnite, Valorant, League of Legends, Genshin Impact, Minecraft, Roblox, Fall Guys, Xbox PC catalog | not published; one lookup per name per server | high; the Windows Store client reads it, undocumented | yes, by name and Wikidata id |
-| Wikidata (`query.wikidata.org`) | none | data CC0; ids only, no images taken | cross-store ids: Steam P1733, GOG P2725, Microsoft Store P5885, Epic P6278 | 60 s of query time per minute per client, 5 parallel per IP, 429 with Retry-After; a descriptive User-Agent required | high; documented public service | yes, for ids |
+| Wikidata (`query.wikidata.org`) | none | data CC0; ids, plus the logo (P154) and icon (P2910) file names when a store has only box art - the image itself is the Commons file, fetched through the guarded fetch as a 256px raster | cross-store ids: Steam P1733, GOG P2725, Microsoft Store P5885, Epic P6278 | 60 s of query time per minute per client, 5 parallel per IP, 429 with Retry-After; a descriptive User-Agent required | high; documented public service | yes, for ids and logos |
 | GOG (`api.gog.com/products`) | none | no terms published; the publisher's store art, shown only to identify the game | GOG only | not published | high | yes, by id (from the desktop or Wikidata) |
 | Epic store content (`store-content-ipv4.ak.epicgames.com/api/<locale>/content/products/<slug>`) | none | no terms published | Epic | not published | low; legacy CMS endpoint, undocumented, fields absent on some products | no - every popular Epic game is also in the Microsoft Store catalog |
 | PCGamingWiki (Cargo API) | none for reads, but arbitrary Cargo queries are refused (`permissiondenied`, checked 2026-11-24) | text CC BY-NC-SA; cover images are non-free uploads | wide, PC focused | - | medium | no - queries refused, covers not licensed for reuse |
@@ -120,6 +120,29 @@ Caching and limits:
 - At most 20 lookups a minute per server (up to three requests each), through
   the guarded fetch with its SSRF checks and size caps; readers are limited to 600
   pictures a minute each.
+
+## Logo when a store has only box art
+
+Fortnite's Microsoft Store product (BT5P2X999VH2) publishes no `Logo` or `Tile`,
+only box art, which draws as a thumbnail of the game. When the best picture a
+store gives is box art (or none), `fromStore` asks Wikidata for the item that
+carries that store id (P1733, P2725 or P5885, and P31 = Q7889) and takes its icon
+(P2910) first, then its logo (P154): `wikidataLogoUrl`, `wikidataLogoCandidates`.
+Fortnite is Q349375, P154 = `FortniteLogo.svg`.
+
+- Wikidata names a Commons file (`Special:FilePath/<name>`); the picture asked is
+  `https://commons.wikimedia.org/wiki/Special:FilePath/<name>?width=256`, which
+  Commons redirects to a PNG thumbnail on `upload.wikimedia.org`, so no SVG is
+  ever decoded. Only that Commons path, with a plain file name of svg, png, jpg
+  or webp, is built; the redirect is walked by the guarded fetch.
+- The store id in the query is validated by `resolvable` and shaped as digits or
+  12 letters and digits. Two items sharing one id give no logo.
+- The logo ranks above box art by `ART_KINDS`; a logo that cannot be fetched or
+  decoded falls back to the box art as before. A product with its own icon or
+  logo never asks Wikidata.
+- Pictures kept before this rule are fetched again: `ART_SINCE` and `ART_VERSION`
+  were bumped, so the first reader of each game after the update re-resolves it
+  (30 fetches a minute per server; the old picture is shown meanwhile).
 
 ## Top PC games
 

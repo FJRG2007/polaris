@@ -130,6 +130,8 @@
     "account.signin.awaiting-approval": "Sign-in waiting for approval",
     "account.signin.blocked": "Sign-in refused by a rule",
     "account.signin.challenged": "Was asked for an extra check at sign-in",
+    "account.signin.geo-challenged": "Was asked for an extra check because its location could not be confirmed",
+    "account.signin.geo-admin-stepup": "An administrator was let through a location rule after an extra check",
     "account.signin.denied": "Denied a sign-in",
     "account.signin.new-device-refused": "Refused a sign-in from a new device",
     "account.signin.own-vpn-allowed": "Allowed a sign-in through your own VPN",

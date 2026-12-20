@@ -832,8 +832,6 @@
     },
     "wifiShare": {
         "column": "Share",
-        "show": "Show password",
-        "showNamed": "Show the password of {name}",
         "share": "Share Wi-Fi",
         "shareNamed": "Share {name}",
         "title": "Password of {name}",
