@@ -114,7 +114,9 @@ export const gameServersExtension: AppExtension = {
     // Its game-server.started/stopped events, when one of its servers is switched from the install screen.
     afterPowerSwitched: async (ownerId, installedAppId, running) => {
         const { prisma } = await import("@polaris/db");
-        const install = await prisma.installedApp.findUnique({ where: { id: installedAppId }, select: { catalogId: true } }).catch(() => null);
+        const install = await prisma.installedApp
+            .findUnique({ where: { id: installedAppId }, select: { catalogId: true } })
+            .catch(() => null);
         if (!install || !isGameServerApp(install.catalogId)) return;
         await host.automations.announceGameServer(ownerId, installedAppId, running);
     },
@@ -152,6 +154,13 @@ export const gameServersExtension: AppExtension = {
         (await import("./minecraft/chat-relay")).relayChatToMinecraft(message),
 
     chatRelayReady: async (userId) => (await import("./minecraft/chat-relay")).relayReady(userId),
+
+    // "Messages in Minecraft" (manifest/catalog/notificationSettings.json) can be
+    // chosen once a server knows which of its players is this account.
+    notificationSettingReady: async (settingId, userId) =>
+        settingId === "messagesInGame"
+            ? (await import("./minecraft/chat-relay")).relayReady(userId)
+            : true,
 
     chatRelayAccounts: async () =>
         (await import("./minecraft/playing-now")).accountsPlayingMinecraftNow(),
@@ -251,7 +260,9 @@ export const gameServersExtension: AppExtension = {
                       .then((access) =>
                           access
                               .listPlayerAccess(ownerId, game.installedAppId)
-                              .then((view) => access.forViewer(view, undefined, game.installedAppId))
+                              .then((view) =>
+                                  access.forViewer(view, undefined, game.installedAppId)
+                              )
                       )
                       .catch(() => null)
                 : null;
@@ -287,7 +298,8 @@ export const gameServersExtension: AppExtension = {
 
     // What a person reads for each of those tools, in their language.
     mcpToolLabels: async (locale) =>
-        (await import("../../messages")).gameCatalogs.pick(locale, ["mcpTools"]).mcpTools as Readonly<Record<string, string>>,
+        (await import("../../messages")).gameCatalogs.pick(locale, ["mcpTools"])
+            .mcpTools as Readonly<Record<string, string>>,
 
     // How `polaris_search` finds the servers and a Minecraft server's events,
     // by the same standing.

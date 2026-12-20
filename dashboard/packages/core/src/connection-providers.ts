@@ -44,6 +44,7 @@ export function providerForMailbox(email: string): ConnectionProviderSlug | null
 
 export type ConnectionProviderSlug =
     | "github"
+    | "gitlab"
     | "google"
     | "microsoft"
     | "dropbox"
@@ -170,6 +171,25 @@ export const CONNECTION_PROVIDERS: readonly ConnectionProvider[] = [
         // GitHub only lets an address be published once it has been confirmed, so
         // the one it hands back is one GitHub itself proved.
         emailTrustDefault: true
+    },
+    {
+        slug: "gitlab",
+        name: "GitLab",
+        category: "developer",
+        summary: "Have your gitlab.com merge requests reviewed by Polar.",
+        description:
+            "Polaris lists the projects your token reaches, adds a webhook to the ones you turn review on for, and posts each review on the merge request as you. Unlinking stops the reviews.",
+        acceptsToken: true,
+        tokenLabel: "Personal access token",
+        tokenHelp:
+            "A gitlab.com personal access token with the 'api' scope, from an account with the Maintainer role on the projects to review: adding the webhook needs it.",
+        tokenUrl: "https://gitlab.com/-/user_settings/personal_access_tokens",
+        defaultLimit: 1,
+        requires: "nothing",
+        // A token for machines, not an account anybody signs in with here.
+        signInDefault: false,
+        signInWarning:
+            "This is an access token rather than an account you sign in to, so it cannot prove who you are."
     },
     {
         slug: "vercel",

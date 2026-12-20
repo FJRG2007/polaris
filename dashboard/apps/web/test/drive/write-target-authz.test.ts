@@ -12,6 +12,21 @@
 import { StorageError } from "@polaris/storage";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+// Drive limits are their own tests' subject (drive-limits*.test.ts); here
+// nothing is capped, which is what an install with no limits set does.
+vi.mock("@/lib/drive/limits-service", () => ({
+    reserveUpload: async () => ({
+        maxBytes: null,
+        reason: null,
+        refused: false,
+        release: async () => undefined
+    }),
+    measureTree: async () => 0,
+    transferCapFor: async () => 2 * 1024 ** 3,
+    forgetItemSizes: async () => undefined,
+    moveItemSizes: async () => undefined
+}));
+
 const CONNECTION = "018f2b7a-0000-7000-8000-0000000000e1";
 
 const writeStream = vi.fn(async () => undefined);
@@ -20,13 +35,16 @@ const move = vi.fn(async () => undefined);
 const stat = vi.fn(async (): Promise<unknown> => {
     throw new StorageError("not_found", "missing");
 });
+const list = vi.fn(async () => ({ entries: [] as { name: string; path: string; kind: string }[] }));
 const dispose = vi.fn(async () => undefined);
+const recordItemCreator = vi.fn(async (..._args: unknown[]) => undefined);
 
 const requireDriveDriver = vi.fn(async (..._args: unknown[]) => ({
     writeStream,
     mkdir,
     move,
     stat,
+    list,
     dispose
 }));
 const authorizeDrive = vi.fn(async (..._args: unknown[]) => undefined);
@@ -46,7 +64,7 @@ vi.mock("@/lib/audit-service", () => ({ recordAudit: async () => undefined }));
 vi.mock("@/lib/drive-folder-size", () => ({ invalidateFolderSizes: async () => undefined }));
 vi.mock("@/lib/drive-meta-service", () => ({
     moveItemMeta: async () => undefined,
-    recordItemCreator: async () => undefined,
+    recordItemCreator: (...args: unknown[]) => recordItemCreator(...args),
     setItemFavorite: async () => undefined,
     setItemHidden: async () => undefined,
     setItemIcon: async () => undefined,
@@ -70,6 +88,26 @@ describe("creating", () => {
     it("clears a folder the same way", async () => {
         await actions.mkdirAction(CONNECTION, "shared", "../private/planted");
         expect(requireDriveDriver).toHaveBeenCalledWith("u1", CONNECTION, "private", "write");
+    });
+
+    it("makes a folder under a free name, on record as theirs", async () => {
+        expect(await actions.mkdirAction(CONNECTION, "shared", "Reports")).toEqual({});
+        expect(mkdir).toHaveBeenCalledWith("shared/Reports");
+        expect(recordItemCreator).toHaveBeenCalledWith(CONNECTION, "shared/Reports", "u1", 0);
+    });
+
+    it.each(["dir", "file"])("never takes over a %s already there", async (kind) => {
+        stat.mockResolvedValue({ name: "Reports", path: "shared/Reports", kind });
+        try {
+            const result = await actions.mkdirAction(CONNECTION, "shared", "Reports");
+            expect(result.error).toBeTruthy();
+        } finally {
+            stat.mockImplementation(async () => {
+                throw new StorageError("not_found", "missing");
+            });
+        }
+        expect(mkdir).not.toHaveBeenCalled();
+        expect(recordItemCreator).not.toHaveBeenCalled();
     });
 
     it("still clears a plain name on the folder it was made in", async () => {

@@ -18,6 +18,7 @@ import type { StorageDriver } from "@polaris/storage";
 import { getIntegrationState, getIntegrationSecret } from "@/lib/integration-service";
 import { invalidateFolderSizes } from "@/lib/drive-folder-size";
 import { recordItemCreator } from "@/lib/drive-meta-service";
+import { forgetItemSizes, moveItemSizes } from "@/lib/drive/limits-service";
 import { setSubmissionPath } from "@/lib/file-request-service";
 import { getDriverForConnection } from "@/lib/storage-service";
 import { readVirusTotalConfig, type ScanAction } from "@/lib/integrations/registry";
@@ -289,6 +290,7 @@ async function enforce(
     if (detected && onDetection === "block") {
         try {
             await request.driver.delete(request.storedPath, { recursive: false });
+            await forgetItemSizes(request.connectionId, request.storedPath).catch(() => undefined);
         } catch {
             // If removal fails the record still reflects the block decision.
         }
@@ -369,7 +371,13 @@ async function moveIntoPlace(
         return;
     }
     await setSubmissionPath(request.submissionId, target);
-    await recordItemCreator(request.connectionId, target, creatorId ?? request.ownerId);
+    await moveItemSizes(request.connectionId, request.storedPath, target).catch(() => undefined);
+    await recordItemCreator(
+        request.connectionId,
+        target,
+        creatorId ?? request.ownerId,
+        request.size
+    );
     await invalidateFolderSizes(request.connectionId, target);
 }
 

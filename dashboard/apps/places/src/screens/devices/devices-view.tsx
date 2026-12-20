@@ -27,6 +27,7 @@
 import * as actions from "../actions";
 import type { AccountNetwork } from "../../lib/network-details";
 import { DeviceDialog } from "./device-dialog";
+import { LightGroups } from "./light-groups";
 import { ConnectDialog, type Connected } from "./connect-dialog";
 import { NukiLocalDialog } from "./nuki-local-dialog";
 import { RoomsDialog } from "./rooms-dialog";
@@ -759,6 +760,15 @@ export function DevicesView({
                         </p>
                     )}
 
+                    <LightGroups
+                        placeId={placeId}
+                        devices={devices}
+                        canControl={canControl}
+                        canManage={canManage}
+                        onDevices={update}
+                        setError={setError}
+                    />
+
                     <GoneDevices
                         devices={gone}
                         canManage={canManage}
@@ -908,6 +918,11 @@ export function DevicesView({
             <DeviceDialog
                 device={editing}
                 places={places}
+                others={devices}
+                onReplaced={() => {
+                    setEditing(null);
+                    void sync(true);
+                }}
                 onClose={() => setEditing(null)}
                 onSaved={(device) => {
                     settle(device);

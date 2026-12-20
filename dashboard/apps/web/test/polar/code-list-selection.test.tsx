@@ -103,34 +103,37 @@ function list(rows: PolarCodeRow[]) {
 }
 
 describe("Code sessions in Polar's list", () => {
-    it("picks several with their boxes and removes the finished ones at once", async () => {
+    // BUG-0394: a session idle at its prompt counted as running, so it could
+    // not be deleted at all and came back after every try.
+    it("picks several with their boxes and removes them at once, stopping the running one", async () => {
         const { remove } = list([session("a"), session("b"), session("c", true)]);
         fireEvent.click(screen.getByRole("checkbox", { name: 'Select "Task a"' }));
         fireEvent.click(screen.getByRole("checkbox", { name: 'Select "Task b"' }));
         fireEvent.click(screen.getByRole("checkbox", { name: 'Select "Task c"' }));
         expect(screen.getByText("3 selected")).toBeTruthy();
-        fireEvent.click(screen.getByRole("button", { name: "Delete" }));
-        // The running one is named as staying, and is not removed.
-        expect(screen.getByText(/1 still running stays/)).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Stop and delete" }));
+        expect(screen.getByText(/still running are stopped first/)).toBeTruthy();
         await act(async () => {
             fireEvent.click(screen.getByRole("button", { name: "Delete" }));
         });
-        expect(remove.mock.calls.map(([id]) => id).sort()).toEqual(["a", "b"]);
+        expect(remove.mock.calls.map(([id]) => id).sort()).toEqual(["a", "b", "c"]);
         expect(screen.queryByText("3 selected")).toBeNull();
     });
 
-    it("cannot remove a selection of running sessions, and says why", () => {
+    it("offers to stop and delete a selection of running sessions", () => {
         list([session("c", true)]);
         fireEvent.click(screen.getByRole("checkbox", { name: 'Select "Task c"' }));
         const bar = screen.getByRole("toolbar");
         const button = bar.querySelector("button") as HTMLButtonElement;
-        expect(button.disabled).toBe(true);
-        expect(button.getAttribute("title")).toBe("Stop it to delete");
+        expect(button.disabled).toBe(false);
+        expect(button.getAttribute("title")).toBe("Stop and delete");
     });
 
     it("shares a session from its row's menu", () => {
         list([session("a")]);
-        const menu = screen.getAllByRole("button", { name: "Conversation options" }).at(-1) as HTMLElement;
+        const menu = screen
+            .getAllByRole("button", { name: "Conversation options" })
+            .at(-1) as HTMLElement;
         fireEvent.keyDown(menu, { key: "Enter" });
         fireEvent.click(screen.getByRole("menuitem", { name: "Share" }));
         expect(screen.getByTestId("share-dialog").textContent).toBe("agents.session:a");
@@ -181,7 +184,11 @@ describe("Code sessions in Polar's list", () => {
     it("keeps a Shift press from highlighting text", () => {
         list([session("a")]);
         const row = screen.getByRole("button", { name: "Task a" });
-        const event = new MouseEvent("mousedown", { bubbles: true, cancelable: true, shiftKey: true });
+        const event = new MouseEvent("mousedown", {
+            bubbles: true,
+            cancelable: true,
+            shiftKey: true
+        });
         row.dispatchEvent(event);
         expect(event.defaultPrevented).toBe(true);
     });

@@ -38,9 +38,37 @@ where, and can be revoked at once.
 
 ## Sharing with people
 
-- **Share** a file or folder with a person or a group, with a role, a note and
-  an expiry.
+- **Share** a file or folder with a person, a group or an organization, with a
+  role, a note and an expiry. **Invite by email** shares the same way with an
+  address that may have no account yet - nothing is sent automatically, so the
+  invitation link is copied and handed over by hand. Nothing accepts it for
+  them - not a sign-in, not confirming the address: it works when they open the
+  link signed in with that address confirmed, and they also see their open
+  invitations at the top of Shared. The sender never learns whether the address
+  has an account until it is accepted. Accepting never takes away access they
+  already hold, and no action outlives the end date of the share that gave it.
 - **Send** a file or folder to a person or an organization: a copy by default,
   kept with the sender until it is accepted.
 - **Drop points** collect files, or text, from people who have no account.
 - **Snippets** hand out text by link, with the same limits as a shared file.
+
+## How far sharing can go
+
+An organization sets how far what it owns may be shared beyond itself: only to
+its own members, to guests already in it, to anyone who signs in, or left open
+to anyone, including a link that asks for no account. Tightening it stops what
+it no longer allows at once - kept on the list as blocked rather than removed -
+and loosening it brings those shares back. Set from the organization's own
+settings.
+
+## Storage limits
+
+An administrator sets how much Drive space each person gets, the largest file
+one upload may carry, and the cap on a Quick send transfer - instance-wide,
+with an override for any user, group, role or organization. A person's own
+override wins over their group's, their group's over their role's, and their
+role's over their organization's; where several overrides reach them at the
+same level, the most generous one applies, and Unlimited is as explicit a
+choice as any number. A person's own Drive settings show their usage against
+their storage, and an upload that will not fit is refused before it starts, or
+partway through a transfer.

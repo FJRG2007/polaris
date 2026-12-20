@@ -9,7 +9,7 @@
  * way to tell one caller from another, which is what the log is for.
  */
 
-import { countryForIp } from "@/lib/analytics-geoip";
+import { countryOf } from "@/lib/ip-location";
 
 export interface VisitOrigin {
     readonly ip: string | null;
@@ -30,5 +30,5 @@ export function visitOrigin(visit: {
     readonly userAgent?: string | null;
 }): VisitOrigin {
     if (visit.userId) return { ip: null, userAgent: null, country: null };
-    return { ip: visit.ip ?? null, userAgent: visit.userAgent ?? null, country: countryForIp(visit.ip) };
+    return { ip: visit.ip ?? null, userAgent: visit.userAgent ?? null, country: countryOf(visit.ip) };
 }

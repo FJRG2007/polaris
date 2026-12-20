@@ -80,6 +80,43 @@ describe("row context menus", () => {
         expect(rowMenuTrigger(screen.getByText("Title"))).toBeNull();
     });
 
+    it("finds nothing between two parts of a page that each hold one menu", () => {
+        // A plugin's editor: a header with its own menu beside a panel whose
+        // one menu is a picker; a right-click on the panel's empty space
+        // opened the picker ("Find an action") as if the panel were a row.
+        render(
+            <main>
+                <header>
+                    <h1>Stream 100</h1>
+                    <DropdownMenu>
+                        <DropdownMenuTrigger aria-label="settings file">...</DropdownMenuTrigger>
+                    </DropdownMenu>
+                </header>
+                <div>
+                    <section>
+                        <p>Knob 1</p>
+                        <div>
+                            <DropdownMenu>
+                                <DropdownMenuTrigger aria-label="pick an action">
+                                    ...
+                                </DropdownMenuTrigger>
+                            </DropdownMenu>
+                        </div>
+                    </section>
+                </div>
+                <div>
+                    <p>Empty space</p>
+                    <DropdownMenu>
+                        <DropdownMenuTrigger aria-label="another panel">...</DropdownMenuTrigger>
+                    </DropdownMenu>
+                </div>
+            </main>
+        );
+        expect(rowMenuTrigger(screen.getByText("Knob 1"))).toBeNull();
+        expect(rowMenuTrigger(screen.getByText("Empty space"))).toBeNull();
+        expect(rowMenuTrigger(screen.getByText("Stream 100"))).toBeNull();
+    });
+
     it("opens the row's menu on a right-click, and leaves a click a screen already took", async () => {
         const stop = listenForRowMenus(document);
         render(

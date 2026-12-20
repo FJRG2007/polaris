@@ -2063,12 +2063,14 @@
         "search": "Search sessions",
         "deleteTitle": "Remove from history",
         "deleteQuestion": "\"{title}\" leaves this list. The session itself is kept.",
-        "deleteLive": "Stop it to delete",
+        "deleteLive": "Stop and delete",
+        "deleteLiveQuestion": "\"{title}\" is still running. It stops and leaves this list; its work is kept.",
         "deleteFailed": "Couldn't remove the session. Try again.",
         "select": "Select session",
         "bulkDeleteTitle": "Remove {count, plural, one {# session} other {# sessions}} from history?",
         "bulkDeleteQuestion": "{count, plural, one {# session leaves} other {# sessions leave}} this list. The sessions themselves are kept.",
-        "bulkDeleteKeepsLive": "{count, plural, one {# still running stays} other {# still running stay}}.",
+        "bulkDeleteStopsLive": "The ones still running are stopped first; their work is kept.",
+        "bulkDeleteKeepsLive": "{count, plural, one {# still running stays: only someone who can manage sessions can stop it} other {# still running stay: only someone who can manage sessions can stop them}}.",
         "where": "Where the agent works",
         "workspaceHint": "An empty workspace",
         "searchRepos": "Search repositories",
@@ -3576,6 +3578,7 @@
         },
         "command": {
             "exit": "Exit code {code}",
+            "exitShort": "exit {code}",
             "stderr": "Errors"
         },
         "output": {
@@ -4182,6 +4185,7 @@
                 "gone": "That session no longer exists.",
                 "kept": "That session's work is held in its container, so it cannot start again yet.",
                 "queueFull": "That session already has as many messages waiting as it holds.",
+                "stopped": "That session was stopped. Open it and send the message yourself to start it again.",
                 "failed": "The session did not take the message. Try again."
             },
             "schedule": {
@@ -4633,6 +4637,98 @@
                 }
             },
             "findEmpty": "Nothing is installed here yet. Find a model in the Model marketplace and install it."
+        }
+    },
+    "codeReview": {
+        "nav": "Code review",
+        "title": "Code review",
+        "intro": "Choose which repositories Polar reviews on its own, and how.",
+        "noModel": "Connect an <link>AI provider</link> so Polar has a model to review with.",
+        "readOnly": "You can see these settings but not change them: changing them needs permission to manage the code review agent.",
+        "repos": {
+            "title": "Repositories",
+            "provider": "Code host",
+            "search": "Search repositories",
+            "notConnected": "No {provider} account connected",
+            "notConnectedHint": "Connect one to choose which of its repositories Polar reviews.",
+            "connect": "Connect {provider}",
+            "none": "This account reaches no repositories yet.",
+            "noMatch": "No repositories match your search.",
+            "private": "Private",
+            "followsDefault": "Follows your Automatic review default",
+            "turnOn": "Review {name}",
+            "turnOff": "Stop reviewing {name}",
+            "more": "Load more",
+            "retry": "Try again",
+            "settings": "Repository settings",
+            "remove": "Remove",
+            "kind": "repository",
+            "removeBody": "Polar stops working on this repository and forgets its settings, rules and run history. Its pull requests stay as they are."
+        },
+        "prefs": {
+            "title": "Personal preferences",
+            "autoReview": "Automatic review",
+            "autoReviewHint": "Review pull requests without being asked. A repository's own switch above wins over this default.",
+            "trigger": "Review trigger",
+            "triggerHint": "When a pull request is reviewed: once when it opens, or again after new commits.",
+            "smartHint": "Experimental. Reviews again only when new commits change enough code; lockfiles, docs and small edits wait for the next push.",
+            "triggers": {
+                "open": "On PR open",
+                "push": "On every push",
+                "smart": "Smart detect (experimental)"
+            },
+            "exhaustive": "Exhaustive review",
+            "exhaustiveHint": "Besides defects, point out style, naming, missing tests and simpler alternatives.",
+            "more": "More review settings"
+        },
+        "errors": {
+            "checkRequest": "That request could not be read. Reload the page and try again.",
+            "checkSettings": "Those settings could not be read. Reload the page and try again.",
+            "listFailed": "The repositories could not be loaded. Check that the account is still connected, then try again.",
+            "saveFailed": "That change could not be saved. Try again.",
+            "notConnected": "Connect a GitLab account first.",
+            "unreachable": "Your GitLab account cannot reach that project any more. Check its access on GitLab, then try again.",
+            "hookFailed": "GitLab refused the webhook reviews arrive through. Adding one needs the Maintainer role on the project, and Polaris must be reachable from the internet.",
+            "noModel": "Connect an AI provider first, so Polar has a model to review with.",
+            "adminOnly": "Only an administrator can change the App's webhook.",
+            "webhookFailed": "GitHub did not accept the new address. Check that the App is still connected, then try again.",
+            "noAgent": "Connect an AI provider first, so there is an agent to run the analysis.",
+            "tooManySchedules": "This repository already has the most schedules it can keep."
+        },
+        "health": {
+            "title": "Code review may not be reaching you",
+            "noModel": "No model to review with. Connect an <link>AI provider</link>.",
+            "pausedCredits": "Reviews are paused since <time></time> because the provider ran out of credit. Add credit or pick another model, then resume.",
+            "pausedManual": "Automatic reviews have been paused since <time></time>.",
+            "resume": "Resume reviews",
+            "webhookUrl": "GitHub sends events to {current}, not to this instance ({expected}), so no review can start.",
+            "fixWebhook": "Fix the address",
+            "webhookFailing": "This instance answered GitHub's latest event with error {code}, <time></time>. Reviews cannot start until it answers normally.",
+            "silentSince": "No events from GitHub since <time></time>. Check the App's webhook address and that it can reach this instance.",
+            "silentEver": "No event from GitHub has arrived yet. Check the App's webhook address and that it can reach this instance.",
+            "silentSinceMember": "No events from GitHub since <time></time>. An administrator can check the App's webhook.",
+            "silentEverMember": "No event from GitHub has arrived yet. An administrator can check the App's webhook.",
+            "providerCredit": "The last reviews failed because {model} is out of credit. Add credit or pick another model in <link>AI providers</link>.",
+            "runsFailing": "The last {count} reviews failed. <link>See the runs</link> for the reason."
+        },
+        "security": {
+            "title": "Security analysis",
+            "intro": "Polar checks each repository for security problems on a schedule and keeps the findings in one GitHub issue.",
+            "empty": "Turn on review for a repository to schedule its analysis.",
+            "off": "Off",
+            "daily": "Every day",
+            "weekly": "Every week",
+            "monthly": "Every month",
+            "cadence": "Security analysis for {name}",
+            "custom": "A custom schedule is set in the repository's settings.",
+            "last": "Last analysis <time></time>."
+        },
+        "setup": {
+            "title": "Models and how it reviews",
+            "runsTitle": "Where reviews run",
+            "runsHint": "A repository set to GitHub Actions runs on this server instead while its Actions queue has five or more runs waiting.",
+            "private": "Private",
+            "public": "Public"
         }
     }
 }

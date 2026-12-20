@@ -47,7 +47,7 @@ describe("a drive file opened inline", () => {
         ["drawing.svg", null]
     ] as const) {
         it(`serves ${name} sandboxed and unsniffed`, async () => {
-            stat.mockResolvedValue({ kind: "file", size: 10n, mime });
+            stat.mockResolvedValue({ kind: "file", size: 10n, modifiedAt: new Date(0), mime });
             const answer = await open(name);
             expect(answer.status).toBe(200);
             expect(answer.headers.get("content-security-policy")).toBe("sandbox");
@@ -56,7 +56,7 @@ describe("a drive file opened inline", () => {
     }
 
     it("leaves a PDF out of the sandbox so the browser still draws it", async () => {
-        stat.mockResolvedValue({ kind: "file", size: 10n, mime: null });
+        stat.mockResolvedValue({ kind: "file", size: 10n, modifiedAt: new Date(0), mime: null });
         const answer = await open("report.pdf");
         expect(answer.headers.get("content-type")).toBe("application/pdf");
         expect(answer.headers.get("content-security-policy")).toBeNull();

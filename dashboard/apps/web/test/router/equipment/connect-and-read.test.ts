@@ -82,6 +82,16 @@ describe("the equipment form's schema", () => {
             );
     });
 
+    it("takes a RouterOS router with no password, never a controller", () => {
+        expect(
+            schema.equipmentInputSchema.safeParse({ ...routerInput, password: "" }).success
+        ).toBe(true);
+        const controller = { ...routerInput, kind: "unifi", password: "" };
+        const issue = schema.equipmentInputSchema.safeParse(controller);
+        expect(issue.success).toBe(false);
+        expect(issue.error?.issues[0]?.path).toEqual(["password"]);
+    });
+
     it("brackets an IPv6 router in its address", () => {
         expect(schema.baseUrl({ scheme: "https", host: "fd00::1", port: 443 })).toBe(
             "https://[fd00::1]:443"
@@ -90,6 +100,14 @@ describe("the equipment form's schema", () => {
 });
 
 describe("adding a router", () => {
+    it("signs in to a router with no password as the user alone", async () => {
+        const transport = routerReplies();
+        await service.addEquipment({ ...routerInput, password: "" }, transport);
+        expect(transport.sent[0]?.headers.authorization).toBe(
+            `Basic ${Buffer.from("admin:").toString("base64")}`
+        );
+    });
+
     it("keeps it only after it answered, with the password sealed", async () => {
         const transport = routerReplies();
         const added = await service.addEquipment(routerInput, transport);
@@ -171,7 +189,8 @@ describe("a router's status", () => {
             interfaces: fx.ROS_INTERFACES,
             addresses: fx.ROS_ADDRESSES,
             routes: fx.ROS_ROUTES,
-            dhcpClients: fx.ROS_DHCP_CLIENTS
+            dhcpClients: fx.ROS_DHCP_CLIENTS,
+            listMembers: []
         });
         expect(status.board).toBe("CCR2004-16G-2S+");
         expect(status.cpuLoad).toBe(7);
@@ -191,6 +210,52 @@ describe("a router's status", () => {
         expect(status.wans).toEqual([
             expect.objectContaining({ interface: "ether1", gateway: "203.0.113.1", active: true }),
             expect.objectContaining({ interface: "ether2", gateway: "100.64.0.1", active: false })
+        ]);
+    });
+
+    it("takes the provider ports from the router's WAN list, with or without a line", () => {
+        const { wanPorts, wans } = readStatus({
+            resource: {},
+            interfaces: [],
+            addresses: [],
+            routes: [],
+            dhcpClients: [{ interface: "ether1", status: "bound" }],
+            listMembers: [
+                ...[1, 2, 3, 8].map((at) => ({ list: "WAN", interface: `ether${at}` })),
+                { list: "WAN", interface: "ether7", disabled: "true" },
+                { list: "LAN", interface: "bridge" }
+            ]
+        });
+        expect(wanPorts).toEqual(["ether1", "ether2", "ether3", "ether8"]);
+        expect(wans.map((one) => one.interface)).toEqual(["ether1"]);
+    });
+
+    it("tells a static line the router cannot reach from one standing by", () => {
+        const route = (gateway: string, extra: Record<string, string>) => ({
+            "dst-address": "0.0.0.0/0",
+            gateway,
+            ...extra
+        });
+        const { wans } = readStatus({
+            resource: {},
+            interfaces: [],
+            addresses: [],
+            routes: [
+                route("203.0.113.1", { active: "true" }),
+                route("198.51.100.1", { active: "false" }),
+                route("192.0.2.1", { active: "false", inactive: "true" }),
+                route("192.0.2.9", { "gateway-status": "192.0.2.9 unreachable" }),
+                route("192.0.2.17", { disabled: "true", inactive: "true" })
+            ],
+            dhcpClients: [],
+            listMembers: []
+        });
+        expect(wans.map((one) => [one.gateway, one.unreachable])).toEqual([
+            ["203.0.113.1", false],
+            ["198.51.100.1", false],
+            ["192.0.2.1", true],
+            ["192.0.2.9", true],
+            ["192.0.2.17", false]
         ]);
     });
 

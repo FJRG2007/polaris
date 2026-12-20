@@ -29,7 +29,7 @@ vi.mock("@/lib/request-context", () => ({
     hashForLog: (value: string | undefined) => value
 }));
 vi.mock("@/lib/dymo-service", () => ({ dymoIpAllowed: async () => ({ allowed: true }) }));
-vi.mock("@/lib/geo-service", () => ({ geoAllowedForIp: async () => true }));
+vi.mock("@/lib/ip-location", () => ({ geoAllowedForIp: async () => true }));
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }) }));
 let viewer: { id: string } | null = null;
 vi.mock("@/lib/session", () => ({ guardedUser: async () => viewer }));
@@ -39,6 +39,7 @@ const { gateShareRequest } = await import("@/lib/share-access");
 const row = (overrides: Record<string, unknown> = {}) => ({
     id: "share-1",
     connectionId: "c1",
+    connection: { orgId: null },
     path: "/",
     kind: "public",
     passwordHash: null,

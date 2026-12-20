@@ -1,0 +1,191 @@
+/**
+ * The captive portal of a network: its setting, and every input the portal page
+ * and the staff screen send, validated by one set of schemas on the client and on
+ * the server. Normalizers run first, so what is checked is what is stored.
+ *
+ * Pure, and free of the network model so the model can embed the setting.
+ */
+
+import { z } from "zod";
+
+export const PORTAL_MODES = ["register", "voucher", "both"] as const;
+export type PortalMode = (typeof PORTAL_MODES)[number];
+
+export const SESSION_MINUTES = { min: 5, max: 43200, default: 1440 } as const;
+export const RETENTION_DAYS = { min: 1, max: 365, default: 30 } as const;
+export const MAX_TERMS = 4000;
+export const MAX_VOUCHERS_PER_BATCH = 200;
+/** Newlines and tabs are text; every other control character is not. */
+const TEXT = /^[^\p{Cc}]*$/u;
+const TERMS_LINE = /^[^\p{Cc}]*$/u;
+
+export const portalSchema = z.object({
+    mode: z.enum(PORTAL_MODES),
+    /** Shown above the accept box; empty asks only for the name and contact. */
+    terms: z
+        .string()
+        .trim()
+        .max(MAX_TERMS, "tooLong")
+        .refine((value) => value.split(/\r?\n/).every((line) => TERMS_LINE.test(line)), "badText")
+        .default(""),
+    /** Online time a registered guest gets. */
+    sessionMinutes: z
+        .number()
+        .int("badSession")
+        .min(SESSION_MINUTES.min, "badSession")
+        .max(SESSION_MINUTES.max, "badSession")
+        .default(SESSION_MINUTES.default),
+    /** How long a registered guest's name and contact are kept. */
+    retentionDays: z
+        .number()
+        .int("badRetention")
+        .min(RETENTION_DAYS.min, "badRetention")
+        .max(RETENTION_DAYS.max, "badRetention")
+        .default(RETENTION_DAYS.default)
+});
+export type PortalConfig = z.infer<typeof portalSchema>;
+
+export const DEFAULT_PORTAL: PortalConfig = {
+    mode: "both",
+    terms: "",
+    sessionMinutes: SESSION_MINUTES.default,
+    retentionDays: RETENTION_DAYS.default
+};
+
+export const takesVouchers = (config: Pick<PortalConfig, "mode">) => config.mode !== "register";
+export const takesRegistration = (config: Pick<PortalConfig, "mode">) => config.mode !== "voucher";
+
+/* ------------------------------------------------------------------ codes */
+
+/** No 0, 1, I or O: a code read off a printed card is typed without guessing. */
+export const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+export const CODE_LENGTH = 10;
+const CODE = new RegExp(`^[${CODE_ALPHABET}]{${CODE_LENGTH}}$`);
+
+/** What a person typed, as the code it names: case, spaces and dashes do not matter. */
+export function normalizeCode(value: string): string {
+    return value.toUpperCase().replace(/[\s-]/g, "");
+}
+
+/** A code as printed: two groups of five. */
+export function formatCode(code: string): string {
+    return `${code.slice(0, 5)}-${code.slice(5)}`;
+}
+
+export const codeSchema = z
+    .string()
+    .transform(normalizeCode)
+    .refine((value) => CODE.test(value), "badCode");
+
+/* ---------------------------------------------------------------- guests */
+
+/** Each word capitalized, spacing collapsed: how a name is stored. */
+export function normalizeName(value: string): string {
+    return value
+        .trim()
+        .replace(/\s+/g, " ")
+        .toLowerCase()
+        .replace(
+            /(^|[\s'-])(\p{L})/gu,
+            (_, lead: string, letter: string) => lead + letter.toUpperCase()
+        );
+}
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+export interface Contact {
+    readonly kind: "email" | "phone";
+    readonly value: string;
+}
+
+/** An email lowercased, or a phone reduced to digits with a leading plus. */
+export function normalizeContact(value: string): Contact {
+    const text = value.trim();
+    if (text.includes("@")) return { kind: "email", value: text.toLowerCase() };
+    const digits = text.replace(/\D/g, "");
+    return { kind: "phone", value: `${text.startsWith("+") ? "+" : ""}${digits}` };
+}
+
+export function validContact(contact: Contact): boolean {
+    if (contact.kind === "email") return contact.value.length <= 254 && EMAIL.test(contact.value);
+    const digits = contact.value.replace(/\D/g, "");
+    return digits.length >= 7 && digits.length <= 15;
+}
+
+export const nameSchema = z
+    .string()
+    .transform(normalizeName)
+    .refine((value) => value.length >= 2, "required")
+    .refine((value) => value.length <= 80, "tooLong")
+    .refine((value) => TEXT.test(value), "badText");
+
+export const contactSchema = z
+    .string()
+    .transform(normalizeContact)
+    .refine((contact) => validContact(contact), "badContact");
+
+/** A colon-separated MAC as the router writes it, or "". */
+export function normalizeMac(value: string): string {
+    const hex = value.replace(/[^0-9a-fA-F]/g, "").toUpperCase();
+    return hex.length === 12 ? hex.match(/.{2}/g)!.join(":") : "";
+}
+
+/** Where to send a guest once online: an http(s) address, or nothing. */
+export function normalizeDestination(value: string): string {
+    const text = value.trim();
+    if (text.length > 2000 || !/^https?:\/\/\S+$/i.test(text)) return "";
+    try {
+        return new URL(text).toString();
+    } catch {
+        return "";
+    }
+}
+
+/** Which network a portal request is for: the router and the network on it. */
+export const refSchema = z.object({
+    r: z.string().uuid(),
+    n: z.string().regex(/^[a-z0-9]{1,12}$/)
+});
+export type PortalRef = z.infer<typeof refSchema>;
+
+const extras = {
+    mac: z.string().default("").transform(normalizeMac),
+    dst: z.string().default("").transform(normalizeDestination)
+};
+
+/** What the portal page posts. A checkbox arrives as "on", or not at all. */
+export const portalSubmitSchema = z.discriminatedUnion("action", [
+    refSchema.extend({ action: z.literal("voucher"), code: codeSchema, ...extras }),
+    refSchema.extend({
+        action: z.literal("register"),
+        name: nameSchema,
+        contact: contactSchema,
+        accept: z.string().optional(),
+        ...extras
+    })
+]);
+export type PortalSubmit = z.infer<typeof portalSubmitSchema>;
+
+/* -------------------------------------------------------------- vouchers */
+
+export const voucherBatchSchema = refSchema.extend({
+    count: z.number().int().min(1, "badCount").max(MAX_VOUCHERS_PER_BATCH, "badCount"),
+    /** Online time the code allows, in minutes; null is no limit. */
+    limitMinutes: z.number().int("badLimit").min(1, "badLimit").max(525600, "badLimit").nullable(),
+    /** Data the code allows, in megabytes; null is no limit. */
+    limitMegabytes: z
+        .number()
+        .int("badLimit")
+        .min(1, "badLimit")
+        .max(1048576, "badLimit")
+        .nullable(),
+    /** Days the code can still be used for, counted from now. */
+    validDays: z.number().int("badValidity").min(1, "badValidity").max(365, "badValidity"),
+    label: z
+        .string()
+        .trim()
+        .max(40, "tooLong")
+        .refine((value) => TEXT.test(value), "badText")
+        .default("")
+});
+export type VoucherBatch = z.infer<typeof voucherBatchSchema>;

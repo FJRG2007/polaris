@@ -28,7 +28,9 @@ export async function GET(
     try {
         opened = await openCopy(user.id, copyId);
     } catch (error) {
-        return new Response(error instanceof Error ? error.message : "Not found", { status: 404 });
+        // The reason names a path or a driver; the log keeps it, the caller gets the status.
+        console.error("polaris: a backup copy could not be opened:", error);
+        return new Response("Not found", { status: 404 });
     }
 
     // The handle stays open for as long as the body is being read, and is closed

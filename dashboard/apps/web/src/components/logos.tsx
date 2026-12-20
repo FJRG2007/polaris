@@ -220,6 +220,7 @@ const SERVICE_MARKS: Record<string, ComponentType<{ className?: string }>> = {
     ikea: brand.IkeaMark,
     homeassistant: brand.HomeAssistantMark,
     mqtt: brand.MqttMark,
+    matter: brand.MatterMark,
     // Not a brand: the imagery may come from several providers, so a plain satellite.
     "satellite-imagery": Satellite,
     // MyInstants publishes no brand kit, so a plain sound mark rather than a made-up logo.

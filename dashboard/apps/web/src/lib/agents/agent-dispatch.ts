@@ -10,6 +10,7 @@
  * run somebody can see rather than nothing at all.
  */
 
+import { effectiveExecution } from "@/lib/agents/actions-queue";
 import { prisma } from "@polaris/db";
 import { appBaseUrl } from "@/lib/domain-service";
 import { githubAppInstallationToken } from "@/lib/github-service";
@@ -72,7 +73,7 @@ export interface DispatchResult {
  * run that appears never to have been asked for.
  */
 export async function dispatchRun(input: DispatchInput): Promise<DispatchResult> {
-    const execution = input.repo.execution as AgentExecution;
+    const execution = await effectiveExecution(input.repo);
 
     // A paused account starts nothing on its own (`agent-pause.ts`); like a
     // ceiling, it is a run correctly prevented rather than one that failed.

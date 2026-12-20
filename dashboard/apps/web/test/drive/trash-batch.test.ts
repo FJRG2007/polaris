@@ -7,6 +7,21 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+// Drive limits are their own tests' subject (drive-limits*.test.ts); here
+// nothing is capped, which is what an install with no limits set does.
+vi.mock("@/lib/drive/limits-service", () => ({
+    reserveUpload: async () => ({
+        maxBytes: null,
+        reason: null,
+        refused: false,
+        release: async () => undefined
+    }),
+    measureTree: async () => 0,
+    transferCapFor: async () => 2 * 1024 ** 3,
+    forgetItemSizes: async () => undefined,
+    moveItemSizes: async () => undefined
+}));
+
 const OWNER = "018f2b7a-0000-7000-8000-0000000000a1";
 
 const stat = vi.fn(async () => {

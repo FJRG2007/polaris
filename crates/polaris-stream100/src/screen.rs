@@ -993,6 +993,74 @@ fn base(theme: &Theme) -> &[(u8, u8, u8)] {
     })
 }
 
+/// The color the firmware's action-zone separators are drawn in
+/// ([`display::SEPARATOR_ROW`]): what `theme`'s pages are drawn on under
+/// them, averaged, so on a plain background they vanish and over a picture
+/// they take its own tone instead of cutting it with black lines.
+pub fn separator_color(theme: &Theme) -> (u8, u8, u8) {
+    let pixels = base(theme);
+    let (mut sum, mut count) = ([0u64; 3], 0u64);
+    for (x, y) in separator_pixels() {
+        let (red, green, blue) = pixels[y * WIDTH + x];
+        sum[0] += u64::from(red);
+        sum[1] += u64::from(green);
+        sum[2] += u64::from(blue);
+        count += 1;
+    }
+    let mean = |total: u64| (total / count) as u8;
+    (mean(sum[0]), mean(sum[1]), mean(sum[2]))
+}
+
+/// The separators' color for the page `screen` shows: [`separator_color`],
+/// or, while the lock page is up, what that page is drawn in under them. The
+/// row runs through the Polaris mark, so the lock page takes each channel's
+/// median rather than its average: the lines vanish on the color the mark
+/// sits on instead of tinting all of it, and a lock image still gives its tone.
+pub fn page_separator_color(screen: &Screen) -> (u8, u8, u8) {
+    let (true, Some(lock)) = (screen.shows_lock(), &screen.theme.lock) else {
+        return separator_color(&screen.theme);
+    };
+    let pixels = base(&screen.theme);
+    let mut counts = [[0u32; 256]; 3];
+    let mut total = 0u32;
+    for (x, y) in separator_pixels() {
+        let under = pixels[y * WIDTH + x];
+        let (red, green, blue) = if x < lock.width && y < lock.height {
+            let at = (y * lock.width + x) * 4;
+            let source = &lock.rgba[at..at + 4];
+            theme::mix(under, (source[0], source[1], source[2]), source[3])
+        } else {
+            under
+        };
+        counts[0][usize::from(red)] += 1;
+        counts[1][usize::from(green)] += 1;
+        counts[2][usize::from(blue)] += 1;
+        total += 1;
+    }
+    let median = |counts: &[u32; 256]| {
+        let mut seen = 0;
+        counts
+            .iter()
+            .position(|count| {
+                seen += count;
+                seen * 2 > total
+            })
+            .unwrap_or(0) as u8
+    };
+    (median(&counts[0]), median(&counts[1]), median(&counts[2]))
+}
+
+/// The pixels the separators ([`display::SEPARATOR_ROW`]) are drawn over,
+/// with a pixel's reach either side of each line.
+pub fn separator_pixels() -> impl Iterator<Item = (usize, usize)> {
+    let row = display::SEPARATOR_ROW;
+    let across = (row - 1..=row + 1).flat_map(|y| (0..WIDTH).map(move |x| (x, y)));
+    let down = display::SEPARATOR_COLUMNS.iter().flat_map(move |column| {
+        (column - 1..=column + 1).flat_map(move |x| (row..HEIGHT).map(move |y| (x, y)))
+    });
+    across.chain(down)
+}
+
 /// The box `(x0, y0)..(x1, y1)` of `pixels` blurred: a box blur of
 /// [`BACKDROP_BLUR`] run three times each way, edges clamped.
 fn blur(pixels: &[(u8, u8, u8)], x0: usize, y0: usize, x1: usize, y1: usize) -> Vec<(u8, u8, u8)> {
@@ -1214,15 +1282,51 @@ const COLUMN: usize = WIDTH / 4;
 const LABEL_Y: usize = 18;
 const VALUE_Y: usize = 52;
 const BAR_TOP: usize = 104;
-const BAR_HEIGHT: usize = 148;
+/// The bars stop above the firmware's separators ([`display::SEPARATOR_ROW`],
+/// drawn over the page with [`separator_pixels`]' reach), so the line across
+/// never cuts them: one clear row between the bars' end and the line.
+const BAR_HEIGHT: usize = display::SEPARATOR_ROW - 2 - BAR_TOP;
+/// The top of the four buttons' names, in the cells the firmware's
+/// separators draw under the line.
+const ZONE_TOP: usize = display::SEPARATOR_ROW + 4;
+/// The page dots' top, under the buttons' names.
+const PAGE_DOT_TOP: usize = 259;
 const BAR_WIDTH: usize = 28;
 
 /// Space kept clear at the screen's left and right edges.
 const MARGIN: usize = 16;
 
-/// The page as an image. `Off` draws nothing: the screen is switched off.
-/// `Call` with no call and `NowPlaying` with nothing playing show the knobs.
+/// The page as an image, as the panel shows it. `Off` draws nothing: the
+/// screen is switched off. `Call` with no call and `NowPlaying` with nothing
+/// playing show the knobs.
+///
+/// The firmware draws its separators ([`display::SEPARATOR_ROW`]) over
+/// whatever is sent, in one color ([`page_separator`]); the image carries
+/// them in that same color, so the preview drawn from it (`latest_png`) is
+/// what the panel shows, line for line (BUG-0400).
 pub fn render(screen: &Screen) -> Option<IndexedFrame> {
+    let mut frame = draw(screen)?;
+    let line = page_separator_index(screen);
+    for (x, y) in separator_pixels() {
+        frame.pixels[y * WIDTH + x] = line;
+    }
+    Some(frame)
+}
+
+/// The color the firmware draws its separators in on `screen`'s page: the
+/// palette color nearest [`page_separator_color`], so the line the panel
+/// draws and the one [`render`] puts in the image are the same color.
+pub fn page_separator(screen: &Screen) -> (u8, u8, u8) {
+    let index = page_separator_index(screen);
+    theme::shown_color(screen.theme.palette[usize::from(index)])
+}
+
+fn page_separator_index(screen: &Screen) -> u8 {
+    screen.theme.index_of(page_separator_color(screen))
+}
+
+/// [`render`] before the separators.
+fn draw(screen: &Screen) -> Option<IndexedFrame> {
     if screen.is_off() {
         return None;
     }
@@ -1267,15 +1371,10 @@ fn mixer_page(
     buttons: &[String; 4],
     icons: &[Option<Glyph>; 4],
 ) {
-    // The bars give up the bottom of the screen to the four buttons' names
-    // only when one of them has a name or an icon to show.
+    // The four buttons' names go under the firmware's line, in its cells,
+    // when one of them has a name or an icon to show.
     let zone =
         buttons.iter().any(|name| !name.trim().is_empty()) || icons.iter().any(Option::is_some);
-    let bar_height = if zone {
-        BAR_HEIGHT - ACTION_ZONE
-    } else {
-        BAR_HEIGHT
-    };
     for (index, knob) in knobs.iter().enumerate() {
         let left = index * COLUMN;
         let center = left + COLUMN / 2;
@@ -1305,10 +1404,10 @@ fn mixer_page(
             0
         };
         let bar_left = center - (BAR_WIDTH + meter_room) / 2;
-        bar(canvas, index, bar_left, bar_height);
-        meter(canvas, index, bar_left + BAR_WIDTH + METER_GAP, bar_height);
+        bar(canvas, index, bar_left, BAR_HEIGHT);
+        meter(canvas, index, bar_left + BAR_WIDTH + METER_GAP, BAR_HEIGHT);
         if zone {
-            let zone_top = BAR_TOP + bar_height + 4;
+            let zone_top = ZONE_TOP;
             let name = buttons[index].trim();
             let lit = !name.is_empty() || icons[index].is_some();
             match canvas.theme.look().action_zone {
@@ -1320,7 +1419,7 @@ fn mixer_page(
                 }
                 _ => {}
             }
-            let top = BAR_TOP + bar_height + (ACTION_ZONE - ACTION_CAP) / 2 + 2;
+            let top = ZONE_TOP + (ACTION_ZONE - ACTION_CAP) / 2 - 2;
             canvas.action(name, icons[index], center, top, ACTION_CAP, COLUMN - 8);
         }
     }
@@ -1337,8 +1436,15 @@ fn page_mark(canvas: &mut Canvas<'_>, mark: PageMark) {
         return;
     }
     let span = count * PAGE_DOT + (count - 1) * PAGE_GAP;
-    let left = (WIDTH - span) / 2;
-    let top = BAR_TOP + BAR_HEIGHT + (HEIGHT - BAR_TOP - BAR_HEIGHT - PAGE_DOT) / 2;
+    // An odd count would center a dot on the firmware's middle separator
+    // (x = 240): half a step to the right puts that line in a gap instead.
+    let nudge = if count % 2 == 1 {
+        (PAGE_DOT + PAGE_GAP) / 2
+    } else {
+        0
+    };
+    let left = (WIDTH - span) / 2 + nudge;
+    let top = PAGE_DOT_TOP;
     for dot in 0..count {
         let role = if dot == usize::from(mark.index) {
             FILL
@@ -1564,6 +1670,10 @@ pub struct Painter {
     setup_due: bool,
     /// A new brightness rides on the next tile, or goes alone.
     brightness_due: bool,
+    /// The screen configuration the newest page wants ([`page_separator_color`]).
+    configuration: Option<[u8; 16]>,
+    /// The screen configuration the panel has; a new look sends it again.
+    configured: Option<[u8; 16]>,
     ack: bool,
     last_keepalive: Option<Instant>,
     last_tile: Option<Instant>,
@@ -1591,6 +1701,8 @@ impl Default for Painter {
             set_up: false,
             setup_due: false,
             brightness_due: false,
+            configuration: None,
+            configured: None,
             ack: false,
             last_keepalive: None,
             last_tile: None,
@@ -1664,6 +1776,7 @@ impl Painter {
         }
         self.next_cache.set(None);
         self.held = None;
+        self.configuration = Some(display::screen_configuration(page_separator(screen)));
         let Some(mut frame) = render(screen) else {
             if self.set_up || previous.is_none() {
                 self.queue.push_back([&SCREEN_OFF[..], &[END]].concat());
@@ -1739,6 +1852,7 @@ impl Painter {
         self.setup_due = false;
         self.brightness_due = false;
         self.palette_due = false;
+        self.configured = None;
         self.held = None;
         self.palette = None;
         self.pending = None;
@@ -1811,10 +1925,12 @@ impl Painter {
                 .as_ref()
                 .map(IndexedFrame::palette_command)
                 .unwrap_or_default();
+            let configuration = self.configuration.unwrap_or(CUSTOM_BACKGROUND);
+            self.configured = Some(configuration);
             return [
                 &SCREEN_ON[..],
                 &brightness[..],
-                &CUSTOM_BACKGROUND[..],
+                &configuration[..],
                 &palette[..],
             ]
             .concat();
@@ -1822,6 +1938,12 @@ impl Painter {
         let mut out = Vec::new();
         if std::mem::take(&mut self.brightness_due) {
             out.extend_from_slice(&brightness);
+        }
+        if self.configuration_due() {
+            if let Some(configuration) = self.configuration {
+                out.extend_from_slice(&configuration);
+                self.configured = Some(configuration);
+            }
         }
         if std::mem::take(&mut self.palette_due) {
             if let Some(target) = self.target.as_ref() {
@@ -1847,7 +1969,12 @@ impl Painter {
                 }
             }
         }
-        if tile.is_none() && !self.setup_due && !self.brightness_due && !self.palette_due {
+        if tile.is_none()
+            && !self.setup_due
+            && !self.brightness_due
+            && !self.palette_due
+            && !self.configuration_due()
+        {
             return None;
         }
         let palette = self.setup_due || self.palette_due;
@@ -1914,8 +2041,14 @@ impl Painter {
             || self.setup_due
             || self.brightness_due
             || self.palette_due
+            || self.configuration_due()
             || self.held.is_some()
             || self.next_tile().is_some()
+    }
+
+    /// Whether a set-up panel has another look's screen configuration.
+    fn configuration_due(&self) -> bool {
+        self.set_up && !self.setup_due && self.configuration != self.configured
     }
 }
 
@@ -2222,6 +2355,58 @@ mod tests {
         let unlocked = render(&screen).expect("a page");
         screen.locked = true;
         assert_eq!(render(&screen).expect("the page").pixels, unlocked.pixels);
+    }
+
+    fn color(color: (u8, u8, u8)) -> [i32; 3] {
+        [i32::from(color.0), i32::from(color.1), i32::from(color.2)]
+    }
+
+    #[test]
+    fn the_polaris_lock_over_a_background_picture_takes_the_plain_color_for_its_lines() {
+        let theme = Arc::new(Theme::new(&Look {
+            background_color: "#203040".into(),
+            background_image: picture_url(|_, _| [200, 40, 40]),
+            ..Look::default()
+        }));
+        let mut screen = page(theme, [Some(40); 4]);
+        let unlocked = page_separator_color(&screen);
+        assert!(near(color(unlocked), [200, 40, 40]), "{unlocked:?}");
+        screen.locked = true;
+        let locked = page_separator_color(&screen);
+        assert_eq!(locked, (0x20, 0x30, 0x40));
+        let frame = render(&screen).expect("the lock page");
+        let shown = pixel_at(&frame, 4, display::SEPARATOR_ROW);
+        assert!(near(color(locked), shown), "{locked:?} over {shown:?}");
+    }
+
+    #[test]
+    fn a_lock_image_gives_its_own_tone_to_the_lines() {
+        let theme = Arc::new(Theme::new(&Look {
+            background_color: "#203040".into(),
+            lock_screen: crate::theme::LockScreen::Image,
+            lock_image: picture_url(|_, _| [10, 200, 90]),
+            ..Look::default()
+        }));
+        let mut screen = page(theme, [Some(40); 4]);
+        assert_eq!(page_separator_color(&screen), (0x20, 0x30, 0x40));
+        screen.locked = true;
+        let locked = page_separator_color(&screen);
+        assert!(near(color(locked), [10, 200, 90]), "{locked:?}");
+
+        let mut painter = Painter::default();
+        screen.locked = false;
+        painter.show(&screen);
+        let open = painter.configuration;
+        screen.locked = true;
+        painter.show(&screen);
+        assert_ne!(painter.configuration, open, "the lock page brings its own");
+        assert_eq!(
+            painter.configuration,
+            Some(display::screen_configuration(page_separator(&screen)))
+        );
+        screen.locked = false;
+        painter.show(&screen);
+        assert_eq!(painter.configuration, open, "and leaving it puts it back");
     }
 
     #[test]

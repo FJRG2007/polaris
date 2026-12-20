@@ -2,7 +2,16 @@
     "network": {
         "address": "Dirección IP",
         "mac": "Dirección MAC",
-        "failed": "No se pudieron leer los datos de red."
+        "failed": "No se pudieron leer los datos de red.",
+        "addressMovedFrom": "Dirección actualizada a {address} (cambió de red). Antes era {from}.",
+        "addressSuggest": "Usar {address} (encontrada por su MAC)",
+        "addressMissing": "Nada responde en esta dirección.",
+        "addressFind": "Buscarla",
+        "addressFinding": "Buscando...",
+        "addressFindNone": "No se encontró ningún dispositivo con el puerto de esta cámara abierto en las redes que Polaris alcanza.",
+        "addressFindUse": "Usar",
+        "addressFindVendor": "Marca desconocida",
+        "addressFindNoMac": "Sin MAC"
     },
     "camera": {
         "batteryNoPicture": "Sin imagen. Abre sus ajustes para probarla.",
@@ -487,6 +496,14 @@
         "justNow": "ahora mismo"
     },
     "refusals": {
+        "lightGroupGone": "Grupo no encontrado",
+        "chooseLights": "Elige luces de este lugar",
+        "chooseOneLight": "Elige al menos una luz",
+        "groupEmpty": "Este grupo aún no tiene luces",
+        "groupNone": "Ninguna luz pudo hacerlo",
+        "replaceSelf": "Elige otro dispositivo a reemplazar",
+        "replaceKind": "Un dispositivo solo puede reemplazar a otro del mismo tipo",
+        "replacePlaces": "Esos dispositivos están en lugares distintos",
         "linkClosed": "Este enlace no abre nada ahora mismo",
         "linkTooMany": "Demasiadas pulsaciones. Espera un minuto y vuelve a probar",
         "linkNotThat": "Este enlace no permite eso",
@@ -781,6 +798,20 @@
         "matterNotCertified": "La cámara no pudo demostrar que es un dispositivo Matter certificado",
         "matterNotCamera": "Ese código de vinculación es de un dispositivo Matter que no es una cámara",
         "matterAddFailed": "No se pudo añadir la cámara. Vuelve a compartirla desde su app e inténtalo otra vez",
+        "matterDeviceMissing": "Escribe el código de emparejamiento que muestra el dispositivo",
+        "matterDeviceInvalid": "Ese código de emparejamiento no es de un dispositivo Matter",
+        "matterDeviceRefused": "El dispositivo rechazó ese código. Vuelve a compartirlo desde su app",
+        "matterDeviceThread": "Ese dispositivo necesita un router de borde Thread en esta red y ninguno respondió. Configura uno y vuelve a añadirlo",
+        "matterDeviceNoAnswer": "El dispositivo no respondió. Si es Thread, hace falta un router de borde Thread en esta red. Comparte su código otra vez y añádelo en pocos minutos",
+        "matterDeviceNotCertified": "El dispositivo no pudo demostrar que es un Matter certificado",
+        "matterDeviceAddFailed": "No se pudo añadir el dispositivo. Comparte su código otra vez desde su app e inténtalo de nuevo",
+        "matterDeviceNeverAdded": "Este dispositivo Matter nunca se añadió. Quítalo y añádelo con su código de emparejamiento.",
+        "matterBridgeGone": "El puente Matter no está en marcha. Quita este dispositivo y añádelo de nuevo.",
+        "matterBridgeNoDevice": "El puente Matter no respondió por este dispositivo",
+        "matterBridgeNoAnswer": "El puente Matter no respondió",
+        "matterDeviceNoTake": "El dispositivo no aceptó eso",
+        "matterRemoteNoAct": "A un mando Matter no se le puede pedir eso",
+        "matterDeviceNoAct": "A un dispositivo Matter no se le puede pedir eso",
         "relayNotAnswering": "El relé de cámaras no responde",
         "relayNoVoice": "El relé de cámaras no aceptó la voz",
         "relayUpdating": "El relé de cámaras se está actualizando para poder llevar tu voz. Vuelve a probar en un minuto",
@@ -1035,6 +1066,28 @@
                 }
             }
         },
+        "matter": {
+            "label": "Luz, enchufe, interruptor o mando Matter",
+            "summary": "Luces, enchufes, interruptores y mandos compatibles con Matter, añadidos con el código o el QR de su app. Nada pasa por la nube.",
+            "note": "Polaris une el dispositivo como una app más, así que su app sigue funcionando. Luces y enchufes se encienden y apagan, regulan y cambian de color si el dispositivo puede. Las pulsaciones de un mando salen en su historial y pueden lanzar automatizaciones. Un dispositivo Thread necesita un router de borde Thread en tu red.",
+            "steps": {
+                "s0": "En la app del dispositivo, elige compartirlo con otra app (Matter). Configura antes un dispositivo nuevo en la app de su fabricante, para que esté en tu red.",
+                "s1": "Copia el código de 11 dígitos, o el texto bajo el QR que empieza por MT:.",
+                "s2": "Pégalo aquí y elige Conectar en pocos minutos."
+            },
+            "fields": {
+                "code": {
+                    "label": "Código Matter",
+                    "hint": "El código de 11 dígitos, o el texto del QR que empieza por MT:.",
+                    "placeholder": "3497-0112-332"
+                },
+                "host": {
+                    "label": "Dirección",
+                    "hint": "Solo si Polaris no lo encuentra por sí solo.",
+                    "placeholder": "192.0.2.10"
+                }
+            }
+        },
         "philips-dynalite": {
             "label": "Philips Dynalite (pasarela Dynet)",
             "summary": "Las áreas de iluminación de una red Dynalite, a través de su pasarela Ethernet. Nada pasa por la nube.",
@@ -1274,6 +1327,8 @@
         "notEmail": "Escribe un email completo, como nombre@ejemplo.com.",
         "notPort": "Escribe un número de puerto del 1 al 65535.",
         "notAreas": "Escribe números de área del 1 al 255, separados por comas, hasta 64.",
+        "matterCodeFormat": "Escribe el código de 11 dígitos, o el que empieza por MT:",
+        "matterCodeCheck": "Un dígito no es correcto. Compara el código con el que muestra el dispositivo",
         "macShort": "Una MAC tiene 12 dígitos.",
         "macReserved": "Esa no es la MAC de un dispositivo.",
         "chooseFile": "Elegir archivo",
@@ -1589,6 +1644,7 @@
             "switch": "Interruptor",
             "outlet": "Enchufe",
             "light": "Luz",
+            "remote": "Mando",
             "sensor": "Sensor",
             "climate": "Aire acondicionado",
             "air": "Purificador",
@@ -1604,6 +1660,7 @@
             "switch": "Interruptores y enchufes",
             "outlet": "Interruptores y enchufes",
             "light": "Luces",
+            "remote": "Mandos",
             "sensor": "Sensores",
             "climate": "Clima",
             "air": "Aire",
@@ -1703,6 +1760,12 @@
         "failedBecause": "{line} - {note}",
         "withNote": "{line} - {note}",
         "failed": "{line} - no terminó",
+        "presses": {
+            "short": "Botón {button} pulsado",
+            "double": "Botón {button} pulsado dos veces",
+            "triple": "Botón {button} pulsado tres veces",
+            "long": "Botón {button} mantenido"
+        },
         "readings": {
             "open": "Abierto",
             "closed": "Cerrado",
@@ -2030,6 +2093,7 @@
         "nothingTitle": "La cuenta no devolvió nada.",
         "nothingBody": "Comprueba que es la cuenta en la que están los dispositivos y que lo que se usó para conectarla puede verlos.",
         "nothingRead": "Sin lecturas",
+        "nothingPressed": "Sin pulsaciones",
         "notPlaced": "Sin ubicar",
         "disconnectBody": "Sus dispositivos se van con ella, y también todo lo que han hecho. Polaris no guarda copia de un edificio del que le han dicho que no es asunto suyo.",
         "disconnect": "Desconectar",
@@ -2241,6 +2305,13 @@
         "shareName": "Compartir {name}"
     },
     "deviceDialog": {
+        "replaces": "Reemplaza a",
+        "replacesNone": "Nada",
+        "replacesHint": "Elige la entrada antigua de una lámpara que reiniciaste o cambiaste. Su nombre, sala, grupos, automatizaciones, accesos compartidos e historial pasan a este, y la entrada antigua se elimina.",
+        "replaceConfirm": "Reemplazarlo",
+        "replacing": "Reemplazando",
+        "sourceName": "En la app del fabricante se llama \"{name}\".",
+        "useSourceName": "Usar ese nombre",
         "connected": "Conectado a través de la cuenta en la que está.",
         "readBack": "Todo lo demás se lee de esa cuenta.",
         "optional": "opcional",
@@ -2280,6 +2351,20 @@
         "deleteLabel": "Eliminar {label}",
         "confirmDeleteLabel": "Eliminar en todo",
         "deleteLabelUsed": "{count, plural, one {# automatización la usa y dejará de actuar sobre ella.} other {# automatizaciones la usan y dejarán de actuar sobre ella.}}"
+    },
+    "matterScan": {
+        "scan": "Escanear QR",
+        "typeInstead": "Escribir el código",
+        "title": "Escanear código QR",
+        "intro": "Apunta la cámara al código QR de Matter del dispositivo o de su app, o elige una foto de él.",
+        "start": "Abrir cámara",
+        "stop": "Parar cámara",
+        "upload": "Elegir una foto",
+        "noCamera": "No se pudo abrir ninguna cámara aquí. Elige una foto del código QR o escribe el código.",
+        "denied": "Se bloqueó el acceso a la cámara. Permítelo para este sitio en el navegador, elige una foto del código o escribe el código.",
+        "notFound": "No se encontró ningún código QR en esa foto. Prueba con una más nítida o escribe el código.",
+        "notPicture": "No se pudo leer ese archivo como una foto.",
+        "notMatter": "Ese código QR no es de Matter. Usa el del dispositivo o el de su app."
     },
     "connect": {
         "reconnectTitle": "Reconectar {name}",
@@ -2338,6 +2423,7 @@
             "again": "Buscar otra vez",
             "use": "Usar {name}",
             "noMac": "Sin MAC",
+            "vlan": "VLAN {vlan}",
             "copyMac": "Copiar MAC {mac}"
         }
     },
@@ -2521,8 +2607,8 @@
         "reasons": {
             "conditions": "Sus condiciones no se cumplían, así que no hizo nada.",
             "owner": "Quien la guardó ya no tiene los permisos que necesita aquí. Alguien que los tenga tiene que abrirla y guardarla de nuevo.",
-            "loop": "Parada: unas automatizaciones se lanzaban entre sí en bucle.",
-            "limited": "Retenida: saltó demasiadas veces en pocos minutos. Volverá a funcionar cuando se calme.",
+            "loop": "Parada: bucle detectado. Se activaba una y otra vez por sus propios cambios o por otras automatizaciones, así que se cortó.",
+            "limited": "Parada: saltó demasiadas veces en pocos minutos, parece un bucle. Volverá a funcionar cuando se calme.",
             "disabled": "Parada porque se apagó.",
             "edited": "Parada porque se cambiaron sus pasos mientras se ejecutaba.",
             "timedOut": "Parada: el dispositivo no llegó a tiempo.",
@@ -2533,7 +2619,7 @@
         "notes": {
             "deviceGone": "Ese dispositivo ya no está.",
             "owner": "Quien la guardó ya no puede usar los dispositivos de aquí.",
-            "loop": "No se lanzó: unas automatizaciones se lanzaban entre sí en bucle.",
+            "loop": "No se lanzó: bucle detectado. Unas automatizaciones se activaban sin fin entre sí.",
             "failed": "El dispositivo no respondió. No se cambió nada.",
             "notifyFailed": "No se pudo enviar el aviso.",
             "privacyFailed": "Una cámara no cambió su privacidad.",
@@ -2589,7 +2675,8 @@
             "sunEdge": "Elige tras, hasta o ambos.",
             "noTriggerPicked": "Elige al menos un disparador.",
             "triggerGone": "Nombra un disparador que ya no está. Desmárcalo.",
-            "allExcluded": "Todo lo de ahí queda fuera."
+            "allExcluded": "Todo lo de ahí queda fuera.",
+            "mirrorNeedsTwo": "Elige al menos dos dispositivos a igualar."
         },
         "notice": {
             "title": "Automatización: {name}"
@@ -2827,6 +2914,7 @@
                 "switch": "{count, plural, one {# interruptor} other {# interruptores}}",
                 "outlet": "{count, plural, one {# enchufe} other {# enchufes}}",
                 "light": "{count, plural, one {# luz} other {# luces}}",
+                "remote": "{count, plural, one {# mando} other {# mandos}}",
                 "sensor": "{count, plural, one {# sensor} other {# sensores}}",
                 "appliance": "{count, plural, one {# electrodoméstico} other {# electrodomésticos}}",
                 "litter": "{count, plural, one {# arenero} other {# areneros}}",
@@ -2864,6 +2952,10 @@
             },
             "follow": {
                 "title": "Si cambia uno, ajustar otro"
+            },
+            "mirror": {
+                "title": "Sincronizar dispositivos",
+                "name": "Sincronizar {names}"
             }
         },
         "settingOn": "{option} activado",
@@ -3065,6 +3157,18 @@
             "title": "Nueva automatización",
             "hint": "Ponle nombre y móntala con todos los disparadores y pasos: dispositivos, webhooks y más. No se ejecuta hasta publicarla.",
             "create": "Crear"
+        },
+        "mirror": {
+            "action": "Igualar al que cambió",
+            "note": "Cada dispositivo de aquí se enciende o apaga igual que el que acaba de cambiar. Si ya está así, no se toca.",
+            "devices": "Dispositivos a igualar",
+            "device": "Dispositivo {number}",
+            "hint": "Cuando uno de ellos se enciende o se apaga, los demás lo siguen. No vuelve atrás en bucle.",
+            "noDevices": "Añade al menos dos dispositivos que se enciendan y apaguen para usar esto."
+        },
+        "loops": {
+            "self": "Esta automatización puede volver a activarse a sí misma y seguir sin parar. Añade una condición, o cambia lo que acciona.",
+            "ring": "Esta automatización y {names} podrían activarse sin fin unas a otras en bucle. Añade una condición a una de ellas."
         }
     },
     "overview": {
@@ -3514,5 +3618,25 @@
         },
         "failed": "No se pudieron leer las rutas. Se actualizan solas en unos segundos.",
         "loading": "Midiendo rutas"
+    },
+    "lightGroups": {
+        "title": "Grupos de luces",
+        "new": "Nuevo grupo",
+        "edit": "Editar grupo",
+        "controls": "Controles",
+        "name": "Nombre",
+        "namePlaceholder": "Salón",
+        "members": "Luces",
+        "noLights": "Aún no hay luces en este lugar.",
+        "sync": "Sincronizar",
+        "synced": "Enlazado",
+        "syncHint": "Enciende, atenúa o colorea una luz y las demás la siguen, en cualquier sentido.",
+        "count": "{count, plural, one {# luz} other {# luces}}",
+        "lit": "{lit} de {total} encendidas",
+        "switchName": "Cambiar {name}",
+        "delete": "Eliminar grupo",
+        "deleteHint": "Las luces siguen como estaban, sin este grupo.",
+        "notDone": "No lo siguieron: {names}",
+        "unreachable": "Ninguna luz del grupo responde ahora mismo."
     }
 }

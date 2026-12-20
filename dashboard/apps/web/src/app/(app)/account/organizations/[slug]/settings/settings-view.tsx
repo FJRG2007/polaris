@@ -33,6 +33,7 @@ import { OrgPicturesCard } from "@/app/(app)/account/avatar-card";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { orgValidationMessage } from "@/app/(app)/account/organizations/org-validation";
 import { OrgSuccessorCard, type OrgSuccessorPerson } from "./successor-card";
+import { ExternalSharingCard } from "./sharing-card";
 import { NameTagEditor, type NameTagFormValue } from "@/components/name-tags/name-tag-editor";
 import {
     changeOrgSlugAction,
@@ -72,6 +73,7 @@ export function SettingsView({
     nameTagStaff,
     orgImage,
     sealedDevices,
+    externalSharing,
     sessionLimits = null
 }: {
     org: OrgDetail;
@@ -102,6 +104,8 @@ export function SettingsView({
      *  and the instance's own; null while sealed chat is off or for somebody who
      *  cannot manage it. */
     sealedDevices: { days: number | null; instance: number } | null;
+    /** How far what the organization owns may be shared beyond its roster. */
+    externalSharing: core.ExternalSharingLevel;
     /** The organization's session limits and what the instance sets above them;
      *  null for somebody who cannot manage them. */
     sessionLimits?: { value: SessionLimitLayer; inherited: EffectiveSessionLimits } | null;
@@ -150,6 +154,7 @@ export function SettingsView({
                         changes what people see rather than what the
                         organization is called. */}
                     {chatOffered && <ChatCard orgId={org.id} isolated={chatIsolated} onRun={run} />}
+                    <ExternalSharingCard orgId={org.id} level={externalSharing} />
                     {sealedDevices && <SealedDevicesCard orgId={org.id} {...sealedDevices} />}
                     {sessionLimits && (
                         <SessionLimitsCard

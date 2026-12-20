@@ -116,6 +116,47 @@ function nameFromScopes(scopes: string): string | null {
     }
 }
 
+/** The camera one probe answer describes, or null when it names no address. */
+function cameraFromAnswer(xml: string): DiscoveredCamera | null {
+    const xaddrs = tagValue(xml, "XAddrs") ?? "";
+    const scopes = tagValue(xml, "Scopes") ?? "";
+    // A device lists every address it answers on, its own LAN one first.
+    const first = xaddrs.split(/\s+/).find((value) => value.startsWith("http"));
+    if (!first) return null;
+    let address: string;
+    let port: number;
+    try {
+        const url = new URL(first);
+        address = url.hostname;
+        port = url.port ? Number.parseInt(url.port, 10) : 80;
+    } catch {
+        return null;
+    }
+    return {
+        address,
+        onvifPort: port,
+        name: nameFromScopes(scopes),
+        vendor: vendorFromScopes(`${scopes} ${xml}`),
+        via: "probe",
+        ports: [port]
+    };
+}
+
+/**
+ * What answers a probe sent out of the isolated networks Polaris holds a leg on.
+ * This process cannot send multicast out of a leg - it sits behind docker's
+ * bridge - so the host daemon sends it. Nothing, quietly, where there is no
+ * daemon, no leg, or a dashboard that predates the service.
+ */
+async function probeLegs(windowMs: number): Promise<DiscoveredCamera[]> {
+    try {
+        const answers = await host.networkLegs.probeLegs(probeMessage(), windowMs);
+        return answers.flatMap((answer) => cameraFromAnswer(answer.body) ?? []);
+    } catch {
+        return [];
+    }
+}
+
 /**
  * Ask the network what cameras are on it.
  *
@@ -125,6 +166,13 @@ function nameFromScopes(scopes: string): string | null {
  * it is why the sweep below exists.
  */
 export async function probeNetwork(windowMs = PROBE_WINDOW_MS): Promise<DiscoveredCamera[]> {
+    const [own, legs] = await Promise.all([probeOwn(windowMs), probeLegs(windowMs)]);
+    const merged = new Map(own.map((camera) => [camera.address, camera] as const));
+    for (const camera of legs) merged.set(camera.address, camera);
+    return [...merged.values()];
+}
+
+async function probeOwn(windowMs: number): Promise<DiscoveredCamera[]> {
     return new Promise((resolve) => {
         const found = new Map<string, DiscoveredCamera>();
         const socket = createSocket({ type: "udp4", reuseAddr: true });
@@ -139,29 +187,8 @@ export async function probeNetwork(windowMs = PROBE_WINDOW_MS): Promise<Discover
 
         socket.on("error", finish);
         socket.on("message", (message) => {
-            const xml = message.toString("utf8");
-            const xaddrs = tagValue(xml, "XAddrs") ?? "";
-            const scopes = tagValue(xml, "Scopes") ?? "";
-            // A device lists every address it answers on, its own LAN one first.
-            const first = xaddrs.split(/\s+/).find((value) => value.startsWith("http"));
-            if (!first) return;
-            let address: string;
-            let port: number;
-            try {
-                const url = new URL(first);
-                address = url.hostname;
-                port = url.port ? Number.parseInt(url.port, 10) : 80;
-            } catch {
-                return;
-            }
-            found.set(address, {
-                address,
-                onvifPort: port,
-                name: nameFromScopes(scopes),
-                vendor: vendorFromScopes(`${scopes} ${xml}`),
-                via: "probe",
-                ports: [port]
-            });
+            const camera = cameraFromAnswer(message.toString("utf8"));
+            if (camera) found.set(camera.address, camera);
         });
 
         socket.bind(() => {

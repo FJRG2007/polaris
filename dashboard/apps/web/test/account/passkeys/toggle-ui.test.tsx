@@ -20,6 +20,9 @@ const actions = vi.hoisted(() => ({
     passkeyToggleChallengeAction: vi.fn(),
     setPasskeyEnabledAction: vi.fn()
 }));
+vi.mock("@/app/oauth/passkey-place-actions", () => ({
+    passkeyPlace: async () => ({ main: null, onMain: false, related: false })
+}));
 vi.mock("@/app/(app)/account/security/passkey-actions", () => actions);
 const ceremony = vi.hoisted(() => ({
     assertWithPasskey: vi.fn(),
@@ -49,6 +52,8 @@ function passkey(id: string, name: string, overrides: Partial<PasskeyView> = {})
         id,
         name,
         host: "localhost",
+        hosts: ["localhost"],
+        relatedHosts: [],
         browser: "Chrome",
         os: "Windows",
         ip: null,
@@ -65,7 +70,7 @@ const LAPTOP = passkey("0190a000-0000-7000-8000-000000000001", "Laptop");
 const KEY = passkey("0190a000-0000-7000-8000-000000000002", "USB key", {
     disabledAt: "2026-11-02T00:00:00.000Z"
 });
-const SUMMARY = { total: 2, enabled: 1, hosts: ["localhost"] };
+const SUMMARY = { total: 2, enabled: 1, hosts: ["localhost"], relatedHosts: [] };
 const assertion = { id: "cred", rawId: "cred", type: "public-key", response: {} };
 
 afterEach(() => {
@@ -88,8 +93,8 @@ describe("a disabled passkey in the table", () => {
         expect(within(disabled).getAllByText("Disabled").length).toBeGreaterThan(0);
         expect(disabled.textContent).toContain("2026-11-02T00:00:00.000Z");
         expect(row("Laptop").className).not.toContain("text-muted-foreground");
-        expect(within(disabled).getByRole("button", { name: "Enable USB key" })).toBeTruthy();
-        expect(within(row("Laptop")).getByRole("button", { name: "Disable Laptop" })).toBeTruthy();
+        expect(within(disabled).getByRole("switch", { name: "Enable USB key" })).toBeTruthy();
+        expect(within(row("Laptop")).getByRole("switch", { name: "Disable Laptop" })).toBeTruthy();
     });
 
     it("is turned back on with an assertion from that same passkey", async () => {
@@ -100,7 +105,7 @@ describe("a disabled passkey in the table", () => {
             wrapper: MessagesWrapper
         });
 
-        fireEvent.click(screen.getByRole("button", { name: "Enable USB key" }));
+        fireEvent.click(screen.getByRole("switch", { name: "Enable USB key" }));
         fireEvent.click(await screen.findByRole("button", { name: "Confirm with USB key" }));
 
         await waitFor(() =>
@@ -122,7 +127,7 @@ describe("a disabled passkey in the table", () => {
             wrapper: MessagesWrapper
         });
 
-        fireEvent.click(screen.getByRole("button", { name: "Enable USB key" }));
+        fireEvent.click(screen.getByRole("switch", { name: "Enable USB key" }));
         fireEvent.click(await screen.findByRole("button", { name: "Use another way" }));
         const field = await screen.findByLabelText("Authenticator code");
         fireEvent.change(field, { target: { value: "123456" } });
@@ -147,7 +152,7 @@ describe("a disabled passkey in the table", () => {
             wrapper: MessagesWrapper
         });
 
-        fireEvent.click(screen.getByRole("button", { name: "Disable Laptop" }));
+        fireEvent.click(screen.getByRole("switch", { name: "Disable Laptop" }));
         fireEvent.click(await screen.findByRole("button", { name: "Confirm with Laptop" }));
         expect((await screen.findByRole("alert")).textContent).toContain("could not be verified");
     });
@@ -156,15 +161,16 @@ describe("a disabled passkey in the table", () => {
 describe("the floor of passkeys that stay on", () => {
     it("offers turning off the last required passkey disabled, with the reason", () => {
         render(<PasskeysCard summary={SUMMARY} floor={1} />, { wrapper: MessagesWrapper });
-        const off = within(row("Laptop")).getByRole("button", {
+        const off = within(row("Laptop")).getByRole("switch", {
             name: "Disable Laptop"
         }) as HTMLButtonElement;
         expect(off.disabled).toBe(true);
-        expect(off.title).toMatch(/Keep at least 1 passkey enabled/);
+        expect(off.getAttribute("aria-checked")).toBe("true");
+        expect(off.closest("span")!.title).toMatch(/Keep at least 1 passkey enabled/);
         // Turning the disabled one back on is never held.
         expect(
             (
-                within(row("USB key")).getByRole("button", {
+                within(row("USB key")).getByRole("switch", {
                     name: "Enable USB key"
                 }) as HTMLButtonElement
             ).disabled

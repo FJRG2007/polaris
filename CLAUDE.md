@@ -107,7 +107,11 @@ while that container is healthy, so desktop sessions fall back to the 100 below
 when it is not), 100 path prefixes with no host of their own (`/api/deploy/ws`, `/livekit`,
 the router app's `/inform` for an access point or switch it manages natively), 60 the tailnet app paths
 (`/.polaris-ts/<port>/` on the machine's ts.net name), 50 the dashboard's public hostnames and an
-installed app's own custom-domain routes, 10 the compose-label catch-all.
+installed app's own custom-domain routes, 20-45 a deployed app's routers (40 for
+a hostname, +5 under a path prefix, -20 for a wildcard, +1 for a path-scoped
+limit; 100 instead of 40 when pushed onto a server's edge) with each one's
+exposure deny router 8 above it (`exposure-deny.ts`, so at most 53 here and 113
+there), 10 the compose-label catch-all.
 
 One malformed file in Traefik's dynamic directory freezes the whole edge on its
 last good configuration, silently. Generated route files are rendered by a pure
@@ -191,10 +195,11 @@ sourced mark instead of a redrawn icon - see `docs/notes/brand-pickers.md`.
 
 ## An add dialog refuses a repeat, not just its own save
 
-Every "add" screen that keeps a list - hosts, servers, router equipment, VPN
-servers, email senders, mail-server domains, NAS shares, network-filter
-devices, external analytics sites, notification destinations, and project and
-signed webhooks - shares one comparison instead of each writing its own:
+Every "add" screen that keeps a list - hosts, servers, router equipment,
+router sites, VPN servers, email senders, mail-server domains, NAS shares,
+network-filter devices, external analytics sites, notification destinations,
+task statuses, project and signed webhooks, and Drive limit overrides -
+shares one comparison instead of each writing its own:
 `listEntryKey`/`emailEntryKey`/`findListed` in `apps/web/src/lib/list-entry.ts`.
 An address compares with its scheme, host case, a trailing dot or slash and the
 scheme's default port ignored (`https://x/`, `x` and `http://x:80` are one
@@ -219,6 +224,12 @@ there. An email compares trimmed and lowercased.
   (`lib/passkey-directory.ts`), which narrows by the name's longest word
   before comparing whole (`passkeyNameKey`), bounded by the same
   `LISTED_SCAN_LIMIT`, rather than going through `listEntryKey`/`findListed`.
+  A Drive limit override asks the server for the same reason - the admin
+  table reads a page at a time, filtered by a search, so the dialog never
+  holds the full list either - but its scope and subject already form a
+  unique key, so `driveOverrideListedAction` (`drive/settings/limits-actions.ts`)
+  answers with a direct lookup (`findOverride`, `lib/drive/limits-service.ts`)
+  instead of a scan.
 - **The server checks again on save**, because the dialog's list can be stale,
   and for notification destinations and both kinds of webhooks it is the only
   place a repeat can be caught at all - their URL is stored encrypted, so the
@@ -226,6 +237,11 @@ there. An email compares trimmed and lowercased.
   encrypted, or the comparison is loose) reads the newest `LISTED_SCAN_LIMIT`
   (500) rows instead of every one. A passkey's name is checked again by the
   registration ceremony itself (`assertPasskeyNameFree`, `packages/auth/src/auth.ts`).
+  A Drive limit override's add path (`saveOverride`'s `adding` option,
+  `lib/drive/limits-service.ts`) inserts instead of upserting, and leans on
+  the scope/subject unique index itself - a clash raises
+  `DriveLimitRefused("listed")` from the constraint (Prisma code `P2002`),
+  never a scan.
 - **Adding or renaming an external analytics site runs inside a transaction
   under a per-owner `pg_advisory_xact_lock`** (`analytics-service.ts`), with
   the hostname check inside that lock, so two requests racing at once cannot
@@ -233,6 +249,27 @@ there. An email compares trimmed and lowercased.
 - A new add dialog with a list of its own reuses this pair instead of writing
   another comparison; `findListed` takes the entry's own `keyOf`, so a list of
   objects - not bare strings - still compares through the same key.
+
+## A password field fills itself in, one way
+
+A new password field's "Generate" button, what each context generates, and the
+Wi-Fi breach check on top - see `docs/notes/password-generate.md`.
+
+## The network never depends on Polaris
+
+Restarting, updating or losing Polaris must not take down the internet, the LAN
+or the Wi-Fi, not even for a moment.
+
+- **The router and the access points hold everything they need to run alone**:
+  addresses, DHCP, DNS, routes, line checks, Wi-Fi keys. Nothing a device needs to
+  get online may be answered only by a Polaris container.
+- **Boot and update code never writes to a router or an access point.** Only an
+  Apply somebody pressed does.
+- **An Apply leaves alone what would interrupt a connected device**, and where it
+  cannot, the confirmation says so before anything is sent. `vlan-filtering` is the
+  known one: MikroTik warns it can reset the switch chip and drop every Ethernet
+  port, so it is set only for a network with a port of its own
+  (`needsVlanFiltering` in `lib/router/equipment/networks.ts`).
 
 ## Agent session environment
 
@@ -416,7 +453,7 @@ narrow width, a larger text size, zoom or a longer translation the buttons run
 past the dialog's edge and under whatever sits beside them. The share dialog's
 Cancel/Share row and its Copy link/History group did exactly that, and the
 group's own `min-w-0` let it shrink below its buttons' width on top of it
-(`docs/bugs/BUG-0380-dialog-footer-buttons-spill.md`).
+(`docs/bugs/dashboard/BUG-0380-dialog-footer-buttons-spill.md`).
 
 - **Every row of buttons wraps.** An end-aligned row whose first child is a
   button, or a spread footer ruled off with `border-t` that opens with a
@@ -456,10 +493,23 @@ modded content never sets back, kicks or freezes a player.
   `roomClosed()` (`chat/call-diagnosis.ts`); only a real loss may say "lost the
   call server". A notice that blames the server for something this page did is
   the bug, however the timing looks next to an update.
-- **Anything a long-lived tab calls on a timer is a route, never a server
-  action** - an update renames every action under an open tab. The seat
-  heartbeat (`chat/call-seat.ts`) is the model, and a 410 from it re-seats the
-  tab instead of giving up.
+- **Anything a long-lived tab calls, on a timer or on a press, is a route,
+  never a server action** - an update renames every action under an open tab,
+  so a server-action call from a page open since before it fails, and keeps
+  failing after "Try again" too, since the id it asks for no longer exists.
+  The seat heartbeat (`chat/call-seat.ts`) is the model, and the account
+  switcher (`lib/device-account-requests.ts`, routed through
+  `api/account/device-accounts/[op]`) followed it for the same reason. A seat
+  found `gone` is asked for back (`takeSeatBack`) before the call ends; only
+  the server's refusal (410) of that retry ends it - no answer, a 502, or the
+  seat route's own 503 while the call server or the database is away is left
+  to the next heartbeat, and somebody who hangs up mid-retry is not put back.
+- **An `EventSource` that gives up does not reconnect itself** - it closes for
+  good on a non-stream answer, such as the edge's 502 during a roll-over, and a
+  tab with a dead stream never hears the roster move, a call end, or its own
+  seat being taken. Follow a long-lived stream through `followCallStream`
+  (`chat/call-stream.ts`), which reopens it on a backoff until the caller says
+  the call is over, rather than a bare `new EventSource`.
 
 ## A service billed per request
 
@@ -550,6 +600,18 @@ it off did nothing.
 
 Electron-specific performance pitfalls (process bursts, GPU compositing, shortcut syncing, zip inflation, IPC blocking, release tagging) - see `docs/notes/desktop-app.md`.
 
+**The Desktop workflow (`.github/workflows/desktop.yml`) starts for every
+dashboard file the app is built from**, not only the directories someone
+remembered to list - a dashboard package the app compiles once changed
+without starting this check, and main stayed broken for everyone else's
+change. `clients/desktop/test/build/workflow-paths.test.ts` asks `tsc
+--listFilesOnly` for the compiler's own file list and fails, naming the
+missing path, when one of those files is not covered by the workflow's
+`push`/`pull_request` path filters (read with
+`.github/scripts/workflow-triggers.mjs`, GitHub's own glob rules). Add a new
+dashboard source the desktop build reaches by letting this test name the path
+to add, not by guessing the filter by hand.
+
 ## Code sessions
 
 A state that holds a slot needs a way out. Idle sessions (the agent finished its
@@ -560,6 +622,16 @@ forever behind yesterday's conversations, its container waiting for a
 idle sessions first (`makeRoom` in `apps/web/src/lib/agents/session-queue.ts`),
 and a session that still has to wait says why, where it stands, and offers
 Cancel.
+
+A session `makeRoom` stops this way is marked `retiredAt`, never a plain
+`stopped` - the one state a person's own Stop also lands on. The distinction
+matters because a session somebody stopped never starts again on its own: a
+webhook, a schedule, another session, or a tool call from Polar's chat all
+refuse a message into it (`deliverIntoSession` in `session-deliver.ts`,
+`DeliveryRefusal: "stopped"`), and only the person sending from a Polaris
+screen can revive it. A session Polaris retired to free a slot has no such
+person behind its stop, so the same automatic delivery is allowed to start it
+again - `retiredAt` is cleared the moment it does (`reopenSessionRecord`).
 
 ## Polar's two account-level locks
 

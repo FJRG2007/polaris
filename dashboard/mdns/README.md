@@ -25,7 +25,10 @@ read-only `awk` in this container to read it
 (`lib/storage-whereabouts/neighbours.ts` in the web app). The same table is how
 Places follows a device given by its hardware (MAC) address to the IP it
 answers on now (`apps/places/src/lib/integrations/mac-locate.ts`), reached
-through `host.hostNetwork.readNeighbourTable()` rather than reading it twice. An
+through `host.hostNetwork.readNeighbourTable()` rather than reading it twice.
+The Router app reads it too, to tell routers at the same address apart by MAC
+and to know which LAN hosts to ask about a UniFi controller
+(`lib/router/discovery/service.ts`). An
 install with no `mdns` container running - the limited edition, or host
 networking unavailable - simply has no neighbor table to read, and a storage
 is then identified by its SMB answer alone, and a device by MAC only where its

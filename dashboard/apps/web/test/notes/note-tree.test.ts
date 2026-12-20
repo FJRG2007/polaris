@@ -28,6 +28,7 @@ let rows: Row[] = [];
 let folders: { id: string; spaceId: string | null }[] = [];
 const update = vi.fn(async (_args: unknown) => ({ count: 1 }));
 const updateMany = vi.fn(async (_args: unknown) => ({ count: 1 }));
+const restamp = vi.fn(async (_args: unknown) => ({ count: 1 }));
 
 vi.mock("@polaris/db", () => ({
     prisma: {
@@ -41,7 +42,8 @@ vi.mock("@polaris/db", () => ({
             }): Promise<Row[]> => {
                 const wanted = rows.filter(
                     (row) =>
-                        (args.where.archived === undefined || row.archived === args.where.archived) &&
+                        (args.where.archived === undefined ||
+                            row.archived === args.where.archived) &&
                         (args.where.spaceId === undefined || row.spaceId === args.where.spaceId)
                 );
                 // The real query orders by pinned then updatedAt; the service
@@ -57,6 +59,8 @@ vi.mock("@polaris/db", () => ({
             update,
             updateMany
         },
+        accessGrant: { updateMany: restamp },
+        noteSpace: { findUnique: async () => ({ orgId: "org-1" }) },
         noteFolder: {
             findUnique: async (args: { where: { id: string } }) =>
                 folders.find((folder) => folder.id === args.where.id) ?? null
@@ -84,8 +88,11 @@ function row(id: string, parentId: string | null, extra: Partial<Row> = {}): Row
 }
 
 /** A move as the action sends one: every destination named together. */
-const move = (noteId: string, parentId: string | null, extra: Partial<{ spaceId: string | null; folderId: string | null }> = {}) =>
-    notes.moveNote("u1", { noteId, parentId, spaceId: null, folderId: null, ...extra });
+const move = (
+    noteId: string,
+    parentId: string | null,
+    extra: Partial<{ spaceId: string | null; folderId: string | null }> = {}
+) => notes.moveNote("u1", { noteId, parentId, spaceId: null, folderId: null, ...extra });
 
 beforeEach(() => {
     vi.clearAllMocks();
@@ -228,5 +235,24 @@ describe("moving a note", () => {
                 data: { spaceId: "s1", folderId: null }
             })
         );
+        expect(restamp).toHaveBeenCalledWith({
+            where: {
+                subjectType: "note.note",
+                subjectId: { in: ["a", "a-child", "a-grandchild"] }
+            },
+            data: { orgId: "org-1" }
+        });
+    });
+
+    it("takes its shares out of the organization when it comes back to a personal shelf", async () => {
+        rows = [row("a", null, { spaceId: "s1" })];
+        expect(await move("a", null)).toBeNull();
+        expect(restamp).toHaveBeenCalledWith(expect.objectContaining({ data: { orgId: null } }));
+    });
+
+    it("leaves the shares alone when it stays on its shelf", async () => {
+        rows = [row("a", null), row("b", null)];
+        expect(await move("a", "b")).toBeNull();
+        expect(restamp).not.toHaveBeenCalled();
     });
 });

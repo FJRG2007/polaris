@@ -10,11 +10,13 @@
 
 import { prisma } from "@polaris/db";
 import { shelfFilter } from "@/lib/shelf";
+import { REPEAT_WINDOW_MS, derivedDedupKey } from "@/lib/notifications/alert-identity";
 import { noticeDetails, type NoticeDetail } from "@/lib/notifications/notice-details";
 import { eventFallbackHref, notificationEvent } from "@polaris/core";
 import type { NotificationLevel } from "@polaris/core";
 
 export type { NotificationLevel };
+export { REPEAT_WINDOW_MS };
 
 /**
  * Who the alert went to. Deliberately coarse: a recipient learns that others
@@ -51,6 +53,11 @@ export interface NotificationInput {
      * What makes this alert the same as an earlier one. Given with `repeat`, a
      * repeat raised inside the window folds into that row - its count goes up
      * and it moves to the top - instead of writing another.
+     *
+     * Left out, an exact repeat (same type, words, link and shelf) still folds
+     * for `REPEAT_WINDOW_MS`: a checker on a clock cannot fill the bell by
+     * forgetting this. `null` for an alert that carries what a person wrote
+     * (a mention, an invitation, a share): two identical ones are two messages.
      */
     dedupKey?: string | null;
     /** How repeats and bursts are folded; only read with `dedupKey`. */
@@ -246,7 +253,15 @@ function rowData(input: NotificationInput, now: Date) {
  * repeat does can chime, because the client chimes only for an id it has not
  * seen yet.
  */
-export async function createNotification(input: NotificationInput): Promise<NotificationOutcome> {
+export async function createNotification(raw: NotificationInput): Promise<NotificationOutcome> {
+    const input: NotificationInput =
+        raw.dedupKey === undefined
+            ? {
+                  ...raw,
+                  dedupKey: derivedDedupKey(raw),
+                  repeat: raw.repeat ?? { windowMs: REPEAT_WINDOW_MS }
+              }
+            : raw;
     try {
         const now = new Date();
         if (input.dedupKey && input.once && !input.repeat) {
@@ -312,6 +327,7 @@ async function foldRepeat(
             body: input.body ?? null,
             ...(input.href !== undefined ? { href: input.href } : {}),
             level: input.level ?? "info",
+            actionRequired: input.actionRequired ?? false,
             metadata: input.metadata ? JSON.stringify(input.metadata) : null,
             repeatCount: { increment: 1 },
             createdAt: now,

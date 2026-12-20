@@ -21,6 +21,7 @@ import { STICKY_COOKIE } from "@polaris/deploy";
 import { writeDynamicFile } from "@/lib/traefik-dynamic";
 import { encodeGuardRule, signEdgeOrigin } from "@polaris/core/waf";
 import { NO_ROUTES_FILE } from "@polaris/core";
+import * as exposure from "@/lib/deploy/exposure-deny";
 import type { AppEdgeConfig, WafCustomRule, WafFrameRule, WafPrincipalGrant } from "@polaris/core";
 import {
     declaresFraming,
@@ -399,8 +400,7 @@ function routeMiddlewares(
             // the guard cannot merge for gets the fallback header instead.
             frameAncestors:
                 isProxied && framedByGuard(route, options) ? route.frameAncestors : undefined,
-            frameRules:
-                isProxied && framedByGuard(route, options) ? route.frameRules : undefined,
+            frameRules: isProxied && framedByGuard(route, options) ? route.frameRules : undefined,
             presets: route.presets ?? [],
             rules: route.rules ?? []
         });
@@ -710,7 +710,8 @@ function vacantRouters(
     const ruleOf = (list: readonly string[]): string =>
         list
             .map(
-                (zone) => `HostRegexp(\`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?[.]${hostPattern(zone)}$\`)`
+                (zone) =>
+                    `HostRegexp(\`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?[.]${hostPattern(zone)}$\`)`
             )
             .join(" || ");
     // An empty rule: no denylist, no login, no inspection. It exists so the guard runs
@@ -821,13 +822,17 @@ export function renderDynamicConfig(
             continue;
         const name = `polaris-app-${route.id}`;
         const dial = `${route.dialHost}:${route.dialPort}`;
+        defs.set(exposure.EXPOSURE_HEADERS_MIDDLEWARE, exposure.exposureHeadersDefinition());
+        defs.set(exposure.EXPOSURE_DENY_MIDDLEWARE, exposure.exposureDenyDefinition());
         const edge = edgeChain({ ...route, hostname }, name, defs, options);
         // First in the chain, so it wraps the rest of it and the service behind it. It
         // only ever fires on a status the app never returned, so nothing else in the
         // chain is affected by sitting inside it.
         const appMw = [
             ...(vacant ? [route.asleep === true ? VACANT_ASLEEP_ERRORS : VACANT_ERRORS] : []),
-            ...routeMiddlewares(route, name, defs, options, edge)
+            ...routeMiddlewares(route, name, defs, options, edge),
+            // Last, so it strips the headers whatever an earlier middleware added.
+            exposure.EXPOSURE_HEADERS_MIDDLEWARE
         ];
         const appMwLine = appMw.length > 0 ? `\n      middlewares: [${appMw.join(", ")}]` : "";
         const rule = yamlQuote(routeRule(route, hostname));
@@ -842,6 +847,11 @@ export function renderDynamicConfig(
         const secure = route.certResolver !== "none";
         routers.push(
             `    ${name}:\n      rule: ${rule}\n      entryPoints: [${secure ? "websecure" : "web"}]${rank}\n      service: ${name}${appMwLine}${secure ? tls : ""}`
+        );
+        // The paths no app may answer (repository metadata, env files, source maps,
+        // dumps) are refused by the edge itself, ranked above every router of the app.
+        routers.push(
+            `    ${name}-exposure:\n      rule: ${yamlQuote(exposure.exposureRule(routeRule(route, hostname)))}\n      entryPoints: [${secure ? "websecure" : "web"}]\n      priority: ${rankOf(route, options, exposure.EXPOSURE_RANK_BUMP)}\n      service: ${exposure.EXPOSURE_DENY_SERVICE}\n      middlewares: [${exposure.EXPOSURE_DENY_MIDDLEWARE}]${secure ? tls : ""}`
         );
         // A path-scoped limit is a router of its own over just that path, one rank
         // above the route it narrows, carrying the same chain plus its own limit - so
@@ -862,6 +872,7 @@ export function renderDynamicConfig(
                         m !== "polaris-waf-guard" &&
                         m !== VACANT_ERRORS &&
                         m !== VACANT_ASLEEP_ERRORS &&
+                        m !== exposure.EXPOSURE_HEADERS_MIDDLEWARE &&
                         !m.endsWith("-waf-ctx") &&
                         !edge.late.includes(m)
                 ),
@@ -879,7 +890,8 @@ export function renderDynamicConfig(
         else services.push(serviceBlock(name, route, upstream));
     }
     // Last, so it loses the length-ranked tie to every app router above it.
-    if (zones.length > 0) routers.push(...vacantRouters(zones, defs, new Set(options.vacantSecureZones ?? [])));
+    if (zones.length > 0)
+        routers.push(...vacantRouters(zones, defs, new Set(options.vacantSecureZones ?? [])));
     if (routers.length === 0) return NO_ROUTES_FILE;
     const middlewares = [...defs.values()].join("\n");
     return `http:\n  routers:\n${routers.join("\n")}\n  services:\n${services.join("\n")}\n  middlewares:\n${middlewares}\n`;

@@ -161,6 +161,8 @@
             "denied": "Could not save - you may not have write access here.",
             "locked": "This file is locked.",
             "nameTaken": "A file with that name was just added here. Pick another name.",
+            "fileTooLarge": "This file is larger than your upload limit.",
+            "storageFull": "Your Drive storage is full. Delete files and empty the trash, or ask an administrator for more space.",
             "failed": "Could not save this file.",
             "prepareFailed": "Could not prepare this file.",
             "nameEmpty": "Enter a file name",

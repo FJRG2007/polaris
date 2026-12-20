@@ -67,6 +67,8 @@ import {
     MessagesSquare,
     MonitorSmartphone,
     Network,
+    MapPin,
+    RadioTower,
     NotebookPen,
     PartyPopper,
     RefreshCw,
@@ -130,6 +132,7 @@ import {
     Grid2x2,
     Layers,
     Zap,
+    Flame,
     type LucideIcon
 } from "lucide-react";
 import { TOOL_GROUPS } from "@/lib/tools/catalog";
@@ -378,6 +381,9 @@ const CORE_APPS: AppEntry[] = [
     },
     {
         id: "chat",
+        // Missed calls, invitations, join requests and message reminders. The
+        // messages themselves are muted by the `chat` app hold.
+        notificationGroups: ["chat"],
         category: "communication",
         label: "Chat", // i18n-ignore
         description: "Channels, direct messages and calls with the people here", // i18n-ignore
@@ -425,8 +431,9 @@ const CORE_APPS: AppEntry[] = [
          * deployment's default for it under Management > Roles.
          */
         id: "polar",
-        // Agent sessions run in Polar Code and their notices open there.
-        notificationGroups: ["polar", "agents"],
+        // Agent sessions run in Polar Code and their notices open there, so
+        // their alerts are listed in Polar's group.
+        notificationGroups: ["polar"],
         category: "work",
         label: "Polar", // i18n-ignore
         description: "Ask about any page, and have things done with your access", // i18n-ignore
@@ -1888,25 +1895,9 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             keywords: ["tokens", "webhook urls", "credentials", "passwords"]
         },
         // The repository bot: an agent that reviews pull requests and works
-        // issues when GitHub says something happened. Its rules are ordinary
-        // automations; these are the repositories it is on and how it runs.
-        {
-            label: "Repositories", // i18n-ignore
-            href: "/automations/code-review",
-            needs: "agents.read",
-            icon: FolderGit2,
-            group: CODE_REVIEW_GROUP,
-            keywords: [
-                "code review",
-                "coding agent",
-                "repos",
-                "pull requests",
-                "issues",
-                "github",
-                "where it runs",
-                "runners"
-            ]
-        },
+        // issues when GitHub says something happened. Which repositories it is
+        // on moved to Polar's settings (the "Code review" entry under Polar);
+        // its runs and detailed settings stay here.
         {
             label: "Agent runs", // i18n-ignore
             href: "/automations/code-review/runs",
@@ -1969,6 +1960,24 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             icon: Settings,
             hidden: true,
             keywords: ["memory", "tools", "mcp", "connectors", "web search", "polar"]
+        },
+        // Which repositories Polar reviews on its own, moved here from
+        // Automations (the old address redirects).
+        {
+            label: "Code review", // i18n-ignore
+            href: "/polar/settings/code-review",
+            needs: "agents.read",
+            icon: FolderGit2,
+            hidden: true,
+            keywords: [
+                "code review",
+                "repositories",
+                "repos",
+                "pull requests",
+                "merge requests",
+                "github",
+                "gitlab"
+            ]
         },
         // What Polar may do without asking first: the "Always allow" answers
         // from its approval card, each with Revoke.
@@ -2729,6 +2738,16 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             keywords: ["map", "countries", "languages"]
         },
         {
+            label: "Heatmaps", // i18n-ignore
+            href: "/analytics/heatmaps",
+            needs: "deploy.manage",
+            requiresApp: "analytics",
+            // Somebody a single site was shared with reads every section of it.
+            reachedBy: "analytics.site",
+            icon: Flame,
+            keywords: ["clicks", "scroll", "attention"]
+        },
+        {
             label: "Sessions", // i18n-ignore
             href: "/analytics/sessions",
             needs: "deploy.manage",
@@ -2837,6 +2856,37 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
                 "routeros",
                 "unifi"
             ]
+        },
+        {
+            label: "Wi-Fi", // i18n-ignore
+            href: "/router/wifi",
+            adminOnly: true,
+            icon: RadioTower,
+            keywords: ["wifi", "ssid", "wpa3", "wpa2", "password", "band", "hidden", "guest"]
+        },
+        {
+            label: "Clients", // i18n-ignore
+            href: "/router/clients",
+            adminOnly: true,
+            icon: MonitorSmartphone,
+            keywords: [
+                "clients",
+                "devices",
+                "dhcp",
+                "lease",
+                "mac address",
+                "block",
+                "rate limit",
+                "mikrotik",
+                "winbox"
+            ]
+        },
+        {
+            label: "Sites", // i18n-ignore
+            href: "/router/sites",
+            adminOnly: true,
+            icon: MapPin,
+            keywords: ["site", "location", "office", "house", "gateway", "routers"]
         }
     ],
     // Every tool that is built, beside the front page that lists them all; one
@@ -3648,7 +3698,7 @@ export function pluginSubapp(id: string, nav: PluginNav | null): AppSubapp {
                 PLUGIN_GROUP_ICONS[group.look],
                 []
             ),
-            group: "Settings"
+            group: "Device"
         }))
     ];
     return {

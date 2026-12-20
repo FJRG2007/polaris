@@ -61,7 +61,9 @@ const changes = (sent: readonly TransportRequest[]) => sent.filter((one) => one.
 describe("applying to the router", () => {
     it("starts the undo job before the first change and cancels it once the router answers", async () => {
         const { router, transport } = routerWith();
-        expect(await applyToRouter(router, plan, "192.168.88.10")).toBe("applied");
+        // A port of its own, so the bridge is changed too.
+        const ported = { ...plan, networks: [{ ...plan.networks[0]!, accessPorts: ["ether3"] }] };
+        expect(await applyToRouter(router, ported, "192.168.88.10")).toBe("applied");
         const sent = changes(transport.sent);
         expect(sent[0]?.url).toMatch(/\/rest\/execute$/);
         const job = JSON.parse(sent[0]!.body!) as { script: string };
@@ -184,8 +186,76 @@ describe("applying Wi-Fi to a controller", () => {
             wpa_mode: "wpa2",
             wpa3_support: false,
             wpa3_transition: false,
+            wlan_bands: ["2g", "5g"],
+            hide_ssid: false,
+            l2_isolation: false,
             networkconf_id: "65a000000000000000000030",
             x_passphrase: "a-long-passphrase"
+        });
+    });
+
+    it("puts the first Wi-Fi network on every access point, past the controller's hidden one", async () => {
+        const transport = fx.replay(
+            fx.on("POST", "/api/login", { body: fx.enveloped([]) }),
+            fx.on("GET", "/rest/wlanconf", {
+                body: fx.enveloped([
+                    {
+                        _id: "65a000000000000000000010",
+                        name: "element-0000000000000000",
+                        attr_hidden_id: "element_wlan",
+                        hide_ssid: true
+                    }
+                ])
+            }),
+            fx.on("GET", "/v2/api/site/default/apgroups", {
+                body: [
+                    { _id: "65a0000000000000000000ab", name: "Garden" },
+                    {
+                        _id: "65a0000000000000000000aa",
+                        name: "All APs",
+                        attr_hidden_id: "default"
+                    }
+                ]
+            }),
+            fx.on("GET", "/rest/usergroup", {
+                body: fx.enveloped([
+                    { _id: "65a0000000000000000000bb", name: "Default", attr_hidden_id: "Default" }
+                ])
+            }),
+            fx.on("POST", "/rest/wlanconf", {
+                body: fx.enveloped([{ _id: "65a000000000000000000031" }])
+            }),
+            fx.on("PUT", "/rest/networkconf/65a000000000000000000030", { body: fx.enveloped([]) })
+        );
+        const controller = new UnifiController(
+            {
+                base: "https://192.168.10.5:8443",
+                username: "u",
+                password: "p",
+                site: "default",
+                unifiOs: false
+            },
+            transport
+        );
+        // The network was made by an earlier try, whose Wi-Fi the controller refused.
+        const map = await applyToController(
+            controller,
+            plan,
+            { iot1: "a-long-passphrase" },
+            { iot1: { network: "65a000000000000000000030" } }
+        );
+        expect(map).toEqual({
+            iot1: { network: "65a000000000000000000030", wlan: "65a000000000000000000031" }
+        });
+        const wlan = transport.sent.find(
+            (one) => one.method === "POST" && one.url.endsWith("/rest/wlanconf")
+        );
+        expect(JSON.parse(wlan!.body!)).toMatchObject({
+            name: "Polaris IoT",
+            ap_group_ids: ["65a0000000000000000000aa"],
+            ap_group_mode: "all",
+            usergroup_id: "65a0000000000000000000bb",
+            networkconf_id: "65a000000000000000000030"
         });
     });
 
@@ -231,6 +301,39 @@ describe("applying Wi-Fi to a controller", () => {
             (one) => one.method === "PUT" && one.url.includes("/wlanconf/")
         );
         expect(JSON.parse(wlan!.body!)).not.toHaveProperty("x_passphrase");
+    });
+
+    it("writes only the networks named, and removes none of the others", async () => {
+        const transport = fx.replay(
+            fx.on("POST", "/api/login", { body: fx.enveloped([]) }),
+            fx.on("GET", "/rest/wlanconf", { body: fx.enveloped([]) })
+        );
+        const controller = new UnifiController(
+            {
+                base: "https://c:8443",
+                username: "u",
+                password: "p",
+                site: "default",
+                unifiOs: false
+            },
+            transport
+        );
+        const known = {
+            iot1: { network: "65a000000000000000000030", wlan: "65a000000000000000000031" },
+            gone: { network: "65a000000000000000000040", wlan: "65a000000000000000000041" }
+        };
+        const map = await applyToController(
+            controller,
+            plan,
+            {},
+            known,
+            async () => undefined,
+            new Set()
+        );
+        expect(map).toEqual(known);
+        expect(
+            transport.sent.filter((one) => one.method !== "GET" && !one.url.endsWith("/api/login"))
+        ).toEqual([]);
     });
 
     it("makes again a record deleted on the controller instead of failing on it every time", async () => {

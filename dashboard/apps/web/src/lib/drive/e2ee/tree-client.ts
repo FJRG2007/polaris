@@ -267,6 +267,8 @@ export type WriteError =
     | "held"
     | "not-on"
     | "too-big"
+    | "file-too-large"
+    | "storage-full"
     | "too-deep"
     | "offline"
     | "failed";
@@ -373,6 +375,18 @@ function backOnline(signal: AbortSignal): Promise<void> {
         window.addEventListener("online", done, { once: true });
         signal.addEventListener("abort", done, { once: true });
     });
+}
+
+/** A 413 that names a Drive limit, or the storage's own size refusal. */
+function limitRefusal(body: string): WriteError {
+    try {
+        const named = (JSON.parse(body) as { error?: unknown }).error;
+        if (named === "storageFull") return "storage-full";
+        if (named === "fileTooLarge") return "file-too-large";
+    } catch {
+        // Not JSON: the storage's own refusal.
+    }
+    return "too-big";
 }
 
 class BlockRefused extends Error {
@@ -604,7 +618,7 @@ export async function uploadFile(
         const refused = error instanceof BlockRefused ? error : null;
         const reason: WriteError = refused
             ? refused.status === 413
-                ? "too-big"
+                ? limitRefusal(refused.body)
                 : refused.status === 0
                   ? "offline"
                   : writeError(refused.body)

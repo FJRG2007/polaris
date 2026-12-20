@@ -513,6 +513,25 @@ impl Engine {
         }
     }
 
+    /// One step of a control's list of actions, run by the plugin: the
+    /// device's own action as a press would run it. None for an id that is not
+    /// one of them, or one that lasts while held, which a list cannot let go.
+    pub fn run_step(
+        &mut self,
+        id: &str,
+        sessions: &[Session],
+        output: Output,
+    ) -> Option<Vec<Command>> {
+        let action = DeviceAction::parse(id)?;
+        if action.is_held() {
+            return None;
+        }
+        let mut commands = Vec::new();
+        self.run(id, 0, sessions, output, &mut commands);
+        self.remember(sessions, &commands);
+        Some(commands)
+    }
+
     /// A control let go: what it held muted is unmuted.
     fn release(
         &mut self,
@@ -1120,6 +1139,45 @@ mod tests {
             engine.screen(&[], Output::default(), &[]).buttons[0],
             "Silenciar"
         );
+    }
+
+    #[test]
+    fn a_step_of_a_list_runs_the_devices_own_action_and_refuses_a_held_one() {
+        let mut engine = Engine::new(
+            Settings {
+                page_count: 2,
+                ..Settings::default()
+            },
+            KnobMap::default(),
+        );
+        let sessions = [session("a", "a.exe", 50, false)];
+        assert_eq!(
+            engine.run_step("device:media.playPause", &sessions, Output::default()),
+            Some(vec![Command::Media {
+                key: crate::device_actions::MediaKey::PlayPause
+            }])
+        );
+        assert_eq!(
+            engine.run_step("device:page.next", &sessions, Output::default()),
+            Some(Vec::new())
+        );
+        assert_eq!(engine.page(), 1);
+        assert!(engine
+            .run_step("device:muteAll", &sessions, Output::default())
+            .is_some());
+        assert_eq!(
+            engine.run_step("device:hold1", &sessions, Output::default()),
+            None
+        );
+        assert_eq!(
+            engine.run_step("device:discord.ptt", &sessions, Output::default()),
+            None
+        );
+        assert_eq!(
+            engine.run_step("call.mic", &sessions, Output::default()),
+            None
+        );
+        assert!(!engine.holds_pending());
     }
 
     #[test]

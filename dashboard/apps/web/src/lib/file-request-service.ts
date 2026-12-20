@@ -8,6 +8,8 @@
  * hash, so a dump yields no working links.
  */
 
+import { assertLinkAllowed, connectionGovernor, linkAudienceOf } from "@/lib/external-sharing";
+import { sharingLevelAllows } from "@polaris/core";
 import { prisma } from "@polaris/db";
 import { createHash } from "node:crypto";
 import type { CreateFileRequestInput } from "@polaris/core";
@@ -47,6 +49,12 @@ export async function createFileRequest(
     ownerId: string,
     input: CreateFileRequestInput
 ): Promise<{ id: string; token: string }> {
+    // The owning organization's external sharing level, asked in the service so
+    // every way of making a drop point meets it.
+    await assertLinkAllowed(input.destinationConnectionId, {
+        requireLogin: input.requireLogin,
+        allowedUsers: JSON.stringify(input.allowedUsers)
+    });
     const token = generateToken();
     const request = await prisma.fileRequest.create({
         data: {
@@ -171,6 +179,21 @@ export async function updateFileRequest(
     requestId: string,
     input: UpdateFileRequestInput
 ): Promise<void> {
+    // What the edit would leave behind has to be something the organization that
+    // owns the destination lets through; closing the point is always allowed.
+    const current = await prisma.fileRequest.findFirst({
+        where: { id: requestId, ownerId },
+        select: { destinationConnectionId: true, requireLogin: true, allowedUsers: true }
+    });
+    if (current) {
+        await assertLinkAllowed(current.destinationConnectionId, {
+            requireLogin: input.requireLogin ?? current.requireLogin,
+            allowedUsers:
+                input.allowedUsers === undefined
+                    ? current.allowedUsers
+                    : JSON.stringify(input.allowedUsers)
+        });
+    }
     const data: Record<string, unknown> = {};
     if (input.title !== undefined) data.title = input.title;
     if (input.instructions !== undefined) data.instructions = input.instructions;
@@ -325,6 +348,10 @@ export function fileRequestUsability(request: {
     );
 }
 
+/** What a drop point's gate answers: the shared link check, or the organization's
+ *  external sharing level refusing it. */
+export type RequestCheck = LinkCheck | { ok: false; reason: "sharing_blocked" };
+
 /**
  * The one link check a drop point's page and upload route run: open, started,
  * unexpired, inside its weekly hours, from an accepted address and region, and
@@ -336,8 +363,8 @@ export async function fileRequestGate(
     ip: string | undefined,
     now: Date = new Date(),
     viewer: LinkViewerSource = sessionLinkViewer
-): Promise<LinkCheck> {
-    return checkLink(
+): Promise<RequestCheck> {
+    const checked = await checkLink(
         {
             limits: {
                 revokedAt: request.revokedAt,
@@ -361,6 +388,14 @@ export async function fileRequestGate(
         now,
         viewer
     );
+    if (!checked.ok) return checked;
+    // Read now rather than when the point was made: tightening the owning
+    // organization's level stops it on the next visit, loosening brings it back.
+    const governor = await connectionGovernor(request.destinationConnectionId);
+    if (governor && !sharingLevelAllows(governor.level, linkAudienceOf(request))) {
+        return { ok: false, reason: "sharing_blocked" };
+    }
+    return checked;
 }
 
 /** Constant-time PIN/password check. No password set means always open. */

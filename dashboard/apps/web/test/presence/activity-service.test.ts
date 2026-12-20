@@ -42,6 +42,7 @@ const fake = vi.hoisted(() => ({
     announced: [] as string[],
     playtime: [] as unknown[][],
     statements: [] as string[][],
+    kinds: {} as Record<string, string>,
     cover: null as string | null,
     coverAsked: [] as string[]
 }));
@@ -58,6 +59,13 @@ vi.mock("@polaris/db", () => ({
             fake.statements.push([...sql]);
             fake.playtime.push(values);
             return 1;
+        },
+        gameArtKey: { findMany: async () => [], createMany: async () => ({ count: 0 }) },
+        gameArt: {
+            findMany: async ({ where }: { where: { ref: { in: string[] } } }) =>
+                where.ref.in
+                    .filter((ref) => ref in fake.kinds)
+                    .map((ref) => ({ ref, kind: fake.kinds[ref] }))
         },
         userActivity: {
             findUnique: async ({
@@ -139,6 +147,9 @@ vi.mock("@polaris/db", () => ({
         }
     }
 }));
+// Nothing here asks what a person may do: keep the sign-in library out of it.
+vi.mock("@polaris/auth", () => ({ can: async () => true }));
+
 vi.mock("@/lib/privacy-service", () => ({
     allowedBy: async (_viewer: unknown, field: string, ids: string[]) => {
         expect(field).toBe("activity");
@@ -197,6 +208,7 @@ beforeEach(() => {
     fake.statements = [];
     fake.cover = null;
     fake.coverAsked = [];
+    fake.kinds = {};
 });
 
 describe("a report from the desktop app", () => {
@@ -628,5 +640,127 @@ describe("one game whatever program or name a desktop app sends (BUG-0386)", () 
             expiresAt: new Date(NOW.getTime() + 60_000)
         });
         expect((await activitiesFor(VIEWER, ["ada"], NOW)).get("ada") ?? []).toHaveLength(0);
+    });
+});
+
+describe("which game a computer's report puts on the card", () => {
+    const WALLPAPER = { key: "wallpaper64.exe", name: "Wallpaper Engine", store: "steam:431960" };
+    const DATA_CENTER = {
+        key: "datacentertycoon.exe",
+        name: "Data Center Tycoon",
+        store: "steam:2000001"
+    };
+    const started = "2026-09-28T11:00:00.000Z";
+    const shown = () => fake.rows.filter((row) => row.source === "game").map((row) => row.name);
+
+    it("never shows ambient software, even alone, and clears what an older app left", async () => {
+        await reportGame("ada", { game: { ...DATA_CENTER, startedAt: started } }, NOW);
+        const outcome = await reportGame(
+            "ada",
+            { game: { ...WALLPAPER, startedAt: started } },
+            NOW
+        );
+        expect(outcome).toEqual({ shown: false, reason: "none" });
+        expect(shown()).toEqual([]);
+    });
+
+    it("shows the game an older app's report hid behind ambient software", async () => {
+        await reportGame(
+            "ada",
+            { game: { ...WALLPAPER, startedAt: started, also: [DATA_CENTER] } },
+            NOW
+        );
+        expect(shown()).toEqual(["Data Center Tycoon"]);
+        // It is the one timed, not the wallpaper.
+        expect(fake.playtime.at(-1)).toContain("Data Center Tycoon");
+    });
+
+    it("prefers a game over software its store lists as an application", async () => {
+        fake.kinds["steam:2000009"] = "app";
+        fake.kinds["steam:2000001"] = "game";
+        await reportGame(
+            "ada",
+            {
+                game: {
+                    key: "toolbox.exe",
+                    name: "Toolbox",
+                    store: "steam:2000009",
+                    startedAt: started,
+                    also: [DATA_CENTER]
+                }
+            },
+            NOW
+        );
+        expect(shown()).toEqual(["Data Center Tycoon"]);
+    });
+
+    it("keeps the app's own order between two games, and shows software when it is all there is", async () => {
+        await reportGame(
+            "ada",
+            {
+                game: {
+                    ...DATA_CENTER,
+                    startedAt: started,
+                    also: [{ key: "celeste.exe", name: "Celeste" }]
+                }
+            },
+            NOW
+        );
+        expect(shown()).toEqual(["Data Center Tycoon"]);
+        fake.rows = [];
+        fake.kinds["steam:2000009"] = "app";
+        await reportGame(
+            "ada",
+            {
+                game: {
+                    key: "toolbox.exe",
+                    name: "Toolbox",
+                    store: "steam:2000009",
+                    startedAt: started
+                }
+            },
+            NOW
+        );
+        expect(shown()).toEqual(["Toolbox"]);
+    });
+
+    it("shows the next game when the first is hidden, and nothing when all are", async () => {
+        fake.settings.set("ada", {
+            ...defaults(),
+            hiddenGames: JSON.stringify(["datacentertycoon.exe"])
+        });
+        const report = {
+            game: {
+                ...DATA_CENTER,
+                startedAt: started,
+                also: [{ key: "celeste.exe", name: "Celeste" }]
+            }
+        };
+        await reportGame("ada", report, NOW);
+        expect(shown()).toEqual(["Celeste"]);
+        fake.rows = [];
+        fake.settings.set("ada", {
+            ...defaults(),
+            hiddenGames: JSON.stringify(["datacentertycoon.exe", "celeste.exe"])
+        });
+        expect((await reportGame("ada", report, NOW)).reason).toBe("hidden");
+        expect(shown()).toEqual([]);
+    });
+
+    it("never draws an ambient row a reader's older report stored", async () => {
+        fake.rows.push({
+            userId: "ada",
+            source: "game",
+            key: "wallpaper64.exe",
+            name: "Wallpaper Engine",
+            details: "",
+            state: "",
+            imageUrl: null,
+            linkUrl: null,
+            startedAt: new Date(NOW.getTime() - 60_000),
+            endsAt: null,
+            expiresAt: new Date(NOW.getTime() + 60_000)
+        });
+        expect((await activitiesFor(VIEWER, ["ada"], NOW)).get("ada") ?? []).toEqual([]);
     });
 });

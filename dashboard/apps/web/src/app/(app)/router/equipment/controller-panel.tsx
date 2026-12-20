@@ -3,9 +3,9 @@
 /**
  * The UniFi controller Polaris runs: a card while it starts and while its
  * first-run setup waits on the operator, gone once the controller is on the
- * equipment list. The setup page belongs to the controller and has no API, so
- * this card carries the link, the steps and the credentials to type, and moves
- * on by itself the moment they sign in.
+ * equipment list. Polaris finishes the setup itself; only when it cannot does
+ * this card say why and carry the link, the steps and the credentials to type,
+ * moving on by itself the moment they sign in.
  */
 
 import * as ui from "@polaris/ui";
@@ -61,16 +61,28 @@ export function ControllerPanel({
         });
         if (!yes) return;
         setBusy(true);
-        const answer = await actions.stopControllerAction().catch(() => ({ error: t("errors.generic") }));
+        const answer = await actions
+            .stopControllerAction()
+            .catch(() => ({ error: t("errors.generic") }));
         setBusy(false);
         if (answer.error !== undefined) setError(answer.error);
-        else onView({ ...view, phase: "off", failure: null, password: null, equipmentId: null });
+        else
+            onView({
+                ...view,
+                phase: "off",
+                failure: null,
+                password: null,
+                equipmentId: null,
+                setupFailure: null
+            });
     }
 
     async function retry() {
         setBusy(true);
         setError(null);
-        const answer = await actions.startControllerAction().catch(() => ({ error: t("errors.generic") }));
+        const answer = await actions
+            .startControllerAction()
+            .catch(() => ({ error: t("errors.generic") }));
         setBusy(false);
         if (answer.error !== undefined) setError(answer.error);
         else onView(answer.view);
@@ -81,19 +93,23 @@ export function ControllerPanel({
         <ui.Card>
             <ui.CardHeader className="flex min-w-0 flex-row flex-wrap items-center gap-2">
                 <Wifi className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-                <ui.CardTitle className="min-w-0 truncate">{t("equipment.controller.title")}</ui.CardTitle>
+                <ui.CardTitle className="min-w-0 truncate">
+                    {t("equipment.controller.title")}
+                </ui.CardTitle>
                 <ui.Badge variant={view.phase === "failed" ? "danger" : "warning"}>
                     {t(`equipment.controller.phases.${view.phase}`)}
                 </ui.Badge>
             </ui.CardHeader>
             <ui.CardBody className="flex min-w-0 flex-col gap-3" aria-live="polite">
-                {view.phase === "starting" ? (
+                {view.phase === "starting" && !view.setupFailure ? (
                     <p className="flex min-w-0 items-start gap-2 text-sm text-muted-foreground">
                         <Loader2 className="mt-0.5 size-4 shrink-0 animate-spin" aria-hidden />
                         <span className="min-w-0">{t("equipment.controller.startingBody")}</span>
                     </p>
                 ) : null}
-                {view.phase === "setup" ? <SetupSteps view={view} /> : null}
+                {view.phase === "setup" || view.setupFailure === "unreachable" ? (
+                    <SetupSteps view={view} />
+                ) : null}
                 {view.phase === "failed" ? (
                     <p role="alert" className="text-sm text-danger">
                         {t(`equipment.errors.${view.failure ?? "unexpected"}`)}
@@ -106,12 +122,23 @@ export function ControllerPanel({
                 ) : null}
                 <div className="flex min-w-0 flex-wrap gap-2">
                     {view.phase === "failed" ? (
-                        <ui.Button size="sm" aria-disabled={busy} onClick={() => !busy && void retry()}>
+                        <ui.Button
+                            size="sm"
+                            aria-disabled={busy}
+                            onClick={() => !busy && void retry()}
+                        >
                             {t("equipment.controller.retry")}
                         </ui.Button>
                     ) : null}
-                    <ui.Button size="sm" variant="outline" aria-disabled={busy} onClick={() => !busy && void cancel()}>
-                        {view.phase === "failed" ? t("equipment.controller.dismiss") : t("equipment.controller.cancel")}
+                    <ui.Button
+                        size="sm"
+                        variant="outline"
+                        aria-disabled={busy}
+                        onClick={() => !busy && void cancel()}
+                    >
+                        {view.phase === "failed"
+                            ? t("equipment.controller.dismiss")
+                            : t("equipment.controller.cancel")}
                     </ui.Button>
                 </div>
             </ui.CardBody>
@@ -123,6 +150,31 @@ export function ControllerPanel({
 function SetupSteps({ view }: { view: ControllerView }) {
     const t = useTranslations("router");
     const link = controllerLink(view);
+    return (
+        <div className="flex min-w-0 flex-col gap-3">
+            {view.setupFailure ? (
+                <p role="alert" className="text-sm text-danger">
+                    {t(`equipment.controller.setupFailed.${view.setupFailure}`, {
+                        address: view.dialed ?? ""
+                    })}
+                </p>
+            ) : null}
+            {view.setupFailure === "signIn" || view.setupFailure === "unreachable" ? (
+                // The controller has an administrator already: its first-run page
+                // is gone, and Polaris writes its own account instead.
+                <p className="flex min-w-0 items-start gap-2 text-xs text-muted-foreground">
+                    <Loader2 className="mt-0.5 size-3.5 shrink-0 animate-spin" aria-hidden />
+                    <span className="min-w-0">{t("equipment.controller.watching")}</span>
+                </p>
+            ) : (
+                <ManualSteps view={view} link={link} />
+            )}
+        </div>
+    );
+}
+
+function ManualSteps({ view, link }: { view: ControllerView; link: string }) {
+    const t = useTranslations("router");
     return (
         <div className="flex min-w-0 flex-col gap-3">
             <p className="text-sm">{t("equipment.controller.setupIntro")}</p>
@@ -138,7 +190,9 @@ function SetupSteps({ view }: { view: ControllerView }) {
                         {link}
                         <ExternalLink className="size-3.5 shrink-0" aria-hidden />
                     </a>
-                    <span className="block text-xs text-muted-foreground">{t("equipment.controller.stepCertificate")}</span>
+                    <span className="block text-xs text-muted-foreground">
+                        {t("equipment.controller.stepCertificate")}
+                    </span>
                 </li>
                 <li>{t("equipment.controller.stepName")}</li>
                 <li>{t("equipment.controller.stepLocal")}</li>
@@ -147,15 +201,27 @@ function SetupSteps({ view }: { view: ControllerView }) {
                     <dl className="mt-1 grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1">
                         <dt className="text-xs text-muted-foreground">{t("equipment.username")}</dt>
                         <dd className="flex min-w-0 items-center gap-2">
-                            <span className="truncate font-mono" title={view.username ?? undefined}>{view.username}</span>
-                            {view.username ? <ui.CopyButton value={view.username} label={t("equipment.username")} /> : null}
+                            <span className="truncate font-mono" title={view.username ?? undefined}>
+                                {view.username}
+                            </span>
+                            {view.username ? (
+                                <ui.CopyButton
+                                    value={view.username}
+                                    label={t("equipment.username")}
+                                />
+                            ) : null}
                         </dd>
                         <dt className="text-xs text-muted-foreground">{t("equipment.password")}</dt>
                         <dd className="flex min-w-0 items-center gap-2">
                             <span className="truncate font-mono" title={view.password ?? undefined}>
                                 {view.password}
                             </span>
-                            {view.password ? <ui.CopyButton value={view.password} label={t("equipment.password")} /> : null}
+                            {view.password ? (
+                                <ui.CopyButton
+                                    value={view.password}
+                                    label={t("equipment.password")}
+                                />
+                            ) : null}
                         </dd>
                     </dl>
                 </li>

@@ -878,6 +878,60 @@
                 "en-US": "{name} leaves the switcher, and its camera and recognition containers stop. Your places, cameras and recordings are kept for when you install it again.",
                 "es-ES": "{name} sale del selector, y sus contenedores de cámaras y reconocimiento se detienen. Tus lugares, cámaras y grabaciones se conservan para cuando vuelvas a instalarla."
             },
+            "automationTemplateLinks": [
+                {
+                    "key": "autoOff",
+                    "href": "/places/devices/automations/new?template=autoOff",
+                    "permission": "home.read",
+                    "name": {
+                        "en-US": "Turn off a device left on",
+                        "es-ES": "Apagar lo que queda encendido"
+                    },
+                    "description": {
+                        "en-US": "Switch a light, outlet or lock back after it has been on for a while.",
+                        "es-ES": "Apaga una luz, enchufe o cierre tras un rato encendido."
+                    }
+                },
+                {
+                    "key": "schedule",
+                    "href": "/places/devices/automations/new?template=schedule",
+                    "permission": "home.read",
+                    "name": {
+                        "en-US": "Turn devices on and off on a schedule",
+                        "es-ES": "Encender y apagar equipos con horario"
+                    },
+                    "description": {
+                        "en-US": "Set the times a device comes on and goes off, day by day.",
+                        "es-ES": "Fija a qué hora se enciende y se apaga un equipo, día a día."
+                    }
+                },
+                {
+                    "key": "follow",
+                    "href": "/places/devices/automations/new?template=follow",
+                    "permission": "home.read",
+                    "name": {
+                        "en-US": "When one device changes, set another",
+                        "es-ES": "Si cambia un equipo, ajustar otro"
+                    },
+                    "description": {
+                        "en-US": "A device follows what another one does.",
+                        "es-ES": "Un equipo sigue lo que hace otro."
+                    }
+                },
+                {
+                    "key": "mirror",
+                    "href": "/places/devices/automations/new?template=mirror",
+                    "permission": "home.read",
+                    "name": {
+                        "en-US": "Keep devices in sync",
+                        "es-ES": "Sincronizar equipos"
+                    },
+                    "description": {
+                        "en-US": "Devices that always share the same state.",
+                        "es-ES": "Equipos que siempre comparten el mismo estado."
+                    }
+                }
+            ],
             "automationNodes": [
                 {
                     "type": "home.trigger.time",

@@ -42,8 +42,14 @@ import {
     verifySharePassword
 } from "@/lib/share-service";
 import { recordAudit } from "@/lib/audit-service";
-import { DriveAccessError, DriveLockedError, authorizeDrive } from "@/lib/drive-authz";
+import {
+    authorizeDrive,
+    authorizeDriveChange,
+    DriveAccessError,
+    DriveLockedError
+} from "@/lib/drive-authz";
 import { rateLimit, resetRateLimit } from "@/lib/rate-limit-service";
+import { sharingRefusal } from "@/lib/external-sharing-message";
 import { clientIp, hashForLog } from "@/lib/request-context";
 
 /** Attempts allowed before a public password gate blocks, and the window. */
@@ -80,6 +86,9 @@ async function authorizeSharePowers(
         keys.filter((key) => powers[key]).map((key) => SHARE_POWER_ACTION[key])
     );
     for (const action of actions) await authorizeDrive(userId, connectionId, path, action);
+    if (powers.allowOverwrite) {
+        await authorizeDriveChange(userId, connectionId, path, { anyone: true });
+    }
 }
 
 /** The error a refused Drive check reads as, or null when it was something else. */
@@ -131,7 +140,15 @@ export async function createShareAction(input: unknown): Promise<{ url?: string;
         if (error) return { error };
         throw caught;
     }
-    const { id, token } = await createShare(user.id, parsed.data);
+    let created: { id: string; token: string };
+    try {
+        created = await createShare(user.id, parsed.data);
+    } catch (caught) {
+        const refusal = await sharingRefusal(caught);
+        if (refusal) return { error: refusal };
+        throw caught;
+    }
+    const { id, token } = created;
     await recordAudit({
         actorId: user.id,
         action: "share.create",
@@ -191,25 +208,31 @@ export async function updateShareAction(
         if (error) return { error };
         throw caught;
     }
-    await updateShare(user.id, shareId, {
-        password: edit.password ? edit.password : edit.clearPassword ? null : undefined,
-        maxDownloads: edit.maxDownloads,
-        expiresAt: edit.expiresAt,
-        allowDownload: edit.allowDownload,
-        allowPreview: edit.allowPreview,
-        allowUpload: edit.allowUpload,
-        allowRename: edit.allowRename,
-        allowDelete: edit.allowDelete,
-        allowCreateFolder: edit.allowCreateFolder,
-        allowOverwrite: edit.allowOverwrite,
-        allowedCidrs: edit.allowedCidrs,
-        allowedCountries: edit.allowedCountries,
-        allowedContinents: edit.allowedContinents,
-        startsAt: edit.startsAt,
-        schedule: edit.schedule,
-        requireLogin: edit.requireLogin,
-        allowedUsers: edit.allowedUsers
-    });
+    try {
+        await updateShare(user.id, shareId, {
+            password: edit.password ? edit.password : edit.clearPassword ? null : undefined,
+            maxDownloads: edit.maxDownloads,
+            expiresAt: edit.expiresAt,
+            allowDownload: edit.allowDownload,
+            allowPreview: edit.allowPreview,
+            allowUpload: edit.allowUpload,
+            allowRename: edit.allowRename,
+            allowDelete: edit.allowDelete,
+            allowCreateFolder: edit.allowCreateFolder,
+            allowOverwrite: edit.allowOverwrite,
+            allowedCidrs: edit.allowedCidrs,
+            allowedCountries: edit.allowedCountries,
+            allowedContinents: edit.allowedContinents,
+            startsAt: edit.startsAt,
+            schedule: edit.schedule,
+            requireLogin: edit.requireLogin,
+            allowedUsers: edit.allowedUsers
+        });
+    } catch (caught) {
+        const refusal = await sharingRefusal(caught);
+        if (refusal) return { error: refusal };
+        throw caught;
+    }
     await recordAudit({
         actorId: user.id,
         action: "share.update",

@@ -368,9 +368,8 @@ describe("judgeSessionRisk", () => {
         expect(stepUp.asked).toEqual([]);
     });
 
-    it("never shortens an old session's ceiling below its age when soft signals pile up", async () => {
-        const day = 24 * 60;
-        const opened = new Date(Date.now() - 10 * day * 60_000);
+    it("never shortens a session when signals noticed in use pile up", async () => {
+        const opened = new Date(Date.now() - 10 * 24 * 60 * 60_000);
         const risk = row({
             rotorIssued: 3,
             rotorSeen: 0,
@@ -387,12 +386,76 @@ describe("judgeSessionRisk", () => {
         rows.set("session-a", risk);
         expect(await judge(risk, "Windows", "10.0.0.1", opened)).toBeNull();
         const written = updates.find((data) => "ceilingMinutes" in (data as object)) as {
-            ceilingMinutes: number;
+            ceilingMinutes: number | null;
+            stepUpFactor: number;
             level: string;
         };
         expect(written.level).toBe("high");
-        expect(written.ceilingMinutes).toBeGreaterThan(10 * day);
-        expect(written.ceilingMinutes).toBeLessThanOrEqual(11 * day + 1);
+        expect(written.stepUpFactor).toBe(0.25);
+        expect(written.ceilingMinutes).toBeNull();
+    });
+
+    const inUse = [
+        { code: "new-device", weight: 15 },
+        { code: "fingerprint-drift", weight: 10 },
+        { code: "rotor-missing", weight: 20 },
+        { code: "network-jump", weight: 10 }
+    ];
+
+    it("keeps a new device's own length when its line changes address and back", async () => {
+        const week = 7 * 24 * 60;
+        const risk = row({
+            deviceState: "new",
+            ceilingMinutes: week,
+            level: "elevated",
+            reasons: inUse,
+            policyReasons: ["new-device", "elevated-risk"],
+            addressTrail: [
+                { ip: "10.0.0.1", at: Date.now() - 60_000 },
+                { ip: "10.0.0.2", at: Date.now() - 30_000 }
+            ]
+        });
+        rows.set("session-a", risk);
+        const opened = new Date(Date.now() - 20 * 60 * 60_000);
+        expect(await judge(risk, "Windows", "10.0.0.1", opened)).toBeNull();
+        expect(rows.get("session-a")).toMatchObject({ level: "high", ceilingMinutes: week });
+    });
+
+    it("gives back the length a session lost to signals noticed in use, once", async () => {
+        const day = 24 * 60;
+        const opened = new Date(Date.now() - 2 * day * 60_000);
+        const risk = row({
+            ceilingMinutes: 2 * day + 30,
+            level: "high",
+            reasons: [...inUse.slice(1), { code: "concurrent-use", weight: 30 }],
+            policyReasons: ["high-risk"],
+            addressTrail: [{ ip: "10.0.0.1", at: Date.now() }]
+        });
+        rows.set("session-a", risk);
+        expect(await judge(risk, "Windows", "10.0.0.1", opened)).toBeNull();
+        const lifted = rows.get("session-a") as Row;
+        expect(lifted.ceilingMinutes).toBeNull();
+        updates.length = 0;
+        expect(await judge(lifted, "Windows", "10.0.0.1", opened)).toBeNull();
+        expect(updates.some((data) => "ceilingMinutes" in (data as object))).toBe(false);
+    });
+
+    it("leaves a length the sign-in itself set", async () => {
+        const risk = row({
+            deviceState: "flagged",
+            ceilingMinutes: 24 * 60,
+            level: "high",
+            reasons: [
+                { code: "flagged-device", weight: 40 },
+                { code: "geo-jump", weight: 25 },
+                { code: "network-jump", weight: 10 }
+            ],
+            policyReasons: ["high-risk", "flagged-device"],
+            addressTrail: [{ ip: "10.0.0.1", at: Date.now() }]
+        });
+        rows.set("session-a", risk);
+        expect(await judge(risk)).toBeNull();
+        expect(updates.some((data) => "ceilingMinutes" in (data as object))).toBe(false);
     });
 
     const lapsed = () =>

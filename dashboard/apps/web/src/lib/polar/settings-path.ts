@@ -18,6 +18,7 @@ export const POLAR_SETTINGS_SECTIONS = [
     "browser",
     "coding-tools",
     "environments",
+    "code-review",
     "providers",
     "marketplace",
     "routing",

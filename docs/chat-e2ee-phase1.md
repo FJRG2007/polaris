@@ -90,7 +90,7 @@ Authoritative list: proposal section 14, phase 1. A row is done only with the co
 | 7 | Adoption of existing password accounts at next sign-in, no lockout | done (flag) | `6773c1b644` |
 | 8 | Password + second factor accounts get `AK` and the password lock | done (flag) | held password across the challenge page (`lib/chat/e2ee/held-password.ts`), `account-key-client.test.ts` "a sign-in that owed a second factor", `held-password.test.ts` |
 | 9 | A new browser opens an existing password lock when the sign-in brought no envelope (adoption, challenge) | done (flag) | `openWithUnlock` in `account-key-client.ts`; wrong password / reset elsewhere never replaces the lock (test) |
-| 10 | Native key stores: desktop `safeStorage`, Android Keystore, iOS Keychain | code done | `packages/chat-crypto/src/platform-store.ts` + tests; `clients/desktop/src/main/key-wrap.ts` + `clients/desktop/test/main/key-wrap.test.ts`; `mobile/android/.../ChatKeyStore.java`, `mobile/ios/Polaris/ChatKeyStore.swift`. Android and iOS not compiled on this machine; no app release cut yet |
+| 10 | Native key stores: desktop `safeStorage`, Android Keystore, iOS Keychain | code done | `packages/chat-crypto/src/platform-store.ts` + tests; `clients/desktop/src/main/key-wrap.ts` + `clients/desktop/test/main/key-wrap.test.ts` and `test/electron/key-store/` (real DPAPI, real Electron, CI); `mobile/android/.../ChatKeyStore.java` + `androidTest/` (real Keystore, an emulator, CI); `mobile/ios/Polaris/ChatKeyStore.swift` + `PolarisTests/` (real Keychain, a simulator, CI). Not compiled on this machine; no app release cut yet |
 | 11 | Extension key store | not applicable in phase 1 | the extension renders no chat and never holds `AK`; its role (bundle verification) is phase 3 |
 | 12 | Sign-out removes the account's device lock (proposal 3.3); "sign out of all" removes every one | done | `lib/account-switch.ts`, `forgetEveryDeviceLock` test |
 | 13 | Accounts with no password and no PRF passkey (magic link, connection, SSO) | open, by design until phase 2 | a device-only `AK` would be orphaned by the first cleared browser with nothing to re-key it; they get `AK` through the QR approval today and through `ORK` in phase 2 (proposal 3.3 rows 3-4) |
@@ -159,7 +159,7 @@ An account whose password was set over OPAQUE has no usable password hash any mo
 | The held password never reaches storage, is taken once, expires, is dropped on abandon | pinned by `held-password.test.ts` |
 | An unlock answering for another account is refused | test |
 | A lock that does not open is never overwritten with a new key | test |
-| Platform-sealed values are bound to the server origin (desktop: inside the ciphertext; Android/iOS: GCM associated data) | desktop test; Android/iOS by code review only |
+| Platform-sealed values are bound to the server origin (desktop: inside the ciphertext; Android/iOS: GCM associated data) | desktop test; Android/iOS now by `ChatKeyStoreTest.java`/`ChatKeyStoreTests.swift` on a real emulator/simulator too |
 | A platform store that is reset, locked, another, or throws reads as no device copy, never an error or another key | `platform-store.test.ts` |
 | An existing plain device record moves under the platform store on first read and stays readable when the store refuses | test |
 | Linux without a secret service is not trusted as a store | desktop test |

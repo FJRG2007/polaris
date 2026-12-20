@@ -17,6 +17,7 @@
 import { z } from "zod";
 import * as kinds from "./device-kinds";
 import { parseTarget } from "./privacy-kinds";
+import { PRESS_KINDS, parsePressWord } from "./matter-devices";
 import {
     automationsListHref,
     automationNodeId,
@@ -75,7 +76,8 @@ export const BATTERY_LINE_LIMITS = { min: 1, max: 99 } as const;
 const KIND_LINES: Partial<Readonly<Record<DeviceKind, number>>> = {
     lock: 30,
     opener: 30,
-    switch: 15
+    switch: 15,
+    remote: 15
 };
 
 /** The safety sensors, by the words their drivers read them in. */
@@ -157,6 +159,7 @@ const WATCHED_STATES: Readonly<Record<DeviceKind, readonly kinds.DeviceState[]>>
     switch: ["on", "off"],
     outlet: ["on", "off"],
     light: ["on", "off"],
+    remote: [],
     sensor: [],
     // On while it is cooking, set or paused; off in standby.
     appliance: ["on", "off"],
@@ -175,7 +178,7 @@ export function watchedStates(kind: string): readonly kinds.DeviceState[] {
 /** What a kind of device does, before whether it answers and its battery. */
 function ownAttributes(kind: string): readonly AutomationAttribute[] {
     const which = kinds.deviceKind(kind);
-    if (which === "sensor") return ["reading"];
+    if (which === "sensor" || which === "remote") return ["reading"];
     if (which === "equipment") return [];
     if (which === "lock" || which === "opener") return ["state", "door"];
     if (which === "climate") return ["state", "mode"];
@@ -249,8 +252,21 @@ export function measures(kind: string): boolean {
 /** A step may flip something rather than name where it should end up. Only for
  *  the things with two ends: a lock that is jammed has no "other" state. */
 export const TOGGLE = "toggle";
-export const STEP_DEVICE_ACTIONS = [...kinds.DEVICE_ACTIONS, TOGGLE] as const;
+/** A step that makes every device it names do what the device that fired it
+ *  just did - on or off. Never offered in the action list: only the "keep in
+ *  sync" template writes it. */
+export const MIRROR = "mirror";
+export const STEP_DEVICE_ACTIONS = [...kinds.DEVICE_ACTIONS, TOGGLE, MIRROR] as const;
 export type StepDeviceAction = (typeof STEP_DEVICE_ACTIONS)[number];
+
+/** Whether a kind of device can be told this step: a mirror needs both ends of
+ *  on and off. */
+export function stepAllowed(kind: string, action: StepDeviceAction): boolean {
+    const own = stepActionsFor(kind);
+    return action === MIRROR
+        ? own.includes("turn-on") && own.includes("turn-off")
+        : own.includes(action);
+}
 
 export function stepActionsFor(kind: string): readonly StepDeviceAction[] {
     const own = kinds.actionsFor(kind).filter((action) => !kinds.LIGHT_ACTIONS.includes(action));
@@ -281,6 +297,8 @@ export const READING_PAIRS: readonly (readonly [string, string])[] = [
 /** The words worth offering for a sensor reading this now, or none when it is a
  *  number or a word nobody paired. */
 export function readingWordsFor(reading: string): readonly string[] {
+    const press = parsePressWord(reading);
+    if (press) return PRESS_KINDS.map((how) => `button-${press.button}-${how}`);
     const found = READING_PAIRS.filter((pair) => pair.includes(reading));
     return [...new Set(found.flat())];
 }
@@ -431,7 +449,7 @@ function answersBlock(block: TargetBlock, device: TargetScope["devices"][number]
         );
     }
     if (asked.do !== undefined) {
-        return device.controllable !== false && stepActionsFor(device.kind).includes(asked.do);
+        return device.controllable !== false && stepAllowed(device.kind, asked.do);
     }
     return attributesFor(device.kind).includes(asked.attribute ?? "state");
 }
@@ -1057,7 +1075,8 @@ export const definitionSchema = z
                 checkWord(context, action.attribute, action.is, ["actions", index, "is"], false);
             }
             if (action.kind === "device") {
-                const needs = action.do !== TOGGLE && kinds.needsCommand(action.do);
+                const needs =
+                    action.do !== TOGGLE && action.do !== MIRROR && kinds.needsCommand(action.do);
                 // A setting goes with the action that sets it, and only there:
                 // "set the mode" with no mode, or a temperature riding on "turn
                 // off", is a step that cannot say what it does.
@@ -1066,6 +1085,14 @@ export const definitionSchema = z
                         code: "custom",
                         path: ["actions", index, "setting"],
                         message: "automations.errors.setting"
+                    });
+                }
+                // Keeping one device level with itself is not a mirror.
+                if (action.do === MIRROR && !expands(action) && deviceTargets(action).length < 2) {
+                    context.addIssue({
+                        code: "custom",
+                        path: ["actions", index, "targets"],
+                        message: "automations.errors.mirrorNeedsTwo"
                     });
                 }
             }
@@ -1468,7 +1495,7 @@ export function deviceIssues(
                 issues.push({ path: field, message: "automations.errors.deviceGone" });
             } else if (!device.controllable) {
                 issues.push({ path: field, message: "automations.errors.watchOnly" });
-            } else if (!stepActionsFor(device.kind).includes(step.do)) {
+            } else if (!stepAllowed(device.kind, step.do)) {
                 issues.push({ path: [...at, "do"], message: "automations.errors.cannotDo" });
             } else if (step.setting) {
                 // Checked against the unit as it was last read: a mode it does
@@ -1721,7 +1748,9 @@ export function stepOn(given: Step, device: DeviceView): Step {
     const step = single(given);
     if (step.kind === "device") {
         const offered = stepActionsFor(device.kind);
-        const action = offered.includes(step.do) ? step.do : (offered[0] ?? step.do);
+        // A mirror stays a mirror: it is the one thing the list never offers.
+        const action =
+            step.do === MIRROR || offered.includes(step.do) ? step.do : (offered[0] ?? step.do);
         return {
             ...step,
             deviceId: device.id,
@@ -1762,7 +1791,7 @@ export function readerZone(chosen: string): string {
 
 // --- templates ---------------------------------------------------------------
 
-export const TEMPLATES = ["autoOff", "schedule", "follow"] as const;
+export const TEMPLATES = ["autoOff", "schedule", "follow", "mirror"] as const;
 export type TemplateId = (typeof TEMPLATES)[number];
 
 /** Where a device that can be left "on" is left, and what puts it back: a
@@ -1846,6 +1875,44 @@ export function followDefinition(timeZone: string): AutomationDefinition {
         conditions: { match: "all", groups: [] },
         actions: [blankStep("device")]
     };
+}
+
+/** The most devices one mirror keeps level. */
+export const MIRROR_MAX = 6;
+
+/**
+ * "Keep these the same": a change of on or off on any of the devices is made on
+ * all the others. One trigger and one step over the same set, which is the whole
+ * of it - the engine skips a device already where it should be, so the change
+ * it just made does not come back round.
+ */
+export function mirrorDefinition(
+    deviceIds: readonly string[],
+    timeZone: string
+): AutomationDefinition {
+    const ids = [...new Set(deviceIds.filter((id) => id.length > 0))].slice(0, MIRROR_MAX);
+    const set = (id: string) => withTargets({ deviceId: id }, ids);
+    return {
+        timeZone,
+        triggers: [
+            {
+                id: nodeIdOf(),
+                kind: "change",
+                ...set(ids[0] ?? ""),
+                attribute: "state",
+                from: "",
+                to: ""
+            }
+        ],
+        conditions: { match: "all", groups: [] },
+        actions: [{ id: nodeIdOf(), kind: "device", ...set(ids[0] ?? ""), do: MIRROR }]
+    };
+}
+
+/** Whether an automation is a mirror: it keeps devices level rather than
+ *  reacting to them, so it is the one kind that may call itself. */
+export function isMirror(definition: Pick<AutomationDefinition, "actions">): boolean {
+    return definition.actions.some((step) => step.kind === "device" && step.do === MIRROR);
 }
 
 // --- runs as a screen reads them ----------------------------------------------

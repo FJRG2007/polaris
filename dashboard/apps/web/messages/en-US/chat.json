@@ -746,6 +746,7 @@
     },
     "attachSheet": {
         "title": "Add to the message",
+        "close": "Close",
         "camera": "Camera",
         "photos": "Photos",
         "files": "Files",
@@ -824,7 +825,9 @@
         "replace": "Replace",
         "replaceNamed": "Replace {name}",
         "notSentYet": "Not sent yet",
-        "dropToAttach": "Drop to attach"
+        "dropToAttach": "Drop to attach",
+        "raiseLimit": "Raise the limit",
+        "dismissNotice": "Dismiss"
     },
     "sidebar": {
         "listLoadFailed": "Your conversations could not be loaded. Trying again.",

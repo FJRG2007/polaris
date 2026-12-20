@@ -26,25 +26,38 @@ const aclUpdate = vi.fn(async () => ({}));
 const userFindUnique = vi.fn();
 const groupFindUnique = vi.fn();
 
-vi.mock("@polaris/db", () => ({
-    prisma: {
+const aclDeleteMany = vi.fn(async () => ({ count: 1 }));
+const steps: string[] = [];
+
+vi.mock("@polaris/db", () => {
+    const prisma = {
+        $transaction: async (run: (tx: unknown) => Promise<unknown>) => run(prisma),
+        $executeRaw: async (_sql: unknown, key: string) => steps.push(`lock ${key}`),
         driveAcl: {
             findFirst: aclFindFirst,
             findMany: vi.fn(async () => []),
             create: aclCreate,
             update: aclUpdate,
-            deleteMany: vi.fn(async () => ({ count: 1 }))
+            deleteMany: aclDeleteMany
         },
         user: { findUnique: userFindUnique },
         group: { findUnique: groupFindUnique }
-    }
+    };
+    return { prisma };
+});
+// An ungoverned connection: the organization's sharing level has its own tests.
+vi.mock("@/lib/external-sharing", () => ({
+    rosterOrgIds: async () => [],
+    assertPrincipalAllowed: async () => undefined,
+    connectionGovernor: async () => null,
+    requesterAllowed: async () => true
 }));
 vi.mock("@polaris/auth", () => ({
     getUserGroupIds: async () => [],
     resolvePrincipalPolicyStatements: async () => []
 }));
 
-const { setDriveAcl } = await import("../../src/lib/drive-acl-service");
+const { removeDriveAcl, setDriveAcl } = await import("../../src/lib/drive-acl-service");
 
 /** A grant of the verbs the rules dialog sends, and nothing else. */
 function rule(over: Record<string, unknown> = {}) {
@@ -62,10 +75,37 @@ function rule(over: Record<string, unknown> = {}) {
 
 beforeEach(() => {
     vi.clearAllMocks();
+    steps.length = 0;
     vi.spyOn(Date, "now").mockReturnValue(NOW.getTime());
     aclFindFirst.mockResolvedValue(null);
     userFindUnique.mockResolvedValue({ id: BEN } as never);
     groupFindUnique.mockResolvedValue({ id: "group-7" } as never);
+});
+
+describe("two writes of one rule at once", () => {
+    const LOCK = `lock polaris.drive.acl:conn-1:user:${BEN}:reports/2026`;
+
+    it("locks the rule before reading what it replaces", async () => {
+        aclFindFirst.mockImplementation((async () => {
+            steps.push("read");
+            return null;
+        }) as never);
+        await setDriveAcl(rule());
+        expect(steps).toEqual([LOCK, "read"]);
+    });
+
+    it("takes a rule away under the same lock", async () => {
+        aclFindFirst.mockResolvedValue({
+            path: "reports/2026",
+            principalType: "user",
+            principalId: BEN
+        } as never);
+        await removeDriveAcl("conn-1", "grant-1");
+        expect(steps).toEqual([LOCK]);
+        expect(aclDeleteMany).toHaveBeenCalledWith({
+            where: { id: "grant-1", connectionId: "conn-1" }
+        });
+    });
 });
 
 describe("replacing a rule somebody already holds", () => {

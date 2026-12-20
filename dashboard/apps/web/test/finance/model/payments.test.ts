@@ -8,10 +8,17 @@
  */
 
 import { join } from "node:path";
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { knownMerchant, knownMerchants, simplifyConcept } from "@polaris-app/finance/src/model/merchants";
-import { contactMethodInput, installmentPlanInput, splitInput } from "@polaris-app/finance/src/model/schemas";
+import {
+    knownMerchant,
+    knownMerchants,
+    simplifyConcept
+} from "@polaris-app/finance/src/model/merchants";
+import {
+    contactMethodInput,
+    installmentPlanInput,
+    splitInput
+} from "@polaris-app/finance/src/model/schemas";
 import {
     balanceAdjustment,
     businessDay,
@@ -25,6 +32,7 @@ import {
     spotWishPurchase,
     statementClosing
 } from "@polaris-app/finance/src/model/payments";
+import { readAppPackage } from "../../../../../scripts/app-package.mjs";
 
 const app = join(__dirname, "../../../../finance");
 
@@ -52,8 +60,20 @@ describe("merchants", () => {
 
 describe("pending payments", () => {
     it("adds up the parts paid and says when it is settled or late", () => {
-        expect(pendingState(10_000, [{ amountCents: 4_000 }], "2026-12-01", "2026-12-10")).toEqual({ paidCents: 4_000, leftCents: 6_000, settled: false, overdue: true });
-        expect(pendingState(10_000, [{ amountCents: 6_000 }, { amountCents: 5_000 }], null, "2026-12-10")).toMatchObject({ leftCents: 0, settled: true, overdue: false });
+        expect(pendingState(10_000, [{ amountCents: 4_000 }], "2026-12-01", "2026-12-10")).toEqual({
+            paidCents: 4_000,
+            leftCents: 6_000,
+            settled: false,
+            overdue: true
+        });
+        expect(
+            pendingState(
+                10_000,
+                [{ amountCents: 6_000 }, { amountCents: 5_000 }],
+                null,
+                "2026-12-10"
+            )
+        ).toMatchObject({ leftCents: 0, settled: true, overdue: false });
         expect(daysLate("2026-12-01", "2026-12-10")).toBe(9);
         expect(daysLate(null, "2026-12-10")).toBe(0);
     });
@@ -78,7 +98,14 @@ describe("pending payments", () => {
 
 describe("installments", () => {
     it("splits price and fees evenly, the last installment carrying the remainder", () => {
-        const schedule = installmentSchedule({ totalCents: 10_000, feeCents: 1, installments: 3, paidCount: 1, cycle: "monthly", firstDue: "2026-11-15" });
+        const schedule = installmentSchedule({
+            totalCents: 10_000,
+            feeCents: 1,
+            installments: 3,
+            paidCount: 1,
+            cycle: "monthly",
+            firstDue: "2026-11-15"
+        });
         expect(schedule.perInstallmentCents).toBe(3_333);
         expect(schedule.lastInstallmentCents).toBe(3_335);
         expect(schedule.remaining).toEqual([
@@ -87,18 +114,46 @@ describe("installments", () => {
         ]);
         expect(schedule.outstandingCents).toBe(6_668);
         expect(schedule.nextDue).toBe("2026-12-15");
-        expect(installmentSchedule({ totalCents: 100, feeCents: 0, installments: 2, paidCount: 2, cycle: "weekly", firstDue: "2026-11-15" }).finished).toBe(true);
+        expect(
+            installmentSchedule({
+                totalCents: 100,
+                feeCents: 0,
+                installments: 2,
+                paidCount: 2,
+                cycle: "weekly",
+                firstDue: "2026-11-15"
+            }).finished
+        ).toBe(true);
     });
 
     it("says what stops a provider from splitting a purchase", () => {
         const provider = { limitCents: 50_000, minPurchaseCents: 5_000, maxInstallments: 4 };
-        expect(installmentEligibility(provider, 40_000, 20_000, 6)).toEqual({ availableCents: 10_000, problems: ["overLimit", "tooManyInstallments"] });
+        expect(installmentEligibility(provider, 40_000, 20_000, 6)).toEqual({
+            availableCents: 10_000,
+            problems: ["overLimit", "tooManyInstallments"]
+        });
         expect(installmentEligibility(provider, 0, 1_000, 3).problems).toEqual(["belowMinimum"]);
-        expect(installmentEligibility({ limitCents: null, minPurchaseCents: null, maxInstallments: null }, 99_999, 1, 12)).toEqual({ availableCents: null, problems: [] });
+        expect(
+            installmentEligibility(
+                { limitCents: null, minPurchaseCents: null, maxInstallments: null },
+                99_999,
+                1,
+                12
+            )
+        ).toEqual({ availableCents: null, problems: [] });
     });
 
     it("refuses a plan with more paid than it has", () => {
-        expect(installmentPlanInput.safeParse({ providerId: "00000000-0000-4000-8000-000000000001", concept: "Phone", totalCents: 60_000, installments: 3, paidCount: 4, firstDue: "2026-12-01" }).success).toBe(false);
+        expect(
+            installmentPlanInput.safeParse({
+                providerId: "00000000-0000-4000-8000-000000000001",
+                concept: "Phone",
+                totalCents: 60_000,
+                installments: 3,
+                paidCount: 4,
+                firstDue: "2026-12-01"
+            }).success
+        ).toBe(false);
     });
 });
 
@@ -127,7 +182,12 @@ describe("splits", () => {
         expect(splitAddsUp(10_000, [{ amountCents: 10_000 }])).toBe(false);
         expect(splitAddsUp(10_000, [{ amountCents: 6_000 }, { amountCents: 3_999 }])).toBe(false);
         expect(splitAddsUp(10_000, [{ amountCents: 10_001 }, { amountCents: -1 }])).toBe(false);
-        expect(splitInput.safeParse({ movementId: "00000000-0000-4000-8000-000000000001", parts: [{ amountCents: 1 }] }).success).toBe(false);
+        expect(
+            splitInput.safeParse({
+                movementId: "00000000-0000-4000-8000-000000000001",
+                parts: [{ amountCents: 1 }]
+            }).success
+        ).toBe(false);
     });
 });
 
@@ -156,40 +216,124 @@ describe("recurring schedules", () => {
 
 describe("wishlist", () => {
     const expenses = [
-        { id: "1", date: "2026-11-20", concept: "AMAZON KINDLE PAPERWHITE", amountCents: 16_999, currency: "EUR" },
-        { id: "2", date: "2026-11-25", concept: "KINDLE CASE", amountCents: 1_999, currency: "EUR" },
-        { id: "3", date: "2026-10-01", concept: "KINDLE PAPERWHITE", amountCents: 16_999, currency: "EUR" }
+        {
+            id: "1",
+            date: "2026-11-20",
+            concept: "AMAZON KINDLE PAPERWHITE",
+            amountCents: 16_999,
+            currency: "EUR"
+        },
+        {
+            id: "2",
+            date: "2026-11-25",
+            concept: "KINDLE CASE",
+            amountCents: 1_999,
+            currency: "EUR"
+        },
+        {
+            id: "3",
+            date: "2026-10-01",
+            concept: "KINDLE PAPERWHITE",
+            amountCents: 16_999,
+            currency: "EUR"
+        }
     ];
 
     it("spots the expense that looks like the purchase, near its price and after it was added", () => {
-        expect(spotWishPurchase({ name: "Kindle Paperwhite", currency: "EUR", addedOn: "2026-11-01", priceCents: 17_999 }, expenses)?.id).toBe("1");
+        expect(
+            spotWishPurchase(
+                {
+                    name: "Kindle Paperwhite",
+                    currency: "EUR",
+                    addedOn: "2026-11-01",
+                    priceCents: 17_999
+                },
+                expenses
+            )?.id
+        ).toBe("1");
     });
 
     it("spots nothing in another currency, before it was added, or far from its price", () => {
-        expect(spotWishPurchase({ name: "Kindle Paperwhite", currency: "USD", addedOn: "2026-11-01", priceCents: 17_999 }, expenses)).toBeNull();
-        expect(spotWishPurchase({ name: "Kindle Paperwhite", currency: "EUR", addedOn: "2026-12-01", priceCents: null }, expenses)).toBeNull();
-        expect(spotWishPurchase({ name: "Kindle Paperwhite", currency: "EUR", addedOn: "2026-11-01", priceCents: 90_000 }, expenses)).toBeNull();
+        expect(
+            spotWishPurchase(
+                {
+                    name: "Kindle Paperwhite",
+                    currency: "USD",
+                    addedOn: "2026-11-01",
+                    priceCents: 17_999
+                },
+                expenses
+            )
+        ).toBeNull();
+        expect(
+            spotWishPurchase(
+                {
+                    name: "Kindle Paperwhite",
+                    currency: "EUR",
+                    addedOn: "2026-12-01",
+                    priceCents: null
+                },
+                expenses
+            )
+        ).toBeNull();
+        expect(
+            spotWishPurchase(
+                {
+                    name: "Kindle Paperwhite",
+                    currency: "EUR",
+                    addedOn: "2026-11-01",
+                    priceCents: 90_000
+                },
+                expenses
+            )
+        ).toBeNull();
     });
 });
 
 describe("payment methods", () => {
     it("takes an IBAN or a handle and refuses one too short to mean anything", () => {
-        expect(contactMethodInput.safeParse({ contactId: "00000000-0000-4000-8000-000000000001", kind: "iban", value: "ES91 2100 0418 4502 0005 1332" }).success).toBe(true);
-        expect(contactMethodInput.safeParse({ contactId: "00000000-0000-4000-8000-000000000001", kind: "bizum", value: "6" }).success).toBe(false);
+        expect(
+            contactMethodInput.safeParse({
+                contactId: "00000000-0000-4000-8000-000000000001",
+                kind: "iban",
+                value: "ES91 2100 0418 4502 0005 1332"
+            }).success
+        ).toBe(true);
+        expect(
+            contactMethodInput.safeParse({
+                contactId: "00000000-0000-4000-8000-000000000001",
+                kind: "bizum",
+                value: "6"
+            }).success
+        ).toBe(false);
     });
 });
 
 describe("the manifest", () => {
-    const manifest = JSON.parse(readFileSync(join(app, "package.json"), "utf8"));
+    const manifest = readAppPackage(join(app, "package.json"));
 
     it("declares the search providers and the search box's records it answers", () => {
-        expect(manifest.polaris.catalog.mcpSearch.map((one: { id: string }) => one.id)).toEqual(["finance.movements", "finance.accounts"]);
+        expect(manifest.polaris.catalog.mcpSearch.map((one: { id: string }) => one.id)).toEqual([
+            "finance.movements",
+            "finance.accounts"
+        ]);
         expect(manifest.polaris.catalog.provides.searchRecords).toBe(true);
     });
 
     it("offers Polar the budgets, the forecast, pending payments and filing a movement", () => {
-        const tools = manifest.polaris.catalog.mcpTools as { name: string; readOnly: boolean; permission: string }[];
-        expect(tools.map((tool) => tool.name)).toEqual(expect.arrayContaining(["finance_budgets", "finance_forecast", "finance_pending_payments", "finance_categorize"]));
+        const tools = manifest.polaris.catalog.mcpTools as {
+            name: string;
+            readOnly: boolean;
+            permission: string;
+        }[];
+        expect(tools.map((tool) => tool.name)).toEqual(
+            expect.arrayContaining([
+                "finance_budgets",
+                "finance_forecast",
+                "finance_pending_payments",
+                "finance_categorize"
+            ])
+        );
         const categorize = tools.find((tool) => tool.name === "finance_categorize")!;
         expect(categorize).toMatchObject({ readOnly: false, permission: "finance.manage" });
     });

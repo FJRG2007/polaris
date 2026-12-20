@@ -270,6 +270,31 @@ describe("appTriggers and fireAppTrigger", () => {
         expect(run(runs()[0]!.id as string)).toMatchObject({ status: "succeeded" });
         expect(step(runs()[0]!.id as string, "s1")).toMatchObject({ status: "ok" });
     });
+
+    it("refuses a firing past its burst as a loop, once per window, and leaves others alone", async () => {
+        const id = await imported(CHECKED);
+        app.holds = true;
+        const burst = { max: 2, windowMs: 60_000 };
+        const fire = (key: string, withBurst: boolean) =>
+            bridge.fireAppTrigger({
+                automationId: id,
+                nodeId: "t1",
+                firingKey: key,
+                cause: { kind: "change" },
+                depth: 0,
+                ...(withBurst ? { burst } : {})
+            });
+        expect(await fire("k1", true)).toBe(true);
+        expect(await fire("k2", true)).toBe(true);
+        expect(await fire("k3", true)).toBe(false);
+        expect(await fire("k4", true)).toBe(false);
+        await settle();
+        const refused = runs().filter((row) => row.status === "refused");
+        expect(refused).toHaveLength(1);
+        expect(refused[0]).toMatchObject({ error: "loop" });
+        // Without a burst, only the automation's own rate limit applies.
+        expect(await fire("k5", false)).toBe(true);
+    });
 });
 
 describe("outcomes an app node asks for", () => {

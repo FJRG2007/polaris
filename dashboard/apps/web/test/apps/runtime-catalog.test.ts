@@ -28,6 +28,7 @@ import {
     runtimeViews,
     type RuntimeAppEntry
 } from "@/lib/apps/runtime-catalog-schema";
+import { readAppPackage } from "../../../../scripts/app-package.mjs";
 
 const { privateKey, publicKey } = generateKeyPairSync("ed25519");
 const keys = [
@@ -309,7 +310,6 @@ describe("what CI publishes is what an install reads", () => {
 
 describe("the apps in this repository that opt in", () => {
     it("writes hospitality's catalog entry from its package.json, and the reader accepts it", async () => {
-        const { readFileSync } = await import("node:fs");
         const writer = pathToFileURL(join(__dirname, "../../../../scripts/app-catalog.mjs")).href;
         const { buildCatalog } = (await import(writer)) as {
             buildCatalog: (
@@ -319,9 +319,7 @@ describe("the apps in this repository that opt in", () => {
                 issued: string
             ) => Buffer;
         };
-        const pkg = JSON.parse(
-            readFileSync(join(__dirname, "../../../hospitality/package.json"), "utf8")
-        ) as unknown;
+        const pkg = readAppPackage(join(__dirname, "../../../hospitality/package.json")) as unknown;
         const index = {
             apps: {
                 hospitality: {

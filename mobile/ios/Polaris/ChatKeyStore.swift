@@ -12,9 +12,12 @@ import WebKit
 /// authenticated data), and only the server's own main frame is answered. Every failure replies null, which the page
 /// reads as "no device copy" and recovers from the password, a passkey or another device.
 final class ChatKeyStore: NSObject, WKScriptMessageHandlerWithReply {
-    private static let service = "app.polaris.mobile.chat-key-wrap"
-    private static let account = "device-lock"
-    private static let maxText = 4096
+    static let service = "app.polaris.mobile.chat-key-wrap"
+    static let account = "device-lock"
+    static let maxText = 4096
+    /// A sealed value: nonce and tag (28 bytes, 38 more characters) on top of the longest text, so whatever `seal`
+    /// answers, `open` takes back.
+    static let maxSealed = 4136
 
     private let origin: String
 
@@ -28,23 +31,31 @@ final class ChatKeyStore: NSObject, WKScriptMessageHandlerWithReply {
     ) {
         guard message.frameInfo.isMainFrame, ServerAddress.sameOrigin(origin, message.frameInfo.request.url),
               let body = message.body as? [String: Any], let op = body["op"] as? String,
-              let data = body["data"] as? String, let input = Self.decode(data)
+              let data = body["data"] as? String, let input = Self.decode(data, limit: op == "open" ? Self.maxSealed : Self.maxText)
         else { return replyHandler(nil, nil) }
         let bound = Data(origin.utf8)
         switch op {
         case "seal":
-            guard let key = Self.key(), let box = try? AES.GCM.seal(input, using: key, authenticating: bound),
-                  let combined = box.combined
-            else { return replyHandler(nil, nil) }
-            replyHandler(Self.encode(combined), nil)
+            guard let sealed = Self.seal(input, bound: bound) else { return replyHandler(nil, nil) }
+            replyHandler(Self.encode(sealed), nil)
         case "open":
-            guard let key = Self.key(), let box = try? AES.GCM.SealedBox(combined: input),
-                  let plain = try? AES.GCM.open(box, using: key, authenticating: bound)
-            else { return replyHandler(nil, nil) }
+            guard let plain = Self.open(input, bound: bound) else { return replyHandler(nil, nil) }
             replyHandler(Self.encode(plain), nil)
         default:
             replyHandler(nil, nil)
         }
+    }
+
+    /// `input` sealed under the Keychain key for the server `bound` names: nonce, ciphertext and tag.
+    static func seal(_ input: Data, bound: Data) -> Data? {
+        guard let key = key(), let box = try? AES.GCM.seal(input, using: key, authenticating: bound) else { return nil }
+        return box.combined
+    }
+
+    /// What `seal` sealed for the same server, or nil for anything else.
+    static func open(_ sealed: Data, bound: Data) -> Data? {
+        guard let key = key(), let box = try? AES.GCM.SealedBox(combined: sealed) else { return nil }
+        return try? AES.GCM.open(box, using: key, authenticating: bound)
     }
 
     /// The Keychain key, made on first use. Nil when the Keychain cannot be read (before the first unlock).
@@ -72,8 +83,8 @@ final class ChatKeyStore: NSObject, WKScriptMessageHandlerWithReply {
         return SecItemAdd(add as CFDictionary, nil) == errSecSuccess ? fresh : nil
     }
 
-    private static func decode(_ text: String) -> Data? {
-        guard !text.isEmpty, text.count <= maxText,
+    static func decode(_ text: String, limit: Int = maxText) -> Data? {
+        guard !text.isEmpty, text.count <= limit,
               text.unicodeScalars.allSatisfy({ CharacterSet.alphanumerics.contains($0) && $0.isASCII || $0 == "-" || $0 == "_" })
         else { return nil }
         var base64 = text.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
@@ -81,7 +92,7 @@ final class ChatKeyStore: NSObject, WKScriptMessageHandlerWithReply {
         return Data(base64Encoded: base64)
     }
 
-    private static func encode(_ data: Data) -> String {
+    static func encode(_ data: Data) -> String {
         data.base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_")
             .replacingOccurrences(of: "=", with: "")
     }

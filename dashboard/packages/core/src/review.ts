@@ -40,6 +40,10 @@ const ENTRY_MAX = 100;
  *  stops and waits to be asked. */
 export const REVIEW_PAUSE_MAX = 100;
 
+/** Which new pushes to a pull request are reviewed when pushes are reviewed. */
+export const REVIEW_PUSH_MODES = ["all", "smart"] as const;
+export type ReviewPushMode = (typeof REVIEW_PUSH_MODES)[number];
+
 /** The highest hourly mention limit a repository can set. */
 export const MENTIONS_PER_HOUR_MAX = 1000;
 
@@ -93,6 +97,9 @@ export const reviewSettingsSchema = z.object({
     ignoreAuthors: nullable(list),
     /** Review again when new commits are pushed to a pull request. */
     incremental: nullable(z.boolean()),
+    /** Which new pushes are reviewed when `incremental` is on: every one, or only
+     *  the ones that change enough code to be worth another look (experimental). */
+    pushMode: nullable(z.enum(REVIEW_PUSH_MODES)),
     /** After this many reviews of new pushes on one pull request the bot stops
      *  and waits to be asked. Zero never stops. */
     pauseAfter: nullable(z.number().int().min(0).max(REVIEW_PAUSE_MAX)),
@@ -188,6 +195,7 @@ export const DEFAULT_REVIEW: ResolvedReview = {
     ignoreTitleKeywords: [],
     ignoreAuthors: [],
     incremental: false,
+    pushMode: "all",
     pauseAfter: 5,
     configSource: "saved",
     mentionsFromAnyone: false,
@@ -358,7 +366,10 @@ export function reviewSkip(settings: ResolvedReview, pr: ReviewCandidate): Revie
         return "title";
     if (
         settings.baseBranches.length > 0 &&
-        !(pr.baseBranch && settings.baseBranches.some((glob) => branchMatches(glob, pr.baseBranch!)))
+        !(
+            pr.baseBranch &&
+            settings.baseBranches.some((glob) => branchMatches(glob, pr.baseBranch!))
+        )
     )
         return "branch";
     const has = new Set(pr.labels.map((label) => label.toLowerCase()));
@@ -391,16 +402,21 @@ export function mentionRefusal(
     }
 ): MentionRefusal | null {
     const actor = mention.actor.toLowerCase();
-    if (settings.ignoreMentionsFrom.some((login) => login.toLowerCase() === actor)) return "ignored";
-    if (mention.publicRepo && !settings.mentionsFromAnyone && mention.canWrite !== true) return "stranger";
-    if (settings.mentionsPerHour > 0 && mention.answeredThisHour >= settings.mentionsPerHour) return "limit";
+    if (settings.ignoreMentionsFrom.some((login) => login.toLowerCase() === actor))
+        return "ignored";
+    if (mention.publicRepo && !settings.mentionsFromAnyone && mention.canWrite !== true)
+        return "stranger";
+    if (settings.mentionsPerHour > 0 && mention.answeredThisHour >= settings.mentionsPerHour)
+        return "limit";
     return null;
 }
 
 const CHECK_NAMES = {
-    titleCheck: "Title: the pull request title says what the change does, in the repository's convention.",
+    titleCheck:
+        "Title: the pull request title says what the change does, in the repository's convention.",
     descriptionCheck: "Description: the pull request description explains what changed and why.",
-    issueCheck: "Linked issue: the pull request links the issue it resolves, and does what that issue asks."
+    issueCheck:
+        "Linked issue: the pull request links the issue it resolves, and does what that issue asks."
 } as const;
 
 /** One pre-merge check's line, worded by how much a failure counts. */
@@ -419,10 +435,15 @@ function checkLine(text: string, level: ReviewCheckLevel): string {
 export function reviewInstructions(settings: ResolvedReview): string {
     const lines: string[] = [];
     if (settings.profile === "chill")
-        lines.push("- Keep the review to what matters: bugs, security, data loss, broken contracts. Skip style nitpicks.");
+        lines.push(
+            "- Keep the review to what matters: bugs, security, data loss, broken contracts. Skip style nitpicks."
+        );
     if (settings.profile === "assertive")
-        lines.push("- Be thorough: besides defects, point out style, naming, missing tests and simpler alternatives, as nitpicks.");
-    if (settings.tone) lines.push(`- How to write the review, in the operator's words: ${settings.tone}`);
+        lines.push(
+            "- Be thorough: besides defects, point out style, naming, missing tests and simpler alternatives, as nitpicks."
+        );
+    if (settings.tone)
+        lines.push(`- How to write the review, in the operator's words: ${settings.tone}`);
     if (settings.describePr)
         lines.push(
             "- Add a short summary of the change to the pull request description with `update_pull_request_body`, under a `## Summary` heading, keeping everything the author wrote."
@@ -433,13 +454,20 @@ export function reviewInstructions(settings: ResolvedReview): string {
                 ? "- Include a walkthrough of the change grouped by area, inside a `<details><summary>Walkthrough</summary>` block."
                 : "- Include a `### Walkthrough` section that walks through the change grouped by area."
         );
-    if (settings.changedFiles) lines.push("- Include a table of the changed files with one line on what changed in each.");
+    if (settings.changedFiles)
+        lines.push("- Include a table of the changed files with one line on what changed in each.");
     if (settings.sequenceDiagrams)
-        lines.push("- Where the change alters a control flow between components, include a Mermaid `sequenceDiagram` of it.");
+        lines.push(
+            "- Where the change alters a control flow between components, include a Mermaid `sequenceDiagram` of it."
+        );
     if (settings.effortEstimate)
-        lines.push("- Estimate the effort to review this change on a 1-5 scale with the rough minutes it takes, and why.");
+        lines.push(
+            "- Estimate the effort to review this change on a 1-5 scale with the rough minutes it takes, and why."
+        );
     if (settings.linkedIssues)
-        lines.push("- Read the issues the pull request links and say, per issue, whether the change does what it asks.");
+        lines.push(
+            "- Read the issues the pull request links and say, per issue, whether the change does what it asks."
+        );
     if (settings.suggestLabels)
         lines.push(
             settings.applyLabels
@@ -465,11 +493,17 @@ export function reviewInstructions(settings: ResolvedReview): string {
             )
         );
     for (const check of settings.customChecks)
-        if (check.level !== "off") checks.push(checkLine(`${check.name}: ${check.instructions}`, check.level));
+        if (check.level !== "off")
+            checks.push(checkLine(`${check.name}: ${check.instructions}`, check.level));
     if (checks.length > 0)
-        lines.push("- Run these pre-merge checks and report each as passed or failed in a `### Pre-merge checks` section:", ...checks.map((line) => `  ${line}`));
+        lines.push(
+            "- Run these pre-merge checks and report each as passed or failed in a `### Pre-merge checks` section:",
+            ...checks.map((line) => `  ${line}`)
+        );
     if (settings.pathFilters.length > 0)
-        lines.push(`- Leave files matching these globs out of the review: ${settings.pathFilters.map((glob) => `\`${glob}\``).join(", ")}.`);
+        lines.push(
+            `- Leave files matching these globs out of the review: ${settings.pathFilters.map((glob) => `\`${glob}\``).join(", ")}.`
+        );
     for (const rule of settings.pathInstructions)
         lines.push(`- For files matching \`${rule.path}\`: ${rule.instructions}`);
     return lines.length === 0 ? "" : ["The operator configured this review:", ...lines].join("\n");
@@ -491,7 +525,9 @@ export function recipeInstructions(settings: ResolvedReview): string {
         );
     if (settings.guidelineFiles.length > 0) {
         const globs = settings.guidelineFiles.map((glob) => `\`${glob}\``).join(", ");
-        parts.push(`Before you change or review code, read the repository's guideline files matching ${globs} and hold the work to them.`);
+        parts.push(
+            `Before you change or review code, read the repository's guideline files matching ${globs} and hold the work to them.`
+        );
     }
     if (settings.webSearch)
         parts.push(
@@ -520,13 +556,17 @@ export interface LinkedRepoAccess {
  * own owner can be granted; anything else is named back as unavailable rather
  * than silently dropped.
  */
-export function linkedRepoAccess(repoFullName: string, linked: readonly string[]): LinkedRepoAccess | null {
+export function linkedRepoAccess(
+    repoFullName: string,
+    linked: readonly string[]
+): LinkedRepoAccess | null {
     const [owner = "", primary = ""] = repoFullName.split("/");
     const read = new Map<string, string>();
     const unavailable: string[] = [];
     for (const entry of linked) {
         const parts = entry.split("/");
-        const sameOwner = parts.length === 2 && (parts[0] ?? "").toLowerCase() === owner.toLowerCase();
+        const sameOwner =
+            parts.length === 2 && (parts[0] ?? "").toLowerCase() === owner.toLowerCase();
         const name = parts.length === 1 ? (parts[0] ?? "") : sameOwner ? (parts[1] ?? "") : "";
         if (!REPO_NAME.test(name) || name === "." || name === "..") {
             unavailable.push(entry);

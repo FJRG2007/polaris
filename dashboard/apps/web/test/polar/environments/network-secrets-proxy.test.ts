@@ -152,6 +152,32 @@ interface Answer {
     peer: X509Certificate | null;
 }
 
+/** An HTTP/1.1 response read whole off a connection the server closed. */
+function readResponse(raw: Buffer): Omit<Answer, "peer"> {
+    const split = raw.indexOf("\r\n\r\n");
+    if (split < 0) throw new Error(`no complete response: ${JSON.stringify(raw.toString("latin1"))}`);
+    const [statusLine = "", ...lines] = raw.subarray(0, split).toString("latin1").split("\r\n");
+    const status = Number(/^HTTP\/1\.[01] (\d{3})/.exec(statusLine)?.[1] ?? 0);
+    const headers: http.IncomingHttpHeaders = {};
+    for (const line of lines) {
+        const colon = line.indexOf(":");
+        headers[line.slice(0, colon).trim().toLowerCase()] = line.slice(colon + 1).trim();
+    }
+    let body = raw.subarray(split + 4);
+    if (/chunked/i.test(String(headers["transfer-encoding"] ?? ""))) {
+        const parts: Buffer[] = [];
+        for (let at = 0; ; ) {
+            const end = body.indexOf("\r\n", at);
+            const size = parseInt(body.subarray(at, end).toString("latin1"), 16);
+            if (!(size > 0)) break;
+            parts.push(body.subarray(end + 2, end + 2 + size));
+            at = end + 2 + size + 2;
+        }
+        body = Buffer.concat(parts);
+    }
+    return { status, headers, body: body.toString("utf8") };
+}
+
 /** A request the way a session's program makes one: CONNECT, then TLS
  *  inside the tunnel, trusting only `ca`. */
 function through(
@@ -170,32 +196,30 @@ function through(
                 return;
             }
             let peer: X509Certificate | null = null;
-            const request = https.request(
-                {
-                    host,
-                    port,
-                    path: "/hello?x=1",
-                    method: "GET",
-                    headers,
-                    // No agent: an agent would open its own connection and
-                    // never use the tunnel.
-                    createConnection: () => {
-                        const secure = tls.connect({ socket, host, servername: net.isIP(host) ? undefined : host, ca });
-                        secure.once("secureConnect", () => {
-                            const raw = secure.getPeerX509Certificate();
-                            peer = raw ?? null;
-                        });
-                        return secure;
-                    }
-                },
-                (res) => {
-                    let body = "";
-                    res.on("data", (chunk) => (body += chunk));
-                    res.on("end", () => resolve({ status: res.statusCode ?? 0, headers: res.headers, body, peer }));
+            const secure = tls.connect({ socket, host, servername: net.isIP(host) ? undefined : host, ca });
+            secure.once("secureConnect", () => {
+                const raw = secure.getPeerX509Certificate();
+                peer = raw ?? null;
+            });
+            // The request is written by hand rather than through
+            // https.request's createConnection: Node 22 drops a socket that
+            // already holds unread bytes as a stale keep-alive one ("socket
+            // hang up"), and the proxy's half of the handshake is often
+            // waiting by the time it looks.
+            let request = `GET /hello?x=1 HTTP/1.1\r\nhost: ${host}:${port}\r\nconnection: close\r\n`;
+            for (const [name, value] of Object.entries(headers))
+                for (const one of [value].flat()) request += `${name}: ${one}\r\n`;
+            const chunks: Buffer[] = [];
+            secure.on("data", (chunk: Buffer) => chunks.push(chunk));
+            secure.on("end", () => {
+                try {
+                    resolve({ ...readResponse(Buffer.concat(chunks)), peer });
+                } catch (error) {
+                    reject(error);
                 }
-            );
-            request.on("error", reject);
-            request.end();
+            });
+            secure.on("error", reject);
+            secure.write(`${request}\r\n`);
         });
         connect.on("error", reject);
         connect.end();

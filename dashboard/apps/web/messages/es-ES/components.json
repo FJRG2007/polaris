@@ -1,4 +1,9 @@
 {
+    "passkeyElsewhere": {
+        "browser": "{surface, select, app {Esta app no puede usar en esta dirección las llaves de acceso de {host}.} other {Este navegador no puede usar en esta dirección las llaves de acceso de {host}.}}",
+        "host": "Las llaves de acceso de {host} no funcionan en esta dirección.",
+        "continue": "Continuar en {host}"
+    },
     "polarBot": {
         "badge": "IA",
         "badgeHint": "Un asistente, no una persona",
@@ -150,6 +155,8 @@
         "close": "Cerrar",
         "showPassword": "Mostrar clave",
         "hidePassword": "Ocultar clave",
+        "generatePassword": "Generar clave",
+        "passwordGenerated": "Clave generada y visible",
         "noData": "Sin datos",
         "noDataInRange": "Sin datos en este intervalo",
         "seriesAverage": "media",
@@ -1435,7 +1442,7 @@
         "app": "App",
         "system": "Sistema",
         "address": "Dirección",
-        "domain": "Dominio",
+        "domain": "Host",
         "lastActive": "Última vez",
         "locked": "Bloqueada",
         "sessionLockedHint": "Esta sesión solo funciona desde la dirección en la que se abrió",
@@ -2460,6 +2467,16 @@
         "copy": "Copiar",
         "dismiss": "Descartar"
     },
+    "diskHealth": {
+        "copy": "Copiar ahora",
+        "copying": "Copiando",
+        "copied": "Polaris está copiando sus propios datos fuera de esta máquina.",
+        "copiedLocal": "Polaris está copiando sus propios datos, pero solo a este mismo disco. Añade un NAS en Copias para guardar una copia fuera de él.",
+        "copyFailed": "Polaris no pudo iniciar la copia. Abre Copias para ver el motivo.",
+        "backups": "Abrir Copias",
+        "details": "Detalles",
+        "dismiss": "Ocultar"
+    },
     "diskAlert": {
         "low": "{name} se está quedando sin disco: {free} libres ({percent}% usado)",
         "critical": "{name} casi no tiene disco: {free} libres ({percent}% usado). Los despliegues y las bases de datos pueden fallar.",
@@ -2872,6 +2889,7 @@
         "title": "Elige qué mostrar",
         "open": "Cambiar lo que se muestra: {current}"
     },
+    "recentPlayed": "{time} de juego",
     "recentServers": {
         "seeAll": "Ver servidores",
         "hide": "Ocultarlos",

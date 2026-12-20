@@ -25,10 +25,10 @@ import { markSeason } from "./app-icon";
 import { createPresenter, launchedByInstaller } from "./window-front";
 import { hideFromSharing } from "./screen-share";
 import { CHANNELS, SEASON_ARGUMENT, TEXT_SIZE_ARGUMENT, VERSION_ARGUMENT } from "@/shared/bridge";
-import { defaultTitleBarColors, foreignPageCss, overlayHeight } from "@/shared/title-bar";
+import { defaultTitleBarColors, foreignPageCss, overlayHeight, tripBackScript } from "@/shared/title-bar";
 import { isSoftwareCompositing, SOFTWARE_COMPOSITING_ARGUMENT } from "@/shared/compositing";
 import { openExternal } from "./open-external";
-import { isServerUrl, mainFrameStep, needsForeignTitleBar, openVerdict, popupChrome } from "./navigation";
+import { isDashboardPage, isServerUrl, mainFrameStep, needsForeignTitleBar, openVerdict, popupChrome, tripHome } from "./navigation";
 import {
     app,
     BrowserWindow,
@@ -162,6 +162,9 @@ function windowOptions(options: BrowserWindowConstructorOptions): BrowserWindowC
     };
 }
 
+/** The isolated world the way back from a provider's page runs in. */
+const TRIP_BACK_WORLD = 1092;
+
 /**
  * Hold a Polaris window to its origin: the main frame stays on the server,
  * anything else on the web goes to the system browser, and nothing else goes
@@ -172,6 +175,12 @@ function windowOptions(options: BrowserWindowConstructorOptions): BrowserWindowC
  */
 function contain(contents: WebContents, server: () => string | null, overlay: boolean): void {
     let trip = false;
+    // The last screen of the dashboard shown: where a provider's page goes back to.
+    let home: string | null = null;
+    const seen = (url: string) => {
+        const origin = server();
+        if (origin && isDashboardPage(url, origin)) home = url;
+    };
     const guard = (event: { preventDefault: () => void; readonly url: string; readonly isMainFrame: boolean; }) => {
         if (!event.isMainFrame) return;
         const origin = server();
@@ -197,7 +206,22 @@ function contain(contents: WebContents, server: () => string | null, overlay: bo
         });
         void contents.insertCSS(foreignPageCss(colors.background));
     });
+    // Out on a provider's round trip, its page gets a button back (BUG-0392).
+    contents.on("dom-ready", () => {
+        const origin = server();
+        const url = contents.getURL();
+        if (!trip || !origin || isServerUrl(url, origin)) return;
+        const inBand = process.platform !== "darwin" && overlay;
+        const shortcut = process.platform === "darwin" ? "Cmd+[" : "Alt+Left";
+        void contents
+            .executeJavaScriptInIsolatedWorld(TRIP_BACK_WORLD, [{ code: tripBackScript(tripHome(home, origin), inBand, shortcut) }])
+            .catch(() => undefined);
+    });
+    contents.on("did-navigate-in-page", (_event, url, isMainFrame) => {
+        if (isMainFrame) seen(url);
+    });
     contents.on("did-navigate", (_event, url) => {
+        seen(url);
         const origin = server();
         if (!trip || !origin || !isServerUrl(url, origin)) return;
         trip = false;

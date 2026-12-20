@@ -197,6 +197,9 @@ export function SetupForm({
                                     <label className="text-sm">{field.label}</label>
                                     <Input
                                         type={field.type ?? "text"}
+                                        {...(field.type === "password"
+                                            ? { generate: "account" as const }
+                                            : {})}
                                         autoComplete={field.autoComplete}
                                         placeholder={field.placeholder}
                                         {...(isName
@@ -230,7 +233,11 @@ export function SetupForm({
                         })}
                         {error ? <p className="text-sm text-danger">{error}</p> : null}
                         <Button type="submit" disabled={pending}>
-                            {pending ? t("setup.creating") : signInOwed ? t("setup.signIn") : t("setup.create")}
+                            {pending
+                                ? t("setup.creating")
+                                : signInOwed
+                                  ? t("setup.signIn")
+                                  : t("setup.create")}
                         </Button>
                     </form>
                 </CardBody>

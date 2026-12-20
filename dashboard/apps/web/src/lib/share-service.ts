@@ -30,12 +30,17 @@ import {
     type LinkUsability
 } from "@/lib/link-guards";
 import { linkVisitorId, linkVisitorSelect } from "@/lib/link-visitor";
+import { assertLinkAllowed, linkStillAllowed } from "@/lib/external-sharing";
 
 /** The unlock-cookie namespace shares are signed under. */
 const SHARE_LINK_SCOPE = "share";
 
 /** A share as needed by the public access path. */
 export type ShareRecord = Awaited<ReturnType<typeof resolveShareByToken>>;
+
+/** What a share's gate answers: the shared link check, or the organization's
+ *  external sharing level refusing it. */
+export type ShareCheck = LinkCheck | { ok: false; reason: "sharing_blocked" };
 
 /** Why a share cannot currently be used, or `ok`. */
 export type ShareUsability = LinkUsability;
@@ -45,6 +50,13 @@ export async function createShare(
     ownerId: string,
     input: CreateShareInput
 ): Promise<{ id: string; token: string }> {
+    // The owning organization's external sharing level, asked in the service so
+    // the Drive screen, the API and the MCP tool all meet it.
+    await assertLinkAllowed(input.connectionId, {
+        requireLogin: input.requireLogin,
+        allowedUsers: JSON.stringify(input.allowedUsers),
+        kind: input.kind
+    });
     const token = generateToken();
     const path = normalizeRelPath(input.path);
     const passwordHash = input.password ? await hashLinkPassword(input.password) : null;
@@ -163,6 +175,23 @@ export async function updateShare(
         allowedUsers?: string[];
     }
 ): Promise<void> {
+    // An edit is a share like any other: what it would leave behind has to be
+    // something the owning organization's level lets through. Revoking is always
+    // allowed, and so is an edit that brings a blocked link into line.
+    const current = await prisma.share.findFirst({
+        where: { id: shareId, ownerId },
+        select: { connectionId: true, kind: true, requireLogin: true, allowedUsers: true }
+    });
+    if (current) {
+        await assertLinkAllowed(current.connectionId, {
+            kind: current.kind,
+            requireLogin: input.requireLogin ?? current.requireLogin,
+            allowedUsers:
+                input.allowedUsers === undefined
+                    ? current.allowedUsers
+                    : JSON.stringify(input.allowedUsers)
+        });
+    }
     const data: Record<string, unknown> = {};
     if (input.password !== undefined) {
         data.passwordHash = input.password ? await hashLinkPassword(input.password) : null;
@@ -229,6 +258,8 @@ export async function resolveShareByToken(token: string) {
         select: {
             id: true,
             connectionId: true,
+            // Whose Drive limits an upload through the link is held to.
+            ownerId: true,
             path: true,
             kind: true,
             passwordHash: true,
@@ -247,7 +278,7 @@ export async function resolveShareByToken(token: string) {
             allowedContinents: true,
             revokedAt: true,
             ...LINK_GUARD_FIELDS,
-            connection: { select: { name: true } }
+            connection: { select: { name: true, orgId: true } }
         }
     });
 }
@@ -261,8 +292,8 @@ export async function checkShare(
     share: NonNullable<ShareRecord>,
     ip: string | undefined,
     now: Date = new Date()
-): Promise<LinkCheck> {
-    return checkLink(
+): Promise<ShareCheck> {
+    const checked = await checkLink(
         {
             limits: {
                 revokedAt: share.revokedAt,
@@ -277,6 +308,14 @@ export async function checkShare(
         ip,
         now
     );
+    if (!checked.ok) return checked;
+    // The owning organization's level, read now rather than when the link was
+    // made: tightening it stops this link on the next open, and loosening it
+    // brings the same link back.
+    if (!(await linkStillAllowed(share.connection.orgId, share))) {
+        return { ok: false, reason: "sharing_blocked" };
+    }
+    return checked;
 }
 
 /**

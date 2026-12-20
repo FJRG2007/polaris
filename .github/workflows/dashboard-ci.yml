@@ -781,9 +781,12 @@ jobs:
             dashboard/apps/web/public
             !dashboard/apps/web/.next/cache
             !dashboard/apps/web/.next/standalone
+      # tsc runs alone here, after the build has exited, so it can have most of the
+      # runner's 16 GB; 8 GB ran out of heap on two builds in a row once the
+      # analytics screens landed.
       - run: npm run typecheck:web -w @polaris/web
         env:
-          NODE_OPTIONS: --max-old-space-size=8192
+          NODE_OPTIONS: --max-old-space-size=12288
 
   # The chat's two browsers (chat-e2ee-e2e.yml) against the build above, when the
   # change touches the chat. It used to make a Next build of its own - twenty of

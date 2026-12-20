@@ -55,6 +55,7 @@
         "account_2fa_trusted_devices_revoked": "Every remembered device was removed",
         "account_passkey_removed": "A passkey was removed from your account",
         "account_passkey_added": "A passkey was added to your account",
+        "device_joined": "Two of your devices were joined into one",
         "chat_device_removed": "A device was removed from your encrypted chats",
         "vault_passkey_added": "A passkey can now unlock your vault",
         "vault_passkey_removed": "A passkey can no longer unlock your vault",
@@ -373,6 +374,7 @@
         "unreachableBody": "Polaris could not reach the storage {name}, so new uploads are being kept on this server, where they stay readable. Check that the device is on and connected, or point uploads at another storage.",
         "unreachableGone": "Polaris could not reach the storage {name}, and looked for it across the local network: it is not answering anywhere, so it is off or disconnected. New uploads are kept on this server meanwhile and move to it once it answers again.",
         "unreachableAnswering": "Polaris could not use the storage {name}. It answers at {address}, but would not take the file: check its sign-in and share in the storage settings. New uploads are kept on this server meanwhile and move to it once it takes them.",
+        "unreachableUnverified": "Polaris could not reach the storage {name}. {device} answers at {address}, but Polaris could not check that it is {name}, so its password is not sent there. If it is, confirm it on the uploads screen. New uploads are kept on this server meanwhile.",
         "unreachableImpostor": "Polaris could not reach the storage {name}. A different device answers at {address} ({device}), so the password of {name} is not sent there, and {name} was not found anywhere else on the network. Check the address on the uploads screen. New uploads are kept on this server meanwhile.",
         "unreachableCandidates": "Polaris could not reach the storage {name}. {count, plural, one {An SMB server answers} other {# SMB servers answer}} on the network, the first at {address} ({device}), but Polaris has no record of who {name} is, so it cannot tell whether that is it. If it is, choose it on the uploads screen. New uploads are kept on this server meanwhile.",
         "signInRefusedTitle": "Polaris cannot sign in to {name}",
@@ -400,9 +402,9 @@
     },
     "volume": {
         "downTitle": "{service} cannot read its NAS volumes",
-        "unreachableBody": "Polaris cannot reach {storage}, where the volumes of {service} live ({volumes}). The service is still running, but cannot read or write those files. Check that the device is on and connected: Polaris reconnects it on its own as soon as it answers.",
-        "unreachableSharingOffBody": "{storage} answers, but its file sharing refuses the connection, so {service} cannot read or write its volumes ({volumes}). File sharing is off on the NAS or it is restarting: turn SMB back on in its settings, or wait for it to finish. Polaris reconnects on its own.",
-        "unreachableHostDownBody": "Nothing answers at the address of {storage}, where the volumes of {service} live ({volumes}). The NAS is off, unplugged or on another network. Turn it on or reconnect it: Polaris reconnects on its own as soon as it answers.",
+        "unreachableBody": "Polaris cannot reach {storage}, where the volumes of {service} live ({volumes}). The service is stopped so nothing is written to this server's disk instead. Check that the device is on and connected: Polaris reconnects it and starts the service on its own as soon as it answers.",
+        "unreachableSharingOffBody": "{storage} answers, but its file sharing refuses the connection, so {service} cannot read or write its volumes ({volumes}). File sharing is off on the NAS or it is restarting: turn SMB back on in its settings, or wait for it to finish. Polaris reconnects on its own, and {service} is stopped until then.",
+        "unreachableHostDownBody": "Nothing answers at the address of {storage}, where the volumes of {service} live ({volumes}). The NAS is off, unplugged or on another network. Turn it on or reconnect it: Polaris reconnects on its own as soon as it answers, and {service} is stopped until then.",
         "unreachableNotConfirmedBody": "{storage} answers at its address, but now calls itself {device}, so Polaris does not send it the password and {service} cannot use its volumes ({volumes}). If it is your device, an administrator can confirm it under Uploads.",
         "detachedBody": "The volumes of {service} ({volumes}) do not answer inside the service, although {storage} does, and restarting the service did not bring them back. Redeploy the service; if that fails too, its deploy log says why.",
         "backTitle": "{service} can read its NAS volumes again",
@@ -599,6 +601,37 @@
         "movedBody": "This server's address on your network changed from {from} to {to}. Open it at https://{to} or http://{name} - links to {from} no longer work. To keep the address, reserve {to} for this server in your router's DHCP settings.",
         "movedBodyDns": "This server's address on your network changed from {from} to {to}. Open it at https://{to} or http://{name} - links to {from} no longer work. The network filter moved too: devices that use {from} as their DNS server need {to} now. To keep the address, reserve {to} for this server in your router's DHCP settings."
     },
+    "diskHealth": {
+        "thisServer": "This server",
+        "criticalTitle": "A disk in {server} is failing",
+        "warningTitle": "A disk in {server} needs attention",
+        "actCritical": "Back up now and replace the disk. Polaris is already copying its own data off this machine; check that your services' data is copied too.",
+        "actCriticalLocal": "Back up now and replace the disk. Polaris is copying its own data, but only to this same disk: add a NAS as a destination in Backups so a copy survives it.",
+        "actCriticalNoBackup": "Back up what runs on it now and replace the disk before it stops answering.",
+        "actWarning": "Plan to replace the disk and keep a backup of what is on it.",
+        "finding": {
+            "smartFailed": "{disk} reports that it is failing.",
+            "nvmeCritical": "{disk} raised a critical warning of its own (code {value}).",
+            "spareLow": "{disk} has almost no spare capacity left ({value}%), so it can no longer repair itself.",
+            "mediaErrors": "{disk} has data it could not read back correctly ({value} errors).",
+            "mediaErrorsSteady": "{disk} once failed to read some data ({value} errors), and it has not happened again.",
+            "wornOut": "{disk} has used {value}% of its rated life.",
+            "wearHigh": "{disk} has used {value}% of its rated life and will need replacing soon.",
+            "badSectors": "{disk} has {value} damaged areas it cannot read.",
+            "remappedSectors": "{disk} has replaced {value} damaged areas with spares.",
+            "hot": "{disk} is running too hot.",
+            "kernelErrors": "The system logged {value} failed reads or writes on a disk.",
+            "kernelResets": "The system had to reset its connection to a disk {value} times.",
+            "filesystemErrors": "The files on {disk} recorded {value} errors.",
+            "readOnly": "{disk} switched to read-only because of disk errors, so nothing can be saved there."
+        }
+    },
+    "ownBackup": {
+        "createdTitle": "Polaris now backs itself up every day",
+        "createdBody": "It found {nas} and copies its own data there daily, keeping the last 14. You can change this in Backups.",
+        "proposeTitle": "Copy Polaris's own backup to your NAS",
+        "proposeBody": "Polaris's backups stay on this machine, so a failing disk would take them too. {nas} is connected: add it to the plan in Backups."
+    },
     "deadContainers": {
         "title": "{count, plural, one {Polaris removed a container that served nothing} other {Polaris removed # containers that served nothing}}",
         "line": "{name} - {feature}, {reason}",
@@ -670,5 +703,27 @@
         "mailLine": "Message receipt: {token}",
         "mailCheck": "Check it came from Polaris: {url}",
         "mailCheckLink": "Check it came from Polaris"
+    },
+    "routerAlerts": {
+        "lineDownTitle": "{count, plural, one {An internet line is down} other {# internet lines are down}}",
+        "lineDownBody": "{names} on {router} stopped answering.",
+        "lineUpTitle": "{count, plural, one {An internet line is back} other {# internet lines are back}}",
+        "lineUpBody": "{names} on {router} works again after {duration}.",
+        "apOfflineTitle": "{count, plural, one {An access point is offline} other {# access points are offline}}",
+        "apOfflineBody": "{names} stopped answering.",
+        "apOnlineTitle": "{count, plural, one {An access point is back} other {# access points are back}}",
+        "apOnlineBody": "{names} answers again after {duration}.",
+        "newDeviceTitle": "{count, plural, one {A new device joined} other {# new devices joined}}",
+        "newDeviceBody": "{count, plural, one {A device} other {# devices}} never seen before connected to {network}.",
+        "noNetwork": "a network",
+        "unreachableTitle": "{router} is not answering",
+        "unreachableBody": "Polaris cannot reach {router}. Check that it has power and is on the network.",
+        "applyFailedTitle": "{router} refused a change",
+        "andMore": "{names} and {others} more",
+        "duration": {
+            "seconds": "{value, plural, one {# second} other {# seconds}}",
+            "minutes": "{value, plural, one {# minute} other {# minutes}}",
+            "hours": "{value, plural, one {# hour} other {# hours}}"
+        }
     }
 }

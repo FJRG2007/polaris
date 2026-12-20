@@ -42,6 +42,9 @@ import * as polls from "./chat-reads";
 import * as readMarks from "@/lib/chat/read-marks";
 import { keptList, keptSet } from "./kept-identity";
 
+/** Where an administrator changes the chat's limits for everybody. */
+export const CHAT_SETTINGS_HREF = "/admin/apps/chat/settings";
+
 /**
  * What this account may do in the chat beyond reading and writing in it.
  *
@@ -60,6 +63,9 @@ export interface ChatAllowances {
     readonly attach: boolean;
     /** Be in a call. */
     readonly call: boolean;
+    /** Change the chat's own settings for everybody (an administrator): the
+     *  size limit a refused file names is offered as a link. */
+    readonly settings?: boolean;
     /** Create a meeting anybody holding the link can join. Held by nobody until
      *  an operator grants it - it is the one thing in Chat that reaches outside
      *  Polaris. */
@@ -403,7 +409,9 @@ export function ChatProvider({
             const current = new AbortController();
             channelsRead.current = current;
             void polls
-                .channelList(AbortSignal.any([current.signal, AbortSignal.timeout(LISTS_TIMEOUT_MS)]))
+                .channelList(
+                    AbortSignal.any([current.signal, AbortSignal.timeout(LISTS_TIMEOUT_MS)])
+                )
                 .then((result) => {
                     if (current.signal.aborted) return;
                     if (!receiveChannels(result.channels, ticket)) return;

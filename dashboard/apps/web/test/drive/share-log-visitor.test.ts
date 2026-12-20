@@ -43,7 +43,7 @@ vi.mock("@polaris/db", () => ({
 }));
 vi.mock("@polaris/config", () => ({ loadEnv: () => ({ POLARIS_AUTH_SECRET: "s" }) }));
 vi.mock("@/lib/domain-service", () => ({ sharingBaseUrl: async () => "https://links.test" }));
-vi.mock("@/lib/geo-service", () => ({ geoAllowedForIp: vi.fn(async () => true) }));
+vi.mock("@/lib/ip-location", () => ({ countryOf: () => null, geoAllowedForIp: vi.fn(async () => true) }));
 vi.mock("@/lib/dymo-service", () => ({ dymoIpAllowed: async () => ({ allowed: true }) }));
 
 const { logShareAccess } = await import("@/lib/share-service");
@@ -106,6 +106,7 @@ describe("a visitor with a valid session", () => {
     it("is recorded by the shared gate when it turns a visit away", async () => {
         shareFindUnique.mockResolvedValue({
             id: SHARE,
+            connection: { orgId: null },
             passwordHash: null,
             maxDownloads: null,
             downloadCount: 0,

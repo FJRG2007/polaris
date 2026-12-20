@@ -63,6 +63,7 @@ import type { DeviceKind } from "./device-kinds";
 import { macIssue, parseMac } from "@polaris/core";
 import { TUYA_REGIONS } from "./integrations/tuya-regions";
 import * as philipsRegions from "./integrations/philips-regions";
+import { matterCodeIssue, normalizeMatterCode } from "./matter-code";
 import { THINQ_COUNTRIES } from "./integrations/thinq-regions";
 import { englishPlaces as en, type PlacesKey } from "../../messages";
 import type { PairingAsked, PairingFoundIn, PairingLookup } from "./drivers/contract";
@@ -87,7 +88,7 @@ export interface ConnectionField {
     readonly optional?: boolean;
     /** A shape the value has to have, checked as it is typed: an email
      *  address, a TCP port, or a list of Dynalite area numbers. */
-    readonly format?: "email" | "port" | "areas";
+    readonly format?: "email" | "port" | "areas" | "matter";
     /**
      * Where the device is: an IP address or a name - or its hardware (MAC)
      * address instead, for a device whose app shows only that.
@@ -934,6 +935,58 @@ export const DEVICE_CONNECTIONS: readonly DeviceConnection[] = [
             "local"
         ]
     },
+    // Matter lights, plugs, switches and remotes, added with the code or QR their
+    // own app or box shows. Joined through the Matter bridge the cameras use.
+    {
+        id: "matter",
+        brand: "Matter",
+        logo: "matter",
+        recommended: true,
+        label: en("connections.matter.label"),
+        reach: "same-network",
+        summary: en("connections.matter.summary"),
+        note: en("connections.matter.note"),
+        steps: [
+            en("connections.matter.steps.s0"),
+            en("connections.matter.steps.s1"),
+            en("connections.matter.steps.s2")
+        ],
+        fields: [
+            {
+                key: "code",
+                label: en("connections.matter.fields.code.label"),
+                hint: en("connections.matter.fields.code.hint"),
+                placeholder: en("connections.matter.fields.code.placeholder"),
+                format: "matter",
+                maxLength: 60
+            },
+            {
+                key: "host",
+                address: true,
+                optional: true,
+                label: en("connections.matter.fields.host.label"),
+                hint: en("connections.matter.fields.host.hint"),
+                placeholder: en("connections.matter.fields.host.placeholder"),
+                maxLength: 200
+            }
+        ],
+        kinds: ["light", "outlet", "switch", "remote"],
+        search: [
+            "matter",
+            "thread",
+            "light",
+            "lamp",
+            "bulb",
+            "plug",
+            "socket",
+            "switch",
+            "remote",
+            "button",
+            "qr",
+            "pairing code",
+            "local"
+        ]
+    },
     // Philips Dynalite: lighting control over a Dynet gateway's TCP port, the
     // way Home Assistant's dynalite integration (python-dynalite-devices) does.
     // Areas are not announced by the network, so they are typed.
@@ -1472,6 +1525,11 @@ export function fieldIssue(
     if (field.format === "areas" && dynaliteAreas(trimmed) === null) {
         return t("connections.notAreas");
     }
+    if (field.format === "matter") {
+        const issue = matterCodeIssue(trimmed);
+        if (issue === "check") return t("connections.matterCodeCheck");
+        if (issue !== null && issue !== "incomplete") return t("connections.matterCodeFormat");
+    }
     return null;
 }
 
@@ -1517,6 +1575,8 @@ export function fieldsComplete(
     return connection.fields.every((field) => {
         const value = (fields[field.key] ?? field.defaultValue ?? "").trim();
         if (!value) return field.optional === true;
+        // A code still being typed is no complaint on the field, and no code yet.
+        if (field.format === "matter" && matterCodeIssue(value) !== null) return false;
         return fieldIssue(field, value, en, field.label, macKeys.includes(field.key)) === null;
     });
 }
@@ -1526,6 +1586,7 @@ export function fieldsComplete(
  *  both run a value through this. */
 export function normalizeField(field: ConnectionField, raw: unknown): string {
     const typed = (typeof raw === "string" ? raw : "").trim();
+    if (field.format === "matter") return normalizeMatterCode(typed);
     return field.format === "email" ? typed.toLowerCase() : typed;
 }
 

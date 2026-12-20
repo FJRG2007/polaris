@@ -12,7 +12,23 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { memoryDriver, type MemoryDriver } from "./fixtures/memory-driver";
 
+// Drive limits are their own tests' subject (drive-limits*.test.ts); here
+// nothing is capped, which is what an install with no limits set does.
+vi.mock("@/lib/drive/limits-service", () => ({
+    reserveUpload: async () => ({
+        maxBytes: null,
+        reason: null,
+        refused: false,
+        release: async () => undefined
+    }),
+    measureTree: async () => 0,
+    transferCapFor: async () => 2 * 1024 ** 3,
+    forgetItemSizes: async () => undefined,
+    moveItemSizes: async () => undefined
+}));
+
 const authorizeDrive = vi.fn();
+const authorizeDriveChange = vi.fn();
 const getDriverForConnection = vi.fn();
 const trashWithDriver = vi.fn();
 const hasTrash = vi.fn(() => true);
@@ -26,7 +42,8 @@ vi.mock("@/lib/trash-service", () => ({ hasTrash, trashWithDriver }));
 vi.mock("@/lib/drive-authz", () => ({
     DriveAccessError: class DriveAccessError extends Error {},
     DriveLockedError: class DriveLockedError extends Error {},
-    authorizeDrive
+    authorizeDrive,
+    authorizeDriveChange
 }));
 vi.mock("@/lib/storage-service", () => ({ getDriverForConnection }));
 
@@ -51,6 +68,7 @@ function useStorage(next: MemoryDriver) {
 beforeEach(() => {
     vi.clearAllMocks();
     authorizeDrive.mockResolvedValue(undefined);
+    authorizeDriveChange.mockResolvedValue(undefined);
     hasTrash.mockReturnValue(true);
     trashWithDriver.mockImplementation(
         async (_driver: unknown, _user: string, _conn: string, path: string) => {
@@ -101,9 +119,11 @@ describe("an upload onto a taken name", () => {
     });
 
     it("does not replace a file the uploader may not change", async () => {
-        authorizeDrive.mockImplementation(async (_user: string, _conn: string, path: string) => {
-            if (path === "docs/a.txt") throw new authz.DriveAccessError();
-        });
+        authorizeDriveChange.mockImplementation(
+            async (_user: string, _conn: string, path: string) => {
+                if (path === "docs/a.txt") throw new authz.DriveAccessError();
+            }
+        );
         const answer = await upload("a.txt", "new", "replace");
         expect(answer.status).toBe(403);
         expect(trashWithDriver).not.toHaveBeenCalled();
@@ -111,9 +131,11 @@ describe("an upload onto a taken name", () => {
     });
 
     it("tells the screen Replace is not on offer when the file is someone else's", async () => {
-        authorizeDrive.mockImplementation(async (_user: string, _conn: string, path: string) => {
-            if (path === "docs/a.txt") throw new authz.DriveAccessError();
-        });
+        authorizeDriveChange.mockImplementation(
+            async (_user: string, _conn: string, path: string) => {
+                if (path === "docs/a.txt") throw new authz.DriveAccessError();
+            }
+        );
         const answer = await upload("a.txt", "new");
         const body = await answer.json();
         expect(body.clash.canReplace).toBe(false);
@@ -152,7 +174,7 @@ describe("an upload onto a taken name", () => {
     it("still writes in place for an editor saving the file it has open", async () => {
         const answer = await upload("a.txt", "edited", "overwrite");
         expect(answer.status).toBe(200);
-        expect(authorizeDrive).toHaveBeenCalledWith("writer-1", "conn-1", "docs/a.txt", "write");
+        expect(authorizeDriveChange).toHaveBeenCalledWith("writer-1", "conn-1", "docs/a.txt");
         expect(storage.files.get("docs/a.txt")).toBe("edited");
     });
 

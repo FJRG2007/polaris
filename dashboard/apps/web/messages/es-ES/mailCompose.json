@@ -1,7 +1,13 @@
 {
     "recipients": {
         "remove": "Quitar {address}",
-        "invalid": "Esa no es una dirección de correo."
+        "invalid": "Esa no es una dirección de correo.",
+        "chip": "{address}, abrir opciones",
+        "chipInvalid": "{address}, no es una dirección válida, abrir opciones",
+        "copy": "Copiar correo",
+        "copied": "Correo copiado",
+        "edit": "Editar",
+        "removeOne": "Quitar"
     },
     "compose": {
         "tooBig": "{name} es más grande de lo que aceptan la mayoría de los servidores de correo.",

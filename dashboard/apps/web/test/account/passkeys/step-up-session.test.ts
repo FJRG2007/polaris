@@ -72,6 +72,16 @@ describe("issuing", () => {
         expect(await passkeyStepUpAvailable("u1")).toBe(false);
     });
 
+    it("counts passkeys under every relying party the address answers to", async () => {
+        ceremony.mockResolvedValue({ ...HERE, rpIDs: ["polaris.example", "eu.polaris.example"] });
+        authPkg.passkeysUsableHere.mockResolvedValue(1);
+        expect(await passkeyStepUpAvailable("u1")).toBe(true);
+        expect(authPkg.passkeysUsableHere).toHaveBeenCalledWith("u1", [
+            "polaris.example",
+            "eu.polaris.example"
+        ]);
+    });
+
     it("stops issuing once the account asked too often", async () => {
         rateLimit.mockResolvedValue({ ok: false, retryAfterMs: 120_000 });
         expect(await passkeyStepUpChallenge("u1", "device-security")).toEqual({

@@ -29,7 +29,7 @@ vi.mock("@/lib/session", () => ({
     }
 }));
 
-vi.mock("@/lib/analytics-geoip", () => ({
+vi.mock("@/lib/ip-location", () => ({
     countryForAddress: async (ip: string) =>
         ({ "203.0.113.7": "US", "198.51.100.4": "ES", "192.0.2.9": "FR" })[ip] ?? null
 }));

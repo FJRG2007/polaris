@@ -35,6 +35,11 @@ const UPLOADS = readFileSync(
     join(process.cwd(), "src/app/api/chat/channels/[channelId]/uploads/route.ts"),
     "utf8"
 );
+const REUSE = readFileSync(
+    join(process.cwd(), "src/app/api/chat/channels/[channelId]/uploads/reuse/route.ts"),
+    "utf8"
+);
+const GATE = readFileSync(join(process.cwd(), "src/lib/chat/upload-gate.ts"), "utf8");
 
 describe("the composer", () => {
     it("sends a thread reply's files the same way, each with a ring, drawn under the replies", () => {
@@ -72,7 +77,9 @@ describe("the composer", () => {
         expect(VIEW).toContain('form.set("sounds", JSON.stringify(left.sounds))');
         // And the size and blur of each picture, for the bubble to have its
         // final shape before the bytes arrive.
-        expect(VIEW).toContain('form.set("media", JSON.stringify(keptShapes.map(writeMediaShape)))');
+        expect(VIEW).toContain(
+            'form.set("media", JSON.stringify(keptShapes.map(writeMediaShape)))'
+        );
     });
 });
 
@@ -103,14 +110,21 @@ describe("the send route", () => {
 
 describe("the upload route", () => {
     it("applies every gate before it reads a byte", () => {
-        const guard = UPLOADS.indexOf("requirePostable");
-        const attach = UPLOADS.indexOf('can(user.id, "chat.attach")');
-        const rules = UPLOADS.indexOf("await rulesForChannel(");
-        const body = UPLOADS.indexOf("stageUpload(");
+        const guard = GATE.indexOf("await requirePostable(");
+        const attach = GATE.indexOf('can(userId, "chat.attach")');
+        const rules = GATE.indexOf("await rulesForChannel(");
         expect(guard).toBeGreaterThan(-1);
         expect(attach).toBeGreaterThan(guard);
         expect(rules).toBeGreaterThan(attach);
-        expect(body).toBeGreaterThan(rules);
+        for (const [route, reads] of [
+            [UPLOADS, "stageUpload("],
+            [REUSE, "reuseUpload({"]
+        ] as const) {
+            const gate = route.indexOf("await uploadGate(");
+            expect(gate).toBeGreaterThan(-1);
+            expect(route.indexOf("if (refused(gate))")).toBeGreaterThan(gate);
+            expect(route.lastIndexOf(reads)).toBeGreaterThan(route.indexOf("if (refused(gate))"));
+        }
     });
 
     it("caps the stream as well as reading the declared size", () => {

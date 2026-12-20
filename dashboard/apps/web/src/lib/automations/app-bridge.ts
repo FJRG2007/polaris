@@ -18,7 +18,7 @@ import { fireTrigger } from "./combine";
 import { armVersion } from "./triggers";
 import { graphProblems } from "./node-registry";
 import { AutomationAccessError } from "./access-error";
-import { advanceRun, loadGraph, resumeDueWaits, RECHECK_PREFIX } from "./engine";
+import { advanceRun, loadGraph, resumeDueWaits, startRun, RECHECK_PREFIX } from "./engine";
 
 const L = core.AUTOMATION_LIMITS;
 
@@ -133,8 +133,29 @@ const fireInput = z.object({
     nodeId: z.string().min(1).max(64).optional(),
     firingKey: z.string().min(1).max(200),
     cause: z.record(z.unknown()),
-    depth: z.number().int().min(0).max(100)
+    depth: z.number().int().min(0).max(100),
+    /** A firing that could be one turn of a loop: refused once the automation has
+     *  started this many runs inside the window. Absent, only the rate limit applies. */
+    burst: z
+        .object({
+            max: z.number().int().min(1).max(1000),
+            windowMs: z.number().int().min(1000).max(3_600_000)
+        })
+        .optional()
 });
+
+/** Whether an automation has started `max` runs inside the last `windowMs`. */
+async function bursting(automationId: string, burst: { max: number; windowMs: number }) {
+    const recent = await prisma.automationRun.count({
+        where: {
+            automationId,
+            test: false,
+            queuedAt: { gte: new Date(Date.now() - burst.windowMs) },
+            status: { notIn: ["skipped", "limited", "refused"] }
+        }
+    });
+    return recent >= burst.max;
+}
 
 /** Start a run of a published automation from one of its triggers. False when nothing started. */
 export async function fireAppTrigger(input: z.input<typeof fireInput>): Promise<boolean> {
@@ -148,6 +169,19 @@ export async function fireAppTrigger(input: z.input<typeof fireInput>): Promise<
     const triggers = graph ? core.triggerNodes(graph).filter((node) => node.enabled !== false) : [];
     const node = firing.nodeId ? triggers.find((entry) => entry.id === firing.nodeId) : triggers[0];
     if (!node) return false;
+    if (firing.burst && (await bursting(firing.automationId, firing.burst))) {
+        // One row per window, so a loop at two a second does not fill the log.
+        await startRun({
+            automationId: firing.automationId,
+            versionId: automation.publishedVersionId,
+            triggerNodeId: node.id,
+            firingKey: `loop:${Math.floor(Date.now() / firing.burst.windowMs)}`,
+            cause: { ...firing.cause, id: node.id },
+            depth: firing.depth,
+            looping: true
+        });
+        return false;
+    }
     const run = await fireTrigger({
         automationId: firing.automationId,
         versionId: automation.publishedVersionId,

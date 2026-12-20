@@ -104,8 +104,9 @@ export const NOTIFICATION_GROUPS = [
     "places",
     "mail",
     "network",
+    "chat",
     "people",
-    "agents",
+    // Polar's own alerts and its agent sessions' (they run in Polar Code).
     "polar",
     "alerts",
     // Kinds an installed app declared in its manifest (`registerAppNotificationKinds`).
@@ -128,8 +129,8 @@ export const NOTIFICATION_GROUP_LABEL: Record<CoreNotificationGroup, string> = {
     places: "Places",
     mail: "Mail",
     network: "Network",
+    chat: "Chat",
     people: "People",
-    agents: "Agents",
     polar: "Polar",
     alerts: "Alerts",
     apps: "Apps",
@@ -574,7 +575,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
     },
     {
         id: "chat.callMissed",
-        group: "people",
+        group: "chat",
         label: "Missed calls",
         description: "Somebody called you and nobody picked it up.",
         // A missed call is not an error, and it is not nothing either: it is the
@@ -586,7 +587,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
     },
     {
         id: "chat.groupInvite",
-        group: "people",
+        group: "chat",
         label: "Group invitations",
         description: "Somebody asked you to join a group they could not add you to.",
         // Somebody's own "who can add me to groups" turned an add into a
@@ -598,7 +599,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
     },
     {
         id: "chat.joinRequest",
-        group: "people",
+        group: "chat",
         label: "Requests to join a space",
         description: "Somebody asked to join a space you run that asks before letting people in.",
         // The space asks first, so somebody is waiting on an answer only the
@@ -610,7 +611,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
     },
     {
         id: "chat.reminder",
-        group: "people",
+        group: "chat",
         label: "Message reminders",
         description: "A reminder you set on a message came due.",
         // Asked for by the reader, at a time they chose: it is the point of the
@@ -747,6 +748,27 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         // data only a person can decide about - and the next thing that happens
         // is a deploy or a recording failing.
         defaults: { inapp: true, email: true }
+    },
+    {
+        id: "server.disk-health",
+        group: "deploy",
+        label: "A disk is failing",
+        description:
+            "A server's disk reported errors, the system logged failing reads, or a filesystem went read-only. Back up and replace the disk.",
+        level: "danger",
+        target: "/apps/servers/[serverId]",
+        // On, by email too: a disk that is failing is the notice that has to
+        // arrive before the machine stops, and nobody is looking at the screen.
+        defaults: { inapp: true, email: true }
+    },
+    {
+        id: "backups.protected",
+        group: "deploy",
+        label: "Polaris set up its own backup",
+        description: "Polaris found a network disk and now copies its own data there every day.",
+        level: "info",
+        target: "/apps/backups",
+        defaults: { inapp: true, email: false }
     },
     {
         id: "server.anomaly",
@@ -1020,6 +1042,70 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         defaults: { inapp: true, email: false }
     },
     {
+        id: "network.routerLineDown",
+        group: "network",
+        label: "A router's internet line goes down",
+        description: "A line stayed down for several checks in a row.",
+        level: "warning",
+        target: "/router/equipment",
+        defaults: { inapp: true, email: false }
+    },
+    {
+        id: "network.routerLineUp",
+        group: "network",
+        label: "A router's internet line comes back",
+        description: "The line works again, with how long it was down.",
+        level: "success",
+        target: "/router/equipment",
+        defaults: { inapp: true, email: false }
+    },
+    {
+        id: "network.routerApOffline",
+        group: "network",
+        label: "An access point goes offline",
+        description: "An access point stopped answering for several checks in a row.",
+        level: "warning",
+        target: "/router/equipment",
+        defaults: { inapp: true, email: false }
+    },
+    {
+        id: "network.routerApOnline",
+        group: "network",
+        label: "An access point comes back",
+        description: "The access point answers again, with how long it was gone.",
+        level: "success",
+        target: "/router/equipment",
+        defaults: { inapp: true, email: false }
+    },
+    {
+        id: "network.routerNewDevice",
+        group: "network",
+        label: "A new device joins a network",
+        description:
+            "A device never seen on a network connects. Chosen per network in Router; on for trusted networks, off for guest and IoT.",
+        level: "info",
+        target: "/router/clients",
+        defaults: { inapp: true, email: false }
+    },
+    {
+        id: "network.routerApplyFailed",
+        group: "network",
+        label: "A router refuses a change",
+        description: "A change saved from Router was not applied, with the reason the router gave.",
+        level: "warning",
+        target: "/router/equipment",
+        defaults: { inapp: true, email: false }
+    },
+    {
+        id: "network.routerUnreachable",
+        group: "network",
+        label: "A router stops answering",
+        description: "Polaris cannot reach a router or controller it manages.",
+        level: "warning",
+        target: "/router/equipment",
+        defaults: { inapp: true, email: false }
+    },
+    {
         id: "integration.attention",
         group: "system",
         label: "An integration needs attention",
@@ -1086,7 +1172,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
     },
     {
         id: "agent.waiting",
-        group: "agents",
+        group: "polar",
         label: "An agent needs you",
         description:
             "A session stopped on a question or a permission prompt and is waiting for an answer.",
@@ -1101,7 +1187,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         // The failure keeps the original id, so a rule somebody already saved for
         // "a background run finished" goes on applying to the half that needs one.
         id: "agent.run",
-        group: "agents",
+        group: "polar",
         label: "A background run failed",
         description: "An agent run started by a trigger or from Polaris failed.",
         level: "danger",
@@ -1110,7 +1196,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
     },
     {
         id: "agent.run.succeeded",
-        group: "agents",
+        group: "polar",
         label: "A background run succeeded",
         description:
             "An agent run started by a trigger or from Polaris finished without a problem.",
@@ -1122,7 +1208,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
     },
     {
         id: "agent.ended",
-        group: "agents",
+        group: "polar",
         label: "A session ended on its own",
         description:
             "A session failed, stopped reporting, or its agent exited without anybody pressing Stop.",
@@ -1132,7 +1218,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
     },
     {
         id: "agent.approval",
-        group: "agents",
+        group: "polar",
         label: "An agent asks for approval",
         description:
             "A session wants to run something and can be allowed or denied from the notification on your devices.",
@@ -1144,7 +1230,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
     },
     {
         id: "agent.ci.failed",
-        group: "agents",
+        group: "polar",
         label: "Checks failed on a session's pull request",
         description: "A check on the pull request a session opened finished with a failure.",
         level: "danger",
@@ -1153,7 +1239,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
     },
     {
         id: "agent.pr.ready",
-        group: "agents",
+        group: "polar",
         label: "A session's pull request is ready",
         description: "A session's pull request was opened or marked ready for review.",
         level: "info",
@@ -1162,7 +1248,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
     },
     {
         id: "agent.pr.merged",
-        group: "agents",
+        group: "polar",
         label: "A session's pull request was merged",
         description: "The pull request a session opened was merged.",
         level: "success",
@@ -1171,7 +1257,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
     },
     {
         id: "agent.schedule",
-        group: "agents",
+        group: "polar",
         label: "A scheduled task finished",
         description:
             "The turn one of your scheduled tasks asked for finished, or the task could not run.",
@@ -1181,7 +1267,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
     },
     {
         id: "agent.work",
-        group: "agents",
+        group: "polar",
         label: "A session's work could not be pushed",
         description:
             "A session ended with commits or changes Polaris could not push, so it kept them for you.",
@@ -1386,8 +1472,8 @@ export interface AppNotificationKindOptions {
         /** What its kinds' ids and groups may start with besides its id: the top
          *  segments of the routes it serves, for an app whose id is not the name its pages go by. */
         readonly namespaces: readonly string[];
-        /** Whether a page is one of its own. */
-        readonly ownsTarget: (target: string) => boolean;
+        /** Whether a page is one of its own: `/x/<app>/...` or a route under its id when absent. */
+        readonly ownsTarget?: (target: string) => boolean;
         readonly groups?: readonly AppNotificationGroupDefinition[];
     };
 }
@@ -1471,7 +1557,7 @@ export function registerAppNotificationKinds(
         const taken = kindRegistry.get(definition.id);
         if (taken && taken.app !== app) continue;
         const target = definition.target;
-        const ownsTarget = own
+        const ownsTarget = own?.ownsTarget
             ? own.ownsTarget(target)
             : target === `/x/${app}` ||
               target.startsWith(`/x/${app}/`) ||
@@ -1548,6 +1634,13 @@ export function notificationGroups(): readonly NotificationGroup[] {
 /** Whether a group is core's or one an installed app registered now. */
 export function isNotificationGroup(id: string): boolean {
     return CORE_GROUPS.has(id) || groupRegistry.has(id);
+}
+
+/** The groups of apps delivered by the published catalog, which kept their kinds in "apps" before they had their own. */
+export function catalogAppGroups(): string[] {
+    return [...groupRegistry.values()]
+        .filter((group) => group.source === "catalog")
+        .map((group) => group.id);
 }
 
 /** The app that registered a group, or null for one of core's (or none). */

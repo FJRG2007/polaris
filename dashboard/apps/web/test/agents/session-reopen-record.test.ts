@@ -23,12 +23,16 @@ describe("reopenSessionRecord", () => {
         updateMany.mockResolvedValue({ count: 1 });
         const before = Date.now();
         expect(await reopenSessionRecord("old-session")).toBe(true);
-        const call = updateMany.mock.calls[0]![0] as { where: unknown; data: Record<string, unknown> };
+        const call = updateMany.mock.calls[0]![0] as {
+            where: unknown;
+            data: Record<string, unknown>;
+        };
         expect(call.where).toEqual({ id: "old-session", state: { in: ["stopped", "failed"] } });
         expect(call.data).toMatchObject({
             state: "queued",
             error: null,
             finishedAt: null,
+            retiredAt: null,
             containerId: null,
             lastEventAt: null,
             lastEventSeq: null,

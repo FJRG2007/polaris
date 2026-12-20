@@ -124,7 +124,10 @@ export const MOJANG_RUNTIME_FOLDERS: readonly string[] = [
  * path gives it, and the name people know it by. Keys are lowercase.
  */
 export const GAME_ALIASES: Readonly<Record<string, string>> = {
-    fortnitegame: "Fortnite"
+    fortnitegame: "Fortnite",
+    // Rockstar's own short codes, which older desktop apps reported as the name.
+    gtav: "Grand Theft Auto V",
+    "gtav enhanced": "Grand Theft Auto V Enhanced"
 };
 
 /** A game's one display name: the known name for an alias, else the name as given. */

@@ -12,9 +12,20 @@
 import { join } from "node:path";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { resolveStation, startingStations, stepsOf, type Station } from "@polaris-app/hospitality/src/model/stations";
+import {
+    resolveStation,
+    startingStations,
+    stepsOf,
+    type Station
+} from "@polaris-app/hospitality/src/model/stations";
 
-const sql = readFileSync(join(process.cwd(), "../../packages/db/prisma/migrations/20290201000200_hospitality_service_model/migration.sql"), "utf8");
+const sql = readFileSync(
+    join(
+        process.cwd(),
+        "../../packages/db/prisma/migrations/20290201000200_hospitality_service_model/migration.sql"
+    ),
+    "utf8"
+);
 const schema = readFileSync(join(process.cwd(), "../../packages/db/prisma/schema.prisma"), "utf8");
 const statements = sql
     .split("\n")
@@ -28,9 +39,16 @@ describe("hospitality service model migration", () => {
     it("only adds, and every statement is safe to run twice", () => {
         for (const statement of statements) {
             expect(statement).not.toMatch(/\b(DROP|DELETE|TRUNCATE|RENAME)\b/i);
-            if (/^INSERT/i.test(statement)) expect(statement).toMatch(/ON CONFLICT \("venueId", "key"\) DO NOTHING$/);
-            else if (/^UPDATE/i.test(statement)) expect(statement).toBe(`UPDATE "HospitalityStation" SET "key" = "id"::text WHERE "key" = ''`);
-            else expect(statement).toMatch(/^(ALTER TABLE "Hospitality(Venue|Station)" ADD COLUMN IF NOT EXISTS|CREATE UNIQUE INDEX IF NOT EXISTS)/);
+            if (/^INSERT/i.test(statement))
+                expect(statement).toMatch(/ON CONFLICT \("venueId", "key"\) DO NOTHING$/);
+            else if (/^UPDATE/i.test(statement))
+                expect(statement).toBe(
+                    `UPDATE "HospitalityStation" SET "key" = "id"::text WHERE "key" = ''`
+                );
+            else
+                expect(statement).toMatch(
+                    /^(ALTER TABLE "Hospitality(Venue|Station)" ADD COLUMN IF NOT EXISTS|CREATE UNIQUE INDEX IF NOT EXISTS)/
+                );
         }
     });
 
@@ -40,11 +58,19 @@ describe("hospitality service model migration", () => {
         expect(schema).toMatch(/prepStep\s+Boolean @default\(true\)/);
         expect(schema).toMatch(/passStep\s+Boolean @default\(true\)/);
         // An existing venue's cleaning step is its freeAfterPaying, unchanged.
-        expect(stepsOf({ prepStep: true, passStep: true, freeAfterPaying: false })).toEqual({ prep: true, prepMode: "screen", pass: true, cleaning: true });
+        expect(stepsOf({ prepStep: true, passStep: true, freeAfterPaying: false })).toEqual({
+            prep: true,
+            prepMode: "screen",
+            pass: true,
+            cleaning: true,
+            fireByPrep: false
+        });
     });
 
     it("declares in the schema the key, the rooms and the unique key the SQL makes", () => {
-        expect(sql).toContain('"HospitalityStation_venueId_key_key" ON "HospitalityStation"("venueId", "key")');
+        expect(sql).toContain(
+            '"HospitalityStation_venueId_key_key" ON "HospitalityStation"("venueId", "key")'
+        );
         expect(schema).toContain("@@unique([venueId, key])");
         expect(schema).toMatch(/roomIds\s+String\[\] @default\(\[\]\) @db\.Uuid/);
     });
@@ -60,9 +86,17 @@ describe("hospitality service model migration", () => {
         const routes = ["kitchen", "bar", "bar", "kitchen", "pizza", null];
         const before = (route: string) => route;
         let i = 0;
-        const backfilled: Station[] = startingStations(routes).map((s) => ({ ...s, id: `s${i++}`, roomIds: [] }));
+        const backfilled: Station[] = startingStations(routes).map((s) => ({
+            ...s,
+            id: `s${i++}`,
+            roomIds: []
+        }));
         for (const route of ["kitchen", "bar", "pizza"]) {
-            for (const room of ["0196f1d2-0000-7000-8000-00000000a001", "0196f1d2-0000-7000-8000-00000000a002", null]) {
+            for (const room of [
+                "0196f1d2-0000-7000-8000-00000000a001",
+                "0196f1d2-0000-7000-8000-00000000a002",
+                null
+            ]) {
                 expect(resolveStation(backfilled, route, room)).toBe(before(route));
             }
         }

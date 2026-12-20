@@ -31,6 +31,7 @@ import { forgetSessionLimits, inheritedSessionLimits } from "@/lib/session-limit
 import * as invitations from "@/lib/orgs/invitation-service";
 import { findInviteCandidates, type InviteCandidate } from "@/lib/orgs/invite-search";
 import { rateLimit } from "@/lib/rate-limit-service";
+import { writeOrgSharingLevel } from "@/lib/external-sharing";
 import { getTranslations } from "@/lib/i18n/request";
 import type { NamespaceKey } from "@/lib/i18n/types";
 import { orgValidationMessage } from "./org-validation";
@@ -156,6 +157,40 @@ export async function setOrgChatAction(
         await orgs.setOrgChat(orgId, wanted);
         await record(caller.id, orgId, "org.chat", { isolated: wanted });
         refresh();
+        return {};
+    } catch (caught) {
+        return failure(caught, "errors.saveThat");
+    }
+}
+
+/**
+ * How far what this organization owns may be shared beyond its roster.
+ *
+ * The server is what enforces who may change it: `settings.manage`, the same
+ * power that renames the organization, checked here and not only by the screen
+ * that offers the card. Nothing existing is rewritten - the level is read live on
+ * every access, so a tighter one stops what it no longer allows on the next
+ * request and a looser one brings the same shares back.
+ */
+export async function setOrgExternalSharingAction(
+    orgId: string,
+    level: unknown
+): Promise<{ error?: string }> {
+    const caller = await actor();
+    const parsed = core.setExternalSharingSchema.safeParse({ orgId, level });
+    if (!parsed.success)
+        return { error: (await getTranslations("accountOrgs"))("errors.saveThat") };
+    try {
+        await orgs.requireOrgPermission(caller, orgId, "settings.manage");
+        const { previous } = await writeOrgSharingLevel(orgId, parsed.data.level);
+        if (previous !== parsed.data.level) {
+            await record(caller.id, orgId, "org.sharing.level", {
+                from: previous,
+                to: parsed.data.level
+            });
+        }
+        refresh();
+        revalidatePath("/drive", "layout");
         return {};
     } catch (caught) {
         return failure(caught, "errors.saveThat");

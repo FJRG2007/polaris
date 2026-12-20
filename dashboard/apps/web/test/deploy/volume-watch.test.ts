@@ -51,16 +51,23 @@ let table = ON_SHARE;
 let looks: Array<{ code: number; output: string } | Error> = [];
 let mount: () => Promise<boolean> = async () => false;
 let restartedByShare: string[] = [];
+/** What the engine says the service's container is doing. */
+let status = "running";
 
 const ports = {
     ensureMount: vi.fn(() => mount()),
     runIn: vi.fn(async (_container: string, argv: readonly string[]) => {
+        if (status !== "running") throw new Error("container is not running");
         if (argv[0] === "cat") return { code: 0, output: table };
         const next = looks.length > 1 ? looks.shift()! : looks[0]!;
         if (next instanceof Error) throw next;
         return next;
     }),
-    container: vi.fn(async () => undefined),
+    inspect: vi.fn(async () => ({ State: { Status: status } })),
+    container: vi.fn(async (_container: string, action: string) => {
+        if (action === "stop") status = "exited";
+        else status = "running";
+    }),
     dispose: vi.fn(async () => undefined)
 };
 const notifyVolumeHealth = vi.fn(async () => undefined);
@@ -106,6 +113,7 @@ beforeEach(() => {
     mount = async () => false;
     restartedByShare = [];
     nativeMounts = true;
+    status = "running";
 });
 
 describe("a service holding a dead mount", () => {
@@ -283,8 +291,84 @@ describe("a NAS that answers, but is not the device its password belongs to", ()
             expect.objectContaining({ cause: "not-confirmed", device: "UNAS-63F86E5350" }),
             "unreachable"
         );
-        // Nothing is restarted onto a share Polaris would not sign in to.
+        // Nothing is restarted onto a share Polaris would not sign in to; it is held.
+        expect(ports.container).toHaveBeenCalledOnce();
+        expect(ports.container).toHaveBeenCalledWith(expect.stringContaining("orphion"), "stop");
+    });
+
+    it("holds a service the restart policy started on the machine's own disk", async () => {
+        table = ON_DISK;
+        const { checkNasVolumes } = await watcher();
+        await refuse();
+        await checkNasVolumes();
+        expect(ports.container).toHaveBeenCalledWith(expect.stringContaining("orphion"), "stop");
+        expect(notifyVolumeHealth).toHaveBeenLastCalledWith(
+            expect.objectContaining({ cause: "not-confirmed" }),
+            "unreachable"
+        );
+    });
+});
+
+describe("a service held while its share is missing", () => {
+    const away = async () => {
+        throw new Error("mounting //nas/share failed: Host is down");
+    };
+
+    it("is held when it runs on the machine's own disk, and started when the share is back", async () => {
+        table = ON_DISK;
+        mount = away;
+        const { checkNasVolumes } = await watcher();
+        await checkNasVolumes();
+        expect(ports.container).toHaveBeenCalledWith(expect.stringContaining("orphion"), "stop");
+        expect(status).toBe("exited");
+
+        table = ON_SHARE;
+        mount = async () => false;
+        await checkNasVolumes();
+        expect(ports.container).toHaveBeenLastCalledWith(
+            expect.stringContaining("orphion"),
+            "start"
+        );
+        expect(status).toBe("running");
+        expect(notifyVolumeHealth).toHaveBeenLastCalledWith(expect.anything(), "back");
+    });
+
+    it("is started from its state even when the outage was dismissed from the bell", async () => {
+        status = "exited";
+        const { checkNasVolumes } = await watcher();
+        await checkNasVolumes();
+        expect(ports.container).toHaveBeenCalledWith(expect.stringContaining("orphion"), "start");
+        expect(status).toBe("running");
+    });
+
+    it("is not said back while a start fails, and is tried again next pass", async () => {
+        table = ON_DISK;
+        mount = away;
+        const { checkNasVolumes } = await watcher();
+        await checkNasVolumes();
+        expect(notifyVolumeHealth).toHaveBeenLastCalledWith(expect.anything(), "unreachable");
+
+        table = ON_SHARE;
+        mount = async () => false;
+        ports.container.mockImplementationOnce(async () => {
+            throw new Error("daemon refused");
+        });
+        await checkNasVolumes();
+        expect(notifyVolumeHealth).toHaveBeenCalledOnce();
+
+        await checkNasVolumes();
+        expect(status).toBe("running");
+        expect(notifyVolumeHealth).toHaveBeenLastCalledWith(expect.anything(), "back");
+    });
+
+    it("is not held when a mount call fails while its own mount still reads", async () => {
+        mount = async () => {
+            throw new Error("the storage did not answer in time");
+        };
+        const { checkNasVolumes } = await watcher();
+        await checkNasVolumes();
         expect(ports.container).not.toHaveBeenCalled();
+        expect(status).toBe("running");
     });
 });
 

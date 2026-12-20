@@ -1,0 +1,89 @@
+# Router app: captive portal (RouterOS)
+
+A network of a MikroTik router can ask guests to register or enter a code before it
+gives them the internet. Off by default, per network, set in the network dialog.
+
+## The approach, and why
+
+RouterOS Hotspot on the network's VLAN interface, with its login page served by Polaris and
+its users created by Polaris over REST. The router keeps doing what only it can do at line
+rate and without Polaris being up: intercept an unauthenticated client, hold it in the walled
+garden, open the internet on login, count time and data per user, and drop the session at its
+limit. Polaris adds the page, the vouchers and the registrations. RADIUS was rejected: it needs
+a shared secret between the router and Polaris and a UDP listener on the Polaris host (a new
+port, a new process and a value that cannot travel through `.env`), and it would still need the
+same login page. A pure firewall/address-list redirect was rejected: it has no data limit and no
+session accounting, so Polaris would have to rebuild what Hotspot does. Hotspot needs nothing
+new on an existing install: the page is a path on port 80 that the edge already listens on,
+and the files and records are written by the same apply flow as the rest of the network.
+
+## Flow
+
+1. A device joins the Wi-Fi and gets an address from the network's DHCP server.
+2. Its first HTTP request is intercepted by the Hotspot, which serves `login.html` from
+   `polaris-portal-<network id>/`. That file only redirects to
+   `http://<Polaris address on the network>/guest-portal?r=<router>&n=<network>&mac=..&dst=..`.
+   The walled garden lets exactly that address (TCP 80) through before login.
+3. The edge route `polaris-guest-portal.yml` (priority 100, entrypoint `web`, private source
+   addresses only, written by `writeDynamicFile`) carries the path to `/api/router/portal`.
+4. The guest enters a code or registers. Input is validated by one schema
+   (`lib/router/portal/schema.ts`) after one normalizer, and rate limited per address (8 codes
+   or 6 registrations per 10 minutes) and per network (120 and 300).
+5. Polaris creates the Hotspot user on the router (a code is the user name with an empty
+   password; a registration gets `g-<id>` and a random password) with `limit-uptime` and
+   `limit-bytes-total`, and answers `303` to `http://<router address>/login?username=..&password=..`.
+   The router logs the browser in and redirects to where it was going.
+
+The router holds only users in use. Vouchers and guests live in Polaris
+(`RouterPortalVoucher`, `RouterPortalGuest`).
+
+## What Polaris writes on the router
+
+| Menu                           | Record                                                                                                                               | Key               |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ | ----------------- |
+| `/ip/hotspot/profile`          | `polaris-<id>`: `hotspot-address` the router's address, `html-directory`, `login-by=http-pap`, no RADIUS                             | `polaris:hs:<id>` |
+| `/ip/hotspot`                  | `polaris-<id>` on the VLAN interface, `address-pool=none` (the network's DHCP stays)                                                 | `polaris:hs:<id>` |
+| `/ip/hotspot/walled-garden/ip` | accept `dst-address=<Polaris address>`, TCP 80, for that server                                                                      | `polaris:hs:<id>` |
+| `/file`                        | `polaris-portal-<id>/{login,rlogin,redirect,logout,alogin,status,error}.html`, under `flash/` where the router keeps its files there | by name prefix    |
+| `/ip/hotspot/user`             | one per code in use or registered guest, comment `polaris-portal:v:<id>` or `:g:<id>`                                                | by comment        |
+
+Records go through the normal apply flow (undo job first, canceled only once the router
+answers). The pages are written before it, since they are harmless until a Hotspot names them,
+and pages of a removed portal are deleted only after the change is confirmed. The pages'
+directory (`polaris-portal-<id>/`) is created first, since RouterOS refuses a file whose
+directory does not exist; a router that already has it refuses the second attempt harmlessly.
+Hotspot menus are read only when a network has a portal, so a router without one is never asked.
+
+A write RouterOS or the controller refuses is logged server-side with the method, the path and
+the device's own reason, so "the device refused the request" on screen is not the last anyone
+sees of it. Passwords, passphrases, scripts and file contents never reach that log; a voucher's
+code, stored as the Hotspot user's name, is hidden the same way.
+
+## Staff
+
+Networks > a network with a portal > Guests: issue a batch of codes (count, time online,
+data, days valid, note), print the new ones as cards, revoke a code, see who is online and
+disconnect a device (which also revokes the code or registration that let it in), and see the
+registered guests (end access, or delete the record).
+
+## Data minimization
+
+A registered guest's name, contact and device address are kept for the network's retention
+period (default 30 days, 1 to 365) and then deleted. The terms are stored as a short hash.
+Staff can delete a guest at any time. Vouchers carry no personal data and are deleted a
+retention period after they expire or are revoked. The sweep (ends expired users on the router,
+deletes what retention says to) runs when the portal is visited and when staff open the screen,
+at most once in five minutes.
+
+## Limits and what is not covered
+
+- RouterOS 7.9 or later (creating a file over REST). Older versions refuse the apply, and the
+  router is left as it was.
+- The Hotspot login is plain HTTP on the guest network, as the platform's own captive portals
+  are. A code or a registration password crosses the guest LAN in clear.
+- A voucher's time limit is online time (`limit-uptime`), not a countdown from first use;
+  its validity (`expiresAt`) is the window in which it can be entered and used.
+- HTTPS-only first requests and captive-portal detection by phones depend on the Hotspot's
+  own interception; devices that skip it (private DNS, a VPN) reach the page by opening any
+  http site.
+- UniFi guest portal, a custom logo and per-network branding are not built.

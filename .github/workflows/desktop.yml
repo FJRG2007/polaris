@@ -36,8 +36,48 @@ on:
       - "clients/desktop/**"
       # Its notes for people are not the app (src/renderer/fonts/NOTICE.md ships).
       - "!clients/desktop/*.md"
-      - "dashboard/packages/core/src/tv-compat/**"
+      # Every dashboard source the app is built from, kept complete by
+      # clients/desktop/test/build/workflow-paths.test.ts.
+      - "dashboard/apps/web/rdcleanpath.*"
+      - "dashboard/packages/core/src/agent-clis.ts"
+      - "dashboard/packages/core/src/agent-hook-files.ts"
+      - "dashboard/packages/core/src/agent-sessions.ts"
+      - "dashboard/packages/core/src/app-icon-season.ts"
+      - "dashboard/packages/core/src/app-settings.ts"
+      - "dashboard/packages/core/src/calculat*.ts"
+      - "dashboard/packages/core/src/device-identity*.ts"
+      - "dashboard/packages/core/src/device-pairing.ts"
+      - "dashboard/packages/core/src/device-plugins.ts"
+      - "dashboard/packages/core/src/frecency.ts"
+      - "dashboard/packages/core/src/game-identity.ts"
+      - "dashboard/packages/core/src/generic-game-names.ts"
+      - "dashboard/packages/core/src/host-list.ts"
+      - "dashboard/packages/core/src/i18n/detect.ts"
+      - "dashboard/packages/core/src/i18n/locales.ts"
+      - "dashboard/packages/core/src/instance-fallback.ts"
+      - "dashboard/packages/core/src/integrity*.ts"
+      - "dashboard/packages/core/src/launcher-commands.ts"
+      - "dashboard/packages/core/src/local-ca-pin.ts"
+      - "dashboard/packages/core/src/local-models/**"
+      - "dashboard/packages/core/src/messages/*/calculator.json"
+      - "dashboard/packages/core/src/messages/calculator.ts"
+      - "dashboard/packages/core/src/password-generator.ts"
+      - "dashboard/packages/core/src/password-policy.ts"
+      - "dashboard/packages/core/src/runner-protocol.ts"
       - "dashboard/packages/core/src/search-text.ts"
+      - "dashboard/packages/core/src/season-mark.ts"
+      - "dashboard/packages/core/src/seasons.ts"
+      - "dashboard/packages/core/src/toolchain/**"
+      - "dashboard/packages/core/src/tv-compat/**"
+      - "dashboard/packages/core/src/typed-url.ts"
+      - "dashboard/packages/ui/src/components/code-boxes.ts"
+      - "dashboard/packages/ui/src/components/dialog-surface.ts"
+      - "dashboard/packages/ui/src/components/input.tsx"
+      - "dashboard/packages/ui/src/lib/cn.ts"
+      - "dashboard/packages/ui/src/lib/title-tooltips.ts"
+      - "dashboard/packages/ui/src/lib/ui-strings.tsx"
+      - "dashboard/packages/ui/src/search/**"
+      - "dashboard/packages/ui/src/shortcuts/key-cap.tsx"
       - "dashboard/packages/core-rs/**"
       - "crates/polaris-core*/**"
       - "crates/polaris-native-host/**"
@@ -47,8 +87,48 @@ on:
       - "clients/desktop/**"
       # Its notes for people are not the app (src/renderer/fonts/NOTICE.md ships).
       - "!clients/desktop/*.md"
-      - "dashboard/packages/core/src/tv-compat/**"
+      # Every dashboard source the app is built from, kept complete by
+      # clients/desktop/test/build/workflow-paths.test.ts.
+      - "dashboard/apps/web/rdcleanpath.*"
+      - "dashboard/packages/core/src/agent-clis.ts"
+      - "dashboard/packages/core/src/agent-hook-files.ts"
+      - "dashboard/packages/core/src/agent-sessions.ts"
+      - "dashboard/packages/core/src/app-icon-season.ts"
+      - "dashboard/packages/core/src/app-settings.ts"
+      - "dashboard/packages/core/src/calculat*.ts"
+      - "dashboard/packages/core/src/device-identity*.ts"
+      - "dashboard/packages/core/src/device-pairing.ts"
+      - "dashboard/packages/core/src/device-plugins.ts"
+      - "dashboard/packages/core/src/frecency.ts"
+      - "dashboard/packages/core/src/game-identity.ts"
+      - "dashboard/packages/core/src/generic-game-names.ts"
+      - "dashboard/packages/core/src/host-list.ts"
+      - "dashboard/packages/core/src/i18n/detect.ts"
+      - "dashboard/packages/core/src/i18n/locales.ts"
+      - "dashboard/packages/core/src/instance-fallback.ts"
+      - "dashboard/packages/core/src/integrity*.ts"
+      - "dashboard/packages/core/src/launcher-commands.ts"
+      - "dashboard/packages/core/src/local-ca-pin.ts"
+      - "dashboard/packages/core/src/local-models/**"
+      - "dashboard/packages/core/src/messages/*/calculator.json"
+      - "dashboard/packages/core/src/messages/calculator.ts"
+      - "dashboard/packages/core/src/password-generator.ts"
+      - "dashboard/packages/core/src/password-policy.ts"
+      - "dashboard/packages/core/src/runner-protocol.ts"
       - "dashboard/packages/core/src/search-text.ts"
+      - "dashboard/packages/core/src/season-mark.ts"
+      - "dashboard/packages/core/src/seasons.ts"
+      - "dashboard/packages/core/src/toolchain/**"
+      - "dashboard/packages/core/src/tv-compat/**"
+      - "dashboard/packages/core/src/typed-url.ts"
+      - "dashboard/packages/ui/src/components/code-boxes.ts"
+      - "dashboard/packages/ui/src/components/dialog-surface.ts"
+      - "dashboard/packages/ui/src/components/input.tsx"
+      - "dashboard/packages/ui/src/lib/cn.ts"
+      - "dashboard/packages/ui/src/lib/title-tooltips.ts"
+      - "dashboard/packages/ui/src/lib/ui-strings.tsx"
+      - "dashboard/packages/ui/src/search/**"
+      - "dashboard/packages/ui/src/shortcuts/key-cap.tsx"
       - "dashboard/packages/core-rs/**"
       - "crates/polaris-core*/**"
       - "crates/polaris-native-host/**"
@@ -88,6 +168,26 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+
+  # The chat key's device lock under the real operating system store (DPAPI)
+  # in a real Electron, through key-wrap.ts as the app ships it. Windows: its
+  # store needs no keyring daemon or unlock prompt on a runner.
+  key-store:
+    name: Key store in a real Electron (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: clients/desktop
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: clients/desktop/package-lock.json
+      - run: npm ci
+      - run: npm run test:electron:key-store
 
   build:
     if: startsWith(github.ref, 'refs/tags/desktop-v') || github.event_name == 'workflow_dispatch'

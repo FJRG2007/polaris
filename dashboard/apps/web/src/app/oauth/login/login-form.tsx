@@ -24,6 +24,8 @@ import {
     type PasskeySignInResult
 } from "@/lib/passkey-sign-in";
 import * as localPasskeys from "@/lib/local-passkeys";
+import { PasskeyElsewhere } from "@/components/passkey-elsewhere";
+import { settlePasskeyHost, type PasskeyHost } from "@/lib/passkey-relying-party";
 import {
     accountHasPasskey,
     automaticPasskeys,
@@ -158,6 +160,13 @@ export function LoginForm({
     const form = useZodForm(loginSchema);
     const [values, setValues] = useState({ identifier: "", password: "" });
     const [error, setError] = useState<string | null>(null);
+    const [passkeyHost, setPasskeyHost] = useState<PasskeyHost | null>(null);
+
+    // Which relying party this browser's prompts run under here, settled before
+    // any of them is raised (`lib/passkey-relying-party`).
+    useEffect(() => {
+        void settlePasskeyHost().then(setPasskeyHost);
+    }, []);
     const [notice, setNotice] = useState<NamespaceKey<"auth"> | null>(null);
     const [pending, setPending] = useState(false);
     const passwordRef = useRef<HTMLInputElement>(null);
@@ -346,6 +355,7 @@ export function LoginForm({
         if (ids.length === 0) return;
         const controller = new AbortController();
         void (async () => {
+            await settlePasskeyHost();
             const allow = await automaticPasskeys(ids).catch(() => []);
             if (allow.length === 0 || controller.signal.aborted) return;
             const attended = await localPasskeys.whenAttended(controller.signal);
@@ -659,6 +669,7 @@ export function LoginForm({
                                     {t("login.passkey")}
                                 </Button>
                             ) : null}
+                            <PasskeyElsewhere host={passkeyHost} className="text-center" />
                             {providers.length > 0 ? (
                                 <div className="flex flex-col gap-2">
                                     <span className="text-center text-xs text-muted-foreground">

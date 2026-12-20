@@ -19,8 +19,12 @@
  * **It marks read from what is on screen, not from opening.** Opening a channel
  * and immediately leaving does not clear a hundred unread messages, because you
  * did not read them.
+ *
+ * A file dropped anywhere over the conversation - not only over the composer -
+ * stages it there, the way Discord takes a drop over a whole channel.
  */
 
+import { FileDropOverlay, FileDropSinkProvider, useFileDropArea } from "@/components/file-drop";
 import dynamic from "next/dynamic";
 import { usePolarDrafts } from "./polar-draft";
 import { useAppCommands } from "./use-app-commands";
@@ -36,7 +40,7 @@ import { knownPeopleOf } from "./known-people";
 import { SidePane } from "./side-pane";
 import { threadRootFor } from "./links";
 import { jumpToMessage, type FoundWindow, type JumpOutcome } from "./jump";
-import { useChat } from "./chat-context";
+import { useChat, CHAT_SETTINGS_HREF } from "./chat-context";
 import * as calls from "./meeting-actions";
 import * as callRequests from "./call-requests";
 import { channelDraftKey } from "./drafts";
@@ -59,7 +63,15 @@ import { GroupKeyChangeBar, KeyChangeBar, KeyLogNotice } from "./key-change-bar"
 import { ChatKeyNotice } from "./chat-key-notice";
 import { SealedNotice } from "./sealed-notice";
 import { useSealedChatActive } from "./sealed-active";
-import { handSealed, joinSealedOnOpen, onSealedOpened, onSealingChanged, sealedChatActive, sealedUnreadHere, sealsSendsIn } from "@/lib/chat/e2ee/sealed-chat";
+import {
+    handSealed,
+    joinSealedOnOpen,
+    onSealedOpened,
+    onSealingChanged,
+    sealedChatActive,
+    sealedUnreadHere,
+    sealsSendsIn
+} from "@/lib/chat/e2ee/sealed-chat";
 import { readableUpTo, unreadSealed } from "./sealed-receipts";
 import { openedScheduled, resealDue } from "./sealed-scheduled";
 import { ChannelHeader, PanelSearch } from "./channel-header";
@@ -84,7 +96,12 @@ import type { ChatChannelView } from "@/lib/chat/chat-service";
 import { sendFile, type Sent } from "@/components/transfers/move-file";
 import type { SendOutcome, SendProgress, SendTrack } from "./outgoing";
 import { measureMedia } from "./media-measure";
-import { discardUpload, notUploadedSaid, sendSealedWithFiles, sendWithFiles } from "./send-with-files";
+import {
+    discardUpload,
+    notUploadedSaid,
+    sendSealedWithFiles,
+    sendWithFiles
+} from "./send-with-files";
 import { useOutgoing } from "./outgoing";
 import { outgoingMessage, unlandedOutgoing, withSending } from "./outgoing-message";
 import { writeMediaShape } from "@/lib/chat/media-shape";
@@ -108,7 +125,17 @@ import {
     savePaneSize,
     storedPaneSize
 } from "./pane-preferences";
-import { AlertCircle, ArrowDown, Info, Loader2, MessageCircle, Mic, ShieldCheck, Video, Volume2 } from "lucide-react";
+import {
+    AlertCircle,
+    ArrowDown,
+    Info,
+    Loader2,
+    MessageCircle,
+    Mic,
+    ShieldCheck,
+    Video,
+    Volume2
+} from "lucide-react";
 import { keepReading, readingPosition, type ReadingPosition } from "./reading-position";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { PublishContext } from "./publish-context";
@@ -123,7 +150,15 @@ import {
     useDropExpired,
     useHide
 } from "./vanish-controls";
-import { Button, DropdownMenuItem, EmptyState, ResizeHandle, Switch, cn, useToast } from "@polaris/ui";
+import {
+    Button,
+    DropdownMenuItem,
+    EmptyState,
+    ResizeHandle,
+    Switch,
+    cn,
+    useToast
+} from "@polaris/ui";
 import { ConversationSkeleton, MessagesSkeleton } from "./messages-skeleton";
 import { PersonCardProvider } from "./person-card";
 import { PinLengthDialog, PinnedBar, PinsDialog, usePins } from "./pins-ui";
@@ -146,9 +181,19 @@ import { reactedByMe } from "./sealed-reactions";
 import * as readMarks from "@/lib/chat/read-marks";
 import { prefetchMedia } from "./media-download";
 import { OutdatedAppGate } from "./outdated-app-gate";
-import { isChatChange, newClientKey, withChanges, withReaction, type ChatQueued, type OutboxEntry } from "@/lib/chat/offline/outbox";
+import {
+    isChatChange,
+    newClientKey,
+    withChanges,
+    withReaction,
+    type ChatQueued,
+    type OutboxEntry
+} from "@/lib/chat/offline/outbox";
 import { mayStartThread } from "@/lib/chat/thread-rules";
-import { SpaceModerationProvider, useSpaceModerationState } from "@/lib/chat/space-moderation-client";
+import {
+    SpaceModerationProvider,
+    useSpaceModerationState
+} from "@/lib/chat/space-moderation-client";
 import { SpaceModerationBanner } from "./space-moderation-setting";
 
 /** Loaded only when a forum is opened: most channels never need it, and it
@@ -162,7 +207,9 @@ const ForumView = dynamic(() => import("./forum-view").then((module) => module.F
  * `usePreloadCallRoom` - so pressing Join does not wait for it.
  */
 const loadCallRoom = () => import("./call-room");
-const CallRoom = dynamic(() => loadCallRoom().then((module) => module.CallRoom), { loading: () => null });
+const CallRoom = dynamic(() => loadCallRoom().then((module) => module.CallRoom), {
+    loading: () => null
+});
 
 /** How long after the conversation is drawn the call screen is fetched anyway,
  *  where the browser never reports an idle moment. */
@@ -294,11 +341,23 @@ export function ChannelView({
     messageId?: string | null;
 }) {
     const t = useTranslations("chat");
+    // Files dropped anywhere over the conversation go to its composer.
+    const fileDrop = useFileDropArea();
     const appCommands = useAppCommands();
     const router = useRouter();
     const params = useSearchParams();
-    const { viewerId, viewerName, channels, spaces, loaded, refresh, rulesFor, directThreads, may, callsOff } =
-        useChat();
+    const {
+        viewerId,
+        viewerName,
+        channels,
+        spaces,
+        loaded,
+        refresh,
+        rulesFor,
+        directThreads,
+        may,
+        callsOff
+    } = useChat();
     usePreloadCallRoom(may.call && !callsOff);
     const [unblocking, setUnblocking] = useState(false);
     // What this page already holds of the conversation, drawn on the first
@@ -659,7 +718,11 @@ export function ChannelView({
     const channelSpace = channel?.spaceId ?? null;
     const threadAllowed = useCallback(
         (message: ChatMessageView) =>
-            mayStartThread({ kind: channelKind, spaceId: channelSpace }, directThreads, message.replyCount),
+            mayStartThread(
+                { kind: channelKind, spaceId: channelSpace },
+                directThreads,
+                message.replyCount
+            ),
         [channelKind, channelSpace, directThreads]
     );
     // Asked with the message on screen, or straight away with Shift held - the
@@ -768,7 +831,11 @@ export function ChannelView({
     /** Back to the live end of the conversation: the newest page and nothing
      *  else. What opening a channel does. */
     const readNewest = useCallback(async () => {
-        const result = await reads.readNewestPage(channelId, unlockProofFor(channelId), reading.current?.signal);
+        const result = await reads.readNewestPage(
+            channelId,
+            unlockProofFor(channelId),
+            reading.current?.signal
+        );
         if (!result) return;
         if (result.channel) setDescribed(result.channel);
         // Behind the reader's chat lock, and this tab holds no good proof for
@@ -856,7 +923,9 @@ export function ChannelView({
                         : [...kept, ...added];
                 });
                 const failed = entries.filter((entry) => entry.state === "failed");
-                setUnsent((current) => (current.length === 0 && failed.length === 0 ? current : failed));
+                setUnsent((current) =>
+                    current.length === 0 && failed.length === 0 ? current : failed
+                );
             });
         };
         reread();
@@ -1522,7 +1591,12 @@ export function ChannelView({
             // Polar's answer to a "Try again" is its earlier message rewritten;
             // a reaction or an edit to somebody's message says nothing about
             // whether they are typing, so only an agent's change stops it.
-            setTypists((current) => withoutWriters(current, fresh.filter((message) => message.fromAgent)));
+            setTypists((current) =>
+                withoutWriters(
+                    current,
+                    fresh.filter((message) => message.fromAgent)
+                )
+            );
             const next = applyChanged(held.current, asked, fresh);
             if (next === held.current) return;
             if (next.length === 0) {
@@ -1552,7 +1626,10 @@ export function ChannelView({
             (frame) => {
                 if (frame.kind === "posted" && frame.channels.includes(channelId)) {
                     const named = frame.changed?.[channelId];
-                    if (named) void freshenChanged(named).catch(() => undefined).finally(() => void catchUp());
+                    if (named)
+                        void freshenChanged(named)
+                            .catch(() => undefined)
+                            .finally(() => void catchUp());
                     else void catchUp();
                     checkCall();
                 }
@@ -1800,7 +1877,10 @@ export function ChannelView({
         );
         return withSending(withChanges(stored, changes), [...pending, ...going]);
     }, [messages, changes, pending, outgoing, channelId, viewerId, viewerName]);
-    const rows = useMemo(() => (drafting.length ? [...shown, ...drafting] : shown), [shown, drafting]);
+    const rows = useMemo(
+        () => (drafting.length ? [...shown, ...drafting] : shown),
+        [shown, drafting]
+    );
 
     /** Put the newest message on screen. */
     const stick = useCallback(() => {
@@ -1999,7 +2079,8 @@ export function ChannelView({
         const spend = () => {
             if (!firstPass.current || freshFor.current !== channelId) return;
             const readable = readableUpTo(held.current, unreadSealed(viewerId, sealedUnreadHere));
-            if (readable ? marked.current === readable.id : held.current.length === 0) firstPass.current = false;
+            if (readable ? marked.current === readable.id : held.current.length === 0)
+                firstPass.current = false;
         };
         spend();
         catchUpMark(firstPass.current);
@@ -2211,7 +2292,8 @@ export function ChannelView({
             if (answering) form.set("replyToId", answering);
             form.set("uploads", JSON.stringify(uploaded));
             const measured = await Promise.all(shapes);
-            if (measured.some(Boolean)) form.set("media", JSON.stringify(measured.map(writeMediaShape)));
+            if (measured.some(Boolean))
+                form.set("media", JSON.stringify(measured.map(writeMediaShape)));
             for (const pending of stills) {
                 const still = await pending;
                 form.append("posters", still ?? new Blob([], { type: "image/jpeg" }));
@@ -2351,7 +2433,10 @@ export function ChannelView({
     };
 
     /** Answers `{ error }` when it was refused, so the box puts the words back with why (never lost with it). */
-    const sendText = async (body: string, translation?: core.ChatSentTranslation): Promise<SendOutcome> => {
+    const sendText = async (
+        body: string,
+        translation?: core.ChatSentTranslation
+    ): Promise<SendOutcome> => {
         const key = newClientKey();
         const draft = draftMessage({
             id: !replyingTo && carried ? `pending:${++drafts.current}` : `outbox:${key}`,
@@ -2395,7 +2480,9 @@ export function ChannelView({
                 setPending((current) => current.filter((entry) => entry.id !== draft.id));
                 // A sealed refusal answers an empty sentence: still not sent, and said - by the box,
                 // which keeps the words. One that threw was said already by `runAction`.
-                return { error: direct ? refusalWords(direct.error || t("errors.notSent"), t) : "" };
+                return {
+                    error: direct ? refusalWords(direct.error || t("errors.notSent"), t) : ""
+                };
             }
             sent.current.set(draft.id, direct.id);
             settle(held.current);
@@ -2461,10 +2548,17 @@ export function ChannelView({
         patchReaction(messageId, emoji, !before);
         // Kept on this device when Polaris does not answer, and drawn as pressed
         // with the clock until it is sent.
-        const result = await outbox.changeMessage({ op: "react", channelId, messageId, emoji, on: !before }, setError);
+        const result = await outbox.changeMessage(
+            { op: "react", channelId, messageId, emoji, on: !before },
+            setError
+        );
         if (result && "queued" in result) return;
         if (result && "error" in result) setError(result.error || actionFailureText());
-        patchReaction(messageId, emoji, result && "on" in result && result.on !== undefined ? result.on : before);
+        patchReaction(
+            messageId,
+            emoji,
+            result && "on" in result && result.on !== undefined ? result.on : before
+        );
     };
 
     /** Change one message on screen, for the things that happen to one message
@@ -2762,30 +2856,31 @@ export function ChannelView({
     const privacySection =
         direct && vanish.rules ? (
             <>
-            <ChatPrivacySection
-                rules={vanish.rules}
-                proposerName={
-                    channel?.others.find((person) => person.id === vanish.rules?.proposal?.proposedById)
-                        ?.name ?? viewerName
-                }
-                onChange={changeRules}
-                onAnswer={answerProposal}
-                onWithdraw={withdrawProposal}
-            />
-            <div className="flex items-start gap-3 rounded-lg border border-border px-3 py-3">
-                <ShieldCheck className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-                <div className="min-w-0 flex-1">
-                    <p className="text-sm font-medium">{t("channelView.advancedPrivacy")}</p>
-                    <p className="text-xs text-muted-foreground">
-                        {t("channelView.advancedPrivacyHint")}
-                    </p>
-                </div>
-                <Switch
-                    checked={shielded}
-                    onChange={(checked) => void shield(checked)}
-                    aria-label={t("channelView.advancedPrivacy")}
+                <ChatPrivacySection
+                    rules={vanish.rules}
+                    proposerName={
+                        channel?.others.find(
+                            (person) => person.id === vanish.rules?.proposal?.proposedById
+                        )?.name ?? viewerName
+                    }
+                    onChange={changeRules}
+                    onAnswer={answerProposal}
+                    onWithdraw={withdrawProposal}
                 />
-            </div>
+                <div className="flex items-start gap-3 rounded-lg border border-border px-3 py-3">
+                    <ShieldCheck className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                    <div className="min-w-0 flex-1">
+                        <p className="text-sm font-medium">{t("channelView.advancedPrivacy")}</p>
+                        <p className="text-xs text-muted-foreground">
+                            {t("channelView.advancedPrivacyHint")}
+                        </p>
+                    </div>
+                    <Switch
+                        checked={shielded}
+                        onChange={(checked) => void shield(checked)}
+                        aria-label={t("channelView.advancedPrivacy")}
+                    />
+                </div>
             </>
         ) : null;
     /** Empties the screen at once and puts it back on a refusal, which the
@@ -2844,127 +2939,155 @@ export function ChannelView({
      */
     const conversation = (
         <SpaceModerationProvider value={moderationState}>
-        <HideMessage.Provider value={hideMessage}>
-            <div
-                ref={scroller}
-                onScroll={(event) => {
-                    const element = event.currentTarget;
-                    const below = element.scrollHeight - element.scrollTop - element.clientHeight;
-                    // At the bottom is always "following along". Away from
-                    // it only counts once the list has settled: until then
-                    // the movement is the page growing under itself, not
-                    // somebody deciding to read further up.
-                    if (below < AT_BOTTOM_SLACK) {
-                        following.current = true;
-                        // Nobody is reading a line while following the end. A
-                        // line remembered from before - the list has grown and
-                        // been trimmed under it since - would be put back the
-                        // moment they scroll, and jump them up by the difference.
-                        readingAt.current = null;
-                        // Back at the live end, so nothing is waiting below
-                        // and everything on screen has now been seen.
-                        setUnseen(0);
-                        catchUpMark(true);
-                    } else if (Date.now() > settling.current) following.current = false;
-                    setAway(readingOlder(element));
-                    // Where the reader is, once a frame, for `keepReading`.
-                    // Height that grew since the last frame is put right
-                    // first, since this runs before the resize observer
-                    // would have seen it.
-                    if (!following.current && !measuring.current) {
-                        measuring.current = true;
-                        requestAnimationFrame(() => {
-                            measuring.current = false;
-                            const list = scroller.current;
-                            if (!list || anchor.current !== null || following.current) return;
-                            keepReading(list, readingAt.current);
-                            readingAt.current = readingPosition(list);
-                        });
-                    }
-                    // Both edges, because the window moves in both
-                    // directions: up into the history, and back down out of
-                    // it. Each is a no-op when there is no page that way.
-                    const edge = Math.max(NEAR_EDGE, element.clientHeight * EDGE_SCREENS);
-                    if (element.scrollTop < edge) void loadOlder();
-                    else if (below < edge) void loadNewer();
-                }}
-                className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-2 [overflow-anchor:none]"
-            >
-                {olderThan && (
-                    // A line rather than a button. Scrolling is what loads
-                    // the next page now; this says the conversation goes
-                    // further back, and is what somebody sees for the
-                    // moment it takes.
-                    <p className="py-2 text-center text-xs text-muted-foreground">
-                        {loadingOlder
-                            ? t("channelView.loadingEarlierMessages")
-                            : t("channelView.earlierMessages")}
-                    </p>
-                )}
+            <HideMessage.Provider value={hideMessage}>
+                <FileDropSinkProvider value={fileDrop.register}>
+                    <div
+                        {...fileDrop.dropProps}
+                        className="relative flex min-h-0 min-w-0 flex-1 flex-col"
+                    >
+                        <div
+                            ref={scroller}
+                            onScroll={(event) => {
+                                const element = event.currentTarget;
+                                const below =
+                                    element.scrollHeight - element.scrollTop - element.clientHeight;
+                                // At the bottom is always "following along". Away from
+                                // it only counts once the list has settled: until then
+                                // the movement is the page growing under itself, not
+                                // somebody deciding to read further up.
+                                if (below < AT_BOTTOM_SLACK) {
+                                    following.current = true;
+                                    // Nobody is reading a line while following the end. A
+                                    // line remembered from before - the list has grown and
+                                    // been trimmed under it since - would be put back the
+                                    // moment they scroll, and jump them up by the difference.
+                                    readingAt.current = null;
+                                    // Back at the live end, so nothing is waiting below
+                                    // and everything on screen has now been seen.
+                                    setUnseen(0);
+                                    catchUpMark(true);
+                                } else if (Date.now() > settling.current) following.current = false;
+                                setAway(readingOlder(element));
+                                // Where the reader is, once a frame, for `keepReading`.
+                                // Height that grew since the last frame is put right
+                                // first, since this runs before the resize observer
+                                // would have seen it.
+                                if (!following.current && !measuring.current) {
+                                    measuring.current = true;
+                                    requestAnimationFrame(() => {
+                                        measuring.current = false;
+                                        const list = scroller.current;
+                                        if (!list || anchor.current !== null || following.current)
+                                            return;
+                                        keepReading(list, readingAt.current);
+                                        readingAt.current = readingPosition(list);
+                                    });
+                                }
+                                // Both edges, because the window moves in both
+                                // directions: up into the history, and back down out of
+                                // it. Each is a no-op when there is no page that way.
+                                const edge = Math.max(
+                                    NEAR_EDGE,
+                                    element.clientHeight * EDGE_SCREENS
+                                );
+                                if (element.scrollTop < edge) void loadOlder();
+                                else if (below < edge) void loadNewer();
+                            }}
+                            className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-2 [overflow-anchor:none]"
+                        >
+                            {olderThan && (
+                                // A line rather than a button. Scrolling is what loads
+                                // the next page now; this says the conversation goes
+                                // further back, and is what somebody sees for the
+                                // moment it takes.
+                                <p className="py-2 text-center text-xs text-muted-foreground">
+                                    {loadingOlder
+                                        ? t("channelView.loadingEarlierMessages")
+                                        : t("channelView.earlierMessages")}
+                                </p>
+                            )}
 
-                {/* The start of the conversation says it is sealed, as WhatsApp's
+                            {/* The start of the conversation says it is sealed, as WhatsApp's
                     first line does - only once there is nothing older to load. */}
-                {channel && messages !== null && !olderThan && rows.length > 0 ? (
-                    <SealedNotice channelId={channel.id} peer={channel.kind === "dm" ? (channel.others[0] ?? null) : null} />
-                ) : null}
-                {messages === null ? (
-                    <MessagesSkeleton className="h-full" />
-                ) : rows.length === 0 ? (
-                    <div className="flex h-full flex-col items-center justify-center gap-4 p-6">
-                        {channel ? (
-                            <SealedNotice channelId={channel.id} peer={channel.kind === "dm" ? (channel.others[0] ?? null) : null} />
-                        ) : null}
-                        <EmptyState
-                            title={t("channelView.nothingHereYet")}
-                            description={t("channelView.saySomethingEverybodyInThis")}
-                        />
-                    </div>
-                ) : (
-                    <PublishContext.Provider value={Boolean(channel && canModerate && core.isAnnouncementChannel(channel))}>
-                    <MessageList
-                        emoji={emojiScope}
-                        messages={rows}
-                        outgoing={outgoing}
-                        liveTranslation={channel?.translation}
-                        coverMedia={channel?.contentMode === "spoiler"}
-                        viewerId={viewerId}
-                        canPost={canPost}
-                        canModerate={canModerate}
-                        highlightId={highlight}
-                        onOpenThread={setThread}
-                        threadAllowed={threadAllowed}
-                        onReact={react}
-                        onStar={star}
-                        pinnedIds={pins.ids}
-                        onPin={channel?.mayPin ? pinOrUnpin : undefined}
-                        onMarkUnread={markUnread}
-                        onJumpTo={jumpHere}
-                        onReply={reply}
-                        // Not in a direct message, where every reply is
-                        // already private and the item would do nothing
-                        // anybody could tell apart from Reply.
-                        onReplyPrivately={
-                            channel?.kind === "dm"
-                                ? undefined
-                                : (message) => void replyPrivately(message)
-                        }
-                        onForward={setForwarding}
-                        onEdit={setEditing}
-                        onDelete={deleteMessage}
-                        // The same box the roster's menu writes into, so a name
-                        // mentioned from the messages lands where one mentioned
-                        // from the column does.
-                        onMention={(text) =>
-                            setInserting((current) => ({
-                                token: (current?.token ?? 0) + 1,
-                                text
-                            }))
-                        }
-                    />
-                    </PublishContext.Provider>
-                )}
+                            {channel && messages !== null && !olderThan && rows.length > 0 ? (
+                                <SealedNotice
+                                    channelId={channel.id}
+                                    peer={
+                                        channel.kind === "dm" ? (channel.others[0] ?? null) : null
+                                    }
+                                />
+                            ) : null}
+                            {messages === null ? (
+                                <MessagesSkeleton className="h-full" />
+                            ) : rows.length === 0 ? (
+                                <div className="flex h-full flex-col items-center justify-center gap-4 p-6">
+                                    {channel ? (
+                                        <SealedNotice
+                                            channelId={channel.id}
+                                            peer={
+                                                channel.kind === "dm"
+                                                    ? (channel.others[0] ?? null)
+                                                    : null
+                                            }
+                                        />
+                                    ) : null}
+                                    <EmptyState
+                                        title={t("channelView.nothingHereYet")}
+                                        description={t("channelView.saySomethingEverybodyInThis")}
+                                    />
+                                </div>
+                            ) : (
+                                <PublishContext.Provider
+                                    value={Boolean(
+                                        channel &&
+                                        canModerate &&
+                                        core.isAnnouncementChannel(channel)
+                                    )}
+                                >
+                                    <MessageList
+                                        emoji={emojiScope}
+                                        messages={rows}
+                                        outgoing={outgoing}
+                                        liveTranslation={channel?.translation}
+                                        coverMedia={channel?.contentMode === "spoiler"}
+                                        viewerId={viewerId}
+                                        canPost={canPost}
+                                        canModerate={canModerate}
+                                        highlightId={highlight}
+                                        onOpenThread={setThread}
+                                        threadAllowed={threadAllowed}
+                                        onReact={react}
+                                        onStar={star}
+                                        pinnedIds={pins.ids}
+                                        onPin={channel?.mayPin ? pinOrUnpin : undefined}
+                                        onMarkUnread={markUnread}
+                                        onJumpTo={jumpHere}
+                                        onReply={reply}
+                                        // Not in a direct message, where every reply is
+                                        // already private and the item would do nothing
+                                        // anybody could tell apart from Reply.
+                                        onReplyPrivately={
+                                            channel?.kind === "dm"
+                                                ? undefined
+                                                : (message) => void replyPrivately(message)
+                                        }
+                                        onForward={setForwarding}
+                                        onEdit={setEditing}
+                                        onDelete={deleteMessage}
+                                        // The same box the roster's menu writes into, so a name
+                                        // mentioned from the messages lands where one mentioned
+                                        // from the column does.
+                                        onMention={(text) =>
+                                            setInserting((current) => ({
+                                                token: (current?.token ?? 0) + 1,
+                                                text
+                                            }))
+                                        }
+                                    />
+                                </PublishContext.Provider>
+                            )}
 
-                {/* The way back, for somebody who has read a long way up.
+                            {/* The way back, for somebody who has read a long way up.
                             Scrolling down would work and would take a page at a
                             time; this is one press.
 
@@ -2974,345 +3097,442 @@ export function ChannelView({
                             somebody reading - but before this they were not told
                             either, so a message that had arrived was a message they
                             found later by accident. */}
-                {(newerThan || unseen > 0 || away) && (
-                    <div className="pointer-events-none sticky bottom-0 z-10 flex justify-center px-3 pb-2">
-                        <button
-                            type="button"
-                            onClick={() => {
-                                following.current = true;
-                                anchor.current = null;
-                                readingAt.current = null;
-                                setAway(false);
-                                setUnseen(0);
-                                // A window that has been trimmed has to fetch
-                                // its way back; one that is whole only has to
-                                // scroll, and reloading it would throw away
-                                // the history above. Either way the reader is
-                                // now at the newest message, which is a read
-                                // nothing else would report - scrolling does
-                                // not change the list a fetch would.
-                                if (newerThan) void load();
-                                else {
-                                    stick();
-                                    catchUpMark(true);
-                                }
-                            }}
-                            // A pill in the middle rather than a bar across the
-                            // room: it sits over the last line of the conversation,
-                            // and the wider it is the more of that line it hides.
-                            className="pointer-events-auto flex max-w-full items-center gap-2 rounded-full border border-border bg-elevated px-3 py-1 text-xs shadow-md transition-colors hover:bg-card-hover"
-                        >
-                            <span className="truncate text-muted-foreground">
-                                {unseen === 0
-                                    ? t("channelView.youReViewingOlderMessages")
-                                    : t("channelView.newMessages", { count: unseen })}
-                            </span>
-                            <span className="flex shrink-0 items-center gap-1 font-medium">
-                                {t("channelView.jumpToPresent")}
-                                <ArrowDown className="size-3.5" />
-                            </span>
-                        </button>
-                    </div>
-                )}
+                            {(newerThan || unseen > 0 || away) && (
+                                <div className="pointer-events-none sticky bottom-0 z-10 flex justify-center px-3 pb-2">
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            following.current = true;
+                                            anchor.current = null;
+                                            readingAt.current = null;
+                                            setAway(false);
+                                            setUnseen(0);
+                                            // A window that has been trimmed has to fetch
+                                            // its way back; one that is whole only has to
+                                            // scroll, and reloading it would throw away
+                                            // the history above. Either way the reader is
+                                            // now at the newest message, which is a read
+                                            // nothing else would report - scrolling does
+                                            // not change the list a fetch would.
+                                            if (newerThan) void load();
+                                            else {
+                                                stick();
+                                                catchUpMark(true);
+                                            }
+                                        }}
+                                        // A pill in the middle rather than a bar across the
+                                        // room: it sits over the last line of the conversation,
+                                        // and the wider it is the more of that line it hides.
+                                        className="pointer-events-auto flex max-w-full items-center gap-2 rounded-full border border-border bg-elevated px-3 py-1 text-xs shadow-md transition-colors hover:bg-card-hover"
+                                    >
+                                        <span className="truncate text-muted-foreground">
+                                            {unseen === 0
+                                                ? t("channelView.youReViewingOlderMessages")
+                                                : t("channelView.newMessages", { count: unseen })}
+                                        </span>
+                                        <span className="flex shrink-0 items-center gap-1 font-medium">
+                                            {t("channelView.jumpToPresent")}
+                                            <ArrowDown className="size-3.5" />
+                                        </span>
+                                    </button>
+                                </div>
+                            )}
 
-                {/* The end of the list, and what "the bottom" means to
+                            {/* The end of the list, and what "the bottom" means to
                             everything above. Last, after the sticky button, since a
                             sticky element still takes its place in the flow. */}
-                <div ref={foot} aria-hidden="true" />
-            </div>
+                            <div ref={foot} aria-hidden="true" />
+                        </div>
 
-            <TypingLine typists={typists} viewerId={viewerId} />
+                        <TypingLine typists={typists} viewerId={viewerId} />
 
-            {/* The wait, while there is one. Counted down rather than
+                        {/* The wait, while there is one. Counted down rather than
                         discovered: a room that refuses a paragraph after it has
                         been written is a room people write paragraphs in twice.
                         Nobody who may moderate sees this, because it does not
                         apply to them. */}
-            {!canModerate && (
-                <SlowmodeLine
-                    seconds={channel?.slowmode ?? 0}
-                    lastSentAt={
-                        [...shown].reverse().find((message) => message.authorId === viewerId)
-                            ?.createdAt ?? null
-                    }
-                />
-            )}
+                        {!canModerate && (
+                            <SlowmodeLine
+                                seconds={channel?.slowmode ?? 0}
+                                lastSentAt={
+                                    [...shown]
+                                        .reverse()
+                                        .find((message) => message.authorId === viewerId)
+                                        ?.createdAt ?? null
+                                }
+                            />
+                        )}
 
-            {openingName && (
-                <p className="flex items-center gap-1.5 px-4 pb-1 text-xs text-muted-foreground">
-                    <Loader2 className="size-3 shrink-0 animate-spin" />
-                    {t("channelView.opening", { name: openingName })}
-                </p>
-            )}
+                        {openingName && (
+                            <p className="flex items-center gap-1.5 px-4 pb-1 text-xs text-muted-foreground">
+                                <Loader2 className="size-3 shrink-0 animate-spin" />
+                                {t("channelView.opening", { name: openingName })}
+                            </p>
+                        )}
 
-            {direct && vanish.rules?.proposal && (
-                <ProposalBar
-                    onWithdraw={withdrawProposal}
-                    rules={vanish.rules}
-                    proposerName={
-                        channel.others.find(
-                            (person) => person.id === vanish.rules?.proposal?.proposedById
-                        )?.name ?? viewerName
-                    }
-                    onAnswer={answerProposal}
-                />
-            )}
-            {channel.kind === "dm" && channel.others[0] && sealedActive && (
-                <KeyChangeBar channelId={channel.id} viewerId={viewerId} peer={channel.others[0]} />
-            )}
-            {sealedActive && channel.kind === "group" && channel.others.length > 0 && (
-                <GroupKeyChangeBar channelId={channel.id} viewerId={viewerId} members={channel.others} />
-            )}
-            {sealedActive && <KeyLogNotice viewerId={viewerId} />}
-            {sealedActive && <ChatKeyNotice channelId={channel.id} sealed={sealedHere} />}
-            {error && (
-                <p role="alert" className="flex flex-wrap items-center gap-x-2 px-4 pb-1 text-xs text-danger">
-                    <span className="min-w-0">{error}</span>
-                    {/* Sealed since this page loaded: the apps have no reload of their own, so the button is here. */}
-                    {error === t("errors.sealedOnlyReload") && (
-                        <Button size="sm" variant="outline" onClick={() => window.location.reload()}>
-                            {t("sealedHere.reload")}
-                        </Button>
-                    )}
-                </p>
-            )}
+                        {direct && vanish.rules?.proposal && (
+                            <ProposalBar
+                                onWithdraw={withdrawProposal}
+                                rules={vanish.rules}
+                                proposerName={
+                                    channel.others.find(
+                                        (person) =>
+                                            person.id === vanish.rules?.proposal?.proposedById
+                                    )?.name ?? viewerName
+                                }
+                                onAnswer={answerProposal}
+                            />
+                        )}
+                        {channel.kind === "dm" && channel.others[0] && sealedActive && (
+                            <KeyChangeBar
+                                channelId={channel.id}
+                                viewerId={viewerId}
+                                peer={channel.others[0]}
+                            />
+                        )}
+                        {sealedActive && channel.kind === "group" && channel.others.length > 0 && (
+                            <GroupKeyChangeBar
+                                channelId={channel.id}
+                                viewerId={viewerId}
+                                members={channel.others}
+                            />
+                        )}
+                        {sealedActive && <KeyLogNotice viewerId={viewerId} />}
+                        {sealedActive && (
+                            <ChatKeyNotice channelId={channel.id} sealed={sealedHere} />
+                        )}
+                        {error && (
+                            <p
+                                role="alert"
+                                className="flex flex-wrap items-center gap-x-2 px-4 pb-1 text-xs text-danger"
+                            >
+                                <span className="min-w-0">{error}</span>
+                                {/* Sealed since this page loaded: the apps have no reload of their own, so the button is here. */}
+                                {error === t("errors.sealedOnlyReload") && (
+                                    <Button
+                                        size="sm"
+                                        variant="outline"
+                                        onClick={() => window.location.reload()}
+                                    >
+                                        {t("sealedHere.reload")}
+                                    </Button>
+                                )}
+                            </p>
+                        )}
 
-            {channel.blocked ? (
-                /* A conversation with somebody this reader blocked. The box is
+                        {channel.blocked ? (
+                            /* A conversation with somebody this reader blocked. The box is
                    replaced rather than disabled: a greyed-out composer says
                    "not now" and leaves them looking for why, and the way out of
                    this one is a decision rather than a wait. */
-                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-4 py-3">
-                    <p className="text-xs text-muted-foreground">
-                        {t("channelView.youBlocked", { name: channel.name })}
-                    </p>
-                    <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={unblocking}
-                        onClick={() => void letThemThrough()}
-                    >
-                        {t("channelView.unblock")}
-                    </Button>
-                </div>
-            ) : (
-                <OutdatedAppGate>
-                    {/* Above the box rather than in the room: what is waiting is
+                            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-4 py-3">
+                                <p className="text-xs text-muted-foreground">
+                                    {t("channelView.youBlocked", { name: channel.name })}
+                                </p>
+                                <Button
+                                    size="sm"
+                                    variant="outline"
+                                    disabled={unblocking}
+                                    onClick={() => void letThemThrough()}
+                                >
+                                    {t("channelView.unblock")}
+                                </Button>
+                            </div>
+                        ) : (
+                            <OutdatedAppGate>
+                                {/* Above the box rather than in the room: what is waiting is
                         not a message yet, and the only person it concerns is the
                         one who wrote it. Nothing at all when nothing is. */}
-                    <ScheduledBar
-                        scheduled={scheduled}
-                        onSendNow={async (id) => {
-                            // Sealed again first when its keys moved on, or the server
-                            // would only set it aside again.
-                            if (sealedChatActive()) await resealDue(channelId, scheduled.filter((entry) => entry.id === id));
-                            const result = await actions.sendScheduledNowAction(id);
-                            if (result.error) setError(result.error);
-                            await loadScheduled();
-                            await load();
-                            refresh();
-                        }}
-                        onCancel={async (id) => {
-                            const result = await actions.cancelScheduledAction(id);
-                            if (result.error) setError(result.error);
-                            await loadScheduled();
-                        }}
-                    />
-                    {(unsent.length > 0 || changes.some((change) => change.state === "failed")) && (
-                        <div
-                            role="status"
-                            className="flex flex-col gap-1 border-t border-border px-4 py-2 text-xs"
-                        >
-                            {[...unsent, ...changes.filter((change) => change.state === "failed")].map((entry: ChatQueued) => (
-                                <div key={entry.key} className="flex min-w-0 items-center gap-2">
-                                    <AlertCircle className="size-3.5 shrink-0 text-danger" />
-                                    <span className="flex min-w-0 flex-1 flex-col">
-                                        <span className="truncate" title={"body" in entry ? entry.body : undefined}>
-                                            {!isChatChange(entry)
-                                                ? t("outbox.notSent", { excerpt: entry.body })
-                                                : entry.op === "edit"
-                                                  ? t("outbox.editNotSent", { excerpt: entry.body })
-                                                  : entry.op === "react"
-                                                    ? t("outbox.reactionNotSent", { emoji: entry.emoji })
-                                                    : t("outbox.deleteNotSent")}
-                                        </span>
-                                        {/* Why, in the server's words (slow mode, a mute, a file limit) - or this page's, when it cannot seal. */}
-                                        {entry.reason ? (
-                                            <span className="truncate text-muted-foreground" title={refusalWords(entry.reason, t)}>
-                                                {refusalWords(entry.reason, t)}
-                                            </span>
-                                        ) : null}
-                                    </span>
-                                    {entry.reason === t("errors.sealedOnlyReload") && (
-                                        <Button size="sm" variant="ghost" onClick={() => window.location.reload()}>
-                                            {t("sealedHere.reload")}
-                                        </Button>
+                                <ScheduledBar
+                                    scheduled={scheduled}
+                                    onSendNow={async (id) => {
+                                        // Sealed again first when its keys moved on, or the server
+                                        // would only set it aside again.
+                                        if (sealedChatActive())
+                                            await resealDue(
+                                                channelId,
+                                                scheduled.filter((entry) => entry.id === id)
+                                            );
+                                        const result = await actions.sendScheduledNowAction(id);
+                                        if (result.error) setError(result.error);
+                                        await loadScheduled();
+                                        await load();
+                                        refresh();
+                                    }}
+                                    onCancel={async (id) => {
+                                        const result = await actions.cancelScheduledAction(id);
+                                        if (result.error) setError(result.error);
+                                        await loadScheduled();
+                                    }}
+                                />
+                                {(unsent.length > 0 ||
+                                    changes.some((change) => change.state === "failed")) && (
+                                    <div
+                                        role="status"
+                                        className="flex flex-col gap-1 border-t border-border px-4 py-2 text-xs"
+                                    >
+                                        {[
+                                            ...unsent,
+                                            ...changes.filter((change) => change.state === "failed")
+                                        ].map((entry: ChatQueued) => (
+                                            <div
+                                                key={entry.key}
+                                                className="flex min-w-0 items-center gap-2"
+                                            >
+                                                <AlertCircle className="size-3.5 shrink-0 text-danger" />
+                                                <span className="flex min-w-0 flex-1 flex-col">
+                                                    <span
+                                                        className="truncate"
+                                                        title={
+                                                            "body" in entry ? entry.body : undefined
+                                                        }
+                                                    >
+                                                        {!isChatChange(entry)
+                                                            ? t("outbox.notSent", {
+                                                                  excerpt: entry.body
+                                                              })
+                                                            : entry.op === "edit"
+                                                              ? t("outbox.editNotSent", {
+                                                                    excerpt: entry.body
+                                                                })
+                                                              : entry.op === "react"
+                                                                ? t("outbox.reactionNotSent", {
+                                                                      emoji: entry.emoji
+                                                                  })
+                                                                : t("outbox.deleteNotSent")}
+                                                    </span>
+                                                    {/* Why, in the server's words (slow mode, a mute, a file limit) - or this page's, when it cannot seal. */}
+                                                    {entry.reason ? (
+                                                        <span
+                                                            className="truncate text-muted-foreground"
+                                                            title={refusalWords(entry.reason, t)}
+                                                        >
+                                                            {refusalWords(entry.reason, t)}
+                                                        </span>
+                                                    ) : null}
+                                                </span>
+                                                {entry.reason === t("errors.sealedOnlyReload") && (
+                                                    <Button
+                                                        size="sm"
+                                                        variant="ghost"
+                                                        onClick={() => window.location.reload()}
+                                                    >
+                                                        {t("sealedHere.reload")}
+                                                    </Button>
+                                                )}
+                                                <Button
+                                                    size="sm"
+                                                    variant="ghost"
+                                                    onClick={() => void outbox.retry(entry)}
+                                                >
+                                                    {t("outbox.retry")}
+                                                </Button>
+                                                <Button
+                                                    size="sm"
+                                                    variant="ghost"
+                                                    onClick={() => void outbox.discard(entry.key)}
+                                                >
+                                                    {t("outbox.discard")}
+                                                </Button>
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+                                <SpaceModerationBanner />
+                                <Composer
+                                    channelId={channelId}
+                                    knownPeople={knownPeople}
+                                    emoji={composerEmoji}
+                                    outgoingInConversation
+                                    // The chat's own announcement, handed in: the box is also
+                                    // the one under a task, where there is nobody to tell.
+                                    onTyping={(kind) => signals.sendTyping(channelId, kind)}
+                                    // Kept for next time. A conversation is still here
+                                    // tomorrow, whether it is a channel, a group or one
+                                    // person - see `drafts`.
+                                    draftKey={channelDraftKey(channelId)}
+                                    roomMentions={channel.mayMentionRoom}
+                                    // `/polar`, `/task`, and `/online` and the rest where a game server is linked.
+                                    // Neither `/polar` nor `/task` nor `@polar` where apps are off.
+                                    appsOff={appsOff}
+                                    // A game server's commands only where they can be answered: a sealed message
+                                    // is never read by the relay (`game-links.ts`), so they are not offered there.
+                                    commands={[
+                                        ...(appsOff ? [] : appCommands),
+                                        ...(plainHere
+                                            ? channel.gameLinks.flatMap((link) => link.commands)
+                                            : [])
+                                    ].filter(
+                                        (command, at, all) =>
+                                            all.findIndex((one) => one.name === command.name) === at
                                     )}
-                                    <Button
-                                        size="sm"
-                                        variant="ghost"
-                                        onClick={() => void outbox.retry(entry)}
-                                    >
-                                        {t("outbox.retry")}
-                                    </Button>
-                                    <Button
-                                        size="sm"
-                                        variant="ghost"
-                                        onClick={() => void outbox.discard(entry.key)}
-                                    >
-                                        {t("outbox.discard")}
-                                    </Button>
-                                </div>
-                            ))}
-                        </div>
-                    )}
-                    <SpaceModerationBanner />
-                    <Composer
-                        channelId={channelId}
-                        knownPeople={knownPeople}
-                        emoji={composerEmoji}
-                        outgoingInConversation
-                        // The chat's own announcement, handed in: the box is also
-                        // the one under a task, where there is nobody to tell.
-                        onTyping={(kind) => signals.sendTyping(channelId, kind)}
-                        // Kept for next time. A conversation is still here
-                        // tomorrow, whether it is a channel, a group or one
-                        // person - see `drafts`.
-                        draftKey={channelDraftKey(channelId)}
-                        roomMentions={channel.mayMentionRoom}
-                        // `/polar`, `/task`, and `/online` and the rest where a game server is linked.
-                        // Neither `/polar` nor `/task` nor `@polar` where apps are off.
-                        appsOff={appsOff}
-                        // A game server's commands only where they can be answered: a sealed message
-                        // is never read by the relay (`game-links.ts`), so they are not offered there.
-                        commands={[...(appsOff ? [] : appCommands), ...(plainHere ? channel.gameLinks.flatMap((link) => link.commands) : [])]
-                            .filter(
-                                (command, at, all) =>
-                                    all.findIndex((one) => one.name === command.name) === at
-                            )}
-                        rules={rules}
-                        disabled={!canPost}
-                        attachable={may.attach}
-                        placeholder={
-                            canPost
-                                ? t("channelView.messagePlaceholder", {
-                                      name:
-                                          channel.kind === "text"
-                                              ? `#${channel.name}`
-                                              : channel.name
-                                  })
-                                : channel.archived
-                                  ? t("channelView.thisConversationIsArchived")
-                                  : t("channelView.onlyAdminsSend")
-                        }
-                        editing={editing}
-                        replyingTo={replyingTo ?? carried?.message ?? null}
-                        replyAt={replyAt}
-                        replyingFrom={
-                            carried?.from ? { name: carried.from, channel: carried.channel } : null
-                        }
-                        insert={inserting}
-                        onCancelReply={() => {
-                            setReplyingTo(null);
-                            setCarried(null);
-                        }}
-                        onCancelEdit={() => setEditing(null)}
-                        onSend={send}
-                        translateOutgoing={channel.translation?.outgoing ?? null}
-                        sealed={sealedHere}
-                        canShareFromDrive
-                        canViewOnce
-                        onSchedule={scheduleMessage}
-                        onPoll={createPoll}
-                        // A place, a GIF, a sticker or a saved picture is stored by the
-                        // server in the clear, which a sealed conversation refuses: none
-                        // of them is offered there.
-                        onLocation={!plainHere ? undefined : () => setLocating(true)}
-                        onMedia={!plainHere ? undefined : async (address) => {
-                            following.current = true;
-                            // The picture answers whatever the bar was pointing at, and
-                            // the bar comes down as it is sent - the same two halves a
-                            // typed reply gets. Without them a GIF chosen with a reply
-                            // open landed as an unrelated message and left the bar up,
-                            // so the next thing typed answered something the reader had
-                            // already replied to.
-                            const answering = takeReply();
-                            const result = await runAction(
-                                () => actions.sendMediaAction(channelId, address, null, answering),
-                                setError
-                            );
-                            if (!result?.error) {
-                                await load();
-                                refresh();
-                            }
-                        }}
-                        onSaved={!plainHere ? undefined : async (savedId) => {
-                            following.current = true;
-                            const answering = takeReply();
-                            const result = await runAction(
-                                () => actions.sendSavedMediaAction(channelId, savedId, answering),
-                                setError
-                            );
-                            if (!result?.error) {
-                                await load();
-                                refresh();
-                            }
-                        }}
-                        onSaveEdit={async (messageId, body) => {
-                            const target = editing?.id === messageId ? editing : messages?.find((entry) => entry.id === messageId);
-                            // Kept on this device when Polaris does not answer, and drawn
-                            // as edited with the clock until it is sent; a sealed one is
-                            // sealed again when it goes, its words sealed here meanwhile.
-                            if (target?.sealed) {
-                                // Shown at once (its opened copy, never the row's stored
-                                // body); put back if refused.
-                                setEditing(null);
-                                const was = target.edited;
-                                patchMessage(messageId, { edited: true });
-                                const result = await outbox.changeMessage(
-                                    {
-                                        op: "edit",
-                                        channelId,
-                                        messageId,
-                                        body,
-                                        sealed: true,
-                                        ...(target.sealedEditedAt ? { editedAt: target.sealedEditedAt } : {})
-                                    },
-                                    () => setError(t("errors.sealedEditFailed"))
-                                );
-                                if (result && "queued" in result) return;
-                                if (result && "sealedEditedAt" in result && result.sealedEditedAt) {
-                                    patchMessage(messageId, { sealedEditedAt: result.sealedEditedAt });
-                                    return;
-                                }
-                                patchMessage(messageId, { edited: was });
-                                if (result && "error" in result) setError(result.error || t("errors.sealedEditFailed"));
-                                return;
-                            }
-                            const result = await outbox.changeMessage({ op: "edit", channelId, messageId, body }, setError);
-                            setEditing(null);
-                            if (result && "error" in result) setError(result.error || actionFailureText());
-                            else if (result && !("queued" in result)) patchMessage(messageId, { body, edited: true });
-                        }}
-                    />
-                    {locating ? (
-                        <LocationDialog
-                            open
-                            onOpenChange={setLocating}
-                            channelId={channelId}
-                            replyToId={replyingTo?.id ?? null}
-                            onSent={() => {
-                                following.current = true;
-                                setReplyingTo(null);
-                                setCarried(null);
-                                void load();
-                                refresh();
-                            }}
-                        />
-                    ) : null}
-                </OutdatedAppGate>
-            )}
-        </HideMessage.Provider>
+                                    rules={rules}
+                                    disabled={!canPost}
+                                    attachable={may.attach}
+                                    raiseLimitHref={may.settings ? CHAT_SETTINGS_HREF : null}
+                                    placeholder={
+                                        canPost
+                                            ? t("channelView.messagePlaceholder", {
+                                                  name:
+                                                      channel.kind === "text"
+                                                          ? `#${channel.name}`
+                                                          : channel.name
+                                              })
+                                            : channel.archived
+                                              ? t("channelView.thisConversationIsArchived")
+                                              : t("channelView.onlyAdminsSend")
+                                    }
+                                    editing={editing}
+                                    replyingTo={replyingTo ?? carried?.message ?? null}
+                                    replyAt={replyAt}
+                                    replyingFrom={
+                                        carried?.from
+                                            ? { name: carried.from, channel: carried.channel }
+                                            : null
+                                    }
+                                    insert={inserting}
+                                    onCancelReply={() => {
+                                        setReplyingTo(null);
+                                        setCarried(null);
+                                    }}
+                                    onCancelEdit={() => setEditing(null)}
+                                    onSend={send}
+                                    translateOutgoing={channel.translation?.outgoing ?? null}
+                                    sealed={sealedHere}
+                                    canShareFromDrive
+                                    canViewOnce
+                                    onSchedule={scheduleMessage}
+                                    onPoll={createPoll}
+                                    // A place, a GIF, a sticker or a saved picture is stored by the
+                                    // server in the clear, which a sealed conversation refuses: none
+                                    // of them is offered there.
+                                    onLocation={!plainHere ? undefined : () => setLocating(true)}
+                                    onMedia={
+                                        !plainHere
+                                            ? undefined
+                                            : async (address) => {
+                                                  following.current = true;
+                                                  // The picture answers whatever the bar was pointing at, and
+                                                  // the bar comes down as it is sent - the same two halves a
+                                                  // typed reply gets. Without them a GIF chosen with a reply
+                                                  // open landed as an unrelated message and left the bar up,
+                                                  // so the next thing typed answered something the reader had
+                                                  // already replied to.
+                                                  const answering = takeReply();
+                                                  const result = await runAction(
+                                                      () =>
+                                                          actions.sendMediaAction(
+                                                              channelId,
+                                                              address,
+                                                              null,
+                                                              answering
+                                                          ),
+                                                      setError
+                                                  );
+                                                  if (!result?.error) {
+                                                      await load();
+                                                      refresh();
+                                                  }
+                                              }
+                                    }
+                                    onSaved={
+                                        !plainHere
+                                            ? undefined
+                                            : async (savedId) => {
+                                                  following.current = true;
+                                                  const answering = takeReply();
+                                                  const result = await runAction(
+                                                      () =>
+                                                          actions.sendSavedMediaAction(
+                                                              channelId,
+                                                              savedId,
+                                                              answering
+                                                          ),
+                                                      setError
+                                                  );
+                                                  if (!result?.error) {
+                                                      await load();
+                                                      refresh();
+                                                  }
+                                              }
+                                    }
+                                    onSaveEdit={async (messageId, body) => {
+                                        const target =
+                                            editing?.id === messageId
+                                                ? editing
+                                                : messages?.find((entry) => entry.id === messageId);
+                                        // Kept on this device when Polaris does not answer, and drawn
+                                        // as edited with the clock until it is sent; a sealed one is
+                                        // sealed again when it goes, its words sealed here meanwhile.
+                                        if (target?.sealed) {
+                                            // Shown at once (its opened copy, never the row's stored
+                                            // body); put back if refused.
+                                            setEditing(null);
+                                            const was = target.edited;
+                                            patchMessage(messageId, { edited: true });
+                                            const result = await outbox.changeMessage(
+                                                {
+                                                    op: "edit",
+                                                    channelId,
+                                                    messageId,
+                                                    body,
+                                                    sealed: true,
+                                                    ...(target.sealedEditedAt
+                                                        ? { editedAt: target.sealedEditedAt }
+                                                        : {})
+                                                },
+                                                () => setError(t("errors.sealedEditFailed"))
+                                            );
+                                            if (result && "queued" in result) return;
+                                            if (
+                                                result &&
+                                                "sealedEditedAt" in result &&
+                                                result.sealedEditedAt
+                                            ) {
+                                                patchMessage(messageId, {
+                                                    sealedEditedAt: result.sealedEditedAt
+                                                });
+                                                return;
+                                            }
+                                            patchMessage(messageId, { edited: was });
+                                            if (result && "error" in result)
+                                                setError(
+                                                    result.error || t("errors.sealedEditFailed")
+                                                );
+                                            return;
+                                        }
+                                        const result = await outbox.changeMessage(
+                                            { op: "edit", channelId, messageId, body },
+                                            setError
+                                        );
+                                        setEditing(null);
+                                        if (result && "error" in result)
+                                            setError(result.error || actionFailureText());
+                                        else if (result && !("queued" in result))
+                                            patchMessage(messageId, { body, edited: true });
+                                    }}
+                                />
+                                {locating ? (
+                                    <LocationDialog
+                                        open
+                                        onOpenChange={setLocating}
+                                        channelId={channelId}
+                                        replyToId={replyingTo?.id ?? null}
+                                        onSent={() => {
+                                            following.current = true;
+                                            setReplyingTo(null);
+                                            setCarried(null);
+                                            void load();
+                                            refresh();
+                                        }}
+                                    />
+                                ) : null}
+                            </OutdatedAppGate>
+                        )}
+                        <FileDropOverlay over={fileDrop.over} label={t("composer.dropToAttach")} />
+                    </div>
+                </FileDropSinkProvider>
+            </HideMessage.Provider>
         </SpaceModerationProvider>
     );
 

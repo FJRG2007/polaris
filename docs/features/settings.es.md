@@ -93,4 +93,6 @@ límites de un administrador siguen aplicándose.
 El chat tiene [reglas para toda la instancia](chat.es.md#reglas-para-toda-la-instancia),
 [ajustes por canal](chat.es.md#ajustes-del-canal) y
 [tu privacidad](chat.es.md#tu-privacidad); el correo tiene
-[sus propios ajustes](mail.es.md#ajustes).
+[sus propios ajustes](mail.es.md#ajustes); Drive tiene
+[límites de almacenamiento](drive.es.md#limites-de-almacenamiento) y
+[hasta dónde llega lo compartido](drive.es.md#hasta-donde-llega-lo-compartido).

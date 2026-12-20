@@ -68,6 +68,7 @@ import {
 } from "@polaris/ui";
 import { FoundUnits } from "./found-units";
 import { usePlacesT } from "../use-places-t";
+import { MatterScan } from "../matter-scan";
 import { AddressInput } from "./address-input";
 import { hostUi } from "@polaris/app-host/client";
 import { englishPlaces } from "../../../messages";
@@ -256,7 +257,7 @@ function Field({
     // A MAC half typed is unfinished while the box has the caret, and its
     // digits are counted in it; it is only called short once it is left.
     const shownIssue = asMac && typing && issue === t("connections.macShort") ? null : issue;
-    const Wrapper = field.address === true ? "div" : "label";
+    const Wrapper = field.address === true || field.format === "matter" ? "div" : "label";
     return (
         <Wrapper className="flex flex-col gap-1.5">
             <span className="text-xs text-muted-foreground">
@@ -309,6 +310,7 @@ function Field({
                     aria-label={words.label}
                 />
             )}
+            {field.format === "matter" ? <MatterScan onCode={onChange} /> : null}
             {asMac ? (
                 <span className="text-xs text-foreground-subtle">
                     {t("connect.address.macHint")}

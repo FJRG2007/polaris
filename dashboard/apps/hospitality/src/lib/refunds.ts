@@ -25,7 +25,7 @@ import { tellManagers } from "./manager-alerts";
 import { printRefundQuietly, type PrintOutcome } from "./printing";
 import { offlineApproval, type Approve, type OfflineApproval } from "./approval";
 import { lineTotal, orderTotals } from "../model/pricing";
-import { audit, LIVE, ownVenue, touchOrder, type Actor } from "./audit";
+import { audit, LIVE, ownVenue, STANDING, touchOrder, type Actor } from "./audit";
 import { refundable, refundedLines, refundProblem, type Refundable } from "../model/refunds";
 import { tenderRules, venueTenders } from "./tenders";
 import { takeStock } from "./stock";
@@ -61,10 +61,15 @@ export interface PaidCheck {
 
 const CHECK_INCLUDE = {
     lines: { where: { status: { not: "void" } }, orderBy: { createdAt: "asc" } },
+    // A payment voided while the check was open was never money on it, and neither was its void.
     payments: {
+        where: STANDING,
         select: { method: true, amount: true, rounding: true, accountId: true, tip: true }
     },
-    refunds: { select: { method: true, amount: true, lineIds: true, accountId: true, tip: true } }
+    refunds: {
+        where: { kind: { not: "void" } },
+        select: { method: true, amount: true, lineIds: true, accountId: true, tip: true }
+    }
 } satisfies Prisma.HospitalityOrderInclude;
 
 type CheckRow = Prisma.HospitalityOrderGetPayload<{ include: typeof CHECK_INCLUDE }>;
@@ -344,6 +349,7 @@ async function refundPaid(
                 tip: input.tip,
                 lineIds: input.lineIds,
                 reason: input.reason,
+                note: input.note,
                 ticketNo: order.ticketNo,
                 ...approvedPayload(approval, input.offlineAt)
             }
@@ -532,6 +538,12 @@ async function reopenPaid(
                                   Prisma.DbNull),
                         customerId: order.customerId,
                         note: order.note,
+                        noteTarget: order.noteTarget,
+                        allergies: order.allergies,
+                        // The service charge and the offers it had, so it totals what it totaled.
+                        serviceBp: order.serviceBp,
+                        promoCode: order.promoCode,
+                        promoIds: order.promoIds,
                         taxIncluded: order.taxIncluded,
                         updatedByName: actor.name,
                         reopenedFrom: order.id
@@ -579,6 +591,7 @@ async function reopenPaid(
             }
             const payload = {
                 reason: input.reason,
+                note: input.note,
                 ticketNo: order.ticketNo,
                 refunded: back,
                 lines: lines.length,
@@ -652,7 +665,7 @@ export async function walkOut(
             venueId: true,
             status: true,
             total: true,
-            payments: { select: { amount: true, rounding: true } }
+            payments: { where: STANDING, select: { amount: true, rounding: true } }
         }
     });
     if (!head) throw new HospitalityRefusal("orders.gone");
@@ -676,7 +689,10 @@ export async function walkOut(
         await touchOrder(tx, head.id, actor, input.version);
         const order = await tx.hospitalityOrder.findUniqueOrThrow({
             where: { id: head.id },
-            include: { lines: true, payments: { select: { amount: true, rounding: true } } }
+            include: {
+                lines: true,
+                payments: { where: STANDING, select: { amount: true, rounding: true } }
+            }
         });
         const lines = linesOf(order);
         const totals = orderTotals(

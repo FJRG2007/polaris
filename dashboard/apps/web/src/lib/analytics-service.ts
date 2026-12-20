@@ -18,14 +18,20 @@ import type { WebVitalsInput } from "@polaris/core";
 import { forgetSubject } from "@/lib/access/forget";
 import { sessionWhere } from "@/lib/analytics-reports";
 import { randomBytes } from "node:crypto";
-import { countryForIp } from "@/lib/analytics-geoip";
+import { countryOf } from "@/lib/ip-location";
+import { emailFromTraits, resolveVisitor } from "@/lib/analytics-visitors";
+import { pathGrouping, readTrackerOptions } from "@/lib/analytics-tracker-options";
+import { visitorKeyFor } from "@/lib/analytics-visitor-key";
 import { getSetting, setSetting } from "@/lib/setting-store";
 import {
     ANALYTICS_DEFAULTS,
     analyticsSettingsSchema,
     groupVisitPath,
+    activeSeconds,
+    parseLanguage,
     parseVisitAgent,
     parseVisitSource,
+    storedVisitIp,
     reportVisits,
     resolveCountry,
     visitDay,
@@ -92,7 +98,7 @@ export async function setAnalyticsSettings(settings: AnalyticsSettings): Promise
  * rather than an identity: yesterday's ids cannot be recomputed, so there is nothing
  * to join across days even for whoever holds the database.
  */
-async function dailySalt(now: number): Promise<string> {
+export async function dailySalt(now: number): Promise<string> {
     const day = visitDay(now);
     const raw = await getSetting(SALT_KEY);
     const saved = safeJson(raw) as { day?: number; salt?: string } | null;
@@ -419,6 +425,10 @@ export async function updateExternalSite(
 
 /** Remove an external site and, by cascade, everything it recorded. */
 export async function deleteExternalSite(siteId: string): Promise<void> {
+    // The recordings' files are not in the database, so they do not go by cascade.
+    const owned = await prisma.analyticsSite.findFirst({ where: { id: siteId, scopeType: "external" }, select: { id: true } });
+    // Loaded on demand: the recordings module reads the daily salt from this one.
+    if (owned) await import("@/lib/analytics-replay").then((replays) => replays.discardSiteReplays([siteId])).catch((error) => console.error("polaris: could not remove a site's recordings:", error));
     const { count } = await prisma.analyticsSite.deleteMany({
         where: { id: siteId, scopeType: "external" }
     });
@@ -490,6 +500,23 @@ export interface VisitInput {
     readonly data?: Record<string, unknown> | null;
     /** How far down the page being left was scrolled, 0-100, on a leave beat. */
     readonly scroll?: number | null;
+    /** The `Accept-Language` header, for a source (the edge log) with nothing better. */
+    readonly acceptLanguage?: string | null;
+    /** The low-entropy client hints the request carried. */
+    readonly clientHints?: { brands?: string | null; mobile?: string | null; platform?: string | null } | null;
+    /** What the tracker read with `getHighEntropyValues`, when the site asked for it. */
+    readonly deviceHints?: { mobile?: boolean; model?: string; platformVersion?: string } | null;
+    /** The browser's fingerprint digests, to be keyed into the site's visitor id. */
+    readonly fingerprint?: string | null;
+    readonly viewport?: string | null;
+    readonly pixelRatio?: number | null;
+}
+
+/** The visitor id for a beat, or null when the site has it off or the beat has no fingerprint. */
+async function visitorKeyOf(input: VisitInput): Promise<string | null> {
+    if (!input.fingerprint) return null;
+    const options = await readTrackerOptions(input.siteId);
+    return options.visitorId ? visitorKeyFor(input.siteId, input.fingerprint) : null;
 }
 
 /** Whether this site ignores this visit: an excluded page or an ignored address.
@@ -515,7 +542,19 @@ async function ignored(input: VisitInput, path: string): Promise<boolean> {
  */
 export async function recordVisit(input: VisitInput): Promise<void> {
     const settings = await getAnalyticsSettings();
-    const agent = parseVisitAgent(input.userAgent);
+    const options = await readTrackerOptions(input.siteId);
+    const agent = parseVisitAgent(input.userAgent, {
+        brands: input.clientHints?.brands ?? null,
+        platform: input.clientHints?.platform ?? null,
+        mobile:
+            input.deviceHints?.mobile === undefined
+                ? (input.clientHints?.mobile ?? null)
+                : input.deviceHints.mobile
+                  ? "?1"
+                  : "?0",
+        model: input.deviceHints?.model ?? null,
+        platformVersion: input.deviceHints?.platformVersion ?? null
+    });
     if (agent.device === "bot" && !settings.countBots) {
         recordRejection(input.siteId, "bot", input.at);
         return;
@@ -534,29 +573,47 @@ export async function recordVisit(input: VisitInput): Promise<void> {
 
     const at = new Date(input.at);
     const kind = input.kind ?? "pageview";
+    const language = input.language ?? parseLanguage(input.acceptLanguage);
     // The proxy's own header when there is one, then the address, then - for a
     // tracker visit on a server that has no geo database yet - the time zone.
     const country =
         resolveCountry(input.countryHeader ?? null, null) ??
-        countryForIp(input.ip) ??
+        countryOf(input.ip) ??
         resolveCountry(null, input.timezone ?? null);
     // A duration beat says the visit lasted this long from its start, which is a
     // better last-seen than "now" for a tab that was closed a while ago.
     const lastSeen = input.durationMs && input.durationMs > 0 ? new Date(input.at) : at;
 
+    // The person this visit belongs to, when there is a way to say who: a visitor
+    // id from the fingerprint, or the site's own id from `polaris.identify()`.
+    const visitorKey = await visitorKeyOf(input);
+    const visitorId = await resolveVisitor({
+        siteId: input.siteId,
+        visitorKey,
+        distinctId: input.distinctId,
+        traits: input.data ?? null,
+        email: emailFromTraits(input.data),
+        country,
+        at: input.at
+    });
+
     const common = {
         lastSeenAt: lastSeen,
+        ...(visitorId ? { visitorId } : {}),
+        ...(visitorKey ? { visitorKey } : {}),
+        ...(input.viewport ? { viewport: input.viewport } : {}),
+        ...(input.pixelRatio ? { pixelRatio: input.pixelRatio } : {}),
         // These can arrive on a later beat than the first - the tracker knows the
         // screen and time zone, the edge log does not - so a known value replaces an
         // unknown one and never the other way round.
         ...(country ? { country } : {}),
-        ...(input.language ? { language: input.language } : {}),
+        ...(language ? { language } : {}),
         ...(input.screen ? { screen: input.screen } : {}),
         ...(input.distinctId ? { distinctId: input.distinctId } : {}),
         ...(input.data ? { data: JSON.stringify(input.data) } : {})
     };
 
-    await prisma.analyticsSession.upsert({
+    const session = await prisma.analyticsSession.upsert({
         where: { id: sessionId },
         create: {
             id: sessionId,
@@ -564,12 +621,19 @@ export async function recordVisit(input: VisitInput): Promise<void> {
             startedAt: at,
             lastSeenAt: lastSeen,
             views: kind === "pageview" ? 1 : 0,
-            ip: input.ip,
+            // The network by default, the whole address only on a site that asked.
+            ip: storedVisitIp(input.ip, options.storeIp),
+            visitorId,
+            visitorKey,
+            deviceBrand: agent.brand ?? null,
+            deviceModel: agent.model ?? null,
+            viewport: input.viewport ?? null,
+            pixelRatio: input.pixelRatio ?? null,
             browser: agent.browser,
             os: agent.os,
             device: agent.device,
             country,
-            language: input.language ?? null,
+            language: language ?? null,
             screen: input.screen ?? null,
             referrerKind: source.kind,
             referrerSource: source.source,
@@ -587,9 +651,10 @@ export async function recordVisit(input: VisitInput): Promise<void> {
             ...(kind === "pageview" ? { views: { increment: 1 } } : {})
         }
     });
+    await completeAgent(session, agent);
 
     if (kind === "event" && !input.name) return;
-    const grouped = groupVisitPath(path);
+    const grouped = groupVisitPath(path, pathGrouping(options));
     await prisma.analyticsEvent.create({
         data: {
             siteId: input.siteId,
@@ -602,6 +667,31 @@ export async function recordVisit(input: VisitInput): Promise<void> {
             props: input.props ? JSON.stringify(input.props) : null
         }
     });
+}
+
+/**
+ * A session first written from the edge log by a request that said nothing about
+ * itself is left Unknown, and the tracker beat that follows knows better. A known
+ * value fills an unknown one and never the other way round.
+ */
+async function completeAgent(
+    session: { id: string; browser: string; os: string; device: string; deviceBrand: string | null; deviceModel: string | null },
+    agent: ReturnType<typeof parseVisitAgent>
+): Promise<void> {
+    const fill: Record<string, string | null> = {};
+    if (session.browser === "Unknown" && agent.browser !== "Unknown") {
+        fill.browser = agent.browser;
+        fill.browserVersion = agent.browserVersion ?? null;
+    }
+    if (session.os === "Unknown" && agent.os !== "Unknown") {
+        fill.os = agent.os;
+        fill.osVersion = agent.osVersion ?? null;
+    }
+    if (session.device === "unknown" && agent.device !== "unknown") fill.device = agent.device;
+    if (!session.deviceBrand && agent.brand) fill.deviceBrand = agent.brand;
+    if (!session.deviceModel && agent.model) fill.deviceModel = agent.model;
+    if (Object.keys(fill).length === 0) return;
+    await prisma.analyticsSession.update({ where: { id: session.id }, data: fill });
 }
 
 /** Extend a visit without recording a page: what the tracker sends when a page is
@@ -634,7 +724,7 @@ export async function recordVisitLeave(input: VisitInput): Promise<void> {
             sessionId,
             siteId: input.siteId,
             kind: "pageview",
-            path: groupVisitPath(path),
+            path: groupVisitPath(path, pathGrouping(await readTrackerOptions(input.siteId))),
             engagedMs: null,
             scrollPct: null
         },
@@ -675,7 +765,7 @@ export async function recordVisitVitals(input: VisitInput, vitals: WebVitalsInpu
             siteId: input.siteId,
             sessionId,
             at: new Date(input.at),
-            path: groupVisitPath(path),
+            path: groupVisitPath(path, pathGrouping(await readTrackerOptions(input.siteId))),
             lcp: vitals.lcp ?? null,
             inp: vitals.inp ?? null,
             cls: vitals.cls ?? null,
@@ -685,10 +775,28 @@ export async function recordVisitVitals(input: VisitInput, vitals: WebVitalsInpu
     });
 }
 
-/** Name the visit, from `polaris.identify()`. Writes no event and starts no visit:
- *  an identity on its own is not a visit to anything. */
+/**
+ * Name the visitor, from `polaris.identify()`.
+ *
+ * The person is upserted whether or not a visit exists yet - identifying before
+ * the first page view is the normal order on a page that signs somebody in - and
+ * the visit of today, when there is one, is tied to them.
+ */
 export async function recordVisitIdentify(input: VisitInput): Promise<void> {
-    if (!input.distinctId && !input.data) return;
+    const visitorKey = await visitorKeyOf(input);
+    const options = await readTrackerOptions(input.siteId);
+    // What the browser stated about the device, when the site asked for it: the
+    // exact system (Windows 11, not just "10 or 11") and the model.
+    const detail = options.deviceDetail && input.deviceHints ? input.deviceHints : null;
+    if (!input.distinctId && !input.data && !visitorKey && !detail) return;
+    const visitorId = await resolveVisitor({
+        siteId: input.siteId,
+        visitorKey,
+        distinctId: input.distinctId,
+        traits: input.data ?? null,
+        email: emailFromTraits(input.data),
+        at: input.at
+    });
     const salt = await dailySalt(input.at);
     const sessionId = await visitSessionId({
         salt,
@@ -700,7 +808,27 @@ export async function recordVisitIdentify(input: VisitInput): Promise<void> {
         where: { id: sessionId, siteId: input.siteId },
         data: {
             ...(input.distinctId ? { distinctId: input.distinctId } : {}),
-            ...(input.data ? { data: JSON.stringify(input.data) } : {})
+            ...(input.data ? { data: JSON.stringify(input.data) } : {}),
+            ...(visitorId ? { visitorId } : {}),
+            ...(visitorKey ? { visitorKey } : {}),
+            ...(input.viewport ? { viewport: input.viewport } : {}),
+            ...(input.pixelRatio ? { pixelRatio: input.pixelRatio } : {})
+        }
+    });
+    if (!detail) return;
+    const agent = parseVisitAgent(input.userAgent, {
+        brands: input.clientHints?.brands ?? null,
+        platform: input.clientHints?.platform ?? null,
+        mobile: detail.mobile === undefined ? null : detail.mobile ? "?1" : "?0",
+        model: detail.model ?? null,
+        platformVersion: detail.platformVersion ?? null
+    });
+    await prisma.analyticsSession.updateMany({
+        where: { id: sessionId, siteId: input.siteId },
+        data: {
+            ...(agent.osVersion ? { osVersion: agent.osVersion } : {}),
+            ...(agent.model ? { deviceModel: agent.model } : {}),
+            ...(agent.brand ? { deviceBrand: agent.brand } : {})
         }
     });
 }
@@ -812,6 +940,7 @@ export async function rawVisitReport(
         prisma.analyticsEvent.findMany({
             where: {
                 siteId,
+                kind: { not: "resource" },
                 at: { gte: new Date(from), lt: new Date(to) },
                 ...(filters.length ? { session: { is: narrow } } : {})
             },
@@ -949,14 +1078,19 @@ export async function recentVisits(
     const ids = sessions.map((session) => session.id);
     const events = ids.length
         ? await prisma.analyticsEvent.findMany({
-              where: { sessionId: { in: ids }, kind: "pageview" },
+              where: { sessionId: { in: ids }, kind: { not: "resource" } },
               orderBy: { at: "desc" },
-              select: { sessionId: true, path: true, at: true }
+              select: { sessionId: true, kind: true, path: true, at: true }
           })
         : [];
     const latest = new Map<string, { path: string; at: Date }>();
-    for (const event of events)
-        if (!latest.has(event.sessionId)) latest.set(event.sessionId, event);
+    const hits = new Map<string, number[]>();
+    for (const event of events) {
+        const list = hits.get(event.sessionId) ?? [];
+        list.push(event.at.getTime());
+        hits.set(event.sessionId, list);
+        if (event.kind === "pageview" && !latest.has(event.sessionId)) latest.set(event.sessionId, event);
+    }
 
     return sessions.map((session) => ({
         id: session.id,
@@ -972,10 +1106,7 @@ export async function recentVisits(
         views: session.views,
         startedAt: session.startedAt.toISOString(),
         lastSeenAt: session.lastSeenAt.toISOString(),
-        durationSec: Math.max(
-            0,
-            Math.round((session.lastSeenAt.getTime() - session.startedAt.getTime()) / 1000)
-        ),
+        durationSec: activeSeconds(hits.get(session.id) ?? [], session.lastSeenAt.getTime()),
         lastPath: latest.get(session.id)?.path ?? null
     }));
 }
