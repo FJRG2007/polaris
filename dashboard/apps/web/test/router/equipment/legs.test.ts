@@ -380,7 +380,7 @@ describe("a guest network's portal", () => {
                     cidr: "10.99.41.0/24",
                     gateway: "10.99.41.1",
                     polarisReach: true,
-                    portal: { mode: "both", terms: "", sessionMinutes: 60, retentionDays: 30 }
+                    portal: { mode: "both", access: "anyone", terms: "", sessionMinutes: 60, retentionDays: 30 }
                 }
             ]
         } as unknown as Pick<NetworkPlan, "networks" | "serverPort">;
