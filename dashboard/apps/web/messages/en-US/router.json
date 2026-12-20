@@ -367,6 +367,7 @@
             "wifiPassword": "Set a Wi-Fi password for every network broadcast as Wi-Fi.",
             "wifiBreached": "That Wi-Fi password has appeared in a known data breach. Pick a different one.",
             "wanNoGateway": "A DHCP line has no lease yet, so there is no gateway to check it through. Check the cable or the modem, then apply again.",
+            "wanProbeIsDns": "A line's probe address is also a DNS server this router uses, so DNS would go down with that line. Pick another probe address for it, then apply again.",
             "wifiNeedsTrunk": "Wi-Fi needs the port to your access point. Check the port it is plugged into, then apply again.",
             "noBridge": "The router has no bridge Polaris can tell is the right one. Check the port of your access point, then apply again.",
             "portsApart": "The ports you checked are not joined in the router, so one network cannot reach them all. Leave only the ones on the same bridge.",
