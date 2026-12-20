@@ -68,8 +68,6 @@ import {
     type ConnectionSort
 } from "@/components/model-keys/connection-rows";
 import {
-    ChevronDown,
-    ChevronUp,
     Gauge,
     UsersRound,
     GripVertical,
@@ -1545,10 +1543,22 @@ function KeyRow({
             ) : null}
             <td className="px-2 py-2" title={reorderable ? undefined : reorderReason}>
                 <div className="flex items-center gap-1">
-                    <GripVertical
-                        className={`text-muted-foreground size-4 shrink-0 ${reorderable ? "cursor-grab" : "opacity-30"}`}
-                        aria-hidden
-                    />
+                    {/* Dragging the row is how the order changes; this handle is the
+                        same move from the keyboard, with the arrow keys. */}
+                    <button
+                        type="button"
+                        disabled={!reorderable}
+                        aria-label={t("modelKeys.reorder", { name: row.name })}
+                        className="flex shrink-0 rounded-sm text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-30"
+                        onKeyDown={(event) => {
+                            if (event.key === "ArrowUp" && index > 0) onMove(index, index - 1);
+                            else if (event.key === "ArrowDown" && index < total - 1) onMove(index, index + 1);
+                            else return;
+                            event.preventDefault();
+                        }}
+                    >
+                        <GripVertical className={`size-4 shrink-0 ${reorderable ? "cursor-grab" : ""}`} aria-hidden />
+                    </button>
                     <span className="text-muted-foreground w-4 shrink-0 text-xs tabular-nums">
                         {index + 1}
                     </span>
@@ -1715,25 +1725,6 @@ function KeyRow({
                                     {t("modelKeys.status.revive")}
                                 </DropdownMenuItem>
                             ) : null}
-                            <DropdownMenuItem
-                                disabled={!reorderable || index === 0}
-                                onSelect={() => onMove(index, index - 1)}
-                            >
-                                <ChevronUp />
-                                {t("modelKeys.moveUp")}
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                                disabled={!reorderable || index === total - 1}
-                                onSelect={() => onMove(index, index + 1)}
-                            >
-                                <ChevronDown />
-                                {t("modelKeys.moveDown")}
-                            </DropdownMenuItem>
-                            {reorderable ? null : (
-                                <p className="max-w-56 px-2 py-1 text-xs text-muted-foreground">
-                                    {reorderReason}
-                                </p>
-                            )}
                             {onLimits ? (
                                 <DropdownMenuItem onSelect={onLimits}>
                                     <Gauge />
