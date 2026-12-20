@@ -786,6 +786,18 @@
                 "breached": "Esa contraseña aparece en una filtración conocida. Elige otra.",
                 "echoesName": "La contraseña no puede contener el nombre de usuario."
             }
+        },
+        "backToList": "Equipos de red",
+        "notFoundTitle": "Este router no está en la lista",
+        "notFoundBody": "Puede que se haya quitado. Vuelve a la lista para elegir otro o añadirlo de nuevo.",
+        "sections": {
+            "label": "Secciones",
+            "overview": "Resumen",
+            "internet": "Internet",
+            "networks": "Redes",
+            "dns": "DNS",
+            "system": "Sistema",
+            "connections": "Conexiones"
         }
     },
     "tryAgain": "Reintentar",
@@ -1295,18 +1307,18 @@
             "badText": "Quita los caracteres especiales.",
             "badInterface": "Elige una interfaz.",
             "needsInterfaces": "Elige primero la interfaz local y la de internet.",
-            "sameInterface": "Las dos interfaces deben ser distintas."
+            "sameInterface": "Las dos interfaces deben ser distintas.",
+            "duplicate": "Esta dirección ya está en la lista."
         },
         "dns": {
             "title": "DNS",
             "intro": "El router responde a las consultas de nombres de todos los dispositivos: primero con sus entradas y su caché, luego con los servidores de abajo.",
             "servers": "Servidores de salida",
-            "serversHint": "Una dirección por línea, como 9.9.9.9.",
             "dynamicServers": "Una dirección por línea. La línea de internet añade: {servers}.",
-            "cacheSize": "Tamaño caché (KiB)",
-            "cacheSizeHint": "Al menos {min}.",
-            "maxTtl": "Máximo que se guarda una respuesta (segundos)",
-            "maxTtlHint": "Hasta {max}, una semana.",
+            "cacheSize": "Tamaño caché",
+            "cacheSizeHint": "De 512 KB a 1 GB.",
+            "maxTtl": "Tiempo máximo guardado",
+            "maxTtlHint": "Las respuestas más largas se recortan a esto. Una semana como mucho.",
             "allowRemote": "Responder a dispositivos",
             "allowRemoteForced": "Activado mientras el DNS esté forzado a través del router: los dispositivos lo necesitan para obtener respuesta.",
             "allowRemoteHint": "Apagado, solo el propio router usa estos ajustes de DNS.",
@@ -1319,7 +1331,16 @@
                 "google": "Google",
                 "quad9": "Quad9",
                 "custom": "Otro servidor"
-            }
+            },
+            "serversIntro": "A quién pregunta el router cuando no conoce un nombre. Se prueban en orden.",
+            "presets": "Usar",
+            "addServer": "Añadir servidor",
+            "serverRow": "Servidor {number}",
+            "noServers": "Sin servidor. El router usa solo lo que le da su línea de internet.",
+            "cacheTitle": "Caché",
+            "cacheIntro": "Lo que el router recuerda para responder al instante las consultas repetidas.",
+            "accessTitle": "Quién consulta",
+            "forceTitle": "Dispositivos con su propio DNS"
         },
         "force": {
             "title": "Enviar el DNS de todos los dispositivos por el router",
@@ -1348,21 +1369,30 @@
             "nameHint": "Minúsculas, números, puntos y guiones.",
             "target": "Apunta a",
             "address": "Dirección",
-            "ttl": "Tiempo de vida (segundos)",
-            "ttlHint": "Cuánto guardan la respuesta los dispositivos.",
+            "ttl": "Guardado durante",
+            "ttlHint": "Cuánto guardan la respuesta antes de volver a preguntar.",
             "comment": "Nota",
             "removeTitle": "¿Quitar {name}?",
-            "removeBody": "Los dispositivos dejan de encontrarlo por ese nombre."
+            "removeBody": "Los dispositivos dejan de encontrarlo por ese nombre.",
+            "intro": "Nombres que el router responde por sí mismo, como una impresora o un servidor de tu red.",
+            "answer": "Respuesta",
+            "kept": "Se guarda",
+            "actions": "Acciones",
+            "search": "Buscar nombres",
+            "noMatch": "Ningún nombre coincide.",
+            "count": "{shown} de {total}",
+            "full": "La lista está llena."
         },
         "cache": {
             "title": "Caché",
-            "used": "{kib} KiB en uso",
+            "used": "{size} en uso.",
             "show": "Mostrar",
             "hide": "Ocultar",
             "flush": "Vaciar caché",
             "search": "Buscar nombres",
             "empty": "La caché está vacía.",
-            "shown": "Mostrando {shown} de {matching} coincidencias, {total} en la caché."
+            "shown": "Mostrando {shown} de {matching} coincidencias, {total} en la caché.",
+            "intro": "Lo que el router ha consultado hace poco."
         },
         "internet": {
             "title": "Nombre en internet y UPnP"
@@ -1424,6 +1454,18 @@
             "confirmTitle": "¿Instalar autoridades de certificación de confianza?",
             "confirmBody": "Pone en el router las autoridades de certificación públicas en las que confía Polaris (el conjunto de Mozilla). Tarda hasta un minuto. Una nueva instalación las reemplaza.",
             "confirm": "Instalar"
+        },
+        "unsaved": "Cambios sin guardar",
+        "units": {
+            "w": "{count, plural, one {# semana} other {# semanas}}",
+            "d": "{count, plural, one {# día} other {# días}}",
+            "h": "{count, plural, one {# hora} other {# horas}}",
+            "m": "{count, plural, one {# minuto} other {# minutos}}",
+            "s": "{count, plural, one {# segundo} other {# segundos}}"
+        },
+        "ttl": {
+            "exact": "Duración exacta",
+            "seconds": "segundos"
         }
     }
 }

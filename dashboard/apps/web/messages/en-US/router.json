@@ -786,6 +786,18 @@
                 "breached": "That password has appeared in a known data breach. Pick a different one.",
                 "echoesName": "The password cannot contain the user name."
             }
+        },
+        "backToList": "Network equipment",
+        "notFoundTitle": "This router is not in the list",
+        "notFoundBody": "It may have been removed. Go back to the list to pick another or add it again.",
+        "sections": {
+            "label": "Sections",
+            "overview": "Overview",
+            "internet": "Internet",
+            "networks": "Networks",
+            "dns": "DNS",
+            "system": "System",
+            "connections": "Connections"
         }
     },
     "tryAgain": "Try again",
@@ -1295,18 +1307,18 @@
             "badText": "Remove the special characters.",
             "badInterface": "Pick an interface.",
             "needsInterfaces": "Pick the local and the internet interface first.",
-            "sameInterface": "The two interfaces must be different."
+            "sameInterface": "The two interfaces must be different.",
+            "duplicate": "This address is already in the list."
         },
         "dns": {
             "title": "DNS",
             "intro": "The router answers every device's name lookups: from its own entries and cache first, then from the servers below.",
             "servers": "Upstream servers",
-            "serversHint": "One address per line, such as 9.9.9.9.",
             "dynamicServers": "One address per line. The internet line also gives: {servers}.",
-            "cacheSize": "Cache size (KiB)",
-            "cacheSizeHint": "At least {min}.",
-            "maxTtl": "Longest an answer is kept (seconds)",
-            "maxTtlHint": "Up to {max}, one week.",
+            "cacheSize": "Cache size",
+            "cacheSizeHint": "From 512 KB to 1 GB.",
+            "maxTtl": "Longest an answer is kept",
+            "maxTtlHint": "Longer answers are cut to this. One week at most.",
             "allowRemote": "Answer devices on the network",
             "allowRemoteForced": "On while DNS is forced through the router: devices need it to answer them.",
             "allowRemoteHint": "Off, only the router itself can use these DNS settings.",
@@ -1319,7 +1331,16 @@
                 "google": "Google",
                 "quad9": "Quad9",
                 "custom": "Another server"
-            }
+            },
+            "serversIntro": "Who the router asks when it does not know a name. They are tried in order.",
+            "presets": "Use",
+            "addServer": "Add a server",
+            "serverRow": "Server {number}",
+            "noServers": "No server set. The router uses only what its internet line gives it.",
+            "cacheTitle": "Cache",
+            "cacheIntro": "What the router remembers so repeated lookups are answered at once.",
+            "accessTitle": "Who can ask",
+            "forceTitle": "Devices with their own DNS"
         },
         "force": {
             "title": "Send every device's DNS through the router",
@@ -1348,21 +1369,30 @@
             "nameHint": "Lowercase letters, digits, dots and dashes.",
             "target": "Points to",
             "address": "Address",
-            "ttl": "Time to live (seconds)",
-            "ttlHint": "How long devices keep the answer.",
+            "ttl": "Kept by devices for",
+            "ttlHint": "How long devices keep the answer before asking again.",
             "comment": "Note",
             "removeTitle": "Remove {name}?",
-            "removeBody": "Devices stop finding it by that name."
+            "removeBody": "Devices stop finding it by that name.",
+            "intro": "Names the router answers itself, such as a printer or a server on your network.",
+            "answer": "Answer",
+            "kept": "Kept for",
+            "actions": "Actions",
+            "search": "Search names",
+            "noMatch": "No name matches.",
+            "count": "{shown} of {total}",
+            "full": "The list is full."
         },
         "cache": {
             "title": "Cache",
-            "used": "{kib} KiB used",
+            "used": "{size} in use.",
             "show": "Show",
             "hide": "Hide",
             "flush": "Flush cache",
             "search": "Search names",
             "empty": "The cache is empty.",
-            "shown": "Showing {shown} of {matching} matching, {total} in the cache."
+            "shown": "Showing {shown} of {matching} matching, {total} in the cache.",
+            "intro": "What the router has looked up lately."
         },
         "internet": {
             "title": "Internet name and UPnP"
@@ -1424,6 +1454,18 @@
             "confirmTitle": "Install trusted certificate authorities?",
             "confirmBody": "Puts the public certificate authorities Polaris itself trusts (the Mozilla set) on the router. It takes up to a minute. A later run replaces them.",
             "confirm": "Install"
+        },
+        "unsaved": "Unsaved changes",
+        "units": {
+            "w": "{count, plural, one {# week} other {# weeks}}",
+            "d": "{count, plural, one {# day} other {# days}}",
+            "h": "{count, plural, one {# hour} other {# hours}}",
+            "m": "{count, plural, one {# minute} other {# minutes}}",
+            "s": "{count, plural, one {# second} other {# seconds}}"
+        },
+        "ttl": {
+            "exact": "Exact length",
+            "seconds": "seconds"
         }
     }
 }
