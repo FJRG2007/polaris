@@ -1425,5 +1425,47 @@
             "confirmBody": "Puts the public certificate authorities Polaris itself trusts (the Mozilla set) on the router. It takes up to a minute. A later run replaces them.",
             "confirm": "Install"
         }
+    },
+    "overview": {
+        "intro": "Everything this network runs on: routers, internet lines, networks and access points.",
+        "open": "Open",
+        "healthy": "All good",
+        "needsLook": "{count, plural, one {# thing to check} other {# things to check}}",
+        "devices": "{count, plural, one {# device} other {# devices}}",
+        "lines": "Internet lines",
+        "noLines": "No internet line found on this router.",
+        "networks": "Networks",
+        "noNetworks": "No networks managed from here yet.",
+        "clients": "Clients",
+        "wifi": "Wi-Fi",
+        "mode": {
+            "failover": "Failover",
+            "balance": "Load balancing"
+        },
+        "line": {
+            "active": "In use",
+            "standby": "Standby",
+            "down": "Down"
+        },
+        "accessPoints": "Access points",
+        "noAccessPoints": "No access points found.",
+        "apSummary": "{online} of {total} online - {clients, plural, one {# device} other {# devices}}",
+        "more": "{count} more",
+        "alerts": {
+            "noInternet": "No internet line is carrying traffic.",
+            "lineDown": "{name} is down.",
+            "apOffline": "{name} is offline.",
+            "wifiStuck": "Wi-Fi changes cannot reach {name}. Polaris keeps retrying."
+        },
+        "emptyTitle": "Nothing set up yet",
+        "emptyBody": "Pick how Polaris reaches your network.",
+        "connectTitle": "Connect a router you own",
+        "connectBody": "MikroTik routers and UniFi access points, managed from here.",
+        "linuxTitle": "Use a Linux machine as router",
+        "linuxBody": "Turn a Raspberry Pi or a server with two network ports into the router.",
+        "linuxSection": "Linux machines as router",
+        "linuxOpen": "Open",
+        "publicTitle": "This looks like a public server",
+        "publicBody": "It only has a public address and no port for a local network. Pick a machine inside your network, such as a Raspberry Pi."
     }
 }

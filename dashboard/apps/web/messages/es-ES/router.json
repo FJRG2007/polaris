@@ -1425,5 +1425,47 @@
             "confirmBody": "Pone en el router las autoridades de certificación públicas en las que confía Polaris (el conjunto de Mozilla). Tarda hasta un minuto. Una nueva instalación las reemplaza.",
             "confirm": "Instalar"
         }
+    },
+    "overview": {
+        "intro": "Todo lo que mueve esta red: routers, líneas de internet, redes y puntos de acceso.",
+        "open": "Abrir",
+        "healthy": "Todo bien",
+        "needsLook": "{count, plural, one {# cosa que revisar} other {# cosas que revisar}}",
+        "devices": "{count, plural, one {# equipo} other {# equipos}}",
+        "lines": "Líneas de internet",
+        "noLines": "Este router no tiene ninguna línea de internet.",
+        "networks": "Redes",
+        "noNetworks": "Aún no hay redes gestionadas desde aquí.",
+        "clients": "Clientes",
+        "wifi": "Wi-Fi",
+        "mode": {
+            "failover": "Respaldo",
+            "balance": "Reparto de carga"
+        },
+        "line": {
+            "active": "En uso",
+            "standby": "En espera",
+            "down": "Caída"
+        },
+        "accessPoints": "Puntos de acceso",
+        "noAccessPoints": "No hay puntos de acceso.",
+        "apSummary": "{online} de {total} conectados - {clients, plural, one {# equipo} other {# equipos}}",
+        "more": "{count} más",
+        "alerts": {
+            "noInternet": "Ninguna línea de internet lleva tráfico.",
+            "lineDown": "{name} está caída.",
+            "apOffline": "{name} está desconectado.",
+            "wifiStuck": "Los cambios de wifi no llegan a {name}. Polaris sigue intentándolo."
+        },
+        "emptyTitle": "Nada configurado aún",
+        "emptyBody": "Elige cómo llega Polaris a tu red.",
+        "connectTitle": "Conectar un router tuyo",
+        "connectBody": "Routers MikroTik y puntos de acceso UniFi, gestionados desde aquí.",
+        "linuxTitle": "Usar una máquina Linux como router",
+        "linuxBody": "Convierte una Raspberry Pi o un servidor con dos puertos de red en el router.",
+        "linuxSection": "Máquinas Linux como router",
+        "linuxOpen": "Abrir",
+        "publicTitle": "Parece un servidor público",
+        "publicBody": "Solo tiene una dirección pública y ningún puerto para una red local. Elige una máquina dentro de tu red, como una Raspberry Pi."
     }
 }
