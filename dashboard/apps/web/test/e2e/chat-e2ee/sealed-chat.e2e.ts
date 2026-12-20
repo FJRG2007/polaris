@@ -610,58 +610,30 @@ describe("sealed chat between two browsers", () => {
                 }
             });
 
-            // View once, the whole round trip: sent, received closed, opened once on the
-            // web, gone for the reader afterwards, and "Opened" on the sender.
-            const openOnce = session.text("viewOnce.open");
-            const openers = (scope: Page | Locator) => scope.getByRole("button", { name: openOnce });
+            // View once, the whole round trip in a browser: sent, received closed, and
+            // never opened here - it opens only in the phone app, so the web says where to
+            // open it, offers no press, and the sender's row never turns "Opened".
+            const onPhone = session.text("viewOnce.onPhone");
+            const waitingHere = (scope: Page | Locator) => scope.locator('li[id^="message-"]').filter({ hasText: onPhone });
             const openedOnSender = () => javier.locator('li[id^="message-"]').filter({ hasText: kind === "dm" ? session.text("viewOnce.opened") : /Opened by 1 person/ });
-            // The rows still waiting to be opened, by id: an earlier case can leave one unopened
-            // (test 6 sends one here), and the list only renders what is near the bottom, so that
-            // older row can come into view after the send and look new. The one just sent is the
-            // newest message: the last row of the conversation, and still to be opened.
-            const waitingRows = (page: Page) =>
-                page.locator('li[id^="message-"]').filter({ has: openers(page) }).evaluateAll((rows) => rows.map((row) => row.id));
-            const newestWaiting = async (page: Page) => {
-                const last = page.locator('li[id^="message-"]').last();
-                return (await openers(last).count()) > 0 ? ((await last.getAttribute("id")) ?? "") : "";
-            };
-            const roundTrip = async (send: () => Promise<void>, expectInside: (viewer: Locator) => Promise<void>) => {
-                const waiting = await openers(demo).count();
-                const before = new Set(await waitingRows(demo));
+            const roundTrip = async (send: () => Promise<void>, _inside?: (viewer: Locator) => Promise<void>) => {
+                const waiting = await waitingHere(demo).count();
                 const seenOpened = await openedOnSender().count();
                 await send();
-                await expect.poll(() => openers(demo).count(), { timeout: 30_000 }).toBeGreaterThan(waiting);
-                let fresh = "";
-                await expect.poll(async () => {
-                    const newest = await newestWaiting(demo);
-                    fresh = newest && !before.has(newest) ? newest : "";
-                    return fresh;
-                }, { timeout: 30_000 }).not.toBe("");
+                await expect.poll(() => waitingHere(demo).count(), { timeout: 30_000 }).toBeGreaterThan(waiting);
                 expect(await javier.getByText(STRINGS.notSent).count(), `"${STRINGS.notSent}" on the sender`).toBe(0);
-                // The sender cannot open their own.
-                expect(await openers(javier).count(), "the sender is offered to open their own").toBe(0);
-                await demo.bringToFront();
-                await openers(demo.locator(`li[id="${fresh}"]`)).first().click();
-                const viewer = demo.locator("[data-view-once-viewer]");
-                await viewer.waitFor({ state: "visible", timeout: 30_000 });
-                await expectInside(viewer);
-                // No way to keep it: no download link and no forward in the viewer.
-                expect(await viewer.locator("a[download]").count(), "a download link in the viewer").toBe(0);
-                // The footer's button; the dialog's own corner X has the same name.
-                await viewer.getByRole("button", { name: session.text("viewOnce.close"), exact: true }).first().click();
-                await viewer.waitFor({ state: "hidden", timeout: 15_000 });
-                // Gone for the reader: it no longer opens, here or after a reload. Counted on its own
-                // row: an older one left unopened can come into view meanwhile and is not this one.
-                const row = demo.locator(`li[id="${fresh}"]`);
-                expect(await openers(row).count(), "still offered to open after it was opened").toBe(0);
-                await expect.poll(() => openedOnSender().count(), { timeout: 30_000 }).toBeGreaterThan(seenOpened);
+                const row = waitingHere(demo).last();
+                // Nothing to press in a browser: no open button on the row.
+                expect(await row.getByRole("button", { name: session.text("viewOnce.open") }).count(), "a browser is offered to open it").toBe(0);
+                expect(await demo.locator("[data-view-once-viewer]").count(), "a viewer opened in a browser").toBe(0);
+                // Still unopened for the phone after a reload, and never "Opened" on the sender.
                 await demo.reload();
                 await session.composer(demo).waitFor({ state: "visible", timeout: 60_000 });
-                await row.waitFor({ state: "attached", timeout: RELOAD_BUDGET_MS });
-                await expect.poll(() => openers(row).count(), { timeout: RELOAD_BUDGET_MS }).toBe(0);
+                await expect.poll(() => waitingHere(demo).count(), { timeout: RELOAD_BUDGET_MS }).toBeGreaterThan(waiting);
+                expect(await openedOnSender().count(), "the sender sees it opened").toBe(seenOpened);
             };
 
-            await cases.run("view once with an image: received, opened once, gone, and the sender sees it opened", () =>
+            await cases.run("view once with an image: received, and in a browser only told to open it on the phone", () =>
                 roundTrip(async () => {
                     const image = content.png(`once-${kind}.png`);
                     await content.drop(javier, [image]);
@@ -676,7 +648,7 @@ describe("sealed chat between two browsers", () => {
                 })
             );
 
-            await cases.run("view once with a text: received, opened once, gone, and the sender sees it opened", async () => {
+            await cases.run("view once with a text: received, and in a browser only told to open it on the phone", async () => {
                 const words = t("once-text");
                 await roundTrip(async () => {
                     await session.write(javier, words);

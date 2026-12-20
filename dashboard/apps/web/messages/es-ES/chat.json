@@ -2896,11 +2896,13 @@
         "gone": "Ya no está disponible",
         "openedBy": "Abierto por {count, plural, one {# persona} other {# personas}}",
         "phoneOnly": "Solo se abre una vez, desde su mensaje.",
+        "onPhone": "Ábrelo en el móvil, con la app de Polaris.",
         "onlyMedia": "Solo una foto, un vídeo o una grabación adjuntos pueden enviarse para ver una vez.",
         "notScheduled": "Un mensaje con un archivo de ver una vez no se puede programar. Envíalo ahora o quita ver una vez.",
         "tooMany": "Demasiados intentos. Prueba en un minuto.",
         "refused": {
             "notFound": "Ya no está disponible.",
+            "elsewhere": "Ábrelo en el móvil, con la app de Polaris.",
             "own": "Lo enviaste tú, así que no te toca abrirlo.",
             "opened": "Ya lo abriste.",
             "device": "Este móvil no está preparado para abrirlo. Actualiza la app de Polaris y vuelve a probar.",
