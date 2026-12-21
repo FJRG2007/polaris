@@ -84,6 +84,8 @@ export interface NetworkFormProps {
     routerId?: string;
     /** The portal the router has applied for this network, or null while it has none. */
     appliedPortal?: PortalConfig | null;
+    /** Opened to change the Wi-Fi password: the field has the focus and devices are warned. */
+    changingPassword?: boolean;
 }
 
 /** One network of a MikroTik router, added or edited: VLAN, subnet, role, Wi-Fi. */
@@ -97,7 +99,8 @@ export function NetworkForm({
     variant,
     onDirtyChange,
     routerId,
-    appliedPortal = null
+    appliedPortal = null,
+    changingPassword = false
 }: NetworkFormProps) {
     const t = useTranslations("router");
     const formRef = useRef<HTMLFormElement>(null);
@@ -166,7 +169,19 @@ export function NetworkForm({
         polarisAddress: (reach || portal) && legAddress.trim() ? legAddress.trim() : null,
         portal,
         accessPorts,
-        wifi: wifiOn ? { ssid: wifiName, security, bands, hidden, isolation, apGroups } : null,
+        wifi: wifiOn
+            ? {
+                  ssid: wifiName,
+                  security,
+                  bands,
+                  hidden,
+                  isolation,
+                  apGroups,
+                  // Switched on or off, and its hours, from the Wi-Fi table: kept as saved.
+                  enabled: initial.wifi?.enabled ?? true,
+                  hours: initial.wifi?.hours ?? null
+              }
+            : null,
         pool: poolFirst.trim() || poolLast.trim() ? { first: poolFirst, last: poolLast } : null,
         leaseMinutes,
         dnsServers: dnsServers.split(/[\s,;]+/).filter((one) => one !== ""),
@@ -412,6 +427,7 @@ export function NetworkForm({
                         <ui.Input
                             id="net-password"
                             type="password"
+                            autoFocus={changingPassword}
                             generate="wifi"
                             onGenerate={(made) => {
                                 setPassword(made);
@@ -423,6 +439,11 @@ export function NetworkForm({
                         />
                     </Field>
                     )}
+                    {!open && changingPassword ? (
+                        <p role="status" className="min-w-0 text-sm text-warning">
+                            {t("wifiPage.passwordChangeWarning", { name: wifiName })}
+                        </p>
+                    ) : null}
                     {!open && onShare ? (
                         <div className="flex min-w-0 flex-wrap gap-2">
                             <ui.Button

@@ -854,9 +854,7 @@
         }
     },
     "wifiShare": {
-        "column": "Enviar",
         "share": "Enviar Wi-Fi",
-        "shareNamed": "Compartir {name}",
         "title": "Contraseña de {name}",
         "shareTitle": "Compartir {name}",
         "body": "Quien escanee el código o lea la contraseña puede unirse a esta red.",
@@ -905,7 +903,8 @@
             "security": "Seguridad",
             "bands": "Bandas",
             "hidden": "Oculta",
-            "isolation": "Aislamiento"
+            "isolation": "Aislamiento",
+            "actions": "Acciones"
         },
         "filters": {
             "security": "Seguridad",
@@ -931,7 +930,73 @@
         "full": "El router ya tiene el máximo de redes.",
         "noRouter": "Sin router MikroTik",
         "noRouterBody": "Añade uno en Equipos de red y sus redes Wi-Fi aparecen aquí.",
-        "needsTrunk": "El Wi-Fi necesita el puerto del router al que está conectado tu punto de acceso."
+        "needsTrunk": "El Wi-Fi necesita el puerto del router al que está conectado tu punto de acceso.",
+        "offBadge": "Pausada",
+        "hoursBadge": "{from} - {to}",
+        "switchHint": "Enciende o apaga esta red Wi-Fi",
+        "switchNamed": "Emitir {name}",
+        "notChanged": "No se cambió nada",
+        "passwordChangeWarning": "Los dispositivos de {name} necesitarán la nueva contraseña para volver a conectarse.",
+        "offOwn": {
+            "title": "¿Apagar {name}?",
+            "body": "Este dispositivo está conectado por esta red. Apagarla corta tu conexión con ella.",
+            "confirm": "Apagar"
+        },
+        "disconnect": {
+            "title": "¿Desconectar a todos en {name}?",
+            "body": "Cada dispositivo se corta unos segundos y se reconecta solo. Las otras redes no se tocan.",
+            "confirm": "Desconectar",
+            "done": "Los dispositivos de {name} se están reconectando."
+        },
+        "delete": {
+            "title": "¿Eliminar {name}?",
+            "intro": "Esto deja de funcionar:",
+            "confirm": "Eliminar red",
+            "effects": {
+                "wifi": "El Wi-Fi {ssid} deja de emitir.",
+                "network": "Se quitan la VLAN {vlan} y su subred {cidr}.",
+                "dhcp": "Sus dispositivos pierden la dirección.",
+                "reservations": "Se pierden {count} direcciones reservadas.",
+                "portal": "Su portal de invitados y sus códigos dejan de funcionar.",
+                "ports": "{count} puertos del router vuelven al valor por defecto.",
+                "leg": "Polaris pierde su dirección ahi."
+            }
+        },
+        "hours": {
+            "title": "Horario de {name}",
+            "body": "Fuera de este horario la red no tiene acceso. El nombre del Wi-Fi sigue visible.",
+            "badDays": "Elige al menos un día.",
+            "badTime": "El inicio debe ser anterior al fin.",
+            "routerKeeps": "El router guarda este horario con su propio reloj, así que sigue funcionando con Polaris apagado.",
+            "remove": "Quitar horario",
+            "save": "Guardar"
+        },
+        "menu": {
+            "for": "Acciones de {name}",
+            "more": "Más",
+            "items": {
+                "share": "Compartir",
+                "password": "Ver contraseña",
+                "edit": "Editar Wi-Fi",
+                "open": "Abrir página de la red",
+                "guests": "Invitados y códigos",
+                "pause": "Pausar",
+                "resume": "Reanudar",
+                "schedule": "Programar horario",
+                "duplicate": "Duplicar",
+                "devices": "Ver dispositivos",
+                "disconnect": "Desconectar a todos",
+                "changePassword": "Cambiar contraseña",
+                "delete": "Eliminar red"
+            },
+            "reasons": {
+                "noPassword": "Reescribe antes la contraseña en Editar",
+                "full": "El router tiene el máximo de redes",
+                "off": "La red está apagada",
+                "places": "Places usa esta red",
+                "busy": "Se está aplicando un cambio"
+            }
+        }
     },
     "devices": {
         "title": "Clientes",

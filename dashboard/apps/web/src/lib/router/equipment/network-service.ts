@@ -419,7 +419,7 @@ function wlanBody(
     return {
         ...where,
         name: network.wifi!.ssid,
-        enabled: true,
+        enabled: network.wifi!.enabled,
         ...mode,
         wlan_bands: network.wifi!.bands.length ? network.wifi!.bands : DEFAULT_BANDS,
         hide_ssid: network.wifi!.hidden,

@@ -385,6 +385,7 @@ export const FILTER_WRITABLE: readonly string[] = [
     "dst-address",
     "connection-state",
     "connection-mark",
+    "time",
     "action"
 ];
 

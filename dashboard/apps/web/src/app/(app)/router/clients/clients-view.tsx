@@ -14,6 +14,7 @@
  */
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import * as ui from "@polaris/ui";
 import { ClientSheet } from "./client-sheet";
 import { ReadFailure } from "../read-failure";
@@ -87,7 +88,9 @@ export function ClientsSection() {
         () => (list.data?.items ?? []).filter((one) => one.kind === "routeros"),
         [list.data]
     );
-    const [chosen, setChosen] = useState("");
+    // A link from the Wi-Fi table names the router and the network it wants the devices of.
+    const params = useSearchParams();
+    const [chosen, setChosen] = useState(params.get("router") ?? "");
     // The last router is asked for at once; the list of routers only confirms it still exists.
     const [last, setLast] = useState("");
     useEffect(() => setLast(remembered()), []);
@@ -126,6 +129,7 @@ export function ClientsSection() {
             routerId={routerId}
             routers={routers.map((one) => ({ value: one.id, label: one.name }))}
             onRouter={setChosen}
+            network={params.get("network") ?? ""}
         />
     );
 }
@@ -133,8 +137,11 @@ export function ClientsSection() {
 function Devices({
     routerId,
     routers,
-    onRouter
+    onRouter,
+    network = ""
 }: {
+    /** The network the list opens narrowed to; none shows every device. */
+    network?: string;
     /** Null until the first router is known; the frame draws regardless. */
     routerId: string | null;
     routers: readonly { value: string; label: string }[];
@@ -142,7 +149,7 @@ function Devices({
 }) {
     const t = useTranslations("router");
     const [text, setText] = useState("");
-    const [filters, setFilters] = useState<ClientFilters>(NO_FILTERS);
+    const [filters, setFilters] = useState<ClientFilters>({ ...NO_FILTERS, network });
     const [opened, setOpened] = useState<string | null>(null);
     const [focus, setFocus] = useState<"name" | "access" | null>(null);
     const [policiesOpen, setPoliciesOpen] = useState(false);

@@ -78,3 +78,21 @@ export function timeOf(from: string, to: string, days: readonly WeekDay[]): stri
         ? range
         : `${range},${WEEK_DAYS.filter((day) => days.includes(day)).join(",")}`;
 }
+
+/** Weekly hours as the screens and the stored plans write them: days, then `HH:MM` clock times. */
+export interface WeeklyHours {
+    readonly days: readonly WeekDay[];
+    readonly from: string;
+    readonly to: string;
+}
+
+/** The weekly hours' complement: the times of the week that fall outside them. */
+export function closedWindows(hours: WeeklyHours): { part: string; time: string }[] {
+    const windows = [
+        { part: "h0", time: timeOf("00:00", hours.from, hours.days) },
+        { part: "h1", time: timeOf(hours.to, "23:59:59", hours.days) }
+    ];
+    const others = WEEK_DAYS.filter((day) => !hours.days.includes(day));
+    if (others.length > 0) windows.push({ part: "h2", time: timeOf("00:00", "23:59:59", others) });
+    return windows;
+}
