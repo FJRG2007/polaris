@@ -45,6 +45,13 @@ async function answersHola(agent: string, model: string | null): Promise<void> {
             select: { state: true, error: true, detail: true }
         });
         throw new Error(`${agent} did not answer hola: ${(caught as Error).message}; session ${JSON.stringify(session)}`);
+    } finally {
+        // One session runs at a time here; the next engine must not queue behind this one.
+        await s.stopSession(sessionId).catch(() => undefined);
+        await s.eventually(`${agent} stopping`, 120_000, async () => {
+            const row = await prisma.agentSession.findUnique({ where: { id: sessionId }, select: { state: true } });
+            return row && ["stopped", "failed"].includes(row.state) ? row.state : null;
+        }).catch(() => undefined);
     }
 }
 

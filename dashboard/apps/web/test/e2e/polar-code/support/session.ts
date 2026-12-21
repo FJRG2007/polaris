@@ -102,6 +102,15 @@ export async function startSession(prompt: string, agent: string = AGENT, model:
 }
 
 /** Sign in through the sign-in form. */
+/** Stops a session through the public API, so the next one is not queued behind it. */
+export async function stopSession(sessionId: string): Promise<void> {
+    const seed = readSeed();
+    await fetch(`${BASE_URL}/api/v1/sessions/${sessionId}/stop`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${seed.cliToken}` }
+    });
+}
+
 export async function signIn(context: BrowserContext, username: string): Promise<Page> {
     if (!PASSWORD) throw new Error("E2E_PASSWORD is not set");
     const page = await context.newPage();
