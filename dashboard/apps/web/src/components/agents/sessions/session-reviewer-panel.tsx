@@ -23,6 +23,7 @@ import {
 } from "./actions";
 
 const OFF = "__off__";
+const OWN = "__own__";
 const RUNNING_POLL_MS = 10_000;
 const cache = new Map<string, SessionReviewerView | null>();
 
@@ -92,6 +93,24 @@ export function SessionReviewerPanel({ session }: { session: SessionView }) {
     const latest = view.reviews[0];
     const modelChanged = (model.trim() || null) !== (view.model ?? null);
     const disabledReason = view.canEdit ? undefined : t("session.reviewer.ownerOnly");
+    const chosenSource = view.model ? view.sources.find((source) => source.models.some((one) => one.id === view.model)) : undefined;
+    const sourceOptions = [
+        { value: OWN, label: t("session.reviewer.sourceOwn") },
+        ...view.sources.map((source) => ({
+            value: source.provider,
+            disabled: source.unavailable !== null,
+            label: source.unavailable
+                ? t("session.reviewer.sourceBlocked", { name: source.name, reason: t(`session.reviewer.sourceReasons.${source.unavailable}`) })
+                : t("session.reviewer.sourceVia", { name: source.name, tool: source.cliLabel })
+        }))
+    ];
+    const pickSource = (provider: string) => {
+        const source = view.sources.find((one) => one.provider === provider);
+        if (!source) return void save(view.cli, null);
+        const first = source.models[0]?.id ?? null;
+        setModel(first ?? "");
+        void save(source.cli, first);
+    };
 
     return (
         <section className="flex min-w-0 flex-col gap-2">
@@ -143,6 +162,17 @@ export function SessionReviewerPanel({ session }: { session: SessionView }) {
                     </div>
                 ) : null}
             </div>
+            {view.cli && view.sources.length > 0 ? (
+                <div className="min-w-0 basis-40">
+                    <Select
+                        aria-label={t("session.reviewer.source")}
+                        value={chosenSource?.provider ?? OWN}
+                        disabled={!view.canEdit}
+                        onValueChange={(next) => (next === OWN ? void save(view.cli, null) : pickSource(next))}
+                        options={sourceOptions}
+                    />
+                </div>
+            ) : null}
             {error ? <p className="text-xs text-danger">{error}</p> : null}
             {view.cli && !latest ? (
                 <p className="text-xs text-muted-foreground">{t("session.reviewer.none")}</p>
