@@ -29,7 +29,6 @@ import {
     CardBody,
     CardHeader,
     CardTitle,
-    Checkbox,
     cn,
     CopyButton,
     CountryFlag,
@@ -42,6 +41,7 @@ import {
     SegmentedControl,
     Skeleton
 } from "@polaris/ui";
+import { PickFace } from "@/components/pick-face";
 import { LoadMore } from "./load-more";
 import { RowLabel } from "./analytics-sections";
 import { ReplaysPanel } from "./replays-panel";
@@ -406,20 +406,23 @@ function SessionsTable(props: PanelProps & { hrefFor: (id: string | null) => str
                                 <tr key={row.id} className="group hover:bg-muted/40">
                                     <td className="w-full max-w-0 px-2 py-2">
                                       <div className="flex min-w-0 items-center gap-3">
-                                        {canMerge && row.visitorId ? (
-                                            <Checkbox
-                                                aria-label={t("sessions.select", { id: row.distinctId ?? row.id.slice(0, 8) })}
-                                                checked={picked.has(row.id)}
-                                                onChange={() => toggle(row.id)}
+                                        {canMerge ? (
+                                            <PickFace
+                                                face={<SessionAvatar id={row.id} />}
+                                                picked={picked.has(row.id)}
+                                                label={t("sessions.select", { id: row.distinctId ?? row.id.slice(0, 8) })}
+                                                unavailable={row.visitorId ? undefined : t("sessions.noVisitorId")}
+                                                onToggle={() => toggle(row.id)}
                                             />
-                                        ) : null}
+                                        ) : (
+                                            <SessionAvatar id={row.id} />
+                                        )}
                                         <Link
                                             href={props.hrefFor(row.id)}
                                             scroll={false}
                                             className="flex min-w-0 flex-1 items-center gap-3"
                                             aria-label={t("sessions.open", { id: row.distinctId ?? row.id.slice(0, 8) })}
                                         >
-                                            <SessionAvatar id={row.id} />
                                             <span className="flex min-w-0 flex-col">
                                                 <span className="truncate font-medium group-hover:underline" title={row.distinctId ?? row.id}>
                                                     {row.distinctId ?? row.id.slice(0, 12)}
