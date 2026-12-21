@@ -416,10 +416,11 @@ describe("one session across navigations", () => {
         );
     });
 
-    it("still ends a copy that shows the previous generation long after a loss", async () => {
+    it("refuses the previous generation long after a loss without ending the session", async () => {
         const { previous } = await twoTabsThenLoss();
         advance(ROTOR_GRACE_MS + 1_000);
         onApi(previous);
-        expect(await guard()).toEqual(expect.objectContaining({ breach: "token-reuse" }));
+        expect(await guard()).toBe("stale");
+        expect(revoked).toEqual([]);
     });
 });

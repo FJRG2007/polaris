@@ -369,8 +369,9 @@ export interface RiskVerdict {
     readonly detail: Record<string, string | number | null>;
 }
 
-/** What the guard does with a session the engine judged: end it, or serve it. */
-export type RiskJudgment = RiskVerdict | null;
+/** What the guard does with a session the engine judged: end it, refuse this
+ *  one request and keep the session (`"stale"`), or serve it. */
+export type RiskJudgment = RiskVerdict | "stale" | null;
 
 /**
  * A bound session whose browser no longer has its key, rotating cookie or
@@ -476,6 +477,7 @@ export async function judgeSessionRisk(input: {
             presented,
             now
         );
+        if (rotor === "stale") return "stale";
         if (rotor === "reuse") {
             return {
                 breach: "token-reuse",

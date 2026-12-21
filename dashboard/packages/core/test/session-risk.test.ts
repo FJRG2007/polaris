@@ -99,13 +99,17 @@ describe("rotating session token", () => {
         );
     });
 
-    it("accepts the one before the newest only inside the grace", () => {
+    it("accepts the one before the newest inside the grace, and only refuses it after", () => {
         expect(
             risk.rotorVerdict({ issued: 4, seen: 4, seenAt: ago(risk.ROTOR_GRACE_MS - 1) }, 3, now)
         ).toBe("ok");
+        // A phone's request that stalled across a network change: refused, not theft.
         expect(
             risk.rotorVerdict({ issued: 4, seen: 4, seenAt: ago(risk.ROTOR_GRACE_MS + 1) }, 3, now)
-        ).toBe("reuse");
+        ).toBe("stale");
+        expect(risk.rotorVerdict({ issued: 4, seen: 4, seenAt: ago(60 * 60_000) }, 3, now)).toBe(
+            "stale"
+        );
     });
 
     it("calls an old copy presented after rotation reuse", () => {
