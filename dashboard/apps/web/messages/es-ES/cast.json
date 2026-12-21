@@ -1,0 +1,36 @@
+{
+    "button": {
+        "label": "Reproducir en tele o altavoz",
+        "title": "Reproducir en..."
+    },
+    "devices": {
+        "heading": "Enviar a",
+        "scanning": "Buscando teles y altavoces en tu red...",
+        "empty": "No se ha encontrado ninguna tele ni altavoz. Comprueba que esté encendido y en la misma red que Polaris.",
+        "scanAgain": "Actualizar",
+        "castVia": "Chromecast y Google TV",
+        "dlnaVia": "DLNA",
+        "starting": "Empezando en {device}...",
+        "failed": "No se han podido cargar los dispositivos. Inténtalo de nuevo."
+    },
+    "remote": {
+        "heading": "Reproduciendo en {device}",
+        "connecting": "Conectando...",
+        "loading": "Cargando...",
+        "buffering": "Cargando datos...",
+        "playing": "Reproduciendo",
+        "paused": "En pausa",
+        "ended": "Terminado",
+        "failed": "Se detuvo",
+        "play": "Reproducir",
+        "pause": "Pausar",
+        "stop": "Dejar de enviar",
+        "mute": "Silenciar",
+        "unmute": "Activar sonido",
+        "volume": "Volumen",
+        "seek": "Posición",
+        "live": "Directo",
+        "close": "Cerrar",
+        "another": "Elegir otro dispositivo"
+    }
+}

@@ -35,6 +35,7 @@ import type { TapoControls } from "../lib/camera-control-kinds";
 import { DetectionBox } from "./detection-box";
 import { boxLabel } from "./detection-label";
 import { usePlacesT } from "./use-places-t";
+import { hostUi } from "@polaris/app-host/client";
 import { useDetections } from "./use-detections";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useZoomPan } from "@polaris/ui/use-zoom-pan";
@@ -119,6 +120,8 @@ const MOVING_WIDTH = 640;
 /** How long the controls stay up after the pointer stops, in fullscreen. Long
  *  enough to reach one, short enough not to sit over the picture. */
 const CHROME_LINGER_MS = 2500;
+
+const { CastButton } = hostUi.castButton;
 
 export function CameraViewer({
     camera,
@@ -756,6 +759,10 @@ export function CameraViewer({
                         {camera.talk !== "no" && canControl ? (
                             <TalkControl cameraId={camera.id} support={camera.talk} />
                         ) : null}
+                        <CastButton
+                            source={{ kind: "camera", id: camera.id, quality: "main" }}
+                            title={camera.name}
+                        />
                         <Control
                             label={t("viewer.zoomOut")}
                             disabled={!look.zoomed}

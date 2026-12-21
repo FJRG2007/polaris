@@ -106,6 +106,11 @@ export function FilePreview({
                 src={src}
                 kind={kind}
                 download={allowDownload ? (urlFor ?? driveByteUrl)(target, false) : undefined}
+                cast={
+                    !urlFor && !token && target.connectionId
+                        ? { source: { kind: "drive", connection: target.connectionId, path: target.path }, title: target.name }
+                        : undefined
+                }
             />
         );
     }
