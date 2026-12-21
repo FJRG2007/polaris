@@ -95,7 +95,7 @@ export function ConnectorPanel({
                 </div>
                 {command ? (
                     <div className="flex min-w-0 items-start gap-2 rounded-md border border-border p-3">
-                        <code className="min-w-0 max-h-40 flex-1 overflow-auto break-all font-mono text-xs">
+                        <code className="min-w-0 max-h-40 flex-1 overflow-auto overscroll-contain break-all font-mono text-xs">
                             {command}
                         </code>
                         <CopyButton value={command} />

@@ -9,7 +9,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { Button, Input, Select } from "@polaris/ui";
+import { Button, Input, RadioGroup, Select } from "@polaris/ui";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import {
     DEFAULT_MIN_TLS,
@@ -117,35 +117,25 @@ export function SiteForm() {
                           : t("sites.new.originHint")}
                 </span>
             </label>
-            <fieldset className="flex flex-col gap-2">
-                <legend className="mb-1 text-sm font-medium">{t("sites.new.method")}</legend>
-                {SITE_MODES.map((option) => (
-                    <label
-                        key={option}
-                        className={`flex min-w-0 cursor-pointer items-start gap-3 rounded-md border px-3 py-2 text-sm ${
-                            mode === option ? "border-primary" : "border-border"
-                        }`}
-                    >
-                        <input
-                            type="radio"
-                            name="site-method"
-                            value={option}
-                            checked={mode === option}
-                            className="mt-1 shrink-0"
-                            onChange={() => {
-                                setMode(option);
-                                if (option === "tunnel" && tlsMode === "strict") setTlsMode("");
-                            }}
-                        />
-                        <span className="flex min-w-0 flex-col gap-0.5">
-                            <span>{t(option === "dns" ? "sites.new.methodDns" : "sites.new.methodTunnel")}</span>
-                            <span className="text-xs text-muted-foreground">
-                                {t(option === "dns" ? "sites.new.methodDnsHint" : "sites.new.methodTunnelHint")}
-                            </span>
-                        </span>
-                    </label>
-                ))}
-            </fieldset>
+            <div className="flex flex-col gap-1.5">
+            <span className="text-sm font-medium">{t("sites.new.method")}</span>
+            <RadioGroup
+                variant="card"
+                aria-label={t("sites.new.method")}
+                value={mode}
+                onValueChange={(option) => {
+                    setMode(option);
+                    if (option === "tunnel" && tlsMode === "strict") setTlsMode("");
+                }}
+                options={SITE_MODES.map((option) => ({
+                    value: option,
+                    label: t(option === "dns" ? "sites.new.methodDns" : "sites.new.methodTunnel"),
+                    description: t(
+                        option === "dns" ? "sites.new.methodDnsHint" : "sites.new.methodTunnelHint"
+                    )
+                }))}
+            />
+            </div>
             <div>
                 <Button
                     type="button"
