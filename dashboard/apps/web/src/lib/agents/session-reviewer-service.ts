@@ -301,6 +301,7 @@ function defaultDeps(): ReviewerDeps {
                 import("@/lib/agents/model-keys"),
                 import("@/lib/agents/agent-readiness")
             ]);
+            await readiness.keepPlanLoginFresh(ownerId, cli);
             const available = await keys.sessionSecretsFor(ownerId);
             return available === null ? null : readiness.sessionCredentials(cli, available, null, false);
         },

@@ -1677,6 +1677,7 @@
         "signoutBody": "Ejecuta el cierre de sesión de {tool} en la máquina de tus sesiones. Dejan de tener sesión hasta que vuelvas a entrar.",
         "signoutOffer": "Eliminada. {tool} puede seguir con sesión en la máquina de tus sesiones.",
         "signoutKeep": "Dejarla",
+        "signInAgain": "Volver a entrar",
         "homeSignin": "Entrar",
         "machineLoginName": "Sesión de {tool}",
         "statusOut": "Sin sesión",

@@ -9,7 +9,7 @@
 import Link from "next/link";
 import { TriangleAlert } from "lucide-react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { needsReconnect, type SourceProblem } from "@/lib/polar/source-problems";
+import { needsReconnect, reconnectHref, type SourceProblem } from "@/lib/polar/source-problems";
 
 export function SourceProblemNotes({ problems }: { problems: readonly SourceProblem[] | null | undefined }) {
     const t = useTranslations("polar");
@@ -26,7 +26,7 @@ export function SourceProblemNotes({ problems }: { problems: readonly SourceProb
                         })}
                     </span>
                     {needsReconnect(problem) ? (
-                        <Link href="/polar/settings/providers" className="shrink-0 text-primary hover:underline">
+                        <Link href={reconnectHref(problem)} className="shrink-0 text-primary hover:underline">
                             {t("sourceProblems.reconnect")}
                         </Link>
                     ) : null}

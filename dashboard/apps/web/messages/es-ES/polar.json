@@ -2810,6 +2810,7 @@
             "busy": "Saturado",
             "down": "Proveedor caído",
             "model": "Modelo no disponible",
+            "signin": "Sesión caducada",
             "other": "Falló"
         },
         "admin": {

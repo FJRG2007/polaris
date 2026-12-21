@@ -1424,6 +1424,73 @@ export async function signinSecretFor(userId: string, env: string): Promise<stri
     }
 }
 
+/** `coolingReason` of a sign-in the issuer refused for good: the person has to
+ *  sign in again. Cleared by any write of a new secret. */
+export const SIGNIN_EXPIRED_REASON = "signin";
+
+/** A stored sign-in row as the renewal of its login reads it. */
+export interface SigninRow {
+    readonly id: string;
+    readonly provider: string;
+    readonly config: string;
+    readonly secret: string;
+    /** The stored ciphertext: a write that names it only lands while nobody
+     *  else has written the row since (compare-and-swap). */
+    readonly cipher: Uint8Array;
+    /** The row is flagged as needing a new sign-in. */
+    readonly expired: boolean;
+}
+
+/** The sign-in row `signinSecretFor` would read, with what a renewal needs. */
+export async function signinRowFor(userId: string, env: string): Promise<SigninRow | null> {
+    try {
+        const picked = firstUsable(await signinRows(userId, env), signinSlug(env));
+        if (!picked?.secret) return null;
+        const { row } = picked;
+        return {
+            id: row.id,
+            provider: row.provider,
+            config: row.config,
+            secret: picked.secret,
+            cipher: row.encryptedSecret,
+            expired:
+                row.coolingReason === SIGNIN_EXPIRED_REASON &&
+                !!row.coolingUntil &&
+                row.coolingUntil > new Date()
+        };
+    } catch {
+        return null;
+    }
+}
+
+/** Replace a sign-in's secret with its renewed one, only if the row still holds
+ *  what `row` read. False when another write got there first. */
+export async function rewriteSigninSecret(row: SigninRow, secret: string): Promise<boolean> {
+    const written = await prisma.userModelKey.updateMany({
+        where: { id: row.id, encryptedSecret: new Uint8Array(row.cipher) },
+        data: {
+            ...envelope(secret, row.provider, parseConfig(row.config)),
+            coolingUntil: null,
+            coolingReason: null
+        }
+    });
+    return written.count > 0;
+}
+
+/** Flag a sign-in as expired: the status badge and the pickers read it. A new
+ *  secret (`updateModelKey`, `rewriteSigninSecret`) clears it. */
+export async function flagSigninExpired(id: string): Promise<void> {
+    await prisma.userModelKey
+        .update({
+            where: { id },
+            data: {
+                coolingUntil: new Date(Date.now() + 10 * 365 * 24 * 3_600_000),
+                coolingReason: SIGNIN_EXPIRED_REASON
+            }
+        })
+        .catch(() => undefined);
+}
+
 /** Whether such a sign-in is stored, without reading any secret: what a
  *  picker asks before it offers something that would use it. */
 export async function holdsSignin(userId: string, env: string): Promise<boolean> {
