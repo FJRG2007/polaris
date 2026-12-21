@@ -434,6 +434,15 @@ export interface AgentCli {
      */
     readonly headless?: readonly string[];
     /**
+     * The flags that run one read-only pass for the session reviewer
+     * (`session-reviewer.ts`): the prompt on standard input, the answer
+     * printed, nothing written. For a tool whose `headless` flags would change
+     * how its sessions run (Codex keeps its own session driver), so the
+     * reviewer has its own; a tool with `headless` and no `review` reviews with
+     * those.
+     */
+    readonly review?: readonly string[];
+    /**
      * How the tool is told which model to run on, where its own documentation
      * says so: the variable it reads or the flag it takes, and the provider in
      * the public model index whose models it can run. Absent where nothing has
@@ -728,6 +737,10 @@ export const AGENT_CLIS: readonly AgentCli[] = [
         ],
         autonomyArgs: ["--dangerously-bypass-approvals-and-sandbox"],
         autonomyEnv: {},
+        // `codex exec` with the prompt on stdin (`-`), in the read-only sandbox:
+        // a review reads the checkout and writes nothing
+        // (developers.openai.com/codex/noninteractive).
+        review: ["exec", "--sandbox", "read-only", "--skip-git-repo-check", "-"],
         // No wizard to answer - the trust question is what the autonomy flag
         // covers - only the hooks that let Polaris see its turns.
         firstRun: [{ file: ".codex/hooks.json", assert: codexHooks() }],

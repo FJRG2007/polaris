@@ -156,9 +156,18 @@ describe("the container", () => {
         expect(unsafe.line).not.toContain("rm -rf");
     });
 
-    it("only offers tools with a headless mode", () => {
+    it("only offers tools with a headless or review mode", () => {
         expect(reviewer.reviewerClis().length).toBeGreaterThan(0);
-        for (const cli of reviewer.reviewerClis()) expect(cli.headless?.length).toBeGreaterThan(0);
+        for (const cli of reviewer.reviewerClis()) expect(reviewer.reviewFlags(cli)?.length).toBeGreaterThan(0);
+    });
+
+    it("offers Codex, read-only, with the prompt on stdin", () => {
+        const codex = reviewer.reviewerCli("codex");
+        expect(codex).not.toBeNull();
+        const command = reviewer.reviewerCommand(codex!, null).line;
+        expect(command).toContain("'exec' '--sandbox' 'read-only'");
+        expect(command).toContain("'-'");
+        expect(command).not.toContain("dangerously");
     });
 });
 
@@ -331,5 +340,42 @@ describe("sweepReviews", () => {
         await sweepReviews(d);
         expect(d.calls.finish![0]![1]).toMatchObject({ state: "failed", error: "no_result" });
         expect(d.calls.enqueue).toBeUndefined();
+    });
+});
+
+describe("a review on a ChatGPT plan", () => {
+    const PLAN = Buffer.from(JSON.stringify({ tokens: { access_token: "t", account_id: "a" } })).toString("base64");
+
+    it("is started by a pull request event on Codex, signed in with the plan's file", async () => {
+        const d = deps({
+            session: async () => ({
+                state: "running",
+                ownerId: "u1",
+                hostId: null,
+                sharedHome: false,
+                autoFeedback: true,
+                repoFullName: "acme/app",
+                reviewer: { cli: "codex", model: null }
+            }),
+            // What a session's own selection yields for an account holding a ChatGPT plan.
+            credentials: async (_owner, cli) => ({ CODEX_CHATGPT_AUTH: cli.id === "codex" ? PLAN : "" })
+        });
+        const outcome = await requestReview({ sessionId: "s1", number: 4, trigger: "auto" }, d);
+        expect(outcome).toEqual({ started: true, reviewId: "rev-1" });
+        const [, name, env] = d.calls.start![0] as [unknown, string, Record<string, string>];
+        expect(name).toMatch(/^polaris-review-/);
+        expect(env.CODEX_CHATGPT_AUTH).toBe(PLAN);
+        expect(env.POLARIS_CREDENTIAL_FILES).toBe("CODEX_CHATGPT_AUTH=.codex/auth.json");
+        const run = Buffer.from(env.POLARIS_REVIEW_RUN!, "base64").toString("utf8");
+        expect(run).toContain("'codex'");
+        expect(run).toContain("'exec'");
+        expect(d.calls.create![0]![0]).toMatchObject({ cli: "codex" });
+    });
+
+    it("puts the plan's file where Codex reads it before the review, and keeps it out of the tool's environment", () => {
+        const script = reviewer.reviewerScript(": setup");
+        expect(script).toContain("POLARIS_CREDENTIAL_FILES");
+        expect(script.indexOf("base64 -d")).toBeLessThan(script.indexOf("as_agent"));
+        expect(script).toContain('unset "$name"');
     });
 });

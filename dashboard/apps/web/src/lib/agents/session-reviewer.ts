@@ -64,7 +64,12 @@ export type ReviewVerdict = "approved" | "changes_requested";
  *  since a review is one prompt in and one answer out with nobody at the
  *  terminal. */
 export function reviewerClis(): core.AgentCli[] {
-    return core.AGENT_CLIS.filter((cli) => (cli.headless?.length ?? 0) > 0);
+    return core.AGENT_CLIS.filter((cli) => (reviewFlags(cli)?.length ?? 0) > 0);
+}
+
+/** The flags one review pass runs the tool with: its own, else its headless ones. */
+export function reviewFlags(cli: core.AgentCli): readonly string[] | undefined {
+    return cli.review ?? cli.headless;
 }
 
 export function reviewerCli(id: string | null | undefined): core.AgentCli | null {
@@ -257,7 +262,7 @@ function quote(value: string): string {
  * when none is (a home that never ran this tool).
  */
 export function reviewerCommand(cli: core.AgentCli, model: string | null): { line: string; env: Record<string, string> } {
-    const args = [...(cli.launchArgs ?? []), ...(cli.headless ?? [])];
+    const args = [...(cli.launchArgs ?? []), ...(reviewFlags(cli) ?? [])];
     const env: Record<string, string> = {};
     if (model && core.SAFE_MODEL_ID.test(model)) {
         if (cli.model?.flag) args.push(cli.model.flag, model);
@@ -287,6 +292,19 @@ export function reviewerScript(accountSetup: string): string {
         "set -u",
         "{",
         accountSetup,
+        // A login the tool keeps in a file (Codex's ChatGPT plan), put where
+        // it reads it, as a session's boot does; the value leaves the environment.
+        "for pair in $POLARIS_CREDENTIAL_FILES; do",
+        '  name=$(printf %s "$pair" | cut -d= -f1); rel=$(printf %s "$pair" | cut -d= -f2-)',
+        '  value=$(printenv "$name" 2>/dev/null || true)',
+        '  if [ -n "$value" ] && [ -n "$POLARIS_HOME" ] && [ ! -s "$POLARIS_HOME/$rel" ]; then',
+        '    mkdir -p "$(dirname "$POLARIS_HOME/$rel")"',
+        '    printf %s "$value" | base64 -d > "$POLARIS_HOME/$rel" 2>/dev/null || rm -f "$POLARIS_HOME/$rel"',
+        '    chmod 0600 "$POLARIS_HOME/$rel" 2>/dev/null || true',
+        '    chown -R "$POLARIS_RUNAS" "$(dirname "$POLARIS_HOME/$rel")" 2>/dev/null || true',
+        "  fi",
+        '  unset "$name"',
+        "done",
         "} >/dev/null 2>&1",
         "dir=$(mktemp -d /tmp/polaris-review.XXXXXX)",
         'git init -q "$dir/src" && cd "$dir/src" || exit 3',
@@ -327,6 +345,10 @@ export function reviewerEnv(input: ReviewEnvInput, home: { user: string; home: s
     const env: Record<string, string> = {
         ...input.credentials,
         ...command.env,
+        POLARIS_CREDENTIAL_FILES: input.cli.credentials
+            .filter((credential) => credential.file)
+            .map((credential) => `${credential.env}=${credential.file}`)
+            .join(" "),
         POLARIS_RUNAS: home.user,
         POLARIS_HOME: home.home,
         POLARIS_REVIEW_REPO: input.repoFullName,
