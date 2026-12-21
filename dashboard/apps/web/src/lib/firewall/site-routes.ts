@@ -13,10 +13,10 @@ import type { AppRoute } from "@/lib/deploy/router";
 import { reachable } from "@/lib/safe-fetch";
 import { resolveSiteWafBatch } from "@/lib/waf-service";
 import { challengeActive } from "@/lib/deploy/edge-state";
-import { MIN_TLS_VERSIONS, normalizeOrigin, siteProgress, type MinTls, type TlsMode } from "./protected-site";
+import { tunnelDial } from "./site-connector";
+import { SITE_ROUTE_PREFIX, MIN_TLS_VERSIONS, normalizeOrigin, siteProgress, type MinTls, type TlsMode } from "./protected-site";
 
-/** The id prefix every protected site's route carries. */
-export const SITE_ROUTE_PREFIX = "site-";
+export { SITE_ROUTE_PREFIX };
 
 /** What a site's route is built from. */
 export interface RoutableSite {
@@ -27,6 +27,10 @@ export interface RoutableSite {
     readonly minTls: string;
     readonly mode: string;
     readonly enabled: boolean;
+    /** Tunnel mode: the share whose public end the edge dials, and when its connector
+     *  was first seen. */
+    readonly shareId?: string | null;
+    readonly connectorOkAt?: Date | null;
     readonly edgeConfig: string | null;
     readonly dnsOkAt: Date | null;
     readonly certOkAt: Date | null;
@@ -58,7 +62,13 @@ export function siteRoute(site: RoutableSite, context: SiteRouteContext): AppRou
     if (!progress.routed) return null;
     const origin = normalizeOrigin(site.originUrl);
     if (!origin) return null;
-    const tlsMode = site.tlsMode as TlsMode;
+    // A tunnel is dialed at its public end - a container on the proxy network - and
+    // never at the origin, whose address may be private and is not Polaris's to dial.
+    const tunnel = site.mode === "tunnel";
+    if (tunnel && !site.shareId) return null;
+    const dial = tunnel ? tunnelDial(site.shareId!) : null;
+    // The origin's certificate cannot be matched to a name the edge does not dial.
+    const tlsMode = (tunnel && site.tlsMode === "strict" ? "full" : site.tlsMode) as TlsMode;
     const edge = parseAppEdgeConfig(site.edgeConfig);
     const { rule } = context;
     return {
@@ -68,8 +78,12 @@ export function siteRoute(site: RoutableSite, context: SiteRouteContext): AppRou
         edge,
         challenge: context.challenge,
         certResolver: "le",
-        dialHost: origin.host.includes(":") ? `[${origin.host.replace(/^\[|\]$/g, "")}]` : origin.host,
-        dialPort: origin.port,
+        dialHost: dial
+            ? dial.host
+            : origin.host.includes(":")
+              ? `[${origin.host.replace(/^\[|\]$/g, "")}]`
+              : origin.host,
+        dialPort: dial ? dial.port : origin.port,
         origin: {
             scheme: tlsMode === "flexible" ? "http" : "https",
             verify: tlsMode === "strict",
@@ -114,7 +128,9 @@ export async function loadSiteRoutes(
     const routes: AppRoute[] = [];
     for (const site of sites) {
         const origin = normalizeOrigin(site.originUrl);
-        if (!origin || !(await reachable(origin.host))) continue;
+        if (!origin) continue;
+        // A tunnel origin is reached from the other end: there is nothing here to vet.
+        if (site.mode !== "tunnel" && !(await reachable(origin.host))) continue;
         const rule = waf.get(site.id);
         if (!rule) continue;
         const challenge = await challengeActive(
