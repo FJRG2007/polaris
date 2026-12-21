@@ -28,6 +28,7 @@ import { usePlacesT } from "../use-places-t";
 import { placesRefusalText } from "../../lib/refusal-text";
 import type { CameraView } from "../../lib/cameras";
 import { Bell, Check, Download, Link2, Loader2, Play, Star, Trash2 } from "lucide-react";
+import { copyText } from "@polaris/ui/clipboard";
 import { ImageViewer, type ViewedImage, type ViewerLabels } from "@polaris/ui/image-viewer";
 import { footageFix, type FootageReason } from "../../lib/footage-reason";
 import {
@@ -350,13 +351,10 @@ export function EventsView({
         }
     };
 
-    const copyLink = async (event: EventView) => {
-        try {
-            await navigator.clipboard.writeText(`${appUrl}/places/events?event=${event.id}`);
-            setNote(t("events.linkCopied"));
-        } catch {
-            setError(t("events.linkNotCopied"));
-        }
+    const copyLink = (event: EventView) => {
+        void copyText(`${appUrl}/places/events?event=${event.id}`).then((copied) =>
+            copied ? setNote(t("events.linkCopied")) : setError(t("events.linkNotCopied"))
+        );
     };
 
     /** Turn on recording for the camera of the event that had none. */
@@ -725,7 +723,7 @@ export function EventsView({
                                     {t("events.downloadClip")}
                                 </Item>
                             ) : null}
-                            <Item onSelect={() => void copyLink(event)}>
+                            <Item onSelect={() => copyLink(event)}>
                                 <Link2 className="size-3.5" />
                                 {t("events.copyLink")}
                             </Item>
