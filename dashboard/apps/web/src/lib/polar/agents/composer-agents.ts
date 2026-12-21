@@ -22,9 +22,10 @@ import * as core from "@polaris/core";
 import { listAgents } from "@/lib/polar/agents/store";
 import type { PolarOrg } from "@/lib/polar/shelf";
 import { latestCatalogModels } from "@/lib/agents/model-catalog";
-import { chatgptPlanModels } from "@/lib/agents/plan-models";
+import { chatgptPlanListing } from "@/lib/agents/plan-models";
 import { nativeModelsFor } from "@/lib/agents/native-models-service";
-import { polarModelOptions } from "@/lib/polar/models";
+import { polarCatalogue } from "@/lib/polar/models";
+import type { SourceProblem } from "@/lib/polar/source-problems";
 import type { AgentOption } from "@/lib/agents/agent-readiness";
 import {
     codeSourcesFor,
@@ -178,6 +179,22 @@ export interface CodeComposer {
     readonly sources: readonly CodeSource[];
     readonly personas: readonly CodePersona[];
     readonly polarPolicy: EnginePolicy;
+    /** Sources that are connected but listed nothing, with why. */
+    readonly problems?: readonly SourceProblem[];
+}
+
+/** A source's read that failed: logged here (never the secret), kept as a
+ *  problem for the screen, and an empty answer for the rest. */
+function failing<T>(
+    problems: SourceProblem[],
+    source: SourceProblem["source"],
+    empty: T
+): (error: unknown) => T {
+    return (error) => {
+        console.error(`polar: the composer could not read ${source}`, error);
+        problems.push({ source, reason: "failed" });
+        return empty;
+    };
 }
 
 export async function codeComposerFor(
@@ -185,6 +202,7 @@ export async function codeComposerFor(
     options: readonly AgentOption[],
     org?: PolarOrg
 ): Promise<CodeComposer> {
+    const problems: SourceProblem[] = [];
     const [defaults, custom, catalogue, reported, chat, plan] = await Promise.all([
         agentDefaultsFor(userId).catch(() => new Map<string, AgentWork>()),
         listAgents(userId, org).catch(() => []),
@@ -192,19 +210,25 @@ export async function codeComposerFor(
         // What each tool reported on the person's last session with it; a
         // failed read offers the index's models alone.
         nativeModelsFor(userId, [...new Set(options.map((option) => option.cli))]).catch(
-            () => new Map<string, never[]>()
+            failing(problems, "agent-models", new Map<string, never[]>())
         ),
-        // Chat's providers, whose models a key's source also offers; a failed
-        // read offers the tool's list alone.
-        polarModelOptions(userId).catch(() => []),
+        // Chat's providers, whose models a key's source also offers, with the
+        // plans and computers chat lists too (the Polar engine runs them
+        // through the gateway); a failed read offers the tool's list alone.
+        polarCatalogue(userId).catch(failing(problems, "provider-keys", [])),
         // A ChatGPT plan's own list, read from the plan so it is there right
         // after connecting, before any session has reported one.
         options.some((option) => option.cli === "codex")
-            ? chatgptPlanModels(userId).catch(() => [])
-            : Promise.resolve([])
+            ? chatgptPlanListing(userId).catch((error: unknown) => {
+                  console.error("polar: the composer could not read the ChatGPT plan", error);
+                  return { models: [], problem: "failed" as const };
+              })
+            : Promise.resolve({ models: [], problem: null })
     ]);
+    if (plan.problem) problems.push({ source: "chatgpt-plan", reason: plan.problem });
     const native = new Map(reported);
-    if (plan.length > 0 && (native.get("codex") ?? []).length === 0) native.set("codex", plan);
+    if (plan.models.length > 0 && (native.get("codex") ?? []).length === 0)
+        native.set("codex", plan.models);
     const policies = new Map<string, EnginePolicy>(
         [...defaults.entries()].map(([engine, work]) => [
             engine,
@@ -252,5 +276,5 @@ export async function codeComposerFor(
             }
             return { id: agent.id, name: agent.name, description: agent.description, pick };
         });
-    return { sources, personas, polarPolicy };
+    return { sources, personas, polarPolicy, problems };
 }

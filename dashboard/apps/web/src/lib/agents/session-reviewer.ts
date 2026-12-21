@@ -64,7 +64,100 @@ export type ReviewVerdict = "approved" | "changes_requested";
  *  since a review is one prompt in and one answer out with nobody at the
  *  terminal. */
 export function reviewerClis(): core.AgentCli[] {
-    return core.AGENT_CLIS.filter((cli) => (cli.headless?.length ?? 0) > 0);
+    return [...core.AGENT_CLIS.filter((cli) => (reviewFlags(cli)?.length ?? 0) > 0), core.NATIVE_AGENT];
+}
+
+/** Where a model source is reviewed: the engine that can serve it. */
+export interface ReviewEngine {
+    cli: string;
+    /** What the tool is told to run: its own model id, or `provider/model` for
+     *  the native engine, which calls the model through this Polaris. */
+    model: (name: string) => string;
+}
+
+/**
+ * The engine a connected source reviews on. The tools sign in with their
+ * vendor's own account, so a Claude plan or an Anthropic key runs on Claude
+ * Code and a ChatGPT plan or an OpenAI key on Codex; every other source (any
+ * other provider's key, local models, servers) is reached through this
+ * Polaris by its own engine, which holds no provider key.
+ */
+export function engineForSource(provider: string): ReviewEngine {
+    if (provider === "claude-subscription" || provider === "anthropic")
+        return { cli: "claude", model: (name) => name };
+    if (provider === "chatgpt-plan" || provider === "openai") return { cli: "codex", model: (name) => name };
+    return { cli: core.NATIVE_AGENT_CLI, model: (name) => (name.startsWith(`${provider}/`) ? name : `${provider}/${name}`) };
+}
+
+/** The flags one review pass runs the tool with: its own, else its headless ones. */
+export function reviewFlags(cli: core.AgentCli): readonly string[] | undefined {
+    return cli.review ?? cli.headless;
+}
+
+/** One connected source as the reviewer's picker shows it. */
+export interface ReviewSource {
+    provider: string;
+    name: string;
+    /** The engine that reviews on it. */
+    cli: string;
+    cliLabel: string;
+    /** The model ids to hand that engine, already in its own form. */
+    models: { id: string; name: string }[];
+    /** Why it cannot review right now, or null: "noModels", or a source
+     *  problem's reason ("signed-out", "expired", "unreachable", "failed"). */
+    unavailable: string | null;
+}
+
+/**
+ * The reviewer's sources, from the same catalog Polar Code lists plus the
+ * sources that are connected but listed nothing: every one is shown, and one
+ * that cannot review says why.
+ */
+export function reviewSources(
+    catalogue: readonly { provider: string; name: string; models: readonly { model: string; name: string }[] }[],
+    problems: readonly { source: string; reason: string }[],
+    sourceName: (source: string) => string
+): ReviewSource[] {
+    const rows: ReviewSource[] = catalogue.map((entry) => {
+        const engine = engineForSource(entry.provider);
+        const cli = reviewerCli(engine.cli);
+        return {
+            provider: entry.provider,
+            name: entry.name,
+            cli: engine.cli,
+            cliLabel: cli?.label ?? engine.cli,
+            models: entry.models.map((model) => ({ id: engine.model(model.model), name: model.name })),
+            unavailable: cli ? (entry.models.length === 0 ? "noModels" : null) : "noEngine"
+        };
+    });
+    for (const problem of problems) {
+        if (rows.some((row) => row.provider === problem.source)) continue;
+        const engine = engineForSource(problem.source);
+        rows.push({
+            provider: problem.source,
+            name: sourceName(problem.source),
+            cli: engine.cli,
+            cliLabel: reviewerCli(engine.cli)?.label ?? engine.cli,
+            models: [],
+            unavailable: problem.reason
+        });
+    }
+    return rows;
+}
+
+/** The variables the native engine starts with for one review pass: the
+ *  model call goes to this Polaris under the pass's own key. */
+export function nativeReviewEnv(input: { baseUrl: string; token: string; model: string | null; bundleRoute: string }): Record<string, string> {
+    const base = input.baseUrl.replace(/\/+$/, "");
+    return {
+        POLARIS_URL: base,
+        POLARIS_SESSION_TOKEN: input.token,
+        POLARIS_MODEL: input.model && core.SAFE_MODEL_ID.test(input.model) ? input.model : "auto",
+        POLARIS_PLACE: "container",
+        POLARIS_STATE_DIR: "/tmp/polaris-review-state",
+        POLARIS_AS_ROOT: "yes",
+        POLARIS_NATIVE_BUNDLE: `${base}${input.bundleRoute}`
+    };
 }
 
 export function reviewerCli(id: string | null | undefined): core.AgentCli | null {
@@ -257,14 +350,16 @@ function quote(value: string): string {
  * when none is (a home that never ran this tool).
  */
 export function reviewerCommand(cli: core.AgentCli, model: string | null): { line: string; env: Record<string, string> } {
-    const args = [...(cli.launchArgs ?? []), ...(cli.headless ?? [])];
+    const args = [...(cli.launchArgs ?? []), ...(reviewFlags(cli) ?? [])];
     const env: Record<string, string> = {};
     if (model && core.SAFE_MODEL_ID.test(model)) {
         if (cli.model?.flag) args.push(cli.model.flag, model);
         else if (cli.model?.env) env[cli.model.env] = model;
     }
     const names = cli.binaries.map(quote).join(" ");
-    const find = `for b in ${names}; do if command -v "$b" >/dev/null 2>&1; then exec "$b" ${args.map(quote).join(" ")}; fi; done`;
+    // The native engine's launcher is in the state folder its install made.
+    const path = cli.id === core.NATIVE_AGENT_CLI ? 'PATH="$POLARIS_STATE_DIR/bin:$PATH"; export PATH; ' : "";
+    const find = `${path}for b in ${names}; do if command -v "$b" >/dev/null 2>&1; then exec "$b" ${args.map(quote).join(" ")}; fi; done`;
     const line = [
         find,
         ...(cli.install ? [`{ ${cli.install} ; } >/dev/null 2>&1 < /dev/null`, find] : []),
@@ -282,11 +377,26 @@ export function reviewerCommand(cli: core.AgentCli, model: string | null): { lin
  * by one fetch and unset; hooks are off; the tool runs as the agent account
  * in a directory the worker's checkout is not in.
  */
-export function reviewerScript(accountSetup: string): string {
+export function reviewerScript(accountSetup: string, nativeSetup: readonly string[] = []): string {
     return [
         "set -u",
         "{",
         accountSetup,
+        // The native engine is fetched from this Polaris, as a session's boot does.
+        ...nativeSetup,
+        // A login the tool keeps in a file (Codex's ChatGPT plan), put where
+        // it reads it, as a session's boot does; the value leaves the environment.
+        "for pair in $POLARIS_CREDENTIAL_FILES; do",
+        '  name=$(printf %s "$pair" | cut -d= -f1); rel=$(printf %s "$pair" | cut -d= -f2-)',
+        '  value=$(printenv "$name" 2>/dev/null || true)',
+        '  if [ -n "$value" ] && [ -n "$POLARIS_HOME" ] && [ ! -s "$POLARIS_HOME/$rel" ]; then',
+        '    mkdir -p "$(dirname "$POLARIS_HOME/$rel")"',
+        '    printf %s "$value" | base64 -d > "$POLARIS_HOME/$rel" 2>/dev/null || rm -f "$POLARIS_HOME/$rel"',
+        '    chmod 0600 "$POLARIS_HOME/$rel" 2>/dev/null || true',
+        '    chown -R "$POLARIS_RUNAS" "$(dirname "$POLARIS_HOME/$rel")" 2>/dev/null || true',
+        "  fi",
+        '  unset "$name"',
+        "done",
         "} >/dev/null 2>&1",
         "dir=$(mktemp -d /tmp/polaris-review.XXXXXX)",
         'git init -q "$dir/src" && cd "$dir/src" || exit 3',
@@ -310,6 +420,8 @@ export interface ReviewEnvInput extends PromptInput {
     auth: string;
     /** The tool's sign-in, as a session of it would get it. */
     credentials: Record<string, string>;
+    /** What the native engine starts with (`nativeReviewEnv`), for that engine only. */
+    native?: Record<string, string>;
 }
 
 const BRANCH = /^[A-Za-z0-9._/-]{1,255}$/;
@@ -327,6 +439,11 @@ export function reviewerEnv(input: ReviewEnvInput, home: { user: string; home: s
     const env: Record<string, string> = {
         ...input.credentials,
         ...command.env,
+        ...(input.native ?? {}),
+        POLARIS_CREDENTIAL_FILES: input.cli.credentials
+            .filter((credential) => credential.file)
+            .map((credential) => `${credential.env}=${credential.file}`)
+            .join(" "),
         POLARIS_RUNAS: home.user,
         POLARIS_HOME: home.home,
         POLARIS_REVIEW_REPO: input.repoFullName,

@@ -37,6 +37,8 @@ import {
     MenuSearch
 } from "@polaris/ui";
 import { SheetMenuItem } from "@/components/polar/elements/sheet-menu";
+import { SourceProblemNotes } from "@/components/polar/elements/source-problem-notes";
+import type { SourceProblem } from "@/lib/polar/source-problems";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
 import type { RouteAliasEntry } from "@/lib/polar/routing";
@@ -73,6 +75,7 @@ export interface ModelSelectorProvider {
 
 /** The mark a provider draws: the free tier is OpenCode Zen's. */
 function logoSlug(provider: string): string {
+    if (provider === "chatgpt-plan") return "openai";
     return provider === ZEN_FREE_SLUG ? "opencode" : provider;
 }
 
@@ -416,9 +419,12 @@ export function ModelSelector({
     triggerContent,
     effort = null,
     focus = null,
-    onFocusClear
+    onFocusClear,
+    problems = null
 }: {
     providers: ModelSelectorProvider[];
+    /** Sources that are connected but listed nothing, with why. */
+    problems?: readonly SourceProblem[] | null;
     /** The routing aliases offered under Automatic (`auto:fast`, a profile). */
     routes?: readonly RouteAliasEntry[];
     choice: ModelChoice | null;
@@ -629,6 +635,7 @@ export function ModelSelector({
                         <DropdownMenuSeparator />
                     </>
                 ) : null}
+                {!ordering && !searching ? <SourceProblemNotes problems={problems} /> : null}
                 {!ordering && searching && found.length === 0 ? (
                     <p className="px-2 py-3 text-center text-xs text-muted-foreground">
                         {t("picker.noMatch")}

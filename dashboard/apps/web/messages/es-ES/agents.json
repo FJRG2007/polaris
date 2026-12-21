@@ -636,6 +636,18 @@
             "tool": "Herramienta",
             "off": "Sin revisor",
             "model": "Modelo del revisor",
+            "source": "Origen",
+            "sourceOwn": "La sesión de la herramienta",
+            "sourceVia": "{name} (revisa con {tool})",
+            "sourceBlocked": "{name}: {reason}",
+            "sourceReasons": {
+                "noModels": "no lista modelos",
+                "noEngine": "sin herramienta que revise",
+                "signed-out": "sin sesión",
+                "expired": "sesión caducada, reconéctala en Ajustes",
+                "unreachable": "no responde",
+                "failed": "no se pudo leer"
+            },
             "modelPlaceholder": "Por defecto",
             "save": "Guardar",
             "again": "Nueva revisión",

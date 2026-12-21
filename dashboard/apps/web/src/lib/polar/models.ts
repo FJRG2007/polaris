@@ -118,6 +118,8 @@ import { TRIED_MOST, type FailureKind } from "@/lib/polar/provider-failure";
 import { CLAUDE_SUBSCRIPTION_PROVIDER } from "@/lib/polar/claude-subscription/turns";
 import { subscriptionRouteFor } from "@/lib/polar/claude-subscription/route";
 import { subscriptionLanguageModel } from "@/lib/polar/claude-subscription/model";
+import { CHATGPT_PLAN_PROVIDER, chatgptPlanLanguageModel, chatgptPlanProvider } from "@/lib/polar/chatgpt-plan/model";
+import { chatgptPlanListing } from "@/lib/agents/plan-models";
 import * as localModels from "@/lib/polar/local-models/catalogue";
 import * as serverModels from "@/lib/polar/server-models/rows";
 
@@ -255,10 +257,17 @@ export function subscriptionProvider(name = "Claude", note?: string): PolarProvi
 export async function withSubscription(
     userId: string,
     options: PolarProviderOption[],
-    words?: { name: string; note: string; local?: string; servers?: string },
+    words?: {
+        name: string;
+        note: string;
+        local?: string;
+        servers?: string;
+        plan?: string;
+        planNote?: string;
+    },
     access?: Pick<PolarAccess, "servers">
 ): Promise<PolarProviderOption[]> {
-    const [route, local, servers] = await Promise.all([
+    const [route, local, servers, plan] = await Promise.all([
         subscriptionRouteFor(userId).catch(() => ({ kind: "none" }) as const),
         localModels.localModelRunners(userId).catch(() => []),
         // The models on the deployment's own servers, for whoever `polar.servers` lets in.
@@ -266,7 +275,13 @@ export async function withSubscription(
             ? import("@/lib/polar/local-models/runtime")
                   .then((runtime) => runtime.pickerEntries())
                   .catch(() => [])
-            : Promise.resolve([])
+            : Promise.resolve([]),
+        // The ChatGPT plan's models, read from the plan itself. A plan that
+        // cannot be read lists nothing here; the picker's route says why
+        // (`sourceProblemsFor`).
+        chatgptPlanListing(userId)
+            .then((listing) => listing.models)
+            .catch(() => [])
     ]);
     // Claude Code is fetched ahead of the first turn that runs it here.
     if (route.kind === "server") {
@@ -279,9 +294,24 @@ export async function withSubscription(
     return [
         ...options,
         ...(route.kind !== "none" ? [subscriptionProvider(words?.name, words?.note)] : []),
+        ...(plan.length > 0 ? [chatgptPlanProvider(plan, words?.plan, words?.planNote)] : []),
         ...(served ? [served] : []),
         ...(onServers ? [onServers] : [])
     ];
+}
+
+/** Every model this person can use in Polar, whatever pays for it: their
+ *  keys, then the plans and computers and servers they connected. What the
+ *  picker, Code's session start and the gateway all list, from one place. */
+export async function polarCatalogue(
+    userId: string,
+    access?: PolarAccess,
+    words?: Parameters<typeof withSubscription>[2],
+    options: { waitForWindows?: boolean } = {}
+): Promise<PolarProviderOption[]> {
+    const granted = access ?? (await polarAccessFor(userId));
+    const keyed = await polarModelOptions(userId, granted, options);
+    return withSubscription(userId, keyed, words, granted);
 }
 
 /**
@@ -322,9 +352,10 @@ export function subscriptionModelFor(
 }
 
 /** Whether a provider is answered by the person's own computer, with no key. */
-function onComputer(provider: string): boolean {
+export function onComputer(provider: string): boolean {
     return (
         provider === CLAUDE_SUBSCRIPTION_PROVIDER ||
+        provider === CHATGPT_PLAN_PROVIDER ||
         provider === localModels.LOCAL_MODELS_PROVIDER ||
         // Not a computer, but the same: no key, the deployment's own server answers.
         provider === serverModels.SERVER_MODELS_PROVIDER
@@ -1259,7 +1290,9 @@ function entryOf(
                     )
                   : option.provider === CLAUDE_SUBSCRIPTION_PROVIDER
                     ? subscriptionLanguageModel(userId, option.model)
-                    : languageModel(
+                    : option.provider === CHATGPT_PLAN_PROVIDER
+                      ? chatgptPlanLanguageModel(userId, option.model)
+                      : languageModel(
                           credential,
                           option.model,
                           freeVariantOf(option.provider, option.model, models),

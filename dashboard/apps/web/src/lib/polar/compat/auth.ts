@@ -23,6 +23,14 @@
 
 import { authenticateApiKey } from "@/lib/api-key-auth";
 import { nativeSessionForToken } from "@/lib/agents/session-service";
+
+/** A native session's token, or the key of a review pass on the native engine. */
+async function nativeOrReviewSession(token: string): Promise<{ id: string; userId: string } | null> {
+    const session = await nativeSessionForToken(token);
+    if (session || !token.startsWith("rv.")) return session;
+    const { reviewForToken } = await import("@/lib/agents/session-reviewer-service");
+    return reviewForToken(token);
+}
 import { polarAccessFor, type PolarAccess } from "@/lib/polar/access";
 import {
     compatError,
@@ -171,7 +179,7 @@ export async function compatCaller(
     const authorized = withBearer(options.gemini ? withGeminiKey(request) : request);
     const principal = await authenticateApiKey(authorized);
     if (!principal) {
-        const session = await nativeSessionForToken(bearerOf(authorized)).catch(
+        const session = await nativeOrReviewSession(bearerOf(authorized)).catch(
             (error: unknown) => {
                 console.error("[polar] native session token lookup failed", error);
                 return null;

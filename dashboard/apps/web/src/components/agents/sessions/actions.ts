@@ -1841,6 +1841,9 @@ const REVIEWS_SHOWN = 5;
 export interface SessionReviewerView {
     /** The tools that can review, for the picker. */
     options: { id: string; label: string }[];
+    /** Every connected model source, each with the engine that reviews on it
+     *  and why it cannot, when it cannot. */
+    sources: reviewer.ReviewSource[];
     cli: string | null;
     model: string | null;
     /** Whether this reader may change the repository's reviewer: its owner only. */
@@ -1859,6 +1862,20 @@ export interface SessionReviewerView {
         fedBack: boolean;
         startedAt: string;
     }[];
+}
+
+async function reviewerSourcesFor(userId: string): Promise<reviewer.ReviewSource[]> {
+    try {
+        const [{ polarCatalogue }, { planProblemsFor }] = await Promise.all([
+            import("@/lib/polar/models"),
+            import("@/lib/polar/source-problems-read")
+        ]);
+        const [catalogue, problems] = await Promise.all([polarCatalogue(userId), planProblemsFor(userId)]);
+        return reviewer.reviewSources(catalogue, problems, (source) => (source === "chatgpt-plan" ? "ChatGPT" : source));
+    } catch (error) {
+        console.error("[session-reviewer] the model sources could not be listed", error);
+        return [];
+    }
 }
 
 /** The repository's reviewer and the latest passes over this session's pull request. */
@@ -1903,6 +1920,7 @@ export async function sessionReviewerAction(
     return {
         view: {
             options: reviewer.reviewerClis().map((cli) => ({ id: cli.id, label: cli.label })),
+            sources: await reviewerSourcesFor(user.id),
             cli: reviewer.reviewerCli(repo.sessionReviewer)?.id ?? null,
             model: repo.sessionReviewerModel,
             canEdit: repo.ownerId === user.id,

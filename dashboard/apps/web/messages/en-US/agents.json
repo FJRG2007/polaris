@@ -636,6 +636,18 @@
             "tool": "Reviewer tool",
             "off": "No reviewer",
             "model": "Reviewer model",
+            "source": "Model source",
+            "sourceOwn": "The tool's own sign-in",
+            "sourceVia": "{name} (reviews with {tool})",
+            "sourceBlocked": "{name}: {reason}",
+            "sourceReasons": {
+                "noModels": "lists no models",
+                "noEngine": "no tool can review on it",
+                "signed-out": "signed out",
+                "expired": "sign-in expired, reconnect it in Settings",
+                "unreachable": "not reachable",
+                "failed": "could not be read"
+            },
             "modelPlaceholder": "Tool default",
             "save": "Save",
             "again": "Review again",

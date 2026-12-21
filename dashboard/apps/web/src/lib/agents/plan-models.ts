@@ -7,8 +7,8 @@
  * base `CHATGPT_CODEX_BASE_URL` in `codex-rs/model-provider-info`). A model is
  * offered when its `visibility` is "list", best `priority` first. The server
  * never refreshes the token: the CLI owns that rotation, so a token that has
- * lapsed answers 401 and the list is simply empty until the next session
- * reports its own.
+ * lapsed answers 401. That is reported as a problem (`ChatgptPlanListing`),
+ * never as a plain empty list, so the screen can say "sign-in expired".
  *
  * Server-only.
  */
@@ -16,6 +16,8 @@
 import { signinSecretFor } from "@/lib/agents/model-keys";
 import type { NativeModel } from "@/lib/agents/native-models";
 import { loginRequest, type LoginRequest } from "@/lib/agents/provider-login-http";
+import { jwtClaims } from "@/lib/agents/signin-direct";
+import type { ProblemReason } from "@/lib/polar/source-problems";
 
 const CODEX_MODELS_URL = "https://chatgpt.com/backend-api/codex/models";
 
@@ -24,12 +26,21 @@ const CODEX_MODELS_URL = "https://chatgpt.com/backend-api/codex/models";
 const CLIENT_VERSION = "0.174.0";
 
 const FOUND_TTL_MS = 5 * 60_000;
-const MISSED_TTL_MS = 60_000;
+/** A failure is looked at again soon: a reconnect or a blip should not hide
+ *  the plan for minutes. */
+const MISSED_TTL_MS = 10_000;
 const MAX_CACHED = 200;
+
+/** What the plan offers, or why it offers nothing. `problem` is null when no
+ *  plan is connected (nothing to report) or the list was read. */
+export interface ChatgptPlanListing {
+    readonly models: NativeModel[];
+    readonly problem: ProblemReason | null;
+}
 
 interface Cached {
     readonly at: number;
-    readonly models: readonly NativeModel[];
+    readonly listing: ChatgptPlanListing;
 }
 
 const cache = new Map<string, Cached>();
@@ -71,35 +82,72 @@ export function planCredential(stored: string): { token: string; accountId: stri
     }
 }
 
+/** Whether the access token's own `exp` has passed (a token that does not
+ *  say is tried, and the provider answers). Pure. */
+export function planTokenLapsed(token: string, now: number): boolean {
+    const exp = jwtClaims(token).exp;
+    return typeof exp === "number" && exp * 1000 <= now;
+}
+
+/** The reason a `/models` answer is not a list, from its status. Pure. */
+export function planProblemFor(status: number): ProblemReason {
+    return status === 401 || status === 403 ? "expired" : status >= 500 || status === 429 ? "unreachable" : "failed";
+}
+
 /**
- * What this person's ChatGPT plan offers, or an empty list when there is no plan
- * connected, the token has lapsed, or ChatGPT could not be reached.
+ * What this person's ChatGPT plan offers, and when it offers nothing, why. No
+ * plan connected is `{ models: [], problem: null }`; a lapsed token, a refusal,
+ * an unreachable ChatGPT or an answer without models carries its reason. Each
+ * failure is logged on the server (never the token) and cached only briefly.
  */
+export async function chatgptPlanListing(
+    userId: string,
+    request: LoginRequest = loginRequest,
+    now: number = Date.now()
+): Promise<ChatgptPlanListing> {
+    const stored = await signinSecretFor(userId, "CODEX_CHATGPT_AUTH");
+    if (!stored) return { models: [], problem: null };
+    const credential = planCredential(stored);
+    if (!credential) return { models: [], problem: "signed-out" };
+    const hit = cache.get(credential.token);
+    if (hit && now - hit.at < (hit.listing.problem === null ? FOUND_TTL_MS : MISSED_TTL_MS)) {
+        return { models: [...hit.listing.models], problem: hit.listing.problem };
+    }
+    let listing: ChatgptPlanListing;
+    if (planTokenLapsed(credential.token, now)) {
+        listing = { models: [], problem: "expired" };
+    } else {
+        try {
+            const response = await request(`${CODEX_MODELS_URL}?client_version=${CLIENT_VERSION}`, {
+                method: "GET",
+                headers: {
+                    authorization: `Bearer ${credential.token}`,
+                    accept: "application/json",
+                    ...(credential.accountId ? { "chatgpt-account-id": credential.accountId } : {})
+                }
+            });
+            if (response.status >= 200 && response.status < 300) {
+                const models = parsePlanModels(response.json);
+                listing = { models, problem: models.length > 0 ? null : "failed" };
+            } else {
+                listing = { models: [], problem: planProblemFor(response.status) };
+            }
+        } catch {
+            listing = { models: [], problem: "unreachable" };
+        }
+    }
+    if (listing.problem) console.warn(`polar: the ChatGPT plan's models could not be listed (${listing.problem})`);
+    if (cache.size >= MAX_CACHED) cache.clear();
+    cache.set(credential.token, { at: now, listing });
+    return { models: [...listing.models], problem: listing.problem };
+}
+
+/** What this person's ChatGPT plan offers, an empty list when it offers none
+ *  (`chatgptPlanListing` says why). */
 export async function chatgptPlanModels(
     userId: string,
     request: LoginRequest = loginRequest,
     now: number = Date.now()
 ): Promise<NativeModel[]> {
-    const stored = await signinSecretFor(userId, "CODEX_CHATGPT_AUTH");
-    const credential = stored ? planCredential(stored) : null;
-    if (!credential) return [];
-    const hit = cache.get(credential.token);
-    if (hit && now - hit.at < (hit.models.length > 0 ? FOUND_TTL_MS : MISSED_TTL_MS)) return [...hit.models];
-    let models: NativeModel[] = [];
-    try {
-        const response = await request(`${CODEX_MODELS_URL}?client_version=${CLIENT_VERSION}`, {
-            method: "GET",
-            headers: {
-                authorization: `Bearer ${credential.token}`,
-                accept: "application/json",
-                ...(credential.accountId ? { "chatgpt-account-id": credential.accountId } : {})
-            }
-        });
-        if (response.status >= 200 && response.status < 300) models = parsePlanModels(response.json);
-    } catch {
-        models = [];
-    }
-    if (cache.size >= MAX_CACHED) cache.clear();
-    cache.set(credential.token, { at: now, models });
-    return [...models];
+    return (await chatgptPlanListing(userId, request, now)).models;
 }

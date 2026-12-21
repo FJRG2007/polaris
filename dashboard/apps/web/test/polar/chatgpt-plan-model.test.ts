@@ -1,0 +1,128 @@
+/**
+ * Polar Chat on a ChatGPT plan: the request goes to Codex's backend with the
+ * plan's token and account, the system prompt in `instructions`, nothing
+ * stored, and a streamed answer comes back as the turn's reply. Only the
+ * network is replaced.
+ */
+
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { streamText, type LanguageModel } from "ai";
+
+const state = vi.hoisted(() => ({
+    secret: null as string | null,
+    calls: [] as { url: string; headers: Headers; body: Record<string, unknown> }[],
+    status: 200
+}));
+
+vi.mock("@/lib/agents/model-keys", () => ({ signinSecretFor: vi.fn(async () => state.secret) }));
+
+const sse = (events: object[]) =>
+    events.map((event) => `event: ${(event as { type: string }).type}\ndata: ${JSON.stringify(event)}\n\n`).join("");
+
+const REPLY = sse([
+    { type: "response.created", response: { id: "resp_1", created_at: 1, model: "gpt-plan" } },
+    { type: "response.output_item.added", output_index: 0, item: { type: "message", id: "msg_1", role: "assistant", content: [] } },
+    { type: "response.output_text.delta", item_id: "msg_1", output_index: 0, content_index: 0, delta: "hola" },
+    { type: "response.output_item.done", output_index: 0, item: { type: "message", id: "msg_1", role: "assistant", content: [{ type: "output_text", text: "hola" }] } },
+    { type: "response.completed", response: { id: "resp_1", usage: { input_tokens: 3, output_tokens: 1 } } }
+]);
+
+vi.mock("@/lib/safe-fetch", () => ({
+    configuredFetch: () => async (input: RequestInfo | URL, init?: RequestInit) => {
+        state.calls.push({
+            url: String(input),
+            headers: new Headers(init?.headers),
+            body: JSON.parse(String(init?.body ?? "{}"))
+        });
+        return new Response(state.status === 200 ? REPLY : "{}", {
+            status: state.status,
+            headers: { "content-type": state.status === 200 ? "text/event-stream" : "application/json" }
+        });
+    }
+}));
+
+import { chatgptPlanLanguageModel, chatgptPlanProvider, codexRequestBody, CHATGPT_PLAN_PROVIDER } from "@/lib/polar/chatgpt-plan/model";
+
+const authFile = (tokens: Record<string, unknown>) => Buffer.from(JSON.stringify({ tokens })).toString("base64");
+
+/** One streamed call straight on the model: a refusal rejects with its status. */
+const askOnce = (model: LanguageModel) =>
+    (model as unknown as { doStream: (options: unknown) => Promise<unknown> }).doStream({
+        prompt: [{ role: "user", content: [{ type: "text", text: "hi" }] }]
+    });
+
+beforeEach(() => {
+    state.secret = authFile({ access_token: "plan-token", account_id: "acct-9" });
+    state.calls = [];
+    state.status = 200;
+});
+
+describe("chatgptPlanProvider", () => {
+    it("lists the plan's models under its own provider, paid by the person's plan", () => {
+        const provider = chatgptPlanProvider([{ id: "gpt-plan", name: "GPT Plan", provider: "openai" }], "ChatGPT (your plan)", "note");
+        expect(provider.provider).toBe(CHATGPT_PLAN_PROVIDER);
+        expect(provider.payers).toEqual(["own"]);
+        expect(provider.note).toBe("note");
+        expect(provider.models.map((model) => [model.provider, model.model, model.name])).toEqual([[CHATGPT_PLAN_PROVIDER, "gpt-plan", "GPT Plan"]]);
+    });
+});
+
+describe("codexRequestBody", () => {
+    it("moves the system prompt to instructions, stores nothing, and drops what the backend refuses", () => {
+        const out = JSON.parse(
+            codexRequestBody(
+                JSON.stringify({
+                    model: "m",
+                    max_output_tokens: 10,
+                    temperature: 0.2,
+                    input: [
+                        { role: "system", content: "Be brief." },
+                        { role: "user", content: [{ type: "input_text", text: "hi" }] }
+                    ]
+                })
+            )
+        );
+        expect(out.instructions).toBe("Be brief.");
+        expect(out.input).toEqual([{ role: "user", content: [{ type: "input_text", text: "hi" }] }]);
+        expect(out.store).toBe(false);
+        expect(out.stream).toBe(true);
+        expect(out.include).toContain("reasoning.encrypted_content");
+        expect(out).not.toHaveProperty("max_output_tokens");
+        expect(out).not.toHaveProperty("temperature");
+    });
+
+    it("gives instructions even for a turn with no system prompt, and leaves non-JSON alone", () => {
+        expect(JSON.parse(codexRequestBody('{"input":[]}')).instructions).not.toBe("");
+        expect(codexRequestBody("not json")).toBe("not json");
+    });
+});
+
+describe("a turn on a ChatGPT plan model", () => {
+    it("answers 'hola' from Codex's backend with the plan's token and account", async () => {
+        // The way Polar's chat runs a turn: streamed.
+        const result = streamText({
+            model: chatgptPlanLanguageModel("user-1", "gpt-plan"),
+            system: "Be brief.",
+            prompt: "Say hola"
+        });
+        expect(await result.text).toBe("hola");
+        const call = state.calls[0]!;
+        expect(call.url).toBe("https://chatgpt.com/backend-api/codex/responses");
+        expect(call.headers.get("authorization")).toBe("Bearer plan-token");
+        expect(call.headers.get("chatgpt-account-id")).toBe("acct-9");
+        expect(call.body.instructions).toBe("Be brief.");
+        expect(call.body.store).toBe(false);
+        expect(call.body.model).toBe("gpt-plan");
+    });
+
+    it("fails as a refused sign-in, without leaving the server, when the plan is gone", async () => {
+        state.secret = null;
+        await expect(askOnce(chatgptPlanLanguageModel("user-1", "gpt-plan"))).rejects.toMatchObject({ statusCode: 401 });
+        expect(state.calls).toHaveLength(0);
+    });
+
+    it("surfaces the backend's refusal as a failure of that status", async () => {
+        state.status = 401;
+        await expect(askOnce(chatgptPlanLanguageModel("user-1", "gpt-plan"))).rejects.toMatchObject({ statusCode: 401 });
+    });
+});

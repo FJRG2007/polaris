@@ -156,9 +156,18 @@ describe("the container", () => {
         expect(unsafe.line).not.toContain("rm -rf");
     });
 
-    it("only offers tools with a headless mode", () => {
+    it("only offers tools with a headless or review mode", () => {
         expect(reviewer.reviewerClis().length).toBeGreaterThan(0);
-        for (const cli of reviewer.reviewerClis()) expect(cli.headless?.length).toBeGreaterThan(0);
+        for (const cli of reviewer.reviewerClis()) expect(reviewer.reviewFlags(cli)?.length).toBeGreaterThan(0);
+    });
+
+    it("offers Codex, read-only, with the prompt on stdin", () => {
+        const codex = reviewer.reviewerCli("codex");
+        expect(codex).not.toBeNull();
+        const command = reviewer.reviewerCommand(codex!, null).line;
+        expect(command).toContain("'exec' '--sandbox' 'read-only'");
+        expect(command).toContain("'-'");
+        expect(command).not.toContain("dangerously");
     });
 });
 
@@ -186,6 +195,7 @@ function deps(over: Partial<ReviewerDeps> = {}): ReviewerDeps & { calls: Record<
         create: track("create", async () => "rev-1"),
         cloneAuth: track("cloneAuth", async () => "Authorization: Basic eA=="),
         credentials: track("credentials", async () => ({})),
+        nativeEnv: track("nativeEnv", async () => ({})),
         start: track("start", async () => undefined),
         containerState: track("containerState", async () => "stopped" as const),
         logs: track("logs", async () => ""),
@@ -331,5 +341,117 @@ describe("sweepReviews", () => {
         await sweepReviews(d);
         expect(d.calls.finish![0]![1]).toMatchObject({ state: "failed", error: "no_result" });
         expect(d.calls.enqueue).toBeUndefined();
+    });
+});
+
+describe("a review on a ChatGPT plan", () => {
+    const PLAN = Buffer.from(JSON.stringify({ tokens: { access_token: "t", account_id: "a" } })).toString("base64");
+
+    it("is started by a pull request event on Codex, signed in with the plan's file", async () => {
+        const d = deps({
+            session: async () => ({
+                state: "running",
+                ownerId: "u1",
+                hostId: null,
+                sharedHome: false,
+                autoFeedback: true,
+                repoFullName: "acme/app",
+                reviewer: { cli: "codex", model: null }
+            }),
+            // What a session's own selection yields for an account holding a ChatGPT plan.
+            credentials: async (_owner, cli) => ({ CODEX_CHATGPT_AUTH: cli.id === "codex" ? PLAN : "" })
+        });
+        const outcome = await requestReview({ sessionId: "s1", number: 4, trigger: "auto" }, d);
+        expect(outcome).toEqual({ started: true, reviewId: "rev-1" });
+        const [, name, env] = d.calls.start![0] as [unknown, string, Record<string, string>];
+        expect(name).toMatch(/^polaris-review-/);
+        expect(env.CODEX_CHATGPT_AUTH).toBe(PLAN);
+        expect(env.POLARIS_CREDENTIAL_FILES).toBe("CODEX_CHATGPT_AUTH=.codex/auth.json");
+        const run = Buffer.from(env.POLARIS_REVIEW_RUN!, "base64").toString("utf8");
+        expect(run).toContain("'codex'");
+        expect(run).toContain("'exec'");
+        expect(d.calls.create![0]![0]).toMatchObject({ cli: "codex" });
+    });
+
+    it("puts the plan's file where Codex reads it before the review, and keeps it out of the tool's environment", () => {
+        const script = reviewer.reviewerScript(": setup");
+        expect(script).toContain("POLARIS_CREDENTIAL_FILES");
+        expect(script.indexOf("base64 -d")).toBeLessThan(script.indexOf("as_agent"));
+        expect(script).toContain('unset "$name"');
+    });
+});
+
+describe("a review on every kind of source", () => {
+    const sessionOn = (cli: string, model: string | null) =>
+        deps({
+            session: async () => ({
+                state: "running",
+                ownerId: "u1",
+                hostId: null,
+                sharedHome: false,
+                autoFeedback: true,
+                repoFullName: "acme/app",
+                reviewer: { cli, model }
+            }),
+            nativeEnv: async (id, picked) =>
+                reviewer.nativeReviewEnv({ baseUrl: "https://polaris.test/", token: `rv.${id}.sig`, model: picked, bundleRoute: "/api/agents/native/bundle" })
+        });
+    const started = async (cli: string, model: string | null) => {
+        const d = sessionOn(cli, model);
+        expect(await requestReview({ sessionId: "s1", number: 4, trigger: "auto" }, d)).toEqual({ started: true, reviewId: "rev-1" });
+        return (d.calls.start![0] as [unknown, string, Record<string, string>])[2];
+    };
+
+    it("sends each source to the engine that can serve it", () => {
+        expect(reviewer.engineForSource("claude-subscription").cli).toBe("claude");
+        expect(reviewer.engineForSource("anthropic").cli).toBe("claude");
+        expect(reviewer.engineForSource("chatgpt-plan").cli).toBe("codex");
+        expect(reviewer.engineForSource("openai").cli).toBe("codex");
+        for (const other of ["groq", "openrouter", "local-models", "server-models"])
+            expect(reviewer.engineForSource(other).cli).toBe(core.NATIVE_AGENT_CLI);
+        expect(reviewer.engineForSource("groq").model("llama-3")).toBe("groq/llama-3");
+        expect(reviewer.engineForSource("groq").model("groq/llama-3")).toBe("groq/llama-3");
+    });
+
+    it("lists every connected source, and says why one cannot review", () => {
+        const rows = reviewer.reviewSources(
+            [
+                { provider: "groq", name: "Groq", models: [{ model: "llama-3", name: "Llama 3" }] },
+                { provider: "claude-subscription", name: "Claude", models: [{ model: "sonnet", name: "Sonnet" }] },
+                { provider: "empty", name: "Empty", models: [] }
+            ],
+            [{ source: "chatgpt-plan", reason: "expired" }],
+            (source) => source
+        );
+        const by = Object.fromEntries(rows.map((row) => [row.provider, row]));
+        expect(by.groq).toMatchObject({ cli: "polaris-native", unavailable: null, models: [{ id: "groq/llama-3" }] });
+        expect(by["claude-subscription"]).toMatchObject({ cli: "claude", unavailable: null });
+        expect(by.empty!.unavailable).toBe("noModels");
+        expect(by["chatgpt-plan"]).toMatchObject({ cli: "codex", unavailable: "expired", models: [] });
+    });
+
+    it("reviews an API-key provider on the native engine, through this Polaris and not a provider key", async () => {
+        const env = await started("polaris-native", "groq/llama-3");
+        expect(env.POLARIS_MODEL).toBe("groq/llama-3");
+        expect(env.POLARIS_URL).toBe("https://polaris.test");
+        expect(env.POLARIS_SESSION_TOKEN).toMatch(/^rv\.rev-1\./);
+        expect(env.POLARIS_NATIVE_BUNDLE).toBe("https://polaris.test/api/agents/native/bundle");
+        expect(Object.keys(env).some((key) => /API_KEY|GH_TOKEN/.test(key))).toBe(false);
+        const run = Buffer.from(env.POLARIS_REVIEW_RUN!, "base64").toString("utf8");
+        expect(run).toContain("'polaris-agent'");
+        expect(run).toContain("'-p'");
+        expect(run).toContain('PATH="$POLARIS_STATE_DIR/bin:$PATH"');
+    });
+
+    it("reviews a Claude plan on Claude Code", async () => {
+        const env = await started("claude", "sonnet");
+        expect(Buffer.from(env.POLARIS_REVIEW_RUN!, "base64").toString("utf8")).toContain("'claude'");
+        expect(env).not.toHaveProperty("POLARIS_SESSION_TOKEN");
+    });
+
+    it("reviews a ChatGPT plan on Codex", async () => {
+        const env = await started("codex", null);
+        expect(Buffer.from(env.POLARIS_REVIEW_RUN!, "base64").toString("utf8")).toContain("'codex'");
+        expect(env).not.toHaveProperty("POLARIS_SESSION_TOKEN");
     });
 });

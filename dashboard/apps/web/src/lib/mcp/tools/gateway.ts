@@ -164,12 +164,12 @@ const modelsTool = defineMcpTool<z.infer<typeof modelsInput>>({
     readOnly: true,
     async run(input, caller) {
         const compat = await gatewayCaller(caller);
-        const [{ modelList }, { polarModelOptions }, { EMBEDDING_FAMILIES }] = await Promise.all([
+        const [{ modelList }, { polarCatalogue }, { EMBEDDING_FAMILIES }] = await Promise.all([
             import("@/lib/polar/compat/models"),
             import("@/lib/polar/models"),
             import("@/lib/polar/gateway/embeddings")
         ]);
-        const list = modelList(await polarModelOptions(compat.userId, compat.access));
+        const list = modelList(await polarCatalogue(compat.userId, compat.access));
         const needle = input.search?.trim().toLowerCase();
         const aliases = new Set<string>(TIER_MODEL_IDS.map((tier) => tier.id));
         const models = list.data

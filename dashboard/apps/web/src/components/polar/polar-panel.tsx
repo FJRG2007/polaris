@@ -13,6 +13,7 @@
  * one by one when the turn ends - stopping a turn keeps them.
  */
 
+import { readProblems, type SourceProblem } from "@/lib/polar/source-problems";
 import { CHAT_MODEL_PARAM, modelFromAddress } from "@/lib/polar/chat-link";
 import * as serverCommand from "@/lib/polar/server-command";
 import * as codeSteps from "@/lib/polar/code-steps";
@@ -638,6 +639,7 @@ export function PolarChat({
     // opened empty until a second click found its id already in place.
     const [opening, setOpening] = useState<UIMessage[]>([]);
     const [providers, setProviders] = useState<ModelSelectorProvider[] | null>(null);
+    const [problems, setProblems] = useState<SourceProblem[]>([]);
     // The routing aliases offered under Automatic (`auto:fast`, a profile's own).
     const [routes, setRoutes] = useState<RouteAliasEntry[]>([]);
     const [tools, setTools] = useState<Record<string, ToolDescription>>({});
@@ -1078,6 +1080,7 @@ export function PolarChat({
                 (
                     data: {
                         providers: ModelSelectorProvider[];
+                        problems?: unknown;
                         routes?: RouteAliasEntry[];
                         tools?: Record<string, ToolDescription>;
                         isAdmin: boolean;
@@ -1089,6 +1092,7 @@ export function PolarChat({
                 ) => {
                     if (!data) return setProviders([]);
                     setProviders(data.providers);
+                    setProblems(readProblems(data.problems));
                     setRoutes(Array.isArray(data.routes) ? data.routes : []);
                     setTools(data.tools ?? {});
                     setIsAdmin(data.isAdmin);
@@ -2779,6 +2783,7 @@ export function PolarChat({
                     <>
                         <ModelSelector
                             providers={providers ?? []}
+                            problems={problems}
                             routes={routes}
                             choice={choice}
                             onChoice={pickModel}
