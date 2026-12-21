@@ -626,7 +626,7 @@ export function WafEditor({
         <div className="flex flex-col gap-4">
             {description ? <p className="text-sm text-muted-foreground">{description}</p> : null}
 
-            {scopeType !== "polaris" ? (
+            {scopeType !== "polaris" && scopeType !== "site" ? (
                 <DirectAccessNotice
                     scopeType={scopeType}
                     scopeId={scopeId}

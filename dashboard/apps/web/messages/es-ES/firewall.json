@@ -545,7 +545,8 @@
         "server": "Se aplica a todos los servicios que corren en {label}, sea cual sea su proyecto.",
         "project": "Se aplica a todos los servicios de {label}, en todos los entornos.",
         "environment": "Se aplica a todos los servicios de {label}.",
-        "application": "Se aplica solo a {label}."
+        "application": "Se aplica solo a {label}.",
+        "site": "Reglas de {label}, un sitio alojado en otra parte que Polaris protege. Se suman a las de toda la instancia y nunca las relajan."
     },
     "errors": {
         "load": "No se cargó la regla del cortafuegos",
@@ -743,5 +744,128 @@
         "denied": "En la lista de bloqueadas de {scope}.",
         "lifted": "Bloqueo levantado.",
         "denySelf": "Es la dirección desde la que lees esto. Bloquearla te dejaría fuera."
+    },
+    "sites": {
+        "title": "Sitios protegidos",
+        "intro": "Pon el cortafuegos delante de un sitio alojado en otra parte. Los visitantes llegan primero a Polaris; el tráfico limpio sigue hacia tu servidor.",
+        "add": "Nuevo sitio",
+        "search": "Buscar sitios",
+        "empty": "Aún no hay sitios protegidos",
+        "emptyHint": "Añade un dominio que viva en otro servidor y lo protegerán las mismas reglas, bloqueos y límites que a tus apps.",
+        "none": "Ningún sitio coincide.",
+        "open": "Abrir",
+        "rules": "Reglas",
+        "settings": {
+            "title": "Ajustes del sitio",
+            "enabled": "Sirviendo",
+            "enabledHint": "Apagado deja de reenviar. El sitio conserva sus reglas.",
+            "save": "Guardar cambios",
+            "saved": "Guardado.",
+            "delete": "Quitar sitio",
+            "deleteTitle": "¿Quitar este sitio?",
+            "deleteBody": "{name} deja de pasar por Polaris y se borran sus reglas. El registro DNS lo cambias tú en tu registrador.",
+            "cancel": "Cancelar",
+            "danger": "Quitar"
+        },
+        "back": "Sitios",
+        "state": {
+            "setup": "Configurando",
+            "live": "Activo",
+            "off": "Parado"
+        },
+        "stepName": {
+            "dns": "DNS",
+            "certificate": "Certificado",
+            "origin": "Origen",
+            "live": "Activar"
+        },
+        "steps": "Pasos",
+        "new": {
+            "title": "Nuevo sitio",
+            "hint": "El nombre que escriben los visitantes y dónde responde tu servidor. Después verás el registro exacto que crear.",
+            "hostname": "Dominio",
+            "hostnamePlaceholder": "www.ejemplo.com",
+            "hostnameHint": "Un nombre, sin https:// ni ruta.",
+            "origin": "Tu servidor",
+            "originPlaceholder": "https://203.0.113.10",
+            "originHint": "Su dirección, con puerto si no es el 80 o el 443.",
+            "advanced": "Avanzado",
+            "tls": "Cifrado hacia tu servidor",
+            "tlsFlexible": "Flexible: HTTP sin cifrar",
+            "tlsFull": "Completo: HTTPS sin validar",
+            "tlsStrict": "Estricto: HTTPS, certificado válido",
+            "tlsHint": "Flexible envía el tráfico a tu servidor sin cifrar. Estricto exige un certificado de confianza que nombre a tu servidor.",
+            "minTls": "TLS mínimo de los visitantes",
+            "minTlsHint": "Los visitantes con software más antiguo son rechazados. 1.2 sirve a casi todos.",
+            "method": "Cómo llega el tráfico",
+            "methodDns": "Apuntar el registro DNS a Polaris",
+            "methodDnsHint": "Polaris consigue el certificado solo y reenvía a tu servidor.",
+            "submit": "Continuar",
+            "adding": "Añadiendo..."
+        },
+        "dns": {
+            "title": "Apunta el nombre a Polaris",
+            "hint": "Crea este registro donde se gestiona el DNS del dominio. Polaris lo comprueba solo y avanza cuando resuelve.",
+            "type": "Tipo",
+            "name": "Nombre",
+            "value": "Valor",
+            "noAddress": "Polaris aún no conoce su dirección pública. Indícala en Admin, Dominios, y vuelve aquí.",
+            "waiting": "Esperando el registro. Los cambios de DNS pueden tardar unos minutos.",
+            "found": "El nombre ya apunta a Polaris.",
+            "none": "El nombre aún no tiene dirección.",
+            "elsewhere": "El nombre apunta a otro sitio: {found}. Sustituye ese registro por el de arriba.",
+            "partial": "El nombre también responde con {found}. Quita esos registros para que todos lleguen a Polaris.",
+            "check": "Comprobar ya",
+            "checking": "Comprobando...",
+            "next": "Continuar"
+        },
+        "certificate": {
+            "title": "Certificado",
+            "hint": "Polaris pide el certificado solo en cuanto el nombre apunta aquí. No hay nada que hacer.",
+            "waiting": "Pidiendo el certificado. Suele tardar menos de un minuto.",
+            "ok": "Un certificado de confianza sirve este nombre.",
+            "unreachable": "El borde no respondió. Se volverá a probar.",
+            "default": "El certificado aún se está pidiendo.",
+            "name": "El certificado presentado no nombra a este sitio.",
+            "untrusted": "El certificado no es de confianza o ha caducado.",
+            "check": "Comprobar ya",
+            "checking": "Comprobando...",
+            "next": "Continuar"
+        },
+        "origin": {
+            "title": "Llega a tu servidor",
+            "hint": "Polaris envía una petición a tu servidor igual que lo hará con los visitantes.",
+            "test": "Probar conexión",
+            "testing": "Probando...",
+            "ok": "Tu servidor respondió.",
+            "okMs": "Tu servidor respondió en {ms} ms.",
+            "private": "Esa dirección es privada o interna. Polaris solo reenvía a servidores públicos.",
+            "unreachable": "Tu servidor no respondió. Revisa la dirección y que su cortafuegos deje pasar a Polaris.",
+            "timeout": "Tu servidor tardó demasiado en responder.",
+            "tls": "Se rechazó el certificado de tu servidor. Usa cifrado Completo o instala un certificado válido.",
+            "status": "Tu servidor respondió con un error ({code}).",
+            "address": "Dirección",
+            "encryption": "Cifrado",
+            "change": "Cambiar en ajustes",
+            "next": "Continuar"
+        },
+        "live": {
+            "title": "Activar",
+            "hint": "Todo está en orden. Desde ahora cada petición a este sitio pasa primero por el cortafuegos.",
+            "confirm": "Poner en marcha",
+            "isLive": "Este sitio está activo. Se le aplican reglas, bloqueos, países y límites.",
+            "openRules": "Editar sus reglas",
+            "visit": "Abrir el sitio"
+        },
+        "errors": {
+            "invalid": "Revisa el nombre del sitio y la dirección de tu servidor.",
+            "taken": "Ese nombre ya está en uso.",
+            "private": "Esa dirección es privada o interna. Polaris solo reenvía a servidores públicos.",
+            "notFound": "Ese sitio ya no existe.",
+            "order": "Termina antes los pasos anteriores.",
+            "generic": "Algo salió mal. Inténtalo de nuevo."
+        },
+        "more": "Ver más",
+        "settingsTab": "Ajustes"
     }
 }

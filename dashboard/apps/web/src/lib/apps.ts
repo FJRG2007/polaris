@@ -2833,6 +2833,12 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             keywords: ["waf", "allowlist", "denylist", "block", "access", "injection", "scope"]
         },
         {
+            label: "Sites", // i18n-ignore
+            href: "/firewall/sites",
+            icon: Globe,
+            keywords: ["domain", "proxy", "cloudflare", "external", "origin", "certificate", "dns"]
+        },
+        {
             label: "Traffic", // i18n-ignore
             href: "/firewall/traffic",
             needs: "system.manage",

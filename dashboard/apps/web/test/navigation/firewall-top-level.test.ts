@@ -16,7 +16,7 @@ interface Rule {
     permanent: boolean;
 }
 
-const SECTIONS = ["", "/traffic", "/trusted", "/bans", "/jails"] as const;
+const SECTIONS = ["", "/sites", "/traffic", "/trusted", "/bans", "/jails"] as const;
 
 describe("firewall redirects", () => {
     it("forward the old root and every sub-path, keeping the rest of the address", async () => {
@@ -56,10 +56,11 @@ describe("firewall navigation", () => {
         expect((APP_SECTIONS.apps ?? []).filter(({ href }) => href.includes("firewall"))).toEqual([]);
     });
 
-    it("has a rail page for every section, the instance-wide ones for operators only", () => {
+    it("has a rail page for every section, the instance-wide ones for operators only (sites are the caller's own)", () => {
         const rail = APP_SECTIONS.firewall ?? [];
         expect(rail.map(({ href }) => href)).toEqual(SECTIONS.map((section) => `/firewall${section}`));
         expect(rail.map(({ needs }) => needs)).toEqual([
+            undefined,
             undefined,
             "system.manage",
             "system.manage",

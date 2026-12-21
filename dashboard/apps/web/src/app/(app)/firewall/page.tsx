@@ -69,7 +69,8 @@ export default async function FirewallPage({
     // protect what they deployed; the dashboard is one application among those, and its
     // own scope is a special case they can pick when they want it.
     const known = (value: string | undefined): value is ScopeKind =>
-        value === "marketplace" || WAF_SCOPE_TYPES.includes(value as WafScopeType);
+        value === "marketplace" ||
+        (value !== "site" && WAF_SCOPE_TYPES.includes(value as WafScopeType));
     const fallback: ScopeKind = canOperate ? "global" : "project";
     let kind: ScopeKind = known(scope) ? scope : fallback;
     if (!canOperate && (kind === "polaris" || kind === "global")) kind = "project";
