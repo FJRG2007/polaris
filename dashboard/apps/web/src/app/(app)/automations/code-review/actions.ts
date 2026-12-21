@@ -148,9 +148,12 @@ export async function listAgentRepoChoices(): Promise<{
 
 /** Anything the account's own list does not hold, looked up on GitHub as the
  *  operator types. */
-export async function searchAgentRepoChoices(query: string): Promise<{ repos: GithubRepo[] }> {
+export async function searchAgentRepoChoices(
+    query: string,
+    owner?: string
+): Promise<{ repos: GithubRepo[] }> {
     const user = await requirePermission("agents.manage");
-    return { repos: await pickerRepoSearch(user.id, query, { installGaps: true }) };
+    return { repos: await pickerRepoSearch(user.id, query, { installGaps: true, owner }) };
 }
 
 /**

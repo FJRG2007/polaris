@@ -75,7 +75,7 @@ function draw(canManage = true) {
 beforeEach(() => {
     window.sessionStorage.clear();
     mocks.list.mockResolvedValue({ items: [], next: null });
-    mocks.toggle.mockResolvedValue({ on: true });
+    mocks.toggle.mockResolvedValue({ on: true, repoId: "repo-9" });
     mocks.save.mockImplementation(async (value: unknown) => ({ saved: value }));
     mocks.choices.mockResolvedValue({
         connected: true,
@@ -118,6 +118,9 @@ describe("the Code review page, first visit", () => {
             })
         );
         expect(await screen.findByText("acme/app added.")).toBeTruthy();
+        // The way on: the pages of the repository that was just connected.
+        const open = screen.getByRole("link", { name: "Open its settings" });
+        expect(open.getAttribute("href")).toBe("/polar/settings/code-review/repo-9");
         // The table is read again so the new row shows without a reload.
         await waitFor(() => expect(mocks.list.mock.calls.length).toBeGreaterThan(1));
     });

@@ -154,6 +154,11 @@ export function SectionForm({
                     <Button onClick={() => void save()} disabled={saving || !dirty || !valid}>
                         {saving ? t("rules.saving") : t("rules.save")}
                     </Button>
+                    {dirty ? (
+                        <span role="status" className={settingType.hint}>
+                            {t("repoPage.unsaved")}
+                        </span>
+                    ) : null}
                     {saved && !dirty ? (
                         <span role="status" className={settingType.hint}>
                             {t("repoPage.saved")}

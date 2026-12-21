@@ -128,7 +128,7 @@ export function ModelSection({ repo, canManage }: SectionProps) {
                     <Select
                         value={effort}
                         onValueChange={setEffort}
-                        options={steps.map((value) => ({ value, label: value }))}
+                        options={steps.map((value) => ({ value, label: t(`efforts.${value}`) }))}
                     />
                     <p className={settingType.hint}>{t("repoModel.effortHint")}</p>
                 </div>

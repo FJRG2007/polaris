@@ -4814,7 +4814,8 @@
             "adding": "Añadiendo {name}...",
             "added": "{name} añadido.",
             "notListed": "¿No aparece? Revisa tu conexión con {provider} en <link>Conexiones</link>.",
-            "close": "Cerrar"
+            "close": "Cerrar",
+            "open": "Abrir sus ajustes"
         },
         "table": {
             "repository": "Repositorio",

@@ -1046,13 +1046,13 @@
         },
         "baseBranches": "Target branches",
         "baseBranchesHint": "Only pull requests into these. * matches within a name, ** across slashes. Empty is every branch.",
-        "baseBranchesPlaceholder": "main, release/*",
+        "baseBranchesPlaceholder": "release/*",
         "labels": "Labels",
         "labelsHint": "Needs one of these labels. Put ! in front to skip pull requests with it. Empty is no filter.",
-        "labelsPlaceholder": "needs-review, !skip-review",
+        "labelsPlaceholder": "needs-review",
         "ignoreTitleKeywords": "Skip titles with",
         "ignoreTitleKeywordsHint": "Any case. A pull request whose title contains one of these is skipped.",
-        "ignoreTitleKeywordsPlaceholder": "WIP, do not merge",
+        "ignoreTitleKeywordsPlaceholder": "WIP",
         "ignoreAuthors": "Skip authors",
         "ignoreAuthorsHint": "GitHub logins, usually bots, whose pull requests are never reviewed on their own.",
         "ignoreAuthorsPlaceholder": "dependabot[bot]",
@@ -1126,16 +1126,17 @@
         "recipesHint": "Named jobs anyone allowed to mention the app can ask for by name.",
         "recipeName": "Recipe name",
         "instructions": "Instructions",
-        "add": "Add",
-        "removeEntry": "Remove {name}",
-        "incomplete": "Needs both fields to be saved.",
         "count": "{count, plural, one {# entry} other {# entries}}",
         "knowledgeTitle": "What the agent knows",
         "knowledgeIntro": "Applies to every run on the repository, not only reviews.",
         "guidelineFiles": "Guideline files",
         "guidelineFilesHint": "Files of house rules the agent reads first, as globs.",
         "linkedRepos": "Linked repositories",
-        "linkedReposHint": "Other repositories of the same account it may read for context. Never written to."
+        "linkedReposHint": "Other repositories of the same account it may read for context. Never written to.",
+        "level": "Level",
+        "pathFiltersPlaceholder": "dist/**",
+        "guidelineFilesPlaceholder": "AGENTS.md",
+        "linkedReposPlaceholder": "shared-types"
     },
     "environments": {
         "errors": {
@@ -1158,7 +1159,6 @@
         "reviewSwitch": "Automatic reviews",
         "reviewOn": "New and updated pull requests are reviewed.",
         "reviewOff": "Pull requests are reviewed only when somebody asks.",
-        "moreSections": "Review content, checks, knowledge and sessions are in the tabs above.",
         "seeRuns": "See its runs",
         "remove": "Remove",
         "kind": "repository",
@@ -1183,6 +1183,11 @@
             "checks": "What a review verifies before a pull request merges, and where it looks.",
             "knowledge": "What the agent is told about this repository, and what it has learned.",
             "schedule": "What runs before a session starts, how its preview starts, and sessions that start on a timetable."
+        },
+        "unsaved": "Unsaved changes",
+        "missing": {
+            "title": "This repository is not connected",
+            "body": "It may have been removed, or it belongs to another account. Connected repositories are on the Code review page."
         }
     },
     "repoModel": {
@@ -1199,5 +1204,34 @@
             "address": "GitHub's runners cannot reach this Polaris from the internet, and this model runs through Polaris. Give Polaris a public address, or run this repository on your own runners.",
             "polar": "This account is not allowed to use Polar, which a run needs to reach this model."
         }
+    },
+    "list": {
+        "search": "Search",
+        "searchIn": "Search {name}",
+        "add": "Add",
+        "addTitle": "Add to {name}",
+        "editIn": "Edit in {name}",
+        "edit": "Edit {name}",
+        "editTitle": "Edit",
+        "remove": "Remove {name}",
+        "removeTitle": "Remove",
+        "removeBody": "The entry leaves this list when you save the page.",
+        "kind": "entry",
+        "empty": "Nothing here yet. Add the first one.",
+        "noMatch": "No entry matches.",
+        "full": "At most {max} entries.",
+        "duplicate": "That one is already in the list.",
+        "dialogBody": "Saved with the rest of this page.",
+        "cancel": "Cancel",
+        "save": "Done",
+        "value": "Value",
+        "actions": "Actions"
+    },
+    "efforts": {
+        "low": "Low",
+        "medium": "Medium",
+        "high": "High",
+        "xhigh": "Extra high",
+        "max": "Maximum"
     }
 }
