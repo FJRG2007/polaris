@@ -20,7 +20,6 @@ import * as nextImage from "next/image";
 import * as zoom from "@polaris/ui/zoom";
 import * as useZoomPan from "@polaris/ui/use-zoom-pan";
 import * as imageViewer from "@polaris/ui/image-viewer";
-import * as clipboard from "@polaris/ui/clipboard";
 import * as automation from "@polaris/ui/automation";
 import * as automationRules from "@polaris/ui/automation-rules";
 import * as automationAdd from "@polaris/ui/automation-add";
@@ -65,8 +64,6 @@ const MODULES: Record<string, object> = {
     // The picture viewer Chat and Drive open pictures in; Places opens an
     // event's picture in the same one.
     "@polaris/ui/image-viewer": imageViewer,
-    // The one way anything is copied, with its manual-copy fallback.
-    "@polaris/ui/clipboard": clipboard,
     // The automation editor Places draws its automations with, and the
     // dashboard draws Mail's filters with: one copy, the page's.
     "@polaris/ui/automation": automation,
