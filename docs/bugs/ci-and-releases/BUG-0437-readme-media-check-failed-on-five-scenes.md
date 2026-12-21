@@ -1,4 +1,4 @@
-# BUG-0435: The README media check failed on five scenes, so no picture was refreshed
+# BUG-0437: The README media check failed on five scenes, so no picture was refreshed
 
 - **Area:** CI, README media
 - **Status:** Fixed, watching
