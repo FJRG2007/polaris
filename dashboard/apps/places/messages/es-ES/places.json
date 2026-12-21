@@ -209,6 +209,10 @@
         },
         "overview": {
             "description": "Cómo está este sitio ahora mismo: qué está encendido, qué necesita atención y qué han visto las cámaras."
+        },
+        "timeline": {
+            "title": "Cronología",
+            "description": "Todo lo que grabaron las cámaras, a lo largo del tiempo. Pulsa una pista para ver desde ese momento."
         }
     },
     "placeOverview": {
@@ -848,7 +852,9 @@
         "thinqUnreachable": "No se pudo contactar con LG ThinQ. Vuelve a intentarlo en un momento.",
         "thinqOdd": "LG ThinQ respondió algo inesperado.",
         "thinqCannot": "A un aparato LG no se le puede pedir eso",
-        "profileValue": "Ese valor no es uno que acepte este dispositivo"
+        "profileValue": "Ese valor no es uno que acepte este dispositivo",
+        "badStretch": "Eso no es un tramo de tiempo",
+        "longStretch": "Ese tramo es demasiado largo"
     },
     "connections": {
         "nuki-web": {
@@ -3677,5 +3683,45 @@
         "deleteHint": "Las luces siguen como estaban, sin este grupo.",
         "notDone": "No lo siguieron: {names}",
         "unreachable": "Ninguna luz del grupo responde ahora mismo."
+    },
+    "timeline": {
+        "everyCamera": "Todas",
+        "day": "Día",
+        "goTo": "Ir a un momento",
+        "find": "Buscar un momento",
+        "today": "Hoy",
+        "earlier": "Antes",
+        "later": "Después",
+        "zoomIn": "Acercar",
+        "zoomOut": "Alejar",
+        "scale": "Tiempo que muestran las pistas",
+        "hours": "{count} h",
+        "minutes": "{count} min",
+        "pressATrack": "Pulsa una pista de abajo para ver desde ese momento.",
+        "previousEvent": "Anterior",
+        "nextEvent": "Siguiente",
+        "speed": "Velocidad",
+        "export": "Exportar",
+        "tracks": "Grabaciones por cámara",
+        "recordingOff": "La grabación de esta cámara está desactivada.",
+        "nothingHere": "No hay grabaciones en este tramo.",
+        "nothingThen": "No se grabó nada en ese momento. Se reproduce desde la siguiente grabación.",
+        "nothingAfter": "No se grabó nada después de ese momento.",
+        "noNextEvent": "No hay un evento posterior.",
+        "noPreviousEvent": "No hay un evento anterior.",
+        "noCamerasTitle": "Aún no hay cámaras",
+        "noCamerasBody": "Añade una cámara y lo que grabe aparecerá aquí.",
+        "legendContinuous": "Grabado siempre",
+        "legendMotion": "Grabado con movimiento",
+        "legendEvents": "Algo detectado",
+        "findTitle": "Buscar un momento",
+        "findNone": "No hay coincidencias.",
+        "exportTitle": "Exportar un rango",
+        "exportBody": "Guarda las grabaciones que cubren este rango, enteras, tal como se conservaron. Cada una dura hasta cinco minutos.",
+        "exportRange": "Elige un inicio anterior al final.",
+        "exportNone": "No se grabó nada en ese rango.",
+        "exportDone": "{count, plural, one {# grabación guardada.} other {# grabaciones guardadas.}}",
+        "exportStart": "Guardar grabaciones",
+        "close": "Cerrar"
     }
 }

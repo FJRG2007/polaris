@@ -209,6 +209,10 @@
         },
         "overview": {
             "description": "How this place is doing right now: what is on, what needs you, and what the cameras saw."
+        },
+        "timeline": {
+            "title": "Timeline",
+            "description": "Everything the cameras recorded, laid out along time. Press a track to watch from that moment."
         }
     },
     "placeOverview": {
@@ -848,7 +852,9 @@
         "thinqUnreachable": "LG ThinQ could not be reached. Try again in a moment.",
         "thinqOdd": "LG ThinQ answered with something unexpected.",
         "thinqCannot": "An LG appliance cannot be told to do that",
-        "profileValue": "That value is not one this device accepts"
+        "profileValue": "That value is not one this device accepts",
+        "badStretch": "That is not a stretch of time",
+        "longStretch": "That is too long a stretch"
     },
     "connections": {
         "nuki-web": {
@@ -3677,5 +3683,45 @@
         "deleteHint": "The lights stay as they are, without this group.",
         "notDone": "Did not follow: {names}",
         "unreachable": "No light in this group can be reached right now."
+    },
+    "timeline": {
+        "everyCamera": "All cameras",
+        "day": "Day",
+        "goTo": "Go to a moment",
+        "find": "Find a moment",
+        "today": "Today",
+        "earlier": "Earlier",
+        "later": "Later",
+        "zoomIn": "Zoom in",
+        "zoomOut": "Zoom out",
+        "scale": "How much time the tracks show",
+        "hours": "{count} h",
+        "minutes": "{count} min",
+        "pressATrack": "Press a track below to watch from that moment.",
+        "previousEvent": "Previous event",
+        "nextEvent": "Next event",
+        "speed": "Playback speed",
+        "export": "Export",
+        "tracks": "Recordings by camera",
+        "recordingOff": "Recording is off for this camera.",
+        "nothingHere": "Nothing recorded in this stretch.",
+        "nothingThen": "Nothing was recorded at that moment. Playing from the next recording.",
+        "nothingAfter": "Nothing was recorded after that moment.",
+        "noNextEvent": "No later event.",
+        "noPreviousEvent": "No earlier event.",
+        "noCamerasTitle": "No cameras yet",
+        "noCamerasBody": "Add a camera and what it records shows up here.",
+        "legendContinuous": "Recorded all the time",
+        "legendMotion": "Recorded on movement",
+        "legendEvents": "Something detected",
+        "findTitle": "Find a moment",
+        "findNone": "Nothing matches.",
+        "exportTitle": "Export a range",
+        "exportBody": "Saves the recordings that cover this range, whole, as they were kept. Each is up to five minutes long.",
+        "exportRange": "Choose a start before the end.",
+        "exportNone": "Nothing was recorded in that range.",
+        "exportDone": "{count, plural, one {# recording saved.} other {# recordings saved.}}",
+        "exportStart": "Save recordings",
+        "close": "Close"
     }
 }
