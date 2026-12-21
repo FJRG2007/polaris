@@ -15,7 +15,7 @@
         "addressFindNoMac": "Sin MAC"
     },
     "camera": {
-        "batteryNoPicture": "Sin imagen. Abre sus ajustes para probarla.",
+        "batteryAsleep": "Dormida o fuera de alcance: ábrela para despertarla",
         "batteryOpenToWatch": "Con batería: ábrela para verla",
         "notAnswering": "No responde",
         "notAnsweringSince": "No responde desde {since}",
@@ -388,6 +388,7 @@
         }
     },
     "viewer": {
+        "asleep": "La cámara está dormida o fuera de alcance. Al abrirla se despierta: dale un momento e inténtalo de nuevo.",
         "fullscreen": "Pantalla completa",
         "leaveFullscreen": "Salir de pantalla completa",
         "mute": "Silenciar",
@@ -395,7 +396,9 @@
         "pause": "Pausar",
         "picturesOnly": "Solo imágenes: la emisión en directo no ha arrancado<retry>Reintentar</retry>",
         "play": "Reproducir",
+        "tryAgain": "Reintentar",
         "unmute": "Activar el sonido",
+        "waking": "Despertando la cámara...",
         "zoomIn": "Acercar",
         "zoomOut": "Alejar",
         "zoomReset": "{scale}x - restablecer"
@@ -426,6 +429,7 @@
             "keep": "Qué guardar"
         },
         "namePlaceholder": "Entrada",
+        "waking": "Despertando la cámara...",
         "zone": "Hacia dónde apunta",
         "zoneHint": "Agrupa el muro. Déjalo vacío si tienes pocas.",
         "zonePlaceholder": "Fuera",

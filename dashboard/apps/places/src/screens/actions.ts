@@ -21,6 +21,8 @@ import * as ptz from "../lib/ptz";
 import * as live from "../lib/live";
 import { cookies } from "next/headers";
 import * as relay from "../lib/relay";
+import { untilTrue, untilWoken } from "../lib/camera-wake";
+import { drawsFromBattery } from "../lib/camera-models";
 import * as routing from "../lib/route-manager";
 import { revalidatePath } from "next/cache";
 import * as events from "../lib/events";
@@ -610,8 +612,14 @@ export async function probeCameraAction(input: unknown): Promise<{
         // different fixes and the reader cannot tell them apart from one answer.
         // The video port is the one that matters; the control port only decides
         // which sentence to write when the video port is shut.
+        // A battery camera's first connection is what wakes it, so its port
+        // is asked about again for the wake window rather than judged on the
+        // first refusal (see `untilTrue`).
+        const sleeper = vendor.battery === true;
         const [streaming, answering] = await Promise.all([
-            portOpen(parsed.data.address, port, REACH_TIMEOUT_MS),
+            sleeper
+                ? untilTrue(() => portOpen(parsed.data.address, port, REACH_TIMEOUT_MS))
+                : portOpen(parsed.data.address, port, REACH_TIMEOUT_MS),
             vendor.nativeControlPort
                 ? portOpen(parsed.data.address, vendor.nativeControlPort, REACH_TIMEOUT_MS)
                 : Promise.resolve(false)
@@ -709,9 +717,17 @@ export async function testCameraStreamAction(
         // only the good one draws nothing anywhere in Polaris while every check
         // says it is fine - the wall, the event pictures and the detector all
         // read the small stream - so finding that out is the point of asking.
-        const small = await relay.frameOrReason(endpoint, camera.id, "sub");
+        // A battery camera's first connection is the one that wakes it, so
+        // silence in the first seconds is asked about again rather than
+        // reported (see `untilWoken`).
+        const battery = drawsFromBattery(camera.power);
+        const ask = (quality: "main" | "sub") =>
+            relay.frameOrReason(endpoint, camera.id, quality, { battery });
+        // The window is spent once, on the small stream: the good one is asked
+        // after the camera has had its chance to wake.
+        const small = await (battery ? untilWoken(() => ask("sub")) : ask("sub"));
         if (!("reason" in small)) return { streams: "both" as const };
-        const good = await relay.frameOrReason(endpoint, camera.id, "main");
+        const good = await ask("main");
         return "reason" in good ? { failed: small.reason } : { streams: "main-only" as const };
     });
     if (result.error) return { error: result.error };

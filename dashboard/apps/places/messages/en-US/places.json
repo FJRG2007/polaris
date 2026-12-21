@@ -15,7 +15,7 @@
         "addressFindNoMac": "MAC unknown"
     },
     "camera": {
-        "batteryNoPicture": "No image. Open its settings to test it.",
+        "batteryAsleep": "Asleep or out of reach - open it to wake it",
         "batteryOpenToWatch": "On battery - open it to watch",
         "notAnswering": "Not answering",
         "notAnsweringSince": "Not answering since {since}",
@@ -388,6 +388,7 @@
         }
     },
     "viewer": {
+        "asleep": "The camera is asleep or out of reach. Opening it wakes it - give it a moment and try again.",
         "fullscreen": "Fullscreen",
         "leaveFullscreen": "Leave fullscreen",
         "mute": "Mute",
@@ -395,7 +396,9 @@
         "pause": "Pause",
         "picturesOnly": "Still images only - the live stream would not start<retry>Try again</retry>",
         "play": "Play",
+        "tryAgain": "Try again",
         "unmute": "Turn the sound on",
+        "waking": "Waking the camera...",
         "zoomIn": "Zoom in",
         "zoomOut": "Zoom out",
         "zoomReset": "{scale}x - reset"
@@ -426,6 +429,7 @@
             "keep": "What to keep"
         },
         "namePlaceholder": "Front door",
+        "waking": "Waking the camera...",
         "zone": "Where it points",
         "zoneHint": "Groups the wall. Leave it blank if you only have a few.",
         "zonePlaceholder": "Outside",

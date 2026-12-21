@@ -780,7 +780,7 @@ export function CameraDialog({
                                     ) : (
                                         <Sparkles className="size-4 shrink-0" />
                                     )}
-                                    {t("dialog.ask")}
+                                    {testing && battery ? t("dialog.waking") : t("dialog.ask")}
                                 </Button>
                                 {tested ? (
                                     <span className="flex items-center gap-1.5 text-[0.75rem] text-muted-foreground">

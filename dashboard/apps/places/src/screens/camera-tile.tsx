@@ -488,15 +488,12 @@ export function CameraTile({
                                     // A battery camera is never probed on a
                                     // timer, so there is no outage clock behind
                                     // it and "not answering since" would be
-                                    // quoting one that does not exist. It does
-                                    // not say "asleep" either: asleep is the
-                                    // likeliest reason and it is still a guess,
-                                    // and the reader who has the camera open in
-                                    // its own app is being told something they
-                                    // can see is false. Its settings ask the
-                                    // relay and give the real answer.
+                                    // quoting one that does not exist. What it
+                                    // says is the plain state, not an error:
+                                    // asleep or out of reach, and that opening
+                                    // it is what wakes it.
                                     battery
-                                        ? t("camera.batteryNoPicture")
+                                        ? t("camera.batteryAsleep")
                                         : since
                                           ? t("camera.notAnsweringSince", { since })
                                           : t("camera.notAnswering")
