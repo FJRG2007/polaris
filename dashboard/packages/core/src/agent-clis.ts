@@ -735,7 +735,11 @@ export const AGENT_CLIS: readonly AgentCli[] = [
                 subscription: false
             }
         ],
-        autonomyArgs: ["--dangerously-bypass-approvals-and-sandbox"],
+        // The hook-trust bypass because Codex asks "Hooks need review" on its
+        // first screen for hooks it has not seen, and nobody can answer it in a
+        // session; these are the hooks Polaris itself writes
+        // (developers.openai.com/codex/hooks).
+        autonomyArgs: ["--dangerously-bypass-approvals-and-sandbox", "--dangerously-bypass-hook-trust"],
         autonomyEnv: {},
         // `codex exec` with the prompt on stdin (`-`), in the read-only sandbox:
         // a review reads the checkout and writes nothing
