@@ -24,7 +24,11 @@
         "rec": "REC",
         "recording": "Recording",
         "starting": "Starting",
-        "switchedOff": "Switched off"
+        "switchedOff": "Switched off",
+        "detectingNotRecording": "Detecting movement but not recording",
+        "keepFootage": "Record on movement",
+        "trying": "Trying {address}",
+        "findAgain": "Find camera again"
     },
     "cameras": {
         "add": "Add a camera",
@@ -1518,7 +1522,42 @@
         "deleteAllTitle": "Delete the detections on screen?",
         "deleteAllBody": "Everything the current filters match is removed, along with its images. Footage is not touched.",
         "deleteThem": "Delete them",
-        "see": "See {camera} at {at}"
+        "see": "See {camera} at {at}",
+        "favorites": "Favorites",
+        "favorite": "Keep this one",
+        "unfavorite": "Stop keeping this one",
+        "watch": "Watch the footage",
+        "close": "Close",
+        "linkCopied": "Link copied. It opens for people signed in to this Polaris.",
+        "linkNotCopied": "Could not copy the link.",
+        "recordingOn": "{camera} now records when it detects movement.",
+        "downloadImage": "Download the image",
+        "downloadClip": "Download the clip",
+        "copyLink": "Copy link",
+        "askManager": "Ask someone who manages this place to change it.",
+        "viewer": {
+            "zoomIn": "Zoom in",
+            "zoomOut": "Zoom out",
+            "more": "More for this event",
+            "close": "Close",
+            "previous": "Previous event",
+            "next": "Next event",
+            "position": "{index} of {count}"
+        },
+        "reasons": {
+            "recordingOff": "Recording is off for {camera}, so nothing was kept when this happened.",
+            "privacy": "Privacy was on for {camera}, and nothing is recorded while it is.",
+            "disabled": "{camera} is switched off in Polaris, so it is not recording.",
+            "unreachable": "{camera} was not answering when this happened, so there was no video to keep.",
+            "expired": "The footage was removed after {camera}'s retention period ran out. Marking an event as a favorite keeps it.",
+            "saving": "This just happened and the clip is still being saved. Try again in a minute.",
+            "notSaved": "{camera} was set to record and answering, but nothing was saved. Check where its footage is stored.",
+            "notVideo": "This is a camera problem, not a moment of video."
+        },
+        "fix": {
+            "turnOnRecording": "Turn on recording on movement",
+            "openSettings": "Open camera settings"
+        }
     },
     "zones": {
         "corner": "Corner {number}",
