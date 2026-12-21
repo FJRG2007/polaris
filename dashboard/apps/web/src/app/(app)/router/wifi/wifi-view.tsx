@@ -14,9 +14,12 @@ import * as ui from "@polaris/ui";
 import { WifiTable } from "./wifi-table";
 import { WifiShareDialog, type ShareMode } from "./share-dialog";
 import { RadioTower } from "lucide-react";
+import { WifiHoursDialog } from "./hours-dialog";
+import * as rowActions from "./row-actions";
+import { useConfirm } from "@/components/confirm-dialog";
 import { ReadFailure } from "../read-failure";
 import * as equipment from "../equipment/actions";
-import { useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useMemo, useRef, useState } from "react";
 import { useVpnRead } from "@/app/(app)/vpn/use-vpn-read";
 import { NetworkDialog } from "../equipment/network-dialog";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -35,7 +38,23 @@ import {
     type NetworkPlan,
     type RouterNetwork
 } from "@/lib/router/equipment/networks";
+import type { WifiNetwork } from "@/lib/router/equipment/wifi-rows";
+import {
+    deleteEffects,
+    duplicateNetwork,
+    optimistically,
+    withoutNetwork,
+    withWifiEnabled,
+    withWifiHours,
+    type DeleteEffect,
+    type RowItemId
+} from "@/lib/router/equipment/wifi-row";
 
+
+/** The staff screen of the portal loads when it is opened: it is never part of this table. */
+const PortalDialog = lazy(() =>
+    import("../equipment/portal-dialog").then((module) => ({ default: module.PortalDialog }))
+);
 
 export function WifiSection() {
     const t = useTranslations("router");
@@ -100,6 +119,13 @@ function WifiNetworks({
     const latest = useRef(pending);
     latest.current = pending;
     const plan = pending ?? saved;
+    const [ask, askElement] = useConfirm();
+    const toast = ui.useToast();
+    /** A row change shown while the router takes it: gone again if it does not. */
+    const [preview, setPreview] = useState<NetworkPlan | null>(null);
+    const [changingPassword, setChangingPassword] = useState(false);
+    const [hoursOf, setHoursOf] = useState<RouterNetwork | null>(null);
+    const [portalOf, setPortalOf] = useState<RouterNetwork | null>(null);
     const { apply, applying, notice, legNote, confirmElement } = useApplyNetworks({
         routerId,
         read,
@@ -157,6 +183,120 @@ function WifiNetworks({
         setPasswords({});
     }
 
+    function closeEditing() {
+        setEditing(null);
+        setChangingPassword(false);
+    }
+
+    /** One change of the saved plan, shown at once and put back if the router does not take it. */
+    async function change(next: NetworkPlan): Promise<boolean> {
+        const ok = await optimistically(setPreview, next, () => apply(next, {}, [], false));
+        if (!ok) toast.show({ title: t("wifiPage.notChanged") });
+        return ok;
+    }
+
+    async function toggle(network: WifiNetwork, on: boolean) {
+        if (!saved || applying) return;
+        const next = withWifiEnabled(saved, network.id, on);
+        if (!on) {
+            setPreview(next);
+            const mine = await rowActions.callerNetworksAction(routerId);
+            const through = mine.error === undefined && mine.ids.includes(network.id);
+            const yes =
+                !through ||
+                (await ask({
+                    title: t("wifiPage.offOwn.title", { name: network.wifi.ssid }),
+                    description: t("wifiPage.offOwn.body"),
+                    confirmLabel: t("wifiPage.offOwn.confirm"),
+                    danger: true
+                }));
+            if (!yes) {
+                setPreview(null);
+                return;
+            }
+        }
+        await change(next);
+    }
+
+    async function disconnect(network: WifiNetwork) {
+        const yes = await ask({
+            title: t("wifiPage.disconnect.title", { name: network.wifi.ssid }),
+            description: t("wifiPage.disconnect.body"),
+            confirmLabel: t("wifiPage.disconnect.confirm"),
+            danger: true
+        });
+        if (!yes) return;
+        const answer = await rowActions.disconnectWifiAction({
+            routerId,
+            networkId: network.id
+        });
+        toast.show({
+            title:
+                answer.error === undefined
+                    ? t("wifiPage.disconnect.done", { name: network.wifi.ssid })
+                    : answer.error
+        });
+    }
+
+    async function remove(network: WifiNetwork) {
+        if (!saved) return;
+        const line = (effect: DeleteEffect) =>
+            t(`wifiPage.delete.effects.${effect.kind}`, {
+                ssid: network.wifi.ssid,
+                vlan: network.vlan,
+                cidr: network.cidr,
+                count: "count" in effect ? effect.count : 0
+            });
+        const yes = await ask({
+            title: t("wifiPage.delete.title", { name: network.wifi.ssid }),
+            description: `${t("wifiPage.delete.intro")} ${deleteEffects(network).map(line).join(" ")}`,
+            confirmLabel: t("wifiPage.delete.confirm"),
+            danger: true
+        });
+        if (yes) await change(withoutNetwork(saved, network.id));
+    }
+
+    function onAction(network: WifiNetwork, id: RowItemId) {
+        switch (id) {
+            case "share":
+            case "password":
+                setSharing({ network, mode: id });
+                break;
+            case "edit":
+                setEditing(network);
+                break;
+            case "changePassword":
+                setChangingPassword(true);
+                setEditing(network);
+                break;
+            case "guests": {
+                // The portal as the router has it, not as an unsaved edit has it.
+                const live = saved?.networks.find((one) => one.id === network.id && one.portal);
+                if (live) setPortalOf(live);
+                break;
+            }
+            case "pause":
+            case "resume":
+                void toggle(network, id === "resume");
+                break;
+            case "schedule":
+                setHoursOf(network);
+                break;
+            case "duplicate":
+                if (plan) setEditing(duplicateNetwork(plan, network));
+                break;
+            case "disconnect":
+                void disconnect(network);
+                break;
+            case "delete":
+                void remove(network);
+                break;
+            case "open":
+            case "devices":
+                break;
+        }
+    }
+
     const full = plan !== null && plan.networks.length >= MAX_NETWORKS;
     const busiest = plan ? busiestAccessPoint(plan) : 0;
     const add = () => {
@@ -173,13 +313,15 @@ function WifiNetworks({
                 )
             ) : (
                 <WifiTable
-                    plan={plan}
+                    plan={preview ?? plan}
                     routers={routers}
                     routerId={routerId}
                     onRouter={onRouter}
                     onOpen={setEditing}
                     onAdd={add}
-                    onShare={(network, mode) => setSharing({ network, mode })}
+                    onToggle={(network, on) => void toggle(network, on)}
+                    onAction={onAction}
+                    busy={applying || preview !== null}
                     kept={kept}
                     full={full}
                 />
@@ -244,7 +386,8 @@ function WifiNetworks({
                     initial={editing}
                     ports={dedicated}
                     passwordKept={isKept(editing.id)}
-                    onClose={() => setEditing(null)}
+                    changingPassword={changingPassword}
+                    onClose={closeEditing}
                     onSave={put}
                     onShare={
                         kept.includes(editing.id) && editing.wifi
@@ -265,7 +408,33 @@ function WifiNetworks({
                     onClose={() => setSharing(null)}
                 />
             ) : null}
+            {hoursOf?.wifi ? (
+                <WifiHoursDialog
+                    name={hoursOf.wifi.ssid}
+                    initial={hoursOf.wifi.hours}
+                    busy={applying}
+                    onClose={() => setHoursOf(null)}
+                    onSave={(hours) => {
+                        if (!saved) return;
+                        void change(withWifiHours(saved, hoursOf.id, hours)).then(
+                            (ok) => ok && setHoursOf(null)
+                        );
+                    }}
+                />
+            ) : null}
+            {portalOf?.portal ? (
+                <Suspense fallback={null}>
+                    <PortalDialog
+                        routerId={routerId}
+                        networkId={portalOf.id}
+                        networkName={portalOf.name}
+                        mode={portalOf.portal.mode}
+                        onClose={() => setPortalOf(null)}
+                    />
+                </Suspense>
+            ) : null}
             {confirmElement}
+            {askElement}
         </section>
     );
 }

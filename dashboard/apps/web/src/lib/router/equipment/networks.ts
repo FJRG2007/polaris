@@ -31,6 +31,7 @@ import {
     suggestCidr
 } from "@/lib/vpn/networks";
 import { ridesOnPort } from "./carrier";
+import { closedWindows, WEEK_DAYS } from "./firewall-time";
 import { isRosPortName } from "./port-roles";
 import { legAddress, poolRanges, reachesByDefault } from "./legs";
 import { portalSchema } from "../portal/schema";
@@ -98,6 +99,15 @@ export function leaseTime(minutes: number): string {
     return `${minutes}m`;
 }
 
+export const wifiHoursSchema = z
+    .object({
+        days: z.array(z.enum(WEEK_DAYS)).min(1, "badDays").max(7),
+        from: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "badTime"),
+        to: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "badTime")
+    })
+    .refine((one) => one.from < one.to, "badTime");
+export type WifiHours = z.infer<typeof wifiHoursSchema>;
+
 export const wifiSchema = z.object({
     ssid: z
         .string()
@@ -125,7 +135,14 @@ export const wifiSchema = z.object({
         .array(z.string().regex(/^[A-Za-z0-9_-]{1,64}$/, "badGroup"))
         .max(MAX_AP_GROUPS)
         .default([])
-        .refine((groups) => new Set(groups).size === groups.length, "duplicate")
+        .refine((groups) => new Set(groups).size === groups.length, "duplicate"),
+    /** Broadcasting. Off: the name is not announced at all and nobody can join it. */
+    enabled: z.boolean().default(true),
+    /**
+     * Weekly hours the network is usable, the router's own clock; outside them the
+     * router drops its traffic. Null: always. Never past midnight.
+     */
+    hours: wifiHoursSchema.nullable().default(null)
 });
 export type NetworkWifi = z.infer<typeof wifiSchema>;
 
@@ -417,7 +434,7 @@ export function homeAutomationNetwork(plan: NetworkPlan, name: string): RouterNe
         role: "iot",
         internet: false,
         accessPorts: [],
-        wifi: { ssid: name, security: "wpa2", bands: [], hidden: false, isolation: false, apGroups: [] },
+        wifi: newWifi(name, "wpa2"),
         homeAutomation: true,
         pool: null,
         leaseMinutes: LEASE_MINUTES.default,
@@ -428,6 +445,20 @@ export function homeAutomationNetwork(plan: NetworkPlan, name: string): RouterNe
         polarisReach: reachesByDefault("iot"),
         polarisAddress: null,
         portal: null
+    };
+}
+
+/** A Wi-Fi network as a new one starts: on, always usable, on the usual bands. */
+function newWifi(ssid: string, security: WifiSecurity): NetworkWifi {
+    return {
+        ssid,
+        security,
+        bands: [],
+        hidden: false,
+        isolation: false,
+        apGroups: [],
+        enabled: true,
+        hours: null
     };
 }
 
@@ -451,7 +482,7 @@ export function blankNetwork(
         internet: true,
         accessPorts: [],
         wifi: withWifi
-            ? { ssid: "", security: "wpa2wpa3", bands: [], hidden: false, isolation: false, apGroups: [] }
+            ? newWifi("", "wpa2wpa3")
             : null,
         homeAutomation: false,
         polarisReach: false,
@@ -620,6 +651,7 @@ export function desiredState(plan: NetworkPlan, context: RouterContext): Desired
     // a connection a trusted network opened always come back.
     const filter = "/ip/firewall/filter";
     for (const network of plan.networks) {
+        for (const record of wifiHoursRecords(network)) owned.push(record);
         if (network.role === "trusted" && network.internet) continue;
         const { vlanInterface } = namesOf(network);
         const key = `fw:${network.id}`;
@@ -763,3 +795,25 @@ const NETWORK_WRITABLE: Readonly<Record<string, readonly string[]>> = {
     "/ip/firewall/filter": FILTER_WRITABLE,
     ...HOTSPOT_WRITABLE
 };
+
+/**
+ * The router's side of a Wi-Fi network's weekly hours: a drop on what the network
+ * forwards in the hours outside them, decided by the router's own clock, so it holds
+ * with Polaris down and needs no scheduler to be missed. A network that is switched
+ * off, or has no hours, writes nothing. Pure.
+ */
+export function wifiHoursRecords(network: RouterNetwork): OwnedRecord[] {
+    const hours = network.wifi?.hours;
+    if (!network.wifi || !network.wifi.enabled || !hours) return [];
+    const { vlanInterface } = namesOf(network);
+    return closedWindows(hours).map((window) => ({
+        menu: "/ip/firewall/filter",
+        key: `fw:${network.id}:hours:${window.part}`,
+        fields: {
+            chain: "forward",
+            "in-interface": vlanInterface,
+            time: window.time,
+            action: "drop"
+        }
+    }));
+}
