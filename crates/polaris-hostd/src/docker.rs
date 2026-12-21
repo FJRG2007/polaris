@@ -403,12 +403,24 @@ mod tests {
 
     #[test]
     fn only_a_polaris_image_of_ours_can_be_removed_by_reference() {
-        assert!(validate("DELETE", "/images/ghcr.io/fjrg2007/polaris-dashboard:3f9c2ab").is_ok());
-        assert!(validate("DELETE", "/images/ghcr.io/fjrg2007/polaris-hostd-3f9c2ab:latest").is_ok());
+        assert!(validate(
+            "DELETE",
+            "/images/ghcr.io/fjrg2007/polaris-dashboard:3f9c2ab"
+        )
+        .is_ok());
+        assert!(validate(
+            "DELETE",
+            "/images/ghcr.io/fjrg2007/polaris-hostd-3f9c2ab:latest"
+        )
+        .is_ok());
         assert!(validate("DELETE", "/images/ghcr.io/fjrg2007/polaris-dashboard").is_err());
         assert!(validate("DELETE", "/images/ghcr.io/fjrg2007/nginx:latest").is_err());
         assert!(validate("DELETE", "/images/ghcr.io/other/polaris-dashboard:3f9c2ab").is_err());
-        assert!(validate("DELETE", "/images/ghcr.io/fjrg2007/polaris-dashboard:a?force=1").is_err());
+        assert!(validate(
+            "DELETE",
+            "/images/ghcr.io/fjrg2007/polaris-dashboard:a?force=1"
+        )
+        .is_err());
         assert!(validate("DELETE", "/images/ghcr.io/fjrg2007/polaris-Dash:a").is_err());
         assert!(validate("DELETE", "/images/ghcr.io/fjrg2007/polaris-dashboard:-a").is_err());
         assert!(validate("DELETE", "/images/ghcr.io/fjrg2007/../polaris-dashboard:a").is_err());
