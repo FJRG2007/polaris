@@ -361,7 +361,7 @@ export function TimelineView() {
                 >
                     {t("timeline.today")}
                 </Button>
-                <div className="ml-auto flex items-center gap-1">
+                <div className="ms-auto flex items-center gap-1">
                     <Button
                         variant="ghost"
                         size="icon"
@@ -458,7 +458,7 @@ export function TimelineView() {
                 <Button
                     variant="ghost"
                     size="sm"
-                    className="ml-auto"
+                    className="ms-auto"
                     disabled={!focused}
                     onClick={() => setExporting(true)}
                 >
@@ -481,7 +481,7 @@ export function TimelineView() {
                 <div className="flex items-center gap-3">
                     <span className="w-32 shrink-0 text-[0.6875rem] text-foreground-subtle">
                         {format.date(window_.from)}
-                        {loading ? <Loader2 className="ml-1 inline size-3 animate-spin" /> : null}
+                        {loading ? <Loader2 className="ms-1 inline size-3 animate-spin" /> : null}
                     </span>
                     <div ref={axis} className="relative h-4 min-w-0 flex-1">
                         {ticks.map((at) => (
@@ -825,7 +825,7 @@ function FindDialog({
                                 <li key={event.id} className="min-w-0">
                                     <button
                                         type="button"
-                                        className="flex w-full min-w-0 flex-col rounded-md px-2 py-1.5 text-left hover:bg-background"
+                                        className="flex w-full min-w-0 flex-col rounded-md px-2 py-1.5 text-start hover:bg-background"
                                         onClick={() => onPick(event)}
                                     >
                                         <span className="truncate text-[0.8125rem] text-foreground">
