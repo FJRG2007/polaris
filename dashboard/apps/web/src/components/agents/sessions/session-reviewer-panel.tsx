@@ -94,13 +94,21 @@ export function SessionReviewerPanel({ session }: { session: SessionView }) {
     const modelChanged = (model.trim() || null) !== (view.model ?? null);
     const disabledReason = view.canEdit ? undefined : t("session.reviewer.ownerOnly");
     const chosenSource = view.model ? view.sources.find((source) => source.models.some((one) => one.id === view.model)) : undefined;
+    const reasonWords: Record<string, string> = {
+        noModels: t("session.reviewer.sourceReasons.noModels"),
+        noEngine: t("session.reviewer.sourceReasons.noEngine"),
+        "signed-out": t("session.reviewer.sourceReasons.signed-out"),
+        expired: t("session.reviewer.sourceReasons.expired"),
+        unreachable: t("session.reviewer.sourceReasons.unreachable"),
+        failed: t("session.reviewer.sourceReasons.failed")
+    };
     const sourceOptions = [
         { value: OWN, label: t("session.reviewer.sourceOwn") },
         ...view.sources.map((source) => ({
             value: source.provider,
             disabled: source.unavailable !== null,
             label: source.unavailable
-                ? t("session.reviewer.sourceBlocked", { name: source.name, reason: t(`session.reviewer.sourceReasons.${source.unavailable}`) })
+                ? t("session.reviewer.sourceBlocked", { name: source.name, reason: reasonWords[source.unavailable] ?? t("session.reviewer.sourceReasons.failed") })
                 : t("session.reviewer.sourceVia", { name: source.name, tool: source.cliLabel })
         }))
     ];
