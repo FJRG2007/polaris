@@ -4,7 +4,7 @@ import { CREW, TEAM, VIEWER, ago, id, type FixturePerson } from "./people";
 import type { Page } from "@/lib/pagination/cursor";
 import type { RoleOption } from "@/lib/role-service";
 import type { InviteListItem } from "@/lib/invite-service";
-import type { DirectoryUser } from "@/lib/user-admin-service";
+import type { DirectoryCounts, DirectoryUser } from "@/lib/user-admin-service";
 import type { SceneContext } from "../runtime/scene";
 import type { UpdateStatus } from "@/lib/update-service";
 import type { UpdateLogTail } from "@/lib/update-log";
@@ -152,6 +152,28 @@ export function directory(ctx: SceneContext): Page<DirectoryUser> {
         ],
         next: null
     };
+}
+
+/** The figures over the directory above, counted from the same accounts. */
+export function directoryCounts(ctx: SceneContext): DirectoryCounts {
+    const people = directory(ctx).items;
+    const day = 24 * 60 * 60 * 1000;
+    return {
+        total: people.length,
+        admins: people.filter((one) => one.isAdmin).length,
+        limited: people.filter((one) => one.enforced.allowedCountries.length > 0).length,
+        banned: people.filter((one) => one.banned).length,
+        activeToday: people.filter(
+            (one) => one.lastSeenAt !== null && ctx.now - Date.parse(one.lastSeenAt) < day
+        ).length,
+        newThisMonth: people.filter((one) => ctx.now - Date.parse(one.createdAt) < 30 * day).length
+    };
+}
+
+/** Invitations nobody has claimed, and those still working. */
+export function inviteCounts(ctx: SceneContext): { waiting: number; live: number } {
+    const waiting = pendingInvites(ctx).length;
+    return { waiting, live: waiting };
 }
 
 /** Two invitations still waiting to be accepted. */
