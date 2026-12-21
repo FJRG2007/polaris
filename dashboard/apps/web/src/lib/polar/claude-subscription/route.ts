@@ -21,6 +21,8 @@ export interface RouteDeps {
     linked(userId: string): Promise<boolean>;
     /** Whether this server can run Claude Code at all. */
     serverSupported(): boolean | Promise<boolean>;
+    /** The sign-in row first by priority: the account a computer's own sign-in stands for. */
+    defaultAccount(userId: string): Promise<string | null>;
 }
 
 /** The choice itself: the computer first, the server second. Pure. */
@@ -34,19 +36,25 @@ export function chooseRoute(runnerId: string | null, server: boolean): Subscript
 const defaultDeps: RouteDeps = {
     runnerFor: (userId) => subscriptionRunnerFor(userId),
     linked: async (userId) => (await import("@/lib/agents/model-keys")).holdsSignin(userId, SUBSCRIPTION_ENV),
-    serverSupported: async () => (await import("@/lib/polar/claude-subscription/server-runtime")).serverSdkSupported()
+    serverSupported: async () => (await import("@/lib/polar/claude-subscription/server-runtime")).serverSdkSupported(),
+    defaultAccount: async (userId) =>
+        (await (await import("@/lib/agents/model-keys")).signinRowsFor(userId, SUBSCRIPTION_ENV))[0]?.id ?? null
 };
 
 /** Where this person's next subscription turn runs. A lookup that fails
- *  counts as "not there", never as an error. A turn of one named account runs
- *  where that account's token is: on the server, whenever the server can run
- *  it; a computer only has its own sign-in, so it answers that turn only when
- *  the server cannot. */
+ *  counts as "not there", never as an error. A turn on the default account (or
+ *  none: a bare id) runs as always, on the computer while one is online. Only a
+ *  turn on another, explicitly chosen account needs that row's token, which only
+ *  the server has: it runs there whenever the server can run it. */
 export async function subscriptionRouteFor(userId: string, deps?: RouteDeps, account?: string): Promise<SubscriptionRoute> {
     const read = deps ?? defaultDeps;
     if (account) {
+        const runner = await read.runnerFor(userId).catch(() => null);
+        const standsFor = runner ? (await read.defaultAccount(userId).catch(() => null)) === account : false;
+        if (runner && standsFor) return chooseRoute(runner, false);
         const server = await Promise.resolve(read.serverSupported()).catch(() => false);
         if (server) return chooseRoute(null, true);
+        if (runner) return chooseRoute(runner, false);
     }
     const runnerId = await read.runnerFor(userId).catch(() => null);
     if (runnerId) return chooseRoute(runnerId, false);

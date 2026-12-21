@@ -108,19 +108,33 @@ describe("provider ids", () => {
 });
 
 describe("where an account's turn runs", () => {
-    const deps = (supported: boolean, runner: string | null) => ({
+    const deps = (supported: boolean, runner: string | null, first = "work-row") => ({
         runnerFor: async () => runner,
         linked: async () => true,
-        serverSupported: () => supported
+        serverSupported: () => supported,
+        defaultAccount: async () => first
     });
 
-    it("on the server with its token while the server can run it, even with a computer online", async () => {
+    it("a bare legacy id runs on the computer while one is online, as before", async () => {
+        expect(await subscriptionRouteFor("u", deps(true, "runner-1"))).toEqual({ kind: "computer", runnerId: "runner-1" });
+    });
+
+    it("the default (first, or only) account runs on the computer while one is online", async () => {
+        expect(await subscriptionRouteFor("u", deps(true, "runner-1"), "work-row")).toEqual({ kind: "computer", runnerId: "runner-1" });
+    });
+
+    it("a different, explicitly chosen account runs on the server with its own token", async () => {
         expect(await subscriptionRouteFor("u", deps(true, "runner-1"), "home-row")).toEqual({ kind: "server" });
     });
 
-    it("on the computer only when the server cannot, and a turn of no account is unchanged", async () => {
+    it("with no computer online every account runs on the server", async () => {
+        expect(await subscriptionRouteFor("u", deps(true, null), "work-row")).toEqual({ kind: "server" });
+        expect(await subscriptionRouteFor("u", deps(true, null), "home-row")).toEqual({ kind: "server" });
+    });
+
+    it("another account falls back to the computer only where the server cannot run Claude Code", async () => {
         expect(await subscriptionRouteFor("u", deps(false, "runner-1"), "home-row")).toEqual({ kind: "computer", runnerId: "runner-1" });
-        expect(await subscriptionRouteFor("u", deps(true, "runner-1"))).toEqual({ kind: "computer", runnerId: "runner-1" });
+        expect(await subscriptionRouteFor("u", deps(false, null), "home-row")).toEqual({ kind: "none" });
     });
 });
 

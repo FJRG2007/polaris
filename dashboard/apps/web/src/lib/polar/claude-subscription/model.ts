@@ -356,8 +356,9 @@ async function turnMcp(userId: string, turnId: string): Promise<{ url: string; t
  *  for a call and the SDK runs it, as for any model, and a server that takes
  *  no tools answers as text. `local: null` is a local pick whose id could not
  *  be read: never Claude. `account` is the stored sign-in the turn spends
- *  (one Claude account of the person): such a turn runs on the server with that
- *  account's token, since a computer's runner has only its own sign-in. */
+ *  (one Claude account of the person): the default one runs where a bare turn
+ *  does (the computer while online), any other on the server with that row's
+ *  token, since a computer's runner has only its own sign-in (`route.ts`). */
 export function subscriptionLanguageModel(
     userId: string,
     model: string,
