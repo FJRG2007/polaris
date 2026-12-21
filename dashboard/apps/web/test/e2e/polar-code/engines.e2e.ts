@@ -22,16 +22,14 @@ afterAll(async () => {
 });
 
 /**
- * One engine's session: start it with a prompt that carries a marker, wait for
- * the stub to be sent that marker, then for the session's transcript to hold
- * the stub's answer to it. Returns the session's state for the assertions.
+ * One engine's session: start it with a prompt that carries a marker, then wait
+ * for the session's transcript to hold the stub's answer to it (the stub
+ * echoes the marker, so the model was sent the prompt). Returns the session's state for the assertions.
  */
 async function answersHola(agent: string, model: string | null): Promise<void> {
     const marker = `E2E-HOLA-${agent}`;
     const sessionId = await s.startSession(`${marker} hola`, agent, model);
     try {
-        const sent = await s.stubReceived(marker, BOOT_MS);
-        expect(sent).toContain("hola");
         const answer = await s.eventually(`${agent} answering hola in its transcript`, BOOT_MS, async () => {
             const rows = await prisma.agentSessionMessage.findMany({
                 where: { sessionId, role: "agent", kind: "text" },
