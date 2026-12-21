@@ -23,7 +23,7 @@ import { listCatalogModels } from "@/lib/agents/model-catalog";
 import { onComputer, polarCatalogue, subscriptionModelFor } from "@/lib/polar/models";
 import { polarAccessFor } from "@/lib/polar/access";
 import { publicAppUrl } from "@/lib/domain-service";
-import { CHATGPT_PLAN_PROVIDER } from "@/lib/polar/chatgpt-plan/model";
+import { CHATGPT_PLAN_PROVIDER, planProviderFor, planProviderOf } from "@/lib/polar/chatgpt-plan/accounts";
 import { CLAUDE_SUBSCRIPTION_PROVIDER } from "@/lib/polar/claude-subscription/turns";
 import type { SourceProblem } from "@/lib/polar/source-problems";
 import { codeComposerFor } from "@/lib/polar/agents/composer-agents";
@@ -67,7 +67,7 @@ function slugFor(provider: string, model: string | null): string | null {
     return core.agentModelSchema.safeParse(slug).success ? slug : null;
 }
 
-type SourceFacts = Pick<CodeSource, "kind" | "polarProvider" | "logo">;
+type SourceFacts = Pick<CodeSource, "kind" | "polarProvider" | "logo"> & Partial<Pick<CodeSource, "accountId">>;
 
 /**
  * How a source reaches a repository run: "key" (the provider key it is handed),
@@ -107,11 +107,14 @@ export function instanceModelOf(
         const provider = model.provider || source.polarProvider || "";
         return provider ? { provider, model: model.model } : null;
     }
+    // A ChatGPT plan is its own account's group in chat: the one that lists the
+    // model, else (stored before accounts) the first account that does.
+    const plan = source.accountId ? planProviderOf(source.accountId) : CHATGPT_PLAN_PROVIDER;
     const provider =
         source.logo === "anthropic"
             ? CLAUDE_SUBSCRIPTION_PROVIDER
             : source.logo === "openai"
-              ? CHATGPT_PLAN_PROVIDER
+              ? planProviderFor(chat, plan, model.model)
               : null;
     const listed = chat.find((entry) => entry.provider === provider);
     if (!provider || !listed) return null;

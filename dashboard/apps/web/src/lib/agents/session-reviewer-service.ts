@@ -59,7 +59,7 @@ export interface ReviewerDeps {
     }): Promise<string | null>;
     /** A read-only clone header for the repository, or null. */
     cloneAuth(repoFullName: string): Promise<string | null>;
-    credentials(ownerId: string, cli: core.AgentCli): Promise<Record<string, string> | null>;
+    credentials(ownerId: string, cli: core.AgentCli, model: string | null): Promise<Record<string, string> | null>;
     /** The native engine's launch variables for one pass, key included. */
     nativeEnv(reviewId: string, model: string | null): Promise<Record<string, string>>;
     start(
@@ -125,7 +125,7 @@ export async function requestReview(
         try {
             const auth = await deps.cloneAuth(session.repoFullName);
             if (!auth) throw new Error("Polaris has no GitHub access to this repository to check it out.");
-            const credentials = await deps.credentials(session.ownerId, cli);
+            const credentials = await deps.credentials(session.ownerId, cli, model);
             if (credentials === null) throw new Error("Polaris could not read the stored credentials just now.");
             const native = cli.id === core.NATIVE_AGENT_CLI ? await deps.nativeEnv(reviewId, model) : undefined;
             const env = reviewer.reviewerEnv(
@@ -296,14 +296,19 @@ function defaultDeps(): ReviewerDeps {
                 bundleRoute: NATIVE_BUNDLE_ROUTE
             });
         },
-        credentials: async (ownerId, cli) => {
-            const [keys, readiness] = await Promise.all([
+        credentials: async (ownerId, cli, model) => {
+            const [keys, readiness, plans] = await Promise.all([
                 import("@/lib/agents/model-keys"),
-                import("@/lib/agents/agent-readiness")
+                import("@/lib/agents/agent-readiness"),
+                import("@/lib/agents/plan-models")
             ]);
-            await readiness.keepPlanLoginFresh(ownerId, cli);
+            // A ChatGPT plan model runs on the account that lists it.
+            const account =
+                cli.id === "codex" && model ? await plans.planAccountForModel(ownerId, model).catch(() => null) : null;
+            await readiness.keepPlanLoginFresh(ownerId, cli, account ?? undefined);
+            const chosen = account ? await keys.secretForAccount(ownerId, account) : null;
             const available = await keys.sessionSecretsFor(ownerId);
-            return available === null ? null : readiness.sessionCredentials(cli, available, null, false);
+            return available === null ? null : readiness.sessionCredentials(cli, available, chosen, false);
         },
         start: async (target, name, env) => {
             const [commands, ports] = await Promise.all([

@@ -187,9 +187,13 @@ export function sessionCredentials(
  * session starts either way, and a login that cannot be renewed shows as
  * expired on the screens that list it.
  */
-export async function keepPlanLoginFresh(ownerId: string, cli: core.AgentCli): Promise<void> {
+export async function keepPlanLoginFresh(
+    ownerId: string,
+    cli: core.AgentCli,
+    account?: string
+): Promise<void> {
     if (!cli.credentials.some((credential) => credential.env === CHATGPT_PLAN_ENV)) return;
-    await planAccess(ownerId, { margin: PLAN_SESSION_MARGIN_MS }).catch(() => undefined);
+    await planAccess(ownerId, { margin: PLAN_SESSION_MARGIN_MS, account }).catch(() => undefined);
 }
 
 /**

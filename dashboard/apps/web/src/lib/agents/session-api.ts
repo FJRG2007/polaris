@@ -18,6 +18,7 @@ import * as queue from "@/lib/agents/session-queue";
 import * as runtime from "@/lib/agents/session-runtime";
 import * as sessions from "@/lib/agents/session-service";
 import { promptTitle } from "@/lib/agents/session-title-text";
+import { planProviderFor } from "@/lib/polar/chatgpt-plan/accounts";
 
 export interface KeyCaller {
     readonly userId: string;
@@ -138,22 +139,24 @@ export async function startModel(
             models.polarCatalogue(userId),
             defaults.agentDefaultsFor(userId).catch(() => null)
         ]);
+        // A ChatGPT plan model named without its account is the first account that lists it.
+        const wantedProvider = planProviderFor(providers, asked.provider, asked.model);
         const policy = saved?.get(shared.POLAR_ENGINE);
         const listed = providers
-            .find((option) => option.provider === asked.provider)
+            .find((option) => option.provider === wantedProvider)
             ?.models.some((option) => option.model === asked.model);
         // Polar's own list, where its settings say to keep to it.
         const kept =
             policy?.modelPolicy !== "required" ||
             policy.models.length === 0 ||
-            policy.models.some((entry) => entry.provider === asked.provider && entry.model === asked.model);
+            policy.models.some((entry) => entry.provider === wantedProvider && entry.model === asked.model);
         if (!listed || !kept) throw unavailable();
         // A plan, computer or server answers with no key to pin.
-        if (models.onComputer(asked.provider)) return { provider: asked.provider, model: asked.model, payer: "own" };
-        const credential = await access.polarCredentialFor(userId, asked.provider, null);
+        if (models.onComputer(wantedProvider)) return { provider: wantedProvider, model: asked.model, payer: "own" };
+        const credential = await access.polarCredentialFor(userId, wantedProvider, null);
         if (!credential) throw unavailable();
         // Pinned to the key Polar resolved, so the session spends that one.
-        return { provider: asked.provider, model: asked.model, payer: credential.source };
+        return { provider: wantedProvider, model: asked.model, payer: credential.source };
     }
     const own = core.agentCliById(cli)?.model?.provider;
     if (!own) throw new sessions.SessionRefusal(`${cli} does not take a model from Polaris.`);

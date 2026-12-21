@@ -1431,6 +1431,8 @@ export const SIGNIN_EXPIRED_REASON = "signin";
 /** A stored sign-in row as the renewal of its login reads it. */
 export interface SigninRow {
     readonly id: string;
+    /** The name the person gave the account. */
+    readonly name: string;
     readonly provider: string;
     readonly config: string;
     readonly secret: string;
@@ -1441,25 +1443,51 @@ export interface SigninRow {
     readonly expired: boolean;
 }
 
-/** The sign-in row `signinSecretFor` would read, with what a renewal needs. */
-export async function signinRowFor(userId: string, env: string): Promise<SigninRow | null> {
+function toSigninRow(picked: { row: StoredKey; secret: string }): SigninRow {
+    const { row } = picked;
+    return {
+        id: row.id,
+        name: row.name ?? "",
+        provider: row.provider,
+        config: row.config,
+        secret: picked.secret,
+        cipher: row.encryptedSecret,
+        expired:
+            row.coolingReason === SIGNIN_EXPIRED_REASON &&
+            !!row.coolingUntil &&
+            row.coolingUntil > new Date()
+    };
+}
+
+/** The sign-in row `signinSecretFor` would read, with what a renewal needs.
+ *  `accountId` names one row of the sign-in instead of the first by priority. */
+export async function signinRowFor(
+    userId: string,
+    env: string,
+    accountId?: string
+): Promise<SigninRow | null> {
     try {
-        const picked = firstUsable(await signinRows(userId, env), signinSlug(env));
-        if (!picked?.secret) return null;
-        const { row } = picked;
-        return {
-            id: row.id,
-            provider: row.provider,
-            config: row.config,
-            secret: picked.secret,
-            cipher: row.encryptedSecret,
-            expired:
-                row.coolingReason === SIGNIN_EXPIRED_REASON &&
-                !!row.coolingUntil &&
-                row.coolingUntil > new Date()
-        };
+        const rows = await signinRowsFor(userId, env);
+        const row = accountId ? rows.find((entry) => entry.id === accountId) : rows[0];
+        return row ?? null;
     } catch {
         return null;
+    }
+}
+
+/** Every usable row of one sign-in, best first: each is its own account. */
+export async function signinRowsFor(userId: string, env: string): Promise<SigninRow[]> {
+    try {
+        const slug = signinSlug(env);
+        const rows: SigninRow[] = [];
+        for (const row of await signinRows(userId, env)) {
+            if (row.provider !== slug) continue;
+            const secret = readSecret(row);
+            if (secret) rows.push(toSigninRow({ row, secret }));
+        }
+        return rows;
+    } catch {
+        return [];
     }
 }
 
