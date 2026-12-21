@@ -667,13 +667,13 @@ vi.mock("@/app/(app)/apps/databases/databases-polls", () => ({
     )
 }));
 
-vi.mock("@/app/(app)/apps/firewall/firewall-polls", () => ({
+vi.mock("@/app/(app)/firewall/firewall-polls", () => ({
     addressActivity: forward(
-        () => import("@/app/(app)/apps/firewall/actions"),
+        () => import("@/app/(app)/firewall/actions"),
         "getWafAddressActivityAction",
         2
     ),
-    wafRule: forward(() => import("@/app/(app)/apps/firewall/actions"), "getWafRuleAction", 1)
+    wafRule: forward(() => import("@/app/(app)/firewall/actions"), "getWafRuleAction", 1)
 }));
 
 vi.mock("@/app/(app)/apps/installed/[id]/installed-polls", () => ({

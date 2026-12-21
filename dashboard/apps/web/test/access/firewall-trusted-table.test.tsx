@@ -36,7 +36,7 @@ const getWafOverviewAction = vi.fn(async () => ({
     trustedEntries: held
 }));
 
-vi.mock("../../src/app/(app)/apps/firewall/actions", () => ({
+vi.mock("../../src/app/(app)/firewall/actions", () => ({
     addWafTrustedAction,
     removeWafTrustedAction,
     retryWafTrustedLiftAction,
@@ -51,7 +51,7 @@ vi.mock("../../src/app/(app)/apps/firewall/actions", () => ({
 }));
 
 const { FirewallInstancePanels } = await import(
-    "../../src/app/(app)/apps/firewall/instance-panels"
+    "../../src/app/(app)/firewall/instance-panels"
 );
 
 async function open(callerIp: string | null = null) {

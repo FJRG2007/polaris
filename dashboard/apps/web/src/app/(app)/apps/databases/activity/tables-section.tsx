@@ -15,7 +15,7 @@ import { useRegion } from "./use-region";
 import { formatBytes } from "@polaris/core";
 import { useDataSource } from "../data-source";
 import { useMemo, useState, type ReactNode } from "react";
-import { grouped } from "@/app/(app)/apps/firewall/grouped";
+import { grouped } from "@/app/(app)/firewall/grouped";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { Badge, Card, CardBody, Input, Select, Switch } from "@polaris/ui";
 import type { IndexRow, TableRow, TablesReport } from "@/lib/data/analytics/types";

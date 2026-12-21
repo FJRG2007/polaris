@@ -1,5 +1,5 @@
 /**
- * The firewall's rules (/apps/firewall). The instance-wide sections - traffic, trusted
+ * The firewall's rules (/firewall). The instance-wide sections - traffic, trusted
  * addresses, bans, jails - are the pages beside it (`firewall-sections.ts`).
  *
  * Structured the way a firewall is actually used, which is the way Cloudflare
