@@ -27,6 +27,13 @@ export function needsReconnect(problem: Pick<SourceProblem, "reason">): boolean 
     return problem.reason === "expired" || problem.reason === "signed-out";
 }
 
+/** Where "Reconnect" goes: the providers screen, opened on the sign-in of the
+ *  login that expired when the source is one (the ChatGPT plan's Codex login). */
+export function reconnectHref(problem: Pick<SourceProblem, "source">): string {
+    const base = "/polar/settings/providers";
+    return problem.source === "chatgpt-plan" ? `${base}?reconnect=CODEX_CHATGPT_AUTH` : base;
+}
+
 /** The problems a response carries, tolerating an answer from before they existed. Pure. */
 export function readProblems(value: unknown): SourceProblem[] {
     const parsed = z.array(sourceProblemSchema).safeParse(value);

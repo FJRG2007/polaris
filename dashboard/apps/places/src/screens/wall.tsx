@@ -230,6 +230,8 @@ export function Wall({
     canControl,
     privacy,
     menuFor,
+    onFind,
+    onKeepFootage,
     onWatching,
     onPrivacyPreset
 }: {
@@ -243,6 +245,10 @@ export function Wall({
     /** What a camera's tile offers to manage it, or nothing for a reader who
      *  may not. */
     menuFor?: (camera: CameraView) => ReactNode;
+    /** Look for a camera that stopped answering, for somebody who may change it. */
+    onFind?: (camera: CameraView) => void;
+    /** Record when it detects movement, for somebody who may change it. */
+    onKeepFootage?: (camera: CameraView) => void;
     /** Told whether a camera is open in the viewer, while the wall stands still. */
     onWatching?: (watching: boolean) => void;
     /** Told a camera's stored privacy position once the viewer changed it. */
@@ -311,6 +317,10 @@ export function Wall({
                                             [camera.id],
                                             wanted
                                         )
+                                    }
+                                    onFind={onFind ? () => onFind(camera) : undefined}
+                                    onKeepFootage={
+                                        onKeepFootage ? () => onKeepFootage(camera) : undefined
                                     }
                                     menu={menuFor?.(camera)}
                                 />

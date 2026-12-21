@@ -1677,6 +1677,7 @@
         "signoutBody": "Runs {tool}'s own sign-out on the machine your sessions use. They stop being signed in until you sign in again.",
         "signoutOffer": "Removed. {tool} may still be signed in on your sessions' machine.",
         "signoutKeep": "Keep it",
+        "signInAgain": "Sign in again",
         "homeSignin": "Sign in",
         "machineLoginName": "{tool} login",
         "statusOut": "Not signed in",

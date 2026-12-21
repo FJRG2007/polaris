@@ -24,7 +24,11 @@
         "rec": "REC",
         "recording": "Recording",
         "starting": "Starting",
-        "switchedOff": "Switched off"
+        "switchedOff": "Switched off",
+        "detectingNotRecording": "Detecting movement but not recording",
+        "keepFootage": "Record on movement",
+        "trying": "Trying {address}",
+        "findAgain": "Find camera again"
     },
     "cameras": {
         "add": "Add a camera",
@@ -205,6 +209,10 @@
         },
         "overview": {
             "description": "How this place is doing right now: what is on, what needs you, and what the cameras saw."
+        },
+        "timeline": {
+            "title": "Timeline",
+            "description": "Everything the cameras recorded, laid out along time. Press a track to watch from that moment."
         }
     },
     "placeOverview": {
@@ -844,7 +852,9 @@
         "thinqUnreachable": "LG ThinQ could not be reached. Try again in a moment.",
         "thinqOdd": "LG ThinQ answered with something unexpected.",
         "thinqCannot": "An LG appliance cannot be told to do that",
-        "profileValue": "That value is not one this device accepts"
+        "profileValue": "That value is not one this device accepts",
+        "badStretch": "That is not a stretch of time",
+        "longStretch": "That is too long a stretch"
     },
     "connections": {
         "nuki-web": {
@@ -1518,7 +1528,42 @@
         "deleteAllTitle": "Delete the detections on screen?",
         "deleteAllBody": "Everything the current filters match is removed, along with its images. Footage is not touched.",
         "deleteThem": "Delete them",
-        "see": "See {camera} at {at}"
+        "see": "See {camera} at {at}",
+        "favorites": "Favorites",
+        "favorite": "Keep this one",
+        "unfavorite": "Stop keeping this one",
+        "watch": "Watch the footage",
+        "close": "Close",
+        "linkCopied": "Link copied. It opens for people signed in to this Polaris.",
+        "linkNotCopied": "Could not copy the link.",
+        "recordingOn": "{camera} now records when it detects movement.",
+        "downloadImage": "Download the image",
+        "downloadClip": "Download the clip",
+        "copyLink": "Copy link",
+        "askManager": "Ask someone who manages this place to change it.",
+        "viewer": {
+            "zoomIn": "Zoom in",
+            "zoomOut": "Zoom out",
+            "more": "More for this event",
+            "close": "Close",
+            "previous": "Previous event",
+            "next": "Next event",
+            "position": "{index} of {count}"
+        },
+        "reasons": {
+            "recordingOff": "Recording is off for {camera}, so nothing was kept when this happened.",
+            "privacy": "Privacy was on for {camera}, and nothing is recorded while it is.",
+            "disabled": "{camera} is switched off in Polaris, so it is not recording.",
+            "unreachable": "{camera} was not answering when this happened, so there was no video to keep.",
+            "expired": "The footage was removed after {camera}'s retention period ran out. Marking an event as a favorite keeps it.",
+            "saving": "This just happened and the clip is still being saved. Try again in a minute.",
+            "notSaved": "{camera} was set to record and answering, but nothing was saved. Check where its footage is stored.",
+            "notVideo": "This is a camera problem, not a moment of video."
+        },
+        "fix": {
+            "turnOnRecording": "Turn on recording on movement",
+            "openSettings": "Open camera settings"
+        }
     },
     "zones": {
         "corner": "Corner {number}",
@@ -3638,5 +3683,45 @@
         "deleteHint": "The lights stay as they are, without this group.",
         "notDone": "Did not follow: {names}",
         "unreachable": "No light in this group can be reached right now."
+    },
+    "timeline": {
+        "everyCamera": "All cameras",
+        "day": "Day",
+        "goTo": "Go to a moment",
+        "find": "Find a moment",
+        "today": "Today",
+        "earlier": "Earlier",
+        "later": "Later",
+        "zoomIn": "Zoom in",
+        "zoomOut": "Zoom out",
+        "scale": "How much time the tracks show",
+        "hours": "{count} h",
+        "minutes": "{count} min",
+        "pressATrack": "Press a track below to watch from that moment.",
+        "previousEvent": "Previous event",
+        "nextEvent": "Next event",
+        "speed": "Playback speed",
+        "export": "Export",
+        "tracks": "Recordings by camera",
+        "recordingOff": "Recording is off for this camera.",
+        "nothingHere": "Nothing recorded in this stretch.",
+        "nothingThen": "Nothing was recorded at that moment. Playing from the next recording.",
+        "nothingAfter": "Nothing was recorded after that moment.",
+        "noNextEvent": "No later event.",
+        "noPreviousEvent": "No earlier event.",
+        "noCamerasTitle": "No cameras yet",
+        "noCamerasBody": "Add a camera and what it records shows up here.",
+        "legendContinuous": "Recorded all the time",
+        "legendMotion": "Recorded on movement",
+        "legendEvents": "Something detected",
+        "findTitle": "Find a moment",
+        "findNone": "Nothing matches.",
+        "exportTitle": "Export a range",
+        "exportBody": "Saves the recordings that cover this range, whole, as they were kept. Each is up to five minutes long.",
+        "exportRange": "Choose a start before the end.",
+        "exportNone": "Nothing was recorded in that range.",
+        "exportDone": "{count, plural, one {# recording saved.} other {# recordings saved.}}",
+        "exportStart": "Save recordings",
+        "close": "Close"
     }
 }

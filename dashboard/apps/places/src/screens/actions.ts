@@ -24,6 +24,7 @@ import * as relay from "../lib/relay";
 import * as routing from "../lib/route-manager";
 import { revalidatePath } from "next/cache";
 import * as events from "../lib/events";
+import * as timeline from "../lib/timeline";
 import * as alerts from "../lib/alerts";
 import * as places from "../lib/places";
 import type { Coordinate, LanDetails } from "@polaris/core";
@@ -949,6 +950,8 @@ export async function listEventsAction(input: {
     to?: string | null;
     /** The timestamp of the oldest row already on screen, for the next page. */
     before?: string | null;
+    /** Only the ones marked as worth keeping. */
+    favorite?: boolean;
 }): Promise<{ events?: events.EventView[]; error?: string }> {
     const { install } = await requireHome("home.read");
     /** A date that a browser may have sent as an empty string or as nonsense. */
@@ -967,7 +970,8 @@ export async function listEventsAction(input: {
             zone: input.zone ?? null,
             from: when(input.from),
             to: when(input.to),
-            before
+            before,
+            favorite: input.favorite === true
         })
     );
     return result.error ? { error: result.error } : { events: result.value };
@@ -1040,6 +1044,7 @@ export async function clearEventsAction(input: {
     zone?: string | null;
     from?: string | null;
     to?: string | null;
+    favorite?: boolean;
 }): Promise<{ removed?: number; error?: string }> {
     const { install } = await requireHome("home.control");
     const when = (value: string | null | undefined): Date | null => {
@@ -1055,7 +1060,8 @@ export async function clearEventsAction(input: {
             label: input.label ?? null,
             zone: input.zone ?? null,
             from: when(input.from),
-            to: when(input.to)
+            to: when(input.to),
+            favorite: input.favorite === true
         })
     );
     if (result.error) return { error: result.error };
@@ -1063,14 +1069,90 @@ export async function clearEventsAction(input: {
     return { removed: result.value ?? 0 };
 }
 
-/** The footage of one moment, and how far into it to start. Null when nothing
- *  was kept - which the screen says rather than opening an empty player. */
+/** The footage of one moment and how far into it to start, or why there is none
+ *  - which the screen says, with the button that fixes it. */
 export async function momentAction(
     eventId: string
-): Promise<{ moment?: { clipId: string; offsetSeconds: number } | null; error?: string }> {
+): Promise<{ footage?: recording.Footage | null; error?: string }> {
     const { install } = await requireHome("home.read");
-    const result = await guard(() => recording.momentOf(install.id, eventId));
-    return result.error ? { error: result.error } : { moment: result.value ?? null };
+    const result = await guard(() => recording.footageOf(install.id, eventId));
+    return result.error ? { error: result.error } : { footage: result.value ?? null };
+}
+
+/** Keep an event out of retention, or let it go. `home.control`, like the other
+ *  changes to the log. */
+export async function setEventFavoriteAction(
+    id: string,
+    favorite: boolean
+): Promise<{ error?: string }> {
+    const { install } = await requireHome("home.control");
+    const result = await guard(() => events.setEventFavorite(install.id, id, favorite === true));
+    return result.error ? { error: result.error } : {};
+}
+
+/** A date from a browser: epoch milliseconds, or nothing usable. */
+function instant(value: unknown): Date | null {
+    if (typeof value !== "number" || !Number.isFinite(value)) return null;
+    return new Date(value);
+}
+
+/** The recordings and events of the current place for a window of time, one lane
+ *  per camera. Bounded by the window and by what one read returns. */
+export async function timelineAction(input: {
+    from: number;
+    to: number;
+    cameraIds?: readonly string[] | null;
+}): Promise<{ lanes?: timeline.TimelineLane[]; error?: string }> {
+    const { install } = await requireHome("home.read");
+    const from = instant(input.from);
+    const to = instant(input.to);
+    if (!from || !to) return { error: await say("actions.someWrong") };
+    const result = await guard(async () =>
+        timeline.readTimeline(install.id, {
+            placeId: (await currentPlace(install.id)).current.id,
+            cameraIds: input.cameraIds ?? null,
+            from,
+            to
+        })
+    );
+    return result.error ? { error: result.error } : { lanes: result.value };
+}
+
+/** The event before or after an instant, on one camera or on all of them. */
+export async function neighborEventAction(input: {
+    at: number;
+    direction: "previous" | "next";
+    cameraIds?: readonly string[] | null;
+}): Promise<{ event?: { id: string; cameraId: string; at: number } | null; error?: string }> {
+    const { install } = await requireHome("home.read");
+    const at = instant(input.at);
+    if (!at || (input.direction !== "previous" && input.direction !== "next"))
+        return { error: await say("actions.someWrong") };
+    const result = await guard(async () =>
+        timeline.neighborEvent(install.id, {
+            placeId: (await currentPlace(install.id)).current.id,
+            cameraIds: input.cameraIds ?? null,
+            at,
+            direction: input.direction
+        })
+    );
+    return result.error ? { error: result.error } : { event: result.value ?? null };
+}
+
+/** The recordings covering a range of one camera, to save. */
+export async function exportRangeAction(input: {
+    cameraId: string;
+    from: number;
+    to: number;
+}): Promise<{ clips?: { id: string; startedAt: number; fileName: string }[]; error?: string }> {
+    const { install } = await requireHome("home.read");
+    const from = instant(input.from);
+    const to = instant(input.to);
+    if (!from || !to) return { error: await say("actions.someWrong") };
+    const result = await guard(() =>
+        timeline.exportRange(install.id, String(input.cameraId), from, to)
+    );
+    return result.error ? { error: result.error } : { clips: result.value };
 }
 
 /** Say that somebody has seen this one. Control rather than read: it changes

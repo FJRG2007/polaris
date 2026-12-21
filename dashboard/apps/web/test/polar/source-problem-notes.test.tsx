@@ -16,7 +16,9 @@ describe("SourceProblemNotes", () => {
     it("says which source and why, with a way to reconnect for an expired sign-in", () => {
         render(<SourceProblemNotes problems={[{ source: "chatgpt-plan", reason: "expired" }]} />, { wrapper: MessagesWrapper });
         expect(screen.getByText("ChatGPT plan: sign-in expired")).toBeTruthy();
-        expect(screen.getByRole("link", { name: "Reconnect" }).getAttribute("href")).toBe("/polar/settings/providers");
+        expect(screen.getByRole("link", { name: "Reconnect" }).getAttribute("href")).toBe(
+            "/polar/settings/providers?reconnect=CODEX_CHATGPT_AUTH"
+        );
     });
 
     it("offers no reconnect for a source that could not be reached", () => {

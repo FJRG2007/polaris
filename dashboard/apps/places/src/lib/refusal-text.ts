@@ -52,6 +52,8 @@ const EXACT: ReadonlyMap<string, PlacesKey> = new Map<string, PlacesKey>([
     ["Choose who to tell", "refusals.chooseWho"],
     ["Alert not found", "refusals.alertGone"],
     ["Camera not found", "refusals.cameraGone"],
+    ["That is not a stretch of time", "refusals.badStretch"],
+    ["That is too long a stretch", "refusals.longStretch"],
     ["UPS not found", "refusals.upsGone"],
     ["NAS not found", "refusals.nasGone"],
     ["That device is no longer connected", "refusals.deviceDisconnected"],

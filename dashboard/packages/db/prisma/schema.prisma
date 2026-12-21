@@ -14490,8 +14490,10 @@ model Camera {
     /// never queried by field, so it is one column rather than a table per knob.
     detectionConfig  String  @default("{}")
 
-    /// off | motion | continuous.
-    recording     String  @default("off")
+    /// off | motion | continuous. A camera that is detecting records on motion
+    /// unless somebody turned it off: detection that keeps nothing is a log of
+    /// events nobody can look into.
+    recording     String  @default("motion")
     /// Which storage this camera's footage is written to: a storage connection
     /// id, `local` for this server, or null for whatever the instance is set to
     /// under Uploads. Per camera because the disks are not interchangeable - a
@@ -14614,6 +14616,9 @@ model CameraEvent {
     /// Somebody has seen this and it needs no further attention.
     ackedAt   DateTime?
     ackedById String?   @db.Uuid
+    /// Kept until somebody lets it go: retention never drops it, nor its still,
+    /// and its clip is pinned alongside.
+    favorite  Boolean   @default(false)
 
     camera Camera      @relation(fields: [cameraId], references: [id], onDelete: Cascade)
     clip   CameraClip? @relation(fields: [clipId], references: [id], onDelete: SetNull)

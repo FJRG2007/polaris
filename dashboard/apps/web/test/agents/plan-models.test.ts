@@ -9,7 +9,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const secret = vi.hoisted(() => ({ value: null as string | null }));
 
 vi.mock("@/lib/agents/model-keys", () => ({
-    signinSecretFor: vi.fn(async () => secret.value)
+    signinRowFor: vi.fn(async () =>
+        secret.value ? { id: "row-1", provider: "codex", config: "{}", secret: secret.value, cipher: new Uint8Array([1]), expired: false } : null
+    ),
+    rewriteSigninSecret: vi.fn(async () => true),
+    flagSigninExpired: vi.fn(async () => undefined)
 }));
 
 import {

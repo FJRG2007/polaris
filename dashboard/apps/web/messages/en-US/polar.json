@@ -2810,6 +2810,7 @@
             "busy": "Model busy",
             "down": "Provider down",
             "model": "Model unavailable",
+            "signin": "Sign-in expired",
             "other": "Failed"
         },
         "admin": {
