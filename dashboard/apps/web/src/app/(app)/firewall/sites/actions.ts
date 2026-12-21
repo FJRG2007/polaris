@@ -12,7 +12,7 @@ import { requirePermission } from "@/lib/session";
 import { SITE_STEPS, protectedSiteInputSchema, siteProgress } from "@/lib/firewall/protected-site";
 import * as service from "@/lib/firewall/site-service";
 
-export type SiteActionResult<T = Record<string, never>> =
+export type SiteActionResult<T extends object = object> =
     | ({ ok: true } & T)
     | { ok: false; error: string };
 

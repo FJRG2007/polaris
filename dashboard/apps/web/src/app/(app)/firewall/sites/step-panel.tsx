@@ -68,7 +68,11 @@ export function StepPanel({
 
     const found = decodeDetail(state.detail);
     const words = state.done
-        ? t(`sites.${step}.${step === "dns" ? "found" : "ok"}`)
+        ? step === "dns"
+          ? t("sites.dns.found")
+          : step === "certificate"
+            ? t("sites.certificate.ok")
+            : t("sites.origin.ok")
         : step === "dns"
           ? dnsWords(t, state.detail)
           : step === "certificate"

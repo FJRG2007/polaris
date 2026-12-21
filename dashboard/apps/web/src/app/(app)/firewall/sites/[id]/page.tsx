@@ -9,5 +9,9 @@ export default async function SitePage({ params }: { params: Promise<{ id: strin
     const { id } = await params;
     const { site } = await loadSite(id);
     const progress = siteProgress(site);
-    redirect(`/firewall/sites/${site.id}/${progress.state === "live" ? "rules" : progress.current}`);
+    if (progress.state === "live") {
+        redirect(`/firewall/sites/${site.id}/rules`);
+    } else {
+        redirect(`/firewall/sites/${site.id}/${progress.current}`);
+    }
 }

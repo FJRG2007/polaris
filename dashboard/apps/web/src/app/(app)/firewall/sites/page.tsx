@@ -39,7 +39,7 @@ export default async function SitesPage({
             </div>
             <form action="/firewall/sites" className="relative max-w-sm">
                 <Search
-                    className="pointer-events-none absolute left-2.5 top-2.5 size-4 text-muted-foreground"
+                    className="pointer-events-none absolute start-2.5 top-2.5 size-4 text-muted-foreground"
                     aria-hidden="true"
                 />
                 <input
@@ -47,7 +47,7 @@ export default async function SitesPage({
                     defaultValue={query}
                     aria-label={t("sites.search")}
                     placeholder={t("sites.search")}
-                    className="h-9 w-full rounded-md border border-border bg-background pl-8 pr-3 text-sm"
+                    className="h-9 w-full rounded-md border border-border bg-background ps-8 pe-3 text-sm"
                 />
             </form>
             {page.items.length === 0 ? (

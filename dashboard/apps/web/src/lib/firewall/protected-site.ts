@@ -183,7 +183,7 @@ export type ProtectedSiteValues = z.output<typeof protectedSiteInputSchema>;
 
 /** What is known about a site, as the state machine reads it. */
 export interface SiteFacts {
-    readonly mode: SiteMode;
+    readonly mode: string;
     readonly enabled: boolean;
     readonly dnsOkAt: Date | null;
     readonly certOkAt: Date | null;
