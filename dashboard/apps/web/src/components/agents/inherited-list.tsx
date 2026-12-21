@@ -150,7 +150,7 @@ export function InheritedList<T>({
                         {t("list.noMatch")}
                     </p>
                 ) : (
-                    <div className="max-h-72 overflow-auto rounded-md border border-border">
+                    <div className="max-h-72 overflow-auto overscroll-contain rounded-md border border-border">
                         <table className="w-full text-sm">
                             <thead>
                                 <tr className="text-start">
