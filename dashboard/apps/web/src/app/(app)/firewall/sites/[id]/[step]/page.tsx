@@ -7,11 +7,13 @@ import { loadSite } from "@/app/(app)/firewall/sites/load-site";
 import { SiteFrame } from "@/app/(app)/firewall/sites/site-frame";
 import { StepPanel } from "@/app/(app)/firewall/sites/step-panel";
 import { LiveButton } from "@/app/(app)/firewall/sites/live-button";
+import { ConnectorPanel } from "@/app/(app)/firewall/sites/connector-panel";
+import { connectorView } from "@/lib/firewall/site-service";
 import { dnsInstruction, siteProgress, stepReachable, type SiteStep } from "@/lib/firewall/protected-site";
 
 export const dynamic = "force-dynamic";
 
-const PAGES = ["dns", "certificate", "origin", "live"] as const;
+const PAGES = ["connector", "dns", "certificate", "origin", "live"] as const;
 type StepPage = (typeof PAGES)[number];
 
 /** One step of onboarding, each its own page: the record, the certificate, the origin, live. */
@@ -23,7 +25,7 @@ export default async function SiteStepPage({
     const { id, step } = await params;
     if (!(PAGES as readonly string[]).includes(step)) notFound();
     const page = step as StepPage;
-    const { site } = await loadSite(id);
+    const { site, userId } = await loadSite(id);
     const progress = siteProgress(site);
     // A link cannot skip ahead of what is proven: it lands on the step the site is at.
     if (!stepReachable(progress, page as SiteStep)) {
@@ -32,11 +34,13 @@ export default async function SiteStepPage({
     const t = await getTranslations("firewall");
     const base = `/firewall/sites/${site.id}`;
     const next: Record<StepPage, string> = {
+        connector: `${base}/dns`,
         dns: `${base}/certificate`,
         certificate: `${base}/origin`,
         origin: `${base}/live`,
-        live: `${base}/rules`
+        live: `${base}/traffic`
     };
+    const connector = page === "connector" ? await connectorView(userId, site) : null;
 
     return (
         <SiteFrame site={site} tab={page}>
@@ -47,6 +51,20 @@ export default async function SiteStepPage({
                 </div>
 
                 {page === "dns" ? <DnsRecord hostname={site.hostname} /> : null}
+
+                {page === "connector" && connector ? (
+                    <ConnectorPanel
+                        siteId={site.id}
+                        initial={connector.status}
+                        commands={connector.commands}
+                        remove={connector.remove}
+                        nextHref={next.connector}
+                    />
+                ) : null}
+
+                {page === "origin" && site.mode === "tunnel" ? (
+                    <p className="text-sm text-muted-foreground">{t("sites.origin.viaTunnel")}</p>
+                ) : null}
 
                 {page === "origin" ? (
                     <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm">
@@ -64,7 +82,10 @@ export default async function SiteStepPage({
                         <div className="flex flex-col gap-3">
                             <p className="text-sm">{t("sites.live.isLive")}</p>
                             <div className="flex flex-wrap gap-2">
-                                <Link href={`${base}/rules`} className={buttonVariants({ size: "sm" })}>
+                                <Link href={`${base}/traffic`} className={buttonVariants({ size: "sm" })}>
+                                    {t("sites.live.openTraffic")}
+                                </Link>
+                                <Link href={`${base}/rules`} className={buttonVariants({ size: "sm", variant: "secondary" })}>
                                     {t("sites.live.openRules")}
                                 </Link>
                                 <a
@@ -80,7 +101,7 @@ export default async function SiteStepPage({
                     ) : (
                         <LiveButton siteId={site.id} nextHref={next.live} />
                     )
-                ) : (
+                ) : page === "connector" ? null : (
                     <StepPanel
                         siteId={site.id}
                         step={page}

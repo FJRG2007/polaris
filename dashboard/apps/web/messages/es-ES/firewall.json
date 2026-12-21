@@ -765,7 +765,8 @@
             "deleteTitle": "¿Quitar este sitio?",
             "deleteBody": "{name} deja de pasar por Polaris y se borran sus reglas. El registro DNS lo cambias tú en tu registrador.",
             "cancel": "Cancelar",
-            "danger": "Quitar"
+            "danger": "Quitar",
+            "connectorAgain": "Tras guardar, ejecuta de nuevo el comando del conector para que llegue a la nueva dirección."
         },
         "back": "Sitios",
         "state": {
@@ -777,7 +778,8 @@
             "dns": "DNS",
             "certificate": "Certificado",
             "origin": "Origen",
-            "live": "Activar"
+            "live": "Activar",
+            "connector": "Conector"
         },
         "steps": "Pasos",
         "new": {
@@ -801,7 +803,10 @@
             "methodDns": "Apuntar el registro DNS a Polaris",
             "methodDnsHint": "Polaris consigue el certificado solo y reenvía a tu servidor.",
             "submit": "Continuar",
-            "adding": "Añadiendo..."
+            "adding": "Añadiendo...",
+            "methodTunnel": "Conectar mediante un túnel",
+            "methodTunnelHint": "Tu servidor se conecta a Polaris. Su dirección queda oculta y no hace falta abrir puertos.",
+            "originHintTunnel": "Dónde lo alcanza el conector desde su propia máquina, como http://localhost:3000."
         },
         "dns": {
             "title": "Apunta el nombre a Polaris",
@@ -847,7 +852,9 @@
             "address": "Dirección",
             "encryption": "Cifrado",
             "change": "Cambiar en ajustes",
-            "next": "Continuar"
+            "next": "Continuar",
+            "viaTunnel": "La prueba pasa por el túnel, igual que la petición de un visitante.",
+            "tunnel": "El túnel no obtuvo respuesta ({code}). Comprueba que el conector está en marcha y que la dirección es correcta."
         },
         "live": {
             "title": "Activar",
@@ -855,7 +862,8 @@
             "confirm": "Poner en marcha",
             "isLive": "Este sitio está activo. Se le aplican reglas, bloqueos, países y límites.",
             "openRules": "Editar sus reglas",
-            "visit": "Abrir el sitio"
+            "visit": "Abrir el sitio",
+            "openTraffic": "Ver el tráfico"
         },
         "errors": {
             "invalid": "Revisa el nombre del sitio y la dirección de tu servidor.",
@@ -863,9 +871,61 @@
             "private": "Esa dirección es privada o interna. Polaris solo reenvía a servidores públicos.",
             "notFound": "Ese sitio ya no existe.",
             "order": "Termina antes los pasos anteriores.",
-            "generic": "Algo salió mal. Inténtalo de nuevo."
+            "generic": "Algo salió mal. Inténtalo de nuevo.",
+            "own": "Esa dirección es de la propia Polaris. Usa la dirección de tu servidor.",
+            "strict": "Un túnel no tiene un nombre de servidor contra el que verificar el certificado. Usa Completo.",
+            "tunnel": "No se pudo preparar el túnel. Inténtalo de nuevo en un momento.",
+            "leftover": "No se pudo quitar el túnel porque no se alcanza su servidor. Inténtalo de nuevo cuando vuelva."
         },
         "more": "Ver más",
-        "settingsTab": "Ajustes"
+        "settingsTab": "Ajustes",
+        "connector": {
+            "title": "Instala el conector",
+            "hint": "Ejecútalo en la máquina que aloja el sitio. Abre una conexión hacia Polaris, así que no hay que abrir nada a internet.",
+            "platform": "Sistema",
+            "platforms": {
+                "linux": "Linux",
+                "macos": "macOS",
+                "windows": "Windows"
+            },
+            "hintLinux": "Necesita Docker. El conector llega a tu sitio por la red de la propia máquina.",
+            "hintDesktop": "Necesita Docker Desktop. Un sitio en localhost se alcanza mediante host.docker.internal.",
+            "noAddress": "Polaris aún no sabe cuál es su dirección pública. Defínela en Admin, Dominios y vuelve.",
+            "status": "Conector",
+            "state": {
+                "connected": "Conectado",
+                "waiting": "Esperándolo",
+                "offline": "Caído",
+                "unknown": "No legible"
+            },
+            "lastSeen": "Última vez",
+            "never": "Nunca",
+            "version": "Versión",
+            "check": "Comprobar ya",
+            "checking": "Comprobando...",
+            "next": "Continuar",
+            "removeTitle": "Quitar el conector de la máquina"
+        },
+        "traffic": {
+            "tab": "Tráfico",
+            "title": "Tráfico",
+            "window": "Periodo",
+            "windows": {
+                "1": "1 hora",
+                "24": "24 horas",
+                "168": "7 días"
+            },
+            "requests": "Peticiones",
+            "blocked": "Bloqueadas",
+            "share": "% bloqueado",
+            "chart": "Peticiones en el tiempo, las bloqueadas en rojo",
+            "countries": "Países",
+            "paths": "Rutas",
+            "blockedPaths": "Rutas bloqueadas",
+            "none": "Aún nada.",
+            "empty": "No hay tráfico registrado en este periodo.",
+            "unavailable": "Ahora mismo no se puede leer el tráfico.",
+            "note": "Se lee del registro del borde, así que llega tan atrás como el registro. Bloqueadas cuenta las respuestas 403, también las que devuelva tu propio sitio."
+        }
     }
 }

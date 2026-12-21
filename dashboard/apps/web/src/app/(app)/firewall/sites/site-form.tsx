@@ -9,15 +9,18 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { Button, Input, Select } from "@polaris/ui";
+import { Button, Input, RadioGroup, Select } from "@polaris/ui";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import {
     DEFAULT_MIN_TLS,
     MIN_TLS_VERSIONS,
+    SITE_MODES,
+    isTunnelTarget,
     normalizeOrigin,
     normalizeSiteHostname,
     originScheme,
     type MinTls,
+    type SiteMode,
     type TlsMode
 } from "@/lib/firewall/protected-site";
 import { createSiteAction } from "./actions";
@@ -27,6 +30,7 @@ export function SiteForm() {
     const router = useRouter();
     const [hostname, setHostname] = useState("");
     const [origin, setOrigin] = useState("");
+    const [mode, setMode] = useState<SiteMode>("dns");
     const [advanced, setAdvanced] = useState(false);
     const [tlsMode, setTlsMode] = useState<TlsMode | "">("");
     const [minTls, setMinTls] = useState<MinTls>(DEFAULT_MIN_TLS);
@@ -39,8 +43,11 @@ export function SiteForm() {
     // An origin typed as http:// with a chosen HTTPS mode (or the reverse) disagrees.
     const schemeClash = target !== null && tlsMode !== "" && originScheme(tlsMode) !== target.scheme;
     const hostnameProblem = hostname.trim() !== "" && name === null;
-    const originProblem = origin.trim() !== "" && (target === null || sameName);
-    const ready = name !== null && target !== null && !sameName && !schemeClash;
+    // A tunnel origin is typed as the origin's own machine sees it, so a private address
+    // is welcome; it has to be a name or an IPv4 address the connector can dial.
+    const targetClash = mode === "tunnel" && target !== null && !isTunnelTarget(target.host);
+    const originProblem = origin.trim() !== "" && (target === null || sameName || targetClash);
+    const ready = name !== null && target !== null && !sameName && !schemeClash && !targetClash;
 
     function submit(): void {
         if (!ready || pending) return;
@@ -49,10 +56,12 @@ export function SiteForm() {
             const result = await createSiteAction({
                 hostname,
                 origin,
+                mode,
                 tlsMode: tlsMode === "" ? undefined : tlsMode,
                 minTls
             });
-            if (result.ok) router.push(`/firewall/sites/${result.id}/dns`);
+            if (result.ok)
+                router.push(`/firewall/sites/${result.id}/${result.mode === "tunnel" ? "connector" : "dns"}`);
             else setError(result.error);
         });
     }
@@ -101,13 +110,31 @@ export function SiteForm() {
                 <span
                     className={originProblem ? "text-xs text-danger" : "text-xs text-muted-foreground"}
                 >
-                    {originProblem ? t("sites.errors.invalid") : t("sites.new.originHint")}
+                    {originProblem
+                        ? t("sites.errors.invalid")
+                        : mode === "tunnel"
+                          ? t("sites.new.originHintTunnel")
+                          : t("sites.new.originHint")}
                 </span>
             </label>
-            <div className="flex flex-col gap-1 rounded-md border border-border px-3 py-2 text-sm">
-                <span className="font-medium">{t("sites.new.method")}</span>
-                <span>{t("sites.new.methodDns")}</span>
-                <span className="text-xs text-muted-foreground">{t("sites.new.methodDnsHint")}</span>
+            <div className="flex flex-col gap-1.5">
+            <span className="text-sm font-medium">{t("sites.new.method")}</span>
+            <RadioGroup
+                variant="card"
+                aria-label={t("sites.new.method")}
+                value={mode}
+                onValueChange={(option) => {
+                    setMode(option);
+                    if (option === "tunnel" && tlsMode === "strict") setTlsMode("");
+                }}
+                options={SITE_MODES.map((option) => ({
+                    value: option,
+                    label: t(option === "dns" ? "sites.new.methodDns" : "sites.new.methodTunnel"),
+                    description: t(
+                        option === "dns" ? "sites.new.methodDnsHint" : "sites.new.methodTunnelHint"
+                    )
+                }))}
+            />
             </div>
             <div>
                 <Button
@@ -130,7 +157,9 @@ export function SiteForm() {
                             options={[
                                 { value: "flexible", label: t("sites.new.tlsFlexible") },
                                 { value: "full", label: t("sites.new.tlsFull") },
-                                { value: "strict", label: t("sites.new.tlsStrict") }
+                                ...(mode === "tunnel"
+                                    ? []
+                                    : [{ value: "strict", label: t("sites.new.tlsStrict") }])
                             ]}
                             onValueChange={(value) => setTlsMode(value as TlsMode)}
                         />

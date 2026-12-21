@@ -26,6 +26,7 @@ vi.mock("@/lib/serving-address", () => ({
 import { publicA } from "@/lib/dns/authoritative";
 import { renderDynamicConfig, type AppRoute } from "@/lib/deploy/router";
 import { judgeOriginStatus, probeDns } from "@/lib/firewall/site-probes";
+import { judgeTunnelStatus } from "@/lib/firewall/site-connector";
 import { acceptedAddresses, publishableAddress } from "@/lib/serving-address";
 import { siteRoute, type RoutableSite, type SiteRouteContext } from "@/lib/firewall/site-routes";
 
@@ -205,5 +206,48 @@ describe("origin status", () => {
         expect(judgeOriginStatus(404)).toBeNull();
         expect(judgeOriginStatus(403)).toBeNull();
         expect(judgeOriginStatus(502)).toBe("status:502");
+    });
+});
+describe("a tunnel-mode site on the edge", () => {
+    const SHARE = "0190bbbb-cccc-7ddd-8eee-ffff00000009";
+    const tunnel = (over: Partial<RoutableSite> = {}) =>
+        site({ mode: "tunnel", originUrl: "http://10.0.0.5:3000", tlsMode: "flexible", shareId: SHARE, connectorOkAt: NOW, ...over });
+
+    it("is published only once the connector was seen, and has a tunnel to dial", () => {
+        expect(siteRoute(tunnel({ connectorOkAt: null }), CONTEXT)).toBeNull();
+        expect(siteRoute(tunnel({ shareId: null }), CONTEXT)).toBeNull();
+        expect(siteRoute(tunnel({ dnsOkAt: null }), CONTEXT)).toBeNull();
+        expect(siteRoute(tunnel(), CONTEXT)).not.toBeNull();
+    });
+
+    it("dials the tunnel's public end, never the origin's own (private) address", () => {
+        const route = siteRoute(tunnel(), CONTEXT);
+        expect(route?.dialHost).toBe("wg-pub-ffff00000009");
+        expect(route?.dialPort).toBe(8080);
+        const config = render([route]);
+        expect(config).toContain('url: "http://wg-pub-ffff00000009:8080"');
+        expect(config).not.toContain("10.0.0.5");
+    });
+
+    it("keeps the explicit rank and the visitors' TLS floor", () => {
+        const router = block(render([siteRoute(tunnel(), CONTEXT)]), "polaris-app-site-0190aaaa-bbbb-7ccc-8ddd-eeeeffff0001");
+        expect(router).toContain("priority: 40");
+        expect(router).toContain("options: polaris-site-tls12");
+    });
+
+    it("never verifies a certificate against the tunnel's name", () => {
+        const route = siteRoute(tunnel({ originUrl: "https://10.0.0.5:443", tlsMode: "strict" }), CONTEXT);
+        expect(route?.origin?.verify).toBe(false);
+        expect(render([route])).toContain("serversTransport: polaris-site-full");
+    });
+});
+
+describe("tunnel origin status", () => {
+    it("tells a tunnel that got no answer from an application error", () => {
+        expect(judgeTunnelStatus(200)).toBeNull();
+        expect(judgeTunnelStatus(404)).toBeNull();
+        expect(judgeTunnelStatus(502)).toBe("tunnel:502");
+        expect(judgeTunnelStatus(504)).toBe("tunnel:504");
+        expect(judgeTunnelStatus(500)).toBe("status:500");
     });
 });

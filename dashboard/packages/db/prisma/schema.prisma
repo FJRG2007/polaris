@@ -18926,6 +18926,9 @@ model PortShare {
 
     publicTarget DeployTarget  @relation("PortSharePublic", fields: [publicTargetId], references: [id], onDelete: Cascade)
     originTarget DeployTarget? @relation("PortShareOrigin", fields: [originTargetId], references: [id], onDelete: Cascade)
+    /// Set when the share is the tunnel of a protected site; such a share is not listed
+    /// with the owner's shares and is stopped with its site.
+    site         ProtectedSite?
 
     @@unique([publicTargetId, listenPort])
     @@unique([publicTargetId, publicPort])
@@ -24173,10 +24176,15 @@ model ProtectedSite {
     originDetail String?
     /// The owner confirmed the last page of onboarding.
     liveAt    DateTime?
+    /// Tunnel mode: the port share (the polaris-tunnel engine's public end) the
+    /// connector dials, and when it was first seen connected.
+    shareId   String?  @unique @db.Uuid
+    connectorOkAt DateTime?
     createdAt DateTime @default(now())
     updatedAt DateTime @updatedAt
 
     owner     User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+    share     PortShare? @relation(fields: [shareId], references: [id], onDelete: SetNull)
 
     @@index([ownerId, hostname])
 }

@@ -13,6 +13,7 @@ import { Button, Input, Select, Switch } from "@polaris/ui";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import {
     MIN_TLS_VERSIONS,
+    isTunnelTarget,
     reconcileOrigin,
     type MinTls,
     type TlsMode
@@ -23,6 +24,7 @@ export interface SettingsSite {
     id: string;
     hostname: string;
     originUrl: string;
+    mode: "dns" | "tunnel";
     tlsMode: TlsMode;
     minTls: MinTls;
     enabled: boolean;
@@ -47,7 +49,13 @@ export function SiteSettings({ site }: { site: SettingsSite }) {
         ...(originChanged ? { origin } : {}),
         ...(modeChanged ? { tlsMode } : {})
     });
-    const originClash = settled === null || settled.origin.host === site.hostname;
+    const tunnel = site.mode === "tunnel";
+    // A tunnel's origin is the connector's target (a name or IPv4 address), and a
+    // certificate cannot be verified against a name the edge never dials.
+    const originClash =
+        settled === null ||
+        settled.origin.host === site.hostname ||
+        (tunnel && (!isTunnelTarget(settled.origin.host) || settled.tlsMode === "strict"));
     const dirty =
         originChanged ||
         modeChanged ||
@@ -97,7 +105,13 @@ export function SiteSettings({ site }: { site: SettingsSite }) {
                     onChange={(event) => setOrigin(event.target.value)}
                 />
                 <span className={originClash ? "text-xs text-danger" : "text-xs text-muted-foreground"}>
-                    {originClash ? t("sites.errors.invalid") : t("sites.new.originHint")}
+                    {originClash
+                        ? t("sites.errors.invalid")
+                        : tunnel
+                          ? originChanged
+                            ? t("sites.settings.connectorAgain")
+                            : t("sites.new.originHintTunnel")
+                          : t("sites.new.originHint")}
                 </span>
             </label>
             <div className="flex flex-col gap-1.5 text-sm">
@@ -108,7 +122,7 @@ export function SiteSettings({ site }: { site: SettingsSite }) {
                     options={[
                         { value: "flexible", label: t("sites.new.tlsFlexible") },
                         { value: "full", label: t("sites.new.tlsFull") },
-                        { value: "strict", label: t("sites.new.tlsStrict") }
+                        ...(tunnel ? [] : [{ value: "strict", label: t("sites.new.tlsStrict") }])
                     ]}
                     onValueChange={(value) => setTlsMode(value as TlsMode)}
                 />

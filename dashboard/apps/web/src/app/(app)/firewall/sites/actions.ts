@@ -9,7 +9,14 @@
 import { z } from "zod";
 import { getTranslations } from "@/lib/i18n/request";
 import { requirePermission } from "@/lib/session";
-import { SITE_STEPS, protectedSiteInputSchema, siteProgress } from "@/lib/firewall/protected-site";
+import {
+    SITE_MODES,
+    SITE_STEPS,
+    protectedSiteInputSchema,
+    siteProgress,
+    stepReachable
+} from "@/lib/firewall/protected-site";
+import type { ConnectorStatus } from "@/lib/firewall/site-connector";
 import * as service from "@/lib/firewall/site-service";
 
 export type SiteActionResult<T extends object = object> =
@@ -25,14 +32,14 @@ async function refusal(caught: unknown): Promise<string> {
 
 const siteIdSchema = z.string().uuid();
 
-/** Add a site. Only the DNS proxy arrives here for now: the tunnel is its own change. */
+/** Add a site, reached by a DNS record or through a connector on the origin. */
 export async function createSiteAction(
     input: z.input<typeof protectedSiteInputSchema>
-): Promise<SiteActionResult<{ id: string }>> {
+): Promise<SiteActionResult<{ id: string; mode: (typeof SITE_MODES)[number] }>> {
     const user = await requirePermission("deploy.manage");
     try {
-        const site = await service.createSite(user.id, { ...input, mode: "dns" });
-        return { ok: true, id: site.id };
+        const site = await service.createSite(user.id, input);
+        return { ok: true, id: site.id, mode: site.mode as (typeof SITE_MODES)[number] };
     } catch (caught) {
         return { ok: false, error: await refusal(caught) };
     }
@@ -46,6 +53,8 @@ export interface SiteCheckView {
     readonly detail: string | null;
     readonly current: (typeof SITE_STEPS)[number];
     readonly state: "setup" | "live" | "off";
+    /** The connector's live state, for the connector step. */
+    readonly connector?: ConnectorStatus;
 }
 
 export async function checkSiteAction(
@@ -55,7 +64,17 @@ export async function checkSiteAction(
     const parsed = checkSchema.safeParse(input);
     if (!parsed.success) return { ok: false, error: await refusal(new service.SiteRefusal("invalid")) };
     try {
-        const site = await service.checkSite(user.id, parsed.data.id, parsed.data.step);
+        let status: ConnectorStatus | undefined;
+        let site;
+        if (parsed.data.step === "connector") {
+            const current = await service.getSite(user.id, parsed.data.id);
+            if (!stepReachable(siteProgress(current), "connector")) throw new service.SiteRefusal("order");
+            const checked = await service.checkConnector(user.id, current);
+            site = checked.site;
+            status = checked.status;
+        } else {
+            site = await service.checkSite(user.id, parsed.data.id, parsed.data.step);
+        }
         const progress = siteProgress(site);
         const detail =
             parsed.data.step === "dns"
@@ -71,7 +90,8 @@ export async function checkSiteAction(
                 done: progress.done[parsed.data.step],
                 detail,
                 current: progress.current,
-                state: progress.state
+                state: progress.state,
+                ...(status ? { connector: status } : {})
             }
         };
     } catch (caught) {

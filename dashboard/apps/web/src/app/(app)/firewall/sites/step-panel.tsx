@@ -28,7 +28,7 @@ export function StepPanel({
     poll
 }: {
     siteId: string;
-    step: Exclude<SiteStep, "method" | "live">;
+    step: Exclude<SiteStep, "method" | "connector" | "live">;
     done: boolean;
     detail: string | null;
     nextHref: string;
@@ -140,6 +140,7 @@ function certKey(reason: string | null): "waiting" | "unreachable" | "default" |
 function originWords(t: Words, detail: string | null): string {
     if (detail === null) return t("sites.origin.hint");
     if (detail.startsWith("status:")) return t("sites.origin.status", { code: detail.slice(7) });
+    if (detail.startsWith("tunnel:")) return t("sites.origin.tunnel", { code: detail.slice(7) });
     if (detail === "private" || detail === "timeout" || detail === "tls") return t(`sites.origin.${detail}`);
     return t("sites.origin.unreachable");
 }
