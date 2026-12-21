@@ -153,11 +153,11 @@ export const PromptInputTextarea = forwardRef<
 });
 
 export function PromptInputFooter({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
-    return <div className={cn("flex min-w-0 items-center gap-1", className)} {...props} />;
+    return <div className={cn("flex min-w-0 items-end gap-1", className)} {...props} />;
 }
 
 export function PromptInputTools({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
-    return <div className={cn("flex min-w-0 flex-1 items-center gap-1", className)} {...props} />;
+    return <div className={cn("flex min-w-0 flex-1 flex-wrap items-center gap-x-1 gap-y-0.5", className)} {...props} />;
 }
 
 export function PromptInputButton({ label, ...props }: ButtonProps & { label: string }) {
