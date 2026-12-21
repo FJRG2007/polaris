@@ -24,6 +24,24 @@ const OFFLINE: LocaleWords = {
     "es-ES": "Sin conexión"
 };
 
+/** What a key says of a device that left its connections or is waiting to be
+ *  restored: it takes no press, and the key says why instead of going quiet. */
+const GONE: Readonly<Record<"away" | "back", LocaleWords>> = {
+    away: { "en-US": "Not here", "es-ES": "No está" },
+    back: { "en-US": "Restore it", "es-ES": "Restaurar" }
+};
+
+/** The face of a device that cannot be pressed: gone, or offline. Undefined
+ *  for one that can. */
+function unavailable(
+    device: { readonly online: boolean; readonly gone?: "away" | "back" | null },
+    locale: Locale
+) {
+    if (device.gone) return { tone: "bad" as const, detail: wordsFor(GONE[device.gone], locale) };
+    if (!device.online) return { tone: "bad" as const, detail: wordsFor(OFFLINE, locale) };
+    return undefined;
+}
+
 const deviceRows = z.object({
     devices: z.array(
         z
@@ -32,6 +50,7 @@ const deviceRows = z.object({
                 name: z.string(),
                 state: z.string().nullish(),
                 online: z.boolean(),
+                gone: z.enum(["away", "back"]).nullish(),
                 operable: z.boolean(),
                 actions: z.array(z.string())
             })
@@ -61,7 +80,8 @@ function deviceState(structured: unknown, locale: Locale) {
     const parsed = deviceRows.safeParse(structured);
     const device = parsed.success ? parsed.data.devices[0] : undefined;
     if (!device) return { tone: "idle" as const };
-    if (!device.online) return { tone: "bad" as const, detail: wordsFor(OFFLINE, locale) };
+    const away = unavailable(device, locale);
+    if (away) return away;
     const on = device.state === "on" ? true : device.state === "off" ? false : undefined;
     return { tone: on ? ("ok" as const) : ("idle" as const), on };
 }
@@ -78,7 +98,8 @@ export function lockState(structured: unknown, locale: Locale) {
     const parsed = deviceRows.safeParse(structured);
     const device = parsed.success ? parsed.data.devices[0] : undefined;
     if (!device) return { tone: "idle" as const };
-    if (!device.online) return { tone: "bad" as const, detail: wordsFor(OFFLINE, locale) };
+    const away = unavailable(device, locale);
+    if (away) return away;
     if (device.state === "locked")
         return { tone: "ok" as const, on: true, detail: wordsFor(BOLT.locked, locale) };
     if (device.state === "unlocked")
@@ -92,6 +113,7 @@ const climateRows = z.object({
             .object({
                 state: z.string().nullish(),
                 online: z.boolean(),
+                gone: z.enum(["away", "back"]).nullish(),
                 climate: z
                     .object({
                         target: z.number().nullable(),
@@ -116,7 +138,8 @@ function climateOf(structured: unknown) {
 export function climateState(structured: unknown, locale: Locale) {
     const device = climateOf(structured);
     if (!device) return { tone: "idle" as const };
-    if (!device.online) return { tone: "bad" as const, detail: wordsFor(OFFLINE, locale) };
+    const away = unavailable(device, locale);
+    if (away) return away;
     const on = device.state === "on";
     const target = device.climate?.target;
     return {
@@ -204,6 +227,7 @@ const naturalRows = z.object({
                 kind: z.string().nullish(),
                 state: z.string().nullish(),
                 online: z.boolean(),
+                gone: z.enum(["away", "back"]).nullish(),
                 actions: z.array(z.string()),
                 climate: z.object({ target: z.number().nullable() }).passthrough().nullish()
             })
@@ -248,7 +272,8 @@ export function naturalState(structured: unknown, locale: Locale) {
     const device = parsed.success ? parsed.data.devices[0] : undefined;
     if (!device) return { tone: "idle" as const };
     const icon = KIND_ICONS[device.kind ?? ""] ?? "power";
-    if (!device.online) return { tone: "bad" as const, icon, detail: wordsFor(OFFLINE, locale) };
+    const away = unavailable(device, locale);
+    if (away) return { ...away, icon };
     if (device.state === "locked" || device.state === "unlocked") {
         const locked = device.state === "locked";
         return {
@@ -384,6 +409,7 @@ const readingRows = z.object({
                 id: z.string(),
                 name: z.string(),
                 online: z.boolean(),
+                gone: z.enum(["away", "back"]).nullish(),
                 reading: z.object({ value: z.string(), unit: z.string() }).nullish()
             })
             .passthrough()
@@ -405,7 +431,8 @@ export function readingState(structured: unknown, locale: Locale): DeckState {
     const parsed = readingRows.safeParse(structured);
     const device = parsed.success ? parsed.data.devices[0] : undefined;
     if (!device) return { tone: "idle" };
-    if (!device.online) return { tone: "bad", detail: wordsFor(OFFLINE, locale) };
+    const away = unavailable(device, locale);
+    if (away) return away;
     return device.reading
         ? { tone: "ok", value: `${device.reading.value}${device.reading.unit}` }
         : { tone: "idle" };
@@ -421,6 +448,152 @@ const SETTING_WORDS: Readonly<
     "set-fan": { "en-US": "Fan speed", "es-ES": "Ventilador" }
 };
 
+const groupRows = z.object({
+    groups: z.array(
+        z
+            .object({
+                id: z.string(),
+                name: z.string(),
+                state: z.enum(["on", "off", "mixed"]),
+                lights: z.array(
+                    z.object({ state: z.string().nullish(), online: z.boolean() }).passthrough()
+                )
+            })
+            .passthrough()
+    )
+});
+
+/** One light group, as the tool lists it. */
+function groupOf(structured: unknown, id: unknown) {
+    const parsed = groupRows.safeParse(structured);
+    return parsed.success ? parsed.data.groups.find((group) => group.id === id) : undefined;
+}
+
+/** Every light group, for a picker. */
+function groupChoices(structured: unknown) {
+    const parsed = groupRows.safeParse(structured);
+    return parsed.success
+        ? parsed.data.groups.map((group) => ({
+              value: group.id,
+              label: `${group.name} (${group.lights.length})`
+          }))
+        : [];
+}
+
+/** What a set of switchable things is, as a key draws it: all on, none, or
+ *  some - the count shown, and a press made to finish the job. */
+function setFace(on: number, total: number) {
+    if (total === 0) return { tone: "idle" as const };
+    if (on === total) return { tone: "ok" as const, on: true };
+    if (on === 0) return { tone: "idle" as const, on: false };
+    return { tone: "warn" as const, on: false, value: `${on}/${total}` };
+}
+
+/** A light group's key: lit when every light is, a count when some are. A
+ *  group none of whose lights answers says so. */
+export function groupState(
+    structured: unknown,
+    locale: Locale,
+    options?: Record<string, unknown>
+) {
+    const group = groupOf(structured, options?.group);
+    if (!group) return { tone: "idle" as const, icon: "lightbulb" };
+    const answering = group.lights.filter((light) => light.online);
+    if (answering.length === 0)
+        return { tone: "bad" as const, icon: "lightbulb", detail: wordsFor(OFFLINE, locale) };
+    const lit = answering.filter((light) => light.state === "on").length;
+    return { ...setFace(lit, answering.length), icon: "lightbulb" };
+}
+
+/** What a group's key does when pressed: off when every light is on, on
+ *  otherwise, so a half-lit room is made whole rather than flipped both ways. */
+export function groupNext(structured: unknown, id: unknown): "turn-on" | "turn-off" | null {
+    const group = groupOf(structured, id);
+    if (!group) return null;
+    return group.state === "on" ? "turn-off" : "turn-on";
+}
+
+/** The most devices one key switches, as the tool takes. */
+const SWITCH_LIMIT = 20;
+
+/** The ids a key's device list holds, from its stored comma-separated text. */
+const deviceList = z
+    .string()
+    .max(1000)
+    .transform((text) =>
+        text
+            .split(",")
+            .map((id) => id.trim())
+            .filter(Boolean)
+    )
+    .pipe(z.array(z.string().uuid()).min(1).max(SWITCH_LIMIT));
+
+const SWITCH_COMMANDS = ["toggle", "turn-on", "turn-off"] as const;
+
+const SWITCH_WORDS: Readonly<Record<(typeof SWITCH_COMMANDS)[number], LocaleWords>> = {
+    toggle: { "en-US": "Toggle", "es-ES": "Alternar" },
+    "turn-on": COMMAND_WORDS["turn-on"],
+    "turn-off": COMMAND_WORDS["turn-off"]
+};
+
+/** The devices of a key's list that can be switched now, from what
+ *  `places_devices` answered. */
+function switchable(structured: unknown, ids: readonly string[]) {
+    const parsed = deviceRows.safeParse(structured);
+    if (!parsed.success) return { known: 0, ready: [] as { state?: string | null }[] };
+    const wanted = new Set(ids);
+    const rows = parsed.data.devices.filter((device) => wanted.has(device.id));
+    return {
+        known: rows.length,
+        ready: rows.filter(
+            (device) => device.online && !device.gone && device.actions.includes("turn-on")
+        )
+    };
+}
+
+/** Several devices as one key: lit when all are, a count when some are; the
+ *  ones that cannot answer are left out of the count, and a key of nothing
+ *  but those says so. */
+export function devicesState(
+    structured: unknown,
+    locale: Locale,
+    options?: Record<string, unknown>
+) {
+    const ids = Array.isArray(options?.deviceIds) ? (options.deviceIds as string[]) : [];
+    const { known, ready } = switchable(structured, ids);
+    if (known === 0) return { tone: "idle" as const, icon: "power" };
+    if (ready.length === 0)
+        return { tone: "bad" as const, icon: "power", detail: wordsFor(OFFLINE, locale) };
+    return {
+        ...setFace(ready.filter((device) => device.state === "on").length, ready.length),
+        icon: "power"
+    };
+}
+
+/** What a several-devices key sends: its own command, or for a toggle the
+ *  opposite of all-on - on, unless every one already is. */
+export function devicesNext(
+    command: unknown,
+    structured: unknown,
+    ids: readonly string[]
+): "turn-on" | "turn-off" | null {
+    if (command === "turn-on" || command === "turn-off") return command;
+    const { ready } = switchable(structured, ids);
+    if (ready.length === 0) return null;
+    return ready.every((device) => device.state === "on") ? "turn-off" : "turn-on";
+}
+
+/** What a switch of several shows the moment it is pressed. */
+function switchPress(
+    next: "turn-on" | "turn-off" | null,
+    state: DeckState
+): DeckPress | undefined {
+    if (!next || state.tone === "bad") return undefined;
+    const icon = state.icon ? { icon: state.icon } : {};
+    return next === "turn-on"
+        ? { face: { tone: "ok", on: true, ...icon } }
+        : { face: { tone: "idle", on: false, ...icon } };
+}
 export function placesDeckActions(): readonly AppDeckAction[] {
     return [
         {
@@ -684,6 +857,96 @@ export function placesDeckActions(): readonly AppDeckAction[] {
                     typeof state.on === "boolean"
                         ? commandPress(state, state.on ? "turn-off" : "turn-on", locale)
                         : undefined
+            }
+        },
+        {
+            id: "places.light-group",
+            kind: "toggle",
+            area: "places",
+            icon: "lightbulb",
+            label: {
+                "en-US": "Switch a light group",
+                "es-ES": "Encender o apagar un grupo de luces"
+            },
+            scope: "home.control",
+            options: z.object({ group: z.string().uuid() }),
+            fields: [
+                {
+                    name: "group",
+                    type: "choice",
+                    label: { "en-US": "Light group", "es-ES": "Grupo de luces" },
+                    required: true,
+                    choices: { tool: "places_light_groups", input: {}, pick: groupChoices }
+                }
+            ],
+            // The group's own state, read on every press: off when every light
+            // is on, on otherwise. The tool checks each light as the panel does.
+            run: {
+                tool: "places_light_group_control",
+                input: (options, press) => {
+                    const action = groupNext(press.read, options.group);
+                    return action ? { group: options.group, action } : null;
+                }
+            },
+            read: {
+                tool: "places_light_groups",
+                input: () => ({}),
+                pick: groupState,
+                press: (state, options, structured) =>
+                    switchPress(groupNext(structured, options.group), state)
+            }
+        },
+        {
+            id: "places.devices-switch",
+            kind: "toggle",
+            area: "places",
+            icon: "power",
+            label: {
+                "en-US": "Switch several devices",
+                "es-ES": "Encender o apagar varios"
+            },
+            scope: "home.control",
+            options: z.object({
+                deviceIds: deviceList,
+                command: z.enum(SWITCH_COMMANDS).default("toggle")
+            }),
+            fields: [
+                {
+                    name: "deviceIds",
+                    type: "choice",
+                    multiple: true,
+                    label: { "en-US": "Devices", "es-ES": "Dispositivos" },
+                    required: true,
+                    choices: { tool: "places_devices", input: {}, pick: devicesTaking("turn-on") }
+                },
+                {
+                    name: "command",
+                    type: "choice",
+                    label: { "en-US": "Command", "es-ES": "Orden" },
+                    required: true,
+                    fixed: SWITCH_COMMANDS.map((value) => ({ value, label: SWITCH_WORDS[value] }))
+                }
+            ],
+            // Every device in one call, so a room does not light up a lamp at a
+            // time; the tool checks each one as the panel does and names the
+            // ones it skipped.
+            run: {
+                tool: "places_devices_switch",
+                input: (options, press) => {
+                    const ids = options.deviceIds as string[];
+                    const action = devicesNext(options.command, press.read, ids);
+                    return action ? { deviceIds: ids, action } : null;
+                }
+            },
+            read: {
+                tool: "places_devices",
+                input: () => ({}),
+                pick: devicesState,
+                press: (state, options, structured) =>
+                    switchPress(
+                        devicesNext(options.command, structured, options.deviceIds as string[]),
+                        state
+                    )
             }
         },
         {

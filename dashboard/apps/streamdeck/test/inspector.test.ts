@@ -8,7 +8,7 @@
 import { JSDOM } from "jsdom";
 import { join } from "node:path";
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 const UI = join(__dirname, "..", "io.github.fjrg2007.polaris.sdPlugin", "ui");
 
@@ -364,5 +364,77 @@ describe("the settings screen", () => {
         expect(document.querySelector(".gestures")?.textContent).toContain(
             "already switches on and off"
         );
+    });
+
+    it("picks several devices for one key, with a search, saved as a comma-separated list", () => {
+        const { dom, sent, listeners } = openScreen("key");
+        const entry = {
+            id: "places.devices-switch",
+            kind: "toggle",
+            area: "places",
+            label: "Switch several devices",
+            icon: "power",
+            live: true,
+            options: [
+                {
+                    name: "deviceIds",
+                    type: "choice",
+                    multiple: true,
+                    label: "Devices",
+                    required: true,
+                    choices: [
+                        { value: "a", label: "Living room lamp" },
+                        { value: "b", label: "Kitchen" },
+                        { value: "c", label: "<b>Garage</b>" }
+                    ]
+                }
+            ]
+        };
+        listeners.get("message")?.({
+            data: JSON.stringify({
+                event: "sendToPropertyInspector",
+                payload: {
+                    type: "status",
+                    link: "online",
+                    address: "https://polaris.example.com",
+                    account: "Ana",
+                    connecting: { phase: "idle" },
+                    update: null,
+                    catalogue: [entry]
+                }
+            })
+        });
+        listeners.get("message")?.({
+            data: JSON.stringify({
+                event: "didReceiveSettings",
+                context: "action-id",
+                payload: { settings: { action: entry.id, options: { deviceIds: "b" } } }
+            })
+        });
+        const document = dom.window.document;
+        const boxes = [...document.querySelectorAll(".multi-item input")] as InstanceType<
+            typeof dom.window.HTMLInputElement
+        >[];
+        expect(boxes.map((box) => box.checked)).toEqual([false, true, false]);
+        // A label from Polaris stays text.
+        expect(document.querySelector(".multi b")).toBeNull();
+
+        vi.useFakeTimers();
+        boxes[0]!.checked = true;
+        boxes[0]!.dispatchEvent(new dom.window.Event("change"));
+        vi.advanceTimersByTime(400);
+        vi.useRealTimers();
+        const saved = sent.filter((message) => message.event === "setSettings").at(-1);
+        const list = String((saved?.payload as { options: { deviceIds: string } }).options.deviceIds);
+        expect(list.split(",").sort()).toEqual(["a", "b"]);
+        const search = document.querySelector(".multi input[type=search]") as InstanceType<
+            typeof dom.window.HTMLInputElement
+        >;
+        search.value = "kit";
+        search.dispatchEvent(new dom.window.Event("input"));
+        const shown = [...document.querySelectorAll(".multi-item")].filter(
+            (item) => !(item as HTMLElement).hidden
+        );
+        expect(shown.map((item) => item.textContent)).toEqual(["Kitchen"]);
     });
 });
