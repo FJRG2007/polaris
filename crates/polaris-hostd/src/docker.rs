@@ -115,6 +115,14 @@ pub fn validate<'a>(method: &'a str, path: &'a str) -> Result<AllowedRequest<'a>
         ("DELETE", ["images", "polaris-release", reference]) => {
             valid_release_reference(reference) && !path.contains('?')
         }
+        // One of Polaris's own published images, by `name:tag`, once an update has
+        // replaced it. Only the owner namespace Polaris publishes under, a
+        // `polaris-` name and a plain tag; no query string, so nothing is forced
+        // out from under a container. The dashboard only asks for releases it
+        // has already worked out are neither running nor the rollback target.
+        ("DELETE", ["images", "ghcr.io", "fjrg2007", reference]) => {
+            valid_own_image_reference(reference) && !path.contains('?')
+        }
         _ => false,
     };
     if !allowed {
@@ -150,6 +158,29 @@ fn valid_volume_name(name: &str) -> bool {
     }
     name.len() <= 255
         && chars.all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '.' || c == '-')
+}
+
+/// One of Polaris's own images as `polaris-<name>:<tag>`: a lower-case name with
+/// the `polaris-` prefix and a tag in Docker's own charset, starting alphanumeric.
+pub(crate) fn valid_own_image_reference(reference: &str) -> bool {
+    let Some((name, tag)) = reference.split_once(':') else {
+        return false;
+    };
+    let Some(rest) = name.strip_prefix("polaris-") else {
+        return false;
+    };
+    let mut tag_chars = tag.chars();
+    match tag_chars.next() {
+        Some(c) if c.is_ascii_alphanumeric() => {}
+        _ => return false,
+    }
+    !rest.is_empty()
+        && name.len() <= 100
+        && rest
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+        && tag.len() <= 128
+        && tag_chars.all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '.' || c == '-')
 }
 
 /// A kept release image's `<name>:<tag>` under the release repository: a lower-case
@@ -368,6 +399,31 @@ mod tests {
         assert!(validate("DELETE", "/images/polaris-release/../web:0123456789ab").is_err());
         assert!(validate("DELETE", "/images/evil/polaris-release/web:0123456789ab").is_err());
         assert!(validate("DELETE", "/images/polaris-release/-web:0123456789ab").is_err());
+    }
+
+    #[test]
+    fn only_a_polaris_image_of_ours_can_be_removed_by_reference() {
+        assert!(validate(
+            "DELETE",
+            "/images/ghcr.io/fjrg2007/polaris-dashboard:3f9c2ab"
+        )
+        .is_ok());
+        assert!(validate(
+            "DELETE",
+            "/images/ghcr.io/fjrg2007/polaris-hostd-3f9c2ab:latest"
+        )
+        .is_ok());
+        assert!(validate("DELETE", "/images/ghcr.io/fjrg2007/polaris-dashboard").is_err());
+        assert!(validate("DELETE", "/images/ghcr.io/fjrg2007/nginx:latest").is_err());
+        assert!(validate("DELETE", "/images/ghcr.io/other/polaris-dashboard:3f9c2ab").is_err());
+        assert!(validate(
+            "DELETE",
+            "/images/ghcr.io/fjrg2007/polaris-dashboard:a?force=1"
+        )
+        .is_err());
+        assert!(validate("DELETE", "/images/ghcr.io/fjrg2007/polaris-Dash:a").is_err());
+        assert!(validate("DELETE", "/images/ghcr.io/fjrg2007/polaris-dashboard:-a").is_err());
+        assert!(validate("DELETE", "/images/ghcr.io/fjrg2007/../polaris-dashboard:a").is_err());
     }
 
     #[test]

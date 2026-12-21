@@ -918,6 +918,7 @@
     "server.address": "Changed a server's address",
     "server.address.local": "Set a server's local address",
     "server.address.recovered": "Recovered a server's address",
+    "server.images.superseded.removed": "Removed old Polaris release images from a server",
     "server.buildcache.reclaimed": "Cleared a server's build cache",
     "server.command.cancel": "Canceled a server command",
     "server.command.queue": "Queued a server command",
