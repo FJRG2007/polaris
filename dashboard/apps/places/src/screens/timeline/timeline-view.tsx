@@ -408,7 +408,7 @@ export function TimelineView() {
                 </div>
             </div>
 
-            {error ? <p className="text-[0.75rem] text-danger">{error}</p> : null}
+            {error ? <p className="text-xs text-danger">{error}</p> : null}
 
             <div className="overflow-hidden rounded-lg border border-border bg-black">
                 {source ? (
@@ -427,7 +427,7 @@ export function TimelineView() {
                         }}
                     />
                 ) : (
-                    <div className="flex aspect-video max-h-[60vh] w-full items-center justify-center px-4 text-center text-[0.8125rem] text-white/70">
+                    <div className="flex aspect-video max-h-[60vh] w-full items-center justify-center px-4 text-center text-sm text-white/70">
                         {t("timeline.pressATrack")}
                     </div>
                 )}
@@ -467,7 +467,7 @@ export function TimelineView() {
                 </Button>
             </div>
             {note ? (
-                <p role="status" className="text-[0.75rem] text-foreground-subtle">
+                <p role="status" className="text-xs text-foreground-subtle">
                     {note}
                 </p>
             ) : null}
@@ -479,7 +479,7 @@ export function TimelineView() {
                 className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-card p-3 outline-none focus-visible:ring-2 focus-visible:ring-primary"
             >
                 <div className="flex items-center gap-3">
-                    <span className="w-32 shrink-0 text-[0.6875rem] text-foreground-subtle">
+                    <span className="w-32 shrink-0 text-xs text-foreground-subtle">
                         {format.date(window_.from)}
                         {loading ? <Loader2 className="ms-1 inline size-3 animate-spin" /> : null}
                     </span>
@@ -487,7 +487,7 @@ export function TimelineView() {
                         {ticks.map((at) => (
                             <span
                                 key={at}
-                                className="absolute -translate-x-1/2 text-[0.625rem] text-foreground-subtle"
+                                className="absolute -translate-x-1/2 text-xs text-foreground-subtle"
                                 style={{ left: `${model.fractionOf(at, window_.from, window_.to) * 100}%` }}
                             >
                                 {format.time(at)}
@@ -533,11 +533,11 @@ export function TimelineView() {
                 )}
                 <Legend />
                 {scrub !== null ? (
-                    <p className="text-[0.6875rem] text-foreground-subtle">
+                    <p className="text-xs text-foreground-subtle">
                         {format.dateTime(scrub, { seconds: true })}
                     </p>
                 ) : playhead !== null ? (
-                    <p className="text-[0.6875rem] text-foreground-subtle">
+                    <p className="text-xs text-foreground-subtle">
                         {lane?.name} - {format.dateTime(playhead, { seconds: true })}
                     </p>
                 ) : null}
@@ -621,7 +621,7 @@ function Lane({
             style={{ contentVisibility: "auto", containIntrinsicSize: "auto 2.5rem" }}
         >
             <span
-                className="w-32 shrink-0 truncate text-[0.8125rem] text-foreground"
+                className="w-32 shrink-0 truncate text-sm text-foreground"
                 title={lane.name}
             >
                 {lane.name}
@@ -630,19 +630,25 @@ function Lane({
                 ref={track}
                 className="relative h-8 min-w-0 flex-1 cursor-pointer touch-none overflow-hidden rounded bg-background"
                 onPointerDown={(event) => {
+                    // An event marker inside the track is its own button.
+                    if ((event.target as HTMLElement).closest("button")) return;
                     pressed.current = true;
-                    event.currentTarget.setPointerCapture(event.pointerId);
                     onScrub(at(event.clientX));
-                }}
-                onPointerMove={(event) => pressed.current && onScrub(at(event.clientX))}
-                onPointerUp={(event) => {
-                    if (!pressed.current) return;
-                    pressed.current = false;
-                    onSeek(at(event.clientX));
-                }}
-                onPointerCancel={() => {
-                    pressed.current = false;
-                    onScrub(null);
+                    // Window listeners, not pointer capture: capture would
+                    // retarget clicks away from the markers.
+                    const move = (next: PointerEvent) => pressed.current && onScrub(at(next.clientX));
+                    const stop = (next: PointerEvent) => {
+                        window.removeEventListener("pointermove", move);
+                        window.removeEventListener("pointerup", stop);
+                        window.removeEventListener("pointercancel", stop);
+                        if (!pressed.current) return;
+                        pressed.current = false;
+                        if (next.type === "pointerup") onSeek(at(next.clientX));
+                        else onScrub(null);
+                    };
+                    window.addEventListener("pointermove", move);
+                    window.addEventListener("pointerup", stop);
+                    window.addEventListener("pointercancel", stop);
                 }}
             >
                 {ticks.map((tick) => (
@@ -681,7 +687,7 @@ function Lane({
                     />
                 ))}
                 {empty ? (
-                    <span className="pointer-events-none absolute inset-0 flex items-center px-2 text-[0.6875rem] text-foreground-subtle">
+                    <span className="pointer-events-none absolute inset-0 flex items-center px-2 text-xs text-foreground-subtle">
                         {t(empty === "recordingOff" ? "timeline.recordingOff" : "timeline.nothingHere")}
                     </span>
                 ) : null}
@@ -699,7 +705,7 @@ function Lane({
 function Legend() {
     const t = usePlacesT();
     return (
-        <ul className="flex flex-wrap gap-x-4 gap-y-1 text-[0.6875rem] text-foreground-subtle">
+        <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-foreground-subtle">
             <li className="flex items-center gap-1.5">
                 <span className="size-2.5 rounded-sm bg-primary/50" />
                 {t("timeline.legendContinuous")}
@@ -813,11 +819,11 @@ function FindDialog({
                             />
                         ) : null}
                     </div>
-                    <ul className="flex max-h-80 min-w-0 flex-col gap-1 overflow-y-auto">
+                    <ul className="flex max-h-80 min-w-0 flex-col gap-1 overflow-y-auto overscroll-contain">
                         {found === null ? (
                             [0, 1, 2].map((index) => <Skeleton key={index} className="h-9 w-full" />)
                         ) : found.length === 0 ? (
-                            <li className="text-[0.8125rem] text-foreground-subtle">
+                            <li className="text-sm text-foreground-subtle">
                                 {t("timeline.findNone")}
                             </li>
                         ) : (
@@ -828,13 +834,13 @@ function FindDialog({
                                         className="flex w-full min-w-0 flex-col rounded-md px-2 py-1.5 text-start hover:bg-background"
                                         onClick={() => onPick(event)}
                                     >
-                                        <span className="truncate text-[0.8125rem] text-foreground">
+                                        <span className="truncate text-sm text-foreground">
                                             {kindLabel(event.kind, t)}
                                             {event.zones.length > 0
                                                 ? ` - ${event.zones.join(", ")}`
                                                 : ""}
                                         </span>
-                                        <span className="truncate text-[0.6875rem] text-foreground-subtle">
+                                        <span className="truncate text-xs text-foreground-subtle">
                                             {event.cameraName} - {format.dateTime(event.at)}
                                         </span>
                                     </button>
@@ -902,7 +908,7 @@ function ExportDialog({
                     <DialogTitle>{t("timeline.exportTitle")}</DialogTitle>
                 </DialogHeader>
                 <div className="flex min-w-0 flex-col gap-3">
-                    <p className="text-[0.8125rem] text-foreground-subtle">
+                    <p className="text-sm text-foreground-subtle">
                         {t("timeline.exportBody")}
                     </p>
                     <div className="flex flex-wrap gap-2">
@@ -922,7 +928,7 @@ function ExportDialog({
                         />
                     </div>
                     {message ? (
-                        <p role="status" className="text-[0.75rem] text-foreground-subtle">
+                        <p role="status" className="text-xs text-foreground-subtle">
                             {message}
                         </p>
                     ) : null}
