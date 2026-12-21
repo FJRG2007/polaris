@@ -926,9 +926,9 @@ function ExportDialog({
                             {message}
                         </p>
                     ) : null}
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         <Button size="sm" variant="ghost" onClick={onClose}>
-                            {t("events.close")}
+                            {t("timeline.close")}
                         </Button>
                         <Button size="sm" disabled={busy} onClick={() => void start()}>
                             {busy ? <Loader2 className="size-4 shrink-0 animate-spin" /> : null}

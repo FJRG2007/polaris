@@ -848,7 +848,9 @@
         "thinqUnreachable": "LG ThinQ could not be reached. Try again in a moment.",
         "thinqOdd": "LG ThinQ answered with something unexpected.",
         "thinqCannot": "An LG appliance cannot be told to do that",
-        "profileValue": "That value is not one this device accepts"
+        "profileValue": "That value is not one this device accepts",
+        "badStretch": "That is not a stretch of time",
+        "longStretch": "That is too long a stretch"
     },
     "connections": {
         "nuki-web": {
@@ -3680,6 +3682,7 @@
         "exportRange": "Choose a start before the end.",
         "exportNone": "Nothing was recorded in that range.",
         "exportDone": "{count, plural, one {# recording saved.} other {# recordings saved.}}",
-        "exportStart": "Save recordings"
+        "exportStart": "Save recordings",
+        "close": "Close"
     }
 }

@@ -848,7 +848,9 @@
         "thinqUnreachable": "No se pudo contactar con LG ThinQ. Vuelve a intentarlo en un momento.",
         "thinqOdd": "LG ThinQ respondió algo inesperado.",
         "thinqCannot": "A un aparato LG no se le puede pedir eso",
-        "profileValue": "Ese valor no es uno que acepte este dispositivo"
+        "profileValue": "Ese valor no es uno que acepte este dispositivo",
+        "badStretch": "Eso no es un tramo de tiempo",
+        "longStretch": "Ese tramo es demasiado largo"
     },
     "connections": {
         "nuki-web": {
@@ -3680,6 +3682,7 @@
         "exportRange": "Elige un inicio anterior al final.",
         "exportNone": "No se grabó nada en ese rango.",
         "exportDone": "{count, plural, one {# grabación guardada.} other {# grabaciones guardadas.}}",
-        "exportStart": "Guardar grabaciones"
+        "exportStart": "Guardar grabaciones",
+        "close": "Cerrar"
     }
 }
