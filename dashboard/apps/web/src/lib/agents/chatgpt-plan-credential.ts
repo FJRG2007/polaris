@@ -24,6 +24,7 @@ import {
     flagSigninExpired,
     rewriteSigninSecret,
     signinRowFor,
+    signinRowsFor,
     type SigninRow
 } from "@/lib/agents/model-keys";
 import { loginRequest, type LoginRequest } from "@/lib/agents/provider-login-http";
@@ -34,6 +35,7 @@ import {
     readPlanFile,
     renewPlanFile
 } from "@/lib/agents/chatgpt-plan-refresh";
+import { jwtClaims } from "@/lib/agents/signin-direct";
 import { coalescer } from "@/lib/coalesce";
 
 export const CHATGPT_PLAN_ENV = "CODEX_CHATGPT_AUTH";
@@ -54,13 +56,57 @@ export interface PlanAccessOptions {
     readonly now?: number;
     /** How close to its end a token is renewed. */
     readonly margin?: number;
+    /** The sign-in row to spend. Absent: the first by priority. */
+    readonly account?: string;
+}
+
+/** One stored ChatGPT sign-in, which is its own account. */
+export interface PlanAccount {
+    /** The sign-in row's id. */
+    readonly id: string;
+    /** The name the person gave it. */
+    readonly name: string;
+    /** `chatgpt_plan_type` of the login's own claims ("go", "team", ...), when it says. */
+    readonly planType: string | null;
+    /** "ChatGPT Team - name": what the pickers call the account. */
+    readonly label: string;
+}
+
+/** The plan the login is on, from the `https://api.openai.com/auth` claim of its id token (the access token's when that has none). Pure. */
+export function planTypeOf(stored: string): string | null {
+    const file = readPlanFile(stored);
+    if (!file) return null;
+    const tokens = file.tokens as { id_token?: unknown; access_token: string };
+    for (const token of [tokens.id_token, tokens.access_token]) {
+        if (typeof token !== "string") continue;
+        const auth = jwtClaims(token)["https://api.openai.com/auth"];
+        const type = auth && typeof auth === "object" ? (auth as Record<string, unknown>).chatgpt_plan_type : null;
+        if (typeof type === "string" && type.trim() !== "") return type.trim().toLowerCase();
+    }
+    return null;
+}
+
+/** "ChatGPT Team - ChatGPT-plan", or "ChatGPT - name" when the login names no plan. Pure. */
+export function planAccountLabel(name: string, planType: string | null): string {
+    const type = planType ? planType.replace(/[_-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()) : "";
+    const head = type ? `ChatGPT ${type}` : "ChatGPT";
+    return name.trim() ? `${head} - ${name.trim()}` : head;
+}
+
+/** Every ChatGPT sign-in this person may spend, best first. */
+export async function planAccounts(userId: string): Promise<PlanAccount[]> {
+    const rows = await signinRowsFor(userId, CHATGPT_PLAN_ENV);
+    return rows.map((row) => {
+        const planType = planTypeOf(row.secret);
+        return { id: row.id, name: row.name, planType, label: planAccountLabel(row.name, planType) };
+    });
 }
 
 const inFlight = coalescer<PlanAccess>();
 
 /** The login another writer stored since `row` was read, when it is a newer one that works. */
 async function newerThan(userId: string, row: SigninRow, now: number): Promise<string | null> {
-    const latest = await signinRowFor(userId, CHATGPT_PLAN_ENV);
+    const latest = await signinRowFor(userId, CHATGPT_PLAN_ENV, row.id);
     if (!latest || latest.id !== row.id || latest.secret === row.secret) return null;
     const file = readPlanFile(latest.secret);
     return file && !planLapsed(file, now) ? latest.secret : null;
@@ -94,7 +140,7 @@ export async function planAccess(userId: string, options: PlanAccessOptions = {}
     const request = options.request ?? loginRequest;
     const now = options.now ?? Date.now();
     const margin = options.margin ?? PLAN_REFRESH_MARGIN_MS;
-    const row = await signinRowFor(userId, CHATGPT_PLAN_ENV);
+    const row = await signinRowFor(userId, CHATGPT_PLAN_ENV, options.account);
     if (!row) return { state: "none" };
     const file = readPlanFile(row.secret);
     if (!file) return { state: "signed-out" };
@@ -104,7 +150,7 @@ export async function planAccess(userId: string, options: PlanAccessOptions = {}
 }
 
 /** The plan login was refused by ChatGPT itself with a fresh token: flag it. */
-export async function markPlanExpired(userId: string): Promise<void> {
-    const row = await signinRowFor(userId, CHATGPT_PLAN_ENV);
+export async function markPlanExpired(userId: string, account?: string): Promise<void> {
+    const row = await signinRowFor(userId, CHATGPT_PLAN_ENV, account);
     if (row) await flagSigninExpired(row.id);
 }

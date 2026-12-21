@@ -6,15 +6,18 @@
  * Server-only.
  */
 
-import { chatgptPlanListing } from "@/lib/agents/plan-models";
+import { chatgptPlanAccountListings } from "@/lib/agents/plan-models";
 import type { SourceProblem } from "@/lib/polar/source-problems";
 
-/** The ChatGPT plan's problem, if it has one. Never throws: a failed read is
- *  itself a problem of that source. */
+/** The problems of each ChatGPT account, one per account that has one, named
+ *  for the account. Never throws: a failed read is itself a problem of that source. */
 export async function planProblemsFor(userId: string): Promise<SourceProblem[]> {
     try {
-        const { problem } = await chatgptPlanListing(userId);
-        return problem ? [{ source: "chatgpt-plan", reason: problem }] : [];
+        return (await chatgptPlanAccountListings(userId)).flatMap((listing) =>
+            listing.problem
+                ? [{ source: "chatgpt-plan" as const, reason: listing.problem, account: listing.account.label, accountId: listing.account.id }]
+                : []
+        );
     } catch (error) {
         console.error("polar: the ChatGPT plan could not be read", error);
         return [{ source: "chatgpt-plan", reason: "failed" }];

@@ -18,7 +18,11 @@ export type ProblemReason = (typeof PROBLEM_REASONS)[number];
 
 export const sourceProblemSchema = z.object({
     source: z.enum(PROBLEM_SOURCES),
-    reason: z.enum(PROBLEM_REASONS)
+    reason: z.enum(PROBLEM_REASONS),
+    /** The account the problem is of, named as the pickers name it ("ChatGPT Team - name"). */
+    account: z.string().optional(),
+    /** The stored sign-in the problem is of, when it is of one. */
+    accountId: z.string().optional()
 });
 export type SourceProblem = z.infer<typeof sourceProblemSchema>;
 

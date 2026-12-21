@@ -8,7 +8,9 @@
  *
  * The token is the one the Codex sign-in stored for Polar Code, read on every
  * request through `planAccess`, which renews it first when it is about to end
- * (a refresh token is single use, so there is one renewal at a time). A login
+ * (a refresh token is single use, so there is one renewal at a time). Each
+ * stored sign-in is its own account: a model is routed with the credential of
+ * the account that lists it. A login
  * the issuer refuses for good answers 401 and the turn says the sign-in expired.
  *
  * Server-only.
@@ -21,27 +23,37 @@ import type { NativeModel } from "@/lib/agents/native-models";
 import { planCredential } from "@/lib/agents/plan-models";
 import { configuredFetch } from "@/lib/safe-fetch";
 import type { PolarProviderOption } from "@/lib/polar/models";
+import {
+    CHATGPT_PLAN_PROVIDER,
+    isChatgptPlanProvider,
+    planAccountOf,
+    planProviderFor,
+    planProviderOf
+} from "@/lib/polar/chatgpt-plan/accounts";
 
-export const CHATGPT_PLAN_PROVIDER = "chatgpt-plan";
+export { CHATGPT_PLAN_PROVIDER, isChatgptPlanProvider, planAccountOf, planProviderFor, planProviderOf };
+
 export const CODEX_BASE_URL = "https://chatgpt.com/backend-api/codex";
 /** Sent as `originator`, the way Codex's own CLI names itself. */
 const ORIGINATOR = "codex_cli_rs";
 const CONTEXT_TOKENS = 272_000;
 const STREAM_MS = 15 * 60_000;
 
-/** The plan as a provider in the picker. Nothing is spent from any key. Pure. */
+/** One ChatGPT account as a provider in the picker, named for the account
+ *  ("ChatGPT Team - name"). Nothing is spent from any key. Pure. */
 export function chatgptPlanProvider(
+    account: { readonly id: string; readonly label: string },
     models: readonly NativeModel[],
-    name = "ChatGPT",
     note?: string
 ): PolarProviderOption {
+    const provider = planProviderOf(account.id);
     return {
-        provider: CHATGPT_PLAN_PROVIDER,
-        name,
+        provider,
+        name: account.label,
         payers: ["own"],
         models: models.map((entry) => ({
-            provider: CHATGPT_PLAN_PROVIDER,
-            providerName: "ChatGPT",
+            provider,
+            providerName: account.label,
             model: entry.id,
             name: entry.name,
             reasoning: true,
@@ -106,10 +118,10 @@ const refused = (status: number, message: string): Response =>
 /** Every request carries the plan's own token and account, read now. A plan
  *  that is gone or lapsed answers 401 without leaving the server, which the
  *  turn reports as a sign-in to renew. */
-function planFetch(userId: string): typeof fetch {
+export function chatgptPlanFetch(userId: string, account?: string): typeof fetch {
     const guarded = configuredFetch(STREAM_MS);
     return (async (input: RequestInfo | URL, init?: RequestInit) => {
-        const access = await planAccess(userId);
+        const access = await planAccess(userId, { account });
         if (access.state === "expired") return refused(401, "ChatGPT plan sign-in expired");
         if (access.state === "unreachable") return refused(503, "ChatGPT plan sign-in could not be renewed");
         const credential = access.state === "ready" ? planCredential(access.stored) : null;
@@ -125,13 +137,14 @@ function planFetch(userId: string): typeof fetch {
     }) as typeof fetch;
 }
 
-/** A model on the person's ChatGPT plan. */
-export function chatgptPlanLanguageModel(userId: string, model: string): LanguageModel {
+/** A model on one of the person's ChatGPT accounts (`account` is its row id;
+ *  absent, the first by priority). */
+export function chatgptPlanLanguageModel(userId: string, model: string, account?: string): LanguageModel {
     return createOpenAI({
         name: CHATGPT_PLAN_PROVIDER,
         baseURL: CODEX_BASE_URL,
         // The real token is set per request above; this satisfies the client's own check.
         apiKey: "chatgpt-plan",
-        fetch: planFetch(userId)
+        fetch: chatgptPlanFetch(userId, account)
     }).responses(model);
 }

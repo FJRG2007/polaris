@@ -118,8 +118,9 @@ import { TRIED_MOST, type FailureKind } from "@/lib/polar/provider-failure";
 import { CLAUDE_SUBSCRIPTION_PROVIDER } from "@/lib/polar/claude-subscription/turns";
 import { subscriptionRouteFor } from "@/lib/polar/claude-subscription/route";
 import { subscriptionLanguageModel } from "@/lib/polar/claude-subscription/model";
-import { CHATGPT_PLAN_PROVIDER, chatgptPlanLanguageModel, chatgptPlanProvider } from "@/lib/polar/chatgpt-plan/model";
-import { chatgptPlanListing } from "@/lib/agents/plan-models";
+import { chatgptPlanLanguageModel, chatgptPlanProvider } from "@/lib/polar/chatgpt-plan/model";
+import { isChatgptPlanProvider, planAccountOf, planProviderFor } from "@/lib/polar/chatgpt-plan/accounts";
+import { chatgptPlanAccountListings } from "@/lib/agents/plan-models";
 import * as localModels from "@/lib/polar/local-models/catalogue";
 import * as serverModels from "@/lib/polar/server-models/rows";
 
@@ -279,9 +280,7 @@ export async function withSubscription(
         // The ChatGPT plan's models, read from the plan itself. A plan that
         // cannot be read lists nothing here; the picker's route says why
         // (`sourceProblemsFor`).
-        chatgptPlanListing(userId)
-            .then((listing) => listing.models)
-            .catch(() => [])
+        chatgptPlanAccountListings(userId).catch(() => [])
     ]);
     // Claude Code is fetched ahead of the first turn that runs it here.
     if (route.kind === "server") {
@@ -294,7 +293,10 @@ export async function withSubscription(
     return [
         ...options,
         ...(route.kind !== "none" ? [subscriptionProvider(words?.name, words?.note)] : []),
-        ...(plan.length > 0 ? [chatgptPlanProvider(plan, words?.plan, words?.planNote)] : []),
+        // One group per ChatGPT account, each with the models it lists.
+        ...plan
+            .filter((listing) => listing.models.length > 0)
+            .map((listing) => chatgptPlanProvider(listing.account, listing.models, words?.planNote)),
         ...(served ? [served] : []),
         ...(onServers ? [onServers] : [])
     ];
@@ -355,7 +357,7 @@ export function subscriptionModelFor(
 export function onComputer(provider: string): boolean {
     return (
         provider === CLAUDE_SUBSCRIPTION_PROVIDER ||
-        provider === CHATGPT_PLAN_PROVIDER ||
+        isChatgptPlanProvider(provider) ||
         provider === localModels.LOCAL_MODELS_PROVIDER ||
         // Not a computer, but the same: no key, the deployment's own server answers.
         provider === serverModels.SERVER_MODELS_PROVIDER
@@ -1102,7 +1104,9 @@ export async function resolvePolarModel(
     // The subscription is planned like any model, as the first step or a
     // fallback, only while a computer that runs it is online.
     const catalogue = await withSubscription(userId, listed, undefined, granted);
-    const provider = catalogue.find((entry) => entry.provider === choice.provider);
+    // A ChatGPT plan model stored without its account is the first account that lists it.
+    const wanted = planProviderFor(catalogue, choice.provider, choice.model);
+    const provider = catalogue.find((entry) => entry.provider === wanted);
     if (!provider) return "no_key";
     if (choice.payer && !provider.payers.includes(choice.payer)) return "no_key";
     const option =
@@ -1111,8 +1115,8 @@ export async function resolvePolarModel(
     if (!option) return "unknown_model";
     const needs = options.ask?.needs ?? NO_NEEDS;
     if (!fitsNeeds(option, needs)) return needsRefusal(needs, [option]);
-    const held = onComputer(choice.provider)
-        ? [{ ...SUBSCRIPTION_CREDENTIAL, provider: choice.provider }]
+    const held = onComputer(wanted)
+        ? [{ ...SUBSCRIPTION_CREDENTIAL, provider: wanted }]
         : await polarCredentialsFor(
               userId,
               choice.provider,
@@ -1290,8 +1294,8 @@ function entryOf(
                     )
                   : option.provider === CLAUDE_SUBSCRIPTION_PROVIDER
                     ? subscriptionLanguageModel(userId, option.model)
-                    : option.provider === CHATGPT_PLAN_PROVIDER
-                      ? chatgptPlanLanguageModel(userId, option.model)
+                    : isChatgptPlanProvider(option.provider)
+                      ? chatgptPlanLanguageModel(userId, option.model, planAccountOf(option.provider) ?? undefined)
                       : languageModel(
                           credential,
                           option.model,
@@ -1315,11 +1319,12 @@ async function fallbackEntries(
 ): Promise<PlanEntry[]> {
     const entries: PlanEntry[] = [];
     for (const target of targets) {
+        const provider = planProviderFor(options, target.provider, target.model);
         const option = options
-            .find((entry) => entry.provider === target.provider)
+            .find((entry) => entry.provider === provider)
             ?.models.find((model) => model.model === target.model);
         if (!option || !fitsNeeds(option, needs)) continue;
-        const keys = await keysOf(target.provider);
+        const keys = await keysOf(provider);
         const credentials = target.keyId ? keys.filter((key) => key.keyId === target.keyId) : keys;
         if (credentials.length === 0) continue;
         entries.push(entryOf(userId, option, credentials, options, target.reasoning));

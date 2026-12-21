@@ -75,7 +75,7 @@ export interface ModelSelectorProvider {
 
 /** The mark a provider draws: the free tier is OpenCode Zen's. */
 function logoSlug(provider: string): string {
-    if (provider === "chatgpt-plan") return "openai";
+    if (provider === "chatgpt-plan" || provider.startsWith("chatgpt-plan.")) return "openai";
     return provider === ZEN_FREE_SLUG ? "opencode" : provider;
 }
 
