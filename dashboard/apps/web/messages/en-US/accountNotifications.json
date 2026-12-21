@@ -485,6 +485,10 @@
             "label": "A router refuses a change",
             "description": "A change saved from Router was not applied, with the reason the router gave."
         },
+        "networkRouterLinesFound": {
+            "label": "A router has a second internet line",
+            "description": "A second line was found and Polaris set up the failover by itself: which line is primary and which takes over."
+        },
         "networkRouterUnreachable": {
             "label": "A router stops answering",
             "description": "Polaris cannot reach a router or controller it manages."
