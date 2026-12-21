@@ -15,13 +15,14 @@ import { LoadMore } from "../load-more";
 import { useEffect, useState } from "react";
 import { Merge, Search, Users } from "lucide-react";
 import { listVisitorsAction } from "./actions";
+import { PickFace } from "@/components/pick-face";
 import { SessionAvatar } from "../sessions-panel";
 import type { AnalyticsScope } from "../site-catalog";
 import { RelativeTime } from "@/components/relative-time";
 import { useCursorList } from "@/app/(app)/telemetry/use-cursor-list";
 import type { VisitorRow } from "@/lib/analytics-visitor-reads";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { Button, Card, CardBody, Checkbox, CountryFlag, EmptyState, flagKey, Input, SegmentedControl, Skeleton } from "@polaris/ui";
+import { Button, Card, CardBody, CountryFlag, EmptyState, flagKey, Input, SegmentedControl, Skeleton } from "@polaris/ui";
 import { MergeDialog } from "./merge-dialog";
 
 /** The address of a visitor's profile, carrying the site it was found on. */
@@ -164,15 +165,18 @@ export function VisitorsView({ scope, siteId }: { scope: AnalyticsScope; siteId:
                         <ul className="divide-y divide-border">
                             {list.items.map((visitor) => (
                                 <li key={visitor.id} className="flex min-w-0 items-center">
-                                    {canEdit ? (
-                                        <span className="ps-3">
-                                            <Checkbox
-                                                aria-label={t("visitors.select", { name: visitor.distinctId ?? visitor.email ?? t("visitors.anonymous") })}
-                                                checked={picked.has(visitor.id)}
-                                                onChange={() => toggle(visitor.id)}
+                                    <span className="ps-3">
+                                        {canEdit ? (
+                                            <PickFace
+                                                face={<SessionAvatar id={visitor.id} size={32} />}
+                                                picked={picked.has(visitor.id)}
+                                                label={t("visitors.select", { name: visitor.distinctId ?? visitor.email ?? t("visitors.anonymous") })}
+                                                onToggle={() => toggle(visitor.id)}
                                             />
-                                        </span>
-                                    ) : null}
+                                        ) : (
+                                            <SessionAvatar id={visitor.id} size={32} />
+                                        )}
+                                    </span>
                                     <div className="min-w-0 flex-1">
                                         <VisitorLine visitor={visitor} href={visitorHref(scope, siteId, visitor.id)} />
                                     </div>
@@ -192,7 +196,6 @@ function VisitorLine({ visitor, href }: { visitor: VisitorRow; href: string }) {
     const name = visitor.distinctId ?? visitor.email ?? t("visitors.anonymous");
     return (
         <Link href={href} className="group flex min-w-0 items-center gap-3 px-3 py-2.5 hover:bg-muted/40" prefetch={false}>
-            <SessionAvatar id={visitor.id} size={32} className="shrink-0" />
             <span className="flex min-w-0 flex-1 flex-col">
                 <span className="truncate text-sm font-medium group-hover:underline" title={name}>
                     {name}

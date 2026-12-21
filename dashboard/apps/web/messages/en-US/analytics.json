@@ -252,7 +252,8 @@
         "tabRecordings": "Recordings",
         "selected": "{count, plural, one {# visit selected} other {# visits selected}}",
         "select": "Select {id}",
-        "mergeNeedsTwo": "Select visits of at least two different visitors."
+        "mergeNeedsTwo": "Select visits of at least two different visitors.",
+        "noVisitorId": "No visitor id - turn on visitor recognition to merge."
     },
     "events": {
         "title": "Events",
