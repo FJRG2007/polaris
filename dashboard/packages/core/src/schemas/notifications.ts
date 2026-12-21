@@ -1097,6 +1097,16 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         defaults: { inapp: true, email: false }
     },
     {
+        id: "network.routerLinesFound",
+        group: "network",
+        label: "A router has a second internet line",
+        description:
+            "A second line was found and Polaris set up the failover by itself: which line is primary and which takes over.",
+        level: "info",
+        target: "/router/equipment",
+        defaults: { inapp: true, email: false }
+    },
+    {
         id: "network.routerUnreachable",
         group: "network",
         label: "A router stops answering",

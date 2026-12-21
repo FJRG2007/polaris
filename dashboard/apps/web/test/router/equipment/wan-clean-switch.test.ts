@@ -44,19 +44,21 @@ const routes = (state: ReturnType<typeof wanDesiredState>) =>
 describe("a second probe per line", () => {
     const desired = wanDesiredState(plan, gateways);
 
-    it("routes it through the line's own gateway and keeps the line's distance", () => {
+    it("routes it through the line's own gateway, on its port, and keeps the line's distance", () => {
         const fiberRoutes = routes(desired).filter((one) => one.key.startsWith("wan:fiber:"));
         expect(fiberRoutes.map((one) => [one.key, one.fields.gateway, one.fields.distance])).toEqual(
             [
-                ["wan:fiber:probe", "203.0.113.1", undefined],
+                ["wan:fiber:probe", "203.0.113.1%sfp-sfpplus1", undefined],
+                ["wan:fiber:guard", undefined, "250"],
                 ["wan:fiber:default", "208.67.222.222", "1"],
-                ["wan:fiber:probe2", "203.0.113.1", undefined],
+                ["wan:fiber:probe2", "203.0.113.1%sfp-sfpplus1", undefined],
+                ["wan:fiber:guard2", undefined, "250"],
                 ["wan:fiber:default2", "4.2.2.1", "1"]
             ]
         );
         expect(
             routes(desired).find((one) => one.key === "wan:starlink:probe2")?.fields.gateway
-        ).toBe("100.64.0.1");
+        ).toBe("100.64.0.1%ether2");
     });
 
     it("never picks a line's probe or one of the router's DNS servers", () => {
@@ -99,31 +101,61 @@ describe("moving connections when a line goes", () => {
     const desired = wanDesiredState(plan, gateways);
     const watches = desired.owned.filter((one) => one.menu === "/tool/netwatch");
 
-    it("watches every line's probe", () => {
+    it("watches both probes of every line, every second, by ping", () => {
         expect(watches.map((one) => [one.key, one.fields.host])).toEqual([
             ["wan:fiber:watch", "208.67.222.222"],
-            ["wan:starlink:watch", "208.67.220.220"]
+            ["wan:fiber:watch2", "4.2.2.1"],
+            ["wan:starlink:watch", "208.67.220.220"],
+            ["wan:starlink:watch2", "4.2.2.2"]
         ]);
+        for (const one of watches)
+            expect(one.fields).toMatchObject({
+                type: "icmp",
+                interval: "1s",
+                timeout: "900ms",
+                "packet-count": "1",
+                "startup-delay": "0s"
+            });
         expect(desired.menus).toContain("/tool/netwatch");
     });
 
-    it("drops connections only once both probes are silent, after the routes moved", () => {
-        const down = downScript(plan.lines[0]!, "4.2.2.1");
-        expect(down.startsWith(":delay 25s;")).toBe(true);
-        expect(down).toContain("([/ping 208.67.222.222 count=3]+[/ping 4.2.2.1 count=3])=0");
+    it("takes the line's routes out of service only once both probes are silent", () => {
+        const down = downScript(plan, plan.lines[0]!, "wan:fiber:watch2");
+        expect(down).toContain(
+            '[/tool netwatch get [find where comment="polaris:wan:fiber:watch2"] status]="down"'
+        );
+        expect(down).toContain(
+            'in={"polaris:wan:fiber:default";"polaris:wan:fiber:default2"}'
+        );
+        expect(down).toContain("disabled=yes");
+        expect(down).not.toContain(":delay");
         expect(down).toContain(":global polarisWanDownfiber true");
         // Only the dead line's connections: the other line's are fine.
         expect(down).toContain(flushScript([plan.lines[0]!]));
         expect(down).not.toContain('"ether2"');
+        expect(down).not.toContain("polaris:wan:starlink");
     });
 
-    it("moves them back only after a real outage", () => {
+    it("acts on one probe alone when the line has no second", () => {
+        const down = downScript(plan, plan.lines[0]!, null);
+        expect(down.startsWith(":foreach")).toBe(true);
+    });
+
+    it("brings the routes back on either probe, and the connections only after a real outage", () => {
         const up = upScript(plan, plan.lines[0]!);
+        expect(up).toContain("disabled=no");
         expect(up).toContain(":if ($polarisWanDownfiber=true)");
         expect(up).toContain(":set polarisWanDownfiber false");
         // The ones that moved to the other line come back.
         expect(up).toContain(flushScript([plan.lines[1]!]));
         expect(up).not.toContain('"sfp-sfpplus1"');
+    });
+
+    it("also moves the fallback routes of every routing table when balancing", () => {
+        const balanced = wanPlanSchema.parse({ mode: "balance", lines: [fiber, starlink] });
+        const down = downScript(balanced, balanced.lines[0]!, null);
+        expect(down).toContain("polaris:wan:starlink:table:fiber");
+        expect(down).toContain("polaris:wan:fiber:table:fiber:2");
     });
 
     it("drops only connections that leave through one of the lines", () => {

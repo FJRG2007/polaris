@@ -113,11 +113,11 @@ describe("failover", () => {
     it("reaches each probe through its own gateway only, and checks the line through it", () => {
         expect(routes.find((one) => one.key === "wan:fiber:probe")?.fields).toEqual({
             "dst-address": "1.0.0.1/32",
-            gateway: "203.0.113.1",
+            gateway: "203.0.113.1%sfp-sfpplus1",
             scope: "10"
         });
         expect(routes.find((one) => one.key === "wan:starlink:probe")?.fields).toMatchObject({
-            gateway: "100.64.0.1"
+            gateway: "100.64.0.1%ether2"
         });
         expect(routes.find((one) => one.key === "wan:fiber:default")?.fields).toEqual({
             "dst-address": "0.0.0.0/0",
@@ -134,7 +134,7 @@ describe("failover", () => {
         expect(client).toMatchObject({ by: "interface", value: "ether2" });
         expect(client?.fields["add-default-route"]).toBe("no");
         expect(client?.fields.script).toBe(
-            ':if ($bound=1) do={ /ip route set [find comment="polaris:wan:starlink:probe"] gateway=$"gateway-address" }'
+            ':if ($bound=1) do={ /ip route set [find where comment="polaris:wan:starlink:probe" or comment="polaris:wan:starlink:probe2"] gateway=($"gateway-address" . "%ether2") }'
         );
     });
 

@@ -485,6 +485,10 @@
             "label": "Un router rechaza un cambio",
             "description": "Un cambio guardado desde Router no se aplicó, con el motivo que dio el router."
         },
+        "networkRouterLinesFound": {
+            "label": "Un router tiene una segunda línea de internet",
+            "description": "Se encontró una segunda línea y Polaris configuró el respaldo por su cuenta: qué línea es la principal y cuál toma el relevo."
+        },
         "networkRouterUnreachable": {
             "label": "Un router deja de responder",
             "description": "Polaris no puede llegar a un router o controlador que gestiona."
