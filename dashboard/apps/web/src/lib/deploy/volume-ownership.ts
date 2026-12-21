@@ -1,7 +1,7 @@
 /**
  * Whose a volume on this machine is.
  *
- * The same kind of thing used to be labelled two ways: a volume created for
+ * The same kind of thing used to be labeled two ways: a volume created for
  * Polaris's stack carries the project label `polaris` and read "Created by
  * polaris", while one an older install or the installer made without labels read
  * "Polaris has no record of this one" - for the database's own data. Ownership
