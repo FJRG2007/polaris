@@ -40,3 +40,17 @@ describe("repository page states", () => {
         expect(screen.getByText(webCatalogs.pick("en-US", ["agents"]).agents.repoPage.missing.title)).toBeTruthy();
     });
 });
+
+describe("the repository overview", () => {
+    it("has a label and a line for every section a repository has, in both languages", async () => {
+        const { REPO_SECTIONS } = await import("@/app/(app)/polar/settings/code-review/[repoId]/sections");
+        const camel = (id: string) => id.replace(/-(\w)/g, (_, c: string) => c.toUpperCase());
+        for (const locale of ["en-US", "es-ES"] as const) {
+            const page = (webCatalogs.pick(locale, ["agents"]).agents as { repoPage: { sections: Record<string, string>; intros: Record<string, string> } }).repoPage;
+            for (const id of REPO_SECTIONS) {
+                expect(page.sections[id], `${locale} label ${id}`).toBeTruthy();
+                expect(page.intros[camel(id)], `${locale} intro ${id}`).toBeTruthy();
+            }
+        }
+    });
+});
