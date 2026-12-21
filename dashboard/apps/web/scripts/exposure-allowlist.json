@@ -66,6 +66,7 @@
     "dashboard/apps/web/src/app/api/notifications/attention/route.ts": "presence report: without a session it changes nothing and answers 204",
     "dashboard/apps/web/src/app/api/oauth/register/route.ts": "OAuth client registration for AI assistants: limited per address, nothing granted until a person approves",
     "dashboard/apps/web/src/app/api/openapi.json/route.ts": "API description for client generators: core routes to anybody, installed apps only to a signed-in reader or an API key",
+    "dashboard/apps/web/src/app/api/polaris/desktop/route.ts": "public release metadata of the desktop app, so an old copy can be offered the newest installer: limited per address",
     "dashboard/apps/web/src/app/api/polaris/extension/firefox/route.ts": "public release metadata and package of the browser extension: limited per address",
     "dashboard/apps/web/src/app/api/polaris/extension/route.ts": "public release metadata and package of the browser extension: limited per address",
     "dashboard/apps/web/src/app/api/polaris/identity/route.ts": "is-this-a-Polaris probe, no deployment detail: limited per address",

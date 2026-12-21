@@ -73,7 +73,7 @@ export function DesktopStaleBanner() {
     return (
         <div
             role="status"
-            className="fixed bottom-4 left-4 z-50 flex max-w-sm flex-col gap-3 rounded-lg border border-border bg-background p-4 shadow-lg"
+            className="fixed bottom-4 start-4 z-50 flex max-w-sm flex-col gap-3 rounded-lg border border-border bg-background p-4 shadow-lg"
         >
             <p className="min-w-0 text-sm">{t("updates.stale", { current: stale.current, latest: stale.latest })}</p>
             <div className="flex flex-wrap items-center gap-2">
