@@ -603,7 +603,7 @@ export async function actOnDevice(
     await tellAutomations(installedAppId, [row, ...unit]);
     const acted = toView(row);
     live.announceDevices(installedAppId, [acted, ...unit.map(toView)]);
-    await followUp(installedAppId, device.accountId, device.id);
+    await followUp(installedAppId, accountId, device.id);
     if (options.mirror !== false) await mirrorLight(installedAppId, toView(device), acted);
     return acted;
 }

@@ -433,7 +433,7 @@ describe("the settings screen", () => {
         search.value = "kit";
         search.dispatchEvent(new dom.window.Event("input"));
         const shown = [...document.querySelectorAll(".multi-item")].filter(
-            (item) => !(item as HTMLElement).hidden
+            (item) => !item.hasAttribute("hidden")
         );
         expect(shown.map((item) => item.textContent)).toEqual(["Kitchen"]);
     });
