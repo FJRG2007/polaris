@@ -35,7 +35,14 @@ import {
     type PortalSession
 } from "./hotspot";
 import { signInAccount, type AccountDeps } from "./account-sign-in";
-import { redeemable, voucherBatch, voucherStatus, type VoucherStatus } from "./vouchers";
+import {
+    redeemable,
+    slotVouchers,
+    voucherBatch,
+    voucherStatus,
+    type TimeSlot,
+    type VoucherStatus
+} from "./vouchers";
 
 export type PortalRefusalCode =
     | "gone"
@@ -282,6 +289,7 @@ export interface VoucherView {
     readonly limitMinutes: number | null;
     readonly limitMegabytes: number | null;
     readonly status: VoucherStatus;
+    readonly startsAt: string | null;
     readonly expiresAt: string;
     readonly createdAt: string;
 }
@@ -301,6 +309,29 @@ export async function issueVouchers(
     return created.map((row) => viewOf(row, now));
 }
 
+/** Makes the codes for the slots another source lists, that were not made before. */
+export async function issueSlotVouchers(
+    ref: { r: string; n: string },
+    source: string,
+    slots: readonly TimeSlot[],
+    createdById: string | null,
+    now: Date = new Date()
+): Promise<VoucherView[]> {
+    const target = await portalTarget(ref.r, ref.n);
+    if (!target || !takesVouchers(target.config)) throw new PortalRefusal("mode");
+    const refs = slots.map((one) => `${source}:${one.id}`);
+    const existing = await prisma.routerPortalVoucher.findMany({
+        where: { routerId: ref.r, networkId: ref.n, sourceRef: { in: refs } },
+        select: { sourceRef: true }
+    });
+    const made = new Set(existing.map((one) => one.sourceRef ?? ""));
+    const rows = slotVouchers(ref, source, slots, made, now);
+    const created = await prisma.$transaction(
+        rows.map((row) => prisma.routerPortalVoucher.create({ data: { ...row, createdById } }))
+    );
+    return created.map((row) => viewOf(row, now));
+}
+
 function viewOf(
     row: {
         id: string;
@@ -308,6 +339,7 @@ function viewOf(
         label: string;
         limitMinutes: number | null;
         limitMegabytes: number | null;
+        startsAt?: Date | null;
         expiresAt: Date;
         firstUsedAt: Date | null;
         revokedAt: Date | null;
@@ -322,6 +354,7 @@ function viewOf(
         limitMinutes: row.limitMinutes,
         limitMegabytes: row.limitMegabytes,
         status: voucherStatus(row, now),
+        startsAt: row.startsAt?.toISOString() ?? null,
         expiresAt: row.expiresAt.toISOString(),
         createdAt: row.createdAt.toISOString()
     };

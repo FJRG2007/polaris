@@ -1231,7 +1231,8 @@
             "unused": "Unused",
             "used": "Used",
             "expired": "Expired",
-            "revoked": "Revoked"
+            "revoked": "Revoked",
+            "scheduled": "Not started"
         },
         "sessionsUnreachable": "The router did not answer, so who is online cannot be shown.",
         "noSessions": "Nobody is online through the portal.",
@@ -1249,7 +1250,9 @@
         "errors": {
             "invalid": "Check the highlighted fields.",
             "gone": "That network no longer has a portal. Reload to see the current list.",
-            "badLength": "Use a length of at least 1 minute."
+            "badLength": "Use a length of at least 1 minute.",
+            "sourceUnread": "That source could not be read. Try again in a moment.",
+            "badStart": "Pick a valid start."
         },
         "access": "Who can get in",
         "accesses": {
@@ -1279,7 +1282,13 @@
         "applyFirst": "Apply first",
         "applyFirstHint": "Apply this network so the portal exists, then make codes.",
         "account": "Account",
-        "noEnd": "No end"
+        "noEnd": "No end",
+        "startsAt": "Starts",
+        "startsAtHint": "Leave empty to start at once. Before this time the code is refused. Your time zone.",
+        "startsOn": "from {date}",
+        "slotsFrom": "Make a code for each upcoming time slot of {name}, valid from its start to its end.",
+        "slotsMake": "Make codes",
+        "slotsMade": "{count, plural, one {# code made} other {# codes made}}"
     },
     "ipServices": {
         "errors": {
@@ -1509,5 +1518,102 @@
         "linuxOpen": "Open",
         "publicTitle": "This looks like a public server",
         "publicBody": "It only has a public address and no port for a local network. Pick a machine inside your network, such as a Raspberry Pi."
+    },
+    "access": {
+        "title": "Who can connect",
+        "intro": "Choose which devices this network lets in. A device that is not let in keeps the local network but has no internet.",
+        "strict": "Only approved devices",
+        "strictHint": "A new device waits until you approve it. It shows up below.",
+        "approveCurrent": "Approve every device connected now",
+        "kindsSwitch": "Only some kinds of device",
+        "kindsHint": "For example only computers, no phones or consoles.",
+        "guessNote": "The kind is a guess from the device's name, its maker and how it asks for an address. A renamed device or a random address can get past it. Approving devices one by one cannot be got around.",
+        "pickKind": "Pick at least one kind.",
+        "save": "Save",
+        "saved": "Saved",
+        "partial": "The router did not share every list, so this one may be incomplete.",
+        "tabsLabel": "Devices by decision",
+        "tabs": {
+            "waiting": "Waiting",
+            "approved": "Approved",
+            "refusedKind": "Other kinds",
+            "denied": "Refused"
+        },
+        "export": "Export approved",
+        "selected": "{count, plural, one {# device selected} other {# devices selected}}",
+        "approveAll": "{count, plural, one {Approve the device} other {Approve all # devices}}",
+        "actions": {
+            "approve": "Approve",
+            "deny": "Refuse",
+            "forget": "Remove"
+        },
+        "done": {
+            "approve": "{count, plural, one {Device approved} other {# devices approved}}",
+            "deny": "{count, plural, one {Device refused} other {# devices refused}}",
+            "forget": "{count, plural, one {Device removed from the list} other {# devices removed from the list}}"
+        },
+        "empty": {
+            "waiting": "Nobody is waiting.",
+            "approved": "No approved devices yet.",
+            "refusedKind": "No device of another kind.",
+            "denied": "No refused devices."
+        },
+        "moreRows": "Showing {shown} of {total}.",
+        "advanced": "Advanced",
+        "advancedRouter": "The rule is written on the router: traffic from this network's VLAN that is not from a listed address is dropped before it leaves for the internet. The local network and the router stay reachable, and it keeps working when Polaris is off.",
+        "advancedRepeater": "A repeater or mesh node in repeater mode puts several devices behind one MAC address. Polaris notices a MAC that holds several addresses and marks it as behind a repeater. Rules follow the addresses, so approving or refusing it covers everything behind it. To tell those devices apart, put the repeater in bridge mode.",
+        "advancedSync": "Addresses are brought up to date about once a minute, so a device that changes address can wait a moment before it is let in again.",
+        "self": {
+            "title": "This is the device you are using",
+            "body": "This rule would leave the device you are using out. You may lose your connection while it is active.",
+            "confirm": "Apply anyway"
+        },
+        "selectDevice": "Select {name}",
+        "guessTitle": "Probably: {kind}",
+        "repeaterTitle": "Several addresses answer on this one MAC address, which is what a repeater looks like.",
+        "behindRepeater": "Behind a repeater ({count})",
+        "randomTitle": "A made-up address: the device changes it, so its maker cannot be read.",
+        "randomMac": "Random address",
+        "offline": "Offline",
+        "timed": {
+            "title": "Timed access",
+            "intro": "Give a person or device internet from one date to another, optionally only at set hours. The router ends it by itself.",
+            "add": "Add timed access",
+            "empty": "No timed access yet.",
+            "remove": "Remove",
+            "removeTitle": "Remove this timed access?",
+            "removeBody": "The device goes back to its usual access at once.",
+            "removed": "Timed access removed",
+            "saved": "Timed access saved",
+            "clockUnknown": "The router's clock could not be read, so dates cannot be checked and nothing is opened until it can.",
+            "clockNow": "Times are the router's clock. It is {time} there now.",
+            "range": "{start} to {end}",
+            "hoursSummary": "{days} from {from} to {to}",
+            "states": {
+                "waiting": "Not started",
+                "open": "Active",
+                "ended": "Ended",
+                "unknown": "Unknown"
+            },
+            "dialogIntro": "Outside these dates the device has no internet. It keeps the local network. On a network that waits for approval, the device is let in without it.",
+            "device": "Device address (MAC)",
+            "deviceHint": "Pick one of the devices on this network or type its address.",
+            "label": "Name",
+            "start": "Starts",
+            "end": "Ends",
+            "weekly": "Only at set hours",
+            "routerEnds": "The router starts and ends it, even if Polaris is off.",
+            "cancel": "Cancel",
+            "save": "Save",
+            "selfBody": "Until its dates begin this would leave the device you are using without internet. You may lose your connection.",
+            "errors": {
+                "badTime": "Enter a valid time.",
+                "badRange": "The end must be after the start.",
+                "badMac": "Enter a valid MAC address.",
+                "badDays": "Pick at least one day.",
+                "tooLong": "That is too long.",
+                "badText": "That contains characters that are not allowed."
+            }
+        }
     }
 }

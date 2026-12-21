@@ -109,6 +109,13 @@ export function PortalDialog({
     const [megabytes, setMegabytes] = useState<number | null>(null);
     const [validity, setValidity] = useState(7 * 1440);
     const [label, setLabel] = useState("");
+    // When the codes start working, as typed (this browser's time zone); empty is at once.
+    const [startsAt, setStartsAt] = useState("");
+    const sources = useVpnRead(
+        "router:portal:slot-sources",
+        () => actions.slotSourcesAction(),
+        t("errors.generic")
+    );
     const [busy, setBusy] = useState(false);
     const [notice, setNotice] = useState<string | null>(null);
     const [fresh, setFresh] = useState<VoucherView[]>([]);
@@ -119,6 +126,7 @@ export function PortalDialog({
         limitMinutes: minutes,
         limitMegabytes: megabytes,
         validDays: Math.ceil(validity / 1440),
+        startsAt: startsAt ? new Date(startsAt).toISOString() : null,
         label
     });
 
@@ -148,12 +156,27 @@ export function PortalDialog({
         }
     }
 
+    async function issueFrom(source: string) {
+        if (busy) return;
+        setBusy(true);
+        setNotice(null);
+        try {
+            const answer = await actions.issueSlotVouchersAction({ ...ref, source });
+            if (answer.error !== undefined) return setNotice(answer.error);
+            setFresh(answer.vouchers);
+            setNotice(t("portal.slotsMade", { count: answer.vouchers.length }));
+            read.reload();
+        } finally {
+            setBusy(false);
+        }
+    }
+
     async function ask(title: string, description: string, label: string): Promise<boolean> {
         return confirm({ title, description, confirmLabel: label, danger: true });
     }
 
     const data = read.data;
-    const statusTone = { unused: "success", used: "primary", expired: "neutral", revoked: "danger" } as const;
+    const statusTone = { scheduled: "neutral", unused: "success", used: "primary", expired: "neutral", revoked: "danger" } as const;
 
     return (
         <ui.Dialog open onOpenChange={(open) => !open && onClose()}>
@@ -240,6 +263,15 @@ export function PortalDialog({
                                     units={["d"]}
                                     onChange={(next) => setValidity(next ?? 7 * 1440)}
                                 />
+                                <Field id="vc-start" label={t("portal.startsAt")} hint={t("portal.startsAtHint")}>
+                                    <ui.DateInput
+                                        id="vc-start"
+                                        mode="datetime"
+                                        value={startsAt}
+                                        onValueChange={setStartsAt}
+                                        min={new Date(Date.now() - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 16)}
+                                    />
+                                </Field>
                                 <Field id="vc-label" label={t("portal.label")} hint={t("portal.labelHint")}>
                                     <ui.Input
                                         id="vc-label"
@@ -255,6 +287,18 @@ export function PortalDialog({
                                     </ui.Button>
                                 </div>
                             </form>
+                            {(sources.data?.sources ?? []).map((one) => (
+                                <div
+                                    key={one.app}
+                                    className="flex min-w-0 flex-wrap items-center gap-2 rounded-md border border-border p-2 text-sm"
+                                >
+                                    <span className="min-w-0 flex-1">{t("portal.slotsFrom", { name: one.name })}</span>
+                                    <ui.Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => void issueFrom(one.app)}>
+                                        <Plus aria-hidden />
+                                        {t("portal.slotsMake")}
+                                    </ui.Button>
+                                </div>
+                            ))}
                             {fresh.length > 0 ? (
                                 <div className="flex min-w-0 flex-wrap items-center gap-2 rounded-md border border-border p-2 text-sm">
                                     <span className="min-w-0 flex-1">{t("portal.issued", { count: fresh.length })}</span>
@@ -286,12 +330,13 @@ export function PortalDialog({
                                                     one.label,
                                                     one.limitMinutes ? durationLabel(one.limitMinutes, t) : "",
                                                     one.limitMegabytes ? dataLabel(one.limitMegabytes, t) : "",
+                                                    one.startsAt ? t("portal.startsOn", { date: new Date(one.startsAt).toLocaleString() }) : "",
                                                     t("portal.validUntil", { date: new Date(one.expiresAt).toLocaleDateString() })
                                                 ]
                                                     .filter(Boolean)
                                                     .join(" - ")}
                                             </span>
-                                            {one.status === "unused" || one.status === "used" ? (
+                                            {one.status === "scheduled" || one.status === "unused" || one.status === "used" ? (
                                                 <ui.Button
                                                     type="button"
                                                     size="sm"

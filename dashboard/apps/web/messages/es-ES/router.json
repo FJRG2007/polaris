@@ -1231,7 +1231,8 @@
             "unused": "Sin usar",
             "used": "Usado",
             "expired": "Caducado",
-            "revoked": "Revocado"
+            "revoked": "Revocado",
+            "scheduled": "No ha empezado"
         },
         "sessionsUnreachable": "El router no respondió, así que no se puede mostrar quién está conectado.",
         "noSessions": "Nadie está conectado por el portal.",
@@ -1249,7 +1250,9 @@
         "errors": {
             "invalid": "Revisa los campos marcados.",
             "gone": "Esa red ya no tiene portal. Recarga para ver la lista actual.",
-            "badLength": "Usa una duración de al menos 1 minuto."
+            "badLength": "Usa una duración de al menos 1 minuto.",
+            "sourceUnread": "No se pudo leer esa fuente. Inténtalo de nuevo en un momento.",
+            "badStart": "Elige un inicio válido."
         },
         "access": "Quién puede entrar",
         "accesses": {
@@ -1279,7 +1282,13 @@
         "applyFirst": "Aplica primero",
         "applyFirstHint": "Aplica esta red para que exista el portal y luego crea códigos.",
         "account": "Cuenta",
-        "noEnd": "Sin final"
+        "noEnd": "Sin final",
+        "startsAt": "Empieza",
+        "startsAtHint": "Déjalo vacío para empezar ya. Antes de esa hora el código se rechaza. Tu zona horaria.",
+        "startsOn": "desde {date}",
+        "slotsFrom": "Crear un código por cada franja próxima de {name}, válido desde su inicio hasta su fin.",
+        "slotsMake": "Crear códigos",
+        "slotsMade": "{count, plural, one {# código creado} other {# códigos creados}}"
     },
     "ipServices": {
         "errors": {
@@ -1509,5 +1518,102 @@
         "linuxOpen": "Abrir",
         "publicTitle": "Parece un servidor público",
         "publicBody": "Solo tiene una dirección pública y ningún puerto para una red local. Elige una máquina dentro de tu red, como una Raspberry Pi."
+    },
+    "access": {
+        "title": "Quién se conecta",
+        "intro": "Elige qué dispositivos admite esta red. Un dispositivo que no se admite conserva la red local pero no tiene internet.",
+        "strict": "Solo dispositivos aprobados",
+        "strictHint": "Un dispositivo nuevo espera hasta que lo apruebes. Aparece más abajo.",
+        "approveCurrent": "Aprobar todos los dispositivos conectados ahora",
+        "kindsSwitch": "Solo algunos tipos",
+        "kindsHint": "Por ejemplo solo ordenadores, sin móviles ni consolas.",
+        "guessNote": "El tipo es una suposición a partir del nombre, el fabricante y cómo pide su dirección. Un dispositivo renombrado o una dirección aleatoria pueden saltárselo. Aprobar dispositivos uno a uno no se puede evitar.",
+        "pickKind": "Elige al menos un tipo.",
+        "save": "Guardar",
+        "saved": "Guardado",
+        "partial": "El router no compartió todas las listas, así que esta puede estar incompleta.",
+        "tabsLabel": "Por decisión",
+        "tabs": {
+            "waiting": "En espera",
+            "approved": "Aprobados",
+            "refusedKind": "Otros tipos",
+            "denied": "Rechazados"
+        },
+        "export": "Exportar aprobados",
+        "selected": "{count, plural, one {# dispositivo seleccionado} other {# dispositivos seleccionados}}",
+        "approveAll": "{count, plural, one {Aprobar el dispositivo} other {Aprobar los # dispositivos}}",
+        "actions": {
+            "approve": "Aprobar",
+            "deny": "Rechazar",
+            "forget": "Quitar"
+        },
+        "done": {
+            "approve": "{count, plural, one {Dispositivo aprobado} other {# dispositivos aprobados}}",
+            "deny": "{count, plural, one {Dispositivo rechazado} other {# dispositivos rechazados}}",
+            "forget": "{count, plural, one {Dispositivo quitado de la lista} other {# dispositivos quitados de la lista}}"
+        },
+        "empty": {
+            "waiting": "Nadie está esperando.",
+            "approved": "Aún no hay dispositivos aprobados.",
+            "refusedKind": "No hay dispositivos de otros tipos.",
+            "denied": "No hay dispositivos rechazados."
+        },
+        "moreRows": "Mostrando {shown} de {total}.",
+        "advanced": "Avanzado",
+        "advancedRouter": "La regla se escribe en el router: el tráfico de la VLAN de esta red que no sale de una dirección de la lista se descarta antes de salir a internet. La red local y el router siguen accesibles, y sigue funcionando con Polaris apagado.",
+        "advancedRepeater": "Un repetidor o nodo mesh en modo repetidor pone varios dispositivos detrás de una misma dirección MAC. Polaris detecta una MAC que tiene varias direcciones y la marca como detrás de un repetidor. Las reglas siguen a las direcciones, así que aprobarla o rechazarla cubre todo lo que hay detrás. Para distinguir esos dispositivos, pon el repetidor en modo puente.",
+        "advancedSync": "Las direcciones se actualizan cada minuto aproximadamente, así que un dispositivo que cambia de dirección puede esperar un momento antes de volver a entrar.",
+        "self": {
+            "title": "Este es el dispositivo que estás usando",
+            "body": "Esta regla dejaría fuera el dispositivo que estás usando. Puedes perder la conexión mientras esté activa.",
+            "confirm": "Aplicar igual"
+        },
+        "selectDevice": "Seleccionar {name}",
+        "guessTitle": "Probablemente: {kind}",
+        "repeaterTitle": "Varias direcciones responden con esta misma MAC, que es lo que parece un repetidor.",
+        "behindRepeater": "Detrás de un repetidor ({count})",
+        "randomTitle": "Una dirección inventada: el dispositivo la cambia, así que no se puede leer su fabricante.",
+        "randomMac": "MAC aleatoria",
+        "offline": "Sin red",
+        "timed": {
+            "title": "Acceso temporal",
+            "intro": "Da a una persona o dispositivo internet de una fecha a otra, y si quieres solo en ciertas horas. El router lo termina solo.",
+            "add": "Añadir acceso",
+            "empty": "Aún no hay accesos temporales.",
+            "remove": "Quitar",
+            "removeTitle": "¿Quitar este acceso temporal?",
+            "removeBody": "El dispositivo vuelve a su acceso habitual al instante.",
+            "removed": "Acceso temporal quitado",
+            "saved": "Acceso guardado",
+            "clockUnknown": "No se pudo leer el reloj del router, así que no se pueden comprobar las fechas y no se abrirá nada hasta que se pueda.",
+            "clockNow": "Las horas son las del reloj del router. Allí son ahora las {time}.",
+            "range": "{start} a {end}",
+            "hoursSummary": "{days} de {from} a {to}",
+            "states": {
+                "waiting": "No ha empezado",
+                "open": "Activo",
+                "ended": "Caducado",
+                "unknown": "Sin datos"
+            },
+            "dialogIntro": "Fuera de estas fechas el dispositivo no tiene internet. Conserva la red local. En una red que espera aprobación, el dispositivo entra sin ella.",
+            "device": "MAC del dispositivo",
+            "deviceHint": "Elige uno de los dispositivos de esta red o escribe su dirección.",
+            "label": "Nombre",
+            "start": "Empieza",
+            "end": "Termina",
+            "weekly": "Solo en ciertas horas",
+            "routerEnds": "El router lo inicia y lo termina, aunque Polaris esté apagado.",
+            "cancel": "Cancelar",
+            "save": "Guardar",
+            "selfBody": "Hasta que empiece, esto dejaría sin internet el dispositivo que estás usando. Puedes perder la conexión.",
+            "errors": {
+                "badTime": "Introduce una hora válida.",
+                "badRange": "El final debe ser posterior al inicio.",
+                "badMac": "Introduce una dirección MAC válida.",
+                "badDays": "Elige al menos un día.",
+                "tooLong": "Es demasiado largo.",
+                "badText": "Contiene caracteres no permitidos."
+            }
+        }
     }
 }
