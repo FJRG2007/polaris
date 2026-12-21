@@ -717,6 +717,13 @@ export async function guardSession({
             platform: asked.platform,
             bindClient: settings?.bindSessionsToClient ?? true
         });
+        // The generation just before the newest, late: a phone's request that
+        // stalled across a network change. This request is refused; the
+        // session, and the browser holding the newest generation, go on.
+        if (stolen === "stale") {
+            console.warn(`polaris: refused a stale rotating token on session ${sessionId.slice(0, 8)}`);
+            return { ok: false, redirect: "/oauth/login" };
+        }
         if (stolen) {
             await endStolenSession({
                 userId,
