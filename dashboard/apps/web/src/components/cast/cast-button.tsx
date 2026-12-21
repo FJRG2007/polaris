@@ -15,7 +15,7 @@ import type { CastSource } from "@/lib/cast/grant";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { allowedCommands, type CastCommand, type CastState } from "@/lib/cast/cast-session";
-import { Button, Popover, PopoverContent, PopoverTrigger, Skeleton, cn } from "@polaris/ui";
+import { Button, Popover, PopoverContent, PopoverTrigger, Skeleton, Slider, cn } from "@polaris/ui";
 import { Cast, Loader2, Pause, Play, RefreshCw, Square, Volume2, VolumeX } from "lucide-react";
 
 interface Device {
@@ -34,6 +34,15 @@ interface Session {
     live: boolean;
     state: CastState;
     allowed: CastCommand[];
+}
+
+/** A position as it reads on a player: m:ss, or h:mm:ss past the hour. */
+function clock(seconds: number): string {
+    const whole = Math.max(0, Math.floor(seconds));
+    const h = Math.floor(whole / 3600);
+    const m = Math.floor((whole % 3600) / 60);
+    const s = String(whole % 60).padStart(2, "0");
+    return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`;
 }
 
 async function send<T>(url: string, body?: unknown): Promise<{ ok: true; data: T } | { ok: false; error: string }> {
@@ -143,7 +152,7 @@ export function CastButton({ source, title, className }: { source: CastSource; t
                     />
                 )}
                 {error && (
-                    <p role="alert" className="text-xs text-destructive">
+                    <p role="alert" className="text-xs text-danger-ink">
                         {error}
                     </p>
                 )}
@@ -183,7 +192,7 @@ function DeviceList({
             ) : devices.length === 0 ? (
                 <p className="text-sm text-muted-foreground">{scanning ? t("devices.scanning") : t("devices.empty")}</p>
             ) : (
-                <ul className="flex max-h-64 flex-col gap-0.5 overflow-y-auto">
+                <ul className="flex max-h-64 flex-col gap-0.5 overflow-y-auto overscroll-contain">
                     {devices.map((device) => (
                         <li key={device.id}>
                             <button
@@ -258,39 +267,37 @@ function Remote({ session, onControl, onAnother }: { session: Session; onControl
             {session.live || duration === null ? (
                 session.live && <p className="text-xs text-muted-foreground">{t("remote.live")}</p>
             ) : (
-                <input
-                    type="range"
+                <Slider
                     aria-label={t("remote.seek")}
                     min={0}
                     max={Math.max(1, Math.floor(duration))}
                     value={Math.min(position, duration)}
+                    format={clock}
                     disabled={!allowed.has("seek")}
-                    onChange={(event) => setSeeking(Number(event.target.value))}
+                    onValueChange={setSeeking}
                     onPointerUp={() => {
                         if (seeking !== null) void onControl({ command: "seek", to: seeking }).then(() => setSeeking(null));
                     }}
                     onKeyUp={() => {
                         if (seeking !== null) void onControl({ command: "seek", to: seeking }).then(() => setSeeking(null));
                     }}
-                    className="w-full accent-primary"
                 />
             )}
             {state.volume !== null && (
-                <input
-                    type="range"
+                <Slider
                     aria-label={t("remote.volume")}
                     min={0}
                     max={100}
                     value={level ?? state.volume}
+                    format={(value) => `${Math.round(value)}%`}
                     disabled={!allowed.has("volume")}
-                    onChange={(event) => setLevel(Number(event.target.value))}
+                    onValueChange={setLevel}
                     onPointerUp={() => {
                         if (level !== null) void onControl({ command: "volume", level }).then(() => setLevel(null));
                     }}
                     onKeyUp={() => {
                         if (level !== null) void onControl({ command: "volume", level }).then(() => setLevel(null));
                     }}
-                    className="w-full accent-primary"
                 />
             )}
             <Button type="button" variant="ghost" size="sm" onClick={onAnother} className="justify-start gap-1.5 self-start">

@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 import { pickLocalAddress, sweepTargets } from "@/lib/cast/discovery";
-import { internalPath, mediaFileName, signGrant, verifyGrant, type CastGrant } from "@/lib/cast/grant";
+import { castSourceSchema, internalPath, mediaFileName, signGrant, verifyGrant, type CastGrant } from "@/lib/cast/grant";
 import { allowedCommands, initialCastState, isOver, reduceCast, seekTarget, type CastEvent } from "@/lib/cast/cast-session";
 
 const run = (...events: CastEvent[]) => events.reduce(reduceCast, initialCastState());
@@ -73,7 +73,14 @@ describe("cast grant", () => {
 
     it("maps a source onto the one route that reads it", () => {
         expect(internalPath(grant.source)).toBe("/api/drive/download?c=c1&p=Movies%2Fa+b.mp4&disposition=inline");
-        expect(internalPath({ kind: "camera", id: "cam 1", quality: "sub" })).toBe("/api/home/cameras/cam%201/stream?q=sub");
+        expect(internalPath({ kind: "app", path: "/api/things/cam%201/stream?q=sub", live: true })).toBe("/api/things/cam%201/stream?q=sub");
+    });
+
+    it("takes an app's route only as an /api path with no way out", () => {
+        const ok = (path: string) => castSourceSchema.safeParse({ kind: "app", path }).success;
+        expect(ok("/api/things/1/stream?q=main")).toBe(true);
+        for (const bad of ["/api/../admin", "/api/a/./b", "/api/a/%2e%2e/b", "http://evil/api/x", "//evil/api/x", "/admin/x", "/api/x?a=b#c", "/api/x y", "/api/"])
+            expect(ok(bad)).toBe(false);
     });
 
     it("refuses a path that climbs out", () => {
@@ -82,7 +89,7 @@ describe("cast grant", () => {
 
     it("gives the TV a plain file name", () => {
         expect(mediaFileName(grant.source, "x")).toBe("a_b.mp4");
-        expect(mediaFileName({ kind: "camera", id: "1", quality: "main" }, "Front door")).toBe("Front_door.mp4");
+        expect(mediaFileName({ kind: "app", path: "/api/things/1/stream", live: true }, "Front door")).toBe("Front_door.mp4");
     });
 });
 

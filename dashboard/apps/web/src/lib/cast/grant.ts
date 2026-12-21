@@ -13,9 +13,26 @@ import { z } from "zod";
 import { normalizeRelPath } from "@polaris/core";
 import { createHmac, timingSafeEqual } from "node:crypto";
 
+/** An app's own route, as a path and query: under `/api/`, nothing that climbs
+ *  out of it, and no scheme or host to be taken for another address. */
+const appRoutePath = z
+    .string()
+    .min(6)
+    .max(400)
+    .regex(/^\/api\/[A-Za-z0-9._~%/-]+(\?[A-Za-z0-9._~%=&+-]*)?$/)
+    .refine((path) => {
+        try {
+            return !decodeURIComponent(path.split("?")[0]!).split("/").some((part) => part === ".." || part === ".");
+        } catch {
+            return false;
+        }
+    });
+
 export const castSourceSchema = z.discriminatedUnion("kind", [
     z.object({ kind: z.literal("drive"), connection: z.string().min(1).max(100), path: z.string().min(1).max(2000) }),
-    z.object({ kind: z.literal("camera"), id: z.string().min(1).max(100), quality: z.enum(["main", "sub"]).default("main") })
+    // A stream an installed app serves: the app says where, and the route is the
+    // app's own, read as the person casting it (see `readSource`).
+    z.object({ kind: z.literal("app"), path: appRoutePath, live: z.boolean().default(false) })
 ]);
 export type CastSource = z.infer<typeof castSourceSchema>;
 
@@ -65,11 +82,11 @@ export function internalPath(source: CastSource): string {
         const query = new URLSearchParams({ c: source.connection, p: path, disposition: "inline" });
         return `/api/drive/download?${query.toString()}`;
     }
-    return `/api/home/cameras/${encodeURIComponent(source.id)}/stream?q=${source.quality}`;
+    return source.path;
 }
 
 /** The last path segment a TV sees, which players use to guess the format. */
 export function mediaFileName(source: CastSource, title: string): string {
-    const base = source.kind === "drive" ? (source.path.split("/").pop() ?? title) : `${title || "camera"}.mp4`;
+    const base = source.kind === "drive" ? (source.path.split("/").pop() ?? title) : `${title || "stream"}.mp4`;
     return base.replace(/[^A-Za-z0-9._-]+/g, "_").slice(0, 120) || "media";
 }

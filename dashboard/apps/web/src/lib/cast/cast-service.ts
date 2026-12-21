@@ -133,7 +133,7 @@ async function openAs(user: SessionUser, source: CastSource, request: Request): 
         }
         const [{ findAppRoute }, { NextRequest }] = await Promise.all([import("@/lib/app-bundles/code"), import("next/server")]);
         const hit = findAppRoute("route", target.pathname);
-        if (!hit) return new Response("Places is not installed", { status: 404 });
+        if (!hit) return new Response("That app is not installed", { status: 404 });
         const module = await hit.load();
         const handler = module.GET as ((r: unknown, c: { params: Promise<unknown> }) => Promise<Response> | Response) | undefined;
         if (typeof handler !== "function") return new Response("Not found", { status: 404 });
@@ -192,7 +192,7 @@ export async function startCast(input: StartCast): Promise<CastSessionView> {
     const until = Date.now() + GRANT_MS;
     const token = signGrant({ user: input.userId, session: id, source: input.source, until }, key());
     const url = `http://${local}/cast/${token}/${mediaFileName(input.source, input.title)}`;
-    const live = input.source.kind === "camera";
+    const live = input.source.kind === "app" && input.source.live;
     const contentType = mime === "application/octet-stream" ? "video/mp4" : mime;
 
     const emit = (event: CastEvent): void => {

@@ -760,7 +760,11 @@ export function CameraViewer({
                             <TalkControl cameraId={camera.id} support={camera.talk} />
                         ) : null}
                         <CastButton
-                            source={{ kind: "camera", id: camera.id, quality: "main" }}
+                            source={{
+                                kind: "app",
+                                path: streamSrc(camera.id, "main", "mp4"),
+                                live: true
+                            }}
                             title={camera.name}
                         />
                         <Control
