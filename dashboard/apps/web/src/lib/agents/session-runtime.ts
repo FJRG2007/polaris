@@ -46,7 +46,7 @@ import { runStaged } from "./session-exec";
 import { getHostConnectionUnscoped } from "@/lib/host-service";
 import { randomBytes } from "node:crypto";
 import { Readable } from "node:stream";
-import { sessionCredentials } from "@/lib/agents/agent-readiness";
+import { keepPlanLoginFresh, sessionCredentials } from "@/lib/agents/agent-readiness";
 import { ANTHROPIC_HEADERS_ENV } from "@/lib/agents/agent-providers";
 import { chatCredentialFor, secretForAccount, sessionSecretsFor } from "@/lib/agents/model-keys";
 import { machineLoginChosen } from "@/lib/agents/machine-logins";
@@ -648,6 +648,7 @@ async function credentialEnvFor(
     // started on the machine's login is.
     const machineLogin =
         session.useMachineLogin || (await machineLoginChosen(session.ownerId, cli.id, session.accountId));
+    if (!machineLogin) await keepPlanLoginFresh(session.ownerId, cli);
     const chosen = session.accountId && !machineLogin
         ? await secretForAccount(session.ownerId, session.accountId)
         : null;

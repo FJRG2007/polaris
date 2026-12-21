@@ -11,10 +11,21 @@ import { streamText, type LanguageModel } from "ai";
 const state = vi.hoisted(() => ({
     secret: null as string | null,
     calls: [] as { url: string; headers: Headers; body: Record<string, unknown> }[],
-    status: 200
+    status: 200,
+    renewal: ""
 }));
 
-vi.mock("@/lib/agents/model-keys", () => ({ signinSecretFor: vi.fn(async () => state.secret) }));
+vi.mock("@/lib/agents/model-keys", () => ({
+    signinRowFor: vi.fn(async () =>
+        state.secret ? { id: "row-1", provider: "codex", config: "{}", secret: state.secret, cipher: new Uint8Array([1]), expired: false } : null
+    ),
+    rewriteSigninSecret: vi.fn(async () => true),
+    flagSigninExpired: vi.fn(async () => undefined)
+}));
+
+vi.mock("@/lib/agents/provider-login-http", () => ({
+    loginRequest: vi.fn(async () => ({ status: 200, json: { access_token: state.renewal, refresh_token: "r-2" } }))
+}));
 
 const sse = (events: object[]) =>
     events.map((event) => `event: ${(event as { type: string }).type}\ndata: ${JSON.stringify(event)}\n\n`).join("");
@@ -117,6 +128,22 @@ describe("a turn on a ChatGPT plan model", () => {
 
     it("fails as a refused sign-in, without leaving the server, when the plan is gone", async () => {
         state.secret = null;
+        await expect(askOnce(chatgptPlanLanguageModel("user-1", "gpt-plan"))).rejects.toMatchObject({ statusCode: 401 });
+        expect(state.calls).toHaveLength(0);
+    });
+
+    it("renews a login that is about to end before the turn, and spends the new token", async () => {
+        const jwt = (claims: object) => `h.${Buffer.from(JSON.stringify(claims)).toString("base64url")}.s`;
+        const fresh = jwt({ exp: Math.floor(Date.now() / 1000) + 864_000 });
+        state.secret = authFile({ access_token: jwt({ exp: 1 }), refresh_token: "r-1", account_id: "acct-9" });
+        state.renewal = fresh;
+        await askOnce(chatgptPlanLanguageModel("user-1", "gpt-plan"));
+        expect(state.calls[0]!.headers.get("authorization")).toBe(`Bearer ${fresh}`);
+    });
+
+    it("answers 401 for a login the issuer refused for good, without leaving the server", async () => {
+        const jwt = (claims: object) => `h.${Buffer.from(JSON.stringify(claims)).toString("base64url")}.s`;
+        state.secret = authFile({ access_token: jwt({ exp: 1 }), refresh_token: "", account_id: "acct-9" });
         await expect(askOnce(chatgptPlanLanguageModel("user-1", "gpt-plan"))).rejects.toMatchObject({ statusCode: 401 });
         expect(state.calls).toHaveLength(0);
     });

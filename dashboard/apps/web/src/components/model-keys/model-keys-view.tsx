@@ -19,7 +19,7 @@
  * write-only, and the only thing that proves a key still works is a run.
  */
 
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { runAction } from "@/lib/run-action";
 import { IntegrationLogo } from "@/components/logos";
 import type { AgentSignin } from "@/lib/agents/agent-signins";
@@ -328,6 +328,8 @@ export function ModelKeysView({
     const [confirm, confirmElement] = useConfirm();
     const [rows, setRows] = useState(keys);
     const [editing, setEditing] = useState<ModelKeyView | null>(null);
+    // The edit dialog opens straight on the sign-in, for a login that expired.
+    const [signInAgain, setSignInAgain] = useState(false);
     const [adding, setAdding] = useState(false);
     // The provider Add connection opened this dialog on, when it did.
     const [addingRow, setAddingRow] = useState<ProviderRow | null>(null);
@@ -367,6 +369,20 @@ export function ModelKeysView({
         () => assist?.signins.filter((signin) => signin.home) ?? [],
         [assist]
     );
+
+    // "Reconnect" from a model picker lands here with `?reconnect=<agent variable>`:
+    // open the sign-in of the stored login that expired, once.
+    const reconnect = useSearchParams().get("reconnect");
+    const reconnected = useRef(false);
+    useEffect(() => {
+        if (!reconnect || reconnected.current || !assist) return;
+        const signin = assist.signins.find((one) => one.env === reconnect);
+        const row = signin ? rows.find((one) => one.provider === signin.slug) : undefined;
+        if (!row) return;
+        reconnected.current = true;
+        setSignInAgain(true);
+        setEditing(row);
+    }, [reconnect, assist, rows]);
 
     // Inside a connection hub, Add connection is the one way in: it opens this
     // table's key dialog on the provider picked, and the sign-in dialog for an
@@ -1086,6 +1102,15 @@ export function ModelKeysView({
                                             reorderReason={reorderReason}
                                             onMove={move}
                                             onEdit={() => setEditing(row)}
+                                            onSignInAgain={
+                                                statuses?.[row.id]?.reason === "signin" &&
+                                                assist?.signins.some((one) => one.slug === row.provider)
+                                                    ? () => {
+                                                          setSignInAgain(true);
+                                                          setEditing(row);
+                                                      }
+                                                    : null
+                                            }
                                             onRemove={() => void remove(row)}
                                             choose={
                                                 selectable
@@ -1226,10 +1251,15 @@ export function ModelKeysView({
                     action={copy.action}
                     assist={assist}
                     existing={editing}
+                    startSignedIn={signInAgain}
                     takenNames={namesTaken(rows, editing.id)}
-                    onClose={() => setEditing(null)}
+                    onClose={() => {
+                        setEditing(null);
+                        setSignInAgain(false);
+                    }}
                     onSaved={(warning) => {
                         setEditing(null);
+                        setSignInAgain(false);
                         setNotice(warning ?? null);
                         router.refresh();
                     }}
@@ -1453,6 +1483,7 @@ function KeyRow({
     reorderReason,
     onMove,
     onEdit,
+    onSignInAgain = null,
     onRemove,
     onToggle,
     status,
@@ -1472,6 +1503,8 @@ function KeyRow({
     reorderReason: string;
     onMove: (from: number, to: number) => void;
     onEdit: () => void;
+    /** Set on a stored login the issuer refused: opens its sign-in. */
+    onSignInAgain?: (() => void) | null;
     onRemove: () => void;
     onToggle: ((enabled: boolean) => void) | null;
     /** Undefined where the table shows no standing; null for a key it has none for. */
@@ -1645,8 +1678,14 @@ function KeyRow({
                     {machine && machine.status?.state === "out" ? (
                         <MachineProblem status={machine.status} onSignIn={machine.onSignIn} t={t} />
                     ) : status && (!machine || status.state !== "ready") ? (
-                        <div className="max-w-56">
+                        <div className="flex max-w-56 flex-col items-start gap-1">
                             <KeyStanding status={status} />
+                            {onSignInAgain && status.reason === "signin" ? (
+                                <Button size="sm" variant="outline" onClick={onSignInAgain}>
+                                    <LogIn className="size-4 shrink-0" />
+                                    {t("modelKeys.signInAgain")}
+                                </Button>
+                            ) : null}
                         </div>
                     ) : null}
                 </td>
@@ -1719,7 +1758,7 @@ function KeyRow({
                                 </DropdownMenuItem>
                             ) : null}
                             {machine ? <DropdownMenuSeparator /> : null}
-                            {onRevive && status && isCoolingState(status.state) ? (
+                            {onRevive && status && status.reason !== "signin" && isCoolingState(status.state) ? (
                                 <DropdownMenuItem onSelect={onRevive}>
                                     <RotateCcw />
                                     {t("modelKeys.status.revive")}
@@ -1766,6 +1805,7 @@ function KeyDialog({
     action,
     assist,
     existing,
+    startSignedIn = false,
     takenNames,
     onClose,
     onSaved
@@ -1783,6 +1823,8 @@ function KeyDialog({
     assist?: AssistedSignin;
     /** The key being edited, or null when this is a new one. */
     existing: ModelKeyView | null;
+    /** Open on the sign-in at once: an existing login that has to be redone. */
+    startSignedIn?: boolean;
     /** Every name this owner already uses, lowercased, minus the row being
      *  edited. The server holds the same rule; this is so somebody finds out
      *  while typing rather than after pasting a key and pressing Save. */
@@ -1803,7 +1845,7 @@ function KeyDialog({
     // Set once somebody types a name: from then on a provider change leaves it.
     const nameEdited = useRef(false);
     const [secret, setSecret] = useState("");
-    const [signingIn, setSigningIn] = useState(false);
+    const [signingIn, setSigningIn] = useState(startSignedIn);
     // Whose account this is, once the login says. Carried to the write so the
     // stored row can show an address rather than only the name somebody typed.
     const [identity, setIdentity] = useState<Record<string, string>>({});
@@ -2137,7 +2179,7 @@ function KeyDialog({
                             button outside this form would be asking somebody to pick
                             the agent twice for one credential - once on a card and
                             once here. */}
-                        {signin && !existing ? (
+                        {signin && (!existing || startSignedIn) ? (
                             <div className="border-primary/40 bg-primary/10 flex flex-wrap items-center gap-2 rounded-md border p-3">
                                 <div className="min-w-0 flex-[1_1_16rem]">
                                     <p className="text-sm">{t("modelKeys.canSignIn")}</p>

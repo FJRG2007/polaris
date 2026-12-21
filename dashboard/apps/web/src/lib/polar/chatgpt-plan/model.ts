@@ -6,25 +6,24 @@
  * through the same `streamText`, router, approvals and saved history as any
  * other model, with Polar's own tools.
  *
- * The token is the one the Codex sign-in stored for Polar Code
- * (`signinSecretFor`), read on every request. Polaris never refreshes it: the
- * Codex CLI owns that rotation (a refresh token is single use), so a lapsed
- * token answers 401 and the turn says the sign-in expired.
+ * The token is the one the Codex sign-in stored for Polar Code, read on every
+ * request through `planAccess`, which renews it first when it is about to end
+ * (a refresh token is single use, so there is one renewal at a time). A login
+ * the issuer refuses for good answers 401 and the turn says the sign-in expired.
  *
  * Server-only.
  */
 
 import type { LanguageModel } from "ai";
 import { createOpenAI } from "@ai-sdk/openai";
-import { signinSecretFor } from "@/lib/agents/model-keys";
+import { planAccess } from "@/lib/agents/chatgpt-plan-credential";
 import type { NativeModel } from "@/lib/agents/native-models";
-import { planCredential, planTokenLapsed } from "@/lib/agents/plan-models";
+import { planCredential } from "@/lib/agents/plan-models";
 import { configuredFetch } from "@/lib/safe-fetch";
 import type { PolarProviderOption } from "@/lib/polar/models";
 
 export const CHATGPT_PLAN_PROVIDER = "chatgpt-plan";
 export const CODEX_BASE_URL = "https://chatgpt.com/backend-api/codex";
-const CHATGPT_PLAN_ENV = "CODEX_CHATGPT_AUTH";
 /** Sent as `originator`, the way Codex's own CLI names itself. */
 const ORIGINATOR = "codex_cli_rs";
 const CONTEXT_TOKENS = 272_000;
@@ -110,10 +109,11 @@ const refused = (status: number, message: string): Response =>
 function planFetch(userId: string): typeof fetch {
     const guarded = configuredFetch(STREAM_MS);
     return (async (input: RequestInfo | URL, init?: RequestInit) => {
-        const stored = await signinSecretFor(userId, CHATGPT_PLAN_ENV);
-        const credential = stored ? planCredential(stored) : null;
+        const access = await planAccess(userId);
+        if (access.state === "expired") return refused(401, "ChatGPT plan sign-in expired");
+        if (access.state === "unreachable") return refused(503, "ChatGPT plan sign-in could not be renewed");
+        const credential = access.state === "ready" ? planCredential(access.stored) : null;
         if (!credential) return refused(401, "ChatGPT plan is not signed in");
-        if (planTokenLapsed(credential.token, Date.now())) return refused(401, "ChatGPT plan sign-in expired");
         const headers = new Headers(init?.headers);
         headers.set("authorization", `Bearer ${credential.token}`);
         headers.set("originator", ORIGINATOR);

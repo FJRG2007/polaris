@@ -5,15 +5,15 @@
  * Codex lists them itself from `GET <base>/models?client_version=<v>` with the
  * login's access token and account id (openai/codex `codex-rs/models-manager`;
  * base `CHATGPT_CODEX_BASE_URL` in `codex-rs/model-provider-info`). A model is
- * offered when its `visibility` is "list", best `priority` first. The server
- * never refreshes the token: the CLI owns that rotation, so a token that has
- * lapsed answers 401. That is reported as a problem (`ChatgptPlanListing`),
- * never as a plain empty list, so the screen can say "sign-in expired".
+ * offered when its `visibility` is "list", best `priority` first. The login is
+ * renewed first when it is about to end (`planAccess`); one the issuer refuses
+ * for good is reported as a problem (`ChatgptPlanListing`), never as a plain
+ * empty list, so the screen can say "sign-in expired".
  *
  * Server-only.
  */
 
-import { signinSecretFor } from "@/lib/agents/model-keys";
+import { markPlanExpired, planAccess } from "@/lib/agents/chatgpt-plan-credential";
 import type { NativeModel } from "@/lib/agents/native-models";
 import { loginRequest, type LoginRequest } from "@/lib/agents/provider-login-http";
 import { jwtClaims } from "@/lib/agents/signin-direct";
@@ -105,9 +105,14 @@ export async function chatgptPlanListing(
     request: LoginRequest = loginRequest,
     now: number = Date.now()
 ): Promise<ChatgptPlanListing> {
-    const stored = await signinSecretFor(userId, "CODEX_CHATGPT_AUTH");
-    if (!stored) return { models: [], problem: null };
-    const credential = planCredential(stored);
+    const access = await planAccess(userId, { request, now });
+    if (access.state === "none") return { models: [], problem: null };
+    if (access.state !== "ready") {
+        const problem: ProblemReason = access.state;
+        console.warn(`polar: the ChatGPT plan's models could not be listed (${problem})`);
+        return { models: [], problem };
+    }
+    const credential = planCredential(access.stored);
     if (!credential) return { models: [], problem: "signed-out" };
     const hit = cache.get(credential.token);
     if (hit && now - hit.at < (hit.listing.problem === null ? FOUND_TTL_MS : MISSED_TTL_MS)) {
@@ -131,6 +136,7 @@ export async function chatgptPlanListing(
                 listing = { models, problem: models.length > 0 ? null : "failed" };
             } else {
                 listing = { models: [], problem: planProblemFor(response.status) };
+                if (listing.problem === "expired") await markPlanExpired(userId);
             }
         } catch {
             listing = { models: [], problem: "unreachable" };

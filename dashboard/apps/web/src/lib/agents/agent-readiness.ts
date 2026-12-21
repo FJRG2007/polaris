@@ -23,6 +23,8 @@ import {
     signinEnvsFor,
     signinOptionsFor
 } from "@/lib/agents/model-keys";
+import { CHATGPT_PLAN_ENV, planAccess } from "@/lib/agents/chatgpt-plan-credential";
+import { PLAN_SESSION_MARGIN_MS } from "@/lib/agents/chatgpt-plan-refresh";
 
 /**
  * Variables every session is handed whether or not anybody linked anything.
@@ -176,6 +178,18 @@ export function sessionCredentials(
     if (chosen?.apiKey) return { [chosen.env]: chosen.secret, ...chosen.extra };
     if (chosen) return { [chosen.env]: chosen.secret };
     return credentialsForAgent(cli, available);
+}
+
+/**
+ * Renew the person's ChatGPT plan login before a session reads it, when the
+ * tool takes it: the container boots with a token that has time left, so its
+ * own Codex does not rotate the refresh token Polaris holds. Best effort: a
+ * session starts either way, and a login that cannot be renewed shows as
+ * expired on the screens that list it.
+ */
+export async function keepPlanLoginFresh(ownerId: string, cli: core.AgentCli): Promise<void> {
+    if (!cli.credentials.some((credential) => credential.env === CHATGPT_PLAN_ENV)) return;
+    await planAccess(ownerId, { margin: PLAN_SESSION_MARGIN_MS }).catch(() => undefined);
 }
 
 /**
