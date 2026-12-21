@@ -78,15 +78,19 @@ export function AddressFollowNotice({
         <div className="flex min-w-0 flex-col gap-1.5">
             {moved ? <p className={NOTE}>{moved}</p> : null}
             {hint?.state === "moved" && unchanged ? (
-                <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="h-auto min-w-0 justify-start whitespace-normal text-left"
-                    onClick={() => onUse(hint.address)}
-                >
-                    {t("network.addressSuggest", { address: hint.address })}
-                </Button>
+                <div className="flex flex-wrap items-center gap-2">
+                    <p className={`${NOTE} min-w-0 flex-[1_1_16rem]`}>
+                        {t("network.addressFoundAt", { address: hint.address })}
+                    </p>
+                    <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => onUse(hint.address)}
+                    >
+                        {t("network.addressUse")}
+                    </Button>
+                </div>
             ) : null}
             {hint?.state === "missing" && unchanged ? (
                 <div className="flex flex-wrap items-center gap-2">

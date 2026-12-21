@@ -46,6 +46,15 @@ const REASONS: readonly { readonly test: RegExp; readonly say: string }[] = [
         say: "The camera refused the password. It is the one for your TP-Link account - the one you sign into the Tapo app with - and not one set on the camera. If that is what you typed, check Third-Party Compatibility is on in the Tapo app, under Me > Third-Party Services."
     },
     {
+        // go2rtc's words for any refusal that is neither a password nor a
+        // missing path. On a Tapo it is nearly always the lock it puts on its
+        // video after several wrong passwords ("400 Server is locked"), which
+        // lifts by itself after about half an hour - and every new attempt
+        // while it holds is one more wrong try.
+        test: /wrong response on DESCRIBE|server is locked/i,
+        say: "The camera turned the video request down. A Tapo locks its video for about 30 minutes after several wrong passwords: check the password in this camera's settings, close its live view, and try again once the lock has lifted."
+    },
+    {
         test: /\b403\b|forbidden/i,
         say: "The camera refused the connection outright. Its account may not be allowed to stream, or another app is holding the one connection it gives."
     },
