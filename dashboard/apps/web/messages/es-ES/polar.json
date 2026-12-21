@@ -4729,28 +4729,17 @@
     "codeReview": {
         "nav": "Revisión",
         "title": "Revisión",
-        "intro": "Elige qué repositorios revisa Polar por su cuenta y cómo.",
+        "intro": "Los repositorios que Polar revisa por su cuenta.",
         "noModel": "Conecta un <link>proveedor de IA</link> para que Polar tenga un modelo con el que revisar.",
         "readOnly": "Puedes ver estos ajustes, pero no cambiarlos: hace falta permiso para gestionar el agente de revisión de código.",
         "repos": {
-            "title": "Repositorios",
             "provider": "Servicio",
             "search": "Buscar repositorios",
-            "notConnected": "No hay ninguna cuenta de {provider} conectada",
-            "notConnectedHint": "Conecta una para elegir cuáles de sus repositorios revisa Polar.",
-            "connect": "Conectar {provider}",
-            "none": "Esta cuenta todavía no llega a ningún repositorio.",
             "noMatch": "Ningún repositorio coincide con la búsqueda.",
             "private": "Privado",
-            "followsDefault": "Sigue tu valor por defecto de Revisión automática",
             "turnOn": "Revisar {name}",
             "turnOff": "Dejar de revisar {name}",
-            "more": "Cargar más",
-            "retry": "Reintentar",
-            "settings": "Ajustes del repositorio",
-            "remove": "Quitar",
-            "kind": "repositorio",
-            "removeBody": "Polar deja de trabajar en este repositorio y olvida sus ajustes, reglas e historial de ejecuciones. Sus pull requests se quedan como están."
+            "settings": "Ajustes del repositorio"
         },
         "prefs": {
             "title": "Preferencias personales",
@@ -4776,7 +4765,6 @@
             "notConnected": "Conecta primero una cuenta de GitLab.",
             "unreachable": "Tu cuenta de GitLab ya no llega a ese proyecto. Revisa su acceso en GitLab e inténtalo de nuevo.",
             "hookFailed": "GitLab rechazó el webhook por el que llegan las revisiones. Añadirlo requiere el rol Maintainer en el proyecto, y Polaris debe ser accesible desde internet.",
-            "noModel": "Conecta primero un proveedor de IA para que Polar tenga un modelo con el que revisar.",
             "adminOnly": "Solo un administrador puede cambiar el webhook de la App.",
             "webhookFailed": "GitHub no aceptó la nueva dirección. Comprueba que la App sigue conectada y vuelve a intentarlo.",
             "noAgent": "Conecta antes un proveedor de IA, para que haya un agente que haga el análisis.",
@@ -4816,6 +4804,32 @@
             "runsHint": "Un repositorio configurado con GitHub Actions se ejecuta en este servidor mientras su cola de Actions tenga cinco o más ejecuciones esperando.",
             "private": "Privado",
             "public": "Público"
+        },
+        "add": {
+            "button": "Añadir repositorio",
+            "title": "Añadir repositorio",
+            "body": "Elige uno. Empieza con tus valores por defecto y lo demás está en su página.",
+            "adding": "Añadiendo {name}...",
+            "added": "{name} añadido.",
+            "notListed": "¿No aparece? Revisa tu conexión con {provider} en <link>Conexiones</link>.",
+            "close": "Cerrar"
+        },
+        "table": {
+            "repository": "Repositorio",
+            "reviews": "Revisión",
+            "lastRun": "Última vez",
+            "runsOn": "Ejecución",
+            "model": "Modelo",
+            "actions": "Acciones",
+            "never": "Nunca"
+        },
+        "empty": {
+            "title": "Aún no hay repositorios",
+            "body": "Añade un repositorio y Polar revisa sus pull requests."
+        },
+        "advanced": {
+            "title": "Valores y seguridad",
+            "body": "Se aplican a todos los repositorios salvo que uno tenga los suyos."
         }
     }
 }

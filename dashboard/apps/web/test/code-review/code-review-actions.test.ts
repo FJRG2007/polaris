@@ -172,6 +172,34 @@ describe("a repository's switch", () => {
         expect(mocks.enableRepoAction.mock.calls[0]?.[0].config).not.toHaveProperty("advice");
     });
 
+    it("connects on Automatic when no tier chose a model, even with no provider key yet", async () => {
+        // The model asked of the tiers is the fallback: Automatic, never a provider's first model.
+        mocks.defaultConfigFor.mockImplementation(async (_owner, _name, _private, fallback: string) => ({
+            execution: "server",
+            poolId: null,
+            model: fallback,
+            effort: "medium",
+            push: "restricted",
+            shell: "restricted",
+            enabled: true,
+            pullRequests: null,
+            issues: null,
+            gate: null,
+            review: null,
+            learnings: null,
+            advice: { execution: "server" }
+        }));
+        const answer = await setCodeReviewRepoAction({
+            provider: "github",
+            fullName: "acme/app",
+            isPrivate: false,
+            enabled: true
+        });
+        expect(answer).toEqual({ on: true });
+        expect(mocks.defaultConfigFor.mock.calls[0]?.[3]).toBe("auto");
+        expect(mocks.enableRepoAction.mock.calls[0]?.[0].config.model).toBe("auto");
+    });
+
     it("passes on why GitHub refused the repository", async () => {
         mocks.enableRepoAction.mockResolvedValue({
             error: "The GitHub App is not installed on acme."

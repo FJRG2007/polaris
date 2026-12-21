@@ -18,6 +18,7 @@
  * permissions.
  */
 
+import { resolveRepoModel } from "@/lib/agents/repo-model-resolve";
 import { prisma } from "@polaris/db";
 import { appBaseUrl } from "@/lib/domain-service";
 import { authenticateRun } from "@/lib/agents/agent-auth";
@@ -106,7 +107,7 @@ export async function GET(
         // instance can accept on later calls, so the run collects a real one in
         // the reply.
         runToken: await issueRunToken(caller.runId),
-        model: run?.model ?? row.model,
+        model: run?.model ?? (await resolveRepoModel(row.ownerId, row.model)),
         effort: row.effort,
         push: row.push,
         shell: row.shell,

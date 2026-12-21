@@ -813,10 +813,9 @@
             "reviewer": "Reviewer"
         },
         "agent": "{role} agent",
-        "model": "{role} model",
         "inherit": "Default ({agent})",
-        "modelPlaceholder": "provider/model, or empty",
-        "modelInvalid": "Write it as provider/model."
+        "automatic": "Agent default",
+        "automaticHint": "The agent starts on its own default model"
     },
     "repoDialog": {
         "setupPlaceholder": "npm ci",
@@ -852,7 +851,7 @@
     "settingsFields": {
         "on": "On",
         "off": "Off",
-        "inherit": "Inherit ({value})",
+        "inherit": "Inherited: {value}",
         "pullRequests": "Pull requests",
         "pullRequestsHint": "Whether a pull request can start a run. Somebody naming the app in a comment still gets an answer either way.",
         "issues": "Issues",
@@ -1142,6 +1141,61 @@
         "errors": {
             "notYours": "That environment is not one you can use. Pick another, or none.",
             "containerOnly": "Environments apply only to sessions in Polaris's own containers. Pick no environment for a session on a server or a computer."
+        }
+    },
+    "repoPage": {
+        "nav": "Repository pages",
+        "back": "Code review",
+        "private": "Private",
+        "readOnly": "You can read these settings but not change them.",
+        "saved": "Saved",
+        "inheritedBadge": "Inherited",
+        "setHereBadge": "Set here",
+        "advanced": "Advanced",
+        "autoReviews": "Review pull requests automatically",
+        "issuesHint": "Whether a new issue can start a run.",
+        "permissionsValue": "Git: {git}. Commands: {shell}",
+        "reviewSwitch": "Automatic reviews",
+        "reviewOn": "New and updated pull requests are reviewed.",
+        "reviewOff": "Pull requests are reviewed only when somebody asks.",
+        "moreSections": "Review content, checks, knowledge and sessions are in the tabs above.",
+        "seeRuns": "See its runs",
+        "remove": "Remove",
+        "kind": "repository",
+        "removeBody": "Polar stops working on this repository and forgets its settings, rules and run history. Its pull requests stay as they are.",
+        "sections": {
+            "overview": "Overview",
+            "runs-on": "Runs on",
+            "model": "Model and agents",
+            "permissions": "Permissions",
+            "reviews": "Reviews",
+            "review-content": "Review content",
+            "checks": "Checks",
+            "knowledge": "Knowledge",
+            "schedule": "Sessions and schedule"
+        },
+        "intros": {
+            "runsOn": "The machine that does the work for this repository.",
+            "model": "The model that reviews and writes. Automatic uses the best one your connected keys serve.",
+            "permissions": "What the agent may do on its own in this repository.",
+            "reviews": "When a pull request is reviewed, which ones, and who can ask for more.",
+            "reviewContent": "What a review says: its summary, its tone and the extras it adds.",
+            "checks": "What a review verifies before a pull request merges, and where it looks.",
+            "knowledge": "What the agent is told about this repository, and what it has learned.",
+            "schedule": "What runs before a session starts, how its preview starts, and sessions that start on a timetable."
+        }
+    },
+    "repoModel": {
+        "automatic": "Automatic",
+        "automaticHint": "Polaris picks the best model your connected keys serve for each run",
+        "automaticNote": "Each run uses the first model your connected keys serve. Add models to your fallback list in Defaults to choose the order.",
+        "failed": "The list of models could not be read. Try again in a moment.",
+        "noKeys": "No API key is connected, so a run has no model to use. Add one under <link>AI providers</link>.",
+        "effortHint": "How hard the model thinks. Higher is slower and costs more.",
+        "refusals": {
+            "plan": "A plan sign-in cannot run a repository's work. Repository runs use API keys.",
+            "machine": "A machine's own sign-in stays on that machine and cannot run a repository's work.",
+            "server": "The deployment's own sign-in cannot run a repository's work. Repository runs use API keys."
         }
     }
 }
