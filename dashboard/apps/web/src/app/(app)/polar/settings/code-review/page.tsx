@@ -30,6 +30,7 @@ import { listAgentRepos } from "@/lib/agents/agent-repo-service";
 import { polarShelfOrg } from "@/lib/polar/shelf";
 import { securityStates } from "@/lib/code-review/security-analysis";
 import { CodeReviewSettings } from "./code-review-settings";
+import { repoPath } from "./[repoId]/sections";
 
 export const dynamic = "force-dynamic";
 
@@ -46,8 +47,7 @@ export default async function Page({
         sessionCan(user, "agents.manage")
     ]);
     if (!canRead) redirect(settingsSection(FIRST_SETTINGS_SECTION));
-    const { repo } = await searchParams;
-    const initialSearch = typeof repo === "string" ? repo.trim().slice(0, 100) : "";
+    const { repo: named } = await searchParams;
     const [preferences, providers, repos] = await Promise.all([
         readCodeReviewPreferences(user.id),
         providersFor(user.id),
@@ -74,14 +74,17 @@ export default async function Page({
             publiclyReachable: isPublicUrl(base)
         })
     }));
+    // The old dialog's address (`?repo=owner/name`) lands on that repository's page.
+    const wanted = typeof named === "string" ? named.trim().toLowerCase() : "";
+    const target = wanted ? repos.find((row) => row.repoFullName.toLowerCase() === wanted) : undefined;
+    if (target) redirect(repoPath(target.id));
     const enabled = repos.filter((repo) => repo.enabled);
     const states = await securityStates(enabled.map((repo) => repo.id));
     return (
-        // The repository settings dialog is the repository bot's, in its words.
-        <Messages namespaces={["agents", "deployConfig", "admin"]}>
+        // The defaults card is the repository bot's, in its words; the picker is Polar's and Deploy's.
+        <Messages namespaces={["agents", "deployConfig", "admin", "polar", "components"]}>
             <CodeReviewSettings
                 initialPreferences={preferences.own}
-                initialSearch={initialSearch}
                 canManage={canManage && !user.viewingAs}
                 hasModel={providers.length > 0}
                 securityRows={enabled.map((repo) => ({

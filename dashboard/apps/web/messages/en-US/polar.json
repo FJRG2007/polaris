@@ -4730,28 +4730,17 @@
     "codeReview": {
         "nav": "Code review",
         "title": "Code review",
-        "intro": "Choose which repositories Polar reviews on its own, and how.",
+        "intro": "The repositories Polar reviews on its own.",
         "noModel": "Connect an <link>AI provider</link> so Polar has a model to review with.",
         "readOnly": "You can see these settings but not change them: changing them needs permission to manage the code review agent.",
         "repos": {
-            "title": "Repositories",
             "provider": "Code host",
             "search": "Search repositories",
-            "notConnected": "No {provider} account connected",
-            "notConnectedHint": "Connect one to choose which of its repositories Polar reviews.",
-            "connect": "Connect {provider}",
-            "none": "This account reaches no repositories yet.",
             "noMatch": "No repositories match your search.",
             "private": "Private",
-            "followsDefault": "Follows your Automatic review default",
             "turnOn": "Review {name}",
             "turnOff": "Stop reviewing {name}",
-            "more": "Load more",
-            "retry": "Try again",
-            "settings": "Repository settings",
-            "remove": "Remove",
-            "kind": "repository",
-            "removeBody": "Polar stops working on this repository and forgets its settings, rules and run history. Its pull requests stay as they are."
+            "settings": "Repository settings"
         },
         "prefs": {
             "title": "Personal preferences",
@@ -4777,7 +4766,6 @@
             "notConnected": "Connect a GitLab account first.",
             "unreachable": "Your GitLab account cannot reach that project any more. Check its access on GitLab, then try again.",
             "hookFailed": "GitLab refused the webhook reviews arrive through. Adding one needs the Maintainer role on the project, and Polaris must be reachable from the internet.",
-            "noModel": "Connect an AI provider first, so Polar has a model to review with.",
             "adminOnly": "Only an administrator can change the App's webhook.",
             "webhookFailed": "GitHub did not accept the new address. Check that the App is still connected, then try again.",
             "noAgent": "Connect an AI provider first, so there is an agent to run the analysis.",
@@ -4817,6 +4805,32 @@
             "runsHint": "A repository set to GitHub Actions runs on this server instead while its Actions queue has five or more runs waiting.",
             "private": "Private",
             "public": "Public"
+        },
+        "add": {
+            "button": "Add repository",
+            "title": "Add a repository",
+            "body": "Pick one. It starts on your defaults, and everything else is on its own page.",
+            "adding": "Adding {name}...",
+            "added": "{name} added.",
+            "notListed": "Not in the list? Check your {provider} connection under <link>Connections</link>.",
+            "close": "Close"
+        },
+        "table": {
+            "repository": "Repository",
+            "reviews": "Reviews",
+            "lastRun": "Last run",
+            "runsOn": "Runs on",
+            "model": "Model",
+            "actions": "Actions",
+            "never": "Never"
+        },
+        "empty": {
+            "title": "No repositories yet",
+            "body": "Add a repository and Polar reviews its pull requests."
+        },
+        "advanced": {
+            "title": "Defaults and security",
+            "body": "These apply to every repository unless it sets its own."
         }
     }
 }

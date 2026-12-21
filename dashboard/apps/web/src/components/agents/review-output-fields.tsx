@@ -53,11 +53,16 @@ interface Entry {
     level?: core.ReviewCheckLevel;
 }
 
+export type ReviewOutputPart = "content" | "checks" | "knowledge";
+
 export function ReviewOutputFields({
     value,
     inherited,
-    onChange
+    onChange,
+    part
 }: {
+    /** One block of the three, for a page of its own; every block when absent. */
+    part?: ReviewOutputPart;
     value: core.ReviewSettings;
     inherited: core.ResolvedReview;
     onChange: (next: core.ReviewSettings) => void;
@@ -132,12 +137,19 @@ export function ReviewOutputFields({
             </div>
         );
 
+    const show = (block: ReviewOutputPart) => part === undefined || part === block;
+    const titled = part === undefined;
+
     return (
         <div className="flex min-w-0 flex-col gap-4">
-            <div className="min-w-0 border-t border-border pt-4">
-                <p className="text-sm font-medium">{t("reviewOutput.title")}</p>
-                <p className="text-xs text-muted-foreground">{t("reviewOutput.intro")}</p>
-            </div>
+            {show("content") ? (
+                <>
+            {titled ? (
+                <div className="min-w-0 border-t border-border pt-4">
+                    <p className="text-sm font-medium">{t("reviewOutput.title")}</p>
+                    <p className="text-xs text-muted-foreground">{t("reviewOutput.intro")}</p>
+                </div>
+            ) : null}
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <Field label={t("reviewOutput.profile")} hint={t(`reviewOutput.profileNotes.${value.profile ?? inherited.profile}`)}>
                     <Select
@@ -167,10 +179,17 @@ export function ReviewOutputFields({
                 />
             </Field>
 
-            <div className="min-w-0">
-                <p className="text-sm font-medium">{t("reviewOutput.checksTitle")}</p>
-                <p className="text-xs text-muted-foreground">{t("reviewOutput.checksIntro")}</p>
-            </div>
+                </>
+            ) : null}
+
+            {show("checks") ? (
+                <>
+            {titled ? (
+                <div className="min-w-0">
+                    <p className="text-sm font-medium">{t("reviewOutput.checksTitle")}</p>
+                    <p className="text-xs text-muted-foreground">{t("reviewOutput.checksIntro")}</p>
+                </div>
+            ) : null}
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 {CHECKS.map(check)}
                 <Field label={t("reviewOutput.docstringThreshold")} hint={t("reviewOutput.docstringThresholdHint")}>
@@ -251,10 +270,17 @@ export function ReviewOutputFields({
                 )}
             </Field>
 
-            <div className="min-w-0">
-                <p className="text-sm font-medium">{t("reviewOutput.knowledgeTitle")}</p>
-                <p className="text-xs text-muted-foreground">{t("reviewOutput.knowledgeIntro")}</p>
-            </div>
+                </>
+            ) : null}
+
+            {show("knowledge") ? (
+                <>
+            {titled ? (
+                <div className="min-w-0">
+                    <p className="text-sm font-medium">{t("reviewOutput.knowledgeTitle")}</p>
+                    <p className="text-xs text-muted-foreground">{t("reviewOutput.knowledgeIntro")}</p>
+                </div>
+            ) : null}
             <Field label={t("reviewOutput.guidelineFiles")} hint={t("reviewOutput.guidelineFilesHint")}>
                 {own(
                     value.guidelineFiles,
@@ -287,6 +313,8 @@ export function ReviewOutputFields({
                 )}
             </Field>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">{bool("webSearch")}</div>
+                </>
+            ) : null}
         </div>
     );
 }

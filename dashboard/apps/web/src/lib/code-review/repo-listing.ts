@@ -90,7 +90,7 @@ export function pageOf<T extends { fullName: string }>(
 
 /** Whether pull requests start runs, for each repository: its own switch, its
  *  account's tier, the person's own, then the deployment's. */
-async function githubPullRequestsResolver(
+export async function githubPullRequestsResolver(
     ownerId: string
 ): Promise<(fullName: string, own: boolean | null) => boolean> {
     const [tiers, platform] = await Promise.all([

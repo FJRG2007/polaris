@@ -204,8 +204,22 @@ export function CodeModelPicker({
     open,
     onOpenChange,
     effort = null,
-    problems = null
+    problems = null,
+    unavailable = null,
+    triggerClassName,
+    automaticHint,
+    unknownLabel
 }: {
+    /** Source keys the caller cannot use, with the reason in the reader's
+     *  words: listed grayed and unpickable, so the person sees why a source
+     *  they connected is not on offer here instead of not finding it. */
+    unavailable?: Readonly<Record<string, string>> | null;
+    /** Replaces the composer chip look, for a picker that is a form field. */
+    triggerClassName?: string;
+    /** Replaces the line under Automatic, when Automatic means something else here. */
+    automaticHint?: string;
+    /** What the button says for a value no listed source holds (a stored model). */
+    unknownLabel?: string;
     /** Sources that are connected but listed nothing, with why. */
     problems?: readonly SourceProblem[] | null;
     /** Null while they are on their way. */
@@ -280,7 +294,7 @@ export function CodeModelPicker({
     // the whole of what it accepts.
     const typed = query.trim();
     const typedSources = useMemo(
-        () => (searching && core.SAFE_MODEL_ID.test(typed) ? typedTargets(ordered, typed, t) : []),
+        () => (searching && core.SAFE_MODEL_ID.test(typed) ? typedTargets(ordered.filter((entry) => !unavailable?.[entry.key]), typed, t) : []),
         // eslint-disable-next-line react-hooks/exhaustive-deps
         [ordered, searching, typed]
     );
@@ -288,9 +302,11 @@ export function CodeModelPicker({
         () =>
             prefs.recent.flatMap((pick) => {
                 const source = ordered.find((entry) => entry.key === pick.source);
+                if (source && unavailable?.[source.key]) return [];
                 const model = source?.models.find((entry) => entry.model === pick.model);
                 return source && model ? [{ source, model }] : [];
             }),
+        // eslint-disable-next-line react-hooks/exhaustive-deps
         [prefs.recent, ordered]
     );
 
@@ -301,7 +317,7 @@ export function CodeModelPicker({
         ? t("picker.automatic")
         : source
           ? `${model ? rowName(model) : (value?.model ?? t("code.sources.default"))} - ${sourceTitle(source, t)}`
-          : t("picker.none");
+          : (unknownLabel ?? t("picker.none"));
     const pick = (entry: CodeSource, row: CodeSourceModel) =>
         onChange({ source: entry.key, provider: row.provider, model: row.model });
 
@@ -322,7 +338,7 @@ export function CodeModelPicker({
                     type="button"
                     title={label}
                     aria-label={`${t("code.model")}: ${label}`}
-                    className={cn(MODEL_TRIGGER, "disabled:opacity-60")}
+                    className={cn(triggerClassName ?? MODEL_TRIGGER, "disabled:opacity-60")}
                 >
                     {auto ? (
                         <Shuffle className="size-3.5 shrink-0" aria-hidden />
@@ -405,7 +421,7 @@ export function CodeModelPicker({
                                     <span className="flex min-w-0 flex-col">
                                         <span className="truncate">{t("picker.automatic")}</span>
                                         <span className="text-xs text-muted-foreground">
-                                            {t("picker.automaticHint")}
+                                            {automaticHint ?? t("picker.automaticHint")}
                                         </span>
                                     </span>
                                     <Mark on={auto} />
@@ -471,9 +487,18 @@ export function CodeModelPicker({
                                             {t("code.notSignedIn")}
                                         </p>
                                     ) : null}
+                                    {unavailable?.[group.source.key] ? (
+                                        <p
+                                            data-unavailable
+                                            className="px-2 pb-1 text-xs text-muted-foreground"
+                                        >
+                                            {unavailable[group.source.key]}
+                                        </p>
+                                    ) : null}
                                     {group.models.map((row) => (
                                         <SheetMenuItem
                                             key={row.model.model ?? "default"}
+                                            disabled={Boolean(unavailable?.[group.source.key])}
                                             onSelect={() => pick(group.source, row.model)}
                                         >
                                             {row.model.model ? (

@@ -1,0 +1,67 @@
+/**
+ * One repository, at a glance: whether it is reviewed, and what each page
+ * beneath currently says, each a link to change it.
+ */
+
+import type { Metadata } from "next";
+import { loadRepo } from "./repo-data";
+import { RepoOverview } from "./overview";
+import { agentWord } from "@/lib/agents/words";
+import { getTranslations } from "@/lib/i18n/request";
+import { repoPath, type RepoSection } from "./sections";
+import { catalogFacts } from "@/lib/agents/repo-model-service";
+import { isAutomaticRepoModel } from "@/lib/agents/repo-model";
+import { githubPullRequestsResolver } from "@/lib/code-review/repo-listing";
+
+export const dynamic = "force-dynamic";
+
+export async function generateMetadata(): Promise<Metadata> {
+    const title = await getTranslations("polar");
+    return { title: title("settings.title") };
+}
+
+export default async function Page({ params }: { params: Promise<{ repoId: string }> }) {
+    const { repoId } = await params;
+    const [{ user, repo, canManage }, t] = await Promise.all([
+        loadRepo(repoId),
+        getTranslations("agents")
+    ]);
+    const [pullRequestsOf, facts] = await Promise.all([
+        githubPullRequestsResolver(user.id),
+        isAutomaticRepoModel(repo.model) ? { names: {} as Record<string, string> } : catalogFacts([repo.model])
+    ]);
+    const on = repo.enabled && pullRequestsOf(repo.repoFullName, repo.pullRequests);
+    const model = isAutomaticRepoModel(repo.model)
+        ? t("repoModel.automatic")
+        : (facts.names[repo.model] ?? repo.model);
+    const row = (id: RepoSection, value: string) => ({
+        id,
+        label: t(`repoPage.sections.${id}`),
+        value,
+        href: repoPath(repo.id, id)
+    });
+    return (
+        <RepoOverview
+            repo={repo}
+            canManage={canManage}
+            on={on}
+            rows={[
+                row(
+                    "runs-on",
+                    repo.execution === "runners" && repo.poolName
+                        ? `${agentWord(t, "execution", repo.execution)}: ${repo.poolName}`
+                        : agentWord(t, "execution", repo.execution)
+                ),
+                row("model", model),
+                row(
+                    "permissions",
+                    t("repoPage.permissionsValue", {
+                        git: agentWord(t, "pushPolicy", repo.push),
+                        shell: agentWord(t, "shellPolicy", repo.shell)
+                    })
+                ),
+                row("reviews", on ? t("settingsFields.on") : t("settingsFields.off"))
+            ]}
+        />
+    );
+}

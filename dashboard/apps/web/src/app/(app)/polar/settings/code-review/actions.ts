@@ -16,17 +16,16 @@ import { revalidatePath } from "next/cache";
 import { requirePermission } from "@/lib/session";
 import { polarShelfOrg } from "@/lib/polar/shelf";
 import { getTranslations } from "@/lib/i18n/request";
-import { providersFor } from "@/lib/agents/model-keys";
-import { firstModelOf } from "@/lib/agents/model-default";
+import { AUTOMATIC_REPO_MODEL } from "@/lib/agents/repo-model";
 import { syncRepoWorkflow } from "@/lib/agents/agent-workflow";
 import { enableRepoAction } from "@/app/(app)/automations/code-review/actions";
 import { GitlabReviewError, setGitlabReview } from "@/lib/code-review/gitlab-review";
 import {
     defaultConfigFor,
-    getAgentRepo,
     setAgentRepoEnabled
 } from "@/lib/agents/agent-repo-service";
 import { ownReviewDefaults, saveOwnReviewDefaults } from "@/lib/agents/agent-defaults-service";
+import { connectedReposPage, type ConnectedPage } from "@/lib/code-review/connected-repos";
 import { CODE_REVIEW_PATH, readCodeReviewPreferences } from "@/lib/code-review/preferences";
 import {
     forgetGithubList,
@@ -86,6 +85,29 @@ export async function saveCodeReviewPreferencesAction(
     return { saved: parsed.data };
 }
 
+const connectedQuerySchema = z.object({ query: z.string().max(120) }).strict();
+
+/** A page of the repositories code review is connected to, for the home table. */
+export async function listConnectedReposAction(
+    cursor: string | null,
+    params: unknown,
+    limit?: number
+): Promise<ConnectedPage | { error: string }> {
+    const user = await requirePermission("agents.read");
+    const parsed = connectedQuerySchema.safeParse(params);
+    if (!parsed.success || (cursor !== null && (typeof cursor !== "string" || cursor.length > 300)))
+        return { error: await say("checkRequest") };
+    try {
+        return await connectedReposPage(user.id, await polarShelfOrg(user), {
+            query: parsed.data.query,
+            cursor,
+            limit: typeof limit === "number" ? limit : undefined
+        });
+    } catch {
+        return { error: await say("listFailed") };
+    }
+}
+
 /** Turn automatic review on or off for one repository. */
 export async function setCodeReviewRepoAction(
     input: unknown
@@ -125,14 +147,14 @@ export async function setCodeReviewRepoAction(
         if (!enabled) return { on: false };
         // Added with everything the tiers above already decide, and its own
         // review switch on - the same as the add dialog with its defaults kept.
-        const providers = await providersFor(user.id);
+        // The model is whatever the tiers above decided, else Automatic: connecting
+        // a repository asks nothing, and a key connected later is used from then on.
         const { advice: _advice, ...config } = await defaultConfigFor(
             user.id,
             fullName,
             isPrivate,
-            firstModelOf(providers)
+            AUTOMATIC_REPO_MODEL
         );
-        if (!config.model) return { error: await say("noModel") };
         const result = await enableRepoAction({
             repoFullName: fullName,
             installationId: fullName.split("/")[0] ?? "",
@@ -161,15 +183,4 @@ export async function setCodeReviewRepoAction(
     }
     revalidatePath(CODE_REVIEW_PATH);
     return { on: enabled };
-}
-
-/** A GitHub repository the bot is on, for its detailed settings dialog. */
-export async function codeReviewRepoDetailAction(
-    input: unknown
-): Promise<{ repo?: Awaited<ReturnType<typeof getAgentRepo>>; error?: string }> {
-    const user = await requirePermission("agents.read");
-    const parsed = z.object({ repoId: z.string().uuid() }).strict().safeParse(input);
-    if (!parsed.success) return { error: await say("checkRequest") };
-    const repo = await getAgentRepo(user.id, parsed.data.repoId, await polarShelfOrg(user));
-    return repo ? { repo } : { error: await say("checkRequest") };
 }
