@@ -5,6 +5,8 @@
 
 import { describe, expect, it, vi } from "vitest";
 
+const find = vi.hoisted(() => vi.fn());
+vi.mock("@polaris/db", () => ({ prisma: { sessionReview: { findUnique: find } } }));
 vi.mock("@polaris/config", () => ({ loadEnv: () => ({ POLARIS_AUTH_SECRET: "a-test-secret-of-some-length-1234567890" }) }));
 
 import { reviewIdOfToken, reviewModelToken } from "@/lib/agents/session-review-link";
@@ -26,9 +28,6 @@ describe("a review's model key", () => {
 });
 
 describe("the account a review key spends", () => {
-    const find = vi.fn();
-    vi.mock("@polaris/db", () => ({ prisma: { sessionReview: { findUnique: (...args: unknown[]) => find(...args) } } }));
-
     it("is the session starter's, only while a native pass runs", async () => {
         const { reviewForToken } = await import("@/lib/agents/session-reviewer-service");
         const token = reviewModelToken("r1");
