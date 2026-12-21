@@ -686,14 +686,6 @@
         "liftFailedHint": "The ban was lifted here, but a server did not answer, so its own firewall may still refuse this address.",
         "retry": "Try again"
     },
-    "nav": {
-        "label": "Sections of the firewall",
-        "rules": "Rules",
-        "traffic": "Traffic",
-        "trusted": "Trusted",
-        "bans": "Blocked",
-        "jails": "Jails"
-    },
     "intel": {
         "title": "Reputation providers",
         "body": "Blocks addresses already known for scanning or attacks. Connect <link>Dymo API or Criminal IP</link> to switch them on. They are asked in the background about addresses seen in your traffic, never while a request is waiting."

@@ -71,10 +71,18 @@ export interface AgentRepoView {
 /** `org` is the open workspace's shelf (`lib/polar/shelf.ts`); left out, every
  *  repository of the owner. */
 export async function listAgentRepos(ownerId: string, org?: PolarOrg): Promise<AgentRepoView[]> {
+    return readAgentRepos(ownerId, org);
+}
+
+async function readAgentRepos(
+    ownerId: string,
+    org: PolarOrg | undefined,
+    only?: string
+): Promise<AgentRepoView[]> {
     const scope = polarScope(org);
     if (!scope) return [];
     const rows = await prisma.agentRepo.findMany({
-        where: { ownerId, ...scope },
+        where: { ownerId, ...scope, ...(only ? { id: only } : {}) },
         orderBy: { repoFullName: "asc" },
         include: {
             pool: { select: { name: true } },
@@ -117,8 +125,8 @@ export async function getAgentRepo(
     repoId: string,
     org?: PolarOrg
 ): Promise<AgentRepoView | null> {
-    const all = await listAgentRepos(ownerId, org);
-    return all.find((row) => row.id === repoId) ?? null;
+    // One row, not the whole list filtered: a person with many repositories opens one page.
+    return (await readAgentRepos(ownerId, org, repoId))[0] ?? null;
 }
 
 /** The repository a webhook is about, whoever enabled it. Webhooks carry no

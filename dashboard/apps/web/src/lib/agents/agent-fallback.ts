@@ -25,6 +25,7 @@ import { prisma } from "@polaris/db";
 import { providersFor } from "@/lib/agents/model-keys";
 import { dispatchRun } from "@/lib/agents/agent-dispatch";
 import { providerForModel } from "@/lib/agents/agent-providers";
+import { resolveRepoModel } from "@/lib/agents/repo-model-resolve";
 import { inheritedFallback } from "@/lib/agents/agent-defaults-service";
 import { noticeRunsPausedForCredit } from "@/lib/agents/agent-notices";
 import { CREDIT_FAILURE_KINDS, pauseAgentRuns, readAgentPause } from "@/lib/agents/agent-pause";
@@ -154,5 +155,6 @@ export async function modelChainFor(
     model: string
 ): Promise<string[]> {
     const tiers = await inheritedFallback(ownerId, repoFullName);
-    return resolveModelChain(model, ...tiers);
+    // An Automatic repository's chain starts at the model Automatic picked.
+    return resolveModelChain(await resolveRepoModel(ownerId, model), ...tiers);
 }

@@ -813,10 +813,9 @@
             "reviewer": "Revisor"
         },
         "agent": "Agente: {role}",
-        "model": "Modelo: {role}",
         "inherit": "Por defecto ({agent})",
-        "modelPlaceholder": "proveedor/modelo o vacío",
-        "modelInvalid": "Escríbelo como proveedor/modelo."
+        "automatic": "Valor del agente",
+        "automaticHint": "El agente arranca con su modelo por defecto"
     },
     "repoDialog": {
         "setupPlaceholder": "npm ci",
@@ -852,7 +851,7 @@
     "settingsFields": {
         "on": "Sí",
         "off": "No",
-        "inherit": "Heredar ({value})",
+        "inherit": "Heredado: {value}",
         "pullRequests": "Pull requests",
         "pullRequestsHint": "Si una pull request puede iniciar una ejecución. Quien mencione la app en un comentario recibe respuesta igualmente.",
         "issues": "Issues",
@@ -1142,6 +1141,61 @@
         "errors": {
             "notYours": "Ese entorno no es uno que puedas usar. Elige otro, o ninguno.",
             "containerOnly": "Los entornos solo se aplican a sesiones en los contenedores de Polaris. No elijas entorno para una sesión en un servidor o un equipo."
+        }
+    },
+    "repoPage": {
+        "nav": "Secciones",
+        "back": "Revisión",
+        "private": "Privado",
+        "readOnly": "Puedes leer estos ajustes, pero no cambiarlos.",
+        "saved": "Guardado",
+        "inheritedBadge": "Heredado",
+        "setHereBadge": "Propio",
+        "advanced": "Avanzado",
+        "autoReviews": "Revisar pull requests automáticamente",
+        "issuesHint": "Si una incidencia nueva puede iniciar una ejecución.",
+        "permissionsValue": "Git: {git}. Comandos: {shell}",
+        "reviewSwitch": "Revisiones automáticas",
+        "reviewOn": "Se revisan las pull requests nuevas y actualizadas.",
+        "reviewOff": "Las pull requests se revisan solo cuando alguien lo pide.",
+        "moreSections": "El contenido de la revisión, las comprobaciones, el conocimiento y las sesiones están en las pestañas de arriba.",
+        "seeRuns": "Ver ejecuciones",
+        "remove": "Quitar",
+        "kind": "repositorio",
+        "removeBody": "Polar deja de trabajar en este repositorio y olvida sus ajustes, reglas e historial de ejecuciones. Sus pull requests se quedan como están.",
+        "sections": {
+            "overview": "Resumen",
+            "runs-on": "Ejecución",
+            "model": "Modelo y agentes",
+            "permissions": "Permisos",
+            "reviews": "Revisiones",
+            "review-content": "Contenido",
+            "checks": "Controles",
+            "knowledge": "Conocimiento",
+            "schedule": "Sesiones y horarios"
+        },
+        "intros": {
+            "runsOn": "La máquina que hace el trabajo de este repositorio.",
+            "model": "El modelo que revisa y escribe. Automático usa el mejor que sirvan tus claves conectadas.",
+            "permissions": "Lo que el agente puede hacer por su cuenta en este repositorio.",
+            "reviews": "Cuándo se revisa una pull request, cuáles, y quién puede pedir más.",
+            "reviewContent": "Lo que dice una revisión: el resumen, el tono y los extras que añade.",
+            "checks": "Lo que una revisión verifica antes de fusionar una pull request, y dónde mira.",
+            "knowledge": "Lo que se le cuenta al agente de este repositorio y lo que ha aprendido.",
+            "schedule": "Lo que se ejecuta antes de una sesión, cómo arranca su vista previa y las sesiones con horario."
+        }
+    },
+    "repoModel": {
+        "automatic": "Automático",
+        "automaticHint": "Polaris elige el mejor modelo que sirvan tus claves conectadas en cada ejecución",
+        "automaticNote": "Cada ejecución usa el primer modelo que sirvan tus claves conectadas. Añade modelos a tu lista de reserva en Valores por defecto para elegir el orden.",
+        "failed": "No se pudo leer la lista de modelos. Inténtalo de nuevo en un momento.",
+        "noKeys": "No hay ninguna clave de API conectada, así que una ejecución no tiene modelo. Añade una en <link>Proveedores de IA</link>.",
+        "effortHint": "Cuánto piensa el modelo. Más alto es más lento y cuesta más.",
+        "refusals": {
+            "plan": "Un inicio de sesión de plan no puede ejecutar el trabajo de un repositorio. Las ejecuciones usan claves de API.",
+            "machine": "El inicio de sesión de un equipo se queda en ese equipo y no puede ejecutar el trabajo de un repositorio.",
+            "server": "El inicio de sesión del despliegue no puede ejecutar el trabajo de un repositorio. Las ejecuciones usan claves de API."
         }
     }
 }

@@ -72,6 +72,12 @@ export const SCREEN_RECORDS: readonly ScreenRecord[] = [
         kind: "agent comparison",
         id: "groupId"
     },
+    {
+        route: "/polar/settings/code-review/[repoId]/[section]",
+        kind: "code review repository",
+        id: "repoId"
+    },
+    { route: "/polar/settings/code-review/[repoId]", kind: "code review repository", id: "repoId" },
     { route: "/apps/backups/[resourceId]", kind: "backup resource", id: "resourceId" },
     { route: "/apps/code/[owner]/[repo]/[number]", kind: "pull request", id: "number" },
     { route: "/apps/containers/[containerId]", kind: "container", id: "containerId" },

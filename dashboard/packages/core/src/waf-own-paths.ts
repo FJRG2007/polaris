@@ -94,6 +94,7 @@ export const POLARIS_ROUTE_ROOTS: readonly string[] = [
     "status",
     "status-pages",
     "finance",
+    "firewall",
     "hospitality",
     "hospitality-link",
     "remote-desktops",

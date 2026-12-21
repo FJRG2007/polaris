@@ -38,6 +38,7 @@ import { finishAgentRun, getAgentRun } from "@/lib/agents/agent-run-service";
 import { modelProviders, providerForModel } from "@/lib/agents/agent-providers";
 import { getTranslations } from "@/lib/i18n/request";
 import type { NamespaceKey } from "@/lib/i18n/types";
+import { repoModelChoices, type RepoModelChoices } from "@/lib/agents/repo-model-service";
 import { agentText, knownAgentText } from "@/lib/agents/words";
 
 type AgentsKey = NamespaceKey<"agents">;
@@ -122,6 +123,16 @@ export async function agentModelChoices(): Promise<PickerModel[]> {
         reasoning: model.reasoning,
         costInput: model.costInput
     }));
+}
+
+/**
+ * Every model source this person has - keys, the Claude and ChatGPT plans,
+ * machines, servers - for a repository's model picker, with the ones a
+ * repository run cannot use marked and the model each choice stores.
+ */
+export async function repoModelChoicesAction(): Promise<RepoModelChoices> {
+    const user = await requirePermission("agents.manage");
+    return repoModelChoices(user.id, await polarShelfOrg(user));
 }
 
 /** Repositories this person can reach, for the picker. Asked as them, never with

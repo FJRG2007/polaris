@@ -206,6 +206,9 @@
         "mail-server": {
             "description": "Aloja tu propio correo en tus máquinas"
         },
+        "firewall": {
+            "description": "Decide quién y qué llega a tu red, tus apps y Polaris"
+        },
         "router": {
             "description": "Gestiona el router, los puntos de acceso y el wifi de tu red"
         },
@@ -330,7 +333,6 @@
         "Notes": "Notas",
         "Notifications": "Notificaciones",
         "Office": "Office",
-        "Network": "Red",
         "Orchestration": "Orquestación",
         "Organizations": "Organizaciones",
         "Overview": "Resumen",
@@ -352,6 +354,10 @@
         "Repositories": "Repositorios",
         "Resources": "Recursos",
         "Roles": "Roles",
+        "Traffic": "Tráfico",
+        "Trusted": "Fiables",
+        "Blocked": "Bloqueos",
+        "Jails": "Jaulas",
         "Rules": "Reglas",
         "Runners": "Runners",
         "Running it": "Funcionamiento",

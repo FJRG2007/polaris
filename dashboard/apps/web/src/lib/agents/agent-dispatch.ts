@@ -16,6 +16,7 @@ import { appBaseUrl } from "@/lib/domain-service";
 import { githubAppInstallationToken } from "@/lib/github-service";
 import { startServerRun } from "@/lib/agents/agent-server-executor";
 import { createAgentRun, finishAgentRun } from "@/lib/agents/agent-run-service";
+import { resolveRepoModel } from "@/lib/agents/repo-model-resolve";
 import { checkUsageLimits } from "@/lib/agents/agent-usage-limits";
 import { pauseStops, readAgentPause } from "@/lib/agents/agent-pause";
 import { AGENT_WORKFLOW_PATH, type AgentExecution, type AgentTrigger } from "@polaris/core";
@@ -93,11 +94,16 @@ export async function dispatchRun(input: DispatchInput): Promise<DispatchResult>
     // i18n-ignore stored with the run and said in the reader's words by lib/agents/words.ts
     if (!verdict.allowed) return { error: verdict.reason ?? "A usage limit stopped this run." };
 
+    // Automatic is settled now, so the run row, the context and the fallback
+    // chain all name the model that actually runs.
+    const model = await resolveRepoModel(input.repo.ownerId, input.repo.model);
+    // i18n-ignore stored with the run, like the refusals above
+    if (!model) return { error: "No AI provider is connected, so there is no model to run on." };
     const { id: runId, token } = await createAgentRun({
         repoId: input.repo.id,
         trigger: input.trigger,
         execution,
-        model: input.repo.model,
+        model,
         mode: input.mode ?? null,
         prompt: input.prompt,
         instructions: input.instructions ?? null,

@@ -6,7 +6,7 @@
  */
 
 import { readPoll } from "@/lib/poll-fetch";
-import type * as firewallActionsModule from "@/app/(app)/apps/firewall/actions";
+import type * as firewallActionsModule from "@/app/(app)/firewall/actions";
 
 type Answer<F extends (...args: never[]) => Promise<unknown>> = Awaited<ReturnType<F>>;
 

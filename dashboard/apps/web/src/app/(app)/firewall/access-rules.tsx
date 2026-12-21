@@ -223,7 +223,7 @@ export function LoginRulePage({
                             >
                                 {service.owned ? (
                                     <Link
-                                        href={`/apps/firewall?scope=application&id=${service.id}`}
+                                        href={`/firewall?scope=application&id=${service.id}`}
                                         className="min-w-0 truncate font-medium underline-offset-2 hover:underline"
                                         title={service.name}
                                     >
