@@ -341,7 +341,9 @@ const ACTION_WORDS: Readonly<Record<DeviceAction, { name: string; hint: string }
     "reset-deodorizer": {
         name: "reset-deodorizer",
         hint: "resets a litter box's deodorizer counter after a refill"
-    }
+    },
+    press: { name: "press", hint: "with key: presses a remote key on a TV (home, back, up, down, left, right, ok, volume_up, mute, input_hdmi1...)" },
+    launch: { name: "launch", hint: "with app: opens an app on a TV by name (youtube, netflix...)" }
 };
 
 const BY_WORD = new Map<string, DeviceAction>(
@@ -382,6 +384,8 @@ const controlInput = z.object({
         .describe("For set-temperature and set-humidity: the value to reach."),
     option: z.string().trim().max(40).optional().describe("For set-option: which option."),
     on: z.boolean().optional().describe("For set-option: on or off."),
+    key: z.string().trim().max(40).optional().describe("For press: the remote key."),
+    app: z.string().trim().max(60).optional().describe("For launch: the app's name."),
     level: z.number().finite().optional().describe("For set-brightness: the brightness, 1 to 100."),
     kelvin: z
         .number()
@@ -431,6 +435,8 @@ const controlTool = () =>
                     ...(input.action === "set-option"
                         ? { option: input.option, on: input.on }
                         : {}),
+                    ...(input.action === "press" ? { key: input.key } : {}),
+                    ...(input.action === "launch" ? { app: input.app } : {}),
                     ...(input.action === "set-brightness" ? { level: input.level } : {}),
                     ...(input.action === "set-color-temp" ? { kelvin: input.kelvin } : {}),
                     ...(input.action === "set-color"

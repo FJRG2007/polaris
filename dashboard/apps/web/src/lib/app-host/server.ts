@@ -172,6 +172,7 @@ const load = {
     footageStorage: once(() => import("@/lib/footage-storage")),
     hostService: once(() => import("@/lib/host-service")),
     networkLegs: once(() => import("@/lib/router/equipment/leg-service")),
+    tvControl: once(() => import("@/lib/cast/tv-control")),
     serverOptions: once(() => import("@/lib/server-options")),
     neighbors: once(() => import("@/lib/storage-whereabouts/neighbors")),
     lanTable: once(() => import("@/lib/router/equipment/clients/table")),
@@ -594,6 +595,16 @@ export const serverHost = {
     hostAddress: {
         getHostLanIp: hostAddress.getHostLanIp,
         isLanAddress: hostAddress.isLanAddress
+    },
+    // Televisions on the network: found, read, told what to do and paired.
+    tvControl: {
+        tvFound: later(load.tvControl, "tvFound"),
+        tvRead: later(load.tvControl, "tvRead"),
+        tvPress: later(load.tvControl, "tvPress"),
+        tvLaunch: later(load.tvControl, "tvLaunch"),
+        tvPower: later(load.tvControl, "tvPower"),
+        tvPairBegin: later(load.tvControl, "tvPairBegin"),
+        tvPairEnd: later(load.tvControl, "tvPairEnd")
     },
     // Discovery probes sent out of the isolated networks Polaris holds a leg on.
     networkLegs: {

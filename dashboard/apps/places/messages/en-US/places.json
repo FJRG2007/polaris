@@ -1394,6 +1394,41 @@
                     "placeholder": "192.168.1.40, 192.168.1.41"
                 }
             }
+        },
+        "androidtv": {
+            "label": "Google TV and Android TV",
+            "summary": "Control a TCL, Sony, Philips or any Google TV or Android TV from Places: power, volume, apps and the remote.",
+            "note": "Works like the Google TV phone app, straight over your network. The TV has to be on and on the same network as Polaris. Polaris cannot switch on a TV that is fully off, only turn it off, press its keys and open its apps.",
+            "steps": {
+                "s0": "Turn the TV on and connect it to the same network as Polaris.",
+                "s1": "Pick it from the list or type its address, then select Pair. A six-character code appears on the TV."
+            },
+            "fields": {
+                "host": {
+                    "label": "TV address",
+                    "hint": "Leave the address of the TV that Polaris found, or type it.",
+                    "placeholder": "192.168.1.50"
+                }
+            },
+            "pairing": {
+                "prompt": "Type the code shown on the TV screen."
+            }
+        },
+        "roku": {
+            "label": "Roku and Roku TV",
+            "summary": "Control a Roku, or a TCL, Hisense or Onn Roku TV, from Places: power, apps and the remote.",
+            "note": "Roku answers on your network with nothing to pair. In the TV's settings, Network, Control by mobile apps must not be set to Disabled.",
+            "steps": {
+                "s0": "Turn the TV on and connect it to the same network as Polaris.",
+                "s1": "Pick it from the list or type its address."
+            },
+            "fields": {
+                "host": {
+                    "label": "TV address",
+                    "hint": "Leave the address of the Roku that Polaris found, or type it.",
+                    "placeholder": "192.168.1.50"
+                }
+            }
         }
     },
     "machinePicker": {
@@ -1698,7 +1733,8 @@
             "appliance": "Kitchen appliance",
             "litter": "Litter box",
             "machine": "Home appliance",
-            "equipment": "Home appliance"
+            "equipment": "Home appliance",
+            "tv": "Television"
         },
         "groups": {
             "lock": "Doors",
@@ -1714,7 +1750,8 @@
             "appliance": "Kitchen",
             "litter": "Cats",
             "machine": "Home appliances",
-            "equipment": "Home appliances"
+            "equipment": "Home appliances",
+            "tv": "Televisions"
         },
         "states": {
             "locked": "Locked",
@@ -1751,7 +1788,9 @@
             "pause": "Pause",
             "resume": "Resume",
             "dump": "Empty litter",
-            "reset-deodorizer": "Reset deodorizer"
+            "reset-deodorizer": "Reset deodorizer",
+            "press": "Press a key",
+            "launch": "Open an app"
         },
         "via": {
             "polaris": "from Polaris",
@@ -2113,7 +2152,18 @@
                 "VERY_BAD": "Very poor",
                 "monitoringEnabled": "Air monitoring",
                 "ON_WORKING": "While running",
-                "ALWAYS": "Always"
+                "ALWAYS": "Always",
+                "volume": "Volume",
+                "muted": "Muted",
+                "app": "App",
+                "playing": "Now playing",
+                "youtube": "YouTube",
+                "netflix": "Netflix",
+                "prime_video": "Prime Video",
+                "disney_plus": "Disney Plus",
+                "spotify": "Spotify",
+                "plex": "Plex",
+                "settings": "Settings"
             }
         }
     },
@@ -2316,6 +2366,36 @@
             "none": "This appliance reports nothing it can be set to from here.",
             "apply": "Set",
             "number": "New value for {name}"
+        },
+        "tv": {
+            "ok": "OK",
+            "input": "Input",
+            "inputPlaceholder": "Switch to...",
+            "app": "App",
+            "appPlaceholder": "Open...",
+            "inputs": {
+                "tv": "TV tuner",
+                "hdmi1": "HDMI 1",
+                "hdmi2": "HDMI 2",
+                "hdmi3": "HDMI 3",
+                "hdmi4": "HDMI 4"
+            },
+            "keys": {
+                "back": "Back",
+                "up": "Move up",
+                "home": "Home",
+                "left": "Move left",
+                "ok": "OK",
+                "right": "Move right",
+                "menu": "Menu",
+                "down": "Move down",
+                "play_pause": "Play or pause",
+                "volume_down": "Turn volume down",
+                "mute": "Mute sound",
+                "volume_up": "Turn volume up",
+                "rewind": "Rewind video",
+                "forward": "Fast forward"
+            }
         }
     },
     "roomsDialog": {

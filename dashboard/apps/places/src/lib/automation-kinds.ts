@@ -168,7 +168,8 @@ const WATCHED_STATES: Readonly<Record<DeviceKind, readonly kinds.DeviceState[]>>
     // A profiled appliance with a power switch is on or off; one without
     // (a fridge) is never either, and is watched for answering and nothing else.
     machine: ["on", "off"],
-    equipment: []
+    equipment: [],
+    tv: ["on", "off"]
 };
 
 export function watchedStates(kind: string): readonly kinds.DeviceState[] {

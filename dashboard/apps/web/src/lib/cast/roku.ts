@@ -85,21 +85,21 @@ export const ROKU_KEYS: Readonly<Record<string, string>> = {
     right: "Right",
     ok: "Select",
     menu: "Info",
-    "play-pause": "Play",
+    "play_pause": "Play",
     rewind: "Rev",
     forward: "Fwd",
-    "volume-up": "VolumeUp",
-    "volume-down": "VolumeDown",
+    "volume_up": "VolumeUp",
+    "volume_down": "VolumeDown",
     mute: "VolumeMute",
-    "channel-up": "ChannelUp",
-    "channel-down": "ChannelDown",
-    "power-on": "PowerOn",
-    "power-off": "PowerOff",
-    "input-tv": "InputTuner",
-    "input-hdmi1": "InputHDMI1",
-    "input-hdmi2": "InputHDMI2",
-    "input-hdmi3": "InputHDMI3",
-    "input-hdmi4": "InputHDMI4"
+    "channel_up": "ChannelUp",
+    "channel_down": "ChannelDown",
+    "power_on": "PowerOn",
+    "power_off": "PowerOff",
+    "input_tv": "InputTuner",
+    "input_hdmi1": "InputHDMI1",
+    "input_hdmi2": "InputHDMI2",
+    "input_hdmi3": "InputHDMI3",
+    "input_hdmi4": "InputHDMI4"
 };
 
 const base = (address: string): string => `http://${address}:${ROKU_PORT}`;

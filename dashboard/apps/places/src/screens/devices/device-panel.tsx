@@ -41,6 +41,7 @@ import { AirControls, FilterChip } from "./air-controls";
 import { ClimateControls } from "./climate-controls";
 import { LightControls } from "./light-controls";
 import { ApplianceControls } from "./appliance-controls";
+import { TvControls } from "./tv-controls";
 import { LitterControls } from "./litter-controls";
 import { SwitchSettings } from "./switch-settings";
 import { ProfileControls } from "./profile-controls";
@@ -92,6 +93,7 @@ import {
     Thermometer,
     ToggleRight,
     Refrigerator,
+    Tv,
     WashingMachine,
     Wind
 } from "lucide-react";
@@ -124,7 +126,10 @@ const ACTION_ICONS: Record<DeviceAction, typeof Lock> = {
     pause: Pause,
     resume: Play,
     dump: Trash2,
-    "reset-deodorizer": RotateCcw
+    "reset-deodorizer": RotateCcw,
+    // Drawn by the TV remote, never as buttons of their own.
+    press: Gamepad2,
+    launch: Gamepad2
 };
 
 /** What each sort of device looks like in a list. A row of doors and a row of
@@ -144,7 +149,8 @@ const KIND_ICONS: Record<kinds.DeviceKind, typeof Lock> = {
     appliance: CookingPot,
     litter: Cat,
     machine: WashingMachine,
-    equipment: Refrigerator
+    equipment: Refrigerator,
+    tv: Tv
 };
 
 /** The one button that gets the weight. Locking up is what people came to
@@ -252,6 +258,18 @@ export function DeviceControls({
     if (kinds.deviceKind(device.kind) === "litter") {
         return (
             <LitterControls
+                device={device}
+                canControl={canControl}
+                busy={busy}
+                onAct={onAct}
+                detailed={detailed}
+                className={className}
+            />
+        );
+    }
+    if (kinds.deviceKind(device.kind) === "tv") {
+        return (
+            <TvControls
                 device={device}
                 canControl={canControl}
                 busy={busy}
