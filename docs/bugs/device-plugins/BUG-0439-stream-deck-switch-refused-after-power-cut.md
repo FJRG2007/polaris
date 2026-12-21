@@ -48,4 +48,4 @@ A listing that lacks a device is weak evidence: a maker's cloud and the house's
 own network both go away without the device leaving. Nothing that makes a device
 refuse every command may be decided from one listing, and a mark that blocks
 commands has to lift by itself when the device is seen again. Not verified here:
-the Tuya account's behaviour during a real outage (no production access).
+the Tuya account's behavior during a real outage (no production access).
