@@ -229,6 +229,12 @@ async function confirmed(
 // ---------------------------------------------------------------------------
 
 const devicesInput = z.object({
+    stored: z
+        .boolean()
+        .default(false)
+        .describe(
+            "Answer from the state already held, without reading the device accounts again. For a key or a switch that has to answer at once: the accounts are read on their own turn and every change is pushed."
+        ),
     deviceId: z
         .string()
         .uuid()
@@ -279,7 +285,10 @@ const devicesTool = () =>
             // Only for somebody who reaches the house, as the devices screen
             // only reads the accounts for them: a visitor is told what is known.
             let fresh = true;
-            if (reach.everything && list.length > 0) {
+            // A key press waits on this read twice: reading a cloud account
+            // again here is seconds, and an account whose cloud refuses (a
+            // lapsed Tuya project) is a timeout on every press.
+            if (reach.everything && list.length > 0 && !input.stored) {
                 fresh = await freshen(install.id, list);
                 if (fresh) list = onlyReachable(await read(), true);
             }
