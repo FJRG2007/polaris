@@ -30,7 +30,11 @@ vi.mock("@/lib/polar/models", () => ({
         return [];
     }
 }));
-vi.mock("@/lib/agents/plan-models", () => ({ chatgptPlanListing: async () => state.plan }));
+vi.mock("@/lib/agents/plan-models", () => ({
+    chatgptPlanAccountListings: async () => [
+        { account: { id: "plan-1", name: "Work", planType: "team", label: "ChatGPT Team - Work" }, ...state.plan }
+    ]
+}));
 
 const { codeComposerFor } = await import("@/lib/polar/agents/composer-agents");
 
@@ -67,7 +71,7 @@ describe("codeComposerFor", () => {
     it("names the ChatGPT plan's reason", async () => {
         state.plan = { models: [], problem: "expired" };
         const composer = await codeComposerFor("user-1", CODEX as never);
-        expect(composer.problems).toEqual([{ source: "chatgpt-plan", reason: "expired" }]);
+        expect(composer.problems).toEqual([{ source: "chatgpt-plan", reason: "expired", account: "ChatGPT Team - Work", accountId: "plan-1" }]);
     });
 
     it("keeps a failed read as a problem, logged, and still builds the composer", async () => {

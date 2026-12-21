@@ -2999,6 +2999,7 @@
     },
     "sourceProblems": {
         "line": "{source}: {reason}",
+        "accountLine": "{account}: {reason}",
         "reconnect": "Reconectar",
         "sources": {
             "chatgpt-plan": "Plan de ChatGPT",

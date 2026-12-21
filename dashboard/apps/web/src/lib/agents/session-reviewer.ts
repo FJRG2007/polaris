@@ -85,7 +85,7 @@ export interface ReviewEngine {
 export function engineForSource(provider: string): ReviewEngine {
     if (provider === "claude-subscription" || provider === "anthropic")
         return { cli: "claude", model: (name) => name };
-    if (provider === "chatgpt-plan" || provider === "openai") return { cli: "codex", model: (name) => name };
+    if (provider === "chatgpt-plan" || provider.startsWith("chatgpt-plan.") || provider === "openai") return { cli: "codex", model: (name) => name };
     return { cli: core.NATIVE_AGENT_CLI, model: (name) => (name.startsWith(`${provider}/`) ? name : `${provider}/${name}`) };
 }
 
@@ -115,7 +115,7 @@ export interface ReviewSource {
  */
 export function reviewSources(
     catalogue: readonly { provider: string; name: string; models: readonly { model: string; name: string }[] }[],
-    problems: readonly { source: string; reason: string }[],
+    problems: readonly { source: string; reason: string; account?: string; accountId?: string }[],
     sourceName: (source: string) => string
 ): ReviewSource[] {
     const rows: ReviewSource[] = catalogue.map((entry) => {
@@ -131,11 +131,13 @@ export function reviewSources(
         };
     });
     for (const problem of problems) {
-        if (rows.some((row) => row.provider === problem.source)) continue;
+        // An account has its own row: the source's id with the account's after it.
+        const provider = problem.accountId ? `${problem.source}.${problem.accountId}` : problem.source;
+        if (rows.some((row) => row.provider === provider)) continue;
         const engine = engineForSource(problem.source);
         rows.push({
-            provider: problem.source,
-            name: sourceName(problem.source),
+            provider,
+            name: problem.account ?? sourceName(problem.source),
             cli: engine.cli,
             cliLabel: reviewerCli(engine.cli)?.label ?? engine.cli,
             models: [],

@@ -648,7 +648,7 @@ async function credentialEnvFor(
     // started on the machine's login is.
     const machineLogin =
         session.useMachineLogin || (await machineLoginChosen(session.ownerId, cli.id, session.accountId));
-    if (!machineLogin && session.ownerId) await keepPlanLoginFresh(session.ownerId, cli);
+    if (!machineLogin && session.ownerId) await keepPlanLoginFresh(session.ownerId, cli, session.accountId ?? undefined);
     const chosen = session.accountId && !machineLogin
         ? await secretForAccount(session.ownerId, session.accountId)
         : null;

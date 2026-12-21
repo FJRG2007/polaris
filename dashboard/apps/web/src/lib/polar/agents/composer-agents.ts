@@ -22,12 +22,13 @@ import * as core from "@polaris/core";
 import { listAgents } from "@/lib/polar/agents/store";
 import type { PolarOrg } from "@/lib/polar/shelf";
 import { latestCatalogModels } from "@/lib/agents/model-catalog";
-import { chatgptPlanListing } from "@/lib/agents/plan-models";
+import { chatgptPlanAccountListings } from "@/lib/agents/plan-models";
 import { nativeModelsFor } from "@/lib/agents/native-models-service";
 import { polarCatalogue } from "@/lib/polar/models";
 import type { SourceProblem } from "@/lib/polar/source-problems";
 import type { AgentOption } from "@/lib/agents/agent-readiness";
 import {
+    accountModelsKey,
     codeSourcesFor,
     polarSourceKey,
     sourceForWork,
@@ -219,16 +220,23 @@ export async function codeComposerFor(
         // A ChatGPT plan's own list, read from the plan so it is there right
         // after connecting, before any session has reported one.
         options.some((option) => option.cli === "codex")
-            ? chatgptPlanListing(userId).catch((error: unknown) => {
+            ? chatgptPlanAccountListings(userId).catch((error: unknown) => {
                   console.error("polar: the composer could not read the ChatGPT plan", error);
-                  return { models: [], problem: "failed" as const };
+                  return [];
               })
-            : Promise.resolve({ models: [], problem: null })
+            : Promise.resolve([])
     ]);
-    if (plan.problem) problems.push({ source: "chatgpt-plan", reason: plan.problem });
+    // Each ChatGPT account reports its own problem and its own models.
+    for (const listing of plan) {
+        if (listing.problem)
+            problems.push({ source: "chatgpt-plan", reason: listing.problem, account: listing.account.label, accountId: listing.account.id });
+    }
     const native = new Map(reported);
-    if (plan.models.length > 0 && (native.get("codex") ?? []).length === 0)
-        native.set("codex", plan.models);
+    const planFirst = plan.find((listing) => listing.models.length > 0);
+    if (planFirst && (native.get("codex") ?? []).length === 0) native.set("codex", planFirst.models);
+    for (const listing of plan) {
+        if (listing.models.length > 0) native.set(accountModelsKey("codex", listing.account.id), listing.models);
+    }
     const policies = new Map<string, EnginePolicy>(
         [...defaults.entries()].map(([engine, work]) => [
             engine,

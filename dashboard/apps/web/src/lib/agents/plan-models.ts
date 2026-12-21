@@ -13,7 +13,7 @@
  * Server-only.
  */
 
-import { markPlanExpired, planAccess } from "@/lib/agents/chatgpt-plan-credential";
+import { markPlanExpired, planAccess, planAccounts, type PlanAccount } from "@/lib/agents/chatgpt-plan-credential";
 import type { NativeModel } from "@/lib/agents/native-models";
 import { loginRequest, type LoginRequest } from "@/lib/agents/provider-login-http";
 import { jwtClaims } from "@/lib/agents/signin-direct";
@@ -36,6 +36,12 @@ const MAX_CACHED = 200;
 export interface ChatgptPlanListing {
     readonly models: NativeModel[];
     readonly problem: ProblemReason | null;
+}
+
+/** One ChatGPT sign-in and what it offers. Each stored sign-in is its own
+ *  account, with its own models (a Go plan and a Team plan list different ones). */
+export interface ChatgptPlanAccountListing extends ChatgptPlanListing {
+    readonly account: PlanAccount;
 }
 
 interface Cached {
@@ -95,17 +101,19 @@ export function planProblemFor(status: number): ProblemReason {
 }
 
 /**
- * What this person's ChatGPT plan offers, and when it offers nothing, why. No
- * plan connected is `{ models: [], problem: null }`; a lapsed token, a refusal,
- * an unreachable ChatGPT or an answer without models carries its reason. Each
- * failure is logged on the server (never the token) and cached only briefly.
+ * What one ChatGPT sign-in offers (`account` is its row id; absent, the first
+ * by priority), and when it offers nothing, why. No plan connected is
+ * `{ models: [], problem: null }`; a lapsed token, a refusal, an unreachable
+ * ChatGPT or an answer without models carries its reason. Each failure is
+ * logged on the server (never the token) and cached only briefly.
  */
 export async function chatgptPlanListing(
     userId: string,
     request: LoginRequest = loginRequest,
-    now: number = Date.now()
+    now: number = Date.now(),
+    account?: string
 ): Promise<ChatgptPlanListing> {
-    const access = await planAccess(userId, { request, now });
+    const access = await planAccess(userId, { request, now, account });
     if (access.state === "none") return { models: [], problem: null };
     if (access.state !== "ready") {
         const problem: ProblemReason = access.state;
@@ -136,7 +144,7 @@ export async function chatgptPlanListing(
                 listing = { models, problem: models.length > 0 ? null : "failed" };
             } else {
                 listing = { models: [], problem: planProblemFor(response.status) };
-                if (listing.problem === "expired") await markPlanExpired(userId);
+                if (listing.problem === "expired") await markPlanExpired(userId, account);
             }
         } catch {
             listing = { models: [], problem: "unreachable" };
@@ -148,6 +156,30 @@ export async function chatgptPlanListing(
     return { models: [...listing.models], problem: listing.problem };
 }
 
+/**
+ * Every ChatGPT sign-in's own listing, best priority first. One account that
+ * is expired or unreachable reports its own problem and never hides another's
+ * models (each is read apart, and a read that throws becomes that account's
+ * `failed`).
+ */
+export async function chatgptPlanAccountListings(
+    userId: string,
+    request: LoginRequest = loginRequest,
+    now: number = Date.now()
+): Promise<ChatgptPlanAccountListing[]> {
+    const accounts = await planAccounts(userId);
+    return Promise.all(
+        accounts.map(async (account): Promise<ChatgptPlanAccountListing> => {
+            try {
+                return { account, ...(await chatgptPlanListing(userId, request, now, account.id)) };
+            } catch (error) {
+                console.error("polar: a ChatGPT sign-in could not be read", error);
+                return { account, models: [], problem: "failed" };
+            }
+        })
+    );
+}
+
 /** What this person's ChatGPT plan offers, an empty list when it offers none
  *  (`chatgptPlanListing` says why). */
 export async function chatgptPlanModels(
@@ -156,4 +188,15 @@ export async function chatgptPlanModels(
     now: number = Date.now()
 ): Promise<NativeModel[]> {
     return (await chatgptPlanListing(userId, request, now)).models;
+}
+
+/** The first ChatGPT account (best priority) whose list has this model, or null. */
+export async function planAccountForModel(
+    userId: string,
+    model: string,
+    request: LoginRequest = loginRequest,
+    now: number = Date.now()
+): Promise<string | null> {
+    const listings = await chatgptPlanAccountListings(userId, request, now);
+    return listings.find((listing) => listing.models.some((entry) => entry.id === model))?.account.id ?? null;
 }

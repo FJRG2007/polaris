@@ -48,7 +48,9 @@ vi.mock("@/lib/agents/model-catalog", () => ({
 vi.mock("@/lib/polar/provider-windows", () => ({ providerWindows: async () => new Map(), WINDOW_PROVIDERS: [] }));
 vi.mock("@/lib/polar/claude-subscription/route", () => ({ subscriptionRouteFor: async () => state.route }));
 vi.mock("@/lib/agents/plan-models", () => ({
-    chatgptPlanListing: async () => ({ models: state.planModels, problem: state.planProblem })
+    chatgptPlanAccountListings: async () => [
+        { account: { id: "plan-1", name: "Work", planType: "team", label: "ChatGPT Team - Work" }, models: state.planModels, problem: state.planProblem }
+    ]
 }));
 vi.mock("@/lib/polar/local-models/catalogue", async (actual) => ({
     ...(await actual<typeof import("@/lib/polar/local-models/catalogue")>()),
@@ -95,11 +97,12 @@ describe("polarCatalogue", () => {
         expect(catalogue.map((entry) => entry.provider)).toEqual([
             "openai",
             "claude-subscription",
-            "chatgpt-plan",
+            "chatgpt-plan.plan-1",
             "computer-models",
             "server-models"
         ]);
-        const plan = catalogue.find((entry) => entry.provider === "chatgpt-plan")!;
+        const plan = catalogue.find((entry) => entry.provider === "chatgpt-plan.plan-1")!;
+        expect(plan.name).toBe("ChatGPT Team - Work");
         expect(plan.models.map((model) => model.model)).toEqual(["gpt-plan"]);
         expect(plan.payers).toEqual(["own"]);
     });
@@ -114,6 +117,7 @@ describe("polarCatalogue", () => {
 
     it("runs a plan or a computer with no key behind it", () => {
         expect(models.onComputer("chatgpt-plan")).toBe(true);
+        expect(models.onComputer("chatgpt-plan.plan-1")).toBe(true);
         expect(models.onComputer("claude-subscription")).toBe(true);
         expect(models.onComputer("openai")).toBe(false);
     });
@@ -125,7 +129,7 @@ describe("GET /api/polar/models", () => {
         expect(body.providers.map((entry) => entry.provider)).toEqual([
             "openai",
             "claude-subscription",
-            "chatgpt-plan",
+            "chatgpt-plan.plan-1",
             "computer-models",
             "server-models"
         ]);
@@ -137,7 +141,7 @@ describe("GET /api/polar/models", () => {
         state.planModels = [];
         state.planProblem = "expired";
         const body = (await (await route.GET()).json()) as { providers: { provider: string }[]; problems: unknown[] };
-        expect(body.providers.map((entry) => entry.provider)).not.toContain("chatgpt-plan");
-        expect(body.problems).toEqual([{ source: "chatgpt-plan", reason: "expired" }]);
+        expect(body.providers.map((entry) => entry.provider)).not.toContain("chatgpt-plan.plan-1");
+        expect(body.problems).toEqual([{ source: "chatgpt-plan", reason: "expired", account: "ChatGPT Team - Work", accountId: "plan-1" }]);
     });
 });

@@ -70,11 +70,16 @@ beforeEach(() => {
 
 describe("chatgptPlanProvider", () => {
     it("lists the plan's models under its own provider, paid by the person's plan", () => {
-        const provider = chatgptPlanProvider([{ id: "gpt-plan", name: "GPT Plan", provider: "openai" }], "ChatGPT (your plan)", "note");
-        expect(provider.provider).toBe(CHATGPT_PLAN_PROVIDER);
+        const provider = chatgptPlanProvider(
+            { id: "row-1", label: "ChatGPT Team - Work" },
+            [{ id: "gpt-plan", name: "GPT Plan", provider: "openai" }],
+            "note"
+        );
+        expect(provider.provider).toBe(`${CHATGPT_PLAN_PROVIDER}.row-1`);
+        expect(provider.name).toBe("ChatGPT Team - Work");
         expect(provider.payers).toEqual(["own"]);
         expect(provider.note).toBe("note");
-        expect(provider.models.map((model) => [model.provider, model.model, model.name])).toEqual([[CHATGPT_PLAN_PROVIDER, "gpt-plan", "GPT Plan"]]);
+        expect(provider.models.map((model) => [model.provider, model.model, model.name])).toEqual([[`${CHATGPT_PLAN_PROVIDER}.row-1`, "gpt-plan", "GPT Plan"]]);
     });
 });
 
