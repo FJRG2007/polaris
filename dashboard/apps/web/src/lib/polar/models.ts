@@ -119,7 +119,15 @@ import { CLAUDE_SUBSCRIPTION_PROVIDER } from "@/lib/polar/claude-subscription/tu
 import { subscriptionRouteFor } from "@/lib/polar/claude-subscription/route";
 import { subscriptionLanguageModel } from "@/lib/polar/claude-subscription/model";
 import { chatgptPlanLanguageModel, chatgptPlanProvider } from "@/lib/polar/chatgpt-plan/model";
-import { isChatgptPlanProvider, planAccountOf, planProviderFor } from "@/lib/polar/chatgpt-plan/accounts";
+import {
+    claudeAccountOf,
+    claudeProviderOf,
+    isChatgptPlanProvider,
+    isClaudePlanProvider,
+    planAccountOf,
+    planProviderFor
+} from "@/lib/polar/chatgpt-plan/accounts";
+import { claudeAccountsServed, type ClaudeAccount } from "@/lib/polar/claude-subscription/accounts";
 import { chatgptPlanAccountListings } from "@/lib/agents/plan-models";
 import * as localModels from "@/lib/polar/local-models/catalogue";
 import * as serverModels from "@/lib/polar/server-models/rows";
@@ -226,15 +234,21 @@ const SUBSCRIPTION_MODELS: readonly { model: string; name: string }[] = [
 const SUBSCRIPTION_CONTEXT_TOKENS = 200_000;
 
 /** The subscription as a provider in the picker. `name` and `note` are the
- *  reader's words, when the caller has them. Pure. */
-export function subscriptionProvider(name = "Claude", note?: string): PolarProviderOption {
+ *  reader's words, when the caller has them. With `account`, one of the
+ *  person's Claude sign-ins: its own group, named for it. Pure. */
+export function subscriptionProvider(
+    name = "Claude",
+    note?: string,
+    account?: { readonly id: string; readonly label: string }
+): PolarProviderOption {
+    const provider = account ? claudeProviderOf(account.id) : CLAUDE_SUBSCRIPTION_PROVIDER;
     return {
-        provider: CLAUDE_SUBSCRIPTION_PROVIDER,
-        name,
+        provider,
+        name: account?.label ?? name,
         payers: ["own"],
         models: SUBSCRIPTION_MODELS.map((entry) => ({
-            provider: CLAUDE_SUBSCRIPTION_PROVIDER,
-            providerName: "Claude",
+            provider,
+            providerName: account?.label ?? "Claude",
             model: entry.model,
             name: entry.name,
             reasoning: true,
@@ -268,7 +282,7 @@ export async function withSubscription(
     },
     access?: Pick<PolarAccess, "servers">
 ): Promise<PolarProviderOption[]> {
-    const [route, local, servers, plan] = await Promise.all([
+    const [route, local, servers, plan, claude] = await Promise.all([
         subscriptionRouteFor(userId).catch(() => ({ kind: "none" }) as const),
         localModels.localModelRunners(userId).catch(() => []),
         // The models on the deployment's own servers, for whoever `polar.servers` lets in.
@@ -280,10 +294,14 @@ export async function withSubscription(
         // The ChatGPT plan's models, read from the plan itself. A plan that
         // cannot be read lists nothing here; the picker's route says why
         // (`sourceProblemsFor`).
-        chatgptPlanAccountListings(userId).catch(() => [])
+        chatgptPlanAccountListings(userId).catch(() => []),
+        // The Claude sign-ins a server turn can spend, each its own account.
+        claudeAccountsServed(userId).catch((): ClaudeAccount[] => [])
     ]);
+    // An account whose token Claude refused is a problem note, not a group.
+    const claudeUsable = claude.filter((account) => !account.expired);
     // Claude Code is fetched ahead of the first turn that runs it here.
-    if (route.kind === "server") {
+    if (route.kind === "server" || claudeUsable.length > 0) {
         void import("@/lib/polar/claude-subscription/server-runtime")
             .then((runtime) => runtime.prepareServerSdk())
             .catch(() => undefined);
@@ -292,7 +310,10 @@ export async function withSubscription(
     const onServers = serverModels.serverModelsProvider(servers, words?.servers ?? "Your servers");
     return [
         ...options,
-        ...(route.kind !== "none" ? [subscriptionProvider(words?.name, words?.note)] : []),
+        // One group per Claude account; with none to spend on the server, the
+        // computer's own sign-in is the one Claude group.
+        ...claudeUsable.map((account) => subscriptionProvider(words?.name, words?.note, account)),
+        ...(claudeUsable.length === 0 && route.kind === "computer" ? [subscriptionProvider(words?.name, words?.note)] : []),
         // One group per ChatGPT account, each with the models it lists.
         ...plan
             .filter((listing) => listing.models.length > 0)
@@ -349,14 +370,15 @@ export function subscriptionModelFor(
 ): PolarModelOption | null {
     const family = /opus|sonnet|haiku/i.exec(model)?.[0]?.toLowerCase();
     if (!family) return null;
-    const served = catalogue.find((entry) => entry.provider === CLAUDE_SUBSCRIPTION_PROVIDER);
+    // The first Claude account by priority (or the computer's own sign-in).
+    const served = catalogue.find((entry) => isClaudePlanProvider(entry.provider));
     return served?.models.find((entry) => entry.model === family) ?? null;
 }
 
 /** Whether a provider is answered by the person's own computer, with no key. */
 export function onComputer(provider: string): boolean {
     return (
-        provider === CLAUDE_SUBSCRIPTION_PROVIDER ||
+        isClaudePlanProvider(provider) ||
         isChatgptPlanProvider(provider) ||
         provider === localModels.LOCAL_MODELS_PROVIDER ||
         // Not a computer, but the same: no key, the deployment's own server answers.
@@ -1292,8 +1314,8 @@ function entryOf(
                         option.model,
                         localModels.readLocalModelId(option.model)
                     )
-                  : option.provider === CLAUDE_SUBSCRIPTION_PROVIDER
-                    ? subscriptionLanguageModel(userId, option.model)
+                  : isClaudePlanProvider(option.provider)
+                    ? subscriptionLanguageModel(userId, option.model, undefined, claudeAccountOf(option.provider) ?? undefined)
                     : isChatgptPlanProvider(option.provider)
                       ? chatgptPlanLanguageModel(userId, option.model, planAccountOf(option.provider) ?? undefined)
                       : languageModel(

@@ -21,6 +21,19 @@ describe("SourceProblemNotes", () => {
         );
     });
 
+    it("Reconnect opens the sign-in of the very account the note names", () => {
+        render(
+            <SourceProblemNotes
+                problems={[{ source: "claude-subscription", reason: "expired", account: "Claude - Home", accountId: "home-row" }]}
+            />,
+            { wrapper: MessagesWrapper }
+        );
+        expect(screen.getByText("Claude - Home: sign-in expired")).toBeTruthy();
+        expect(screen.getByRole("link", { name: "Reconnect" }).getAttribute("href")).toBe(
+            "/polar/settings/providers?reconnect=CLAUDE_CODE_OAUTH_TOKEN&account=home-row"
+        );
+    });
+
     it("offers no reconnect for a source that could not be reached", () => {
         render(<SourceProblemNotes problems={[{ source: "chatgpt-plan", reason: "unreachable" }]} />, { wrapper: MessagesWrapper });
         expect(screen.getByText("ChatGPT plan: could not be reached")).toBeTruthy();

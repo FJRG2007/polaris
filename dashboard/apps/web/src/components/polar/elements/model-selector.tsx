@@ -42,6 +42,7 @@ import type { SourceProblem } from "@/lib/polar/source-problems";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
 import type { RouteAliasEntry } from "@/lib/polar/routing";
+import { CLAUDE_PLAN_PROVIDER, isChatgptPlanProvider, isClaudePlanProvider } from "@/lib/polar/chatgpt-plan/accounts";
 import { applyOrder, polarSourceKey } from "@/lib/polar/picker-order";
 import { usePickerPrefs } from "@/components/polar/elements/use-picker-prefs";
 import { SourceOrderList } from "@/components/polar/elements/source-order";
@@ -75,7 +76,9 @@ export interface ModelSelectorProvider {
 
 /** The mark a provider draws: the free tier is OpenCode Zen's. */
 function logoSlug(provider: string): string {
-    if (provider === "chatgpt-plan" || provider.startsWith("chatgpt-plan.")) return "openai";
+    if (isChatgptPlanProvider(provider)) return "openai";
+    // Every Claude account draws the one Claude mark.
+    if (isClaudePlanProvider(provider)) return CLAUDE_PLAN_PROVIDER;
     return provider === ZEN_FREE_SLUG ? "opencode" : provider;
 }
 

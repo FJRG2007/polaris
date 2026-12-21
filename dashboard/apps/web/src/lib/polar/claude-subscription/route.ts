@@ -38,9 +38,16 @@ const defaultDeps: RouteDeps = {
 };
 
 /** Where this person's next subscription turn runs. A lookup that fails
- *  counts as "not there", never as an error. */
-export async function subscriptionRouteFor(userId: string, deps?: RouteDeps): Promise<SubscriptionRoute> {
+ *  counts as "not there", never as an error. A turn of one named account runs
+ *  where that account's token is: on the server, whenever the server can run
+ *  it; a computer only has its own sign-in, so it answers that turn only when
+ *  the server cannot. */
+export async function subscriptionRouteFor(userId: string, deps?: RouteDeps, account?: string): Promise<SubscriptionRoute> {
     const read = deps ?? defaultDeps;
+    if (account) {
+        const server = await Promise.resolve(read.serverSupported()).catch(() => false);
+        if (server) return chooseRoute(null, true);
+    }
     const runnerId = await read.runnerFor(userId).catch(() => null);
     if (runnerId) return chooseRoute(runnerId, false);
     let server = false;

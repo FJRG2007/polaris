@@ -1412,9 +1412,18 @@ async function signinRows(userId: string, env: string): Promise<StoredKey[]> {
  * same tool: a Polar Chat turn on the person's Claude subscription run on the
  * server. Null when nothing usable is stored or the store could not be read.
  */
-export async function signinSecretFor(userId: string, env: string): Promise<string | null> {
+export async function signinSecretFor(
+    userId: string,
+    env: string,
+    accountId?: string
+): Promise<string | null> {
     try {
-        const picked = firstUsable(await signinRows(userId, env), signinSlug(env));
+        const rows = await signinRows(userId, env);
+        // One named row of the sign-in (an account), else the first by priority.
+        const picked = firstUsable(
+            accountId ? rows.filter((row) => row.id === accountId) : rows,
+            signinSlug(env)
+        );
         if (!picked?.secret) return null;
         const secret = (await unwrapLogin(picked.row, picked.secret)).secret;
         await noteUsed([picked.row.id]);

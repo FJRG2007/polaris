@@ -3003,6 +3003,7 @@
         "reconnect": "Reconectar",
         "sources": {
             "chatgpt-plan": "Plan de ChatGPT",
+            "claude-subscription": "Suscripción de Claude",
             "provider-keys": "Tus claves de proveedor",
             "agent-models": "Herramientas"
         },

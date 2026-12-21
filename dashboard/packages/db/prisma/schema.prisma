@@ -9918,6 +9918,9 @@ model AgentRepo {
     // default). Its model, or null for the tool's own default.
     sessionReviewer      String?
     sessionReviewerModel String?
+    // The stored sign-in (UserModelKey id) the model runs on when two accounts
+    // list it; null is the first by priority, as before accounts were named.
+    sessionReviewerAccount String?
     // What the agent noted about this repository across runs - its commands,
     // quirks and the corrections people gave it - as Markdown. Written back by
     // each run and editable by the operator. Null is nothing noted yet.

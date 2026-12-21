@@ -30,6 +30,7 @@
 
 import { z } from "zod";
 import * as core from "@polaris/core";
+import { accountOfPlanProvider, isChatgptPlanProvider, isClaudePlanProvider } from "@/lib/polar/chatgpt-plan/accounts";
 
 /** Failed automatic passes one head gets (the source's AutoReviewFailedRetryLimit). */
 export const RETRY_LIMIT = 3;
@@ -83,9 +84,8 @@ export interface ReviewEngine {
  * Polaris by its own engine, which holds no provider key.
  */
 export function engineForSource(provider: string): ReviewEngine {
-    if (provider === "claude-subscription" || provider === "anthropic")
-        return { cli: "claude", model: (name) => name };
-    if (provider === "chatgpt-plan" || provider.startsWith("chatgpt-plan.") || provider === "openai") return { cli: "codex", model: (name) => name };
+    if (isClaudePlanProvider(provider) || provider === "anthropic") return { cli: "claude", model: (name) => name };
+    if (isChatgptPlanProvider(provider) || provider === "openai") return { cli: "codex", model: (name) => name };
     return { cli: core.NATIVE_AGENT_CLI, model: (name) => (name.startsWith(`${provider}/`) ? name : `${provider}/${name}`) };
 }
 
@@ -103,6 +103,9 @@ export interface ReviewSource {
     cliLabel: string;
     /** The model ids to hand that engine, already in its own form. */
     models: { id: string; name: string }[];
+    /** The stored sign-in this source is one account of (a ChatGPT or Claude
+     *  plan), or null for a source that is not an account. */
+    account: string | null;
     /** Why it cannot review right now, or null: "noModels", or a source
      *  problem's reason ("signed-out", "expired", "unreachable", "failed"). */
     unavailable: string | null;
@@ -127,6 +130,7 @@ export function reviewSources(
             cli: engine.cli,
             cliLabel: cli?.label ?? engine.cli,
             models: entry.models.map((model) => ({ id: engine.model(model.model), name: model.name })),
+            account: accountOfPlanProvider(entry.provider),
             unavailable: cli ? (entry.models.length === 0 ? "noModels" : null) : "noEngine"
         };
     });
@@ -141,10 +145,29 @@ export function reviewSources(
             cli: engine.cli,
             cliLabel: reviewerCli(engine.cli)?.label ?? engine.cli,
             models: [],
+            account: problem.accountId ?? null,
             unavailable: problem.reason
         });
     }
     return rows;
+}
+
+/**
+ * The account a reviewer choice is stored with: the one the picker named,
+ * kept only while a source of that account and engine still lists the model,
+ * else null (the first account by priority, as before accounts were named). Pure.
+ */
+export function reviewerAccountFor(
+    sources: readonly Pick<ReviewSource, "cli" | "account" | "models">[],
+    cli: string | null,
+    model: string | null,
+    account: string | null | undefined
+): string | null {
+    if (!cli || !model || !account) return null;
+    const held = sources.some(
+        (source) => source.account === account && source.cli === cli && source.models.some((one) => one.id === model)
+    );
+    return held ? account : null;
 }
 
 /** The variables the native engine starts with for one review pass: the
