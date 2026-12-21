@@ -23,6 +23,7 @@ import { prisma } from "@polaris/db";
 import { appBaseUrl } from "@/lib/domain-service";
 import { authenticateRun } from "@/lib/agents/agent-auth";
 import { buildRunContext } from "@/lib/agents/agent-run-context";
+import { runEndpointFor } from "@/lib/agents/run-model-key";
 import { policyForRepo } from "@/lib/agents/agent-defaults-service";
 import { reviewSettingsFor } from "@/lib/agents/review-gate";
 import { DEFAULT_REVIEW, linkedRepoAccess, recipeInstructions, reviewInstructions } from "@polaris/core";
@@ -76,7 +77,7 @@ export async function GET(
     // keeps a settings change mid-flight from redirecting a run already going.
     const run = await prisma.agentRun.findUnique({
         where: { id: caller.runId },
-        select: { mode: true, model: true, trigger: true, instructions: true }
+        select: { mode: true, model: true, trigger: true, instructions: true, createdAt: true }
     });
 
     const [instructions, policy, apiUrl, review] = await Promise.all([
@@ -100,7 +101,20 @@ export async function GET(
     // so a run that never records it can only ever be closed by the stale sweep.
     await markRunStarted(caller.runId, caller.githubRunId ? { githubRunId: caller.githubRunId } : {});
 
+    // A model only this instance reaches (a plan, a computer, a server) is not
+    // handed a sign-in: the run calls this instance's model API with its own key.
+    const endpoint = run
+        ? await runEndpointFor({
+              ownerId: row.ownerId,
+              storedModel: run.model,
+              runId: caller.runId,
+              createdAt: run.createdAt,
+              apiUrl: apiUrl ?? ""
+          })
+        : null;
+
     const context = await buildRunContext({
+        endpoint,
         ownerId: row.ownerId,
         // Issued here rather than read back off the request. The caller may have
         // authenticated with an OIDC assertion, which is not a credential this

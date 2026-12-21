@@ -15,6 +15,10 @@
  * header or `?key=`, read only on the routes that speak it. A key or token
  * bound to a client profile carries the profile, which every call is held to.
  *
+ * A repository run on a model only this instance can reach calls with its own
+ * key (`rn.`, `lib/agents/run-model-key.ts`): good for chat completions alone,
+ * for the one model the run was dispatched on, while that run is going.
+ *
  * A key or token made on an organization's shelf acts for that organization
  * (`orgId`, and the scope chain in `scope`), and is refused once the person
  * who made it is no longer on its roster. Everything else acts for the person
@@ -53,6 +57,8 @@ export interface CompatCaller {
     keyId: string | null;
     /** The native session calling, or null for an API key. */
     sessionId: string | null;
+    /** The repository run calling with its run key, or null/absent for any other. */
+    runId?: string | null;
     access: PolarAccess;
     /** The client profile the key or URL token is bound to; null or absent
      *  for none. */
@@ -141,6 +147,46 @@ function bearerOf(request: Request): string {
     return /^Bearer\s+/i.test(header) ? header.replace(/^Bearer\s+/i, "").trim() : "";
 }
 
+/** The one route a run key opens. */
+const RUN_KEY_PATH = /\/chat\/completions\/?$/;
+
+/**
+ * The caller a repository run's key stands for: the repository owner's account,
+ * with the run's model pinned the way a client profile pins one, so a call that
+ * names anything else still runs on the model the run was given.
+ */
+async function runCaller(token: string, request: Request, cache: CacheHint): Promise<CompatCaller | CompatError> {
+    const refused = compatError("authentication_error", "Invalid or missing Polaris API key.");
+    if (request.method !== "POST" || !RUN_KEY_PATH.test(new URL(request.url).pathname)) return refused;
+    const { runForModelToken } = await import("@/lib/agents/run-model-key");
+    const holder = await runForModelToken(token).catch((error: unknown) => {
+        console.error("[polar] run key lookup failed", error instanceof Error ? error.message : error);
+        return null;
+    });
+    if (!holder) return refused;
+    const access = await polarAccessFor(holder.userId);
+    if (!access.use) return compatError("permission_error", "This account is not allowed to use Polar.");
+    return {
+        userId: holder.userId,
+        keyId: null,
+        sessionId: null,
+        runId: holder.runId,
+        access: { ...access, actingOrg: null },
+        profile: {
+            id: `run:${holder.runId}`,
+            name: "Repository run",
+            systemPrompt: "",
+            model: holder.model,
+            monthlyTokens: null,
+            monthlyRequests: null
+        },
+        urlTokenId: null,
+        cache,
+        orgId: null,
+        scope: scopesFor(holder.userId, null)
+    };
+}
+
 export async function compatCaller(
     request: Request,
     options: CallerOptions = {}
@@ -179,7 +225,9 @@ export async function compatCaller(
     const authorized = withBearer(options.gemini ? withGeminiKey(request) : request);
     const principal = await authenticateApiKey(authorized);
     if (!principal) {
-        const session = await nativeOrReviewSession(bearerOf(authorized)).catch(
+        const bearer = bearerOf(authorized);
+        if (bearer.startsWith("rn.")) return runCaller(bearer, request, cache);
+        const session = await nativeOrReviewSession(bearer).catch(
             (error: unknown) => {
                 console.error("[polar] native session token lookup failed", error);
                 return null;
