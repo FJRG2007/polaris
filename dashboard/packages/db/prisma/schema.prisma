@@ -33,6 +33,7 @@ datasource db {
 
 model User {
     pushSubscriptions PushSubscription[]
+    protectedSites    ProtectedSite[]
     modelMarketPicks  ModelMarketPick[]
     remoteNetworkPaths RemoteNetworkPath[]
     remoteComputerRoutes RemoteComputerRoute[]
@@ -24132,4 +24133,47 @@ model RouterClientAddress {
     @@unique([routerId, mac, address])
     @@index([routerId, address, lastSeen])
     @@index([lastSeen])
+}
+
+/// A hostname that is NOT hosted on Polaris but is protected by it, Cloudflare-style: the
+/// firewall's rules, bans, geo, WAF, rate limits and bot check run in front of the origin
+/// the way they do in front of a deployed service. A firewall scope of its own ("site").
+model ProtectedSite {
+    id        String   @id @default(uuid(7)) @db.Uuid
+    ownerId   String   @db.Uuid
+    /// The public name visitors type, normalized: lowercase, no scheme, no port.
+    hostname  String   @unique
+    /// Where Polaris forwards to: scheme, host and optional port, nothing else.
+    originUrl String
+    /// How traffic arrives: "dns" (the record points at Polaris) or "tunnel" (an
+    /// outbound connector from the origin; the origin address is never exposed).
+    mode      String   @default("dns")
+    /// Encryption toward the origin: "flexible" (plain HTTP), "full" (HTTPS, any
+    /// certificate) or "strict" (HTTPS, a trusted certificate that names the origin).
+    tlsMode   String   @default("full")
+    /// Oldest TLS version Polaris accepts from a visitor: "1.0" | "1.1" | "1.2" | "1.3".
+    minTls    String   @default("1.2")
+    /// Serving switched off by the owner. The site keeps its rules and its record.
+    enabled   Boolean  @default(true)
+    /// Rate limits, bot check and headers, the same JSON a deployed service keeps
+    /// (parseAppEdgeConfig). Null reads as none.
+    edgeConfig String?
+    /// When the name was last seen resolving to Polaris. The route is only published
+    /// once it has been, so no certificate is ordered for a name that points elsewhere.
+    dnsOkAt   DateTime?
+    dnsDetail String?
+    /// When Polaris last held a trusted certificate for the name (seen by connecting).
+    certOkAt  DateTime?
+    certDetail String?
+    /// When the origin last answered, and what it said when it did not.
+    originOkAt DateTime?
+    originDetail String?
+    /// The owner confirmed the last page of onboarding.
+    liveAt    DateTime?
+    createdAt DateTime @default(now())
+    updatedAt DateTime @updatedAt
+
+    owner     User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+    @@index([ownerId, hostname])
 }
