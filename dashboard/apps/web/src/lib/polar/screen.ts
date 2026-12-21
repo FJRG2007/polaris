@@ -81,6 +81,8 @@ export const SCREEN_RECORDS: readonly ScreenRecord[] = [
     { route: "/apps/backups/[resourceId]", kind: "backup resource", id: "resourceId" },
     { route: "/apps/code/[owner]/[repo]/[number]", kind: "pull request", id: "number" },
     { route: "/apps/containers/[containerId]", kind: "container", id: "containerId" },
+    { route: "/firewall/sites/[id]/[step]", kind: "protected site", id: "id" },
+    { route: "/firewall/sites/[id]", kind: "protected site", id: "id" },
     { route: "/apps/deploy/[projectId]/[[...section]]", kind: "deploy project", id: "projectId" },
     { route: "/apps/installed/[id]/[[...tab]]", kind: "installed app", id: "id" },
     { route: "/game-servers/[id]/[[...tab]]", kind: "game server", id: "id" },

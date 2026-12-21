@@ -39,8 +39,9 @@ export function scopeKindLabel(t: NamespaceTranslator<"firewall">, kind: ScopeKi
 }
 
 /** What the picker offers, which is the rule scopes plus the marketplace shortcut
- *  into one of them. */
-export type ScopeKind = WafScopeType | "marketplace";
+ *  into one of them. A protected site is not here: it has its own pages
+ *  (`/firewall/sites`), each with its rules. */
+export type ScopeKind = Exclude<WafScopeType, "site"> | "marketplace";
 
 /** The scope a kind actually writes rules against. */
 export function ruleScopeFor(kind: ScopeKind): WafScopeType {

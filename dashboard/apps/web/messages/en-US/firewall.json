@@ -545,7 +545,8 @@
         "server": "Applies to every service running on {label}, whichever project it belongs to.",
         "project": "Applies to every service in {label}, in every environment.",
         "environment": "Applies to every service in {label}.",
-        "application": "Applies to {label} alone."
+        "application": "Applies to {label} alone.",
+        "site": "Rules for {label}, a site hosted elsewhere that Polaris protects. They add to the instance-wide rules and never loosen them."
     },
     "errors": {
         "load": "Could not load the firewall rule",
@@ -743,5 +744,128 @@
         "denied": "On the denylist for {scope}.",
         "lifted": "Ban lifted.",
         "denySelf": "This is the address you are reading this over. Blocking it would shut you out."
+    },
+    "sites": {
+        "title": "Protected sites",
+        "intro": "Put the firewall in front of a site hosted somewhere else. Visitors reach Polaris first; clean traffic goes on to your server.",
+        "add": "Add site",
+        "search": "Search sites",
+        "empty": "No protected sites yet",
+        "emptyHint": "Add a domain that lives on another server and the same rules, bans and rate limits that guard your apps will guard it.",
+        "none": "Nothing matches that search.",
+        "open": "Open",
+        "rules": "Rules",
+        "settings": {
+            "title": "Site settings",
+            "enabled": "Serving",
+            "enabledHint": "Off stops forwarding. The site keeps its rules.",
+            "save": "Save changes",
+            "saved": "Saved.",
+            "delete": "Remove site",
+            "deleteTitle": "Remove this site?",
+            "deleteBody": "{name} stops going through Polaris and its rules are deleted. The DNS record is yours to change at the registrar.",
+            "cancel": "Cancel",
+            "danger": "Remove"
+        },
+        "back": "All sites",
+        "state": {
+            "setup": "Setting up",
+            "live": "Live",
+            "off": "Off"
+        },
+        "stepName": {
+            "dns": "DNS",
+            "certificate": "Certificate",
+            "origin": "Origin",
+            "live": "Go live"
+        },
+        "steps": "Setup steps",
+        "new": {
+            "title": "Add a site",
+            "hint": "The name visitors type, and where your server answers. Next you will see the exact record to create.",
+            "hostname": "Site name",
+            "hostnamePlaceholder": "www.example.com",
+            "hostnameHint": "A name, without https:// or a path.",
+            "origin": "Your server",
+            "originPlaceholder": "https://203.0.113.10",
+            "originHint": "Its address, with a port if it is not 80 or 443.",
+            "advanced": "Advanced",
+            "tls": "Encryption to your server",
+            "tlsFlexible": "Flexible: plain HTTP",
+            "tlsFull": "Full: HTTPS, any certificate",
+            "tlsStrict": "Strict: HTTPS, valid certificate",
+            "tlsHint": "Flexible sends traffic to your server unencrypted. Strict needs a certificate that names your server and is trusted.",
+            "minTls": "Oldest TLS accepted from visitors",
+            "minTlsHint": "Visitors on older software are refused. 1.2 suits almost everyone.",
+            "method": "How traffic arrives",
+            "methodDns": "Point the DNS record at Polaris",
+            "methodDnsHint": "Polaris gets the certificate by itself and forwards to your server.",
+            "submit": "Continue",
+            "adding": "Adding..."
+        },
+        "dns": {
+            "title": "Point the name at Polaris",
+            "hint": "Create this record where the domain's DNS is managed. Polaris checks it by itself and moves on when it resolves.",
+            "type": "Type",
+            "name": "Name",
+            "value": "Value",
+            "noAddress": "Polaris cannot tell its own public address yet. Set the public address of this Polaris under Admin, Domains, then come back.",
+            "waiting": "Waiting for the record. DNS changes can take a few minutes.",
+            "found": "The name now points at Polaris.",
+            "none": "The name has no address yet.",
+            "elsewhere": "The name points somewhere else: {found}. Replace that record with the one above.",
+            "partial": "The name also answers with {found}. Remove those records so every visitor reaches Polaris.",
+            "check": "Check now",
+            "checking": "Checking...",
+            "next": "Continue"
+        },
+        "certificate": {
+            "title": "Certificate",
+            "hint": "Polaris orders the certificate by itself once the name points here. Nothing to do.",
+            "waiting": "Ordering the certificate. This usually takes under a minute.",
+            "ok": "A trusted certificate is serving this name.",
+            "unreachable": "The edge did not answer. It will be tried again.",
+            "default": "The certificate is still being ordered.",
+            "name": "The certificate presented does not name this site.",
+            "untrusted": "The certificate is not trusted or has expired.",
+            "check": "Check now",
+            "checking": "Checking...",
+            "next": "Continue"
+        },
+        "origin": {
+            "title": "Reach your server",
+            "hint": "Polaris sends a request to your server the way it will for visitors.",
+            "test": "Test connection",
+            "testing": "Testing...",
+            "ok": "Your server answered.",
+            "okMs": "Your server answered in {ms} ms.",
+            "private": "That address is private or internal. Polaris only forwards to public servers.",
+            "unreachable": "Your server did not answer. Check the address and that its firewall lets Polaris in.",
+            "timeout": "Your server took too long to answer.",
+            "tls": "Your server's certificate was refused. Use Full encryption, or install a valid certificate.",
+            "status": "Your server answered with an error ({code}).",
+            "address": "Address",
+            "encryption": "Encryption",
+            "change": "Change in settings",
+            "next": "Continue"
+        },
+        "live": {
+            "title": "Go live",
+            "hint": "Everything checks out. From now on every request to this site passes the firewall first.",
+            "confirm": "Mark as live",
+            "isLive": "This site is live. Rules, bans, geo and rate limits apply to it.",
+            "openRules": "Edit its rules",
+            "visit": "Open the site"
+        },
+        "errors": {
+            "invalid": "Check the site name and your server's address.",
+            "taken": "That name is already in use.",
+            "private": "That address is private or internal. Polaris only forwards to public servers.",
+            "notFound": "That site no longer exists.",
+            "order": "Finish the earlier steps first.",
+            "generic": "Something went wrong. Try again."
+        },
+        "more": "Show more",
+        "settingsTab": "Settings"
     }
 }

@@ -2,7 +2,7 @@
  * A protected site: a hostname that is not hosted on Polaris but is fronted by it,
  * Cloudflare-style. Everything here is pure and free of server-only imports, so the
  * onboarding forms and the server actions normalize and validate through one module
- * and the state machine and the DNS / certificate judgements can be asserted without
+ * and the state machine and the DNS / certificate judgments can be asserted without
  * a database or a network.
  */
 
