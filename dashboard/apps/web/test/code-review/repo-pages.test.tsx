@@ -4,7 +4,7 @@
  * A repository's own pages: the section list every route, link and tab agrees
  * on, the tabs that mark where you are, and the Model page - the repository's
  * model chosen in the shared picker (Automatic by default), saved only once it
- * differs, with a plan a repository run cannot use greyed instead of offered.
+ * differs, with a plan a repository run cannot use grayed instead of offered.
  */
 
 import { MessagesWrapper } from "../setup/i18n";

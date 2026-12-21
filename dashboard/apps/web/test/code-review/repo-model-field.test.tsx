@@ -2,7 +2,7 @@
 
 /**
  * A repository's model is chosen in Polar Code's own picker, not typed: every
- * connected source is listed, a plan a repository run cannot use is greyed with
+ * connected source is listed, a plan a repository run cannot use is grayed with
  * the reason and cannot be picked, Automatic is the default and stores its word,
  * and a key's model stores the `provider/model` a run takes.
  */
@@ -106,7 +106,7 @@ describe("which pick a stored model is", () => {
 });
 
 describe("the repository's model field", () => {
-    it("lists the plan greyed with why, and a key's model that stores its slug", async () => {
+    it("lists the plan grayed with why, and a key's model that stores its slug", async () => {
         const user = userEvent.setup();
         const onChange = vi.fn();
         render(<RepoModelField value="auto" onChange={onChange} choices={choices} />, {

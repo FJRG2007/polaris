@@ -6,7 +6,7 @@
  * people expect everywhere a model is chosen. A repository run is handed
  * provider API keys only (`runSecretsFor`): a plan's sign-in and a machine's
  * local models are not carried into a GitHub Actions job or a runner, so those
- * sources are listed greyed with the reason instead of being offered and then
+ * sources are listed grayed with the reason instead of being offered and then
  * failing at the first run.
  *
  * Server-only.

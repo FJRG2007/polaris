@@ -5,7 +5,7 @@
  *
  * Every source the person connected is listed - keys, the Claude and ChatGPT
  * plans, their machines and servers - with the ones a repository run cannot
- * use greyed and explained. "Automatic" is the default: Polaris picks the best
+ * use grayed and explained. "Automatic" is the default: Polaris picks the best
  * model a connected key serves each time a run starts. The stored value is the
  * `provider/model` a run takes, or the word Automatic stores.
  */

@@ -211,7 +211,7 @@ export function CodeModelPicker({
     unknownLabel
 }: {
     /** Source keys the caller cannot use, with the reason in the reader's
-     *  words: listed greyed and unpickable, so the person sees why a source
+     *  words: listed grayed and unpickable, so the person sees why a source
      *  they connected is not on offer here instead of not finding it. */
     unavailable?: Readonly<Record<string, string>> | null;
     /** Replaces the composer chip look, for a picker that is a form field. */

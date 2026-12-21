@@ -2,7 +2,7 @@
  * The repositories code review is connected to, one page at a time.
  *
  * What the home table lists: only repositories somebody connected, never the
- * host's whole catalogue (that is the picker's job, and it is searched on the
+ * host's whole catalog (that is the picker's job, and it is searched on the
  * host). GitHub's come first, then GitLab's, each in name order, so a cursor is
  * "the last name seen in this host" and a page is one indexed range read.
  *

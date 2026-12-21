@@ -16,8 +16,8 @@ import { githubPullRequestsResolver } from "@/lib/code-review/repo-listing";
 export const dynamic = "force-dynamic";
 
 export async function generateMetadata(): Promise<Metadata> {
-    const t = await getTranslations("polar");
-    return { title: t("settings.title") };
+    const title = await getTranslations("polar");
+    return { title: title("settings.title") };
 }
 
 export default async function Page({ params }: { params: Promise<{ repoId: string }> }) {
