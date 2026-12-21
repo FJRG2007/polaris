@@ -347,6 +347,7 @@
         "places/src/routes/places/alerts/page.tsx",
         "places/src/routes/places/cameras/page.tsx",
         "places/src/routes/places/clips/page.tsx",
+        "places/src/routes/places/timeline/page.tsx",
         "places/src/routes/places/devices/automations/[id]/page.tsx",
         "places/src/routes/places/devices/automations/[id]/page.tsx",
         "places/src/routes/places/devices/automations/page.tsx",

@@ -1269,6 +1269,32 @@
             },
             {
                 "label": {
+                    "en-US": "Timeline",
+                    "es-ES": "Cronología"
+                },
+                "path": "/places/timeline",
+                "icon": "History",
+                "group": "Cameras",
+                "keywords": [
+                    {
+                        "en-US": "scrub"
+                    },
+                    {
+                        "en-US": "playback"
+                    },
+                    {
+                        "en-US": "recordings"
+                    },
+                    {
+                        "en-US": "footage"
+                    },
+                    {
+                        "en-US": "history"
+                    }
+                ]
+            },
+            {
+                "label": {
                     "en-US": "Clips",
                     "es-ES": "Clips"
                 },
