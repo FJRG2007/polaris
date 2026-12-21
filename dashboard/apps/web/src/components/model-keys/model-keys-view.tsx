@@ -19,7 +19,7 @@
  * write-only, and the only thing that proves a key still works is a run.
  */
 
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { runAction } from "@/lib/run-action";
 import { IntegrationLogo } from "@/components/logos";
 import type { AgentSignin } from "@/lib/agents/agent-signins";
@@ -372,7 +372,9 @@ export function ModelKeysView({
 
     // "Reconnect" from a model picker lands here with `?reconnect=<agent variable>`:
     // open the sign-in of the stored login that expired, once.
-    const reconnect = useSearchParams().get("reconnect");
+    const [reconnect] = useState(() =>
+        typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("reconnect")
+    );
     const reconnected = useRef(false);
     useEffect(() => {
         if (!reconnect || reconnected.current || !assist) return;
