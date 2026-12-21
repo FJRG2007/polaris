@@ -686,14 +686,6 @@
         "liftFailedHint": "El bloqueo se levantó aquí, pero un servidor no respondió, así que su propio cortafuegos aún puede rechazar esta dirección.",
         "retry": "Reintentar"
     },
-    "nav": {
-        "label": "Secciones del cortafuegos",
-        "rules": "Reglas",
-        "traffic": "Tráfico",
-        "trusted": "Fiables",
-        "bans": "Bloqueos",
-        "jails": "Jaulas"
-    },
     "intel": {
         "title": "Proveedores de reputación",
         "body": "Bloquea direcciones ya conocidas por escanear o atacar. Conecta <link>Dymo API o Criminal IP</link> para activarlos. Se les pregunta en segundo plano por las direcciones vistas en tu tráfico, nunca mientras una petición espera."

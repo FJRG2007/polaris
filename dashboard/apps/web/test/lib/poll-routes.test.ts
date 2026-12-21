@@ -449,7 +449,7 @@ vi.mock("@/app/(app)/apps/databases/actions", () => ({
     listManagedAction: actions.listManagedAction,
     listTunnelServersAction: actions.listTunnelServersAction
 }));
-vi.mock("@/app/(app)/apps/firewall/actions", () => ({
+vi.mock("@/app/(app)/firewall/actions", () => ({
     getWafAddressActivityAction: actions.getWafAddressActivityAction,
     getWafRuleAction: actions.getWafRuleAction
 }));
@@ -2333,8 +2333,8 @@ const CASES: Case[] = [
         path: "/api/firewall/address-activity",
         ask: async () =>
             (
-                await actual<typeof import("@/app/(app)/apps/firewall/firewall-polls")>(
-                    "@/app/(app)/apps/firewall/firewall-polls"
+                await actual<typeof import("@/app/(app)/firewall/firewall-polls")>(
+                    "@/app/(app)/firewall/firewall-polls"
                 )
             ).addressActivity("ip-1", 24),
         action: "getWafAddressActivityAction",
@@ -2345,8 +2345,8 @@ const CASES: Case[] = [
         path: "/api/firewall/rule",
         ask: async () =>
             (
-                await actual<typeof import("@/app/(app)/apps/firewall/firewall-polls")>(
-                    "@/app/(app)/apps/firewall/firewall-polls"
+                await actual<typeof import("@/app/(app)/firewall/firewall-polls")>(
+                    "@/app/(app)/firewall/firewall-polls"
                 )
             ).wafRule({ scopeType: "project", scopeId: "scopeId-1" }),
         action: "getWafRuleAction",

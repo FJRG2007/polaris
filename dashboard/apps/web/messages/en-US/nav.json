@@ -206,6 +206,9 @@
         "mail-server": {
             "description": "Host your own email on your machines"
         },
+        "firewall": {
+            "description": "Decide who and what reaches your network, your apps and Polaris"
+        },
         "router": {
             "description": "Run your network's router, access points and Wi-Fi"
         },
@@ -352,6 +355,10 @@
         "Repositories": "Repositories",
         "Resources": "Resources",
         "Roles": "Roles",
+        "Traffic": "Traffic",
+        "Trusted": "Trusted",
+        "Blocked": "Blocked",
+        "Jails": "Jails",
         "Rules": "Rules",
         "Runners": "Runners",
         "Running it": "Running it",
