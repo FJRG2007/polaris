@@ -23,7 +23,7 @@ export interface ReviewerSession {
     sharedHome: boolean;
     autoFeedback: boolean;
     repoFullName: string | null;
-    reviewer: { cli: string; model: string | null } | null;
+    reviewer: { cli: string; model: string | null; account?: string | null } | null;
 }
 
 export interface ReviewerPull {
@@ -59,7 +59,12 @@ export interface ReviewerDeps {
     }): Promise<string | null>;
     /** A read-only clone header for the repository, or null. */
     cloneAuth(repoFullName: string): Promise<string | null>;
-    credentials(ownerId: string, cli: core.AgentCli, model: string | null): Promise<Record<string, string> | null>;
+    credentials(
+        ownerId: string,
+        cli: core.AgentCli,
+        model: string | null,
+        account?: string | null
+    ): Promise<Record<string, string> | null>;
     /** The native engine's launch variables for one pass, key included. */
     nativeEnv(reviewId: string, model: string | null): Promise<Record<string, string>>;
     start(
@@ -125,7 +130,7 @@ export async function requestReview(
         try {
             const auth = await deps.cloneAuth(session.repoFullName);
             if (!auth) throw new Error("Polaris has no GitHub access to this repository to check it out.");
-            const credentials = await deps.credentials(session.ownerId, cli, model);
+            const credentials = await deps.credentials(session.ownerId, cli, model, session.reviewer?.account ?? null);
             if (credentials === null) throw new Error("Polaris could not read the stored credentials just now.");
             const native = cli.id === core.NATIVE_AGENT_CLI ? await deps.nativeEnv(reviewId, model) : undefined;
             const env = reviewer.reviewerEnv(
@@ -234,7 +239,13 @@ function defaultDeps(): ReviewerDeps {
                     autoFeedback: true,
                     startedById: true,
                     repo: {
-                        select: { ownerId: true, repoFullName: true, sessionReviewer: true, sessionReviewerModel: true }
+                        select: {
+                            ownerId: true,
+                            repoFullName: true,
+                            sessionReviewer: true,
+                            sessionReviewerModel: true,
+                            sessionReviewerAccount: true
+                        }
                     }
                 }
             });
@@ -247,7 +258,11 @@ function defaultDeps(): ReviewerDeps {
                 ownerId: row.startedById ?? row.repo?.ownerId ?? null,
                 repoFullName: row.repo?.repoFullName ?? null,
                 reviewer: row.repo?.sessionReviewer
-                    ? { cli: row.repo.sessionReviewer, model: row.repo.sessionReviewerModel }
+                    ? {
+                          cli: row.repo.sessionReviewer,
+                          model: row.repo.sessionReviewerModel,
+                          account: row.repo.sessionReviewerAccount
+                      }
                     : null
             };
         },
@@ -296,15 +311,18 @@ function defaultDeps(): ReviewerDeps {
                 bundleRoute: NATIVE_BUNDLE_ROUTE
             });
         },
-        credentials: async (ownerId, cli, model) => {
+        credentials: async (ownerId, cli, model, stored) => {
             const [keys, readiness, plans] = await Promise.all([
                 import("@/lib/agents/model-keys"),
                 import("@/lib/agents/agent-readiness"),
                 import("@/lib/agents/plan-models")
             ]);
-            // A ChatGPT plan model runs on the account that lists it.
-            const account =
-                cli.id === "codex" && model ? await plans.planAccountForModel(ownerId, model).catch(() => null) : null;
+            // The account the choice was stored with; one stored before accounts
+            // (or since removed) is the account that lists the model, by priority.
+            let account = stored ?? null;
+            if (account && !(await keys.secretForAccount(ownerId, account))) account = null;
+            if (!account && cli.id === "codex" && model)
+                account = await plans.planAccountForModel(ownerId, model).catch(() => null);
             await readiness.keepPlanLoginFresh(ownerId, cli, account ?? undefined);
             const chosen = account ? await keys.secretForAccount(ownerId, account) : null;
             const available = await keys.sessionSecretsFor(ownerId);

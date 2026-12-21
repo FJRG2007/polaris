@@ -23,8 +23,14 @@ import { listCatalogModels } from "@/lib/agents/model-catalog";
 import { onComputer, polarCatalogue, subscriptionModelFor } from "@/lib/polar/models";
 import { polarAccessFor } from "@/lib/polar/access";
 import { publicAppUrl } from "@/lib/domain-service";
-import { CHATGPT_PLAN_PROVIDER, planProviderFor, planProviderOf } from "@/lib/polar/chatgpt-plan/accounts";
-import { CLAUDE_SUBSCRIPTION_PROVIDER } from "@/lib/polar/claude-subscription/turns";
+import {
+    CHATGPT_PLAN_PROVIDER,
+    CLAUDE_PLAN_PROVIDER,
+    claudeProviderOf,
+    isClaudePlanProvider,
+    planProviderFor,
+    planProviderOf
+} from "@/lib/polar/chatgpt-plan/accounts";
 import type { SourceProblem } from "@/lib/polar/source-problems";
 import { codeComposerFor } from "@/lib/polar/agents/composer-agents";
 import { modelDefault } from "@/lib/agents/model-default";
@@ -107,21 +113,27 @@ export function instanceModelOf(
         const provider = model.provider || source.polarProvider || "";
         return provider ? { provider, model: model.model } : null;
     }
-    // A ChatGPT plan is its own account's group in chat: the one that lists the
-    // model, else (stored before accounts) the first account that does.
-    const plan = source.accountId ? planProviderOf(source.accountId) : CHATGPT_PLAN_PROVIDER;
+    // A plan is its own account's group in chat: the one that lists the model,
+    // else (stored before accounts) the first account that does. A Claude
+    // account the chat has no group for is the first Claude one (every account
+    // lists the same families), or the computer's own sign-in.
+    const chatgpt = source.accountId ? planProviderOf(source.accountId) : CHATGPT_PLAN_PROVIDER;
+    const claudeOwn = source.accountId ? claudeProviderOf(source.accountId) : CLAUDE_PLAN_PROVIDER;
+    const claude = chat.some((entry) => entry.provider === claudeOwn)
+        ? claudeOwn
+        : (chat.find((entry) => isClaudePlanProvider(entry.provider))?.provider ?? CLAUDE_PLAN_PROVIDER);
     const provider =
         source.logo === "anthropic"
-            ? CLAUDE_SUBSCRIPTION_PROVIDER
+            ? claude
             : source.logo === "openai"
-              ? planProviderFor(chat, plan, model.model)
+              ? planProviderFor(chat, chatgpt, model.model)
               : null;
     const listed = chat.find((entry) => entry.provider === provider);
     if (!provider || !listed) return null;
     if (listed.models.some((entry) => entry.model === model.model)) return { provider, model: model.model };
-    if (provider !== CLAUDE_SUBSCRIPTION_PROVIDER) return null;
+    if (!isClaudePlanProvider(provider)) return null;
     // The plan serves a family (opus, sonnet, haiku), not a dated model id.
-    const family = subscriptionModelFor(model.model, chat as Parameters<typeof subscriptionModelFor>[1]);
+    const family = subscriptionModelFor(model.model, [listed] as unknown as Parameters<typeof subscriptionModelFor>[1]);
     return family ? { provider, model: family.model } : null;
 }
 

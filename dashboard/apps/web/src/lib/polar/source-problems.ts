@@ -7,7 +7,7 @@
 
 import { z } from "zod";
 
-export const PROBLEM_SOURCES = ["chatgpt-plan", "provider-keys", "agent-models"] as const;
+export const PROBLEM_SOURCES = ["chatgpt-plan", "claude-subscription", "provider-keys", "agent-models"] as const;
 export type ProblemSource = (typeof PROBLEM_SOURCES)[number];
 
 /** `signed-out`: nothing usable stored, `expired`: the provider refused the
@@ -31,11 +31,34 @@ export function needsReconnect(problem: Pick<SourceProblem, "reason">): boolean 
     return problem.reason === "expired" || problem.reason === "signed-out";
 }
 
+/** The agent variable of the stored login a source's problem is about. */
+const SIGNIN_OF_SOURCE: Readonly<Partial<Record<ProblemSource, string>>> = {
+    "chatgpt-plan": "CODEX_CHATGPT_AUTH",
+    "claude-subscription": "CLAUDE_CODE_OAUTH_TOKEN"
+};
+
 /** Where "Reconnect" goes: the providers screen, opened on the sign-in of the
- *  login that expired when the source is one (the ChatGPT plan's Codex login). */
-export function reconnectHref(problem: Pick<SourceProblem, "source">): string {
+ *  login that expired when the source is one (the ChatGPT plan's Codex login,
+ *  the Claude subscription's token), on the very account's row when the problem
+ *  names one. */
+export function reconnectHref(problem: Pick<SourceProblem, "source"> & { accountId?: string }): string {
     const base = "/polar/settings/providers";
-    return problem.source === "chatgpt-plan" ? `${base}?reconnect=CODEX_CHATGPT_AUTH` : base;
+    const env = SIGNIN_OF_SOURCE[problem.source];
+    if (!env) return base;
+    return `${base}?reconnect=${env}${problem.accountId ? `&account=${encodeURIComponent(problem.accountId)}` : ""}`;
+}
+
+/** The stored sign-in row a Reconnect link opens: the very account's row when the
+ *  link names one that still exists (of that sign-in), else the first row of the
+ *  sign-in. Pure. */
+export function reconnectRowFor<Row extends { id: string; provider: string }>(
+    rows: readonly Row[],
+    slug: string | undefined,
+    account: string | null | undefined
+): Row | undefined {
+    if (!slug) return undefined;
+    const ofSignin = rows.filter((row) => row.provider === slug);
+    return (account ? ofSignin.find((row) => row.id === account) : undefined) ?? ofSignin[0];
 }
 
 /** The problems a response carries, tolerating an answer from before they existed. Pure. */

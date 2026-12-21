@@ -10,7 +10,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const state = vi.hoisted(() => ({
     planModels: [{ id: "gpt-plan", name: "GPT Plan", provider: "openai" }] as { id: string; name: string; provider: string }[],
     planProblem: null as string | null,
-    route: { kind: "computer", runnerId: "r1" } as { kind: string; runnerId?: string }
+    route: { kind: "computer", runnerId: "r1" } as { kind: string; runnerId?: string },
+    claude: [] as { id: string; name: string; planType: string | null; label: string; expired: boolean }[]
 }));
 
 vi.mock("@/lib/api-session", () => ({ apiUser: async () => null }));
@@ -47,6 +48,10 @@ vi.mock("@/lib/agents/model-catalog", () => ({
 }));
 vi.mock("@/lib/polar/provider-windows", () => ({ providerWindows: async () => new Map(), WINDOW_PROVIDERS: [] }));
 vi.mock("@/lib/polar/claude-subscription/route", () => ({ subscriptionRouteFor: async () => state.route }));
+vi.mock("@/lib/polar/claude-subscription/accounts", async (actual) => ({
+    ...(await actual<typeof import("@/lib/polar/claude-subscription/accounts")>()),
+    claudeAccountsServed: async () => state.claude
+}));
 vi.mock("@/lib/agents/plan-models", () => ({
     chatgptPlanAccountListings: async () => [
         { account: { id: "plan-1", name: "Work", planType: "team", label: "ChatGPT Team - Work" }, models: state.planModels, problem: state.planProblem }
@@ -89,6 +94,7 @@ beforeEach(() => {
     state.planModels = [{ id: "gpt-plan", name: "GPT Plan", provider: "openai" }];
     state.planProblem = null;
     state.route = { kind: "computer", runnerId: "r1" };
+    state.claude = [];
 });
 
 describe("polarCatalogue", () => {
@@ -120,6 +126,36 @@ describe("polarCatalogue", () => {
         expect(models.onComputer("chatgpt-plan.plan-1")).toBe(true);
         expect(models.onComputer("claude-subscription")).toBe(true);
         expect(models.onComputer("openai")).toBe(false);
+    });
+});
+
+describe("Claude subscription accounts", () => {
+    const account = (id: string, label: string, expired = false) => ({ id, name: label, planType: null, label, expired });
+
+    it("each stored Claude sign-in is its own group, and the bare one goes", async () => {
+        state.claude = [account("work", "Claude - Work"), account("home", "Claude - Home")];
+        const catalogue = await models.polarCatalogue("user-1", ACCESS);
+        expect(catalogue.filter((entry) => entry.provider.startsWith("claude-subscription")).map((entry) => [entry.provider, entry.name])).toEqual([
+            ["claude-subscription.work", "Claude - Work"],
+            ["claude-subscription.home", "Claude - Home"]
+        ]);
+    });
+
+    it("an expired account leaves the list and does not hide the other", async () => {
+        state.claude = [account("work", "Claude - Work", true), account("home", "Claude - Home")];
+        const catalogue = await models.polarCatalogue("user-1", ACCESS);
+        expect(catalogue.map((entry) => entry.provider)).toContain("claude-subscription.home");
+        expect(catalogue.map((entry) => entry.provider)).not.toContain("claude-subscription.work");
+        const body = (await (await route.GET()).json()) as { problems: unknown[] };
+        expect(body.problems).toEqual([{ source: "claude-subscription", reason: "expired", account: "Claude - Work", accountId: "work" }]);
+    });
+
+    it("with every account expired the computer's own sign-in is still the one Claude group; with none online, nothing", async () => {
+        state.claude = [account("work", "Claude - Work", true)];
+        expect((await models.polarCatalogue("user-1", ACCESS)).map((entry) => entry.provider)).toContain("claude-subscription");
+        state.route = { kind: "server" };
+        const served = await models.polarCatalogue("user-1", ACCESS);
+        expect(served.some((entry) => entry.provider.startsWith("claude-subscription"))).toBe(false);
     });
 });
 

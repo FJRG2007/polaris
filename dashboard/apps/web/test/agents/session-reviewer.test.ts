@@ -225,6 +225,25 @@ describe("requestReview", () => {
         expect(env.POLARIS_REVIEW_SHA).toBe(SHA);
     });
 
+    it("hands the stored account to the credential read, and none for a choice stored before accounts", async () => {
+        const stored = deps({
+            session: async () => ({
+                state: "running",
+                ownerId: "u1",
+                hostId: null,
+                sharedHome: false,
+                autoFeedback: true,
+                repoFullName: "acme/app",
+                reviewer: { cli: "codex", model: "gpt-6", account: "team-row" }
+            })
+        });
+        await requestReview({ sessionId: "s1", number: 4, trigger: "auto" }, stored);
+        expect(stored.calls.credentials![0]!.slice(1).map((one) => (typeof one === "object" ? null : one))).toEqual([null, "gpt-6", "team-row"]);
+        const old = deps();
+        await requestReview({ sessionId: "s1", number: 4, trigger: "auto" }, old);
+        expect(old.calls.credentials![0]![3]).toBeNull();
+    });
+
     it("starts nothing without a reviewer, for an ended session, or twice for one head", async () => {
         const none = deps({
             session: async () => ({

@@ -38,8 +38,9 @@ export const SUBSCRIPTION_ENV = "CLAUDE_CODE_OAUTH_TOKEN";
 export interface ServerTurnDeps {
     /** The SDK and Claude Code, or null when they could not be prepared. */
     prepare(): Promise<PreparedSdk | null>;
-    /** The person's stored subscription token, or null for none. */
-    token(userId: string): Promise<string | null>;
+    /** The person's stored subscription token, or null for none. `account` is the
+     *  sign-in row to spend; absent, the first by priority. */
+    token(userId: string, account?: string): Promise<string | null>;
 }
 
 async function defaultDeps(): Promise<ServerTurnDeps> {
@@ -47,7 +48,7 @@ async function defaultDeps(): Promise<ServerTurnDeps> {
         import("@/lib/polar/claude-subscription/server-runtime"),
         import("@/lib/agents/model-keys")
     ]);
-    return { prepare: prepareServerSdk, token: (userId) => signinSecretFor(userId, SUBSCRIPTION_ENV) };
+    return { prepare: prepareServerSdk, token: (userId, account) => signinSecretFor(userId, SUBSCRIPTION_ENV, account) };
 }
 
 type PermissionResult = { behavior: "allow"; updatedInput: Record<string, unknown> } | { behavior: "deny"; message: string };
@@ -79,6 +80,8 @@ export interface ServerTurnInput {
     readonly effort: core.AgentEffortLevel | null;
     readonly mcp: { url: string; token: string } | null;
     readonly signal?: AbortSignal;
+    /** The sign-in row whose token the turn spends; absent, the first by priority. */
+    readonly account?: string;
     /** The person's answers to a turn that stopped at an approval. */
     readonly resume?: { readonly answers: readonly { approvalId: string; allow: boolean }[] };
 }
@@ -128,7 +131,7 @@ async function drive(turnId: string, turn: ServerTurn, input: ServerTurnInput, d
     };
     let home: string | null = null;
     try {
-        const token = await deps.token(input.userId);
+        const token = await deps.token(input.userId, input.account);
         if (!token) return emit({ kind: "error", code: "signed-out" });
         const ready = await deps.prepare();
         if (turn.cancelled) return emit({ kind: "finish", reason: "cancelled" });

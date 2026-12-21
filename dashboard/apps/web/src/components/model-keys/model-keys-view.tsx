@@ -27,6 +27,7 @@ import { keyNameBase, nextFreeName } from "@/lib/agents/next-free-name";
 import { CloudFields, EDIT_SKIP, useCloudKeyEdit } from "./cloud-accounts";
 import type { CloudProvider } from "@/lib/agents/cloud-credentials";
 import type { CloudEditRead, CloudEditResult } from "@/lib/agents/model-key-actions";
+import { reconnectRowFor } from "@/lib/polar/source-problems";
 import { SigninDialog, type SigninDialogActions, type SigninDialogMode } from "./signin-dialog";
 import { useConfirm } from "@/components/confirm-dialog";
 import {
@@ -370,21 +371,25 @@ export function ModelKeysView({
         [assist]
     );
 
-    // "Reconnect" from a model picker lands here with `?reconnect=<agent variable>`:
-    // open the sign-in of the stored login that expired, once.
+    // "Reconnect" from a model picker lands here with `?reconnect=<agent variable>`
+    // and, for a plan that has several accounts, `&account=<row id>`: open the
+    // sign-in of the stored login that expired, once - of that very account's row.
     const [reconnect] = useState(() =>
         typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("reconnect")
+    );
+    const [reconnectAccount] = useState(() =>
+        typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("account")
     );
     const reconnected = useRef(false);
     useEffect(() => {
         if (!reconnect || reconnected.current || !assist) return;
         const signin = assist.signins.find((one) => one.env === reconnect);
-        const row = signin ? rows.find((one) => one.provider === signin.slug) : undefined;
+        const row = reconnectRowFor(rows, signin?.slug, reconnectAccount);
         if (!row) return;
         reconnected.current = true;
         setSignInAgain(true);
         setEditing(row);
-    }, [reconnect, assist, rows]);
+    }, [reconnect, reconnectAccount, assist, rows]);
 
     // Inside a connection hub, Add connection is the one way in: it opens this
     // table's key dialog on the provider picked, and the sign-in dialog for an
