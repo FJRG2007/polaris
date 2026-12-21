@@ -24,7 +24,11 @@
         "rec": "REC",
         "recording": "Grabando",
         "starting": "Iniciando",
-        "switchedOff": "Apagada"
+        "switchedOff": "Apagada",
+        "detectingNotRecording": "Detecta movimiento pero no graba",
+        "keepFootage": "Grabar con movimiento",
+        "trying": "Probando {address}",
+        "findAgain": "Buscar de nuevo"
     },
     "cameras": {
         "add": "Añadir cámara",
@@ -1518,7 +1522,42 @@
         "deleteAllTitle": "¿Borrar las detecciones en pantalla?",
         "deleteAllBody": "Se borra todo lo que coincide con los filtros actuales, con sus imágenes. Los vídeos no se tocan.",
         "deleteThem": "Borrarlas",
-        "see": "Ver {camera}, {at}"
+        "see": "Ver {camera}, {at}",
+        "favorites": "Favoritos",
+        "favorite": "Conservar este",
+        "unfavorite": "Dejar de conservar este",
+        "watch": "Ver el vídeo",
+        "close": "Cerrar",
+        "linkCopied": "Enlace copiado. Se abre para quien haya iniciado sesión en este Polaris.",
+        "linkNotCopied": "No se pudo copiar el enlace.",
+        "recordingOn": "{camera} ahora graba cuando detecta movimiento.",
+        "downloadImage": "Descargar la imagen",
+        "downloadClip": "Descargar el clip",
+        "copyLink": "Copiar link",
+        "askManager": "Pide a quien administre este lugar que lo cambie.",
+        "viewer": {
+            "zoomIn": "Acercar",
+            "zoomOut": "Alejar",
+            "more": "Más para este evento",
+            "close": "Cerrar",
+            "previous": "Evento anterior",
+            "next": "Siguiente",
+            "position": "{index} de {count}"
+        },
+        "reasons": {
+            "recordingOff": "La grabación de {camera} está desactivada, así que no se guardó nada cuando ocurrió.",
+            "privacy": "La privacidad estaba activada en {camera}, y no se graba mientras lo está.",
+            "disabled": "{camera} está apagada en Polaris, así que no graba.",
+            "unreachable": "{camera} no respondía cuando ocurrió, así que no había vídeo que guardar.",
+            "expired": "El vídeo se eliminó al terminar el periodo de conservación de {camera}. Marcar un evento como favorito lo conserva.",
+            "saving": "Acaba de ocurrir y el clip aún se está guardando. Inténtalo de nuevo en un minuto.",
+            "notSaved": "{camera} estaba configurada para grabar y respondía, pero no se guardó nada. Revisa dónde se guardan sus vídeos.",
+            "notVideo": "Es un problema de la cámara, no un momento de vídeo."
+        },
+        "fix": {
+            "turnOnRecording": "Activar la grabación con movimiento",
+            "openSettings": "Ajustes de la cámara"
+        }
     },
     "zones": {
         "corner": "Esquina {number}",

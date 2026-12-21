@@ -35,7 +35,7 @@
  * did nothing.
  */
 
-import { Badge, Button, cn } from "@polaris/ui";
+import { Badge, Button, Switch, cn } from "@polaris/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CameraView } from "../lib/cameras";
 import { Camera, Eye, EyeOff, Maximize2, VideoOff } from "lucide-react";
@@ -121,6 +121,8 @@ export function CameraTile({
     idle,
     onOpen,
     onPrivacy,
+    onFind,
+    onKeepFootage,
     menu
 }: {
     camera: CameraView;
@@ -149,6 +151,12 @@ export function CameraTile({
     onPrivacy?: (wanted: boolean) => void;
     /** Open it big. */
     onOpen: () => void;
+    /** Look for a camera that stopped answering: opens its settings, where the
+     *  address is followed or searched for. Absent for somebody who may not. */
+    onFind?: () => void;
+    /** Start keeping footage when it detects movement. Absent for somebody who
+     *  may not change a camera's settings. */
+    onKeepFootage?: () => void;
     /** What managing it offers, drawn at the end of its footer. Absent for
      *  somebody who may only watch. */
     menu?: React.ReactNode;
@@ -589,7 +597,48 @@ export function CameraTile({
                     {menu}
                 </div>
             </div>
+            {detectsWithoutRecording(camera) ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-background px-3 py-2">
+                    <p className="min-w-0 flex-[1_1_10rem] text-[0.6875rem] text-warning">
+                        {t("camera.detectingNotRecording")}
+                    </p>
+                    {onKeepFootage ? (
+                        <label className="flex shrink-0 items-center gap-2 text-[0.6875rem] text-foreground-subtle">
+                            {t("camera.keepFootage")}
+                            <Switch checked={false} onChange={() => onKeepFootage()} />
+                        </label>
+                    ) : null}
+                </div>
+            ) : null}
+            {since && drawn !== true && !playing && camera.enabled && !camera.privacy ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-background px-3 py-2">
+                    <p
+                        className="min-w-0 flex-[1_1_10rem] truncate text-[0.6875rem] text-foreground-subtle"
+                        title={`${camera.address}:${camera.rtspPort}`}
+                    >
+                        {t("camera.trying", { address: `${camera.address}:${camera.rtspPort}` })}
+                    </p>
+                    {onFind ? (
+                        <Button variant="outline" size="sm" onClick={onFind}>
+                            {t("camera.findAgain")}
+                        </Button>
+                    ) : null}
+                </div>
+            ) : null}
         </div>
+    );
+}
+
+/** Detection is on, recording is off, and the camera is one Polaris watches: the
+ *  combination that fills the log with moments there is no video of. */
+export function detectsWithoutRecording(
+    camera: Pick<CameraView, "detector" | "recording" | "enabled" | "privacy">
+): boolean {
+    return (
+        camera.enabled &&
+        !camera.privacy &&
+        camera.detector !== "none" &&
+        camera.recording === "off"
     );
 }
 

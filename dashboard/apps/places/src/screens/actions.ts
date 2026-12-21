@@ -949,6 +949,8 @@ export async function listEventsAction(input: {
     to?: string | null;
     /** The timestamp of the oldest row already on screen, for the next page. */
     before?: string | null;
+    /** Only the ones marked as worth keeping. */
+    favorite?: boolean;
 }): Promise<{ events?: events.EventView[]; error?: string }> {
     const { install } = await requireHome("home.read");
     /** A date that a browser may have sent as an empty string or as nonsense. */
@@ -967,7 +969,8 @@ export async function listEventsAction(input: {
             zone: input.zone ?? null,
             from: when(input.from),
             to: when(input.to),
-            before
+            before,
+            favorite: input.favorite === true
         })
     );
     return result.error ? { error: result.error } : { events: result.value };
@@ -1040,6 +1043,7 @@ export async function clearEventsAction(input: {
     zone?: string | null;
     from?: string | null;
     to?: string | null;
+    favorite?: boolean;
 }): Promise<{ removed?: number; error?: string }> {
     const { install } = await requireHome("home.control");
     const when = (value: string | null | undefined): Date | null => {
@@ -1055,7 +1059,8 @@ export async function clearEventsAction(input: {
             label: input.label ?? null,
             zone: input.zone ?? null,
             from: when(input.from),
-            to: when(input.to)
+            to: when(input.to),
+            favorite: input.favorite === true
         })
     );
     if (result.error) return { error: result.error };
@@ -1063,14 +1068,25 @@ export async function clearEventsAction(input: {
     return { removed: result.value ?? 0 };
 }
 
-/** The footage of one moment, and how far into it to start. Null when nothing
- *  was kept - which the screen says rather than opening an empty player. */
+/** The footage of one moment and how far into it to start, or why there is none
+ *  - which the screen says, with the button that fixes it. */
 export async function momentAction(
     eventId: string
-): Promise<{ moment?: { clipId: string; offsetSeconds: number } | null; error?: string }> {
+): Promise<{ footage?: recording.Footage | null; error?: string }> {
     const { install } = await requireHome("home.read");
-    const result = await guard(() => recording.momentOf(install.id, eventId));
-    return result.error ? { error: result.error } : { moment: result.value ?? null };
+    const result = await guard(() => recording.footageOf(install.id, eventId));
+    return result.error ? { error: result.error } : { footage: result.value ?? null };
+}
+
+/** Keep an event out of retention, or let it go. `home.control`, like the other
+ *  changes to the log. */
+export async function setEventFavoriteAction(
+    id: string,
+    favorite: boolean
+): Promise<{ error?: string }> {
+    const { install } = await requireHome("home.control");
+    const result = await guard(() => events.setEventFavorite(install.id, id, favorite === true));
+    return result.error ? { error: result.error } : {};
 }
 
 /** Say that somebody has seen this one. Control rather than read: it changes

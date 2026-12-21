@@ -27,7 +27,9 @@ import { kindLabel } from "../detection-label";
 import { usePlacesT } from "../use-places-t";
 import { placesRefusalText } from "../../lib/refusal-text";
 import type { CameraView } from "../../lib/cameras";
-import { Bell, Check, Loader2, Trash2 } from "lucide-react";
+import { Bell, Check, Download, Link2, Loader2, Play, Star, Trash2 } from "lucide-react";
+import { ImageViewer, type ViewedImage, type ViewerLabels } from "@polaris/ui/image-viewer";
+import { footageFix, type FootageReason } from "../../lib/footage-reason";
 import {
     Badge,
     Button,
@@ -47,6 +49,21 @@ import { hostUi } from "@polaris/app-host/client";
 const { runAction } = hostUi.runAction;
 const { MediaPlayer } = hostUi.mediaPlayer;
 const { useDisplayFormat } = hostUi.displayFormat;
+const { useAppUrl } = hostUi.appUrl;
+
+/** Where an event's picture is served. */
+const stillUrl = (id: string) => `/api/home/events/${id}/still`;
+
+/** Save a same-origin address under the name the server gives it. */
+function saveAs(url: string): void {
+    const link = document.createElement("a");
+    link.href = `${url}?download=1`;
+    link.rel = "noopener";
+    link.download = "";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+}
 
 /** What the list can be narrowed to; each reads as `events.kinds.<value>`. */
 const KINDS = [
@@ -78,8 +95,17 @@ function lasted(event: EventView): string | null {
     return seconds >= 1 ? `${seconds}s` : null;
 }
 
-export function EventsView({ canControl }: { canControl: boolean }) {
+export function EventsView({
+    canControl,
+    canManage = false
+}: {
+    canControl: boolean;
+    /** Whether the reader may change a camera's settings, which is what the fix
+     *  for a missing recording is. */
+    canManage?: boolean;
+}) {
     const format = useDisplayFormat();
+    const appUrl = useAppUrl();
     const t = usePlacesT();
     /** The moment a link asked for, if any. */
     const asked = useSearchParams().get("event");
@@ -100,7 +126,15 @@ export function EventsView({ canControl }: { canControl: boolean }) {
         clipId: string;
         offsetSeconds: number;
     } | null>(null);
-    const [noFootage, setNoFootage] = useState<string | null>(null);
+    /** An event that was opened and has no footage, with the reason why. */
+    const [missing, setMissing] = useState<{
+        event: EventView;
+        reason: FootageReason;
+    } | null>(null);
+    const [favoritesOnly, setFavoritesOnly] = useState(false);
+    /** The event whose picture is open in the viewer. */
+    const [viewing, setViewing] = useState<string | null>(null);
+    const [note, setNote] = useState<string | null>(null);
     /** Each still's own shape, by event, learned as the pictures arrive. */
     const [shapes, setShapes] = useState<Record<string, number>>({});
     const [clearing, setClearing] = useState(false);
@@ -143,7 +177,8 @@ export function EventsView({ canControl }: { canControl: boolean }) {
                 label: label || null,
                 zone: zone || null,
                 from: from || null,
-                to: to || null
+                to: to || null,
+                favorite: favoritesOnly
             });
             if (cancelled) return;
             if (result.error) setError(result.error);
@@ -161,7 +196,7 @@ export function EventsView({ canControl }: { canControl: boolean }) {
         return () => {
             cancelled = true;
         };
-    }, [asked, cameraId, kind, label, zone, from, to]);
+    }, [asked, cameraId, kind, label, zone, from, to, favoritesOnly]);
 
     const loadMore = async () => {
         if (!events?.length) return;
@@ -175,6 +210,7 @@ export function EventsView({ canControl }: { canControl: boolean }) {
                     zone: zone || null,
                     from: from || null,
                     to: to || null,
+                    favorite: favoritesOnly,
                     before: events[events.length - 1]?.at ?? null
                 }),
             setError
@@ -209,7 +245,8 @@ export function EventsView({ canControl }: { canControl: boolean }) {
                     label: label || null,
                     zone: zone || null,
                     from: from || null,
-                    to: to || null
+                    to: to || null,
+                    favorite: favoritesOnly
                 }),
             setError
         );
@@ -227,7 +264,8 @@ export function EventsView({ canControl }: { canControl: boolean }) {
             label: label || null,
             zone: zone || null,
             from: from || null,
-            to: to || null
+            to: to || null,
+            favorite: favoritesOnly
         });
         if (again.error) setError(again.error);
         setEvents(again.events ?? []);
@@ -275,20 +313,83 @@ export function EventsView({ canControl }: { canControl: boolean }) {
     }, []);
 
     const openMoment = async (event: EventView) => {
-        setNoFootage(null);
+        setMissing(null);
+        setViewing(null);
         const result = await runAction(() => actions.momentAction(event.id), setError);
         if (!result) return;
         if (result.error) {
             setError(result.error);
             return;
         }
-        if (!result.moment) {
-            // Said rather than opening an empty player: "nothing was kept" is an
-            // answer, and it points at the setting that would have kept it.
-            setNoFootage(event.id);
+        const footage = result.footage;
+        if (footage && "moment" in footage) {
+            setMoment({ event, ...footage.moment });
             return;
         }
-        setMoment({ event, ...result.moment });
+        // Said rather than opening an empty player: "nothing was kept" is an
+        // answer, and it names the reason and the button that changes it.
+        setMissing({ event, reason: footage && "reason" in footage ? footage.reason : "notSaved" });
+    };
+
+    const setFavorite = async (event: EventView, favorite: boolean) => {
+        // Marked at once; put back if the server refuses.
+        const mark = (value: boolean) =>
+            setEvents((current) =>
+                (current ?? []).map((item) =>
+                    item.id === event.id ? { ...item, favorite: value } : item
+                )
+            );
+        mark(favorite);
+        const result = await runAction(
+            () => actions.setEventFavoriteAction(event.id, favorite),
+            setError
+        );
+        if (result?.error) {
+            setError(result.error);
+            mark(!favorite);
+        }
+    };
+
+    const copyLink = async (event: EventView) => {
+        try {
+            await navigator.clipboard.writeText(`${appUrl}/places/events?event=${event.id}`);
+            setNote(t("events.linkCopied"));
+        } catch {
+            setError(t("events.linkNotCopied"));
+        }
+    };
+
+    /** Turn on recording for the camera of the event that had none. */
+    const keepFootage = async (event: EventView) => {
+        const result = await runAction(
+            () => actions.switchCameraAction(event.cameraId, { recording: "motion" }),
+            setError
+        );
+        if (!result?.camera) {
+            setError(result?.error ?? t("cameras.switchFailed"));
+            return;
+        }
+        setMissing(null);
+        setNote(t("events.recordingOn", { camera: event.cameraName }));
+    };
+
+    const pictured = (events ?? []).filter((event) => event.stillKey);
+    const gallery: ViewedImage[] = pictured.map((event) => ({
+        url: stillUrl(event.id),
+        name: `${event.cameraName} ${format.dateTime(event.at)}`,
+        forwardable: false
+    }));
+    const viewed = gallery.find((image) => image.url === (viewing ? stillUrl(viewing) : ""));
+    const eventOf = (image: ViewedImage) =>
+        pictured.find((event) => stillUrl(event.id) === image.url);
+    const viewerLabels: ViewerLabels = {
+        zoomIn: t("events.viewer.zoomIn"),
+        zoomOut: t("events.viewer.zoomOut"),
+        more: t("events.viewer.more"),
+        close: t("events.viewer.close"),
+        previous: t("events.viewer.previous"),
+        next: t("events.viewer.next"),
+        position: (index, count) => t("events.viewer.position", { index, count })
     };
 
     return (
@@ -359,6 +460,15 @@ export function EventsView({ canControl }: { canControl: boolean }) {
                     aria-label={t("events.to")}
                     className="w-56"
                 />
+                <Button
+                    variant={favoritesOnly ? "secondary" : "ghost"}
+                    size="sm"
+                    aria-pressed={favoritesOnly}
+                    onClick={() => setFavoritesOnly((value) => !value)}
+                >
+                    <Star className={cn("size-4 shrink-0", favoritesOnly && "fill-current")} />
+                    {t("events.favorites")}
+                </Button>
                 {cameraId || kind || label || zone || from || to ? (
                     <Button
                         variant="ghost"
@@ -384,6 +494,11 @@ export function EventsView({ canControl }: { canControl: boolean }) {
             </div>
 
             {error ? <p className="text-[0.75rem] text-danger">{error}</p> : null}
+            {note ? (
+                <p role="status" className="text-[0.75rem] text-foreground-subtle">
+                    {note}
+                </p>
+            ) : null}
 
             {events === null ? (
                 <FeedSkeleton />
@@ -410,7 +525,9 @@ export function EventsView({ canControl }: { canControl: boolean }) {
                                     type="button"
                                     style={{ aspectRatio: TILE_SHAPE }}
                                     className="relative block w-full cursor-zoom-in bg-background"
-                                    onClick={() => void openMoment(event)}
+                                    onClick={() =>
+                                        event.stillKey ? setViewing(event.id) : void openMoment(event)
+                                    }
                                     aria-label={t("events.see", {
                                         camera: event.cameraName,
                                         at: format.dateTime(event.at)
@@ -459,11 +576,6 @@ export function EventsView({ canControl }: { canControl: boolean }) {
                                             tile={TILE_SHAPE}
                                         />
                                     ) : null}
-                                    {noFootage === event.id ? (
-                                        <span className="absolute inset-x-0 bottom-0 bg-black/60 px-2 py-1 text-[0.6875rem] text-white">
-                                            {t("events.noFootage")}
-                                        </span>
-                                    ) : null}
                                 </button>
                                 <div className="flex items-start justify-between gap-2 border-t border-border px-3 py-2">
                                     <div className="min-w-0">
@@ -488,6 +600,40 @@ export function EventsView({ canControl }: { canControl: boolean }) {
                                             <Badge variant="neutral" title={t("events.score")}>
                                                 {event.score}
                                             </Badge>
+                                        ) : null}
+                                        <Button
+                                            variant="ghost"
+                                            size="icon"
+                                            aria-label={t("events.watch")}
+                                            title={t("events.watch")}
+                                            onClick={() => void openMoment(event)}
+                                        >
+                                            <Play className="size-4 shrink-0" />
+                                        </Button>
+                                        {canControl ? (
+                                            <Button
+                                                variant="ghost"
+                                                size="icon"
+                                                aria-pressed={event.favorite}
+                                                aria-label={
+                                                    event.favorite
+                                                        ? t("events.unfavorite")
+                                                        : t("events.favorite")
+                                                }
+                                                title={
+                                                    event.favorite
+                                                        ? t("events.unfavorite")
+                                                        : t("events.favorite")
+                                                }
+                                                onClick={() => void setFavorite(event, !event.favorite)}
+                                            >
+                                                <Star
+                                                    className={cn(
+                                                        "size-4 shrink-0",
+                                                        event.favorite && "fill-current text-warning"
+                                                    )}
+                                                />
+                                            </Button>
                                         ) : null}
                                         {canControl && !event.acked ? (
                                             <Button
@@ -547,6 +693,58 @@ export function EventsView({ canControl }: { canControl: boolean }) {
                 />
             ) : null}
 
+            <ImageViewer
+                image={viewed ?? null}
+                onClose={() => setViewing(null)}
+                gallery={gallery}
+                labels={viewerLabels}
+                onNavigate={(image) => setViewing(eventOf(image)?.id ?? null)}
+                menu={({ image, Item, Separator }) => {
+                    const event = eventOf(image);
+                    if (!event) return null;
+                    return (
+                        <>
+                            <Item onSelect={() => void openMoment(event)}>
+                                <Play className="size-3.5" />
+                                {t("events.watch")}
+                            </Item>
+                            {canControl ? (
+                                <Item onSelect={() => void setFavorite(event, !event.favorite)}>
+                                    <Star className="size-3.5" />
+                                    {event.favorite ? t("events.unfavorite") : t("events.favorite")}
+                                </Item>
+                            ) : null}
+                            <Separator />
+                            <Item onSelect={() => saveAs(stillUrl(event.id))}>
+                                <Download className="size-3.5" />
+                                {t("events.downloadImage")}
+                            </Item>
+                            {event.clipId ? (
+                                <Item onSelect={() => saveAs(`/api/home/clips/${event.clipId}/video`)}>
+                                    <Download className="size-3.5" />
+                                    {t("events.downloadClip")}
+                                </Item>
+                            ) : null}
+                            <Item onSelect={() => void copyLink(event)}>
+                                <Link2 className="size-3.5" />
+                                {t("events.copyLink")}
+                            </Item>
+                        </>
+                    );
+                }}
+            />
+
+            {missing ? (
+                <NoFootageDialog
+                    reason={missing.reason}
+                    camera={missing.event.cameraName}
+                    canManage={canManage}
+                    cameraId={missing.event.cameraId}
+                    onTurnOn={() => void keepFootage(missing.event)}
+                    onClose={() => setMissing(null)}
+                />
+            ) : null}
+
             {moment ? (
                 <MomentDialog
                     title={t("events.momentTitle", {
@@ -595,7 +793,7 @@ function MomentDialog({
                     src={`/api/home/clips/${clipId}/video#t=${offsetSeconds}`}
                     // Without the fragment: what is saved is the clip, not the
                     // moment somebody was sent to inside it.
-                    download={`/api/home/clips/${clipId}/video`}
+                    download={`/api/home/clips/${clipId}/video?download=1`}
                     className="overflow-hidden rounded-md border border-border bg-black"
                 />
             </DialogContent>
@@ -618,5 +816,72 @@ function FeedSkeleton() {
                 </div>
             ))}
         </div>
+    );
+}
+
+/**
+ * Why there is nothing to watch, and what to do about it.
+ *
+ * A dead end is the worst thing a log can offer: the reader came here for the
+ * footage. So every reason says what happened in the camera's own terms, and
+ * the ones that can be fixed carry the button that fixes them - for somebody who
+ * may change settings; everybody else is told whom to ask instead.
+ */
+function NoFootageDialog({
+    reason,
+    camera,
+    cameraId,
+    canManage,
+    onTurnOn,
+    onClose
+}: {
+    reason: FootageReason;
+    camera: string;
+    cameraId: string;
+    canManage: boolean;
+    onTurnOn: () => void;
+    onClose: () => void;
+}) {
+    const t = usePlacesT();
+    const fix = footageFix(reason);
+    return (
+        <Dialog open onOpenChange={(open) => !open && onClose()}>
+            <DialogContent className="max-w-md">
+                <DialogHeader>
+                    <DialogTitle>{t("events.noFootage")}</DialogTitle>
+                </DialogHeader>
+                <div className="flex min-w-0 flex-col gap-3">
+                    <p className="text-[0.8125rem] text-foreground-subtle">
+                        {t(`events.reasons.${reason}`, { camera })}
+                    </p>
+                    {fix !== "none" && !canManage ? (
+                        <p className="text-[0.75rem] text-foreground-subtle">
+                            {t("events.askManager")}
+                        </p>
+                    ) : null}
+                    <div className="flex flex-wrap justify-end gap-2">
+                        {fix === "turnOnRecording" && canManage ? (
+                            <Button size="sm" onClick={onTurnOn}>
+                                {t("events.fix.turnOnRecording")}
+                            </Button>
+                        ) : null}
+                        {fix !== "none" && canManage ? (
+                            <Button
+                                size="sm"
+                                variant="secondary"
+                                onClick={() =>
+                                    window.location.assign(`/places/cameras?open=${cameraId}`)
+                                }
+                            >
+                                {t("events.fix.openSettings")}
+                            </Button>
+                        ) : null}
+                        <Button size="sm" variant="ghost" onClick={onClose}>
+                            {t("events.close")}
+                        </Button>
+                    </div>
+                </div>
+            </DialogContent>
+        </Dialog>
     );
 }
