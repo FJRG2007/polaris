@@ -880,6 +880,7 @@
     "router.equipment.controller.start": "Started the network controller",
     "router.equipment.controller.stop": "Stopped the network controller",
     "router.equipment.networks": "Changed the Wi-Fi networks",
+    "router.wifi.disconnect": "Disconnected everyone on a Wi-Fi network",
     "router.equipment.remove": "Removed network equipment",
     "router.equipment.system.*": "Router system action: {what}",
     "router.equipment.system.backup.create": "Took a router backup",
