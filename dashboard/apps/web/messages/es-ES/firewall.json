@@ -895,13 +895,13 @@
             "state": {
                 "connected": "Conectado",
                 "waiting": "Esperándolo",
-                "offline": "Sin conexión",
-                "unknown": "No se puede leer"
+                "offline": "Caído",
+                "unknown": "No legible"
             },
-            "lastSeen": "Visto por última vez",
+            "lastSeen": "Última vez",
             "never": "Nunca",
             "version": "Versión",
-            "check": "Comprobar ahora",
+            "check": "Comprobar ya",
             "checking": "Comprobando...",
             "next": "Continuar",
             "removeTitle": "Quitar el conector de la máquina"
@@ -917,11 +917,11 @@
             },
             "requests": "Peticiones",
             "blocked": "Bloqueadas",
-            "share": "Porcentaje bloqueado",
+            "share": "% bloqueado",
             "chart": "Peticiones en el tiempo, las bloqueadas en rojo",
-            "countries": "Países principales",
-            "paths": "Rutas principales",
-            "blockedPaths": "Rutas bloqueadas principales",
+            "countries": "Países",
+            "paths": "Rutas",
+            "blockedPaths": "Rutas bloqueadas",
             "none": "Aún nada.",
             "empty": "No hay tráfico registrado en este periodo.",
             "unavailable": "Ahora mismo no se puede leer el tráfico.",
