@@ -46,8 +46,8 @@ export function AddRepository({
 }: {
     open: boolean;
     onOpenChange: (open: boolean) => void;
-    /** Told the full name once the repository is connected. */
-    onAdded: (fullName: string) => void;
+    /** Told the full name, and the id of its pages, once the repository is connected. */
+    onAdded: (fullName: string, repoId: string | null) => void;
 }) {
     const t = useTranslations("polar");
     const [provider, setProvider] = useState<core.CodeReviewProvider>("github");
@@ -101,7 +101,7 @@ export function AddRepository({
         if (!answer) return;
         if (answer.error) return setError(answer.error);
         forgetPickerCache(`code-review-${provider}`);
-        onAdded(repo.fullName);
+        onAdded(repo.fullName, answer.repoId ?? null);
         onOpenChange(false);
     };
 

@@ -112,7 +112,6 @@ export function RepoOverview({
                     </li>
                 ))}
             </ul>
-            <p className={settingType.hint}>{t("repoPage.moreSections")}</p>
 
             <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
                 <Button asChild variant="ghost" size="sm">

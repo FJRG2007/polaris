@@ -9,11 +9,48 @@
  * which of the two is in force, so nobody has to open it to know.
  */
 
-import { Badge, Select } from "@polaris/ui";
+import type { ReactNode } from "react";
+import { Badge, Input, Select, Textarea } from "@polaris/ui";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 
 /** What the select stores for "do not decide this here". */
 const INHERIT = "__inherit__";
+
+/**
+ * The frame of every such setting: its label, the badge that says whether it is
+ * inherited or set here, the control, and the hint. The select, count, text and
+ * list variants differ only in the control they put inside.
+ */
+export function InheritedField({
+    id,
+    label,
+    hint,
+    inheriting,
+    children
+}: {
+    id?: string;
+    label: string;
+    hint?: string;
+    /** True while nothing is set here and the tiers above decide. */
+    inheriting: boolean;
+    children: ReactNode;
+}) {
+    const t = useTranslations("agents");
+    return (
+        <div className="flex min-w-0 flex-col gap-1">
+            <div className="flex min-w-0 items-center gap-2">
+                <label htmlFor={id} className="min-w-0 truncate text-sm font-medium" title={label}>
+                    {label}
+                </label>
+                <Badge variant={inheriting ? "neutral" : "primary"} className="shrink-0">
+                    {inheriting ? t("repoPage.inheritedBadge") : t("repoPage.setHereBadge")}
+                </Badge>
+            </div>
+            {children}
+            {hint ? <p className="text-xs text-muted-foreground">{hint}</p> : null}
+        </div>
+    );
+}
 
 export function InheritedChoice<T extends string>({
     id,
@@ -36,15 +73,7 @@ export function InheritedChoice<T extends string>({
 }) {
     const t = useTranslations("agents");
     return (
-        <div className="flex min-w-0 flex-col gap-1">
-            <div className="flex min-w-0 items-center gap-2">
-                <label htmlFor={id} className="min-w-0 truncate text-sm font-medium" title={label}>
-                    {label}
-                </label>
-                <Badge variant={value === null ? "neutral" : "primary"} className="shrink-0">
-                    {value === null ? t("repoPage.inheritedBadge") : t("repoPage.setHereBadge")}
-                </Badge>
-            </div>
+        <InheritedField id={id} label={label} hint={hint} inheriting={value === null}>
             <Select
                 id={id}
                 value={value ?? INHERIT}
@@ -54,8 +83,82 @@ export function InheritedChoice<T extends string>({
                     ...options
                 ]}
             />
-            {hint ? <p className="text-xs text-muted-foreground">{hint}</p> : null}
-        </div>
+        </InheritedField>
+    );
+}
+
+/** A whole number, or follow the tiers above. Kept as typed so clearing the
+ *  field to type another number does not snap it back. */
+export function InheritedCount({
+    id,
+    label,
+    hint,
+    value,
+    inherited,
+    max,
+    onChange
+}: {
+    id?: string;
+    label: string;
+    hint?: string;
+    value: number | null;
+    inherited: number;
+    max: number;
+    onChange: (next: number | null) => void;
+}) {
+    const t = useTranslations("agents");
+    return (
+        <InheritedField id={id} label={label} hint={hint} inheriting={value === null}>
+            <Input
+                id={id}
+                type="number"
+                inputMode="numeric"
+                min={0}
+                max={max}
+                value={value === null ? "" : String(value)}
+                placeholder={t("settingsFields.inherit", { value: String(inherited) })}
+                onChange={(event) => {
+                    const raw = event.target.value.trim();
+                    if (raw === "") return onChange(null);
+                    const number = Math.trunc(Number(raw));
+                    if (Number.isFinite(number)) onChange(Math.min(max, Math.max(0, number)));
+                }}
+            />
+        </InheritedField>
+    );
+}
+
+/** Free text, or follow the tiers above while it is empty. */
+export function InheritedText({
+    id,
+    label,
+    hint,
+    value,
+    inherited,
+    placeholder,
+    maxLength,
+    onChange
+}: {
+    id?: string;
+    label: string;
+    hint?: string;
+    value: string | null;
+    inherited: string;
+    placeholder: string;
+    maxLength: number;
+    onChange: (next: string | null) => void;
+}) {
+    return (
+        <InheritedField id={id} label={label} hint={hint} inheriting={value === null}>
+            <Textarea
+                id={id}
+                rows={2}
+                maxLength={maxLength}
+                value={value ?? ""}
+                placeholder={inherited || placeholder}
+                onChange={(event) => onChange(event.target.value === "" ? null : event.target.value)}
+            />
+        </InheritedField>
     );
 }
 

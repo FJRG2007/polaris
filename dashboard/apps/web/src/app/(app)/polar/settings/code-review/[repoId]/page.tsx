@@ -60,7 +60,11 @@ export default async function Page({ params }: { params: Promise<{ repoId: strin
                         shell: agentWord(t, "shellPolicy", repo.shell)
                     })
                 ),
-                row("reviews", on ? t("settingsFields.on") : t("settingsFields.off"))
+                row("reviews", on ? t("settingsFields.on") : t("settingsFields.off")),
+                row("review-content", t("repoPage.intros.reviewContent")),
+                row("checks", t("repoPage.intros.checks")),
+                row("knowledge", t("repoPage.intros.knowledge")),
+                row("schedule", t("repoPage.intros.schedule"))
             ]}
         />
     );

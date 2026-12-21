@@ -30,6 +30,7 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import { SecurityCard, type SecurityRow } from "./security-card";
 import { useAiProvidersHref } from "@/components/use-connections-href";
 import { AddRepository } from "./add-repository";
+import { repoPath } from "./[repoId]/sections";
 import { ConnectedRepos } from "./connected-repos";
 import { saveCodeReviewPreferencesAction } from "./actions";
 
@@ -57,7 +58,7 @@ export function CodeReviewSettings({
     const t = useTranslations("polar");
     const keysHref = useAiProvidersHref();
     const [adding, setAdding] = useState(false);
-    const [added, setAdded] = useState<string | null>(null);
+    const [added, setAdded] = useState<{ name: string; repoId: string | null } | null>(null);
     const [version, setVersion] = useState(0);
     return (
         <div className="flex flex-col gap-6" data-wide="">
@@ -89,15 +90,20 @@ export function CodeReviewSettings({
             {!canManage ? <p className={settingType.hint}>{t("codeReview.readOnly")}</p> : null}
             {added ? (
                 <p role="status" className={settingType.hint}>
-                    {t("codeReview.add.added", { name: added })}
+                    {t("codeReview.add.added", { name: added.name })}{" "}
+                    {added.repoId ? (
+                        <Link href={repoPath(added.repoId)} className="text-primary underline">
+                            {t("codeReview.add.open")}
+                        </Link>
+                    ) : null}
                 </p>
             ) : null}
             <ConnectedRepos canManage={canManage} onAdd={() => setAdding(true)} version={version} />
             <AddRepository
                 open={adding}
                 onOpenChange={setAdding}
-                onAdded={(name) => {
-                    setAdded(name);
+                onAdded={(name, repoId) => {
+                    setAdded({ name, repoId });
                     setVersion((current) => current + 1);
                 }}
             />

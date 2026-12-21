@@ -4813,7 +4813,8 @@
             "adding": "Adding {name}...",
             "added": "{name} added.",
             "notListed": "Not in the list? Check your {provider} connection under <link>Connections</link>.",
-            "close": "Close"
+            "close": "Close",
+            "open": "Open its settings"
         },
         "table": {
             "repository": "Repository",

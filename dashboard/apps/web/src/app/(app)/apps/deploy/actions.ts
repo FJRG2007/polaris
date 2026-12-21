@@ -2367,7 +2367,10 @@ export async function githubReposAction(): Promise<{
  * field keeps showing whatever the local list already matched. Gated on
  * deploy.manage.
  */
-export async function searchGithubReposAction(query: string): Promise<{ repos: GithubRepo[] }> {
+export async function searchGithubReposAction(
+    query: string,
+    owner?: string
+): Promise<{ repos: GithubRepo[] }> {
     const user = await requirePermission("deploy.manage");
-    return { repos: await pickerRepoSearch(user.id, query) };
+    return { repos: await pickerRepoSearch(user.id, query, { owner }) };
 }

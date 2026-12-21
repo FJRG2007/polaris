@@ -2297,7 +2297,12 @@
         "typeName": "Type a repository name, or paste its URL.",
         "yours": "Your repositories",
         "repositories": "Repositories",
-        "public": "Public on GitHub"
+        "public": "Public on GitHub",
+        "allAccounts": "All your accounts",
+        "account": "Account",
+        "searchAccounts": "Search accounts",
+        "noAccount": "No account matches.",
+        "recent": "Recent"
     },
     "metrics": {
         "labels": {

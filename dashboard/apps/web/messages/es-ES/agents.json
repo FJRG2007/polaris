@@ -1046,13 +1046,13 @@
         },
         "baseBranches": "Ramas destino",
         "baseBranchesHint": "Solo pull requests hacia estas. * dentro de un nombre, ** cruzando barras. Vacío es cualquier rama.",
-        "baseBranchesPlaceholder": "main, release/*",
+        "baseBranchesPlaceholder": "release/*",
         "labels": "Etiquetas",
         "labelsHint": "Necesita una de estas etiquetas. Con ! delante, se omiten las que la tengan. Vacío no filtra.",
-        "labelsPlaceholder": "needs-review, !skip-review",
+        "labelsPlaceholder": "needs-review",
         "ignoreTitleKeywords": "Omitir títulos con",
         "ignoreTitleKeywordsHint": "Sin distinguir mayúsculas. Se omite la pull request cuyo título contenga una.",
-        "ignoreTitleKeywordsPlaceholder": "WIP, no fusionar",
+        "ignoreTitleKeywordsPlaceholder": "WIP",
         "ignoreAuthors": "Omitir autores",
         "ignoreAuthorsHint": "Usuarios de GitHub, normalmente bots, cuyas pull requests nunca se revisan solas.",
         "ignoreAuthorsPlaceholder": "dependabot[bot]",
@@ -1126,16 +1126,17 @@
         "recipesHint": "Trabajos con nombre que quien puede mencionar la app pide por su nombre.",
         "recipeName": "Nombre",
         "instructions": "Instrucciones",
-        "add": "Añadir",
-        "removeEntry": "Quitar {name}",
-        "incomplete": "Rellena ambos campos para guardarla.",
         "count": "{count, plural, one {# entrada} other {# entradas}}",
         "knowledgeTitle": "Qué sabe el agente",
         "knowledgeIntro": "Vale para toda ejecución en el repo, no solo revisiones.",
         "guidelineFiles": "Archivos de guía",
         "guidelineFilesHint": "Normas de la casa que lee primero, como globs.",
         "linkedRepos": "Repos enlazados",
-        "linkedReposHint": "Otros repos de la misma cuenta que puede leer como contexto. Nunca los escribe."
+        "linkedReposHint": "Otros repos de la misma cuenta que puede leer como contexto. Nunca los escribe.",
+        "level": "Nivel",
+        "pathFiltersPlaceholder": "dist/**",
+        "guidelineFilesPlaceholder": "AGENTS.md",
+        "linkedReposPlaceholder": "shared-types"
     },
     "environments": {
         "errors": {
@@ -1158,7 +1159,6 @@
         "reviewSwitch": "Revisiones automáticas",
         "reviewOn": "Se revisan las pull requests nuevas y actualizadas.",
         "reviewOff": "Las pull requests se revisan solo cuando alguien lo pide.",
-        "moreSections": "El contenido de la revisión, las comprobaciones, el conocimiento y las sesiones están en las pestañas de arriba.",
         "seeRuns": "Ver ejecuciones",
         "remove": "Quitar",
         "kind": "repositorio",
@@ -1183,6 +1183,11 @@
             "checks": "Lo que una revisión verifica antes de fusionar una pull request, y dónde mira.",
             "knowledge": "Lo que se le cuenta al agente de este repositorio y lo que ha aprendido.",
             "schedule": "Lo que se ejecuta antes de una sesión, cómo arranca su vista previa y las sesiones con horario."
+        },
+        "unsaved": "Cambios sin guardar",
+        "missing": {
+            "title": "Este repositorio no está conectado",
+            "body": "Puede que se haya quitado o que sea de otra cuenta. Los repositorios conectados están en la página Revisión."
         }
     },
     "repoModel": {
@@ -1199,5 +1204,34 @@
             "address": "Los runners de GitHub no pueden llegar a este Polaris desde internet, y este modelo se ejecuta a través de Polaris. Dale a Polaris una dirección pública, o ejecuta este repositorio en tus propios runners.",
             "polar": "Esta cuenta no tiene permiso para usar Polar, que una ejecución necesita para llegar a este modelo."
         }
+    },
+    "list": {
+        "search": "Buscar",
+        "searchIn": "Buscar en {name}",
+        "add": "Añadir",
+        "addTitle": "Añadir a {name}",
+        "editIn": "Editar en {name}",
+        "edit": "Editar {name}",
+        "editTitle": "Editar",
+        "remove": "Quitar {name}",
+        "removeTitle": "Quitar",
+        "removeBody": "La entrada sale de esta lista al guardar la página.",
+        "kind": "entrada",
+        "empty": "Aún no hay nada. Añade la primera.",
+        "noMatch": "Ninguna entrada coincide.",
+        "full": "Como máximo {max} entradas.",
+        "duplicate": "Ya está en la lista.",
+        "dialogBody": "Se guarda con el resto de la página.",
+        "cancel": "Cancelar",
+        "save": "Listo",
+        "value": "Valor",
+        "actions": "Acciones"
+    },
+    "efforts": {
+        "low": "Baja",
+        "medium": "Media",
+        "high": "Alta",
+        "xhigh": "Muy alta",
+        "max": "Máxima"
     }
 }

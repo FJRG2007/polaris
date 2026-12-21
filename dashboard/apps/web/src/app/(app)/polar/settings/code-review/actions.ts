@@ -111,7 +111,7 @@ export async function listConnectedReposAction(
 /** Turn automatic review on or off for one repository. */
 export async function setCodeReviewRepoAction(
     input: unknown
-): Promise<{ error?: string; on?: boolean }> {
+): Promise<{ error?: string; on?: boolean; repoId?: string }> {
     const user = await requirePermission("agents.manage");
     const parsed = core.codeReviewRepoToggleSchema.safeParse(input);
     if (!parsed.success) return { error: await say("checkRequest") };
@@ -164,7 +164,12 @@ export async function setCodeReviewRepoAction(
         if (result.error) return { error: result.error };
         forgetGithubList(user.id);
         revalidatePath(CODE_REVIEW_PATH);
-        return { on: true };
+        // So the screen can open the pages of the repository it just connected.
+        const added = await prisma.agentRepo.findUnique({
+            where: { ownerId_repoFullName: { ownerId: user.id, repoFullName: fullName } },
+            select: { id: true }
+        });
+        return { on: true, ...(added ? { repoId: added.id } : {}) };
     }
 
     await prisma.agentRepo.update({ where: { id: existing.id }, data: { pullRequests: enabled } });

@@ -2297,7 +2297,12 @@
         "typeName": "Escribe el nombre de un repositorio o pega su URL.",
         "yours": "Tus repositorios",
         "repositories": "Repositorios",
-        "public": "Públicos en GitHub"
+        "public": "Públicos en GitHub",
+        "allAccounts": "Todas tus cuentas",
+        "account": "Cuenta",
+        "searchAccounts": "Buscar cuentas",
+        "noAccount": "Ninguna cuenta coincide.",
+        "recent": "Recientes"
     },
     "metrics": {
         "labels": {
