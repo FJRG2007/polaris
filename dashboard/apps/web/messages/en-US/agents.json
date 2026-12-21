@@ -1193,9 +1193,11 @@
         "noKeys": "No API key is connected, so a run has no model to use. Add one under <link>AI providers</link>.",
         "effortHint": "How hard the model thinks. Higher is slower and costs more.",
         "refusals": {
-            "plan": "A plan sign-in cannot run a repository's work. Repository runs use API keys.",
+            "plan": "None of this plan's models can be called through Polaris right now. Sign in again under AI providers.",
             "machine": "A machine's own sign-in stays on that machine and cannot run a repository's work.",
-            "server": "The deployment's own sign-in cannot run a repository's work. Repository runs use API keys."
+            "server": "The deployment's own tool sign-in cannot run a repository's work. Pick one of its models instead.",
+            "address": "GitHub's runners cannot reach this Polaris from the internet, and this model runs through Polaris. Give Polaris a public address, or run this repository on your own runners.",
+            "polar": "This account is not allowed to use Polar, which a run needs to reach this model."
         }
     }
 }

@@ -3,11 +3,14 @@
  *
  * The picker lists the same sources Polar Code lists - API keys, the Claude and
  * ChatGPT plans, the person's machines and servers - because one list is what
- * people expect everywhere a model is chosen. A repository run is handed
- * provider API keys only (`runSecretsFor`): a plan's sign-in and a machine's
- * local models are not carried into a GitHub Actions job or a runner, so those
- * sources are listed grayed with the reason instead of being offered and then
- * failing at the first run.
+ * people expect everywhere a model is chosen. A repository run is handed provider
+ * API keys (`runSecretsFor`) and never a plan's sign-in. A model only this
+ * instance can reach - a ChatGPT or Claude plan, a computer's local models, a
+ * deployment server - is called THROUGH this instance's model API with a key made
+ * for the one run (`run-model-key.ts`), so it is offered too, stored as
+ * `polaris/<provider>/<model>`. What still cannot work is listed grayed with the
+ * reason: a machine's own tool sign-in stays on that machine, GitHub's runners
+ * need a public address to call back to, and Polar must be allowed.
  *
  * Server-only.
  */
@@ -17,12 +20,16 @@ import type { PolarOrg } from "@/lib/polar/shelf";
 import { modelProviders } from "@/lib/agents/agent-providers";
 import { agentOptionsFor } from "@/lib/agents/agent-readiness";
 import { listCatalogModels } from "@/lib/agents/model-catalog";
-import { onComputer, polarCatalogue } from "@/lib/polar/models";
+import { onComputer, polarCatalogue, subscriptionModelFor } from "@/lib/polar/models";
+import { polarAccessFor } from "@/lib/polar/access";
+import { publicAppUrl } from "@/lib/domain-service";
+import { CHATGPT_PLAN_PROVIDER } from "@/lib/polar/chatgpt-plan/model";
+import { CLAUDE_SUBSCRIPTION_PROVIDER } from "@/lib/polar/claude-subscription/turns";
 import type { SourceProblem } from "@/lib/polar/source-problems";
 import { codeComposerFor } from "@/lib/polar/agents/composer-agents";
 import { modelDefault } from "@/lib/agents/model-default";
 import { polarSourcesFor, type CodeSource } from "@/lib/polar/agents/code-sources";
-import { repoSlugKey, type RepoSourceRefusal } from "@/lib/agents/repo-model";
+import { instanceModelSlug, repoSlugKey, type RepoSourceRefusal } from "@/lib/agents/repo-model";
 
 /** What the picker needs to draw, choose and explain every source. */
 export interface RepoModelChoices {
@@ -30,8 +37,14 @@ export interface RepoModelChoices {
     problems: SourceProblem[];
     /** `repoSlugKey(source, model)` -> the `provider/model` a repository stores. */
     slugs: Record<string, string>;
-    /** Sources a repository run cannot use, with why. */
+    /** Sources a repository run cannot use whatever it runs on, with why. */
     unavailable: Record<string, RepoSourceRefusal>;
+    /** Sources a run reaches through this instance's model API. They are listed
+     *  and usable, except on GitHub's runners when `publicAddress` is false
+     *  (`unavailableFor`). */
+    viaInstance: string[];
+    /** Whether this instance has an address GitHub's runners can call. */
+    publicAddress: boolean;
     /** The effort steps a stored model offers, when the catalog publishes them. */
     efforts: Record<string, string[]>;
     /** For a usable source: the prefix a model id typed by hand is stored under. */
@@ -54,17 +67,59 @@ function slugFor(provider: string, model: string | null): string | null {
     return core.agentModelSchema.safeParse(slug).success ? slug : null;
 }
 
-/** Why a source is no use to a repository run, or null when it is. */
-export function refusalFor(
-    source: Pick<CodeSource, "kind" | "polarProvider" | "logo">
-): RepoSourceRefusal | null {
+type SourceFacts = Pick<CodeSource, "kind" | "polarProvider" | "logo">;
+
+/**
+ * How a source reaches a repository run: "key" (the provider key it is handed),
+ * "instance" (through this instance's model API), or why it cannot.
+ */
+export function routeFor(source: SourceFacts): "key" | "instance" | RepoSourceRefusal {
     if (source.kind === "machine") return "machine";
     if (source.kind === "server") return "server";
-    if (source.kind === "subscription") return "plan";
+    if (source.kind === "subscription") return "instance";
     const provider = source.polarProvider ?? (source.kind === "polar" ? source.logo : null);
     // An API key is what a run is handed; anything else here is a plan or a computer.
     if (!provider) return "plan";
-    return onComputer(provider) ? "plan" : null;
+    return onComputer(provider) ? "instance" : "key";
+}
+
+/** Why a source is no use to a repository run on any runner, or null when it is. */
+export function refusalFor(source: SourceFacts): RepoSourceRefusal | null {
+    const route = routeFor(source);
+    return route === "key" || route === "instance" ? null : route;
+}
+
+interface Served {
+    provider: string;
+    model: string;
+}
+
+/** The provider and model id this instance's API names a source's model by, or
+ *  null when it does not serve it. A plan signed in under Accounts is the plan
+ *  chat lists, matched by its models. */
+export function instanceModelOf(
+    source: SourceFacts,
+    model: { provider: string; model: string | null },
+    chat: readonly { provider: string; models: readonly { model: string }[] }[]
+): Served | null {
+    if (!model.model) return null;
+    if (source.kind === "polar") {
+        const provider = model.provider || source.polarProvider || "";
+        return provider ? { provider, model: model.model } : null;
+    }
+    const provider =
+        source.logo === "anthropic"
+            ? CLAUDE_SUBSCRIPTION_PROVIDER
+            : source.logo === "openai"
+              ? CHATGPT_PLAN_PROVIDER
+              : null;
+    const listed = chat.find((entry) => entry.provider === provider);
+    if (!provider || !listed) return null;
+    if (listed.models.some((entry) => entry.model === model.model)) return { provider, model: model.model };
+    if (provider !== CLAUDE_SUBSCRIPTION_PROVIDER) return null;
+    // The plan serves a family (opus, sonnet, haiku), not a dated model id.
+    const family = subscriptionModelFor(model.model, chat as Parameters<typeof subscriptionModelFor>[1]);
+    return family ? { provider, model: family.model } : null;
 }
 
 /** Names and effort steps the catalog holds for these slugs. One read per call. */
@@ -87,21 +142,45 @@ export async function catalogFacts(
 
 /** Every source the picker lists, with the model each choice stores. */
 export async function repoModelChoices(userId: string, org?: PolarOrg): Promise<RepoModelChoices> {
-    const [composer, chat] = await Promise.all([
+    const [composer, chat, access, address] = await Promise.all([
         agentOptionsFor(userId).then((options) => codeComposerFor(userId, options, org)),
-        polarCatalogue(userId).catch(() => [])
+        polarCatalogue(userId).catch(() => []),
+        polarAccessFor(userId).catch(() => null),
+        publicAppUrl().catch(() => null)
     ]);
-    const sources = [...composer.sources, ...polarSourcesFor(chat, composer.sources)];
+    const listed = [...composer.sources, ...polarSourcesFor(chat, composer.sources)];
 
+    const sources: CodeSource[] = [];
     const slugs: Record<string, string> = {};
     const unavailable: Record<string, RepoSourceRefusal> = {};
+    const viaInstance: string[] = [];
     const prefixes: Record<string, string> = {};
-    for (const source of sources) {
-        const refusal = refusalFor(source);
-        if (refusal) {
-            unavailable[source.key] = refusal;
+    const names: Record<string, string> = {};
+    for (const source of listed) {
+        const route = routeFor(source);
+        if (route !== "key" && route !== "instance") {
+            unavailable[source.key] = route;
+            sources.push(source);
             continue;
         }
+        if (route === "instance") {
+            const kept = source.models.filter((model) => {
+                const served = instanceModelOf(source, model, chat);
+                const slug = served ? instanceModelSlug(served.provider, served.model) : null;
+                if (!slug) return false;
+                slugs[repoSlugKey(source.key, model.model)] = slug;
+                names[slug] = model.name;
+                return true;
+            });
+            // A plan this instance serves no model of is no use, and says so.
+            if (kept.length === 0) unavailable[source.key] = "plan";
+            // The instance's model API is behind Polar's own permission.
+            else if (access && !access.use) unavailable[source.key] = "polar";
+            else viaInstance.push(source.key);
+            sources.push({ ...source, models: kept });
+            continue;
+        }
+        sources.push(source);
         const provider = source.polarProvider ?? source.logo ?? "";
         if (source.typedModels) prefixes[source.key] = prefixOf(provider);
         for (const model of source.models) {
@@ -110,6 +189,17 @@ export async function repoModelChoices(userId: string, org?: PolarOrg): Promise<
         }
     }
 
-    const { names, efforts } = await catalogFacts(Object.values(slugs));
-    return { sources, problems: [...(composer.problems ?? [])], slugs, unavailable, prefixes, efforts, names };
+    const keyed = Object.values(slugs).filter((slug) => !slug.startsWith("polaris/"));
+    const facts = await catalogFacts(keyed);
+    return {
+        sources,
+        problems: [...(composer.problems ?? [])],
+        slugs,
+        unavailable,
+        viaInstance,
+        publicAddress: address !== null,
+        prefixes,
+        efforts: facts.efforts,
+        names: { ...names, ...facts.names }
+    };
 }

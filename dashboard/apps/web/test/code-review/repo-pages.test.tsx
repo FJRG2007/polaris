@@ -110,6 +110,8 @@ const choices = {
     problems: [],
     slugs: { [repoSlugKey("polar:groq", "fixture-small")]: "groq/fixture-small" },
     unavailable: { "account:plan-2": "plan" },
+    viaInstance: [],
+    publicAddress: true,
     prefixes: {},
     efforts: { "groq/fixture-small": ["low", "high"] },
     names: { "groq/fixture-small": "Fixture Small" }
@@ -178,7 +180,7 @@ describe("the Model page", () => {
         await user.click(screen.getAllByRole("button", { name: /Model/ })[0]!);
         const menu = await screen.findByRole("menu");
         await waitFor(() => expect(menu.textContent).toContain("team@example.test"));
-        expect(menu.textContent).toMatch(/plan sign-in cannot run a repository/i);
+        expect(menu.textContent).toMatch(/none of this plan's models can be called through polaris/i);
     });
 
     it("saves the picked model with the rest of the repository as it was", async () => {

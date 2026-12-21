@@ -156,13 +156,13 @@ function failedModelOf(resolved: ResolvedModel): FailedModel {
 }
 
 /** Whether a call runs only on the model it names: a native session's call
- *  to one model by its id. Automatic, a routing alias, a tier and Fusion are
+ *  to one model by its id, or a repository run's on the model it was given. Automatic, a routing alias, a tier and Fusion are
  *  routing the caller asked for. Pure. */
 export function exactPick(
-    caller: Pick<CompatCaller, "sessionId">,
+    caller: Pick<CompatCaller, "sessionId" | "runId">,
     route: Pick<CompatRoute, "via" | "choice">
 ): boolean {
-    return caller.sessionId !== null && route.via === "direct" && route.choice.provider !== "fusion";
+    return (caller.sessionId !== null || (caller.runId ?? null) !== null) && route.via === "direct" && route.choice.provider !== "fusion";
 }
 
 /** The model a call runs on, or why it cannot run. */

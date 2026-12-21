@@ -1193,9 +1193,11 @@
         "noKeys": "No hay ninguna clave de API conectada, así que una ejecución no tiene modelo. Añade una en <link>Proveedores de IA</link>.",
         "effortHint": "Cuánto piensa el modelo. Más alto es más lento y cuesta más.",
         "refusals": {
-            "plan": "Un inicio de sesión de plan no puede ejecutar el trabajo de un repositorio. Las ejecuciones usan claves de API.",
+            "plan": "Ahora mismo no se puede llamar a ningún modelo de este plan a través de Polaris. Vuelve a iniciar sesión en Proveedores de IA.",
             "machine": "El inicio de sesión de un equipo se queda en ese equipo y no puede ejecutar el trabajo de un repositorio.",
-            "server": "El inicio de sesión del despliegue no puede ejecutar el trabajo de un repositorio. Las ejecuciones usan claves de API."
+            "server": "El inicio de sesión de herramienta del despliegue no puede ejecutar el trabajo de un repositorio. Elige uno de sus modelos.",
+            "address": "Los runners de GitHub no pueden llegar a este Polaris desde internet, y este modelo se ejecuta a través de Polaris. Dale a Polaris una dirección pública, o ejecuta este repositorio en tus propios runners.",
+            "polar": "Esta cuenta no tiene permiso para usar Polar, que una ejecución necesita para llegar a este modelo."
         }
     }
 }

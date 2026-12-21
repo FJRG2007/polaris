@@ -12,11 +12,12 @@
 
 import { effectiveExecution } from "@/lib/agents/actions-queue";
 import { prisma } from "@polaris/db";
-import { appBaseUrl } from "@/lib/domain-service";
+import { appBaseUrl, publicAppUrl } from "@/lib/domain-service";
 import { githubAppInstallationToken } from "@/lib/github-service";
 import { startServerRun } from "@/lib/agents/agent-server-executor";
 import { createAgentRun, finishAgentRun } from "@/lib/agents/agent-run-service";
 import { resolveRepoModel } from "@/lib/agents/repo-model-resolve";
+import { isInstanceModel } from "@/lib/agents/repo-model";
 import { checkUsageLimits } from "@/lib/agents/agent-usage-limits";
 import { pauseStops, readAgentPause } from "@/lib/agents/agent-pause";
 import { AGENT_WORKFLOW_PATH, type AgentExecution, type AgentTrigger } from "@polaris/core";
@@ -99,6 +100,13 @@ export async function dispatchRun(input: DispatchInput): Promise<DispatchResult>
     const model = await resolveRepoModel(input.repo.ownerId, input.repo.model);
     // i18n-ignore stored with the run, like the refusals above
     if (!model) return { error: "No AI provider is connected, so there is no model to run on." };
+    // A model only this instance reaches is called through this instance's model
+    // API, which a GitHub-hosted job can only do when it has a public address.
+    // Refused here, in words, rather than as a job that starts and cannot connect.
+    if (isInstanceModel(model) && execution === "actions" && !(await publicAppUrl())) {
+        // i18n-ignore stored with the run and said in the reader's words by lib/agents/words.ts
+        return { error: "This model runs through Polaris, and GitHub's runners cannot reach this Polaris from the internet. Pick a model from an API key, or run this repository on your own runners." };
+    }
     const { id: runId, token } = await createAgentRun({
         repoId: input.repo.id,
         trigger: input.trigger,

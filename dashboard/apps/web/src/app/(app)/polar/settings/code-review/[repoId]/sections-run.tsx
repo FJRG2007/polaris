@@ -100,7 +100,7 @@ export function ModelSection({ repo, canManage }: SectionProps) {
         >
             <div className="flex min-w-0 flex-col gap-1">
                 <label className={cn(settingType.body, "font-medium")}>{t("repos.model")}</label>
-                <RepoModelField value={model} onChange={chooseModel} choices={choices} />
+                <RepoModelField value={model} onChange={chooseModel} choices={choices} execution={repo.execution} />
                 {failed ? (
                     <p role="alert" className={settingType.error}>
                         {t("repoModel.failed")}
