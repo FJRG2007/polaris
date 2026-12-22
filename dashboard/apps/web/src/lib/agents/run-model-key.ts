@@ -90,8 +90,8 @@ export async function runEndpointFor(input: {
         OPENAI_COMPATIBLE_MAX_OUTPUT: String(MAX_OUTPUT_TOKENS)
     };
     const [provider, ...rest] = compat.split("/");
-    const catalogue = await polarCatalogue(input.ownerId).catch(() => []);
-    const known = catalogue
+    const catalog = await polarCatalogue(input.ownerId).catch(() => []);
+    const known = catalog
         .find((entry) => entry.provider === provider)
         ?.models.find((entry) => entry.model === rest.join("/"));
     if (known?.contextTokens && known.contextTokens > 0)
