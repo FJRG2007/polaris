@@ -2834,7 +2834,8 @@
             "noTriggerPicked": "Choose at least one trigger.",
             "triggerGone": "A trigger it names is gone. Uncheck it.",
             "allExcluded": "Everything there is left out.",
-            "mirrorNeedsTwo": "Choose at least two devices to keep the same."
+            "mirrorNeedsTwo": "Choose at least two devices to keep the same.",
+            "noTemperatureOff": "Pick a temperature and a number for it."
         },
         "notice": {
             "title": "Automation: {name}"
@@ -3100,7 +3101,13 @@
             "lockAfter": "Once it has been unlocked for",
             "minutes": "How long",
             "add": "Add",
-            "made": "Added as {name}. <open>Open it</open> to change it."
+            "made": "Added as {name}. <open>Open it</open> to change it.",
+            "orWhen": "Or when",
+            "source": "Which temperature",
+            "direction": "Which way",
+            "above": "goes above",
+            "below": "goes below",
+            "value": "Temperature"
         },
         "templates": {
             "autoOff": {
@@ -3117,6 +3124,10 @@
             "mirror": {
                 "title": "Keep devices in sync",
                 "name": "Keep {names} in sync"
+            },
+            "temperatureOff": {
+                "aboveName": "Turn off {device} when {source} goes above {value}°",
+                "belowName": "Turn off {device} when {source} goes below {value}°"
             }
         },
         "settingOn": "{option} on",

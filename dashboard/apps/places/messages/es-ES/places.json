@@ -2834,7 +2834,8 @@
             "noTriggerPicked": "Elige al menos un disparador.",
             "triggerGone": "Nombra un disparador que ya no está. Desmárcalo.",
             "allExcluded": "Todo lo de ahí queda fuera.",
-            "mirrorNeedsTwo": "Elige al menos dos dispositivos a igualar."
+            "mirrorNeedsTwo": "Elige al menos dos dispositivos a igualar.",
+            "noTemperatureOff": "Elige una temperatura y un valor."
         },
         "notice": {
             "title": "Automatización: {name}"
@@ -3100,7 +3101,13 @@
             "lockAfter": "Cuando lleve abierta",
             "minutes": "Duración",
             "add": "Añadir",
-            "made": "Añadida como {name}. <open>Ábrela</open> para cambiarla."
+            "made": "Añadida como {name}. <open>Ábrela</open> para cambiarla.",
+            "orWhen": "O cuando",
+            "source": "Qué temperatura",
+            "direction": "Hacia dónde",
+            "above": "suba de",
+            "below": "baje de",
+            "value": "Temperatura"
         },
         "templates": {
             "autoOff": {
@@ -3117,6 +3124,10 @@
             "mirror": {
                 "title": "Sincronizar dispositivos",
                 "name": "Sincronizar {names}"
+            },
+            "temperatureOff": {
+                "aboveName": "Apagar {device} cuando {source} suba de {value}°",
+                "belowName": "Apagar {device} cuando {source} baje de {value}°"
             }
         },
         "settingOn": "{option} activado",

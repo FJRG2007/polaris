@@ -639,6 +639,7 @@ export function DevicePanel({
                                             <AutoOffShortcut
                                                 key={`${section}:${device.id}`}
                                                 device={device}
+                                                devices={devices}
                                                 canManage={canManage}
                                                 canControl={canControl}
                                             />

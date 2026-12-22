@@ -646,6 +646,22 @@ export function autoOffName(
     return name.slice(0, auto.LIMITS.name);
 }
 
+/** "Turn off Heater when Bedroom goes above 22°". */
+export function temperatureOffName(
+    device: { readonly name: string },
+    source: { readonly name: string },
+    direction: "above" | "below",
+    value: number,
+    t: PlacesTranslator
+): string {
+    const name = t(`automations.templates.temperatureOff.${direction}Name`, {
+        device: device.name,
+        source: source.name,
+        value
+    });
+    return name.slice(0, auto.LIMITS.name);
+}
+
 /** An offset's words for a sun sentence: whether there is one, how long and
  *  which way. */
 function offsetWords(
