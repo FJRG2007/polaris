@@ -110,6 +110,8 @@ export async function getAgentRun(ownerId: string, runId: string): Promise<Agent
 }
 
 export interface CreateRunInput {
+    /** The id to open it under, when what asks for it can ask twice. */
+    id?: string | null;
     repoId: string;
     trigger: AgentTrigger;
     execution: AgentExecution;
@@ -139,13 +141,16 @@ export interface CreateRunInput {
  * The raw token is returned here and nowhere else. Callers hand it straight to
  * whatever is about to run and never store it; what survives is the hash, so a
  * database dump cannot be replayed as a live run credential.
+ *
+ * Null when a run with the given `id` is already there.
  */
 export async function createAgentRun(
     input: CreateRunInput
-): Promise<{ id: string; token: string }> {
+): Promise<{ id: string; token: string } | null> {
     const token = generateToken();
-    const row = await prisma.agentRun.create({
+    const creating = prisma.agentRun.create({
         data: {
+            ...(input.id ? { id: input.id } : {}),
             repoId: input.repoId,
             trigger: input.trigger,
             execution: input.execution,
@@ -165,7 +170,12 @@ export async function createAgentRun(
         },
         select: { id: true }
     });
-    return { id: row.id, token };
+    try {
+        return { id: (await creating).id, token };
+    } catch (caught) {
+        if (input.id && (caught as { code?: string } | null)?.code === "P2002") return null;
+        throw caught;
+    }
 }
 
 /**

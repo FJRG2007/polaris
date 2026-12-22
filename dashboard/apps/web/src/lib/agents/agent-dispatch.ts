@@ -43,6 +43,8 @@ export interface DispatchInput {
         installationId: string;
     };
     trigger: AgentTrigger;
+    /** The run's own id, from `deliveryRunId`: asked for twice, it starts once. */
+    id?: string | null;
     /** What the agent is being asked to do. For a webhook this is the event
      *  payload, which the runtime knows how to read; for a manual run it is the
      *  operator's own words. */
@@ -67,7 +69,8 @@ export interface DispatchInput {
 
 export interface DispatchResult {
     /** Absent when nothing was opened - a usage ceiling refused the run before
-     *  there was one, which is not the same as a run that failed. */
+     *  there was one, which is not the same as a run that failed, or the same
+     *  delivery had already started it. */
     runId?: string;
     error?: string;
 }
@@ -115,7 +118,8 @@ export async function dispatchRun(input: DispatchInput): Promise<DispatchResult>
             "This model runs through Polaris, and GitHub's runners cannot reach this Polaris from the internet. Pick a model from an API key, or run this repository on your own runners.";
         return { error };
     }
-    const { id: runId } = await createAgentRun({
+    const opened = await createAgentRun({
+        id: input.id ?? null,
         repoId: input.repo.id,
         trigger: input.trigger,
         execution,
@@ -131,6 +135,8 @@ export async function dispatchRun(input: DispatchInput): Promise<DispatchResult>
         prNumber: input.prNumber ?? null,
         startedById: input.startedById ?? null
     });
+    if (!opened) return {};
+    const { id: runId } = opened;
 
     try {
         if (execution === "server") {

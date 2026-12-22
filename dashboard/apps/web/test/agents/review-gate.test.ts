@@ -15,11 +15,16 @@ const mocks = vi.hoisted(() => ({
     reviewedPushes: vi.fn(),
     mentionsThisHour: vi.fn(),
     pushedFiles: vi.fn(),
+    movedReviewWords: vi.fn(),
     pullRequests: true
 }));
 
 vi.mock("@polaris/db", () => ({ prisma: {} }));
-vi.mock("@/lib/automations/code-events", () => ({ announceRepoEvent: async () => false }));
+vi.mock("@/lib/automations/code-events", () => ({
+    announceRepoEvent: async () => false,
+    repoEvent: () => ({ name: "code.pull-request-opened", payload: { repoId: "repo-1" } })
+}));
+vi.mock("@/lib/code-review/review-words", () => ({ movedReviewWords: mocks.movedReviewWords }));
 vi.mock("@/lib/agents/agent-run-service", () => ({
     finishAgentRun: vi.fn(),
     sweepStaleRuns: vi.fn(async () => 0),
@@ -51,6 +56,8 @@ vi.mock("@/lib/agents/review-gate", () => ({
 
 import { handleAgentWebhook } from "@/lib/agents/agent-webhook";
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
 const rule = (trigger: string) => ({
     trigger,
     target: "run",
@@ -63,9 +70,11 @@ const rule = (trigger: string) => ({
 function prEvent(
     action: string,
     pr: Record<string, unknown> = {},
-    extra: Record<string, unknown> = {}
+    extra: Record<string, unknown> = {},
+    delivery: string | null = null
 ) {
     return handleAgentWebhook({
+        delivery,
         event: "pull_request",
         appHandle: "polaris",
         payload: {
@@ -126,6 +135,7 @@ beforeEach(() => {
     mocks.pullRequests = true;
     mocks.dispatchRun.mockResolvedValue({ runId: "run-1" });
     mocks.reviewedPushes.mockResolvedValue(0);
+    mocks.movedReviewWords.mockResolvedValue([]);
     mocks.mentionsThisHour.mockResolvedValue(0);
     vi.stubGlobal("fetch", fetchMock);
     fetchMock.mockReset();
@@ -267,6 +277,42 @@ describe("the switch, not a rule", () => {
         withRules(reviewRule, rule("pr.opened"));
         expect(await prEvent("opened")).toEqual(["run-1"]);
         expect(mocks.dispatchRun).toHaveBeenCalledTimes(1);
+    });
+
+    it("gives the review what the old rules asked it to look at", async () => {
+        withRules(
+            { ...reviewRule, instructions: "Check the tests." },
+            { ...rule("pr.opened"), mode: "IncrementalReview", instructions: "Be brief." },
+            { ...reviewRule, instructions: "Not here.", condition: '{"branches":["dev"]}' },
+            { ...rule("pr.updated"), mode: "Review", instructions: "Not now." }
+        );
+        mocks.movedReviewWords.mockResolvedValue(["Mind the migrations.", "Be brief."]);
+        expect(await prEvent("opened")).toEqual(["run-1"]);
+        expect(mocks.dispatchRun).toHaveBeenCalledTimes(1);
+        expect(mocks.dispatchRun.mock.calls[0]?.[0].instructions).toBe(
+            "Check the tests.\n\nBe brief.\n\nMind the migrations."
+        );
+    });
+
+    it("reviews without the words of an automation it cannot read", async () => {
+        const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+        withRules({ ...reviewRule, instructions: "Check the tests." });
+        mocks.movedReviewWords.mockRejectedValue(new Error("away"));
+        expect(await prEvent("opened")).toEqual(["run-1"]);
+        expect(mocks.dispatchRun.mock.calls[0]?.[0].instructions).toBe("Check the tests.");
+        logged.mockRestore();
+    });
+
+    it("asks for the same run when GitHub sends a delivery again, and another for the next", async () => {
+        withRules({ ...rule("pr.opened"), id: "rule-1", mode: "Plan" });
+        await prEvent("opened", {}, {}, "delivery-1");
+        await prEvent("opened", {}, {}, "delivery-1");
+        await prEvent("opened", {}, {}, "delivery-2");
+        const ids = mocks.dispatchRun.mock.calls.map(([input]) => input.id);
+        expect(ids).toHaveLength(6);
+        expect(ids.slice(2, 4)).toEqual(ids.slice(0, 2));
+        expect(new Set(ids).size).toBe(4);
+        for (const id of ids) expect(id).toMatch(UUID);
     });
 
     it("keeps the rules that ask for something else, beside the review", async () => {

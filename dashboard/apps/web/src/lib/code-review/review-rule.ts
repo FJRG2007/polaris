@@ -24,7 +24,7 @@ export const REVIEW_TRIGGERS = [
 
 const REVIEW_MODES: readonly string[] = [REVIEW_MODE, "IncrementalReview"];
 
-export function isReviewTrigger(trigger: string): boolean {
+export function isReviewTrigger(trigger: string): trigger is (typeof REVIEW_TRIGGERS)[number] {
     return (REVIEW_TRIGGERS as readonly string[]).includes(trigger);
 }
 

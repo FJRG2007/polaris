@@ -10,6 +10,7 @@
 
 import Link from "next/link";
 import { runAction } from "@/lib/run-action";
+import { useRouter } from "next/navigation";
 import { reviewRuns } from "../agent-polls";
 import { RunGroupRow, RunRow } from "./run-row";
 import { History, Pause, Play } from "lucide-react";
@@ -87,6 +88,7 @@ export function RunsView({
     runId: string | null;
 }) {
     const t = useTranslations("agents");
+    const router = useRouter();
     const table = usePagedTable<ReviewRun, RunsFilter>({
         cacheKey: `code-review-runs:${runId ?? ""}`,
         load,
@@ -120,13 +122,15 @@ export function RunsView({
     const [quiet, setQuiet] = useState(false);
     const loading = useRef(list.loading);
     loading.current = list.loading;
+    const unread = useRef(false);
+    unread.current = list.error !== null;
     const live = list.items.some((run) => !isTerminalRunState(run.state));
     useEffect(
         () =>
             pollWhileVisible(
                 () => {
                     if (loading.current) return;
-                    setQuiet(true);
+                    setQuiet(!unread.current);
                     void refresh().finally(() => setQuiet(false));
                 },
                 live ? LIVE_MS : IDLE_MS
@@ -134,11 +138,15 @@ export function RunsView({
         [live, refresh]
     );
 
-    const press = (run: ReviewRun, action: () => Promise<{ error?: string }>) => {
+    const press = (run: ReviewRun, action: () => Promise<{ runId?: string; error?: string }>) => {
         if (busy.has(run.id)) return;
         setError(null);
         setBusy((current) => new Set(current).add(run.id));
         void runAction(action, setError).then(async (result) => {
+            if (runId && result?.runId) {
+                router.push(`/polar/settings/code-review/runs?run=${result.runId}`);
+                return;
+            }
             if (result?.error) setError(result.error);
             await refresh();
             setBusy((current) => {
@@ -176,7 +184,7 @@ export function RunsView({
     );
     const state = {
         narrowed: table.narrowed,
-        settled: table.settled,
+        settled: table.settled || quiet,
         list: { ...list, items: entries, loading: list.loading && !quiet }
     };
     const now = Date.now();

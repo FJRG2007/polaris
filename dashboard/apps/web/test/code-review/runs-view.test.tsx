@@ -10,14 +10,15 @@ import type { ComponentProps } from "react";
 import { MessagesWrapper } from "../setup/i18n";
 import type { ReviewRun } from "@/lib/code-review/run-list";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 const mocks = vi.hoisted(() => ({
+    push: vi.fn(),
     reviewRuns: vi.fn(),
     retry: vi.fn(async () => ({ runId: "run-new" }) as { runId?: string; error?: string })
 }));
 vi.mock("next/navigation", () => ({
-    useRouter: () => ({ refresh: () => {}, push: () => {} }),
+    useRouter: () => ({ refresh: () => {}, push: mocks.push }),
     usePathname: () => "/polar/settings/code-review/runs"
 }));
 vi.mock("@/components/polar/polar-state", () => ({ usePolarAllowed: () => true }));
@@ -135,6 +136,34 @@ describe("the runs", () => {
         expect(screen.getByText("Show every run").getAttribute("href")).toBe(
             "/polar/settings/code-review/runs"
         );
+    });
+
+    it("goes to the run a retry started from a run shown alone", async () => {
+        mocks.reviewRuns.mockResolvedValue({ items: [broke("h")], next: null });
+        show({ runId: "h" });
+        fireEvent.click(await screen.findByLabelText("Retry"));
+        await waitFor(() =>
+            expect(mocks.push).toHaveBeenCalledWith("/polar/settings/code-review/runs?run=run-new")
+        );
+        fireEvent.click(screen.getByLabelText("Retry"));
+        expect(mocks.retry).toHaveBeenCalledTimes(1);
+    });
+
+    it("keeps saying there are no runs while it looks again", async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        try {
+            mocks.reviewRuns.mockResolvedValue({ items: [], next: null });
+            const { container } = show({ runId: "i" });
+            const gone = await screen.findByText("That run is no longer here");
+            mocks.reviewRuns.mockReturnValue(new Promise(() => {}));
+            const before = mocks.reviewRuns.mock.calls.length;
+            await act(() => vi.advanceTimersByTimeAsync(31_000));
+            expect(mocks.reviewRuns.mock.calls.length).toBeGreaterThan(before);
+            expect(gone.isConnected).toBe(true);
+            expect(container.querySelector("table")).toBeNull();
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it("says when the list could not be read, with a way to ask again", async () => {

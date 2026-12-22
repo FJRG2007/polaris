@@ -30,11 +30,17 @@ any pull request opened after it.
    automation it became, starts no second one. Rules that ask for anything else
    still run. Nothing stored was changed, so every such repository reviews again
    with the update alone.
+   The run's id is taken from GitHub's delivery id, so a delivery sent again
+   finds its run already there. What a leftover rule or its automation says to
+   look at goes into that one review.
 
 - `dashboard/apps/web/src/lib/agents/agent-webhook.ts`
+- `dashboard/apps/web/src/lib/agents/delivery-run.ts`
+- `dashboard/apps/web/src/lib/code-review/review-words.ts`
 - `dashboard/apps/web/src/lib/code-review/review-rule.ts`
 - `dashboard/apps/web/src/lib/automations/nodes/agent-node.ts`
 - Test: `dashboard/apps/web/test/agents/review-gate.test.ts`
+- Test: `dashboard/apps/web/test/agents/delivery-run.test.ts`
 
 ## Not verified
 
