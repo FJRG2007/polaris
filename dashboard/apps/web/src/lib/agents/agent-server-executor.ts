@@ -18,6 +18,7 @@
  * and both the clone credential and the run token are credentials.
  */
 
+import { availableParallelism } from "node:os";
 import { appBaseUrl } from "@/lib/domain-service";
 import { HostdPorts } from "@/lib/deploy/ports-hostd";
 import { markRunStarted } from "@/lib/agents/agent-run-service";
@@ -60,6 +61,11 @@ export interface StartServerRunInput {
  * through the control plane from inside, and holding this call open for an hour
  * would tie a request to the length of a run.
  */
+/** What one run may take, so a burst of reviews cannot starve the machine the
+ *  dashboard runs on. A CPU limit above the machine's own count is refused. */
+const RUN_MEMORY_MB = 6144;
+const RUN_CPUS = 2;
+
 export async function startServerRun(input: StartServerRunInput): Promise<void> {
     const owner = input.repoFullName.split("/")[0] ?? "";
     const token = await githubAppInstallationToken(owner);
@@ -114,7 +120,9 @@ export async function startServerRun(input: StartServerRunInput): Promise<void> 
                 networks: [],
                 // Never restarted. A run exists once; bringing it back would replay
                 // whatever it had already done with a token that no longer works.
-                restart: "no"
+                restart: "no",
+                cpus: Math.min(RUN_CPUS, availableParallelism()),
+                memoryMb: RUN_MEMORY_MB
             }
         ],
         volumes: [],
