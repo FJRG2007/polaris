@@ -60,7 +60,8 @@ export function TimeoutDialog({
                                 key={minutes}
                                 type="button"
                                 size="sm"
-                                variant={usual === minutes ? "secondary" : "outline"}
+                                variant="outline"
+                                className={usual === minutes ? "border-primary bg-primary/10" : undefined}
                                 aria-pressed={usual === minutes}
                                 onClick={() => setUsual(minutes)}
                             >
@@ -70,7 +71,8 @@ export function TimeoutDialog({
                         <ui.Button
                             type="button"
                             size="sm"
-                            variant={usual === null ? "secondary" : "outline"}
+                            variant="outline"
+                            className={usual === null ? "border-primary bg-primary/10" : undefined}
                             aria-pressed={usual === null}
                             onClick={() => setUsual(null)}
                         >
