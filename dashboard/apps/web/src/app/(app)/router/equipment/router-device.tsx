@@ -14,7 +14,6 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { EquipmentSummary } from "@/lib/router/equipment/schema";
 import type { RosStatus } from "@/lib/router/equipment/routeros";
 import type { EquipmentReading } from "@/lib/router/equipment/service";
-import * as actions from "../reads";
 import { fetchReading, readingKey } from "./equipment-reading";
 
 /** How often the router is read again while the page is in view. */

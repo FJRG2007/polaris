@@ -12,7 +12,6 @@ import * as ui from "@polaris/ui";
 import { Field } from "../router-field";
 import { SystemLog } from "./system-log";
 import { formatBytes } from "@polaris/core";
-import * as actions from "./system-actions";
 import { SystemUsers } from "./system-users";
 import { ReadFailure } from "../read-failure";
 import { NoticeLine, type Notice } from "./system-notice";

@@ -6,7 +6,6 @@ import * as reads from "../reads";
 import { useState } from "react";
 import * as ui from "@polaris/ui";
 import { formatBytes } from "@polaris/core";
-import * as actions from "./system-actions";
 import { ReadFailure } from "../read-failure";
 import { useConfirm } from "@/components/confirm-dialog";
 import { useVpnRead } from "@/app/(app)/vpn/use-vpn-read";

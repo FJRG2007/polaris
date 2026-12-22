@@ -21,7 +21,6 @@ import { ClientSheet } from "./client-sheet";
 import { ReadFailure } from "../read-failure";
 import { NetworkSelect } from "../network-select";
 import { PoliciesDialog } from "./policy-dialog";
-import * as equipment from "../equipment/actions";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { RelativeTime } from "@/components/relative-time";
 import { useVpnRead } from "@/app/(app)/vpn/use-vpn-read";

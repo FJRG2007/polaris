@@ -2,7 +2,6 @@
 
 import * as reads from "../reads";
 import { useMemo } from "react";
-import * as equipment from "../reads";
 import { fetchReading, readingKey } from "./equipment-reading";
 import { useVpnRead } from "@/app/(app)/vpn/use-vpn-read";
 import type { RosPort } from "@/lib/router/equipment/routeros";
