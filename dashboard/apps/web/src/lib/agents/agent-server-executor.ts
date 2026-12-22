@@ -18,6 +18,7 @@
  * and both the clone credential and the run token are credentials.
  */
 
+import { availableParallelism } from "node:os";
 import { appBaseUrl } from "@/lib/domain-service";
 import { HostdPorts } from "@/lib/deploy/ports-hostd";
 import { markRunStarted } from "@/lib/agents/agent-run-service";
@@ -60,6 +61,11 @@ export interface StartServerRunInput {
  * through the control plane from inside, and holding this call open for an hour
  * would tie a request to the length of a run.
  */
+/** What one run may take, so a burst of reviews cannot starve the machine the
+ *  dashboard runs on. A CPU limit above the machine's own count is refused. */
+const RUN_MEMORY_MB = 6144;
+const RUN_CPUS = 2;
+
 export async function startServerRun(input: StartServerRunInput): Promise<void> {
     const owner = input.repoFullName.split("/")[0] ?? "";
     const token = await githubAppInstallationToken(owner);
@@ -72,6 +78,12 @@ export async function startServerRun(input: StartServerRunInput): Promise<void> 
     const apiUrl = (await appBaseUrl()).replace(/\/+$/, "");
     const name = containerNameFor(input.runId);
     const ports = new HostdPorts();
+
+    // Room for this one: a burst of runs ends faster than the clock sweeps them.
+    const { reapLeftoverContainers } = await import("@/lib/agents/leftover-containers");
+    await reapLeftoverContainers(new Date(), { only: "run", graceMs: 60_000 }).catch((error) =>
+        console.error("polaris: could not clear finished runs:", error)
+    );
 
     await ports.composeUp({
         project: name,
@@ -108,7 +120,9 @@ export async function startServerRun(input: StartServerRunInput): Promise<void> 
                 networks: [],
                 // Never restarted. A run exists once; bringing it back would replay
                 // whatever it had already done with a token that no longer works.
-                restart: "no"
+                restart: "no",
+                cpus: Math.min(RUN_CPUS, availableParallelism()),
+                memoryMb: RUN_MEMORY_MB
             }
         ],
         volumes: [],

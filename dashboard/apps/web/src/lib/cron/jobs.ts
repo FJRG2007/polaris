@@ -1192,6 +1192,13 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         run: evaluateAlarms
     },
     {
+        key: "agent-pressure",
+        everyMs: MINUTE,
+        // Leased so two processes do not each stop a run for the same minute.
+        leaseMs: 2 * MINUTE,
+        run: async () => (await import("@/lib/agents/run-admission")).relieveHost()
+    },
+    {
         key: "private-networks",
         // Ten minutes. An update recreates the edge without its attachments to the
         // private networks, and until this runs a service with its port closed in
