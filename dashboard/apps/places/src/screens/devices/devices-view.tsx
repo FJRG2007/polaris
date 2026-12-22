@@ -133,7 +133,7 @@ export function DevicesView({
     canControl,
     canManage,
     section = "devices",
-    initialAccount,
+    initialAccount = null,
     initialDevice = null
 }: {
     places: readonly PlaceView[];
