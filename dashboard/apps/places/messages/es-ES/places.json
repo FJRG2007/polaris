@@ -859,7 +859,26 @@
         "thinqCannot": "A un aparato LG no se le puede pedir eso",
         "profileValue": "Ese valor no es uno que acepte este dispositivo",
         "badStretch": "Eso no es un tramo de tiempo",
-        "longStretch": "Ese tramo es demasiado largo"
+        "longStretch": "Ese tramo es demasiado largo",
+        "tvChoose": "Elige el televisor que quieres conectar.",
+        "tvSayKeyOrApp": "Di qué tecla pulsar o qué app abrir.",
+        "tvCannot": "A un televisor no se le puede pedir eso.",
+        "tvNotPairedYet": "Este televisor todavía no está emparejado.",
+        "tvNotPaired": "Este televisor no está emparejado. Vuelve a conectarlo.",
+        "tvOwnNetwork": "Un televisor siempre está en tu propia red.",
+        "tvPairAgain": "El televisor ya no acepta esta conexión. Emparéjalo de nuevo.",
+        "tvNoAnswer": "El televisor no ha respondido.",
+        "tvNotRoku": "Eso no es un Roku.",
+        "tvNoKey": "Este televisor no tiene esa tecla.",
+        "tvNoApp": "Este televisor no tiene esa app.",
+        "tvAppNotOpened": "El televisor no ha abierto esa app.",
+        "tvNoPairing": "El televisor no ha empezado a emparejar. Comprueba que está encendido y en la misma red (puerto 6467).",
+        "tvPairingRanOut": "El emparejamiento ha caducado. Empieza de nuevo.",
+        "tvCodeMismatch": "Ese código no coincide con el del televisor.",
+        "tvCodeRefused": "El televisor no ha aceptado ese código. Empieza de nuevo.",
+        "tvNoApps": "Ese televisor todavía no ha dicho qué apps tiene",
+        "tvNotThatApp": "Ese televisor no tiene esa app",
+        "tvPowerUnknown": "El televisor no ha dicho si está encendido."
     },
     "connections": {
         "nuki-web": {
@@ -1398,6 +1417,41 @@
                     "placeholder": "192.168.1.40, 192.168.1.41"
                 }
             }
+        },
+        "androidtv": {
+            "label": "Google TV y Android TV",
+            "summary": "Controla un TCL, Sony, Philips o cualquier Google TV o Android TV desde Places: encendido, volumen, apps y mando.",
+            "note": "Funciona como la app de Google TV del móvil, directo por tu red. El televisor debe estar encendido y en la misma red que Polaris. Polaris no puede encender un televisor del todo apagado: sí apagarlo, pulsar sus teclas y abrir sus apps.",
+            "steps": {
+                "s0": "Enciende el televisor y conéctalo a la misma red que Polaris.",
+                "s1": "Elígelo de la lista o escribe su dirección y pulsa Emparejar. En el televisor aparece un código de seis caracteres."
+            },
+            "fields": {
+                "host": {
+                    "label": "Dirección",
+                    "hint": "Deja la dirección del televisor que Polaris encontró, o escríbela.",
+                    "placeholder": "192.168.1.50"
+                }
+            },
+            "pairing": {
+                "prompt": "Escribe el código que se ve en la pantalla del televisor."
+            }
+        },
+        "roku": {
+            "label": "Roku y Roku TV",
+            "summary": "Controla un Roku, o un Roku TV de TCL, Hisense u Onn, desde Places: encendido, apps y mando.",
+            "note": "Roku responde en tu red sin emparejar nada. En los ajustes del televisor, Red, Control por apps móviles no debe estar en Desactivado.",
+            "steps": {
+                "s0": "Enciende el televisor y conéctalo a la misma red que Polaris.",
+                "s1": "Elígelo de la lista o escribe su dirección."
+            },
+            "fields": {
+                "host": {
+                    "label": "Dirección",
+                    "hint": "Deja la dirección del Roku que Polaris encontró, o escríbela.",
+                    "placeholder": "192.168.1.50"
+                }
+            }
         }
     },
     "machinePicker": {
@@ -1702,7 +1756,8 @@
             "appliance": "Electrodoméstico",
             "litter": "Arenero",
             "machine": "Electrodoméstico",
-            "equipment": "Electrodoméstico"
+            "equipment": "Electrodoméstico",
+            "tv": "Televisor"
         },
         "groups": {
             "lock": "Puertas",
@@ -1718,7 +1773,8 @@
             "appliance": "Cocina",
             "litter": "Gatos",
             "machine": "Electrodomésticos",
-            "equipment": "Electrodomésticos"
+            "equipment": "Electrodomésticos",
+            "tv": "Televisores"
         },
         "states": {
             "locked": "Cerrada",
@@ -1764,7 +1820,9 @@
             "pause": "Pausar",
             "resume": "Seguir",
             "dump": "Vaciar arena",
-            "reset-deodorizer": "Ambientador nuevo"
+            "reset-deodorizer": "Ambientador nuevo",
+            "press": "Pulsar tecla",
+            "launch": "Abrir app"
         },
         "via": {
             "polaris": "desde Polaris",
@@ -2117,7 +2175,18 @@
                 "VERY_BAD": "Muy mala",
                 "monitoringEnabled": "Control del aire",
                 "ON_WORKING": "Mientras funciona",
-                "ALWAYS": "Siempre"
+                "ALWAYS": "Siempre",
+                "volume": "Volumen",
+                "muted": "Mudo",
+                "app": "App",
+                "playing": "En pantalla",
+                "youtube": "YouTube",
+                "netflix": "Netflix",
+                "prime_video": "Prime Video",
+                "disney_plus": "Disney Plus",
+                "spotify": "Spotify",
+                "plex": "Plex",
+                "settings": "Ajustes"
             }
         }
     },
@@ -2320,6 +2389,43 @@
             "none": "Este aparato no tiene nada que se pueda ajustar desde aquí.",
             "apply": "Fijar",
             "number": "Nuevo valor de {name}"
+        },
+        "tv": {
+            "ok": "OK",
+            "input": "Entrada",
+            "inputPlaceholder": "Cambiar a...",
+            "app": "App",
+            "appPlaceholder": "Abrir...",
+            "inputs": {
+                "tv": "TV",
+                "hdmi1": "HDMI 1",
+                "hdmi2": "HDMI 2",
+                "hdmi3": "HDMI 3",
+                "hdmi4": "HDMI 4"
+            },
+            "keys": {
+                "back": "Atrás",
+                "up": "Arriba",
+                "home": "Inicio",
+                "left": "Izquierda",
+                "ok": "OK",
+                "right": "Derecha",
+                "menu": "Menú",
+                "down": "Abajo",
+                "play_pause": "Reproducir/pausa",
+                "volume_down": "Bajar volumen",
+                "mute": "Silenciar",
+                "volume_up": "Subir volumen",
+                "rewind": "Rebobinar",
+                "forward": "Avanzar",
+                "channel_up": "Subir canal",
+                "channel_down": "Bajar canal",
+                "input_tv": "TV",
+                "input_hdmi1": "HDMI 1",
+                "input_hdmi2": "HDMI 2",
+                "input_hdmi3": "HDMI 3",
+                "input_hdmi4": "HDMI 4"
+            }
         }
     },
     "roomsDialog": {
@@ -2969,8 +3075,11 @@
                 "appliance": "{count, plural, one {# electrodoméstico} other {# electrodomésticos}}",
                 "litter": "{count, plural, one {# arenero} other {# areneros}}",
                 "machine": "{count, plural, one {# electrodoméstico del hogar} other {# electrodomésticos del hogar}}",
-                "equipment": "{count, plural, one {# electrodoméstico del hogar} other {# electrodomésticos del hogar}}"
-            }
+                "equipment": "{count, plural, one {# electrodoméstico del hogar} other {# electrodomésticos del hogar}}",
+                "tv": "{count, plural, one {# televisor} other {# televisores}}"
+            },
+            "key": "Tecla",
+            "app": "App"
         },
         "log": {
             "title": "Qué hizo",

@@ -40,6 +40,7 @@ import { MATTER, matterDriver } from "./drivers/matter";
 import { PHILIPS_DYNALITE, philipsDynaliteDriver } from "./drivers/philips-dynalite";
 import { SHELLY_LOCAL, shellyLocalDriver } from "./drivers/shelly-local";
 import { GREE_LOCAL, greeLocalDriver } from "./drivers/gree-local";
+import { ANDROID_TV, ROKU_TV, androidTvDriver, rokuDriver } from "./drivers/tv";
 import { MIDEA_LAN, mideaLanDriver } from "./drivers/midea-lan";
 import { PHILIPS_COAP, philipsCoapDriver } from "./drivers/philips-coap";
 import { PHILIPS_CLOUD, philipsCloudDriver } from "./drivers/philips-cloud";
@@ -80,7 +81,9 @@ const BUILT: Readonly<Record<string, DeviceDriver>> = {
     [MIDEA_LAN]: mideaLanDriver,
     [PHILIPS_COAP]: philipsCoapDriver,
     [PHILIPS_CLOUD]: philipsCloudDriver,
-    [PHILIPS_DYNALITE]: philipsDynaliteDriver
+    [PHILIPS_DYNALITE]: philipsDynaliteDriver,
+    [ANDROID_TV]: androidTvDriver,
+    [ROKU_TV]: rokuDriver
 };
 
 /** The drivers as everything here uses them: an address field may hold a MAC,
