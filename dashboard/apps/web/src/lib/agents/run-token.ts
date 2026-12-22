@@ -40,7 +40,10 @@ export async function linkedReadToken(
     if (!scoped || linked.length === 0) return null;
     const mint = async (repositories: readonly string[]): Promise<string | null> => {
         try {
-            return await githubAppInstallationToken(scoped.owner, { ...scoped.scope, repositories });
+            return await githubAppInstallationToken(scoped.owner, {
+                ...scoped.scope,
+                repositories
+            });
         } catch (error) {
             if (error instanceof GitHubStatusError && error.status === 422) return null;
             throw error;

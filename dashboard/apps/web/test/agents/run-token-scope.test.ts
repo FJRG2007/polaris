@@ -54,12 +54,25 @@ let asked: Asked[] = [];
 let unreachable: string[] = [];
 let failure: number | null = null;
 
-function repository(push = "restricted", linkedRepos: string[] = [], permissions: object = GRANTED): void {
-    mocks.repo.mockResolvedValue({ repoFullName: "acme/site", ownerId: "owner-1", push, review: null });
+function repository(
+    push = "restricted",
+    linkedRepos: string[] = [],
+    permissions: object = GRANTED
+): void {
+    mocks.repo.mockResolvedValue({
+        repoFullName: "acme/site",
+        ownerId: "owner-1",
+        push,
+        review: null
+    });
     mocks.review.mockResolvedValue({ linkedRepos });
     mocks.state.mockResolvedValue({
         hasSecret: true,
-        config: { method: "app", appId: "1", installations: [{ id: 7, login: "acme", permissions }] }
+        config: {
+            method: "app",
+            appId: "1",
+            installations: [{ id: 7, login: "acme", permissions }]
+        }
     });
 }
 
@@ -67,7 +80,9 @@ function ask(body?: unknown, query = ""): Promise<Response> {
     return POST(
         new Request(`https://polaris.example.test/api/agents/github/installation-token${query}`, {
             method: "POST",
-            ...(body === undefined ? {} : { body: typeof body === "string" ? body : JSON.stringify(body) })
+            ...(body === undefined
+                ? {}
+                : { body: typeof body === "string" ? body : JSON.stringify(body) })
         })
     );
 }
@@ -89,7 +104,11 @@ beforeEach(() => {
     unreachable = [];
     failure = null;
     repository();
-    mocks.authenticate.mockResolvedValue({ runId: "run-1", repoId: "repo-1", repoFullName: "acme/site" });
+    mocks.authenticate.mockResolvedValue({
+        runId: "run-1",
+        repoId: "repo-1",
+        repoFullName: "acme/site"
+    });
     mocks.secret.mockResolvedValue(JSON.stringify({ pem: PEM }));
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
@@ -142,9 +161,14 @@ describe("the token route", () => {
 
     it("reaches the linked repositories asked for, read only", async () => {
         repository("restricted", ["shared", "acme/design"]);
-        const response = await ask({ permissions: { contents: "read" } }, "?repos=site,shared,secret,site");
+        const response = await ask(
+            { permissions: { contents: "read" } },
+            "?repos=site,shared,secret,site"
+        );
         expect(await response.json()).toEqual({ token: "token-site+shared" });
-        expect(asked).toEqual([{ repositories: ["site", "shared"], permissions: { contents: "read" } }]);
+        expect(asked).toEqual([
+            { repositories: ["site", "shared"], permissions: { contents: "read" } }
+        ]);
     });
 
     it("never reaches a linked repository with a write token", async () => {
@@ -156,7 +180,10 @@ describe("the token route", () => {
     it("leaves out a linked repository the installation does not reach", async () => {
         repository("restricted", ["shared", "gone"]);
         unreachable = ["gone"];
-        const response = await ask({ permissions: { contents: "read" } }, "?repos=site,shared,gone");
+        const response = await ask(
+            { permissions: { contents: "read" } },
+            "?repos=site,shared,gone"
+        );
         expect(await response.json()).toEqual({ token: "token-site+shared" });
     });
 
@@ -192,7 +219,10 @@ describe("a server run's container", () => {
         const env = await start();
         expect(env.GH_TOKEN).toBe("token-site");
         expect(env.POLARIS_LINKED_READ_TOKEN).toBe("token-site+shared");
-        expect(asked[1]).toEqual({ repositories: ["site", "shared"], permissions: { contents: "read" } });
+        expect(asked[1]).toEqual({
+            repositories: ["site", "shared"],
+            permissions: { contents: "read" }
+        });
     });
 
     it("says the App does not reach the repository instead of a bare status", async () => {

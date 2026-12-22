@@ -61,7 +61,8 @@ export async function POST(request: Request): Promise<Response> {
 
     const repo = await runTokens.runRepository(caller.repoId);
     // i18n-ignore read by a machine, not shown to a person
-    if (!repo) return Response.json({ error: "this repository is not set up here" }, { status: 404 });
+    if (!repo)
+        return Response.json({ error: "this repository is not set up here" }, { status: 404 });
 
     const allowed = scoping.runPermissions(repo.push);
     const permissions = body.permissions
@@ -73,7 +74,9 @@ export async function POST(request: Request): Promise<Response> {
     }
 
     try {
-        const linked = scoping.readsContentsOnly(permissions) ? await linkedAsked(request, repo) : [];
+        const linked = scoping.readsContentsOnly(permissions)
+            ? await linkedAsked(request, repo)
+            : [];
         const token =
             (await runTokens.linkedReadToken(repo.repoFullName, linked).catch((error) => {
                 console.error(`[agent-run] linked repositories of ${repo.repoFullName}:`, error);

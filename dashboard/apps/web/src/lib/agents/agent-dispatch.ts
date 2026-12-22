@@ -106,7 +106,9 @@ export async function dispatchRun(input: DispatchInput): Promise<DispatchResult>
     // Refused here, in words, rather than as a job that starts and cannot connect.
     if (isInstanceModel(model) && execution === "actions" && !(await publicAppUrl())) {
         // i18n-ignore stored with the run and said in the reader's words by lib/agents/words.ts
-        return { error: "This model runs through Polaris, and GitHub's runners cannot reach this Polaris from the internet. Pick a model from an API key, or run this repository on your own runners." };
+        return {
+            error: "This model runs through Polaris, and GitHub's runners cannot reach this Polaris from the internet. Pick a model from an API key, or run this repository on your own runners."
+        };
     }
     const { id: runId, token } = await createAgentRun({
         repoId: input.repo.id,
