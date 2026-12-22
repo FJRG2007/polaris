@@ -6,6 +6,7 @@
  * first, so a change that cuts Polaris off puts itself back.
  */
 
+import * as reads from "../reads";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as ui from "@polaris/ui";
@@ -63,12 +64,12 @@ export function NetworksPanel({
     const t = useTranslations("router");
     const read = useVpnRead(
         `router:equipment:networks:${routerId}`,
-        () => actions.readNetworkPlanAction({ id: routerId }),
+        () => reads.readNetworkPlanAction({ id: routerId }),
         t("errors.generic")
     );
     const joins = useVpnRead(
         `router:equipment:joins:${routerId}`,
-        () => actions.readJoinAlertsAction({ id: routerId }),
+        () => reads.readJoinAlertsAction({ id: routerId }),
         t("errors.generic")
     );
     const [passwords, setPasswords] = useState<Record<string, string>>({});
@@ -120,7 +121,9 @@ export function NetworksPanel({
     const needsTrunk = plan !== null && wifiWithoutTrunk(plan);
     /** Networks whose Wi-Fi password was typed before the screen was left. */
     const retype =
-        dirty && draft ? draft.networks.filter((one) => needsWifiPassword(one.wifi) && !kept.has(one.id)) : [];
+        dirty && draft
+            ? draft.networks.filter((one) => needsWifiPassword(one.wifi) && !kept.has(one.id))
+            : [];
     const savedText = new Map(saved?.networks.map((one) => [one.id, JSON.stringify(one)]));
     const waiting = (network: RouterNetwork) =>
         dirty && savedText.get(network.id) !== JSON.stringify(network);
@@ -322,7 +325,11 @@ export function NetworksPanel({
                     {plan && !plan.networks.some((one) => one.homeAutomation) ? (
                         <AddNetwork
                             full={plan.networks.length >= MAX_NETWORKS}
-                            href={networkHref(routerId, "new", { home: true, homeView: homeAutomationOnly, back })}
+                            href={networkHref(routerId, "new", {
+                                home: true,
+                                homeView: homeAutomationOnly,
+                                back
+                            })}
                             icon={<Wifi className="size-4" aria-hidden />}
                             label={t("equipment.addHomeAutomation")}
                         />
@@ -330,7 +337,10 @@ export function NetworksPanel({
                     {homeAutomationOnly ? null : (
                         <AddNetwork
                             full={!plan || plan.networks.length >= MAX_NETWORKS}
-                            href={networkHref(routerId, "new", { homeView: homeAutomationOnly, back })}
+                            href={networkHref(routerId, "new", {
+                                homeView: homeAutomationOnly,
+                                back
+                            })}
                             icon={<Plus className="size-4" aria-hidden />}
                             label={t("addNetwork")}
                         />
@@ -381,7 +391,10 @@ export function NetworksPanel({
                             <Link
                                 className="min-w-0 truncate rounded-sm text-start font-medium hover:underline focus-visible:outline-2 focus-visible:outline-ring"
                                 title={network.name}
-                                href={networkHref(routerId, network.id, { homeView: homeAutomationOnly, back })}
+                                href={networkHref(routerId, network.id, {
+                                    homeView: homeAutomationOnly,
+                                    back
+                                })}
                             >
                                 {network.name}
                             </Link>
@@ -442,7 +455,12 @@ export function NetworksPanel({
                                     title={t("edit")}
                                     asChild
                                 >
-                                    <Link href={networkHref(routerId, network.id, { homeView: homeAutomationOnly, back })}>
+                                    <Link
+                                        href={networkHref(routerId, network.id, {
+                                            homeView: homeAutomationOnly,
+                                            back
+                                        })}
+                                    >
                                         <Pencil className="size-4" aria-hidden />
                                     </Link>
                                 </ui.Button>

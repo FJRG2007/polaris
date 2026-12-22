@@ -2,6 +2,7 @@
 
 /** The accounts that can sign in to a router: added, moved between groups, given a new password, removed. */
 
+import * as reads from "../reads";
 import { useState } from "react";
 import * as ui from "@polaris/ui";
 import type { UsersView } from "@/lib/router/equipment/system-service";
@@ -32,7 +33,7 @@ export function SystemUsers({ routerId }: { routerId: string }) {
     const [confirm, confirmElement] = useConfirm();
     const read = useVpnRead(
         `router:system:users:${routerId}`,
-        () => actions.readUsersAction({ routerId }),
+        () => reads.readUsersAction({ routerId }),
         t("errors.generic")
     );
     const [adding, setAdding] = useState(false);

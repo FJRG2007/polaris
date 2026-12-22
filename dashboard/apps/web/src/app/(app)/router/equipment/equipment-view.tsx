@@ -12,6 +12,8 @@
 
 import * as ui from "@polaris/ui";
 import * as actions from "./actions";
+import * as reads from "../reads";
+import { fetchReading, readingKey } from "./equipment-reading";
 import { useVpnRead } from "@/app/(app)/vpn/use-vpn-read";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useConfirm } from "@/components/confirm-dialog";
@@ -65,10 +67,10 @@ type Translate = ReturnType<typeof useTranslations>;
 
 export function EquipmentSection() {
     const t = useTranslations("router");
-    const list = useVpnRead("router:equipment", actions.listEquipmentAction, t("errors.generic"));
+    const list = useVpnRead("router:equipment", reads.listEquipmentAction, t("errors.generic"));
     const controller = useVpnRead(
         "router:controller",
-        actions.controllerViewAction,
+        reads.controllerViewAction,
         t("errors.generic")
     );
     const [confirm, confirmElement] = useConfirm();
@@ -256,40 +258,33 @@ function EquipmentCard({
 }) {
     const t = useTranslations("router");
     const [confirm, confirmElement] = useConfirm();
-    const [reading, setReading] = useState<EquipmentReading | null>(null);
-    const [message, setMessage] = useState<string | null>(null);
-    const [loading, setLoading] = useState(false);
+    // What went wrong with something asked of this card, over the reading's own.
+    const [failure, setMessage] = useState<string | null>(null);
     const [signIn, setSignIn] = useState<{ username: string; password: string } | null>(null);
 
-    const load = useCallback(async () => {
-        setLoading(true);
-        try {
-            const response = await fetch(`/api/router/equipment/${encodeURIComponent(item.id)}`, {
-                cache: "no-store"
-            });
-            const answer = (await response.json()) as
-                | { error: string }
-                | { error?: undefined; reading: EquipmentReading; message: string | null };
-            if (answer.error !== undefined) {
-                setMessage(answer.error);
-                return;
-            }
-            setReading(answer.reading);
-            setMessage(answer.message);
-        } catch {
-            setMessage(t("errors.generic"));
-        } finally {
-            setLoading(false);
-        }
-    }, [item.id, t]);
+    const read = useVpnRead<{ reading: EquipmentReading; message: string | null }>(
+        readingKey(item.id),
+        () => fetchReading(item.id),
+        t("errors.generic")
+    );
+    const reading = read.data?.reading ?? null;
+    const message = failure ?? read.error ?? read.data?.message ?? null;
+    const [asked, setAsked] = useState(false);
+    const loading = !read.confirmed && read.error === null ? true : asked;
+    const { reload, poll } = read;
+    const load = useCallback(() => {
+        setMessage(null);
+        setAsked(true);
+        reload();
+    }, [reload]);
+    useEffect(() => setAsked(false), [read.data, read.error, read.confirmed]);
 
     useEffect(() => {
-        void load();
         const timer = setInterval(() => {
-            if (document.visibilityState === "visible") void load();
+            if (document.visibilityState === "visible") poll();
         }, REFRESH_MS);
         return () => clearInterval(timer);
-    }, [load]);
+    }, [poll]);
 
     async function remove() {
         const yes = await confirm({
@@ -384,7 +379,7 @@ function EquipmentCard({
                         aria-label={t("refresh")}
                         title={t("refresh")}
                         aria-disabled={loading}
-                        onClick={() => !loading && void load()}
+                        onClick={() => !loading && load()}
                     >
                         <RefreshCw
                             className={ui.cn("size-4", loading && "animate-spin")}
@@ -453,10 +448,7 @@ function EquipmentCard({
 /** The pages of a router, one link each: the list opens a router, it does not hold it. */
 function RouterSectionLinks({ routerId, t }: { routerId: string; t: Translate }) {
     return (
-        <nav
-            className="flex min-w-0 flex-wrap gap-2"
-            aria-label={t("equipment.sections.label")}
-        >
+        <nav className="flex min-w-0 flex-wrap gap-2" aria-label={t("equipment.sections.label")}>
             {ROUTER_SECTIONS.map((section) => (
                 <ui.Button
                     key={section.id}

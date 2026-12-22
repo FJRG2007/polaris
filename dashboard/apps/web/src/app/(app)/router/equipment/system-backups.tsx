@@ -2,6 +2,7 @@
 
 /** Backups and exports kept on the router, made on demand. */
 
+import * as reads from "../reads";
 import { useState } from "react";
 import * as ui from "@polaris/ui";
 import { formatBytes } from "@polaris/core";
@@ -19,7 +20,7 @@ export function SystemBackups({ routerId }: { routerId: string }) {
     const [confirm, confirmElement] = useConfirm();
     const read = useVpnRead(
         `router:system:backups:${routerId}`,
-        () => actions.listBackupsAction({ routerId }),
+        () => reads.listBackupsAction({ routerId }),
         t("errors.generic")
     );
     const [busy, setBusy] = useState<string | null>(null);

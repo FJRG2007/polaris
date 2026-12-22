@@ -6,6 +6,7 @@
  * list paints from the last answer at once and is read again while in view.
  */
 
+import * as reads from "../reads";
 import * as ui from "@polaris/ui";
 import * as actions from "./actions";
 import { Field } from "../router-field";
@@ -42,7 +43,7 @@ export function AccessPointsPanel({
     onAdoptAddressTaken?: () => void;
 }) {
     const t = useTranslations("router");
-    const read = useVpnRead("router:native-aps", actions.nativeViewAction, t("errors.generic"));
+    const read = useVpnRead("router:native-aps", reads.nativeViewAction, t("errors.generic"));
     const [confirm, confirmElement] = useConfirm();
     const [check, setCheck] = useState<Check | null>(null);
     const [checking, setChecking] = useState(false);

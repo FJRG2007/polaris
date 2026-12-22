@@ -20,6 +20,9 @@ vi.mock("next/navigation", () => ({
 }));
 
 const listing = vi.hoisted(() => ({ items: [] as unknown[] }));
+vi.mock("@/app/(app)/router/reads", async () => ({
+    ...(await import("@/app/(app)/router/equipment/actions"))
+}));
 vi.mock("@/app/(app)/router/equipment/actions", () => ({
     listEquipmentAction: vi.fn(async () => ({ items: listing.items }))
 }));
@@ -79,7 +82,9 @@ describe("RouterShell", () => {
             "System",
             "Connections"
         ]);
-        expect(links.find((one) => one.getAttribute("aria-current") === "page")?.textContent).toBe("DNS");
+        expect(links.find((one) => one.getAttribute("aria-current") === "page")?.textContent).toBe(
+            "DNS"
+        );
         expect(links[1]!.getAttribute("href")).toBe(routerPath(ID, "internet"));
         expect(await screen.findByText("Core router")).toBeTruthy();
         expect(screen.getByText("section body")).toBeTruthy();

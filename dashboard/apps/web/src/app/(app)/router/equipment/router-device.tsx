@@ -7,13 +7,15 @@
  * between them neither asks the router twice nor blanks what is already shown.
  */
 
+import * as reads from "../reads";
 import { createContext, useContext, useEffect, useMemo, type ReactNode } from "react";
 import { useVpnRead } from "@/app/(app)/vpn/use-vpn-read";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { EquipmentSummary } from "@/lib/router/equipment/schema";
 import type { RosStatus } from "@/lib/router/equipment/routeros";
 import type { EquipmentReading } from "@/lib/router/equipment/service";
-import * as actions from "./actions";
+import * as actions from "../reads";
+import { fetchReading, readingKey } from "./equipment-reading";
 
 /** How often the router is read again while the page is in view. */
 const REFRESH_MS = 30_000;
@@ -40,8 +42,6 @@ export function useRouterDevice(): Device {
     return device;
 }
 
-type ReadingAnswer = { error: string } | { error?: undefined; reading: EquipmentReading; message: string | null };
-
 export function RouterDeviceProvider({
     routerId,
     children
@@ -50,15 +50,10 @@ export function RouterDeviceProvider({
     children: ReactNode;
 }) {
     const t = useTranslations("router");
-    const list = useVpnRead("router:equipment", actions.listEquipmentAction, t("errors.generic"));
+    const list = useVpnRead("router:equipment", reads.listEquipmentAction, t("errors.generic"));
     const read = useVpnRead<{ reading: EquipmentReading; message: string | null }>(
-        `router:equipment:reading:${routerId}`,
-        async () => {
-            const response = await fetch(`/api/router/equipment/${encodeURIComponent(routerId)}`, {
-                cache: "no-store"
-            });
-            return (await response.json()) as ReadingAnswer;
-        },
+        readingKey(routerId),
+        () => fetchReading(routerId),
         t("errors.generic")
     );
     const poll = read.poll;
@@ -69,7 +64,8 @@ export function RouterDeviceProvider({
         return () => clearInterval(timer);
     }, [poll]);
     const reading = read.data?.reading ?? null;
-    const status = reading?.ok && reading.reading.kind === "routeros" ? reading.reading.status : null;
+    const status =
+        reading?.ok && reading.reading.kind === "routeros" ? reading.reading.status : null;
     const items = list.data?.items ?? null;
     const item = items?.find((one) => one.id === routerId) ?? null;
     const reload = read.reload;
@@ -83,7 +79,17 @@ export function RouterDeviceProvider({
             loading: !read.confirmed,
             reload
         }),
-        [routerId, item, items, list.confirmed, status, read.error, read.data, read.confirmed, reload]
+        [
+            routerId,
+            item,
+            items,
+            list.confirmed,
+            status,
+            read.error,
+            read.data,
+            read.confirmed,
+            reload
+        ]
     );
     return <DeviceContext.Provider value={value}>{children}</DeviceContext.Provider>;
 }
