@@ -19,7 +19,7 @@ afterEach(() => {
     pathname = "/tasks";
 });
 
-const { PolarProvider, PolarToggle, onPolarPage } = await import("@/components/polar/polar-panel");
+const { PolarProvider, PolarToggle, onPolarChat } = await import("@/components/polar/polar-panel");
 
 function header(allowed = true) {
     return render(
@@ -48,12 +48,21 @@ describe("the header's Polar button", () => {
     });
 });
 
-describe("onPolarPage", () => {
-    it("matches the page and below it, and nothing that only starts the same", () => {
-        expect(onPolarPage("/polar")).toBe(true);
-        expect(onPolarPage("/polar/anything")).toBe(true);
-        expect(onPolarPage("/polaris-from")).toBe(false);
-        expect(onPolarPage("/account/polar-tools")).toBe(false);
-        expect(onPolarPage("/tasks")).toBe(false);
+describe("onPolarChat", () => {
+    it("matches Polar's chat alone, so every other page keeps Ask Polar", () => {
+        expect(onPolarChat("/polar")).toBe(true);
+        for (const pathname of [
+            "/polar/settings",
+            "/polar/settings/code-review/1/run",
+            "/polar/sessions",
+            "/polar/board",
+            "/polar/scheduled",
+            "/polar/shared/1",
+            "/polar/artifacts/1",
+            "/polaris-from",
+            "/account/polar-tools",
+            "/tasks"
+        ])
+            expect(onPolarChat(pathname)).toBe(false);
     });
 });
