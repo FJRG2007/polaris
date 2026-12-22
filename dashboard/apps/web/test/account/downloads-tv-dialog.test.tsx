@@ -298,7 +298,7 @@ describe("the install dialog", () => {
         expect(
             await screen.findByRole("button", { name: /Living Room TV - 192\.168\.1\.40/ })
         ).toBeTruthy();
-        expect(screen.getByRole("button", { name: "192.168.1.51" })).toBeTruthy();
+        expect(screen.getByRole("button", { name: "192.168.1.51 on 192.168.1.0/24" })).toBeTruthy();
         expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
     });
 });

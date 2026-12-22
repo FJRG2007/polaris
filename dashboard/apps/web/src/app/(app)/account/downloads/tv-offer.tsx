@@ -218,7 +218,9 @@ function InstallSteps({
     // Only an app that installs over USB sends the field and answers findUsb.
     const findUsb = Array.isArray(state.usb) || state.usb === null ? tv.findUsb : undefined;
     const usbListed = state.usb ?? [];
-    const tvs = searched ? networkTvs.mergeTvs(state.found, state.named ?? {}, server) : [];
+    // What the app already reports stays listed whether or not Find was pressed
+    // on this page; the server's own list joins it once asked for.
+    const tvs = networkTvs.mergeTvs(state.found, state.named ?? {}, server);
     // The app says which address it could not reach at all from this computer.
     const blocked = outcome === "unreachable" ? (state.blocked ?? null) : null;
     // The app names the TV it found; before that, the platform the checker answered.
