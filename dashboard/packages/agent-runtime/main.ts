@@ -136,9 +136,12 @@ export async function main(): Promise<MainResult> {
   // resolve and fingerprint git binary before any agent code runs
   resolveGit();
 
-  // get job token for initial API calls
+  // get job token for initial API calls. On a Polaris server run INPUT_TOKEN is
+  // the run's credential to Polaris, not a GitHub token, and the installation
+  // token arrives as GH_TOKEN: GitHub is asked with that one, the same
+  // precedence resolveTokens gives it, or every server run died here on a 401.
   const jobToken = getJobToken();
-  const initialOctokit = createOctokit(jobToken);
+  const initialOctokit = createOctokit(process.env.GH_TOKEN || jobToken);
   const runContext = await resolveRunContextData({ octokit: initialOctokit, token: jobToken });
   timer.checkpoint("runContextData");
 
