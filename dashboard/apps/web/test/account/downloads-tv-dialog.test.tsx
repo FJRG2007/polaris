@@ -192,7 +192,7 @@ describe("the install dialog", () => {
 
     it("asks for the TV's pairing code here, sends it, and takes a new one after a wrong code", async () => {
         await openDialog();
-        await userEvent.type(screen.getByLabelText("TV address"), "203.0.113.40");
+        await userEvent.type(screen.getByLabelText("TV address"), "10.47.83.40");
         act(() => listener?.({ ...BASE, phase: "failed", outcome: "needs-pairing" }));
         const field = await screen.findByLabelText("Pairing code");
         const pair = screen.getByRole("button", { name: "Pair and install" });
@@ -201,7 +201,7 @@ describe("the install dialog", () => {
         expect((field as HTMLInputElement).value).toBe("123456");
         await userEvent.click(pair);
         expect(start).toHaveBeenLastCalledWith({
-            host: "203.0.113.40",
+            host: "10.47.83.40",
             mode: "system",
             home: true,
             code: "123456"
@@ -214,7 +214,7 @@ describe("the install dialog", () => {
         expect((screen.getByLabelText("Pairing code") as HTMLInputElement).value).toBe("654321");
         await userEvent.click(screen.getByRole("button", { name: "Pair and install" }));
         expect(start).toHaveBeenLastCalledWith({
-            host: "203.0.113.40",
+            host: "10.47.83.40",
             mode: "system",
             home: true,
             code: "654321"
@@ -223,24 +223,24 @@ describe("the install dialog", () => {
 
     it("drops the code field for another address", async () => {
         await openDialog();
-        await userEvent.type(screen.getByLabelText("TV address"), "203.0.113.40");
+        await userEvent.type(screen.getByLabelText("TV address"), "10.47.83.40");
         act(() => listener?.({ ...BASE, phase: "failed", outcome: "needs-pairing" }));
         await screen.findByLabelText("Pairing code");
         await userEvent.clear(screen.getByLabelText("TV address"));
-        await userEvent.type(screen.getByLabelText("TV address"), "203.0.113.41");
+        await userEvent.type(screen.getByLabelText("TV address"), "10.47.83.41");
         expect(screen.queryByLabelText("Pairing code")).toBeNull();
         expect(screen.getByRole("button", { name: "Install" })).toBeTruthy();
     });
 
     it("installs as the TV's system by default, and sends home for apps that only read that", async () => {
         await openDialog();
-        await userEvent.type(screen.getByLabelText("TV address"), "203.0.113.40");
+        await userEvent.type(screen.getByLabelText("TV address"), "10.47.83.40");
         expect(
             screen.getByRole("radio", { name: "As the TV's system" }).getAttribute("aria-checked")
         ).toBe("true");
         await userEvent.click(screen.getByRole("button", { name: "Install" }));
         expect(start).toHaveBeenLastCalledWith({
-            host: "203.0.113.40",
+            host: "10.47.83.40",
             mode: "system",
             home: true
         });
@@ -248,7 +248,7 @@ describe("the install dialog", () => {
         await userEvent.click(screen.getByRole("radio", { name: "Only as an app" }));
         expect(screen.getByText("Installs it and changes nothing else on the TV.")).toBeTruthy();
         await userEvent.click(screen.getByRole("button", { name: "Install" }));
-        expect(start).toHaveBeenLastCalledWith({ host: "203.0.113.40", mode: "app", home: false });
+        expect(start).toHaveBeenLastCalledWith({ host: "10.47.83.40", mode: "app", home: false });
     });
 
     it("lists what the TV allowed, and leaves out a level this page cannot name", async () => {
@@ -291,14 +291,14 @@ describe("the install dialog", () => {
         act(() =>
             listener?.({
                 ...BASE,
-                found: ["203.0.113.40", "203.0.113.51"],
-                named: { "203.0.113.40": "Living Room TV" }
+                found: ["10.47.83.40", "10.47.83.51"],
+                named: { "10.47.83.40": "Living Room TV" }
             })
         );
         expect(
             await screen.findByRole("button", { name: /Living Room TV - 192\.168\.1\.40/ })
         ).toBeTruthy();
-        expect(screen.getByRole("button", { name: "203.0.113.51 on 203.0.113.0/24" })).toBeTruthy();
+        expect(screen.getByRole("button", { name: "10.47.83.51 on 10.47.83.0/24" })).toBeTruthy();
         expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
     });
 });
