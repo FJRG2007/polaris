@@ -13,7 +13,7 @@ Security findings are not kept here; they live in
 To file a report, add one file and nothing else:
 
 1. Pick the folder it belongs to: `accounts-and-security`, `calls`, `chat`, `ci-and-releases`, `dashboard`, `desktop-and-clients`, `device-plugins`, `game-servers`, `hospitality`, `infrastructure`, `mail`, `polar`, `terminal-and-remote-desktops`. A report goes where its subject is, not where it was seen; with two areas, the first is the subject.
-2. Name it `docs/bugs/<folder>/BUG-NNNN-<slug>.md` with the next free number, which is **BUG-0443** on main. A pull request open at the same time may have taken it: look at the open ones first, and take the next if it did. A number is used once: a second report with the same one gets no row until it is renumbered.
+2. Name it `docs/bugs/<folder>/BUG-NNNN-<slug>.md` with the next free number, which is **BUG-0444** on main. A pull request open at the same time may have taken it: look at the open ones first, and take the next if it did. A number is used once: a second report with the same one gets no row until it is renumbered.
 3. Start it with the header the row is written from: `# BUG-NNNN: <title>`, then `- Area:`, `- Status:`, `- Reported:` and `- Where:` lines. A field left out is shown as `-`.
 
 The row is written once, on main. When a report's status changes, change its row by hand too.
@@ -434,6 +434,7 @@ A new folder is for a subject with several reports, never for one. A report left
 | [BUG-0441](dashboard/BUG-0441-presentations-crash-react-konva.md) | Every presentation view crashed with "react-konva requires React 19.3" | dashboard | Office (slides), Drive viewer | Fixed, watching | dashboard/packages/genoffice-slides/package.json | 2026-12-22 |
 | [BUG-0442](dashboard/BUG-0442-code-review-never-ran.md) | Code review never ran on new pull requests | dashboard | Agents | Fixed, watching | dashboard/apps/web/src/lib/agents/agent-server-executor.ts | 2026-12-22 |
 | [BUG-0437](ci-and-releases/BUG-0437-readme-media-check-failed-on-five-scenes.md) | The README media check failed on five scenes, so no picture was refreshed | ci-and-releases | CI, README media | Fixed, watching | dashboard/scripts/readme-media/scenes/settings.tsx, dashboard/scripts/readme-media/scenes/drive.tsx, dashboard/scripts/readme-media/scenes/polar.tsx, dashboard/scripts/readme-media/scenes/router.tsx, dashboard/scripts/readme-media/fixtures/settings.ts | 2026-12-21 |
+| [BUG-0443](dashboard/BUG-0443-camera-watch-resubscribes-every-minute.md) | A camera set to record on movement is reported as never recording | dashboard | Places | Partly fixed, watching | dashboard/apps/places/src/lib/watcher.ts | 2026-12-22 |
 | ID | Title | Category | Area | Status | Location | Reported |
 | -- | ----- | -------- | ---- | ------ | -------- | -------- |
 | [BUG-0433](desktop-and-clients/BUG-0433-comet-opens-off-center-on-a-wide-display.md) | Comet sometimes opened far to the right of the screen, over another app | desktop-and-clients | Desktop app | Fixed, watching | clients/desktop/src/main/launcher.ts, clients/desktop/src/main/launcher-placement.ts | 2026-12-20 |
