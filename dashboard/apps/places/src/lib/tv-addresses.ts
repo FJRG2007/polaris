@@ -1,0 +1,61 @@
+/**
+ * The Android TVs of Places and the address each is reached at, for installing
+ * Polaris TV on one. Only the televisions this account reaches.
+ *
+ * Server-only.
+ */
+
+import { prisma } from "@polaris/db";
+import { ANDROID_TV } from "./drivers/tv";
+import { homeInstall, managesHome } from "./access";
+import type { AppHostTypes } from "@polaris/app-host";
+import { placesReach, reachesNothing } from "./sharing";
+import { listAccountAddresses } from "./device-accounts";
+
+type SessionUser = AppHostTypes["SessionUser"];
+type AppTvs = AppHostTypes["AppTvs"];
+
+const IPV4 = /^(?:\d{1,3}\.){3}\d{1,3}$/;
+
+/** The most televisions listed. */
+const TV_LIMIT = 200;
+
+export async function tvsOnNetwork(viewer: SessionUser): Promise<AppTvs> {
+    const [install, reach] = await Promise.all([homeInstall(), placesReach(viewer)]);
+    if (!install || reachesNothing(reach)) return { tvs: [], network: false };
+    // Sweeping the network is how a TV is connected, which is for whoever manages the house.
+    const network = await managesHome(viewer, reach);
+    const devices = await prisma.placeDevice.findMany({
+        where: {
+            installedAppId: install.id,
+            kind: "tv",
+            goneAt: null,
+            accountId: { not: null },
+            ...(reach.everything ? {} : { id: { in: [...reach.devices.keys()] } })
+        },
+        take: TV_LIMIT,
+        select: { name: true, accountId: true }
+    });
+    if (devices.length === 0) return { tvs: [], network };
+    const [android, accounts] = await Promise.all([
+        prisma.placeDeviceAccount.findMany({
+            where: { installedAppId: install.id, connection: ANDROID_TV },
+            select: { id: true }
+        }),
+        listAccountAddresses(install.id)
+    ]);
+    const addresses = new Map(
+        accounts.flatMap((account) => {
+            const ip = account.addresses.map((one) => one.value).find((value) => IPV4.test(value));
+            return ip ? [[account.id, ip] as const] : [];
+        })
+    );
+    const androidIds = new Set(android.map((account) => account.id));
+    return {
+        network,
+        tvs: devices.flatMap((device) => {
+            const address = androidIds.has(device.accountId!) ? addresses.get(device.accountId!) : undefined;
+            return address ? [{ name: device.name, address }] : [];
+        })
+    };
+}

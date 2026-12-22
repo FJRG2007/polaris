@@ -25,6 +25,7 @@ import type {
     AppDeckAction,
     AppExtension,
     AppLanDevice,
+    AppTvs,
     LanAddress,
     TextTranslationOffer,
     AppFavorite,
@@ -614,6 +615,19 @@ export async function playedRecentlyFor(
         found.push(...played);
     }
     return found.sort((a, b) => b.endedAt.getTime() - a.endedAt.getTime()).slice(0, limit);
+}
+
+/** The televisions the installed apps know that this account reaches. */
+export async function appTvs(viewer: import("@/lib/session").SessionUser): Promise<AppTvs> {
+    const found = await Promise.all(
+        (await installedWith("tvsOnNetwork")).map((extension) =>
+            extension.tvsOnNetwork!(viewer).catch((caught: unknown) => {
+                console.error(`polaris: ${extension.id} could not list its TVs:`, caught);
+                return { tvs: [], network: false };
+            })
+        )
+    );
+    return { tvs: found.flatMap((one) => one.tvs), network: found.some((one) => one.network) };
 }
 
 /** What the installed apps know these machines on the network as. */

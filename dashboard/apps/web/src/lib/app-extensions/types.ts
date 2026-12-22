@@ -544,6 +544,9 @@ export interface AppExtension {
      */
     readonly lanDevices?: (addresses: readonly LanAddress[]) => Promise<readonly AppLanDevice[]>;
 
+    /** The televisions of this app that one account reaches, with their LAN addresses. */
+    readonly tvsOnNetwork?: (viewer: import("@/lib/session").SessionUser) => Promise<AppTvs>;
+
     /**
      * The servers of this app one account played on lately, newest first and
      * one entry per server, by the same rule `playingNow` uses for which player
@@ -1036,6 +1039,13 @@ export interface AppApiRoute {
     readonly scope: string;
     /** Changes something. */
     readonly changes: boolean;
+}
+
+/** What an app knows about televisions for one account. */
+export interface AppTvs {
+    readonly tvs: readonly { readonly name: string; readonly address: string }[];
+    /** Whether the account may also see TVs found by searching the network. */
+    readonly network: boolean;
 }
 
 /** One machine on the local network, as `lanDevices` is asked about it. */

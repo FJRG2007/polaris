@@ -42,6 +42,7 @@ import { DownloadCard } from "@polaris/ui/download-card";
 import { TvPreview } from "@polaris/ui/account-downloads/download-previews";
 import { useLiveAnswer, type LiveAnswerOptions } from "@polaris/ui/account-downloads/live-answer";
 import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
+import * as networkTvs from "@/lib/tv/network-tvs";
 import {
     desktopBridge,
     type DesktopTv,
@@ -156,6 +157,8 @@ function InstallSteps({
     const [address, setAddress] = useState("");
     const [mode, setMode] = useState<DesktopTvInstallMode>("system");
     const [searched, setSearched] = useState(false);
+    const [server, setServer] = useState(networkTvs.NO_NETWORK_TVS);
+    const [asking, setAsking] = useState(false);
     const [usbId, setUsbId] = useState<string | null>(null);
     const [notStarted, setNotStarted] = useState(false);
     const [refused, setRefused] = useState(false);
@@ -174,6 +177,11 @@ function InstallSteps({
             setCodeFor(typed.current.trim());
         if (arrived === "pairing-refused") setCode("");
     }, [arrived]);
+
+    const unreached = state?.blocked ?? null;
+    useEffect(() => {
+        if (unreached) void networkTvs.fetchNetworkTvs().then(setServer);
+    }, [unreached]);
 
     useEffect(() => {
         const stop = tv.onState(setState);
@@ -210,6 +218,11 @@ function InstallSteps({
     // Only an app that installs over USB sends the field and answers findUsb.
     const findUsb = Array.isArray(state.usb) || state.usb === null ? tv.findUsb : undefined;
     const usbListed = state.usb ?? [];
+    // What the app already reports stays listed whether or not Find was pressed
+    // on this page; the server's own list joins it once asked for.
+    const tvs = networkTvs.mergeTvs(state.found, state.named ?? {}, server);
+    // The app says which address it could not reach at all from this computer.
+    const blocked = outcome === "unreachable" ? (state.blocked ?? null) : null;
     // The app names the TV it found; before that, the platform the checker answered.
     const waiting = state.waiting ?? null;
     const menus = platform ? debuggingFor(platform, locale) : undefined;
@@ -255,7 +268,12 @@ function InstallSteps({
                                     return;
                                 }
                                 setSearched(true);
+                                setAsking(true);
                                 void tv.find();
+                                void networkTvs
+                                    .fetchNetworkTvs()
+                                    .then(setServer)
+                                    .finally(() => setAsking(false));
                             }}
                         >
                             {searching
@@ -268,9 +286,9 @@ function InstallSteps({
                             {addressError ?? t("downloads.tv.dialog.notStarted")}
                         </p>
                     ) : null}
-                    {state.found.length > 0 ? (
+                    {tvs.length > 0 ? (
                         <div className="flex min-w-0 flex-wrap gap-2">
-                            {state.found.map((host) => (
+                            {tvs.map(({ host, name, network }) => (
                                 <Button
                                     key={host}
                                     size="sm"
@@ -285,14 +303,15 @@ function InstallSteps({
                                 >
                                     <Tv className="size-3.5 shrink-0" />
                                     <span className="truncate">
-                                        {state.named?.[host]
-                                            ? `${state.named[host]} - ${host}`
-                                            : host}
+                                        {t("downloads.tv.dialog.tvOnNetwork", {
+                                            name: name ? `${name} - ${host}` : host,
+                                            network
+                                        })}
                                     </span>
                                 </Button>
                             ))}
                         </div>
-                    ) : searched && idle ? (
+                    ) : searched && idle && !asking ? (
                         <p className={settingType.hint}>
                             {t("downloads.tv.dialog.noneFound")}
                         </p>
@@ -396,7 +415,14 @@ function InstallSteps({
                             state.phase === "done" ? "text-foreground" : "text-danger"
                         )}
                     >
-                        {t(`downloads.tv.dialog.outcomes.${outcome}` as never)}
+                        {blocked
+                            ? t("downloads.tv.dialog.blocked", {
+                                  host: blocked,
+                                  network:
+                                      server.tvs.find((one) => one.host === blocked)?.network ??
+                                      networkTvs.networkLabel(blocked, server.networks)
+                              })
+                            : t(`downloads.tv.dialog.outcomes.${outcome}` as never)}
                     </p>
                 ) : null}
                 {state.phase === "done" && state.control ? (
