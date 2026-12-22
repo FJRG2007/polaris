@@ -28,6 +28,7 @@
 //!
 //! The desired set is persisted and re-applied when the daemon starts.
 
+use std::collections::BTreeSet;
 use std::net::Ipv4Addr;
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -555,6 +556,21 @@ fn ensure_firewall6(any_legs: bool) -> Result<(), String> {
     ensure_policy(program, &[(CHAIN, rules)], hook_rules6, any_legs)
 }
 
+/// The new rules of a chain, each inserted at its own place above the old ones.
+/// The chain is never emptied, so a hooked one that ends in a drop keeps
+/// dropping while it is rewritten.
+fn insert_steps(chain: &str, rules: &[Vec<String>]) -> Vec<Vec<String>> {
+    rules
+        .iter()
+        .enumerate()
+        .map(|(at, rule)| {
+            let mut step = vec!["-I".to_string(), chain.to_string(), (at + 1).to_string()];
+            step.extend(rule.iter().cloned());
+            step
+        })
+        .collect()
+}
+
 /// Fill the chains and hook them once, wherever docker's own rules sit.
 fn ensure_policy(
     program: &str,
@@ -570,12 +586,12 @@ fn ensure_policy(
     for (chain, rules) in chains {
         let _ = tables(&["-N", chain]);
         if any_legs {
-            tables(&["-F", chain])?;
-            for rule in rules {
-                let mut args = vec!["-A", chain];
-                args.extend(rule.iter().map(String::as_str));
-                tables(&args)?;
+            for step in insert_steps(chain, rules) {
+                tables(&step.iter().map(String::as_str).collect::<Vec<_>>())?;
             }
+            // What is left below the new rules is the previous set.
+            let below = (rules.len() + 1).to_string();
+            while tables(&["-D", chain, &below]).is_ok() {}
         }
     }
     // Docker keeps DOCKER-USER first in FORWARD across restarts; use it when it exists.
@@ -621,8 +637,9 @@ fn write_settings(settings: Vec<(String, &'static str)>) -> Result<(), String> {
 }
 
 /// Give a leg its kernel settings. IPv6 that cannot be configured safely is
-/// switched off rather than failing the leg.
-fn settle(vlan: u16, ipv6: bool) -> Result<(), String> {
+/// switched off rather than failing the leg; one that cannot be switched off
+/// either is noted in `open`, so the other legs are still dealt with.
+fn settle(vlan: u16, ipv6: bool, open: &mut BTreeSet<String>) -> Result<(), String> {
     write_settings(sysctls(vlan))?;
     if !kernel_has_ipv6() {
         return Ok(());
@@ -633,7 +650,14 @@ fn settle(vlan: u16, ipv6: bool) -> Result<(), String> {
             Err(error) => eprintln!("polaris-hostd: IPv6 left off: {error}"),
         }
     }
-    write_settings(ipv6_sysctls(vlan, false))
+    switch_off_ipv6(vlan, open);
+    Ok(())
+}
+
+fn switch_off_ipv6(vlan: u16, open: &mut BTreeSet<String>) {
+    if let Err(error) = write_settings(ipv6_sysctls(vlan, false)) {
+        open.insert(error);
+    }
 }
 
 /// Whether a link has IPv6 switched on now.
@@ -727,6 +751,7 @@ pub fn apply(legs: &[LegSpec]) -> Result<Report, String> {
         .collect();
     // The policy goes in before any leg has an address to be reached on.
     let mut ipv6 = false;
+    let mut open = BTreeSet::new();
     if !want.is_empty() {
         ensure_firewall(true, &portals)?;
         if kernel_has_ipv6() {
@@ -735,7 +760,7 @@ pub fn apply(legs: &[LegSpec]) -> Result<Report, String> {
                 Err(error) => {
                     eprintln!("polaris-hostd: IPv6 left off on the legs: {error}");
                     for vlan in present.iter().filter_map(|(name, _)| managed_vlan(name)) {
-                        write_settings(ipv6_sysctls(vlan, false))?;
+                        switch_off_ipv6(vlan, &mut open);
                     }
                 }
             }
@@ -747,7 +772,7 @@ pub fn apply(legs: &[LegSpec]) -> Result<Report, String> {
         // would listen to router advertisements until they were written.
         if let ["link", "set", name, "up"] = refs.as_slice() {
             if let Some(vlan) = managed_vlan(name) {
-                settle(vlan, ipv6)?;
+                settle(vlan, ipv6, &mut open)?;
             }
         }
         ip(&refs)?;
@@ -760,6 +785,9 @@ pub fn apply(legs: &[LegSpec]) -> Result<Report, String> {
                 eprintln!("polaris-hostd: IPv6 leg rules not removed: {error}");
             }
         }
+    }
+    if !open.is_empty() {
+        return Err(Vec::from_iter(open).join("; "));
     }
     report(parent)
 }
@@ -1082,6 +1110,23 @@ br0\t0002000A\t00000000\t0001\t0\t0\t100\t00FFFFFF\t0\t0\t0
         assert!(sysctls(30)
             .iter()
             .any(|(p, v)| p.ends_with("plg30/arp_ignore") && *v == "1"));
+    }
+
+    #[test]
+    fn rewriting_a_chain_never_leaves_it_without_its_drop() {
+        let rules: Vec<Vec<String>> = chain_rules6()
+            .into_iter()
+            .map(|rule| rule.into_iter().map(String::from).collect())
+            .collect();
+        let mut chain = vec!["old accept".to_string(), "-j DROP".to_string()];
+        for step in insert_steps("X", &rules) {
+            let at: usize = step[2].parse().unwrap();
+            chain.insert(at - 1, step[3..].join(" "));
+            assert!(chain.iter().any(|rule| rule == "-j DROP"));
+        }
+        chain.truncate(rules.len());
+        assert_eq!(chain.last().unwrap(), "-j DROP");
+        assert_eq!(chain.len(), rules.len());
     }
 
     #[test]
