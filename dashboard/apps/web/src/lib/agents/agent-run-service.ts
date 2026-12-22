@@ -355,7 +355,9 @@ const SERVER_RUN_GRACE_MS = 60 * 1000;
  * The runtime reports its own end; one that dies on the way up (a refused
  * credential, a failed clone) never does, and its row said "running" for the
  * six hours `sweepStaleRuns` waits. The container is the truth for those: once
- * it has stopped, the run is over, and the last error it printed says why.
+ * it has stopped, the run is over - closed `succeeded` when its log shows it
+ * delivered a result (`finishedCleanly`), `failed` with the last error it
+ * printed otherwise.
  */
 export async function closeDeadServerRuns(): Promise<number> {
     const started = await prisma.agentRun.findMany({

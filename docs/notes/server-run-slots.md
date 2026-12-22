@@ -1,0 +1,76 @@
+# Server code review runs: slots, resource caps and how one closes
+
+A server run is a whole checkout plus an agent on the machine Polaris itself
+runs on - not a session on a client's own host. Every pull request opened or
+pushed used to start one at once, so a handful of pushes put five or six of
+them on the box together: load went past fifty, the dashboard stopped
+answering, and the model's own plan refused the burst as rate limiting.
+
+## The queue is the database
+
+`MAX_SERVER_RUNS` (2, `apps/web/src/lib/agents/server-run-slots.ts`) is how
+many server runs may be on the box at once. A run past that ceiling stays
+`queued` in its own `AgentRun` row (`startedAt: null`) - the database is the
+queue, so a restart loses nothing - and starts when one ends.
+
+- **Claiming happens under `pg_advisory_xact_lock('polaris.agents.server-run-slots')`**
+  inside a transaction (`claimWaiting`), so two passes racing anywhere cannot
+  both fill the same slot. A claim sets `startedAt`; a run whose owner is
+  paused, or whose repository is disabled, is skipped and keeps its place in
+  line without holding up anybody else's.
+- **A start that fails closes the run with its reason** (`startClaimed`) and,
+  for a run somebody started by hand, that reason comes back to them if it
+  resolves within `START_ANSWER_MS` (5 s, `agent-dispatch.ts`) - otherwise the
+  run is just queued or starting, same as an automatic one.
+- **A restart that interrupts a claim is recovered, not stuck.** A claimed run
+  with no container recorded after `LOST_CLAIM_MS` is asked about through
+  `serverRunState`: if the engine now has a container, the run is marked
+  `running`; if not, it is requeued (`recoverLostClaims`).
+- **`startWaitingServerRuns` runs one pass at a time in this process** - a call
+  made while a pass is already going runs again after it, and a slow container
+  start happens outside the pass, so it holds up neither the next pass nor
+  whoever asked for this one.
+- **Ending a run frees its slot right there.** `finishAgentRun`
+  (`agent-run-service.ts`) starts another pass the moment it closes one, and
+  the periodic sweep (`closeDeadServerRuns` + `startWaitingServerRuns` in
+  `lib/cron/jobs.ts`) catches anything that ends with nobody listening.
+- **Canceling a server run** (`cancelServerRun`) stops its container, finishes
+  it as `cancelled`, then stops the container once more - one that came up
+  between the two was started while the run still read as open.
+
+## A container never takes the whole box
+
+A server run's container gets the same CPU/memory ceiling an interactive
+agent session does, read from `sessionLimits()` and passed to the compose spec
+as `cpus`/`memoryMb` (`agent-server-executor.ts`). A run with no ceiling could
+take all of the box Polaris itself runs on.
+
+`startServerRun` is also bounded by `START_TIMEOUT_MS`: a container not up in
+time aborts the daemon's command and closes the run with `RUN_START_TIMED_OUT`
+(worded for the reader in `lib/agents/words.ts`), instead of holding the
+request open for as long as a run could take.
+
+## Closing a run as what its log actually says
+
+Nothing reports how a server run ended but its own log - a GitHub-scheduled
+job has a `workflow_run` to ask; this has nothing else. Closing every stopped
+container as `failed` put "Agent run failed" on the bell under a review the
+run had already posted.
+
+`closeDeadServerRuns` (`agent-run-service.ts`) now reads the log through
+`finishedCleanly` (`agent-server-executor.ts`): the runtime prints
+`"Task complete."` only on the paths that delivered a result, and its
+entrypoint prints `"::error::run failed"` for anything that failed after. A
+log with the first and not the second closes the run `succeeded`; anything
+else falls back to `lastErrorOf` and closes it `failed`, same as before.
+
+## Timed from when it started, not when it was created
+
+A server run can sit `queued` for a while before a slot is free, so its model
+key (`runModelToken`/`runKeyExpiry`, `run-model-key.ts`) and its staleness
+check (`sweepStaleRuns`, `agent-run-service.ts`) are both timed from
+`startedAt`, not `createdAt` - a wait for a slot must not eat into the run's
+model budget window or make it read as stuck before it has even started. The
+run-context route (`api/agents/repo/[owner]/[repo]/run-context/route.ts`)
+falls back to the current time for a run that has not started yet, since its
+`startedAt` is still null.
