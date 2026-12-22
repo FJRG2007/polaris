@@ -77,7 +77,6 @@ const ALLOWED: Record<string, { count: number; reason: string }> = {
         reason: "an embedded player must name the page hosting it"
     },
     "apps/web/src/app/(app)/chat/media-download.ts": { count: 1, reason: SAME_TAB },
-    "apps/web/src/app/(app)/office/local/local-office.tsx": { count: 1, reason: SAME_TAB },
     "apps/web/src/app/(app)/mail/message-body.tsx": {
         count: 4,
         reason: "the message frame and its same-origin checks"
@@ -90,7 +89,7 @@ const ALLOWED: Record<string, { count: number; reason: string }> = {
         count: 1,
         reason: "the controller runs on this same host; opened from this browser, never shared"
     },
-    "apps/web/src/app/(app)/router/networks/use-leave-warning.tsx": {
+    "apps/web/src/components/use-leave-warning.tsx": {
         count: 1,
         reason: "holds a click on a link to this same site, never builds one to share"
     },

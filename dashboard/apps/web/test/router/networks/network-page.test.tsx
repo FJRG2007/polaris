@@ -38,7 +38,7 @@ const actions = vi.hoisted(() => ({
     listApGroupsAction: vi.fn(async () => ({ groups: [] })),
     applyNetworkPlanAction: vi.fn()
 }));
-const navigation = vi.hoisted(() => ({ push: vi.fn() }));
+const navigation = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
 
 vi.mock("@/app/(app)/router/equipment/actions", () => actions);
 vi.mock("@/app/(app)/router/wifi/share-actions", () => ({
@@ -57,7 +57,7 @@ vi.mock("@/app/(app)/router/access-actions", () => ({
 vi.mock("@/lib/use-password-safety", () => ({ usePasswordBreached: () => false }));
 vi.mock("next/navigation", () => ({
     usePathname: () => "/router/networks/home0001",
-    useRouter: () => ({ push: navigation.push }),
+    useRouter: () => ({ push: navigation.push, replace: navigation.replace }),
     useSearchParams: () => new URLSearchParams()
 }));
 vi.mock("next/link", () => ({
@@ -88,6 +88,7 @@ function memoryStorage() {
 beforeEach(() => {
     vi.stubGlobal("localStorage", memoryStorage());
     navigation.push.mockReset();
+    navigation.replace.mockReset();
     actions.readNetworkPlanAction.mockReset();
     actions.readNetworkPlanAction.mockResolvedValue({ plan: PLAN, passwordsKept: ["home0001"] });
     actions.applyNetworkPlanAction.mockReset();
@@ -202,7 +203,7 @@ describe("an existing network", () => {
         fireEvent.click(
             within(await screen.findByRole("dialog")).getByRole("button", { name: "Leave" })
         );
-        await waitFor(() => expect(navigation.push).toHaveBeenCalledWith("/router/equipment"));
+        await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith("/router/equipment"));
     });
 
     it("warns the browser while there are unsaved changes, and not after they are undone", async () => {

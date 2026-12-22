@@ -13,8 +13,9 @@
 import * as core from "@polaris/core";
 import { useRouter } from "next/navigation";
 import { useFileDrop } from "./use-file-drop";
-import { holdReload } from "@/lib/reload-safety";
+import { useLeaveWarning } from "@/components/use-leave-warning";
 import * as files from "@/lib/office/local-files";
+import { PERSONAL_SHELF } from "@/lib/shelf";
 import { useShelfScope } from "@/components/shelf-scope";
 import { useConfirm } from "@/components/confirm-dialog";
 import { Button, EmptyState, PageHeader, useToast } from "@polaris/ui";
@@ -76,6 +77,17 @@ export function LocalOffice({ owner }: { owner: string }) {
         [mayLeave, owner, refreshRecent, t, toast]
     );
 
+    // Unsaved work: a link, the Back button, a reload or closing the tab asks first.
+    const [, leaveElement] = useLeaveWarning(
+        dirty,
+        (href, replace) => (replace ? router.replace(href) : router.push(href)),
+        {
+            title: t("local.discardTitle"),
+            body: t("local.discardBody", { name: session?.name ?? "" }),
+            confirm: t("local.discard")
+        }
+    );
+
     useFileDrop((chosen) => void show(chosen));
 
     useEffect(() => {
@@ -89,37 +101,15 @@ export function LocalOffice({ owner }: { owner: string }) {
 
     useEffect(() => () => open.current?.dispose(), []);
 
-    // Unsaved work: the tab does not reload or close over it, and a link to
-    // another screen asks first.
-    useEffect(() => {
-        if (!dirty) return;
-        const release = holdReload();
-        const warn = (event: BeforeUnloadEvent): void => event.preventDefault();
-        const follow = (event: MouseEvent): void => {
-            if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey) return;
-            const link = (event.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
-            if (!link || link.hasAttribute("download") || link.target === "_blank") return;
-            const to = new URL(link.href, window.location.href);
-            if (to.origin !== window.location.origin || to.pathname === window.location.pathname) return;
-            event.preventDefault();
-            event.stopPropagation();
-            void mayLeave().then((yes) => {
-                if (yes) router.push(to.pathname + to.search + to.hash);
-            });
-        };
-        window.addEventListener("beforeunload", warn);
-        document.addEventListener("click", follow, true);
-        return () => {
-            release();
-            window.removeEventListener("beforeunload", warn);
-            document.removeEventListener("click", follow, true);
-        };
-    }, [dirty, mayLeave, router]);
-
     useEffect(() => {
         if (!session) return;
         const save = (event: KeyboardEvent): void => {
-            if (!(event.ctrlKey || event.metaKey) || event.altKey || event.key.toLowerCase() !== "s") return;
+            if (
+                !(event.ctrlKey || event.metaKey) ||
+                event.altKey ||
+                event.key.toLowerCase() !== "s"
+            )
+                return;
             // The browser's own "save page" is never what is meant here.
             event.preventDefault();
             session.save();
@@ -165,7 +155,7 @@ export function LocalOffice({ owner }: { owner: string }) {
         try {
             const form = new FormData();
             form.set("file", session.current(), session.name);
-            if (shelf) form.set("orgId", shelf);
+            if (shelf !== PERSONAL_SHELF) form.set("orgId", shelf);
             const answer = await fetch("/api/office/import", { method: "POST", body: form });
             const body = (await answer.json().catch(() => null)) as {
                 id?: string;
@@ -206,7 +196,11 @@ export function LocalOffice({ owner }: { owner: string }) {
         <div className="mx-auto flex w-full max-w-5xl flex-col gap-5">
             <div className="flex flex-wrap items-start justify-between gap-2">
                 <PageHeader title={t("local.title")} description={t("local.description")} />
-                <Button size="sm" variant={session ? "secondary" : "primary"} onClick={() => void choose()}>
+                <Button
+                    size="sm"
+                    variant={session ? "secondary" : "primary"}
+                    onClick={() => void choose()}
+                >
                     <FolderOpen className="size-4 shrink-0" aria-hidden />
                     {t("local.open")}
                 </Button>
@@ -232,10 +226,17 @@ export function LocalOffice({ owner }: { owner: string }) {
             {session && target ? (
                 <section className="flex min-w-0 flex-col overflow-hidden rounded-lg border border-border">
                     <header className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2">
-                        <h2 className="min-w-0 flex-1 basis-40 truncate text-sm font-medium" title={session.name}>
+                        <h2
+                            className="min-w-0 flex-1 basis-40 truncate text-sm font-medium"
+                            title={session.name}
+                        >
                             {session.name}
                         </h2>
-                        {dirty ? <span className="text-xs text-foreground-subtle">{t("local.unsaved")}</span> : null}
+                        {dirty ? (
+                            <span className="text-xs text-foreground-subtle">
+                                {t("local.unsaved")}
+                            </span>
+                        ) : null}
                         {core.officeImportableKind(session.name) ? (
                             <Button
                                 size="sm"
@@ -257,7 +258,11 @@ export function LocalOffice({ owner }: { owner: string }) {
                             {t("local.close")}
                         </Button>
                     </header>
-                    <FilePreview key={session.id} target={target} urlFor={() => session.openedUrl} />
+                    <FilePreview
+                        key={session.id}
+                        target={target}
+                        urlFor={() => session.openedUrl}
+                    />
                 </section>
             ) : (
                 <>
@@ -282,7 +287,10 @@ export function LocalOffice({ owner }: { owner: string }) {
                                             className="flex min-w-0 flex-1 items-center gap-3 rounded-lg px-3 py-2 text-start text-sm hover:bg-option-hover"
                                             onClick={() => void reopen(one)}
                                         >
-                                            <FileText className="size-4 shrink-0 text-foreground-muted" aria-hidden />
+                                            <FileText
+                                                className="size-4 shrink-0 text-foreground-muted"
+                                                aria-hidden
+                                            />
                                             <span className="min-w-0 truncate" title={one.name}>
                                                 {one.name}
                                             </span>
@@ -292,7 +300,9 @@ export function LocalOffice({ owner }: { owner: string }) {
                                             variant="ghost"
                                             aria-label={t("local.forget", { name: one.name })}
                                             title={t("local.forget", { name: one.name })}
-                                            onClick={() => void files.forgetFile(one.id).then(refreshRecent)}
+                                            onClick={() =>
+                                                void files.forgetFile(one.id).then(refreshRecent)
+                                            }
                                         >
                                             <X className="size-4 shrink-0" aria-hidden />
                                         </Button>
@@ -305,6 +315,7 @@ export function LocalOffice({ owner }: { owner: string }) {
             )}
 
             {confirmDialog}
+            {leaveElement}
         </div>
     );
 }

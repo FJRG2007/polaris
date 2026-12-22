@@ -96,8 +96,61 @@ describe("a file on this computer", () => {
         expect(requests.every((url) => url.startsWith("blob:"))).toBe(true);
     });
 
+    it("asks before the Back button leaves unsaved changes", async () => {
+        const { handle } = disk("a.txt", "one");
+        (window as { showOpenFilePicker?: unknown }).showOpenFilePicker = async () => [handle];
+        mount();
+        await userEvent.click(screen.getByRole("button", { name: "Open from this computer" }));
+        await userEvent.click(await screen.findByRole("button", { name: /edit/i }));
+        const back = vi.spyOn(window.history, "go");
+        fireEvent.change(screen.getByRole("textbox"), { target: { value: "two" } });
+
+        window.history.back();
+        expect(await screen.findByText("Discard unsaved changes?")).toBeTruthy();
+        // Staying keeps the file and what was typed, with the guard back for the next press.
+        await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+        expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toContain("two");
+        window.history.back();
+        await userEvent.click(await screen.findByRole("button", { name: "Discard" }));
+        expect(back).toHaveBeenCalledWith(-2);
+        back.mockRestore();
+    });
+
+    it("saves to Polaris on the personal shelf without naming an organization", async () => {
+        const { handle } = disk("a.txt", "one");
+        (window as { showOpenFilePicker?: unknown }).showOpenFilePicker = async () => [handle];
+        const posted: FormData[] = [];
+        const read = globalThis.fetch;
+        vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+            if (url !== "/api/office/import") return read(url, init);
+            posted.push(init?.body as FormData);
+            return Response.json({ error: "no" }, { status: 400 });
+        });
+        mount();
+        await userEvent.click(screen.getByRole("button", { name: "Open from this computer" }));
+        await userEvent.click(await screen.findByRole("button", { name: "Save to Polaris" }));
+        await vi.waitFor(() => expect(posted).toHaveLength(1));
+        expect(posted[0]!.has("orgId")).toBe(false);
+    });
+
+    it("takes its history entry out again once the changes are saved", async () => {
+        const { handle } = disk("a.txt", "one");
+        (window as { showOpenFilePicker?: unknown }).showOpenFilePicker = async () => [handle];
+        mount();
+        await userEvent.click(screen.getByRole("button", { name: "Open from this computer" }));
+        await userEvent.click(await screen.findByRole("button", { name: /edit/i }));
+        const back = vi.spyOn(window.history, "back");
+        fireEvent.change(screen.getByRole("textbox"), { target: { value: "two" } });
+        expect(back).not.toHaveBeenCalled();
+        fireEvent.keyDown(screen.getByRole("textbox"), { key: "s", ctrlKey: true });
+        await vi.waitFor(() => expect(back).toHaveBeenCalledTimes(1));
+        back.mockRestore();
+    });
+
     it("says when the browser cannot write, and saves by downloading", async () => {
-        const clicked = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+        const clicked = vi
+            .spyOn(HTMLAnchorElement.prototype, "click")
+            .mockImplementation(() => undefined);
         expect(canWriteBack()).toBe(false);
         const { container } = mount();
         expect(await screen.findByText(/Save downloads a copy/)).toBeTruthy();
@@ -147,6 +200,8 @@ describe("a file on this computer", () => {
         drop("dropped.txt", handle);
         expect(await screen.findByRole("heading", { name: "dropped.txt" })).toBeTruthy();
         drop("old.ppt", null);
-        await waitFor(() => expect(screen.getByRole("heading", { name: "dropped.txt" })).toBeTruthy());
+        await waitFor(() =>
+            expect(screen.getByRole("heading", { name: "dropped.txt" })).toBeTruthy()
+        );
     });
 });

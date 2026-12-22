@@ -29,6 +29,7 @@
         "notConnected": "No conectado."
     },
     "pptx": {
+        "viewOnlyLocal": "Solo lectura: el editor guarda únicamente el texto y borraría el diseño del archivo.",
         "thisPresentationHasNoSlides": "Esta presentación no tiene diapositivas.",
         "previousSlide": "Anterior",
         "nextSlide": "Siguiente",

@@ -29,6 +29,7 @@
         "notConnected": "Not connected."
     },
     "pptx": {
+        "viewOnlyLocal": "View only: the slide editor saves just the words, which would erase this file's design.",
         "thisPresentationHasNoSlides": "This presentation has no slides.",
         "previousSlide": "Previous slide",
         "nextSlide": "Next slide",
