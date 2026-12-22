@@ -52,6 +52,15 @@ line callout as POTENTIALLY STALE and re-diff before acting on it.
 -->
 \`\`\`
 
+## Structured fields
+
+The badges, tables and collapsible sections on the review are drawn from these \`create_pull_request_review\` parameters, so fill them instead of writing the same thing in prose:
+
+- every inline comment: \`severity\`, \`category\`, \`effort\` and a one-line \`title\`. Do not repeat the title or a severity word in \`body\`.
+- the review: \`risk\` (1-5), \`review_effort\` (1-5), \`walkthrough\` (one row per changed file or group), and \`diagram\` (mermaid) only when the change alters a flow between parts.
+
+Never hand-write severity badges, a file table, a mermaid block or an "AI agent prompt" in \`body\` - Polaris adds them.
+
 ## Technical details
 
 Every body \`### \` section carries one; an inline comment carries one when its fix is non-trivial or spans files. The visible part above it states the PROBLEM in 2-3 sentences - what's broken and what the blast radius is. Asks, fixes, and open questions live inside the block, which a downstream fix-agent pulls down as its brief, so \`file:line\` refs and identifier density belong here.
@@ -229,7 +238,7 @@ For simple, well-defined tasks, skip the plan phase and go straight to build.`,
    - \`> ℹ️ ...\` - informational blockquote. Reads as "minor suggestions, nothing blocking."
    - \`> ✅ ...\` - green friendly blockquote. Reads as "no concerns, mergeable."
 
-   Two reinforcing levers: callout intensity (above) and \`approved\` (which gates the footer Fix-button affordance - Fix renders on every non-approving review, so \`approved: true\` suppresses it). Wrapping mergeable feedback in \`[!IMPORTANT]\` trains users to click Fix on reviews that don't need fixing. Pick the tier the author's actual next action justifies.
+   Two reinforcing levers: callout intensity (above) and \`approved\` (which gates the action checkboxes - they are offered on every non-approving review, so \`approved: true\` suppresses them). Wrapping mergeable feedback in \`[!IMPORTANT]\` trains users to run a fix on reviews that don't need fixing. Pick the tier the author's actual next action justifies.
 
    - **critical issues** (blocks merge - bugs, security, data loss, broken core flows):
      \`approved: false\`. Body opens with \`> [!CAUTION]\\n> This PR introduces ...\`, followed by the PR summary. Include all inline comments via \`comments\`.
@@ -312,7 +321,7 @@ ${PR_SUMMARY_FORMAT}`,
 
 10. Submit - every run must end with EXACTLY ONE of \`${t("create_pull_request_review")}\` (substantive review) or \`${t("report_progress")}\` (no-review acknowledgement). do NOT call \`create_issue_comment\` for review output.
 
-   Same callout ladder as Review mode - \`[!CAUTION]\` (red, "will break") → \`[!IMPORTANT]\` (purple, "must address before merging") → \`> ℹ️ ...\` (informational, "minor suggestions only") → \`> ✅ ...\` (green friendly, "no concerns"). Same Fix-button lever: the footer renders a Fix button on every non-approving review, so \`approved: true\` suppresses it. Wrapping mergeable feedback in \`[!IMPORTANT]\` trains users to click Fix on reviews that don't need fixing - pick the tier the author's actual next action justifies.
+   Same callout ladder as Review mode - \`[!CAUTION]\` (red, "will break") → \`[!IMPORTANT]\` (purple, "must address before merging") → \`> ℹ️ ...\` (informational, "minor suggestions only") → \`> ✅ ...\` (green friendly, "no concerns"). Same actions lever: the checkboxes are offered on every non-approving review, so \`approved: true\` suppresses them. Wrapping mergeable feedback in \`[!IMPORTANT]\` trains users to run a fix on reviews that don't need fixing - pick the tier the author's actual next action justifies.
 
    Follow these rules:
    - note: the first create_pull_request_review submission may error with a one-time diff-coverage nudge listing unread TOC regions. retry the same call to proceed - optionally after reading the listed ranges. the pre-flight will not block again this session.
