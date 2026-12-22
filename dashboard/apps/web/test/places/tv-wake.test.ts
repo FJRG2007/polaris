@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const tvControl = vi.hoisted(() => ({
     tvPower: vi.fn(),
@@ -8,6 +8,8 @@ const tvControl = vi.hoisted(() => ({
 
 vi.mock("@polaris/app-host", () => ({ host: { tvControl } }));
 
+import { resetFollowing, withAddresses } from "../../../places/src/lib/driver-addresses";
+import { useLocateNetwork } from "../../../places/src/lib/integrations/mac-locate";
 import { DriverError } from "../../../places/src/lib/drivers/contract";
 import { TV_STAYED_OFF, androidTvDriver } from "../../../places/src/lib/drivers/tv";
 
@@ -39,25 +41,56 @@ describe("switching on a TV that does not answer", () => {
         await expect(androidTvDriver.wake!([], retry)).rejects.toThrow(TV_STAYED_OFF);
         expect(retry).not.toHaveBeenCalled();
     });
+});
 
-    it("writes a TV that stopped answering as off", async () => {
-        tvControl.tvRead.mockResolvedValueOnce({
-            name: "TV",
-            model: "",
-            on: true,
-            volume: null,
-            muted: null,
-            apps: [],
-            app: null,
-            playing: null,
-            keys: [],
-            text: false
-        });
-        await androidTvDriver.list(credentials);
-        tvControl.tvRead.mockRejectedValueOnce(
-            Object.assign(new Error("The TV did not answer."), { kind: "unreachable" })
+describe("the power button of a TV that is off", () => {
+    const press = (stored: Record<string, string>, action: "turn-on" | "turn-off" = "turn-on") =>
+        withAddresses(androidTvDriver).act(
+            { ...credentials, ...stored },
+            { externalId: "tv", kind: "tv" },
+            action
         );
-        const failed = await androidTvDriver.list(credentials).catch((error) => error);
-        expect(failed.reached).toMatchObject([{ state: "off", name: "TV" }]);
+    const refusal = (kind: string) => Object.assign(new Error("The TV did not answer."), { kind });
+    const stored = { "host@mac": "AA:BB:CC:DD:EE:FF" };
+
+    beforeEach(() => {
+        resetFollowing();
+        useLocateNetwork({
+            neighbours: async () => new Map(),
+            knock: async () => undefined,
+            subnet: async () => [],
+            settleMs: 0
+        });
     });
+
+    it("wakes it at the hardware address stored beside its IP", async () => {
+        vi.useFakeTimers();
+        tvControl.tvWake.mockResolvedValue(true);
+        tvControl.tvPower
+            .mockRejectedValueOnce(refusal("unreachable"))
+            .mockResolvedValue(undefined);
+        const done = press(stored);
+        await vi.advanceTimersByTimeAsync(4_000);
+        await done;
+        expect(tvControl.tvWake).toHaveBeenCalledWith("192.168.1.20", "AA:BB:CC:DD:EE:FF");
+        expect(tvControl.tvPower).toHaveBeenCalledTimes(2);
+    });
+
+    it("wakes one that was connected by its hardware address", async () => {
+        tvControl.tvWake.mockResolvedValue(false);
+        await expect(press({ host: "AA:BB:CC:DD:EE:FF" })).rejects.toThrow(TV_STAYED_OFF);
+        expect(tvControl.tvWake).toHaveBeenCalledWith("", "AA:BB:CC:DD:EE:FF");
+    });
+
+    it("wakes nothing to switch off, or when the TV refused", async () => {
+        tvControl.tvPower.mockRejectedValueOnce(refusal("unreachable"));
+        await expect(press(stored, "turn-off")).rejects.toMatchObject({ kind: "unreachable" });
+        tvControl.tvPower.mockRejectedValueOnce(refusal("refused"));
+        await expect(press(stored)).rejects.toMatchObject({ kind: "refused" });
+        expect(tvControl.tvWake).not.toHaveBeenCalled();
+    });
+});
+
+it("still says its silence means off once it is wrapped to follow addresses", () => {
+    expect(withAddresses(androidTvDriver).silentWhenOff).toBe(true);
 });

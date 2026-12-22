@@ -253,6 +253,7 @@ export function withAddresses(driver: DeviceDriver): DeviceDriver {
         : undefined;
     return {
         connection: id,
+        ...(driver.silentWhenOff ? { silentWhenOff: true } : {}),
         async verify(credentials) {
             const { value, located } = await run(id, credentials, own, (resolved) =>
                 driver.verify(resolved)

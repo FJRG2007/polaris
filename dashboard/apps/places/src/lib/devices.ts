@@ -607,7 +607,12 @@ export async function actOnDevice(
     await tellAutomations(installedAppId, [row, ...unit]);
     const acted = toView(row);
     live.announceDevices(installedAppId, [acted, ...unit.map(toView)]);
-    await followUp(installedAppId, accountId, device.id, action === "unlatch" || action === "unlock");
+    await followUp(
+        installedAppId,
+        accountId,
+        device.id,
+        action === "unlatch" || action === "unlock"
+    );
     if (options.mirror !== false) await mirrorLight(installedAppId, toView(device), acted);
     return acted;
 }
@@ -816,6 +821,38 @@ export function withoutState<T extends Record<string, unknown>>(
     return rest;
 }
 
+/** How long a device has to have been silent before it is written as off. */
+const SILENT_FOR_MS = 15_000;
+
+/**
+ * The devices of an account that stop answering when they are switched off,
+ * written as off. Called from the second missed read in a row, which the
+ * account's stored status tells, so one dropped read runs no automation and a
+ * restart forgets nothing. A device read or commanded moments ago is left alone.
+ */
+async function writeSilentAsOff(installedAppId: string, accountId: string): Promise<void> {
+    const silent = {
+        accountId,
+        goneAt: null,
+        state: { not: "off" },
+        OR: [{ stateAt: null }, { stateAt: { lt: new Date(Date.now() - SILENT_FOR_MS) } }]
+    };
+    const held = await prisma.placeDevice.findMany({ where: silent, select: { id: true } });
+    if (held.length === 0) return;
+    const ids = held.map((row) => row.id);
+    const stateAt = new Date();
+    await prisma.placeDevice.updateMany({
+        where: { ...silent, id: { in: ids } },
+        data: { state: "off", stateAt }
+    });
+    const rows = await prisma.placeDevice.findMany({
+        where: { id: { in: ids }, state: "off", stateAt },
+        select: DEVICE_FIELDS
+    });
+    live.announceDevices(installedAppId, rows.map(toView), []);
+    await tellAutomations(installedAppId, rows);
+}
+
 async function syncAccount(
     installedAppId: string,
     accountId: string,
@@ -1011,6 +1048,12 @@ async function syncAccount(
         return snapshots.length;
     } catch (caught) {
         if (caught instanceof DriverError) {
+            if (
+                driver.silentWhenOff &&
+                caught.kind === "unreachable" &&
+                view.status === "unreachable"
+            )
+                await writeSilentAsOff(installedAppId, accountId);
             await accounts.accountFailed(accountId, caught);
             throw new HomeError(caught.message);
         }

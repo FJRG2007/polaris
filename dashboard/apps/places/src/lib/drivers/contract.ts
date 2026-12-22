@@ -271,6 +271,9 @@ export interface DeviceDriver {
      */
     identity?(credentials: Credentials): string | null;
     list(credentials: Credentials): Promise<DeviceSnapshot[]>;
+    /** Whether its devices stop answering when they are switched off, so one
+     *  that stays silent is written as off rather than left as last read. */
+    readonly silentWhenOff?: boolean;
     history?(credentials: Credentials, limit: number): Promise<DeviceHistoryEntry[]>;
     /**
      * Ask the devices to report where they are, rather than reading what was last

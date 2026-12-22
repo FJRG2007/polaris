@@ -149,9 +149,7 @@ async function readRoku(target: TvTarget): Promise<TvRead> {
         roku.info(target.address),
         roku.apps(target.address),
         roku.active(target.address)
-    ]).catch(() => {
-        throw new TvRefusal("The TV did not answer.", "unreachable");
-    });
+    ]).catch((error: unknown) => rokuRefusal(error));
     if (!info) throw new TvRefusal("That is not a Roku.", "refused");
     const open = apps.find((app) => app.id === active);
     return {
@@ -272,7 +270,8 @@ export async function tvPower(target: TvTarget, on: boolean): Promise<void> {
     await visit(target, 2500, (link) => {
         const now = link.status().on;
         // Power is one key that flips: pressed blind it could do the opposite.
-        if (now === null) throw new TvRefusal("The TV did not say whether it is on.");
+        if (now === null)
+            throw new TvRefusal("The TV did not say whether it is on.", "unreachable");
         if (now === on) return;
         link.key(ANDROID_KEYS.power_toggle!);
     });
