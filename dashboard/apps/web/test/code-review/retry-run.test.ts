@@ -24,6 +24,7 @@ const run = {
     repo,
     state: "failed",
     trigger: "pr.opened",
+    parentRunId: null as string | null,
     prompt: "Review pull request #7.",
     title: "Add the export button",
     mode: "Review",
@@ -51,8 +52,17 @@ describe("doing a run again", () => {
                 trigger: "pr.opened",
                 mode: "Review",
                 prNumber: 7,
+                parentRunId: ID,
                 byHand: true
             })
+        );
+    });
+
+    it("hangs a retry of a retry off the first run", async () => {
+        mocks.findFirst.mockResolvedValue({ ...run, parentRunId: "first-run" });
+        await retryRunAction({ runId: ID });
+        expect(mocks.dispatchRun).toHaveBeenCalledWith(
+            expect.objectContaining({ parentRunId: "first-run" })
         );
     });
 

@@ -97,9 +97,11 @@ const GROUPS: readonly { id: GroupId; sections: readonly PolarSettingsSection[] 
 
 function SettingsNav({
     sections,
+    chat,
     close
 }: {
     sections: readonly PolarSettingsSection[];
+    chat: boolean;
     close: { label: string; icon: ComponentType<{ className?: string }>; onClick: () => void };
 }) {
     const t = useTranslations("polar");
@@ -133,7 +135,7 @@ function SettingsNav({
         <div className="flex min-h-0 flex-1 flex-col">
             <div className="flex min-w-0 items-center gap-2 px-3 pb-2 pt-3">
                 <div className="flex min-w-0 flex-1 flex-col gap-1">
-                    <SettingsBack label={t("settings.back")} />
+                    {chat ? <SettingsBack label={t("settings.back")} /> : null}
                     <p className={cn(settingType.body, "truncate font-semibold text-foreground")}>
                         {t("settings.title")}
                     </p>
@@ -218,9 +220,12 @@ function SettingsNav({
 
 export function SettingsWithSidebar({
     sections,
+    chat = true,
     children
 }: {
     sections: readonly PolarSettingsSection[];
+    /** Whether this person may open the chat Back leads to. */
+    chat?: boolean;
     children: ReactNode;
 }) {
     const t = useTranslations("polar");
@@ -241,6 +246,7 @@ export function SettingsWithSidebar({
                 <aside className="hidden w-56 shrink-0 flex-col border-e border-border bg-surface md:flex">
                     <SettingsNav
                         sections={sections}
+                        chat={chat}
                         close={{
                             label: t("history.hide"),
                             icon: PanelLeftClose,
@@ -259,6 +265,7 @@ export function SettingsWithSidebar({
                         <DialogTitle className="sr-only">{t("settings.title")}</DialogTitle>
                         <SettingsNav
                             sections={sections}
+                            chat={chat}
                             close={{
                                 label: t("history.hide"),
                                 icon: X,

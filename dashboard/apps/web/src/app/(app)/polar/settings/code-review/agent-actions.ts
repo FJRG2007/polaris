@@ -550,6 +550,7 @@ export async function retryRunAction(input: unknown): Promise<{ runId?: string; 
         issueNumber: run.issueNumber,
         prNumber: run.prNumber,
         startedById: user.id,
+        parentRunId: run.parentRunId ?? run.id,
         byHand: true
     });
     revalidatePath(`${AGENTS_PATH}/runs`);

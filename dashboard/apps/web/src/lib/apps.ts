@@ -603,6 +603,9 @@ export interface AppSection {
     /** With `desktopOnly`: offered inside the phone app too, which keeps this
      *  category of its own settings on the phone. */
     phoneApp?: boolean;
+    /** Its `needs` opens it on its own, to somebody the app itself is closed to:
+     *  the search still lists it for them. */
+    standalone?: boolean;
 }
 
 /**
@@ -1926,6 +1929,7 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             label: "Code review", // i18n-ignore
             href: "/polar/settings/code-review",
             needs: "agents.read",
+            standalone: true,
             icon: FolderGit2,
             hidden: true,
             keywords: [
@@ -1943,6 +1947,7 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             label: "Agent runs", // i18n-ignore
             href: "/polar/settings/code-review/runs",
             needs: "agents.read",
+            standalone: true,
             icon: History,
             hidden: true,
             keywords: ["code review", "history", "logs", "failed", "what happened"]
@@ -1951,6 +1956,7 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             label: "Orchestration", // i18n-ignore
             href: "/polar/settings/code-review/orchestration",
             needs: "agents.read",
+            standalone: true,
             icon: Network,
             hidden: true,
             keywords: ["tasks", "coordinator", "approve", "compare", "fan out", "needs you"]
@@ -1959,6 +1965,7 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             label: "Review settings", // i18n-ignore
             href: "/polar/settings/code-review/defaults",
             needs: "agents.read",
+            standalone: true,
             icon: SlidersHorizontal,
             hidden: true,
             keywords: [
@@ -1975,6 +1982,7 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             label: "Set up", // i18n-ignore
             href: "/polar/settings/code-review/setup",
             needs: "agents.read",
+            standalone: true,
             icon: BookOpen,
             hidden: true,
             keywords: ["code review", "wizard", "getting started", "connect", "install"]

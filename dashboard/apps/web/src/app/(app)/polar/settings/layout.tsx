@@ -37,17 +37,18 @@ export default async function PolarSettingsLayout({ children }: { children: Reac
         sessionCan(user, "agents.manage"),
         sessionCan(user, "agents.read")
     ]);
-    if (!access.use) redirect(await homePathForUser(user));
+    if (!access.use && !codeReview) redirect(await homePathForUser(user));
     const connectorsListed = access.connectors && !user.viewingAs;
     const sections = POLAR_SETTINGS_SECTIONS.filter(
         (id) =>
+            (access.use || id === "code-review") &&
             (connectorsListed || id !== "connectors") &&
             (access.servers || computers || id !== "local-models") &&
             (codeReview || id !== "code-review")
     );
     return (
         <div className={cn(PAGE_BLEED, "flex")}>
-            <SettingsWithSidebar sections={sections}>
+            <SettingsWithSidebar sections={sections} chat={access.use}>
                 <SectionFromHash ids={sections} />
                 {/* A page holding a wide table (`data-wide`) takes the whole width. */}
                 <div className="mx-auto flex w-full min-w-0 max-w-3xl flex-col gap-6 has-[[data-wide]]:max-w-none">
