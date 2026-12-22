@@ -1171,10 +1171,12 @@
             "reviews": "Revisiones",
             "review-content": "Contenido",
             "checks": "Controles",
+            "rules": "Reglas",
             "knowledge": "Conocimiento",
             "schedule": "Sesiones y horarios"
         },
         "intros": {
+            "rules": "El código las comprueba en cada pull request. Una regla incumplida hace fallar la comprobación, diga lo que diga la revisión.",
             "runsOn": "La máquina que hace el trabajo de este repositorio.",
             "model": "El modelo que revisa y escribe. Automático usa el mejor que sirvan tus claves conectadas.",
             "permissions": "Lo que el agente puede hacer por su cuenta en este repositorio.",
@@ -1233,5 +1235,51 @@
         "high": "Alta",
         "xhigh": "Muy alta",
         "max": "Máxima"
+    },
+    "guardrails": {
+        "broken": "No se han podido leer las reglas guardadas, así que todas las comprobaciones fallan. Guárdalas de nuevo.",
+        "empty": "Todavía no hay reglas.",
+        "add": "Añadir",
+        "editTitle": "Editar regla",
+        "up": "Subir",
+        "down": "Bajar",
+        "edit": "Editar",
+        "delete": "Eliminar",
+        "cancel": "Cancelar",
+        "save": "Guardar",
+        "name": "Nombre",
+        "kind": "Comprueba",
+        "action": "Acción",
+        "pattern": "Expresión regular",
+        "maxLines": "Máximo de líneas",
+        "names": "Dependencias",
+        "namesHint": "Una por línea. * coincide con cualquier texto.",
+        "onlyIn": "Solo en estos archivos",
+        "paths": "Archivos",
+        "pathsHint": "Un patrón por línea. Un nombre sin / vale en cualquier carpeta.",
+        "others": "Archivos que van juntos",
+        "message": "Mensaje",
+        "messageHint": "Se muestra en el pull request cuando se incumple la regla.",
+        "require": "Exigir en GitHub",
+        "requireHint": "GitHub rechaza entonces las fusiones y los envíos directos a la rama principal hasta que se cumplan las reglas.",
+        "requireFailed": "GitHub lo ha rechazado: {reason}",
+        "actions": {
+            "block": "Bloquear",
+            "require": "Exigir"
+        },
+        "kinds": {
+            "path": "Archivos",
+            "pattern": "Líneas nuevas",
+            "together": "Archivos que cambian juntos",
+            "size": "Tamaño del cambio",
+            "dependency": "Dependencias nuevas"
+        },
+        "errors": {
+            "invalid": "Algunos campos no son válidos.",
+            "notFound": "No se ha encontrado ese repositorio.",
+            "pattern": "No es una expresión regular válida.",
+            "notWriter": "Solo quien puede hacer push a este repositorio en GitHub puede cambiar sus reglas.",
+            "notAdmin": "Solo un administrador de este repositorio en GitHub puede hacer obligatoria la comprobación."
+        }
     }
 }

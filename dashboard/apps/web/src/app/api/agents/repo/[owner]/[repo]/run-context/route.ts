@@ -26,7 +26,8 @@ import { buildRunContext } from "@/lib/agents/agent-run-context";
 import { runEndpointFor } from "@/lib/agents/run-model-key";
 import { policyForRepo } from "@/lib/agents/agent-defaults-service";
 import { reviewSettingsFor } from "@/lib/agents/review-gate";
-import { DEFAULT_REVIEW, linkedRepoAccess, recipeInstructions, reviewInstructions } from "@polaris/core";
+import { repoRules } from "@/lib/rules/enforce";
+import { DEFAULT_REVIEW, linkedRepoAccess, recipeInstructions, reviewInstructions, rulesInstructions } from "@polaris/core";
 import { issueRunToken, markRunStarted } from "@/lib/agents/agent-run-service";
 
 export const runtime = "nodejs";
@@ -92,6 +93,10 @@ export async function GET(
         reviewSettingsFor(row, { defaultBranch: null, head: null }).catch(() => DEFAULT_REVIEW)
     ]);
 
+    // The extra layer: the rules check holds them whatever the run does with
+    // them, so a list that does not read only leaves them out here.
+    const rules = rulesInstructions((await repoRules(row.repoFullName).catch(() => null)) ?? []);
+
     // Asking for its context is the first thing a run does, so it is also the
     // moment the run stopped being queued. A workflow that never boots therefore
     // stays visibly queued rather than claiming to have started.
@@ -125,7 +130,7 @@ export async function GET(
         effort: row.effort,
         push: row.push,
         shell: row.shell,
-        instructions,
+        instructions: [instructions, rules].filter(Boolean).join("\n\n"),
         mode: run?.mode ?? null,
         gate: policy.gate,
         runId: caller.runId,
@@ -134,7 +139,7 @@ export async function GET(
         // otherwise. Never text from an issue or a comment: this reaches the
         // gate's review pass as the standard the diff is judged against.
         intent: instructions || `A ${run?.trigger ?? "manual"} agent run on ${row.repoFullName}.`,
-        reviewGuide: reviewInstructions(review),
+        reviewGuide: [reviewInstructions(review), rules].filter(Boolean).join("\n\n"),
         recipes: recipeInstructions(review),
         learnings: row.learnings,
         xrepo: linkedRepoAccess(row.repoFullName, review.linkedRepos)

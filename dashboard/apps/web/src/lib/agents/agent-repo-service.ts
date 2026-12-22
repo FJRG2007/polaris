@@ -10,7 +10,7 @@
  */
 
 import { parseRoleAgents, type RoleAgents } from "@/lib/agents/agent-roles";
-import { prisma } from "@polaris/db";
+import { prisma, type Prisma } from "@polaris/db";
 import { polarScope, type PolarOrg } from "@/lib/polar/shelf";
 import { getCapabilities } from "@polaris/config";
 import { appBaseUrl } from "@/lib/domain-service";
@@ -344,6 +344,22 @@ export async function setAgentRepoEnabled(
     return count > 0;
 }
 
+/** A branch that requires a check nothing will post again would never merge. */
+async function liftRulesRequirement(where: Prisma.AgentRepoWhereInput): Promise<void> {
+    const row = await prisma.agentRepo.findFirst({
+        where: { ...where, rules: { not: null } },
+        select: { id: true, repoFullName: true }
+    });
+    if (!row) return;
+    const others = await prisma.agentRepo.count({
+        where: { repoFullName: row.repoFullName, rules: { not: null }, id: { not: row.id } }
+    });
+    if (others > 0) return;
+    const { requireRulesCheck } = await import("@/lib/rules/enforce");
+    const state = await requireRulesCheck(row.repoFullName, false);
+    if ("error" in state) console.error("[agent-repo] could not lift the rules requirement:", state.error);
+}
+
 /** Forget the repository entirely, with its automations and runs. */
 export async function removeAgentRepo(ownerId: string, repoId: string, org?: PolarOrg): Promise<boolean> {
     const scope = polarScope(org);
@@ -360,6 +376,7 @@ export async function removeAgentRepo(ownerId: string, repoId: string, org?: Pol
             console.error("[agent-repo] could not discard session artifacts:", error)
         );
     }
+    await liftRulesRequirement({ id: repoId, ownerId, ...scope });
     const { count } = await prisma.agentRepo.deleteMany({ where: { id: repoId, ownerId, ...scope } });
     // Its workspaces cascade with it; what was lent of them does not.
     if (count > 0) {

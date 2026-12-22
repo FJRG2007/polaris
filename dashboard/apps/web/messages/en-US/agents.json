@@ -1171,10 +1171,12 @@
             "reviews": "Reviews",
             "review-content": "Review content",
             "checks": "Checks",
+            "rules": "Rules",
             "knowledge": "Knowledge",
             "schedule": "Sessions and schedule"
         },
         "intros": {
+            "rules": "Checked by code on every pull request. A broken rule fails the check, whatever the review says.",
             "runsOn": "The machine that does the work for this repository.",
             "model": "The model that reviews and writes. Automatic uses the best one your connected keys serve.",
             "permissions": "What the agent may do on its own in this repository.",
@@ -1233,5 +1235,51 @@
         "high": "High",
         "xhigh": "Extra high",
         "max": "Maximum"
+    },
+    "guardrails": {
+        "broken": "The saved rules could not be read, so every check fails. Save them again.",
+        "empty": "No rules yet.",
+        "add": "Add rule",
+        "editTitle": "Edit rule",
+        "up": "Move up",
+        "down": "Move down",
+        "edit": "Edit",
+        "delete": "Delete",
+        "cancel": "Cancel",
+        "save": "Save",
+        "name": "Name",
+        "kind": "Checks",
+        "action": "Action",
+        "pattern": "Regular expression",
+        "maxLines": "Most changed lines",
+        "names": "Dependencies",
+        "namesHint": "One per line. * matches any text.",
+        "onlyIn": "Only in these files",
+        "paths": "Files",
+        "pathsHint": "One glob per line. A name without / matches in any folder.",
+        "others": "Files that go with them",
+        "message": "Message",
+        "messageHint": "Shown on the pull request when the rule is broken.",
+        "require": "Require on GitHub",
+        "requireHint": "GitHub then refuses merges and direct pushes to the default branch until the rules pass.",
+        "requireFailed": "GitHub refused: {reason}",
+        "actions": {
+            "block": "Block",
+            "require": "Require"
+        },
+        "kinds": {
+            "path": "Changed files",
+            "pattern": "Added lines",
+            "together": "Files changed together",
+            "size": "Size of the change",
+            "dependency": "New dependencies"
+        },
+        "errors": {
+            "invalid": "Some fields are not valid.",
+            "notFound": "That repository was not found.",
+            "pattern": "This is not a valid regular expression.",
+            "notWriter": "Only somebody who can push to this repository on GitHub can change its rules.",
+            "notAdmin": "Only an admin of this repository on GitHub can make the check required."
+        }
     }
 }

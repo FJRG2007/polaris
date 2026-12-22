@@ -261,7 +261,24 @@ export async function finishAgentRun(runId: string, input: FinishRunInput): Prom
     // Only the call that actually closed it tells anybody, so the three that race
     // here are one notice. A cancel is not news: somebody pressed it.
     if (count > 0 && input.state !== "cancelled") await noticeRunFinished(runId, input.state);
+    // The rules check is written again once the run that could write checks is
+    // over, so what it left behind is Polaris's own verdict.
+    if (count > 0) void recheckRules(runId);
     return count > 0;
+}
+
+async function recheckRules(runId: string): Promise<void> {
+    try {
+        const run = await prisma.agentRun.findUnique({
+            where: { id: runId },
+            select: { prNumber: true, repo: { select: { repoFullName: true } } }
+        });
+        if (!run?.prNumber) return;
+        const { enforcePull } = await import("@/lib/rules/enforce");
+        await enforcePull(run.repo.repoFullName, run.prNumber);
+    } catch (error) {
+        console.error(`[rules] run ${runId}: could not check again:`, error);
+    }
 }
 
 /**
