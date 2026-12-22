@@ -158,6 +158,33 @@ export const BOOT = [
     // and a remote server's compose file folds one into a space.
 ].join("; ");
 
+/** A container's log as it may be shown: the runtime's `::add-mask::` lines
+ *  carry the very secrets they ask a GitHub runner to hide, and nothing hides
+ *  them here, so they are dropped, and anything shaped like a GitHub token is
+ *  blanked in what is left. */
+export function redactRunLog(text: string): string {
+    return text
+        .split("\n")
+        .filter((line) => !line.includes("::add-mask::"))
+        .join("\n")
+        .replace(/\b(gh[pousr]_[A-Za-z0-9_.-]{8,}|github_pat_[A-Za-z0-9_]{8,})/g, "[redacted]");
+}
+
+/** The last line a run's log says went wrong, for a run that died before it
+ *  could report. */
+export function lastErrorOf(log: string): string | null {
+    const lines = redactRunLog(log)
+        .split("\n")
+        .map((line) => line.trim())
+        .filter(Boolean);
+    for (let index = lines.length - 1; index >= 0; index -= 1) {
+        const line = lines[index]!;
+        const marked = /^::error::(.*)$/.exec(line);
+        if (marked) return marked[1]!.slice(0, 300);
+    }
+    return lines.length > 0 ? lines[lines.length - 1]!.slice(0, 300) : null;
+}
+
 /** What the container has printed so far. Polled by the run screen while a run is
  *  in flight; the same call answers after it ends, which is what makes a finished
  *  run's log readable at all. */
@@ -173,7 +200,13 @@ export async function serverRunLog(runId: string): Promise<string> {
             { tail: 2000 }
         )
         .catch(() => undefined);
-    return collected.slice(0, MAX_LOG);
+    return redactRunLog(collected.slice(0, MAX_LOG));
+}
+
+/** Whether a run's container has stopped or is gone, read from the engine. */
+export async function serverRunStopped(runId: string): Promise<boolean> {
+    const state = await new HostdPorts().containerState(containerNameFor(runId)).catch(() => null);
+    return state === "stopped" || state === "gone";
 }
 
 /** Stop a run and take its container with it. */
