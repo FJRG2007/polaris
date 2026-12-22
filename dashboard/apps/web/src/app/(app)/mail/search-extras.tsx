@@ -9,7 +9,7 @@
  * nowhere else; a browser that will not keep them simply has none.
  */
 
-import { cn } from "@polaris/ui";
+import { cn, SegmentedControl } from "@polaris/ui";
 import * as core from "@polaris/core";
 import { Clock, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
@@ -195,28 +195,17 @@ export function SearchChips({
                     </span>
                 );
             })}
-            <div
-                className="ms-auto flex shrink-0 items-center rounded-md border border-border text-[11px]"
-                role="group"
+            <SegmentedControl
+                className="ms-auto shrink-0"
+                size="sm"
                 aria-label={t("searchBox.order")}
-            >
-                {(["date", "relevance"] as const).map((one) => (
-                    <button
-                        key={one}
-                        type="button"
-                        aria-pressed={terms.order === one}
-                        className={cn(
-                            "px-2 py-0.5",
-                            terms.order === one
-                                ? "bg-accent font-medium text-foreground"
-                                : "text-muted-foreground hover:text-foreground"
-                        )}
-                        onClick={() => order(one)}
-                    >
-                        {one === "date" ? t("searchBox.byDate") : t("searchBox.byRelevance")}
-                    </button>
-                ))}
-            </div>
+                value={terms.order}
+                onValueChange={order}
+                options={[
+                    { value: "date", label: t("searchBox.byDate") },
+                    { value: "relevance", label: t("searchBox.byRelevance") }
+                ]}
+            />
         </div>
     );
 }

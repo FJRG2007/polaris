@@ -764,6 +764,65 @@ export const DEVICE_CONNECTIONS: readonly DeviceConnection[] = [
             "local"
         ]
     },
+    // Televisions. A Google TV or Android TV (TCL, Sony, Philips, Xiaomi, Hisense
+    // and the rest) speaks the Android TV remote protocol: the TV shows a code
+    // once, and Polaris keeps the certificate it then knows it by. A Roku TV
+    // answers plain HTTP and asks for nothing. Both are found on the network.
+    {
+        id: "androidtv",
+        brand: "Google TV",
+        recommended: true,
+        logo: "googletv",
+        soldAs: ["Android TV", "TCL", "Sony Bravia", "Philips TV", "Xiaomi TV", "Hisense", "Nvidia Shield"],
+        apps: ["Android TV Remote"],
+        label: en("connections.androidtv.label"),
+        reach: "same-network",
+        summary: en("connections.androidtv.summary"),
+        note: en("connections.androidtv.note"),
+        steps: [en("connections.androidtv.steps.s0"), en("connections.androidtv.steps.s1")],
+        fields: [
+            {
+                key: "host",
+                address: true,
+                label: en("connections.androidtv.fields.host.label"),
+                hint: en("connections.androidtv.fields.host.hint"),
+                placeholder: en("connections.androidtv.fields.host.placeholder"),
+                maxLength: 200
+            }
+        ],
+        // The code is on the TV's screen from the moment the attempt starts and
+        // is typed once; nothing is polled before it is.
+        pairing: { kind: "code", pollMs: 3_000, lifetimeMs: 300_000 },
+        kinds: ["tv"],
+        discovery: true,
+        search: ["tv", "television", "tcl", "google tv", "android tv", "remote", "smart tv", "chromecast"]
+    },
+    {
+        id: "roku",
+        brand: "Roku",
+        recommended: true,
+        logo: "roku",
+        soldAs: ["TCL Roku TV", "Hisense Roku TV", "Onn Roku TV", "Philips Roku TV"],
+        apps: ["Roku Mobile App"],
+        label: en("connections.roku.label"),
+        reach: "same-network",
+        summary: en("connections.roku.summary"),
+        note: en("connections.roku.note"),
+        steps: [en("connections.roku.steps.s0"), en("connections.roku.steps.s1")],
+        fields: [
+            {
+                key: "host",
+                address: true,
+                label: en("connections.roku.fields.host.label"),
+                hint: en("connections.roku.fields.host.hint"),
+                placeholder: en("connections.roku.fields.host.placeholder"),
+                maxLength: 200
+            }
+        ],
+        kinds: ["tv"],
+        discovery: true,
+        search: ["tv", "television", "tcl", "roku tv", "remote", "smart tv", "streaming"]
+    },
     // Philips air purifiers and humidifiers. Local stays the recommended way in:
     // it covers every model Home Assistant's Philips integration lists, needs no
     // account, and keeps working when Philips' servers do not. Units are found

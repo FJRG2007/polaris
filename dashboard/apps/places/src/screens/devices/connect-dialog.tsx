@@ -371,6 +371,25 @@ export function ConnectDialog({
     /** The address fields being given a MAC rather than an IP or a name. */
     const [macKeys, setMacKeys] = useState<readonly string[]>([]);
     const [saving, setSaving] = useState(false);
+    // Each press is one attempt. Cancel ends the wait at once - finding a device
+    // on the network can take a couple of minutes - and an answer that arrives
+    // after it is dropped, rather than landing on a dialog that has moved on.
+    const attempt = useRef(0);
+    const act = async <T,>(
+        call: () => Promise<T>,
+        onError: (message: string) => void
+    ): Promise<T | null> => {
+        const mine = attempt.current;
+        const result = await runAction(call, (message: string) => {
+            if (attempt.current === mine) onError(message);
+        });
+        return attempt.current === mine ? result : null;
+    };
+    const cancel = () => {
+        attempt.current += 1;
+        setSaving(false);
+        onClose();
+    };
     const [error, setError] = useState("");
     /** The attempt being waited on, for a connection made by pairing. */
     const [pairing, setPairing] = useState<Pairing | null>(null);
@@ -619,7 +638,7 @@ export function ConnectDialog({
         if (!connection || !complete || saving) return;
         setSaving(true);
         setError("");
-        const result = await runAction(
+        const result = await act(
             () => actions.startDevicePairingAction({ connection: connection.id, label, fields }),
             setError
         );
@@ -678,7 +697,7 @@ export function ConnectDialog({
     /** Poll once with a state, for a step that sends something. */
     const pollWith = async (state: Record<string, string>) => {
         if (!connection) return;
-        const result = await runAction(
+        const result = await act(
             () =>
                 actions.pollDevicePairingAction({
                     connection: connection.id,
@@ -767,7 +786,7 @@ export function ConnectDialog({
         if (!connection || !pairing || !typed || saving || expired) return;
         setSaving(true);
         setError("");
-        const result = await runAction(
+        const result = await act(
             () =>
                 actions.pollDevicePairingAction({
                     connection: connection.id,
@@ -788,7 +807,7 @@ export function ConnectDialog({
         setSaving(true);
         setError("");
         const payload = { connection: connection.id, label, fields };
-        const result = await runAction(
+        const result = await act(
             () =>
                 reconnect
                     ? actions.reconnectDeviceAccountAction(reconnect.id, payload)
@@ -819,7 +838,7 @@ export function ConnectDialog({
                     onConnected(done);
                     return;
                 }
-                onClose();
+                cancel();
             }}
         >
             <DialogContent className="max-w-lg">
@@ -1399,7 +1418,7 @@ export function ConnectDialog({
                         </div>
 
                         <DialogFooter>
-                            <Button variant="ghost" onClick={onClose} disabled={saving}>
+                            <Button variant="ghost" onClick={cancel}>
                                 {t("common.cancel")}
                             </Button>
                             {pairing ? (

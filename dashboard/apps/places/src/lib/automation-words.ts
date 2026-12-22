@@ -163,10 +163,18 @@ function figureOf(
         : device;
 }
 
+/** A remote key by name. */
+export function tvKeyText(key: kinds.TvKey, t: PlacesTranslator): string {
+    return t(`devicePanel.tv.keys.${key}`);
+}
+
 /** What a step sets a unit to: "Cool", "24\u00b0", "High", "Swing on". */
 export function settingText(setting: auto.StepSetting, t: PlacesTranslator): string {
     const switched = (option: string, on: boolean) =>
         on ? t("automations.settingOn", { option }) : t("automations.settingOff", { option });
+    if (setting.action === "press") return tvKeyText(setting.key, t);
+    if (setting.action === "launch")
+        return setting.app ? kinds.profileWord(kinds.appSlug(setting.app), t) : "?";
     // A purifier's settings first: they are told apart by what they carry.
     if (setting.action === "set-humidity")
         return Number.isFinite(setting.target) ? `${setting.target}%` : "?";

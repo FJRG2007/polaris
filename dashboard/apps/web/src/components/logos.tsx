@@ -290,7 +290,12 @@ const SERVICE_IMAGES: Record<string, string> = {
     // the two wordmark paths that file draws - its unused symbols and editor
     // metadata stripped. Not in any icon registry. Their single sky blue reads on
     // both surfaces. Also the mark of the Comfee units Midea makes.
-    midea: "/logos/midea.svg"
+    midea: "/logos/midea.svg",
+    // Google TV and Roku from Simple Icons (CC0 vectors), each filled with the
+    // brand color that registry records. Their owners' trademarks, shown only to
+    // name the make.
+    googletv: "/logos/googletv.svg",
+    roku: "/logos/roku.svg"
 };
 
 /**
