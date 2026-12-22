@@ -81,7 +81,7 @@ describe("places doors", () => {
         expect(door.read!.pick(device(true, "locked"), "es-ES")).toEqual({
             tone: "ok",
             on: true,
-            detail: "Cerrada"
+            detail: "Bloqueada"
         });
     });
 });
@@ -188,7 +188,7 @@ describe("a device on its own key", () => {
         ).toEqual({ tone: "ok", on: true, icon: "snowflake", value: "22.5°" });
         expect(
             naturalState(one({ kind: "lock", state: "unlocked", actions: [] }), "es-ES")
-        ).toEqual({ tone: "warn", on: false, icon: "lock-open", detail: "Abierta" });
+        ).toEqual({ tone: "warn", on: false, icon: "lock-open", detail: "Desbloqueada" });
         expect(naturalState(one({ kind: "lock", state: "locked", actions: [] }), "en-US")).toEqual({
             tone: "ok",
             on: true,

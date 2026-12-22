@@ -66,6 +66,20 @@ export const MAX_BACKOFF_MS = 5 * 60 * SECOND;
 export const UNWATCHED_FACTOR = 2;
 /** When an account is read again after a command, counted from the command. */
 export const FOLLOW_UP_MS: readonly number[] = [2 * SECOND, 6 * SECOND, 15 * SECOND];
+/** After a door is opened or unlocked, for as long as a lock's auto-lock may
+ *  take to turn the bolt back on its own: it is no longer moving at the first
+ *  read, and is locked again a minute later with nothing to say so. */
+export const UNLOCK_FOLLOW_UP_MS: readonly number[] = [
+    2 * SECOND,
+    6 * SECOND,
+    15 * SECOND,
+    30 * SECOND,
+    45 * SECOND,
+    60 * SECOND,
+    90 * SECOND,
+    120 * SECOND,
+    180 * SECOND
+];
 /** How often the coordinator looks for installs that gained or lost accounts. */
 export const DISCOVER_MS = 5 * 60 * SECOND;
 
@@ -289,6 +303,8 @@ interface FollowUp {
     /** The devices commanded, read after each pass to see whether they have
      *  stopped moving. */
     devices: Set<string>;
+    /** Opened or unlocked: followed until locked again, not only until still. */
+    untilLocked: boolean;
 }
 
 interface Watch {
@@ -360,6 +376,7 @@ async function settleFollowUps(
         for (const deviceId of followUp.devices) {
             const device = await devices.getDevice(installedAppId, deviceId).catch(() => null);
             if (device?.state === "moving") moving = true;
+            if (followUp.untilLocked && device && device.state !== "locked") moving = true;
         }
         if (!moving || followUp.times.length === 0) watch.followUps.delete(id);
     }
@@ -536,19 +553,23 @@ export function watchDevices(installedAppId: string): () => void {
 export function requestFollowUps(
     installedAppId: string,
     accountId: string,
-    deviceId: string
+    deviceId: string,
+    options: { untilLocked?: boolean } = {}
 ): void {
     const watch = watchFor(installedAppId);
     const now = Date.now();
     const current = watch.followUps.get(accountId);
     const devices = new Set(current?.devices ?? []);
     devices.add(deviceId);
+    const untilLocked = options.untilLocked === true || current?.untilLocked === true;
+    const steps = untilLocked ? UNLOCK_FOLLOW_UP_MS : FOLLOW_UP_MS;
     watch.followUps.set(accountId, {
-        times: FOLLOW_UP_MS.map((ms) => now + ms),
+        times: steps.map((ms) => now + ms),
         since: now,
-        devices
+        devices,
+        untilLocked
     });
-    schedule(installedAppId, watch, FOLLOW_UP_MS[0]!);
+    schedule(installedAppId, watch, steps[0]!);
 }
 
 interface Coordinator {
