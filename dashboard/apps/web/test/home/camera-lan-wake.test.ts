@@ -140,10 +140,7 @@ describe("waking a camera", () => {
 
     it("wakes once for viewers opening it together", async () => {
         const fake = fakePorts(0);
-        await Promise.all([
-            wakeOnLan("10.0.0.3", fake.ports),
-            wakeOnLan("10.0.0.3", fake.ports)
-        ]);
+        await Promise.all([wakeOnLan("10.0.0.3", fake.ports), wakeOnLan("10.0.0.3", fake.ports)]);
         expect(fake.knock).toHaveBeenCalledTimes(1);
     });
 });

@@ -33,7 +33,8 @@ const LOOK_TIMEOUT_MS = 1_000;
 export function sleepsOnLan(camera: { vendor: string; power: string }): boolean {
     const vendor = cameraVendor(camera.vendor);
     return (
-        vendor.nativeScheme === "tapo" && (vendor.battery === true || drawsFromBattery(camera.power))
+        vendor.nativeScheme === "tapo" &&
+        (vendor.battery === true || drawsFromBattery(camera.power))
     );
 }
 

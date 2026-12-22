@@ -35,7 +35,8 @@ export const BATTERY_ASLEEP =
 
 /** The relay failing to reach a camera at all, as opposed to the camera
  *  refusing it. */
-const UNREACHABLE = /i\/o timeout|timeout|deadline exceeded|no route to host|connection refused|dial tcp/i;
+const UNREACHABLE =
+    /i\/o timeout|timeout|deadline exceeded|no route to host|connection refused|dial tcp/i;
 
 /**
  * The failures worth naming, most specific first.
