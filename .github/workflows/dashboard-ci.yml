@@ -316,7 +316,13 @@ jobs:
           chat=false
           if [ "$BUILD_SCOPE" = true ] && [ -z "$SCOPE" ] && [ -z "$CHAT_RUN" ]; then
             from=${PR_BASE:-$BASE}
-            if [ -z "$from" ] || ! git diff --name-only "$from" HEAD > "$RUNNER_TEMP/changed.txt" || grep -qE "$CHAT_PATHS" "$RUNNER_TEMP/changed.txt"; then chat=true; fi
+            # Three dots: what this branch changed since it left the base, not
+            # the difference to the base's tip - which counts every chat change
+            # merged to main since as this branch's, and ran the browsers on
+            # pull requests that never touched the chat. A base too far back
+            # for this checkout to find the fork point fails the diff, and that
+            # still runs them.
+            if [ -z "$from" ] || ! git diff --name-only "$from...HEAD" > "$RUNNER_TEMP/changed.txt" || grep -qE "$CHAT_PATHS" "$RUNNER_TEMP/changed.txt"; then chat=true; fi
           fi
           build=false
           if [ "$BUILD_SCOPE" = true ] && { [ -z "$BUILD_RUN" ] || [ "$chat" = true ]; }; then build=true; fi
@@ -358,6 +364,12 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+        # History without contents, so the audit below can find where this
+        # branch left its base.
+        with:
+          fetch-depth: 200
+          filter: blob:none
+          persist-credentials: false
 
       - uses: actions/setup-node@v7
         with:
@@ -384,8 +396,12 @@ jobs:
           mode=--warn-only
           if [ -n "$BASE_SHA" ]; then
             # Not knowing what changed is treated as a dependency change.
-            if ! git fetch --no-tags --depth=1 origin "$BASE_SHA" \
-              || git diff --name-only "$BASE_SHA" HEAD -- . | grep -qE '(^|/)package(-lock)?\.json$|^dashboard/scripts/audit-allowlist\.json$'; then
+            # From the fork point (three dots, with history enough to find it):
+            # a manifest merged to main after this branch left it is not this
+            # change's, and diffing against the base's tip counted it as one.
+            if ! git fetch --no-tags --depth=200 origin "$BASE_SHA" \
+              || ! git diff --name-only "$BASE_SHA...HEAD" -- . > "$RUNNER_TEMP/changed-manifests.txt" \
+              || grep -qE '(^|/)package(-lock)?\.json$|^dashboard/scripts/audit-allowlist\.json$' "$RUNNER_TEMP/changed-manifests.txt"; then
               mode=
             fi
           fi
