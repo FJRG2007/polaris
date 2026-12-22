@@ -329,12 +329,13 @@ export async function closeDeadServerRuns(): Promise<number> {
     for (const run of started) {
         if (!(await executor.serverRunStopped(run.id))) continue;
         const cause = executor.lastErrorOf(await executor.serverRunLog(run.id));
+        // i18n-ignore stored with the run and said in the reader's words by lib/agents/words.ts
+        const reported = `The run stopped before it reported: ${cause}`;
+        // i18n-ignore stored with the run and said in the reader's words by lib/agents/words.ts
+        const unexplained = "The run stopped before it reported. Its log is on the run.";
         const finished = await finishAgentRun(run.id, {
             state: "failed",
-            // i18n-ignore stored with the run and said in the reader's words by lib/agents/words.ts
-            error: cause
-                ? `The run stopped before it reported: ${cause}`
-                : "The run stopped before it reported. Its log is on the run."
+            error: cause ? reported : unexplained
         });
         if (finished) closed += 1;
     }
