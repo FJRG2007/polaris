@@ -232,7 +232,7 @@ export function LocalOffice({ owner }: { owner: string }) {
             {session && target ? (
                 <section className="flex min-w-0 flex-col overflow-hidden rounded-lg border border-border">
                     <header className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2">
-                        <h2 className="min-w-0 flex-1 truncate text-sm font-medium" title={session.name}>
+                        <h2 className="min-w-0 flex-1 basis-40 truncate text-sm font-medium" title={session.name}>
                             {session.name}
                         </h2>
                         {dirty ? <span className="text-xs text-foreground-subtle">{t("local.unsaved")}</span> : null}

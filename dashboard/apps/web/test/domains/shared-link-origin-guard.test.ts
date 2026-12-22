@@ -77,6 +77,7 @@ const ALLOWED: Record<string, { count: number; reason: string }> = {
         reason: "an embedded player must name the page hosting it"
     },
     "apps/web/src/app/(app)/chat/media-download.ts": { count: 1, reason: SAME_TAB },
+    "apps/web/src/app/(app)/office/local/local-office.tsx": { count: 1, reason: SAME_TAB },
     "apps/web/src/app/(app)/mail/message-body.tsx": {
         count: 4,
         reason: "the message frame and its same-origin checks"
