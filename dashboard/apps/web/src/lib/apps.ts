@@ -2526,6 +2526,12 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             icon: Clock,
             keywords: ["all", "documents", "files", "everything"]
         },
+        {
+            label: "On this computer", // i18n-ignore
+            href: "/office/local",
+            icon: FolderOpen,
+            keywords: ["local", "offline", "open file", "without uploading", "viewer"]
+        },
         { label: "Starred", href: "/office/starred", icon: Star, keywords: ["favourites"] }, // i18n-ignore
         {
             label: "Shared with me", // i18n-ignore

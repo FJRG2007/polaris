@@ -526,6 +526,27 @@
         "linkNotShown": "Ese enlace no se puede volver a mostrar. Revócalo y crea otro.",
         "notCreated": "No se pudo crear"
     },
+    "local": {
+        "title": "En este equipo",
+        "description": "Abre y edita archivos donde están. No se sube nada.",
+        "open": "Abrir desde este equipo",
+        "drop": "O suelta un archivo aquí",
+        "dropBody": "Documentos, hojas, presentaciones, PDF, imágenes y texto.",
+        "noWriteBack": "{surface, select, app {Esta app} other {Este navegador}} no puede escribir el archivo: Guardar descarga una copia.",
+        "recent": "Recientes",
+        "forget": "Quitar {name} de la lista",
+        "reopenFailed": "No se pudo abrir {name}. Quizá se movió o se negó el acceso.",
+        "openFailed": "No se pudo abrir ese archivo.",
+        "unsupported": "Los archivos {kind} no se ven aquí. Prueba la versión .pptx, .docx o .xlsx.",
+        "unsaved": "Cambios sin guardar",
+        "toPolaris": "Guardar en Polaris",
+        "saveFirst": "Guarda primero los cambios",
+        "toPolarisFailed": "No se pudo guardar {name} en Polaris.",
+        "close": "Cerrar",
+        "discardTitle": "¿Descartar los cambios?",
+        "discardBody": "{name} tiene cambios sin guardar.",
+        "discard": "Descartar"
+    },
     "google": {
         "fromGoogle": "De Google",
         "importTitle": "Abrir desde Google Drive",

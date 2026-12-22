@@ -49,8 +49,11 @@ import {
     Trash2,
     Undo2,
     Users,
-    Workflow
+    Workflow,
+    FolderOpen
 } from "lucide-react";
+import { useFileDrop } from "./local/use-file-drop";
+import { handOver } from "@/lib/office/local-files";
 import {
     archiveDocumentAction,
     createDocumentAction,
@@ -237,6 +240,13 @@ export function OfficeView({
         return () => clearTimeout(timer);
     }, [load, query]);
 
+    // Dropped here, a file is opened where it is rather than uploaded: that
+    // is what Import is for.
+    useFileDrop((chosen) => {
+        handOver(chosen);
+        router.push("/office/local");
+    });
+
     const shown = useMemo(
         () => (documents ?? []).filter((row) => !sharedOnly || row.shared),
         [documents, sharedOnly]
@@ -389,6 +399,12 @@ export function OfficeView({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+                <Button size="sm" variant="ghost" asChild>
+                    <Link href="/office/local">
+                        <FolderOpen className="size-4 shrink-0" aria-hidden />
+                        {t("local.open")}
+                    </Link>
+                </Button>
                 <div className="relative min-w-0 flex-1 basis-64">
                     <Search
                         className="pointer-events-none absolute start-2 top-1/2 size-4 shrink-0 -translate-y-1/2 text-foreground-subtle"

@@ -20,7 +20,7 @@ import { ArrowLeft } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { ReadFailure } from "../read-failure";
 import { useEffect, useMemo, useState } from "react";
-import { useLeaveWarning } from "./use-leave-warning";
+import { useLeaveWarning } from "@/components/use-leave-warning";
 import { NetworkAccess } from "./access/network-access";
 import { TimedAccess } from "./access/timed-access";
 import { usePlanDraft } from "../equipment/plan-draft";
@@ -108,8 +108,14 @@ export function NetworkPage({
             setPasswords({});
         }
     });
-    const [confirmLeave, leaveElement] = useLeaveWarning(dirty && !saving, (href) =>
-        router.push(href)
+    const [confirmLeave, leaveElement] = useLeaveWarning(
+        dirty && !saving,
+        (href, replace) => (replace ? router.replace(href) : router.push(href)),
+        {
+            title: t("equipment.networkPage.leaveTitle"),
+            body: t("equipment.networkPage.leaveBody"),
+            confirm: t("equipment.networkPage.leaveConfirm")
+        }
     );
 
     const kept = new Set([

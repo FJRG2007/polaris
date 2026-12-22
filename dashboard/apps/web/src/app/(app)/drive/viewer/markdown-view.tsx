@@ -16,7 +16,7 @@ import { MarkdownContent } from "./markdown-content";
 import { renderMarkdown } from "./markdown-render";
 import { Loading, ViewerError } from "./status";
 import { pageIsDark } from "@/lib/page-theme";
-import { readOnlyReason, useTextFile } from "./text-file";
+import { keepLineEndings, readOnlyReason, useTextFile } from "./text-file";
 import { RichMarkdownEditor } from "./rich-markdown";
 import type { ViewerTarget } from "./types";
 
@@ -124,7 +124,7 @@ export function MarkdownView({
                             <EditorActions
                                 target={target}
                                 dirty={draft !== file.text}
-                                exportAs={async () => new Blob([draft], { type: "text/markdown" })}
+                                exportAs={async () => new Blob([keepLineEndings(file.text, draft)], { type: "text/markdown" })}
                                 onSaved={afterSave}
                             />
                         </div>

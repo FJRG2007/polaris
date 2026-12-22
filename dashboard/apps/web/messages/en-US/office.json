@@ -526,6 +526,27 @@
         "linkNotShown": "That link cannot be shown again. Revoke it and make another.",
         "notCreated": "That could not be created"
     },
+    "local": {
+        "title": "On this computer",
+        "description": "Open and edit files where they are. Nothing is uploaded.",
+        "open": "Open from this computer",
+        "drop": "Or drop a file here",
+        "dropBody": "Documents, spreadsheets, presentations, PDFs, images and text.",
+        "noWriteBack": "{surface, select, app {This app} other {This browser}} can't write to the file: Save downloads a copy.",
+        "recent": "Recent files",
+        "forget": "Remove {name} from the list",
+        "reopenFailed": "{name} could not be opened. It may have moved, or access was refused.",
+        "openFailed": "That file could not be opened.",
+        "unsupported": "{kind} files can't be shown here. Try the .pptx, .docx or .xlsx version.",
+        "unsaved": "Unsaved changes",
+        "toPolaris": "Save to Polaris",
+        "saveFirst": "Save your changes first",
+        "toPolarisFailed": "{name} could not be saved to Polaris.",
+        "close": "Close",
+        "discardTitle": "Discard unsaved changes?",
+        "discardBody": "{name} has changes that are not saved.",
+        "discard": "Discard"
+    },
     "google": {
         "fromGoogle": "From Google",
         "importTitle": "Open from Google Drive",
