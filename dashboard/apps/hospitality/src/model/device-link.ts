@@ -72,12 +72,18 @@ export type PollAnswer = "pending" | "slowDown" | "expired" | "approved" | "used
 
 /** What a poll of a link gets, given its state and the time now. */
 export function pollAnswer(
-    link: { expiresAt: Date; approvedAt: Date | null; deviceId: string | null; lastPolledAt: Date | null },
+    link: {
+        expiresAt: Date;
+        approvedAt: Date | null;
+        deviceId: string | null;
+        lastPolledAt: Date | null;
+    },
     now: Date
 ): PollAnswer {
     if (link.deviceId) return "used";
     if (link.expiresAt.getTime() <= now.getTime()) return "expired";
     if (link.approvedAt) return "approved";
-    if (link.lastPolledAt && now.getTime() - link.lastPolledAt.getTime() < POLL_INTERVAL_MS) return "slowDown";
+    if (link.lastPolledAt && now.getTime() - link.lastPolledAt.getTime() < POLL_INTERVAL_MS)
+        return "slowDown";
     return "pending";
 }

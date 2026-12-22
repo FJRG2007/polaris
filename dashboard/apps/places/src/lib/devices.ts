@@ -685,7 +685,9 @@ function mirrorSynced(
     before: ReadonlyMap<string, Pick<DeviceRow, "state" | "light">>,
     read: readonly DeviceRow[]
 ): void {
-    const changed = read.filter((row) => before.has(row.id) && kinds.deviceKind(row.kind) === "light");
+    const changed = read.filter(
+        (row) => before.has(row.id) && kinds.deviceKind(row.kind) === "light"
+    );
     if (changed.length === 0) return;
     void (async () => {
         for (const row of changed) {
@@ -798,8 +800,19 @@ export function overtaken(stateAt: Date | null, listedFrom: Date): boolean {
 }
 
 /** A reading with what a command sets left out, so the newer state stands. */
-export function withoutState<T extends Record<string, unknown>>(reading: T): Omit<T, "state" | "light" | "climate" | "air" | "appliance" | "doorState" | "stateAt"> {
-    const { state: _state, light: _light, climate: _climate, air: _air, appliance: _appliance, doorState: _door, stateAt: _at, ...rest } = reading;
+export function withoutState<T extends Record<string, unknown>>(
+    reading: T
+): Omit<T, "state" | "light" | "climate" | "air" | "appliance" | "doorState" | "stateAt"> {
+    const {
+        state: _state,
+        light: _light,
+        climate: _climate,
+        air: _air,
+        appliance: _appliance,
+        doorState: _door,
+        stateAt: _at,
+        ...rest
+    } = reading;
     return rest;
 }
 

@@ -26,27 +26,46 @@ describe("tv profile", () => {
     it("reads power as the switch", () => {
         expect(profile.power).toBe("power");
         expect(byId("power")?.value).toBe(kinds.POWER_ON);
-        expect(kinds.tvProfile({ ...reading, on: false }).properties[0]?.value).toBe(kinds.POWER_OFF);
+        expect(kinds.tvProfile({ ...reading, on: false }).properties[0]?.value).toBe(
+            kinds.POWER_OFF
+        );
         expect(kinds.tvProfile({ ...reading, on: null }).properties[0]?.value).toBeNull();
     });
 
     it("lists the apps by their slug and marks the open one", () => {
         expect(byId("app")?.choices).toEqual(["youtube", "netflix", "prime_video"]);
         expect(byId("app")?.value).toBe("netflix");
-        expect(kinds.tvProfile({ ...reading, app: "Some Other App" }).properties.find((entry) => entry.id === "app")?.value).toBeNull();
+        expect(
+            kinds
+                .tvProfile({ ...reading, app: "Some Other App" })
+                .properties.find((entry) => entry.id === "app")?.value
+        ).toBeNull();
     });
 
     it("keeps volume and mute as readings, and leaves out what the make did not say", () => {
         expect(byId("volume")).toMatchObject({ writable: false, readable: true, value: 23 });
         expect(byId("muted")?.value).toBe(false);
-        const bare = kinds.tvProfile({ on: true, volume: null, muted: null, apps: [], app: null, playing: null });
+        const bare = kinds.tvProfile({
+            on: true,
+            volume: null,
+            muted: null,
+            apps: [],
+            app: null,
+            playing: null
+        });
         expect(bare.properties.map((entry) => entry.id)).toEqual(["power"]);
     });
 
     it("clamps a volume beyond its own maximum and bounds a long title", () => {
-        const odd = kinds.tvProfile({ ...reading, volume: { level: 300, max: 100 }, playing: "x".repeat(500) });
+        const odd = kinds.tvProfile({
+            ...reading,
+            volume: { level: 300, max: 100 },
+            playing: "x".repeat(500)
+        });
         expect(odd.properties.find((entry) => entry.id === "volume")?.value).toBe(100);
-        expect((odd.properties.find((entry) => entry.id === "playing")?.value as string).length).toBe(200);
+        expect(
+            (odd.properties.find((entry) => entry.id === "playing")?.value as string).length
+        ).toBe(200);
     });
 
     it("keeps the apps within what a profile can hold, the open one among them", () => {
@@ -108,7 +127,14 @@ describe("tv commands", () => {
 });
 
 describe("a TV's remote", () => {
-    const bare: kinds.TvReading = { on: true, volume: null, muted: null, apps: [], app: null, playing: null };
+    const bare: kinds.TvReading = {
+        on: true,
+        volume: null,
+        muted: null,
+        apps: [],
+        app: null,
+        playing: null
+    };
 
     it("is what the driver said it has", () => {
         const view = kinds.tvProfile({ ...bare, keys: ["up", "ok", "guide"], text: true });
@@ -132,10 +158,17 @@ describe("a TV's remote", () => {
     });
 
     it("keeps typed text as typed, within its length", () => {
-        expect(kinds.tvCommandSchema.parse({ action: "press", text: " a " })).toEqual({ action: "press", text: " a " });
+        expect(kinds.tvCommandSchema.parse({ action: "press", text: " a " })).toEqual({
+            action: "press",
+            text: " a "
+        });
         expect(kinds.tvCommandSchema.safeParse({ action: "press", text: "" }).success).toBe(false);
-        expect(kinds.tvCommandSchema.safeParse({ action: "press", text: "x".repeat(201) }).success).toBe(false);
-        expect(kinds.tvCommandSchema.safeParse({ action: "press", key: "nope" }).success).toBe(false);
+        expect(
+            kinds.tvCommandSchema.safeParse({ action: "press", text: "x".repeat(201) }).success
+        ).toBe(false);
+        expect(kinds.tvCommandSchema.safeParse({ action: "press", key: "nope" }).success).toBe(
+            false
+        );
     });
 });
 
@@ -158,7 +191,9 @@ describe("tv vocabulary", () => {
     });
 
     it("has no key that no make acts on", () => {
-        expect(kinds.TV_KEYS.filter((key) => !(key in ROKU_KEYS) && !(key in ANDROID_KEYS))).toEqual([]);
+        expect(
+            kinds.TV_KEYS.filter((key) => !(key in ROKU_KEYS) && !(key in ANDROID_KEYS))
+        ).toEqual([]);
     });
 
     it("names every input as a key", () => {

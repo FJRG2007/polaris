@@ -15,7 +15,15 @@
 
 import { connect, type TLSSocket } from "node:tls";
 import { createHash, X509Certificate } from "node:crypto";
-import { decode, delimited, enc, firstBytes, firstString, firstUint, splitDelimited } from "./protobuf";
+import {
+    decode,
+    delimited,
+    enc,
+    firstBytes,
+    firstString,
+    firstUint,
+    splitDelimited
+} from "./protobuf";
 
 export const PAIRING_PORT = 6467;
 export const REMOTE_PORT = 6466;
@@ -26,19 +34,25 @@ const STATUS_OK = 200;
 const PROTOCOL = 2;
 
 function outer(field: number, body: readonly number[]): Buffer {
-    return delimited([...enc.uint(1, PROTOCOL), ...enc.uint(2, STATUS_OK), ...enc.message(field, body)]);
+    return delimited([
+        ...enc.uint(1, PROTOCOL),
+        ...enc.uint(2, STATUS_OK),
+        ...enc.message(field, body)
+    ]);
 }
 
 const ENCODING = [...enc.uint(1, 3), ...enc.uint(2, 6)];
 
 export const pairing = {
-    request: (client: string): Buffer => outer(10, [...enc.string(1, "atvremote"), ...enc.string(2, client)]),
+    request: (client: string): Buffer =>
+        outer(10, [...enc.string(1, "atvremote"), ...enc.string(2, client)]),
     options: (): Buffer => outer(20, [...enc.message(1, ENCODING), ...enc.uint(3, 1)]),
     configuration: (): Buffer => outer(30, [...enc.message(1, ENCODING), ...enc.uint(2, 1)]),
     secret: (hash: Buffer): Buffer => outer(40, enc.bytes(1, hash))
 };
 
-export type PairingReply = "request-ack" | "options" | "configuration-ack" | "secret-ack" | "refused" | "other";
+export type PairingReply =
+    "request-ack" | "options" | "configuration-ack" | "secret-ack" | "refused" | "other";
 
 export function readPairingReply(message: Uint8Array): PairingReply {
     const fields = decode(message);
@@ -64,7 +78,10 @@ export function rsaKeyOf(certificate: Buffer | string): RsaKey {
         while (at < bytes.length - 1 && bytes[at] === 0) at++;
         return bytes.subarray(at);
     };
-    return { modulus: trim(Buffer.from(jwk.n, "base64url")), exponent: trim(Buffer.from(jwk.e, "base64url")) };
+    return {
+        modulus: trim(Buffer.from(jwk.n, "base64url")),
+        exponent: trim(Buffer.from(jwk.e, "base64url"))
+    };
 }
 
 /**
@@ -103,27 +120,58 @@ export const remoteMessage = {
                 ])
             ])
         ),
-    active: (supported: number): Buffer => delimited(enc.message(2, enc.uint(1, supported & WANTED_FEATURES))),
+    active: (supported: number): Buffer =>
+        delimited(enc.message(2, enc.uint(1, supported & WANTED_FEATURES))),
     ping: (value: number): Buffer => delimited(enc.message(9, enc.uint(1, value))),
-    key: (code: number): Buffer => delimited(enc.message(10, [...enc.uint(1, code), ...enc.uint(2, 3)])),
+    key: (code: number): Buffer =>
+        delimited(enc.message(10, [...enc.uint(1, code), ...enc.uint(2, 3)])),
     appLink: (link: string): Buffer => delimited(enc.message(90, enc.string(1, link))),
     /** Types `text` at the cursor of the focused field (`remote_ime_batch_edit`).
      *  The counters are the field's, as the TV last reported them. */
     text: (text: string, imeCounter: number, fieldCounter: number): Buffer => {
-        const value = [...enc.uint(1, text.length), ...enc.uint(2, text.length), ...enc.string(3, text)];
+        const value = [
+            ...enc.uint(1, text.length),
+            ...enc.uint(2, text.length),
+            ...enc.string(3, text)
+        ];
         const edit = [...enc.uint(1, 1), ...enc.message(2, value)];
-        return delimited(enc.message(21, [...enc.uint(1, imeCounter), ...enc.uint(2, fieldCounter), ...enc.message(3, edit)]));
+        return delimited(
+            enc.message(21, [
+                ...enc.uint(1, imeCounter),
+                ...enc.uint(2, fieldCounter),
+                ...enc.message(3, edit)
+            ])
+        );
     }
 };
 
 export type RemoteEvent =
-    | { readonly type: "configure"; readonly features: number; readonly model: string; readonly vendor: string }
+    | {
+          readonly type: "configure";
+          readonly features: number;
+          readonly model: string;
+          readonly vendor: string;
+      }
     | { readonly type: "active" }
     | { readonly type: "ping"; readonly value: number }
     | { readonly type: "start"; readonly on: boolean }
-    | { readonly type: "volume"; readonly level: number; readonly max: number; readonly muted: boolean }
-    | { readonly type: "app"; readonly app: string; readonly imeCounter: number; readonly fieldCounter: number }
-    | { readonly type: "ime"; readonly imeCounter: number | null; readonly fieldCounter: number | null }
+    | {
+          readonly type: "volume";
+          readonly level: number;
+          readonly max: number;
+          readonly muted: boolean;
+      }
+    | {
+          readonly type: "app";
+          readonly app: string;
+          readonly imeCounter: number;
+          readonly fieldCounter: number;
+      }
+    | {
+          readonly type: "ime";
+          readonly imeCounter: number | null;
+          readonly fieldCounter: number | null;
+      }
     | { readonly type: "error" }
     | { readonly type: "other" };
 
@@ -133,7 +181,12 @@ export function readRemoteEvent(message: Uint8Array): RemoteEvent {
     if (configure) {
         const inner = decode(configure);
         const info = decode(firstBytes(inner, 2) ?? new Uint8Array());
-        return { type: "configure", features: firstUint(inner, 1) ?? 0, model: firstString(info, 1) ?? "", vendor: firstString(info, 2) ?? "" };
+        return {
+            type: "configure",
+            features: firstUint(inner, 1) ?? 0,
+            model: firstString(info, 1) ?? "",
+            vendor: firstString(info, 2) ?? ""
+        };
     }
     if (firstBytes(fields, 2)) return { type: "active" };
     if (firstBytes(fields, 3)) return { type: "error" };
@@ -144,7 +197,12 @@ export function readRemoteEvent(message: Uint8Array): RemoteEvent {
     const volume = firstBytes(fields, 50);
     if (volume) {
         const inner = decode(volume);
-        return { type: "volume", level: firstUint(inner, 7) ?? 0, max: firstUint(inner, 6) ?? 100, muted: firstUint(inner, 8) === 1 };
+        return {
+            type: "volume",
+            level: firstUint(inner, 7) ?? 0,
+            max: firstUint(inner, 6) ?? 100,
+            muted: firstUint(inner, 8) === 1
+        };
     }
     const inject = firstBytes(fields, 20);
     if (inject) {
@@ -152,7 +210,13 @@ export function readRemoteEvent(message: Uint8Array): RemoteEvent {
         const info = decode(firstBytes(inner, 1) ?? new Uint8Array());
         const app = firstString(info, 12);
         const status = decode(firstBytes(inner, 2) ?? new Uint8Array());
-        if (app) return { type: "app", app, imeCounter: firstUint(info, 1) ?? 0, fieldCounter: firstUint(status, 1) ?? 0 };
+        if (app)
+            return {
+                type: "app",
+                app,
+                imeCounter: firstUint(info, 1) ?? 0,
+                fieldCounter: firstUint(status, 1) ?? 0
+            };
     }
     const show = firstBytes(fields, 22);
     if (show) {
@@ -178,35 +242,35 @@ export const ANDROID_KEYS: Readonly<Record<string, number>> = {
     left: 21,
     right: 22,
     ok: 23,
-    "volume_up": 24,
-    "volume_down": 25,
-    "power_toggle": 26,
+    volume_up: 24,
+    volume_down: 25,
+    power_toggle: 26,
     menu: 82,
-    "play_pause": 85,
+    play_pause: 85,
     stop: 86,
     forward: 90,
     rewind: 89,
     next: 87,
     previous: 88,
     mute: 164,
-    "channel_up": 166,
-    "channel_down": 167,
-    "input_tv": 170,
-    "input_pick": 178,
-    "input_hdmi1": 243,
-    "input_hdmi2": 244,
-    "input_hdmi3": 245,
-    "input_hdmi4": 246,
-    "num_0": 7,
-    "num_1": 8,
-    "num_2": 9,
-    "num_3": 10,
-    "num_4": 11,
-    "num_5": 12,
-    "num_6": 13,
-    "num_7": 14,
-    "num_8": 15,
-    "num_9": 16,
+    channel_up: 166,
+    channel_down: 167,
+    input_tv: 170,
+    input_pick: 178,
+    input_hdmi1: 243,
+    input_hdmi2: 244,
+    input_hdmi3: 245,
+    input_hdmi4: 246,
+    num_0: 7,
+    num_1: 8,
+    num_2: 9,
+    num_3: 10,
+    num_4: 11,
+    num_5: 12,
+    num_6: 13,
+    num_7: 14,
+    num_8: 15,
+    num_9: 16,
     enter: 66,
     backspace: 67,
     search: 84,
@@ -214,7 +278,7 @@ export const ANDROID_KEYS: Readonly<Record<string, number>> = {
     guide: 172,
     captions: 175,
     settings: 176,
-    "last_channel": 229,
+    last_channel: 229,
     red: 183,
     green: 184,
     yellow: 185,
@@ -222,28 +286,53 @@ export const ANDROID_KEYS: Readonly<Record<string, number>> = {
 };
 
 /** Apps launched by link, which a Google TV opens when the app is installed. */
-export const ANDROID_APPS: ReadonlyArray<{ readonly name: string; readonly link: string; readonly pkg: string }> = [
+export const ANDROID_APPS: ReadonlyArray<{
+    readonly name: string;
+    readonly link: string;
+    readonly pkg: string;
+}> = [
     { name: "YouTube", link: "https://www.youtube.com", pkg: "com.google.android.youtube.tv" },
     { name: "Netflix", link: "https://www.netflix.com/title", pkg: "com.netflix.ninja" },
-    { name: "Prime Video", link: "https://app.primevideo.com", pkg: "com.amazon.amazonvideo.livingroom" },
+    {
+        name: "Prime Video",
+        link: "https://app.primevideo.com",
+        pkg: "com.amazon.amazonvideo.livingroom"
+    },
     { name: "Disney Plus", link: "https://www.disneyplus.com", pkg: "com.disney.disneyplus" },
     { name: "Spotify", link: "spotify://", pkg: "com.spotify.tv.android" },
     { name: "Plex", link: "plex://", pkg: "com.plexapp.android" },
-    { name: "Settings", link: "android-app://com.android.tv.settings", pkg: "com.android.tv.settings" }
+    {
+        name: "Settings",
+        link: "android-app://com.android.tv.settings",
+        pkg: "com.android.tv.settings"
+    }
 ];
 
 // --- sockets ---------------------------------------------------------------------
 
-function open(address: string, port: number, cert: { certPem: string; keyPem: string }): Promise<TLSSocket> {
+function open(
+    address: string,
+    port: number,
+    cert: { certPem: string; keyPem: string }
+): Promise<TLSSocket> {
     return new Promise((resolve, reject) => {
         // The TV's certificate is its own and unsigned by anything we trust; the
         // pairing code is what proves it is the TV on the screen.
-        const socket = connect({ host: address, port, cert: cert.certPem, key: cert.keyPem, rejectUnauthorized: false }, () => {
-            // The deadline is for connecting. Pairing then waits minutes for a
-            // person to type the code; each reply has its own.
-            socket.setTimeout(0);
-            resolve(socket);
-        });
+        const socket = connect(
+            {
+                host: address,
+                port,
+                cert: cert.certPem,
+                key: cert.keyPem,
+                rejectUnauthorized: false
+            },
+            () => {
+                // The deadline is for connecting. Pairing then waits minutes for a
+                // person to type the code; each reply has its own.
+                socket.setTimeout(0);
+                resolve(socket);
+            }
+        );
         socket.setTimeout(10_000, () => socket.destroy(new Error("The TV did not answer")));
         socket.once("error", reject);
     });
@@ -269,7 +358,11 @@ export interface PairingHandle {
 }
 
 /** Start pairing: connects, runs the handshake and leaves the code on the TV's screen. */
-export async function pairStart(address: string, cert: { certPem: string; keyPem: string }, client = "Polaris"): Promise<PairingHandle> {
+export async function pairStart(
+    address: string,
+    cert: { certPem: string; keyPem: string },
+    client = "Polaris"
+): Promise<PairingHandle> {
     const socket = await open(address, PAIRING_PORT, cert);
     const serverRaw = socket.getPeerCertificate(true).raw;
     const waiting: Array<(reply: PairingReply) => void> = [];
@@ -313,7 +406,11 @@ export class PairingCodeError extends Error {
 
 export interface RemoteStatus {
     readonly on: boolean | null;
-    readonly volume: { readonly level: number; readonly max: number; readonly muted: boolean } | null;
+    readonly volume: {
+        readonly level: number;
+        readonly max: number;
+        readonly muted: boolean;
+    } | null;
     readonly app: string | null;
     readonly model: string;
     readonly vendor: string;
@@ -410,9 +507,14 @@ export async function openRemote(
     clearTimeout(limit);
     if (refused || dropped) {
         socket.destroy();
-        throw new Error(refused ? "The TV does not accept this connection any more. Pair it again." : "The TV closed the connection");
+        throw new Error(
+            refused
+                ? "The TV does not accept this connection any more. Pair it again."
+                : "The TV closed the connection"
+        );
     }
-    const alive = (): boolean => !dropped && !refused && !socket.destroyed && Date.now() - heard < SILENCE_MS;
+    const alive = (): boolean =>
+        !dropped && !refused && !socket.destroyed && Date.now() - heard < SILENCE_MS;
     const write = (message: Buffer): void => {
         if (!alive()) throw new Error("The TV closed the connection");
         socket.write(message);

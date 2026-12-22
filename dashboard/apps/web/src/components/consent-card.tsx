@@ -16,7 +16,17 @@
 import { USER_CODE_LENGTH } from "@/lib/device-code";
 import type { ReactNode } from "react";
 import { Check, MoreHorizontal } from "lucide-react";
-import { Button, Card, CardBody, CardHeader, CardTitle, PolarisMark, Skeleton, cn, CodeInput } from "@polaris/ui";
+import {
+    Button,
+    Card,
+    CardBody,
+    CardHeader,
+    CardTitle,
+    PolarisMark,
+    Skeleton,
+    cn,
+    CodeInput
+} from "@polaris/ui";
 
 /** One decision button. */
 export interface ConsentAction {

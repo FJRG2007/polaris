@@ -25,24 +25,36 @@ vi.mock("@polaris-app/places/src/lib/devices", () => ({
 }));
 vi.mock("@polaris-app/places/src/lib/device-operation", () => ({ operateFromBrowser: operate }));
 
-const { GET, POST } = await import("@polaris-app/places/src/routes/api/home/devices/[id]/remote/route");
+const { GET, POST } =
+    await import("@polaris-app/places/src/routes/api/home/devices/[id]/remote/route");
 
 const url = "http://polaris.test/api/home/devices/tv-1/remote";
 const context = { params: Promise.resolve({ id: "tv-1" }) };
 const press = (body: unknown, origin = "http://polaris.test") =>
     POST(
-        new Request(url, { method: "POST", headers: { origin, host: "polaris.test" }, body: JSON.stringify(body) }),
+        new Request(url, {
+            method: "POST",
+            headers: { origin, host: "polaris.test" },
+            body: JSON.stringify(body)
+        }),
         context
     );
 
 beforeEach(() => {
-    Object.assign(state, { caller: { id: "user-1" }, everything: true, lent: new Map(), kind: "tv" });
+    Object.assign(state, {
+        caller: { id: "user-1" },
+        everything: true,
+        lent: new Map(),
+        kind: "tv"
+    });
     operate.mockReset().mockResolvedValue({ device: { id: "tv-1" } });
 });
 
 describe("reading the TV", () => {
     it("answers a resident and a visitor lent it, and nobody else", async () => {
-        expect(await (await GET(new Request(url), context)).json()).toEqual({ device: { id: "tv-1", kind: "tv" } });
+        expect(await (await GET(new Request(url), context)).json()).toEqual({
+            device: { id: "tv-1", kind: "tv" }
+        });
         state.everything = false;
         expect((await GET(new Request(url), context)).status).toBe(404);
         state.lent.set("tv-1", "control");
@@ -63,7 +75,14 @@ describe("pressing a key", () => {
         const command = { action: "press", key: "up" };
         const response = await press({ action: "press", command });
         expect(await response.json()).toEqual({ error: "No", nearby: "unasked" });
-        expect(operate).toHaveBeenCalledWith({ id: "user-1" }, "install-1", "tv-1", "press", command, undefined);
+        expect(operate).toHaveBeenCalledWith(
+            { id: "user-1" },
+            "install-1",
+            "tv-1",
+            "press",
+            command,
+            undefined
+        );
     });
 
     it("refuses another site, somebody signed out and a body of another shape", async () => {

@@ -86,7 +86,8 @@ const show = (canControl = true, lent: Record<string, readonly string[]> = {}) =
             </LentActionsProvider>
         )
     );
-const enabled = (name: string) => !(screen.getByRole("button", { name }) as HTMLButtonElement).disabled;
+const enabled = (name: string) =>
+    !(screen.getByRole("button", { name }) as HTMLButtonElement).disabled;
 
 describe("who may press", () => {
     it("is a visitor lent the TV to operate, and not one who was not", () => {

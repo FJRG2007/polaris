@@ -12,7 +12,13 @@
  */
 
 import { z } from "zod";
-import { POWER_OFF, POWER_ON, PROFILE_LIMITS, type ProfileProperty, type ProfileView } from "./profile-kinds";
+import {
+    POWER_OFF,
+    POWER_ON,
+    PROFILE_LIMITS,
+    type ProfileProperty,
+    type ProfileView
+} from "./profile-kinds";
 
 /** The keys of a remote, as every make is asked for them. Inputs are keys too:
  *  the TV is told which one to show, which is what a remote's button does. */
@@ -78,7 +84,13 @@ export const TV_BASE_KEYS: readonly TvKey[] = TV_KEYS.slice(0, TV_KEYS.indexOf("
 export const TV_TEXT_MAX = 200;
 
 /** The inputs a TV can be put on, as keys. */
-export const TV_INPUT_KEYS = ["input_tv", "input_hdmi1", "input_hdmi2", "input_hdmi3", "input_hdmi4"] as const;
+export const TV_INPUT_KEYS = [
+    "input_tv",
+    "input_hdmi1",
+    "input_hdmi2",
+    "input_hdmi3",
+    "input_hdmi4"
+] as const;
 
 export const tvCommandSchema = z.union([
     z.object({ action: z.literal("press"), key: z.enum(TV_KEYS) }),
@@ -181,7 +193,13 @@ export function tvProfile(reading: TvReading): ProfileView {
                 : []),
             ...(reading.muted === null
                 ? []
-                : [property(TV_PROPERTY.muted, "boolean", { readable: true, writable: false, value: reading.muted })]),
+                : [
+                      property(TV_PROPERTY.muted, "boolean", {
+                          readable: true,
+                          writable: false,
+                          value: reading.muted
+                      })
+                  ]),
             ...(slugs.length > 0
                 ? [
                       property(TV_PROPERTY.app, "enum", {
@@ -197,11 +215,22 @@ export function tvProfile(reading: TvReading): ProfileView {
                       property(TV_PROPERTY.keys, "enum", {
                           readable: false,
                           writable: false,
-                          choices: [...reading.keys, ...(reading.text ? [TEXT_CHOICE] : [])].slice(0, PROFILE_LIMITS.choices)
+                          choices: [...reading.keys, ...(reading.text ? [TEXT_CHOICE] : [])].slice(
+                              0,
+                              PROFILE_LIMITS.choices
+                          )
                       })
                   ]
                 : []),
-            ...(reading.playing ? [property(TV_PROPERTY.playing, "string", { readable: true, writable: false, value: reading.playing.slice(0, 200) })] : [])
+            ...(reading.playing
+                ? [
+                      property(TV_PROPERTY.playing, "string", {
+                          readable: true,
+                          writable: false,
+                          value: reading.playing.slice(0, 200)
+                      })
+                  ]
+                : [])
         ]
     };
 }
@@ -216,10 +245,16 @@ export function appChoice(view: ProfileView | null | undefined, wanted: string):
 }
 
 /** What this TV's remote has. */
-export function tvRemoteOf(view: ProfileView | null | undefined): { keys: ReadonlySet<TvKey>; text: boolean } {
+export function tvRemoteOf(view: ProfileView | null | undefined): {
+    keys: ReadonlySet<TvKey>;
+    text: boolean;
+} {
     const listed = view?.properties.find((entry) => entry.id === TV_PROPERTY.keys)?.choices;
     if (!listed) return { keys: new Set(TV_BASE_KEYS), text: false };
-    return { keys: new Set(TV_KEYS.filter((key) => listed.includes(key))), text: listed.includes(TEXT_CHOICE) };
+    return {
+        keys: new Set(TV_KEYS.filter((key) => listed.includes(key))),
+        text: listed.includes(TEXT_CHOICE)
+    };
 }
 
 /** Why a remote command cannot go to this TV, or null when it can. */
@@ -243,7 +278,9 @@ export function applyTv(view: ProfileView, command: TvCommand): ProfileView {
     if (!slug) return view;
     return {
         ...view,
-        properties: view.properties.map((entry) => (entry.id === TV_PROPERTY.app ? { ...entry, value: slug } : entry))
+        properties: view.properties.map((entry) =>
+            entry.id === TV_PROPERTY.app ? { ...entry, value: slug } : entry
+        )
     };
 }
 

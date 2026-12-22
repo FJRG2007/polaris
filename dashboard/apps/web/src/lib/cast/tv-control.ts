@@ -14,7 +14,17 @@ import { isIPv4 } from "node:net";
 import { randomUUID } from "node:crypto";
 import { discoverUnits } from "./discovery";
 import { selfSignedCertificate } from "./x509";
-import { ANDROID_APPS, ANDROID_KEYS, PairingCodeError, PAIRING_PORT, openRemote, pairStart, type PairingHandle, type RemoteLink, type RemoteSession } from "./android-tv";
+import {
+    ANDROID_APPS,
+    ANDROID_KEYS,
+    PairingCodeError,
+    PAIRING_PORT,
+    openRemote,
+    pairStart,
+    type PairingHandle,
+    type RemoteLink,
+    type RemoteSession
+} from "./android-tv";
 
 export interface TvTarget {
     readonly protocol: "androidtv" | "roku";
@@ -57,14 +67,18 @@ const slug = (name: string): string =>
 /** An IPv4 address literal in a home or office range: never a name, loopback
  *  or link-local, which would point back at this server. */
 const onLan = (address: string): boolean =>
-    isIPv4(address) && /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)/.test(address);
+    isIPv4(address) &&
+    /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)/.test(
+        address
+    );
 
 function guard(target: TvTarget): void {
     if (!onLan(target.address)) throw new TvRefusal("A TV is always on your own network.");
 }
 
 function certificate(target: TvTarget): { certPem: string; keyPem: string } {
-    if (!target.cert || !target.key) throw new TvRefusal("This TV is not paired. Connect it again.", "unauthorized");
+    if (!target.cert || !target.key)
+        throw new TvRefusal("This TV is not paired. Connect it again.", "unauthorized");
     return { certPem: target.cert, keyPem: target.key };
 }
 
@@ -109,7 +123,11 @@ async function session(id: string, target: TvTarget, listenMs: number): Promise<
 }
 
 /** Run `work` on the TV's warm connection, with an unreachable TV told as one. */
-async function visit<T>(target: TvTarget, listenMs: number, work: (link: RemoteLink) => T): Promise<T> {
+async function visit<T>(
+    target: TvTarget,
+    listenMs: number,
+    work: (link: RemoteLink) => T
+): Promise<T> {
     const id = `${target.address}\n${target.cert ?? ""}`;
     try {
         return work(await session(id, target, listenMs));
@@ -124,7 +142,11 @@ async function visit<T>(target: TvTarget, listenMs: number, work: (link: RemoteL
 // --- reading -------------------------------------------------------------------
 
 async function readRoku(target: TvTarget): Promise<TvRead> {
-    const [info, apps, active] = await Promise.all([roku.info(target.address), roku.apps(target.address), roku.active(target.address)]).catch(() => {
+    const [info, apps, active] = await Promise.all([
+        roku.info(target.address),
+        roku.apps(target.address),
+        roku.active(target.address)
+    ]).catch(() => {
         throw new TvRefusal("The TV did not answer.", "unreachable");
     });
     if (!info) throw new TvRefusal("That is not a Roku.", "refused");
@@ -139,7 +161,10 @@ async function readRoku(target: TvTarget): Promise<TvRead> {
         app: open?.name ?? null,
         playing: open?.name ?? null,
         keys: Object.keys(ROKU_KEYS).filter(
-            (key) => !key.startsWith("power_") && (info.isTv || !ROKU_TV_ONLY.has(key)) && (info.findRemote || key !== "find_remote")
+            (key) =>
+                !key.startsWith("power_") &&
+                (info.isTv || !ROKU_TV_ONLY.has(key)) &&
+                (info.findRemote || key !== "find_remote")
         ),
         text: true
     };
@@ -161,7 +186,11 @@ async function readAndroid(target: TvTarget): Promise<TvRead> {
             apps: ANDROID_APPS.map((app) => app.name),
             app: known?.name ?? null,
             playing: known ? null : status.app,
-            keys: Object.keys(ANDROID_KEYS).filter((key) => key !== "power_toggle" && (has(64) || !["volume_up", "volume_down", "mute"].includes(key))),
+            keys: Object.keys(ANDROID_KEYS).filter(
+                (key) =>
+                    key !== "power_toggle" &&
+                    (has(64) || !["volume_up", "volume_down", "mute"].includes(key))
+            ),
             text: has(4)
         };
     });
@@ -207,7 +236,9 @@ export async function tvLaunch(target: TvTarget, app: string): Promise<void> {
         const apps = await roku.apps(target.address).catch((error: unknown) => rokuRefusal(error));
         const found = apps.find((entry) => slug(entry.name) === slug(app));
         if (!found) throw new TvRefusal("This TV does not have that app.");
-        await roku.launch(target.address, found.id).catch((error: unknown) => rokuRefusal(error, "The TV did not open that app."));
+        await roku
+            .launch(target.address, found.id)
+            .catch((error: unknown) => rokuRefusal(error, "The TV did not open that app."));
         return;
     }
     const found = ANDROID_APPS.find((entry) => slug(entry.name) === slug(app));
@@ -219,7 +250,9 @@ export async function tvLaunch(target: TvTarget, app: string): Promise<void> {
 export async function tvPower(target: TvTarget, on: boolean): Promise<void> {
     guard(target);
     if (target.protocol === "roku") {
-        await roku.key(target.address, on ? "power_on" : "power_off").catch((error: unknown) => rokuRefusal(error));
+        await roku
+            .key(target.address, on ? "power_on" : "power_off")
+            .catch((error: unknown) => rokuRefusal(error));
         return;
     }
     await visit(target, 2500, (link) => {
@@ -264,7 +297,10 @@ export async function tvPairBegin(address: string): Promise<string> {
         waiting.set(id, { handle, cert, address, expires: Date.now() + PAIRING_MS });
         return id;
     } catch {
-        throw new TvRefusal(`The TV did not start pairing. Check that it is on and on the same network (port ${PAIRING_PORT}).`, "unreachable");
+        throw new TvRefusal(
+            `The TV did not start pairing. Check that it is on and on the same network (port ${PAIRING_PORT}).`,
+            "unreachable"
+        );
     }
 }
 
@@ -299,7 +335,21 @@ export interface TvFound {
 /** The TVs the scan found that can be remote-controlled: Roku and Android TV. */
 export async function tvFound(): Promise<TvFound[]> {
     return (await discoverUnits()).flatMap((unit): TvFound[] => {
-        const protocol = unit.protocols.includes("roku") ? "roku" : unit.protocols.includes("androidtv") ? "androidtv" : null;
-        return protocol ? [{ protocol, address: unit.address, name: unit.name, model: unit.model, network: unit.network?.name ?? unit.network?.cidr ?? null }] : [];
+        const protocol = unit.protocols.includes("roku")
+            ? "roku"
+            : unit.protocols.includes("androidtv")
+              ? "androidtv"
+              : null;
+        return protocol
+            ? [
+                  {
+                      protocol,
+                      address: unit.address,
+                      name: unit.name,
+                      model: unit.model,
+                      network: unit.network?.name ?? unit.network?.cidr ?? null
+                  }
+              ]
+            : [];
     });
 }

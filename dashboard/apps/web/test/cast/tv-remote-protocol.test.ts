@@ -5,7 +5,14 @@
 
 import { describe, expect, it } from "vitest";
 import { TV_KEYS } from "@polaris-app/places/src/lib/tv-kinds";
-import { decode, enc, firstBytes, firstString, firstUint, splitDelimited } from "@/lib/cast/protobuf";
+import {
+    decode,
+    enc,
+    firstBytes,
+    firstString,
+    firstUint,
+    splitDelimited
+} from "@/lib/cast/protobuf";
 import { ANDROID_KEYS, readRemoteEvent, remoteMessage } from "@/lib/cast/android-tv";
 import { parseDeviceInfo, ROKU_KEYS, ROKU_TV_ONLY } from "@/lib/cast/roku";
 
@@ -25,9 +32,17 @@ describe("android tv text", () => {
 
     it("reads the counters the TV reports", () => {
         const inject = Buffer.from(
-            enc.message(20, [...enc.message(1, [...enc.uint(1, 7), ...enc.string(12, "com.app")]), ...enc.message(2, enc.uint(1, 9))])
+            enc.message(20, [
+                ...enc.message(1, [...enc.uint(1, 7), ...enc.string(12, "com.app")]),
+                ...enc.message(2, enc.uint(1, 9))
+            ])
         );
-        expect(readRemoteEvent(inject)).toEqual({ type: "app", app: "com.app", imeCounter: 7, fieldCounter: 9 });
+        expect(readRemoteEvent(inject)).toEqual({
+            type: "app",
+            app: "com.app",
+            imeCounter: 7,
+            fieldCounter: 9
+        });
         const show = Buffer.from(enc.message(22, enc.message(2, enc.uint(1, 4))));
         expect(readRemoteEvent(show)).toEqual({ type: "ime", imeCounter: null, fieldCounter: 4 });
     });
@@ -47,6 +62,10 @@ describe("the key maps", () => {
 
     it("know what only a Roku TV has", () => {
         for (const key of ROKU_TV_ONLY) expect(key in ROKU_KEYS, key).toBe(true);
-        expect(parseDeviceInfo("<device-info><supports-find-remote>true</supports-find-remote></device-info>")?.findRemote).toBe(true);
+        expect(
+            parseDeviceInfo(
+                "<device-info><supports-find-remote>true</supports-find-remote></device-info>"
+            )?.findRemote
+        ).toBe(true);
     });
 });

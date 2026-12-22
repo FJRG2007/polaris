@@ -106,8 +106,10 @@ async function act(
         }
         if (action === "press" || action === "launch") {
             const parsed = tvCommandSchema.safeParse(command);
-            if (!parsed.success) throw new DriverError("Say which key to press or which app to open.", "refused");
-            if (parsed.data.action === "launch") await host.tvControl.tvLaunch(target, parsed.data.app);
+            if (!parsed.success)
+                throw new DriverError("Say which key to press or which app to open.", "refused");
+            if (parsed.data.action === "launch")
+                await host.tvControl.tvLaunch(target, parsed.data.app);
             else if ("key" in parsed.data) await host.tvControl.tvPress(target, parsed.data.key);
             else if (host.tvControl.tvText) await host.tvControl.tvText(target, parsed.data.text);
             else throw new DriverError("Update Polaris to type on a TV.", "refused");
@@ -128,7 +130,11 @@ function driver(protocol: Protocol, extra: Partial<DeviceDriver> = {}): DeviceDr
             await guarded(() => host.tvControl.tvRead(target));
         },
         async list(credentials) {
-            return [snapshotOf(await guarded(() => host.tvControl.tvRead(targetOf(protocol, credentials))))];
+            return [
+                snapshotOf(
+                    await guarded(() => host.tvControl.tvRead(targetOf(protocol, credentials)))
+                )
+            ];
         },
         act: (credentials, _device, action, command) => act(protocol, credentials, action, command),
         discover: () => discovered(protocol),
@@ -151,7 +157,11 @@ export const androidTvDriver: DeviceDriver = driver(ANDROID_TV, {
             const paired = await guarded(() => host.tvControl.tvPairEnd(state.id!, code));
             return {
                 done: true,
-                credentials: { host: targetOf(ANDROID_TV, fields).address, cert: paired.cert, key: paired.key }
+                credentials: {
+                    host: targetOf(ANDROID_TV, fields).address,
+                    cert: paired.cert,
+                    key: paired.key
+                }
             };
         }
     }

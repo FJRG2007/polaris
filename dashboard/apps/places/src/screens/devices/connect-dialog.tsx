@@ -1062,7 +1062,11 @@ export function ConnectDialog({
                                     )}
                                     <label className="flex flex-col gap-1.5">
                                         <span className="text-xs text-muted-foreground">
-                                            {t(connection.pairing.screenCode ? "connect.pair.screenCode" : "connect.pair.codeField")}
+                                            {t(
+                                                connection.pairing.screenCode
+                                                    ? "connect.pair.screenCode"
+                                                    : "connect.pair.codeField"
+                                            )}
                                             <span className="text-danger"> *</span>
                                         </span>
                                         {connection.pairing.screenCode ? (
@@ -1074,7 +1078,13 @@ export function ConnectDialog({
                                                 aria-label={t("connect.pair.screenCode")}
                                                 onValueChange={(next) => {
                                                     setCode(next);
-                                                    if (justCompleted(code, next, connection.pairing?.screenCode?.length))
+                                                    if (
+                                                        justCompleted(
+                                                            code,
+                                                            next,
+                                                            connection.pairing?.screenCode?.length
+                                                        )
+                                                    )
                                                         void sendCode(next);
                                                 }}
                                                 onKeyDown={(event) => {
@@ -1110,7 +1120,11 @@ export function ConnectDialog({
                                         disabled={saving}
                                     >
                                         <RefreshCw className="size-4" />
-                                        {t(connection.pairing.screenCode ? "connect.pair.screenResend" : "connect.pair.resend")}
+                                        {t(
+                                            connection.pairing.screenCode
+                                                ? "connect.pair.screenResend"
+                                                : "connect.pair.resend"
+                                        )}
                                     </Button>
                                 </div>
                             )}
@@ -1518,7 +1532,11 @@ export function ConnectDialog({
                                           ? connection.pairing.kind === "qr"
                                               ? t("connect.pair.showCode")
                                               : connection.pairing.kind === "code"
-                                                ? t(connection.pairing.screenCode ? "connect.pair.screenShow" : "connect.pair.getCode")
+                                                ? t(
+                                                      connection.pairing.screenCode
+                                                          ? "connect.pair.screenShow"
+                                                          : "connect.pair.getCode"
+                                                  )
                                                 : t("connect.pair.start")
                                           : t("connect.connect")}
                                 </Button>

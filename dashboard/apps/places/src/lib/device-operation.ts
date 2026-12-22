@@ -112,7 +112,9 @@ export async function operateDevice(
             // Whether a fenced grant was checked and found near - never where.
             ...(near ? { nearby: true } : {}),
             // What was typed into a TV may be a password: never written down.
-            ...(setting ? { setting: "text" in setting ? { action: setting.action } : setting } : {})
+            ...(setting
+                ? { setting: "text" in setting ? { action: setting.action } : setting }
+                : {})
         }
     });
     return device;

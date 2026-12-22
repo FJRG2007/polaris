@@ -18,7 +18,10 @@ describe("a Roku set to refuse remote control", () => {
         vi.stubGlobal("fetch", async (_url: string, init?: RequestInit) =>
             init?.method === "POST" ? new Response(null, { status: 403 }) : new Response(APPS)
         );
-        await expect(ask()).rejects.toMatchObject({ kind: "refused", message: expect.stringContaining("Network access") });
+        await expect(ask()).rejects.toMatchObject({
+            kind: "refused",
+            message: expect.stringContaining("Network access")
+        });
     });
 
     it("explains it when even the list of apps is refused", async () => {

@@ -73,7 +73,11 @@ export function InviteCodeForm() {
                             value={code}
                             onValueChange={setCode}
                         />
-                        {error ? <p role="alert" className="text-sm text-danger">{error}</p> : null}
+                        {error ? (
+                            <p role="alert" className="text-sm text-danger">
+                                {error}
+                            </p>
+                        ) : null}
                         <Button
                             type="submit"
                             disabled={pending}

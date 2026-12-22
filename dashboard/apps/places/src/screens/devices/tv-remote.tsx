@@ -50,11 +50,20 @@ import * as kinds from "../../lib/device-kinds";
 import { controlReason } from "./device-switch";
 import { Button, Input, Select, cn } from "@polaris/ui";
 import type { DeviceAction, DeviceCommand, DeviceView } from "../../lib/device-kinds";
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import {
+    useEffect,
+    useRef,
+    useState,
+    type PointerEvent as ReactPointerEvent,
+    type ReactNode
+} from "react";
 
 /** Sends it to the TV. Where the caller can tell, a press that did not land
  *  rejects or answers false. */
-export type RemoteAct = (action: DeviceAction, command?: DeviceCommand) => void | Promise<void | boolean>;
+export type RemoteAct = (
+    action: DeviceAction,
+    command?: DeviceCommand
+) => void | Promise<void | boolean>;
 
 /** The keys a held button repeats. */
 const REPEATS: ReadonlySet<kinds.TvKey> = new Set([
@@ -87,7 +96,9 @@ const SHORTCUTS: Readonly<Record<string, kinds.TvKey>> = {
     "-": "volume_down",
     PageUp: "channel_up",
     PageDown: "channel_down",
-    ...Object.fromEntries(Array.from({ length: 10 }, (_, n) => [String(n), `num_${n}` as kinds.TvKey]))
+    ...Object.fromEntries(
+        Array.from({ length: 10 }, (_, n) => [String(n), `num_${n}` as kinds.TvKey])
+    )
 };
 
 /** A swipe this far moves once; each further step moves again. */
@@ -180,7 +191,8 @@ export function TvRemote({
             const target = event.target as HTMLElement | null;
             if (target?.closest("input, textarea, select, [role=listbox], [role=dialog]")) return;
             // Somebody who tabbed to a button presses that button.
-            if ((event.key === "Enter" || event.key === " ") && target?.closest("button, a")) return;
+            if ((event.key === "Enter" || event.key === " ") && target?.closest("button, a"))
+                return;
             const key = SHORTCUTS[event.key.length === 1 ? event.key.toLowerCase() : event.key];
             if (!key || !available.current.has(key)) return;
             event.preventDefault();
@@ -267,12 +279,17 @@ export function TvRemote({
         swipe.current = null;
     };
 
-    const apps = device.profile?.properties.find((entry) => entry.id === kinds.TV_PROPERTY.app) ?? null;
+    const apps =
+        device.profile?.properties.find((entry) => entry.id === kinds.TV_PROPERTY.app) ?? null;
     const inputs = kinds.TV_INPUT_KEYS.filter(has);
-    const muted = device.profile?.properties.find((entry) => entry.id === kinds.TV_PROPERTY.muted)?.value === true;
+    const muted =
+        device.profile?.properties.find((entry) => entry.id === kinds.TV_PROPERTY.muted)?.value ===
+        true;
     const on = device.state === "on";
     const powerLabel = t("devicePanel.tv.power");
-    const numbers = [1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map((n) => `num_${n}` as kinds.TvKey).filter(has);
+    const numbers = [1, 2, 3, 4, 5, 6, 7, 8, 9, 0]
+        .map((n) => `num_${n}` as kinds.TvKey)
+        .filter(has);
     const row = "flex flex-wrap items-center justify-center gap-3";
     const rocker = "flex flex-col items-center gap-2 rounded-2xl border border-border p-2";
     const icon = large ? "size-6" : "size-4";
@@ -308,7 +325,8 @@ export function TvRemote({
         <div
             className={cn(
                 "flex min-w-0 flex-col gap-4",
-                large && "landscape:max-lg:grid landscape:max-lg:grid-cols-2 landscape:max-lg:items-start",
+                large &&
+                    "landscape:max-lg:grid landscape:max-lg:grid-cols-2 landscape:max-lg:items-start",
                 className
             )}
             title={reason || undefined}
@@ -370,7 +388,11 @@ export function TvRemote({
                         {button("up", <ArrowUp className={icon} />)}
                         <span />
                         {button("left", <ArrowLeft className={icon} />)}
-                        {button("ok", <span className="font-medium">{t("devicePanel.tv.ok")}</span>, "rounded-full")}
+                        {button(
+                            "ok",
+                            <span className="font-medium">{t("devicePanel.tv.ok")}</span>,
+                            "rounded-full"
+                        )}
                         {button("right", <ArrowRight className={icon} />)}
                         <span />
                         {button("down", <ArrowDown className={icon} />)}
@@ -388,15 +410,27 @@ export function TvRemote({
             <div className="flex min-w-0 flex-col gap-4">
                 <div className="flex items-center justify-center gap-4">
                     {has("volume_up") && (
-                        <div className={rocker} role="group" aria-label={t("devicePanel.tv.volume")}>
+                        <div
+                            className={rocker}
+                            role="group"
+                            aria-label={t("devicePanel.tv.volume")}
+                        >
                             {button("volume_up", <Plus className={icon} />)}
                             <Volume2 className="size-4 text-muted-foreground" aria-hidden />
                             {button("volume_down", <Minus className={icon} />)}
                         </div>
                     )}
-                    {button("mute", <VolumeX className={icon} />, muted ? "text-danger" : undefined)}
+                    {button(
+                        "mute",
+                        <VolumeX className={icon} />,
+                        muted ? "text-danger" : undefined
+                    )}
                     {has("channel_up") && (
-                        <div className={rocker} role="group" aria-label={t("devicePanel.tv.channel")}>
+                        <div
+                            className={rocker}
+                            role="group"
+                            aria-label={t("devicePanel.tv.channel")}
+                        >
                             {button("channel_up", <ChevronUp className={icon} />)}
                             <TvMinimal className="size-4 text-muted-foreground" aria-hidden />
                             {button("channel_down", <ChevronDown className={icon} />)}
@@ -421,7 +455,8 @@ export function TvRemote({
                     {button("last_channel", <History className={icon} />)}
                     {button("find_remote", <Radio className={icon} />)}
                     {remote.text && toggle("keyboard", <Keyboard className={icon} />)}
-                    {numbers.length > 0 && toggle("numbers", <span className="text-sm font-medium">123</span>)}
+                    {numbers.length > 0 &&
+                        toggle("numbers", <span className="text-sm font-medium">123</span>)}
                 </div>
 
                 {panel === "keyboard" && remote.text && (
@@ -444,11 +479,17 @@ export function TvRemote({
                                 aria-label={t("devicePanel.tv.textLabel")}
                                 className="min-w-0 flex-1"
                             />
-                            <Button type="submit" disabled={disabled || text === ""} className="shrink-0">
+                            <Button
+                                type="submit"
+                                disabled={disabled || text === ""}
+                                className="shrink-0"
+                            >
                                 {t("devicePanel.tv.send")}
                             </Button>
                         </div>
-                        <p className="text-xs text-muted-foreground">{t("devicePanel.tv.textHint")}</p>
+                        <p className="text-xs text-muted-foreground">
+                            {t("devicePanel.tv.textHint")}
+                        </p>
                         <div className={row}>
                             {button("backspace", <Delete className={icon} />)}
                             {button("enter", <CornerDownLeft className={icon} />)}
@@ -477,7 +518,9 @@ export function TvRemote({
                                 ["yellow", "bg-warning"],
                                 ["blue", "bg-primary"]
                             ] as const
-                        ).map(([key, color]) => button(key, <span className={cn("h-2 w-6 rounded-full", color)} />))}
+                        ).map(([key, color]) =>
+                            button(key, <span className={cn("h-2 w-6 rounded-full", color)} />)
+                        )}
                     </div>
                 )}
 
@@ -495,7 +538,9 @@ export function TvRemote({
                                 }}
                                 className={cn("max-w-40", large && "h-12")}
                             >
-                                <span className="truncate">{kinds.profileValueText(apps, choice, t)}</span>
+                                <span className="truncate">
+                                    {kinds.profileValueText(apps, choice, t)}
+                                </span>
                             </Button>
                         ))}
                         {apps.choices.length > 12 && (
@@ -510,7 +555,8 @@ export function TvRemote({
                                     label: kinds.profileValueText(apps, choice, t)
                                 }))}
                                 onValueChange={(picked) => {
-                                    if (picked) void tell("launch", { action: "launch", app: picked });
+                                    if (picked)
+                                        void tell("launch", { action: "launch", app: picked });
                                 }}
                             />
                         )}

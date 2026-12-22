@@ -30,8 +30,20 @@ export async function GET(
             display: "standalone",
             background_color: "#0b0c0e",
             theme_color: "#0b0c0e",
-            icons: [{ src: "/polaris-mark-192.png", sizes: "192x192", type: "image/png", purpose: "any" }]
+            icons: [
+                {
+                    src: "/polaris-mark-192.png",
+                    sizes: "192x192",
+                    type: "image/png",
+                    purpose: "any"
+                }
+            ]
         },
-        { headers: { "content-type": "application/manifest+json", "cache-control": "private, no-store" } }
+        {
+            headers: {
+                "content-type": "application/manifest+json",
+                "cache-control": "private, no-store"
+            }
+        }
     );
 }

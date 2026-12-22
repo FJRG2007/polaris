@@ -606,7 +606,10 @@ const EXACT: ReadonlyMap<string, PlacesKey> = new Map<string, PlacesKey>([
     ["This TV has no such key.", "refusals.tvNoKey"],
     ["This TV does not have that app.", "refusals.tvNoApp"],
     ["The TV did not open that app.", "refusals.tvAppNotOpened"],
-    ["The TV did not start pairing. Check that it is on and on the same network (port 6467).", "refusals.tvNoPairing"],
+    [
+        "The TV did not start pairing. Check that it is on and on the same network (port 6467).",
+        "refusals.tvNoPairing"
+    ],
     ["Pairing ran out of time. Start again.", "refusals.tvPairingRanOut"],
     ["That code does not match the one on the TV.", "refusals.tvCodeMismatch"],
     ["The TV did not accept that code. Start again.", "refusals.tvCodeRefused"],

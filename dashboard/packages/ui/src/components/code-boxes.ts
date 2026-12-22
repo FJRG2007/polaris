@@ -35,7 +35,11 @@ export function codeClean(typed: string, alphabet: CodeAlphabet = "digits"): str
 }
 
 /** Only the code's characters of what was typed, at most a code's worth. */
-export function codeDigits(typed: string, length = CODE_LENGTH, alphabet: CodeAlphabet = "digits"): string {
+export function codeDigits(
+    typed: string,
+    length = CODE_LENGTH,
+    alphabet: CodeAlphabet = "digits"
+): string {
     return codeClean(typed, alphabet).slice(0, length);
 }
 
@@ -101,9 +105,10 @@ export function pasteInto(
     if (digits.length >= length) return { value: digits.slice(0, length), caret: length };
     const from = Math.min(start, value.length);
     const to = Math.min(Math.max(end, from), value.length);
-    const next = (to - from > 1
-        ? value.slice(0, from) + digits + value.slice(to)
-        : value.slice(0, from) + digits + value.slice(from + digits.length)
+    const next = (
+        to - from > 1
+            ? value.slice(0, from) + digits + value.slice(to)
+            : value.slice(0, from) + digits + value.slice(from + digits.length)
     ).slice(0, length);
     return { value: next, caret: Math.min(from + digits.length, next.length) };
 }

@@ -608,7 +608,9 @@ export function DevicePanel({
                                                         ))}
                                                         <OnNetwork
                                                             mac={lan.networks[0]!.details.mac}
-                                                            address={lan.networks[0]!.details.address}
+                                                            address={
+                                                                lan.networks[0]!.details.address
+                                                            }
                                                         />
                                                         {lan.shared && (
                                                             <p className="text-xs text-foreground-subtle">

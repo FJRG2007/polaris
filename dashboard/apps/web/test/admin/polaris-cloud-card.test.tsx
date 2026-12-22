@@ -70,7 +70,10 @@ const PENDING: CloudView = {
 };
 
 function serve(view: CloudView) {
-    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(view), { status: 200 })));
+    vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => new Response(JSON.stringify(view), { status: 200 }))
+    );
 }
 
 describe("Polaris Cloud card", () => {
@@ -84,19 +87,25 @@ describe("Polaris Cloud card", () => {
         search = new URLSearchParams("cloud=unassigned");
         serve(UNLINKED);
         render(<CloudCard />);
-        expect((await screen.findByRole("status")).textContent).toMatch(/Names are given out by whoever runs Polaris Cloud/);
+        expect((await screen.findByRole("status")).textContent).toMatch(
+            /Names are given out by whoever runs Polaris Cloud/
+        );
         expect(screen.getByRole("button", { name: "Link" })).toBeTruthy();
     });
 
     it("takes the code on request while a link waits, and holds Finish until it is whole", async () => {
         serve(PENDING);
-        pollCloudLinkAction.mockResolvedValue({ view: null, error: null, poll: { state: "pending", intervalSeconds: 5 } });
+        pollCloudLinkAction.mockResolvedValue({
+            view: null,
+            error: null,
+            poll: { state: "pending", intervalSeconds: 5 }
+        });
         completeCloudLinkAction.mockResolvedValue({ view: null, error: null });
         render(<CloudCard />);
         expect(await screen.findByText("Waiting for your approval...")).toBeTruthy();
-        expect(screen.getByText("Open the approval page again").closest("a")?.getAttribute("href")).toBe(
-            "https://panel.example/link?request=1"
-        );
+        expect(
+            screen.getByText("Open the approval page again").closest("a")?.getAttribute("href")
+        ).toBe("https://panel.example/link?request=1");
         expect(screen.queryByRole("textbox")).toBeNull();
         fireEvent.click(screen.getByRole("button", { name: "Have a code?" }));
         const finish = screen.getByRole("button", { name: "Finish linking" });
@@ -105,18 +114,33 @@ describe("Polaris Cloud card", () => {
         fireEvent.change(input, { target: { value: "abcd-2345-efgh" } });
         expect(finish.getAttribute("aria-disabled")).toBe("false");
         fireEvent.click(finish);
-        await waitFor(() => expect(completeCloudLinkAction).toHaveBeenCalledWith({ code: "ABCD2345EFGH" }));
+        await waitFor(() =>
+            expect(completeCloudLinkAction).toHaveBeenCalledWith({ code: "ABCD2345EFGH" })
+        );
     });
 
     it("finishes by itself once the link is approved", async () => {
         vi.useFakeTimers({ shouldAdvanceTime: true });
-        const linked: CloudView = { ...UNLINKED, state: "linked", hostname: "myhome.onpolaris.app", linkedAt: new Date().toISOString(), plan: "free" };
+        const linked: CloudView = {
+            ...UNLINKED,
+            state: "linked",
+            hostname: "myhome.onpolaris.app",
+            linkedAt: new Date().toISOString(),
+            plan: "free"
+        };
         // The status route answers what the server holds: pending until the check
         // comes back approved, linked after - so the card's own background refresh
         // cannot land late and put the waiting state back.
         let current: CloudView = PENDING;
-        vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(current), { status: 200 })));
-        pollCloudLinkAction.mockResolvedValueOnce({ view: null, error: null, poll: { state: "pending", intervalSeconds: 1 } });
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(async () => new Response(JSON.stringify(current), { status: 200 }))
+        );
+        pollCloudLinkAction.mockResolvedValueOnce({
+            view: null,
+            error: null,
+            poll: { state: "pending", intervalSeconds: 1 }
+        });
         pollCloudLinkAction.mockImplementationOnce(async () => {
             current = linked;
             return { view: linked, error: null, poll: { state: "linked" } };
@@ -133,7 +157,11 @@ describe("Polaris Cloud card", () => {
     it("opens the code form when the service cannot be asked", async () => {
         vi.useFakeTimers({ shouldAdvanceTime: true });
         serve(PENDING);
-        pollCloudLinkAction.mockResolvedValue({ view: null, error: null, poll: { state: "unsupported" } });
+        pollCloudLinkAction.mockResolvedValue({
+            view: null,
+            error: null,
+            poll: { state: "unsupported" }
+        });
         render(<CloudCard />);
         await screen.findByText("Waiting for your approval...");
         await vi.advanceTimersByTimeAsync(3_000);
@@ -146,8 +174,15 @@ describe("Polaris Cloud card", () => {
 
     it("stops asking once the request expires", async () => {
         vi.useFakeTimers({ shouldAdvanceTime: true });
-        serve({ ...PENDING, pending: { ...PENDING.pending!, expiresAt: new Date(Date.now() + 5_000).toISOString() } });
-        pollCloudLinkAction.mockResolvedValue({ view: null, error: null, poll: { state: "pending", intervalSeconds: 1 } });
+        serve({
+            ...PENDING,
+            pending: { ...PENDING.pending!, expiresAt: new Date(Date.now() + 5_000).toISOString() }
+        });
+        pollCloudLinkAction.mockResolvedValue({
+            view: null,
+            error: null,
+            poll: { state: "pending", intervalSeconds: 1 }
+        });
         render(<CloudCard />);
         await screen.findByText("Waiting for your approval...");
         await vi.advanceTimersByTimeAsync(60_000);
@@ -160,7 +195,11 @@ describe("Polaris Cloud card", () => {
     it("waits while the tab is hidden and asks again when it is back", async () => {
         vi.useFakeTimers({ shouldAdvanceTime: true });
         serve(PENDING);
-        pollCloudLinkAction.mockResolvedValue({ view: null, error: null, poll: { state: "pending", intervalSeconds: 1 } });
+        pollCloudLinkAction.mockResolvedValue({
+            view: null,
+            error: null,
+            poll: { state: "pending", intervalSeconds: 1 }
+        });
         const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
         render(<CloudCard />);
         await screen.findByText("Waiting for your approval...");
@@ -176,7 +215,11 @@ describe("Polaris Cloud card", () => {
     it("says why when the request is declined", async () => {
         vi.useFakeTimers({ shouldAdvanceTime: true });
         serve(PENDING);
-        pollCloudLinkAction.mockResolvedValue({ view: null, error: "The link was declined.", poll: { state: "closed", message: "declined", code: "access_denied" } });
+        pollCloudLinkAction.mockResolvedValue({
+            view: null,
+            error: "The link was declined.",
+            poll: { state: "closed", message: "declined", code: "access_denied" }
+        });
         render(<CloudCard />);
         await screen.findByText("Waiting for your approval...");
         await vi.advanceTimersByTimeAsync(3_000);
@@ -195,8 +238,14 @@ describe("Polaris Cloud card", () => {
             published: true,
             addresses: { ipv4: "203.0.113.7", ipv6: null },
             lastHeartbeatAt: new Date().toISOString(),
-            certificate: { expiresAt: new Date(Date.now() + 80 * 86_400_000).toISOString(), error: null, retryAt: null },
-            games: [{ label: "survival", port: 25570, hostname: "survival.mc.myhome.onpolaris.app" }]
+            certificate: {
+                expiresAt: new Date(Date.now() + 80 * 86_400_000).toISOString(),
+                error: null,
+                retryAt: null
+            },
+            games: [
+                { label: "survival", port: 25570, hostname: "survival.mc.myhome.onpolaris.app" }
+            ]
         });
         render(<CloudCard />);
         const address = await screen.findByText("https://myhome.onpolaris.app");
@@ -216,7 +265,9 @@ describe("Polaris Cloud card", () => {
             plan: "free",
             published: true,
             gamesApp: false,
-            games: [{ label: "survival", port: 25570, hostname: "survival.mc.myhome.onpolaris.app" }]
+            games: [
+                { label: "survival", port: 25570, hostname: "survival.mc.myhome.onpolaris.app" }
+            ]
         });
         render(<CloudCard />);
         await screen.findByText("https://myhome.onpolaris.app");

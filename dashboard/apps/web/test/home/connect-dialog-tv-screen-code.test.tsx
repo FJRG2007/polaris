@@ -42,7 +42,9 @@ afterEach(() => {
 /** Through the make and the host field, to the "Show the code on the TV" step. */
 async function toCodeStep(onConnected = vi.fn()) {
     render(
-        withMessages(<ConnectDialog open reconnect={null} onClose={() => {}} onConnected={onConnected} />)
+        withMessages(
+            <ConnectDialog open reconnect={null} onClose={() => {}} onConnected={onConnected} />
+        )
     );
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "google tv" } });
     fireEvent.click(screen.getByRole("button", { name: /^Google TV/ }));

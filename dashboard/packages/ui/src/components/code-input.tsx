@@ -188,7 +188,8 @@ function CodeBoxes({
             const apply = () => {
                 const node = input.current;
                 if (!node || node.ownerDocument.activeElement !== node) return;
-                if (node.selectionStart !== from || node.selectionEnd !== to) node.setSelectionRange(from, to);
+                if (node.selectionStart !== from || node.selectionEnd !== to)
+                    node.setSelectionRange(from, to);
             };
             apply();
             queueMicrotask(apply);
@@ -242,7 +243,8 @@ function CodeBoxes({
                 className={cn(
                     "relative flex aspect-square min-h-10 min-w-0 max-w-12 flex-1 basis-0 items-center justify-center rounded-md border bg-field text-lg font-medium tabular-nums text-foreground transition-colors duration-fast",
                     invalid ? "border-danger" : "border-border",
-                    active && (invalid ? "ring-1 ring-danger" : "border-primary ring-1 ring-primary"),
+                    active &&
+                        (invalid ? "ring-1 ring-danger" : "border-primary ring-1 ring-primary"),
                     group && index > 0 && index % group === 0 && "ms-2"
                 )}
             >
@@ -326,11 +328,19 @@ function CodeBoxes({
                     if (!plain || event.shiftKey) return;
                     const last = Math.min(code.length, length - 1);
                     const target =
-                        key === "ArrowLeft" ? (to - from > 1 ? from : from - 1)
-                            : key === "ArrowRight" ? (to - from > 1 ? to - 1 : from + 1)
-                                : key === "Home" || key === "ArrowUp" ? 0
-                                    : key === "End" || key === "ArrowDown" ? last
-                                        : null;
+                        key === "ArrowLeft"
+                            ? to - from > 1
+                                ? from
+                                : from - 1
+                            : key === "ArrowRight"
+                              ? to - from > 1
+                                  ? to - 1
+                                  : from + 1
+                              : key === "Home" || key === "ArrowUp"
+                                ? 0
+                                : key === "End" || key === "ArrowDown"
+                                  ? last
+                                  : null;
                     if (target === null) return;
                     event.preventDefault();
                     inserting.current = false;
@@ -342,7 +352,14 @@ function CodeBoxes({
                     if (event.defaultPrevented || readOnly || disabled) return;
                     event.preventDefault();
                     const node = event.currentTarget;
-                    const pasted = pasteInto(code, node.selectionStart ?? from, node.selectionEnd ?? to, event.clipboardData.getData("text"), length, alphabet);
+                    const pasted = pasteInto(
+                        code,
+                        node.selectionStart ?? from,
+                        node.selectionEnd ?? to,
+                        event.clipboardData.getData("text"),
+                        length,
+                        alphabet
+                    );
                     if (!pasted) return;
                     inserting.current = false;
                     commit(pasted.value, pasted.caret, node);
@@ -364,7 +381,14 @@ function CodeBoxes({
                     const tail = raw.length - caret;
                     const start = sharedStart(raw.slice(0, caret), code);
                     const end = Math.max(start, code.length - tail);
-                    const pasted = pasteInto(code, start, end, raw.slice(start, caret), length, alphabet);
+                    const pasted = pasteInto(
+                        code,
+                        start,
+                        end,
+                        raw.slice(start, caret),
+                        length,
+                        alphabet
+                    );
                     inserting.current = false;
                     if (pasted) commit(pasted.value, pasted.caret, node);
                     else place(caret, caret, code.length);

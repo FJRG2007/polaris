@@ -32,7 +32,9 @@ export function TvControls({
     className?: string;
 }) {
     const t = usePlacesT();
-    const power = <DeviceSwitch device={device} canControl={canControl} busy={busy !== null} onAct={onAct} />;
+    const power = (
+        <DeviceSwitch device={device} canControl={canControl} busy={busy !== null} onAct={onAct} />
+    );
     if (!detailed) return <div className={className}>{power}</div>;
 
     const hidden: readonly string[] = [kinds.TV_PROPERTY.muted, kinds.TV_PROPERTY.keys];
@@ -58,10 +60,16 @@ export function TvControls({
                         const value = kinds.profileValueText(property, property.value, t);
                         return (
                             <div key={property.id} className="contents">
-                                <dt className="min-w-0 truncate text-muted-foreground" title={label}>
+                                <dt
+                                    className="min-w-0 truncate text-muted-foreground"
+                                    title={label}
+                                >
                                     {label}
                                 </dt>
-                                <dd className="min-w-0 truncate text-end tabular-nums" title={value}>
+                                <dd
+                                    className="min-w-0 truncate text-end tabular-nums"
+                                    title={value}
+                                >
                                     {value}
                                 </dd>
                             </div>

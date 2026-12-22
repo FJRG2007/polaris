@@ -4,7 +4,11 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { codeClean, codeDigits, pasteInto } from "../../../../packages/ui/src/components/code-boxes";
+import {
+    codeClean,
+    codeDigits,
+    pasteInto
+} from "../../../../packages/ui/src/components/code-boxes";
 
 describe("code alphabets", () => {
     it("keeps digits only unless told otherwise", () => {
@@ -17,6 +21,9 @@ describe("code alphabets", () => {
     });
 
     it("drops the dashes of a pasted grouped code", () => {
-        expect(pasteInto("", 0, 0, "abcd-2345", 8, "alphanumeric")).toEqual({ value: "ABCD2345", caret: 8 });
+        expect(pasteInto("", 0, 0, "abcd-2345", 8, "alphanumeric")).toEqual({
+            value: "ABCD2345",
+            caret: 8
+        });
     });
 });
