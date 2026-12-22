@@ -295,16 +295,28 @@ async function recheckRules(runId: string): Promise<void> {
  * or whose container was killed with the box, leaves a row that says "running"
  * for ever. Left alone that is worse than a failure: the screen shows work in
  * progress that stopped hours ago, and the run's callback token stays live.
+ *
+ * A server run counts from its start: one waiting for a slot is not stale.
  */
 export async function sweepStaleRuns(): Promise<number> {
     const cutoff = new Date(Date.now() - RUN_STALE_MS);
     const stale = await prisma.agentRun.findMany({
-        where: { state: { in: ["queued", "running"] }, createdAt: { lt: cutoff } },
-        select: { id: true },
+        where: {
+            state: { in: ["queued", "running"] },
+            OR: [
+                { execution: { not: "server" }, createdAt: { lt: cutoff } },
+                { execution: "server", startedAt: { lt: cutoff } }
+            ]
+        },
+        select: { id: true, execution: true },
         take: 500
     });
     let closed = 0;
     for (const run of stale) {
+        if (run.execution === "server") {
+            const executor = await import("./agent-server-executor");
+            await executor.stopServerRun(run.id);
+        }
         // One at a time and still guarded on the state: a run that reported in
         // between the read and this write keeps its real outcome, and only the
         // write that closed it tells anybody.
@@ -342,7 +354,7 @@ export async function closeDeadServerRuns(): Promise<number> {
         where: {
             state: { in: ["queued", "running"] },
             containerId: { not: null },
-            createdAt: { lt: new Date(Date.now() - SERVER_RUN_GRACE_MS) }
+            startedAt: { lt: new Date(Date.now() - SERVER_RUN_GRACE_MS) }
         },
         select: { id: true },
         take: 100

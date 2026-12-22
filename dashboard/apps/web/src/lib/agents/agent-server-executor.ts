@@ -38,7 +38,7 @@ const IMAGE = "node:24";
  *  rather than by matching names it does not own. */
 const LABEL_KEY = "polaris.agent-run";
 
-/** How much of a container's log is read back at once. */
+/** How much of a container's log is read back at once, counted from its end. */
 const MAX_LOG = 200_000;
 
 /** The project, and therefore the container, one run gets. */
@@ -188,7 +188,7 @@ export function redactRunLog(text: string): string {
  *  "Task complete." only on the paths that delivered a result, and its
  *  entrypoint prints "::error::run failed" for anything that failed after. */
 export function finishedCleanly(log: string): boolean {
-    // Lines arrive with the engine's timestamp in front and may carry colour.
+    // Lines arrive with the engine's timestamp in front and may carry color.
     const lines = log.split("\n").map((line) =>
         line
             .replace(/\x1b\[[0-9;]*m/g, "")
@@ -220,21 +220,32 @@ export function lastErrorOf(log: string): string | null {
 export async function serverRunLog(runId: string): Promise<string> {
     const ports = new HostdPorts();
     let collected = "";
+    let truncated = false;
     await ports
         .logs(
             containerNameFor(runId),
             (chunk) => {
-                if (collected.length < MAX_LOG) collected += chunk.toString("utf8");
+                collected += chunk.toString("utf8");
+                if (collected.length <= MAX_LOG) return;
+                collected = collected.slice(-MAX_LOG);
+                truncated = true;
             },
             { tail: 2000 }
         )
         .catch(() => undefined);
-    return redactRunLog(collected.slice(0, MAX_LOG));
+    if (!truncated) return redactRunLog(collected);
+    const firstBreak = collected.indexOf("\n");
+    return firstBreak === -1 ? "" : redactRunLog(collected.slice(firstBreak + 1));
+}
+
+/** What the engine says of a run's container, or null when it did not answer. */
+export async function serverRunState(runId: string): Promise<"running" | "stopped" | "gone" | null> {
+    return new HostdPorts().containerState(containerNameFor(runId)).catch(() => null);
 }
 
 /** Whether a run's container has stopped or is gone, read from the engine. */
 export async function serverRunStopped(runId: string): Promise<boolean> {
-    const state = await new HostdPorts().containerState(containerNameFor(runId)).catch(() => null);
+    const state = await serverRunState(runId);
     return state === "stopped" || state === "gone";
 }
 

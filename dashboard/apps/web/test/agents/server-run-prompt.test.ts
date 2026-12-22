@@ -70,4 +70,31 @@ describe("a server run's log", () => {
         expect(executor.finishedCleanly(`${done}\n::error::run failed: lost the result`)).toBe(false);
         expect(executor.finishedCleanly("")).toBe(false);
     });
+
+    async function logOf(...chunks: string[]): Promise<string> {
+        const { HostdPorts } = await import("@/lib/deploy/ports-hostd");
+        vi.mocked(HostdPorts).mockImplementation(function () {
+            return {
+                logs: async (_ref: string, onData: (chunk: Buffer) => void) =>
+                    chunks.forEach((chunk) => onData(Buffer.from(chunk)))
+            } as never;
+        });
+        return executor.serverRunLog("run-1");
+    }
+
+    it("keeps the end of a log too long to read whole", async () => {
+        const noise = `${"x".repeat(150)}\n`.repeat(2000);
+        const done = await logOf(noise, "\u00bb Task complete.\n");
+        expect(done.length).toBeLessThanOrEqual(200_000);
+        expect(executor.finishedCleanly(done)).toBe(true);
+        const failed = await logOf(`\u00bb Task complete.\n${noise}::error::run failed: lost the result\n`);
+        expect(executor.lastErrorOf(failed)).toBe("run failed: lost the result");
+    });
+
+    it("never shows the rest of a line whose start was cut off", async () => {
+        const masked = `::add-mask::${"s".repeat(150_000)}`;
+        const tail = `${"y".repeat(99_999)}\n`;
+        expect(await logOf(`${masked}\n`, tail)).not.toContain("s");
+        expect(await logOf(`::add-mask::${"s".repeat(150_000)}`, "s".repeat(150_000))).toBe("");
+    });
 });

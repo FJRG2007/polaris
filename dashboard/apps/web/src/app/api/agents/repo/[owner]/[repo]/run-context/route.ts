@@ -78,7 +78,7 @@ export async function GET(
     // keeps a settings change mid-flight from redirecting a run already going.
     const run = await prisma.agentRun.findUnique({
         where: { id: caller.runId },
-        select: { mode: true, model: true, trigger: true, instructions: true, createdAt: true }
+        select: { mode: true, model: true, trigger: true, instructions: true, state: true, startedAt: true }
     });
 
     const [instructions, policy, apiUrl, review] = await Promise.all([
@@ -113,7 +113,7 @@ export async function GET(
               ownerId: row.ownerId,
               storedModel: run.model,
               runId: caller.runId,
-              createdAt: run.createdAt,
+              startedAt: run.state === "queued" || !run.startedAt ? new Date() : run.startedAt,
               apiUrl: apiUrl ?? ""
           })
         : null;

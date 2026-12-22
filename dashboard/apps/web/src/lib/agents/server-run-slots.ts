@@ -11,14 +11,26 @@
  */
 
 import { prisma } from "@polaris/db";
-import { startServerRun } from "@/lib/agents/agent-server-executor";
+import { AGENT_TRIGGERS } from "@polaris/core";
+import { pauseStops, readAgentPause } from "@/lib/agents/agent-pause";
 import { finishAgentRun, issueRunToken } from "@/lib/agents/agent-run-service";
+import { containerNameFor, serverRunState, startServerRun } from "@/lib/agents/agent-server-executor";
 
 /** Server runs on the box at once. */
 export const MAX_SERVER_RUNS = 2;
 
+/** How long a claimed run may go without a recorded container before its start
+ *  is taken as interrupted. Generous: the first start on a box pulls the image. */
+export const LOST_CLAIM_MS = 10 * 60 * 1000;
+
 /** A run that holds a slot: claimed, whether or not its container is up yet. */
 const OCCUPYING = { execution: "server", state: { in: ["queued", "running"] }, startedAt: { not: null } };
+
+/** A run in the queue, not claimed yet. */
+const WAITING = { execution: "server", state: "queued", startedAt: null };
+
+/** The triggers a paused account still starts. */
+const UNPAUSED_TRIGGERS = AGENT_TRIGGERS.filter((trigger) => !pauseStops(trigger));
 
 /** What one pass did: how many it started, and why the ones it could not failed. */
 export interface SlotPass {
@@ -32,51 +44,113 @@ let pass: Promise<SlotPass> = Promise.resolve(EMPTY);
 
 /**
  * Start the oldest waiting server runs while there is room. One pass at a time
- * in this process, so two webhooks arriving together cannot both see a free
- * slot and fill it twice; a call during a pass runs again after it.
+ * in this process, and claims are made under a database lock, so passes that
+ * overlap anywhere cannot both fill the same slot; a call during a pass runs
+ * again after it.
  */
 export function startWaitingServerRuns(): Promise<SlotPass> {
     pass = pass.catch(() => EMPTY).then(fillSlots);
     return pass;
 }
 
-async function fillSlots(): Promise<SlotPass> {
-    const busy = await prisma.agentRun.count({ where: OCCUPYING });
-    const free = MAX_SERVER_RUNS - busy;
-    if (free <= 0) return EMPTY;
-    const waiting = await prisma.agentRun.findMany({
-        where: { execution: "server", state: "queued", startedAt: null },
-        orderBy: { createdAt: "asc" },
-        take: free,
-        select: { id: true, repoId: true, prompt: true, repo: { select: { repoFullName: true } } }
+/**
+ * Settle claims whose start was interrupted, usually by a restart: a container
+ * that came up is recorded on its run, and a run without one waits again.
+ */
+async function recoverLostClaims(): Promise<void> {
+    const lost = await prisma.agentRun.findMany({
+        where: {
+            execution: "server",
+            state: { in: ["queued", "running"] },
+            containerId: null,
+            startedAt: { lt: new Date(Date.now() - LOST_CLAIM_MS) }
+        },
+        orderBy: { startedAt: "asc" },
+        take: 100,
+        select: { id: true, state: true, startedAt: true }
     });
+    for (const run of lost) {
+        const container = await serverRunState(run.id);
+        if (container === null) continue;
+        const requeue = container === "gone" && run.state === "queued";
+        await prisma.agentRun.updateMany({
+            where: { id: run.id, state: run.state, containerId: null, startedAt: run.startedAt },
+            data: requeue ? { startedAt: null } : { state: "running", containerId: containerNameFor(run.id) }
+        });
+    }
+}
+
+/** The owners with runs waiting whose automatic runs are paused. */
+async function pausedOwners(): Promise<string[]> {
+    const owners = await prisma.agentRepo.findMany({
+        where: { enabled: true, runs: { some: WAITING } },
+        distinct: ["ownerId"],
+        select: { ownerId: true }
+    });
+    const pauses = await Promise.all(owners.map((owner) => readAgentPause(owner.ownerId)));
+    return owners.filter((_, index) => pauses[index]).map((owner) => owner.ownerId);
+}
+
+/**
+ * Claim the oldest runs that fit. A run held back by its owner's pause or a
+ * disabled repository keeps its place and does not block anybody else's.
+ */
+async function claimWaiting() {
+    const paused = await pausedOwners();
+    return prisma.$transaction(async (tx) => {
+        await tx.$executeRawUnsafe("SELECT pg_advisory_xact_lock(hashtext('polaris.agents.server-run-slots'))");
+        const free = MAX_SERVER_RUNS - (await tx.agentRun.count({ where: OCCUPYING }));
+        if (free <= 0) return [];
+        const waiting = await tx.agentRun.findMany({
+            where: {
+                ...WAITING,
+                repo: { enabled: true },
+                OR: [{ trigger: { in: UNPAUSED_TRIGGERS } }, { repo: { ownerId: { notIn: paused } } }]
+            },
+            orderBy: { createdAt: "asc" },
+            take: free,
+            select: { id: true, repoId: true, prompt: true, repo: { select: { repoFullName: true } } }
+        });
+        const claimed: typeof waiting = [];
+        for (const run of waiting) {
+            const { count } = await tx.agentRun.updateMany({
+                where: { ...WAITING, id: run.id },
+                data: { startedAt: new Date() }
+            });
+            if (count === 1) claimed.push(run);
+        }
+        return claimed;
+    });
+}
+
+async function fillSlots(): Promise<SlotPass> {
+    await recoverLostClaims().catch((error: unknown) => {
+        console.error("[agent-runs] could not recover interrupted server runs:", error);
+    });
+    const claimed = await claimWaiting();
     let started = 0;
     const failed: Record<string, string> = {};
-    for (const run of waiting) {
-        // Claimed before it starts, so the count above already sees it.
-        const { count } = await prisma.agentRun.updateMany({
-            where: { id: run.id, state: "queued", startedAt: null },
-            data: { startedAt: new Date() }
-        });
-        if (count === 0) continue;
-        try {
-            // A fresh token: the one minted when the row was opened went nowhere.
-            const runToken = await issueRunToken(run.id);
-            await startServerRun({
-                runId: run.id,
-                runToken,
-                repoFullName: run.repo.repoFullName,
-                prompt: run.prompt ?? ""
-            });
-            started += 1;
-        } catch (caught) {
-            const message = caught instanceof Error ? caught.message : "The run could not be started";
-            failed[run.id] = message;
-            await finishAgentRun(run.id, { state: "failed", error: message });
-            await prisma.agentRepo
-                .update({ where: { id: run.repoId }, data: { error: message } })
-                .catch(() => undefined);
-        }
-    }
+    await Promise.all(
+        claimed.map(async (run) => {
+            try {
+                // A fresh token: the one minted when the row was opened went nowhere.
+                const runToken = await issueRunToken(run.id);
+                await startServerRun({
+                    runId: run.id,
+                    runToken,
+                    repoFullName: run.repo.repoFullName,
+                    prompt: run.prompt ?? ""
+                });
+                started += 1;
+            } catch (caught) {
+                const message = caught instanceof Error ? caught.message : "The run could not be started";
+                failed[run.id] = message;
+                await finishAgentRun(run.id, { state: "failed", error: message });
+                await prisma.agentRepo
+                    .update({ where: { id: run.repoId }, data: { error: message } })
+                    .catch(() => undefined);
+            }
+        })
+    );
     return { started, failed };
 }

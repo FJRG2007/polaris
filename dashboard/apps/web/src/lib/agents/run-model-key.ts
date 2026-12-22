@@ -29,12 +29,12 @@ const GRACE_MS = 5 * 60_000;
 const MAX_OUTPUT_TOKENS = 16_384;
 
 /** When a run's key stops working whatever the run says: its ceiling plus a grace. */
-export function runKeyExpiry(createdAt: Date): Date {
-    return new Date(createdAt.getTime() + TIMEOUT_MINUTES * 60_000 + GRACE_MS);
+export function runKeyExpiry(startedAt: Date): Date {
+    return new Date(startedAt.getTime() + TIMEOUT_MINUTES * 60_000 + GRACE_MS);
 }
 
-export function runModelToken(runId: string, createdAt: Date): string {
-    return mintScopedToken(KIND, runId, runKeyExpiry(createdAt));
+export function runModelToken(runId: string, startedAt: Date): string {
+    return mintScopedToken(KIND, runId, runKeyExpiry(startedAt));
 }
 
 /** Who a run key spends for, and the one `provider/model` it may call. */
@@ -75,14 +75,14 @@ export async function runEndpointFor(input: {
     ownerId: string;
     storedModel: string;
     runId: string;
-    createdAt: Date;
+    startedAt: Date;
     apiUrl: string;
 }): Promise<RunEndpoint | null> {
     const compat = compatModelOf(input.storedModel);
     if (!compat) return null;
     const secrets: Record<string, string> = {
         OPENAI_COMPATIBLE_BASE_URL: `${input.apiUrl.replace(/\/+$/, "")}/api/v1`,
-        OPENAI_COMPATIBLE_API_KEY: runModelToken(input.runId, input.createdAt),
+        OPENAI_COMPATIBLE_API_KEY: runModelToken(input.runId, input.startedAt),
         OPENAI_COMPATIBLE_MODEL: compat,
         OPENAI_COMPATIBLE_MAX_OUTPUT: String(MAX_OUTPUT_TOKENS)
     };

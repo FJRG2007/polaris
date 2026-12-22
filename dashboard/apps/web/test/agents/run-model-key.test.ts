@@ -155,7 +155,7 @@ describe("what the run is handed in place of a sign-in", () => {
             ownerId: "owner-1",
             storedModel: SLUG,
             runId: "run-1",
-            createdAt: new Date(),
+            startedAt: new Date(),
             apiUrl: "https://polaris.example/"
         });
         expect(endpoint?.model).toBe("openai-compatible/byok");
@@ -170,7 +170,7 @@ describe("what the run is handed in place of a sign-in", () => {
 
     it("is nothing for an ordinary provider model", async () => {
         expect(
-            await runEndpointFor({ ownerId: "o", storedModel: "openai/gpt-fixture", runId: "r", createdAt: new Date(), apiUrl: "https://x.test" })
+            await runEndpointFor({ ownerId: "o", storedModel: "openai/gpt-fixture", runId: "r", startedAt: new Date(), apiUrl: "https://x.test" })
         ).toBeNull();
     });
 });
