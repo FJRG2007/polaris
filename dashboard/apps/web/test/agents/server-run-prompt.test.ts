@@ -23,7 +23,8 @@ describe("a server run's prompt", () => {
     it("is decoded by the boot script back to the very same text", () => {
         const decode = executor.BOOT.split("; ").slice(0, 4).join("; ");
         const out = execFileSync("sh", ["-c", `${decode}; printf %s "$INPUT_PROMPT"`], {
-            env: { PATH: process.env.PATH, INPUT_PROMPT_B64: executor.encodePrompt(PROMPT) }
+            env: { PATH: process.env.PATH, INPUT_PROMPT_B64: executor.encodePrompt(PROMPT) },
+            windowsHide: true
         }).toString("utf8");
         expect(out).toBe(PROMPT);
     });
