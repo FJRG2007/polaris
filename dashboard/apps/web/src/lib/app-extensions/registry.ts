@@ -13,6 +13,7 @@ import type { GamePlayerJoinFrom } from "@/lib/chat/game-server-card";
 import type { ServerNode as AutomationServerNode } from "@/lib/automations/types";
 import { bundleClientUrl, withBundleSlot } from "@/lib/app-bundles/code";
 import { installedExtensions } from "./installed";
+import { findApp } from "@/lib/apps/catalog";
 import { appMayProvide, type BusyEvent, type Locale } from "@polaris/core";
 import { isAppInstalled } from "@/lib/apps/install-presence";
 import type { BackupSource } from "@/lib/backups/sources/types";
@@ -23,6 +24,8 @@ import type {
     AppAutomationsFilter,
     AppDeckAction,
     AppExtension,
+    AppLanDevice,
+    LanAddress,
     TextTranslationOffer,
     AppFavorite,
     AppJob,
@@ -611,6 +614,28 @@ export async function playedRecentlyFor(
         found.push(...played);
     }
     return found.sort((a, b) => b.endedAt.getTime() - a.endedAt.getTime()).slice(0, limit);
+}
+
+/** What the installed apps know these machines on the network as. */
+export async function appLanDevices(
+    addresses: readonly LanAddress[]
+): Promise<(AppLanDevice & { app: string })[]> {
+    if (addresses.length === 0) return [];
+    const found = await Promise.all(
+        (await installedWith("lanDevices")).map(async (extension) => {
+            const own = await extension.lanDevices!(addresses).catch((caught: unknown) => {
+                console.error(
+                    `polaris: ${extension.id} could not say what is on its network:`,
+                    caught
+                );
+                return [];
+            });
+            const app = findApp(extension.id)?.name ?? extension.id;
+            // A link somebody else's code made: only a path of this dashboard is followed.
+            return own.filter((one) => /^\/(?!\/)/.test(one.href)).map((one) => ({ ...one, app }));
+        })
+    );
+    return found.flat();
 }
 
 /** The installed apps that have a say about this hook. */

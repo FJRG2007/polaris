@@ -33,6 +33,7 @@ import { usePlacesT } from "../use-places-t";
 import { MatterScan } from "../matter-scan";
 import { MachinePicker } from "../machine-picker";
 import { CameraRoutes } from "./camera-routes";
+import { OnNetwork } from "../on-network";
 import { AddressFollowNotice } from "./address-follow-notice";
 import {
     MATTER_VENDOR,
@@ -680,6 +681,9 @@ export function CameraDialog({
                                 labels={{ address: t("network.address"), mac: t("network.mac") }}
                                 failed={t("network.failed")}
                             />
+                        ) : null}
+                        {camera ? (
+                            <OnNetwork mac={camera.hardwareAddress} address={camera.address} />
                         ) : null}
                         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                             {usesRtsp ? (

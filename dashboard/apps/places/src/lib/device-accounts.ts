@@ -352,6 +352,28 @@ export function mergeRenewal(
     return merged;
 }
 
+/** Where each connected account of an install is reached on the network: the value
+ *  of each address field, and the hardware address it was learned to answer as. */
+export async function listAccountAddresses(
+    installedAppId: string
+): Promise<{ id: string; label: string; addresses: { value: string; mac: string | null }[] }[]> {
+    const rows = await prisma.placeDeviceAccount.findMany({
+        where: { installedAppId },
+        select: { id: true, label: true, connection: true, secret: true }
+    });
+    return rows.flatMap((row) => {
+        const fields = registry.deviceConnection(row.connection)?.fields ?? [];
+        const addressed = fields.filter((field) => field.address === true);
+        if (addressed.length === 0) return [];
+        const stored = readCredentials(row.secret);
+        const addresses = addressed.flatMap((field) => {
+            const value = stored?.[field.key]?.trim();
+            return value ? [{ value, mac: stored?.[`${field.key}@mac`] ?? null }] : [];
+        });
+        return addresses.length ? [{ id: row.id, label: row.label, addresses }] : [];
+    });
+}
+
 /**
  * Change an account's sealed fields from what is stored at the moment of the
  * write, not from a copy read earlier: a renewal and a switch flipped during

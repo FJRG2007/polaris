@@ -40,6 +40,8 @@ import type {
     AppAutomationsFilter,
     AppDeckAction,
     AppExtension,
+    AppLanDevice,
+    LanAddress,
     AppJob,
     AppWidgetDefinition,
     AppStepHandler,
@@ -830,6 +832,8 @@ declare module "@polaris/app-host" {
         AppAutomationsFilter: AppAutomationsFilter;
         ApiKeyPrincipal: ApiKeyPrincipal;
         AppExtension: AppExtension;
+        AppLanDevice: AppLanDevice;
+        LanAddress: LanAddress;
         AppDeckAction: AppDeckAction;
         AppJob: AppJob;
         AppWidgetDefinition: AppWidgetDefinition;

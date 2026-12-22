@@ -133,7 +133,8 @@ export function DevicesView({
     canControl,
     canManage,
     section = "devices",
-    initialAccount = null
+    initialAccount,
+    initialDevice = null
 }: {
     places: readonly PlaceView[];
     /** The place being looked at. */
@@ -147,6 +148,8 @@ export function DevicesView({
     section?: "devices" | "accounts";
     /** The account the devices screen opens narrowed to (`?account=`). */
     initialAccount?: string | null;
+    /** A device a link named: its panel opens once the list holds it. */
+    initialDevice?: string | null;
 }) {
     const t = usePlacesT();
     const router = useRouter();
@@ -413,6 +416,13 @@ export function DevicesView({
         []
     );
     const openDevice = useCallback((device: DeviceView) => setOpened(device), []);
+    const linked = useRef(initialDevice);
+    useEffect(() => {
+        const found = devices?.find((device) => device.id === linked.current);
+        if (!found) return;
+        linked.current = null;
+        setOpened(found);
+    }, [devices]);
 
     /**
      * Put a device, camera, UPS or NAS in a room. Moved on screen at once, and

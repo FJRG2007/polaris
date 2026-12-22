@@ -16,11 +16,14 @@ type AppExtension = AppHostTypes["AppExtension"];
 // container runtime.
 const sweeps = () => import("./sweeps");
 const overviewCards = () => import("./overview-widgets");
+const lanDeviceLookup = () => import("./lan-devices");
 
 const MINUTE = 60 * 1000;
 
 export const placesExtension: AppExtension = {
     id: "home",
+
+    lanDevices: async (addresses) => (await lanDeviceLookup()).lanDevices(addresses),
 
     jobs: () => [
         {

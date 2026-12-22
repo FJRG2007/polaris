@@ -25,6 +25,7 @@ import * as merge from "./merge";
 import * as rules from "./rules";
 import { memberPolicies } from "./policy-store";
 import * as store from "./known-store";
+import { withAppDevices } from "./app-devices";
 
 /** How long a merged list is reused without asking the router again. */
 const HOLD_MS = 8_000;
@@ -179,7 +180,7 @@ async function readFromRouter(routerId: string, transport?: Transport, now = Dat
     });
     return {
         at: now,
-        clients,
+        clients: await withAppDevices(clients),
         limited: failed.length > 0,
         addressed: !failed.some(({ name }) => ADDRESSED.includes(name))
     } satisfies Held;

@@ -22,6 +22,7 @@
  * itself is the moment a lock somewhere grows an "On".
  */
 
+import { OnNetwork } from "../on-network";
 import { ruleToneClass } from "@polaris/ui/automation-rules";
 import * as actions from "../actions";
 import * as kinds from "../../lib/device-kinds";
@@ -603,6 +604,10 @@ export function DevicePanel({
                                                                 }}
                                                             />
                                                         ))}
+                                                        <OnNetwork
+                                                            mac={lan.networks[0]!.details.mac}
+                                                            address={lan.networks[0]!.details.address}
+                                                        />
                                                         {lan.shared && (
                                                             <p className="text-xs text-foreground-subtle">
                                                                 {t("devicesView.sharedAddress", {

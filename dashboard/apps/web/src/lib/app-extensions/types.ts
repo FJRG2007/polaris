@@ -538,6 +538,13 @@ export interface AppExtension {
     readonly playingNow?: (userIds: readonly string[]) => Promise<readonly PlayingNow[]>;
 
     /**
+     * Which of these machines on the local network are things of this app, by
+     * hardware address first and current address second. Asked once for a whole
+     * list, so it is a fixed handful of queries however long the list is.
+     */
+    readonly lanDevices?: (addresses: readonly LanAddress[]) => Promise<readonly AppLanDevice[]>;
+
+    /**
      * The servers of this app one account played on lately, newest first and
      * one entry per server, by the same rule `playingNow` uses for which player
      * is which account. Visits that ended at or after `since`, at most `limit`.
@@ -1029,4 +1036,23 @@ export interface AppApiRoute {
     readonly scope: string;
     /** Changes something. */
     readonly changes: boolean;
+}
+
+/** One machine on the local network, as `lanDevices` is asked about it. */
+export interface LanAddress {
+    /** Uppercase with colons. */
+    readonly mac: string;
+    /** Its current IPv4 or IPv6 address; null when it is not online. */
+    readonly ip: string | null;
+}
+
+/** What an app knows one of those machines as. */
+export interface AppLanDevice {
+    /** The `mac` it was asked about. */
+    readonly mac: string;
+    readonly name: string;
+    /** Null for a hub or bridge holding several kinds of thing. */
+    readonly type: import("@/lib/router/equipment/clients/merge").ListedType | null;
+    /** A path in this dashboard. */
+    readonly href: string;
 }
