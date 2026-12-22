@@ -28,6 +28,7 @@ import {
     reviewedPushes,
     reviewSettingsFor
 } from "@/lib/agents/review-gate";
+import { actionRun, isActionsComment, newlyTicked } from "@/lib/agents/review-actions";
 import { startIssueSession } from "@/lib/agents/issue-sessions";
 import { finishAgentRun, sweepStaleRuns } from "@/lib/agents/agent-run-service";
 import {
@@ -86,7 +87,8 @@ interface Payload {
         labels?: Array<{ name?: string }>;
         pull_request?: unknown;
     };
-    comment?: { body?: string; in_reply_to_id?: number };
+    comment?: { body?: string; in_reply_to_id?: number; user?: { login?: string; type?: string } };
+    changes?: { body?: { from?: string } };
     review?: { body?: string; state?: string };
     requested_reviewer?: { login?: string };
     pull_request?: {
@@ -397,6 +399,16 @@ export async function handleAgentWebhook(params: {
     if (!repo) return [];
     void recordWebhookSeen(repoFullName);
 
+    // An edit of our own actions comment is a ticked box, never a mention.
+    if (
+        params.event === "issue_comment" &&
+        payload.action === "edited" &&
+        payload.comment?.user?.type === "Bot" &&
+        payload.comment.user.login?.startsWith(params.appHandle) &&
+        isActionsComment(payload.comment.body ?? "")
+    )
+        return runTickedActions(repo, payload);
+
     const incident = classify(params.event, payload, params.appHandle);
     if (!incident) return [];
 
@@ -509,6 +521,41 @@ export async function handleAgentWebhook(params: {
             mode: rule.mode,
             issueNumber: incident.issueNumber,
             prNumber: incident.prNumber
+        });
+        if (result.runId) started.push(result.runId);
+    }
+    return started;
+}
+
+/**
+ * Start what the boxes ticked in this edit ask for. Somebody who can write to
+ * the repository only: GitHub lets nobody else tick them, and it is asked again
+ * here because the run pushes to the branch.
+ */
+async function runTickedActions(
+    repo: NonNullable<Awaited<ReturnType<typeof agentRepoByFullName>>>,
+    payload: Payload
+): Promise<string[]> {
+    const actor = payload.sender?.login ?? "";
+    const prNumber = payload.issue?.pull_request ? payload.issue.number : undefined;
+    const before = payload.changes?.body?.from;
+    if (!prNumber || before === undefined) return [];
+    const ticked = newlyTicked(before, payload.comment?.body ?? "");
+    if (ticked.length === 0) return [];
+    const policy = await policyForRepo(repo.ownerId, repo);
+    if (!policyAllowsVisibility(policy, repo.isPrivate)) return [];
+    if (!(await canWriteToRepo(repo.repoFullName, actor))) return [];
+
+    const started: string[] = [];
+    for (const one of ticked) {
+        const run = actionRun(one, prNumber, repo.repoFullName, actor);
+        const result = await dispatchRun({
+            repo,
+            trigger: ALWAYS_ON_TRIGGER,
+            prompt: run.prompt,
+            mode: run.mode,
+            issueNumber: prNumber,
+            prNumber
         });
         if (result.runId) started.push(result.runId);
     }
