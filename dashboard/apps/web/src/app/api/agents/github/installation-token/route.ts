@@ -3,7 +3,8 @@
  *
  * The runtime does not get a long-lived credential. It presents GitHub's own OIDC
  * assertion, which names the repository its job belongs to, and gets back an
- * installation token scoped to that repository and nothing else. The App's private
+ * installation token scoped to that repository and to the permissions a run
+ * uses (AGENT_RUN_PERMISSIONS), nothing else. The App's private
  * key never leaves this instance.
  *
  * The `repos` query parameter is the runtime asking for a token that also reaches
@@ -14,6 +15,7 @@
 
 import { authenticateRun } from "@/lib/agents/agent-auth";
 import { githubAppInstallationToken } from "@/lib/github-service";
+import * as scoping from "@/lib/github-installation-scope";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -23,8 +25,14 @@ export async function POST(request: Request): Promise<Response> {
     // i18n-ignore read by a machine, not shown to a person
     if (!caller) return Response.json({ error: "not a recognized run" }, { status: 401 });
 
-    const owner = caller.repoFullName.split("/")[0] ?? "";
-    const token = await githubAppInstallationToken(owner).catch(() => null);
+    const scoped = scoping.repositoryScope(caller.repoFullName, scoping.AGENT_RUN_PERMISSIONS);
+    const owner = scoped?.owner ?? caller.repoFullName.split("/")[0] ?? "";
+    const token = scoped
+        ? await githubAppInstallationToken(scoped.owner, scoped.scope).catch((error) => {
+              console.error(`[agent-run] scoped token for ${caller.repoFullName}:`, error);
+              return null;
+          })
+        : null;
     if (!token) {
         return Response.json(
             {

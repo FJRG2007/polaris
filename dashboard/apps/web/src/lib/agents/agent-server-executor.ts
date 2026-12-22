@@ -21,6 +21,7 @@
 import { availableParallelism } from "node:os";
 import { appBaseUrl } from "@/lib/domain-service";
 import { HostdPorts } from "@/lib/deploy/ports-hostd";
+import * as scoping from "@/lib/github-installation-scope";
 import { markRunStarted } from "@/lib/agents/agent-run-service";
 import { cloneAuthHeader, githubAppInstallationToken } from "@/lib/github-service";
 
@@ -67,8 +68,9 @@ const RUN_MEMORY_MB = 6144;
 const RUN_CPUS = 2;
 
 export async function startServerRun(input: StartServerRunInput): Promise<void> {
-    const owner = input.repoFullName.split("/")[0] ?? "";
-    const token = await githubAppInstallationToken(owner);
+    const scoped = scoping.repositoryScope(input.repoFullName, scoping.AGENT_RUN_PERMISSIONS);
+    const owner = scoped?.owner ?? input.repoFullName.split("/")[0] ?? "";
+    const token = scoped ? await githubAppInstallationToken(scoped.owner, scoped.scope) : null;
     if (!token) {
         throw new Error(
             `Polaris has no GitHub App installation for ${owner}, so it cannot check the repository out.`

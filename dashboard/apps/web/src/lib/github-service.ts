@@ -1282,7 +1282,10 @@ export async function githubAppInstallationToken(
         : (owner && installs.find((row) => row.login.toLowerCase() === owner.toLowerCase())) ||
           installs[0];
     if (!inst) return null;
-    return installationToken(inst.id, secrets.appId, secrets.pem, scope);
+    const granted = scope
+        ? { ...scope, permissions: scoping.withinGrant(scope.permissions, inst.permissions) }
+        : undefined;
+    return installationToken(inst.id, secrets.appId, secrets.pem, granted);
 }
 
 async function apiToken(owner?: string): Promise<string | null> {
