@@ -20,6 +20,9 @@ vi.mock("@/lib/domain-service", () => ({
     appBaseUrl: vi.fn(async () => "https://polaris.example")
 }));
 vi.mock("@/lib/github-service", () => ({ githubAppInstallationToken: vi.fn(async () => "token") }));
+vi.mock("@/lib/agents/server-run-slots", () => ({
+    startWaitingServerRuns: vi.fn(async () => ({ started: 1, failed: {} }))
+}));
 vi.mock("@/lib/agents/agent-server-executor", () => ({
     startServerRun: vi.fn(async () => undefined)
 }));

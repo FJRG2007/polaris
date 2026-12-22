@@ -14,8 +14,7 @@ import { effectiveExecution } from "@/lib/agents/actions-queue";
 import { prisma } from "@polaris/db";
 import { appBaseUrl, publicAppUrl } from "@/lib/domain-service";
 import { githubAppInstallationToken } from "@/lib/github-service";
-import { admitRun } from "@/lib/agents/run-admission";
-import { startServerRun } from "@/lib/agents/agent-server-executor";
+import { startWaitingServerRuns } from "@/lib/agents/server-run-slots";
 import { createAgentRun, finishAgentRun } from "@/lib/agents/agent-run-service";
 import { resolveRepoModel } from "@/lib/agents/repo-model-resolve";
 import { isInstanceModel } from "@/lib/agents/repo-model";
@@ -108,7 +107,7 @@ export async function dispatchRun(input: DispatchInput): Promise<DispatchResult>
         // i18n-ignore stored with the run and said in the reader's words by lib/agents/words.ts
         return { error: "This model runs through Polaris, and GitHub's runners cannot reach this Polaris from the internet. Pick a model from an API key, or run this repository on your own runners." };
     }
-    const { id: runId, token } = await createAgentRun({
+    const { id: runId } = await createAgentRun({
         repoId: input.repo.id,
         trigger: input.trigger,
         execution,
@@ -125,20 +124,10 @@ export async function dispatchRun(input: DispatchInput): Promise<DispatchResult>
 
     try {
         if (execution === "server") {
-            await admitRun(
-                runId,
-                () =>
-                    startServerRun({
-                        runId,
-                        runToken: token,
-                        repoFullName: input.repo.repoFullName,
-                        prompt: input.prompt
-                    }),
-                async (error) => {
-                    const message = error instanceof Error ? error.message : "The run could not be started";
-                    await finishAgentRun(runId, { state: "failed", error: message });
-                }
-            );
+            // Queued until a slot is free; it may start now, or when one ends.
+            // A start that failed closed the run with its reason.
+            const { failed } = await startWaitingServerRuns();
+            if (failed[runId]) return { runId, error: failed[runId] };
         } else {
             await dispatchWorkflow({ ...input, runId, execution });
         }

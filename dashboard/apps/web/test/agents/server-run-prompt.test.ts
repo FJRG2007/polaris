@@ -4,6 +4,9 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/domain-service", () => ({ appBaseUrl: vi.fn() }));
 vi.mock("@/lib/deploy/ports-hostd", () => ({ HostdPorts: vi.fn() }));
 vi.mock("@/lib/agents/agent-run-service", () => ({ markRunStarted: vi.fn() }));
+vi.mock("@/lib/agents/session-capacity", () => ({
+    sessionLimits: vi.fn(async () => ({ cpus: 2, memoryMb: 4096 }))
+}));
 vi.mock("@/lib/github-service", () => ({
     cloneAuthHeader: vi.fn(),
     githubAppInstallationToken: vi.fn()
@@ -55,5 +58,16 @@ describe("a server run's log", () => {
 
     it("names the last error a run printed before it died", () => {
         expect(executor.lastErrorOf(LOG)).toBe("run failed: Bad credentials - https://docs.github.com/rest");
+    });
+
+    // A review was posted and the run still showed as failed: nothing reports a
+    // server run's end but its log.
+    it("knows a run that delivered its result from one that died", () => {
+        const done = "2026-01-02T03:04:05.000000000Z \u00bb Task complete.";
+        expect(executor.finishedCleanly(`::set-output name=result::ok\n${done}`)).toBe(true);
+        expect(executor.finishedCleanly("\u001b[32m\u00bb Task complete.\u001b[0m")).toBe(true);
+        expect(executor.finishedCleanly(LOG)).toBe(false);
+        expect(executor.finishedCleanly(`${done}\n::error::run failed: lost the result`)).toBe(false);
+        expect(executor.finishedCleanly("")).toBe(false);
     });
 });

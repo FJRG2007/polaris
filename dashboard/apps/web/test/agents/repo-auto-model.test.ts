@@ -13,6 +13,9 @@ vi.mock("@polaris/db", () => ({ prisma: { agentRepo: { update: vi.fn(async () =>
 vi.mock("@/lib/setting-store", () => ({ getSetting: vi.fn(async () => null), setSetting: vi.fn() }));
 vi.mock("@/lib/domain-service", () => ({ appBaseUrl: vi.fn(async () => "https://polaris.example") }));
 vi.mock("@/lib/github-service", () => ({ githubAppInstallationToken: vi.fn(async () => "token") }));
+vi.mock("@/lib/agents/server-run-slots", () => ({
+    startWaitingServerRuns: vi.fn(async () => ({ started: 1, failed: {} }))
+}));
 vi.mock("@/lib/agents/agent-server-executor", () => ({ startServerRun: vi.fn(async () => undefined) }));
 vi.mock("@/lib/agents/agent-usage-limits", () => ({
     checkUsageLimits: vi.fn(async () => ({ allowed: true }))

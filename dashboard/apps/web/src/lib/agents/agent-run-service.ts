@@ -264,6 +264,13 @@ export async function finishAgentRun(runId: string, input: FinishRunInput): Prom
     // The rules check is written again once the run that could write checks is
     // over, so what it left behind is Polaris's own verdict.
     if (count > 0) void recheckRules(runId);
+    // A server run that ended frees its slot for the next one waiting. Loaded
+    // here, not imported, because the slots close runs through this function.
+    if (count > 0) {
+        void import("./server-run-slots")
+            .then((slots) => slots.startWaitingServerRuns())
+            .catch(() => undefined);
+    }
     return count > 0;
 }
 
@@ -345,7 +352,16 @@ export async function closeDeadServerRuns(): Promise<number> {
     let closed = 0;
     for (const run of started) {
         if (!(await executor.serverRunStopped(run.id))) continue;
-        const cause = executor.lastErrorOf(await executor.serverRunLog(run.id));
+        const log = await executor.serverRunLog(run.id);
+        // Nothing reports a server run's end but its container: a GitHub job
+        // has its workflow_run, this has only the log. A run that delivered
+        // its result said so there, and closing it as failed put "Agent run
+        // failed" on the bell under a review that was posted.
+        if (executor.finishedCleanly(log)) {
+            if (await finishAgentRun(run.id, { state: "succeeded" })) closed += 1;
+            continue;
+        }
+        const cause = executor.lastErrorOf(log);
         // i18n-ignore stored with the run and said in the reader's words by lib/agents/words.ts
         const reported = `The run stopped before it reported: ${cause}`;
         // i18n-ignore stored with the run and said in the reader's words by lib/agents/words.ts

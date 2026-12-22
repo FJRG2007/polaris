@@ -184,6 +184,21 @@ export function redactRunLog(text: string): string {
         .replace(/\b(gh[pousr]_[A-Za-z0-9_.-]{8,}|github_pat_[A-Za-z0-9_]{8,})/g, "[redacted]");
 }
 
+/** Whether a stopped run's log shows it finished its work: the runtime prints
+ *  "Task complete." only on the paths that delivered a result, and its
+ *  entrypoint prints "::error::run failed" for anything that failed after. */
+export function finishedCleanly(log: string): boolean {
+    // Lines arrive with the engine's timestamp in front and may carry colour.
+    const lines = log.split("\n").map((line) =>
+        line
+            .replace(/\x1b\[[0-9;]*m/g, "")
+            .replace(/^\S*\d{4}-\d{2}-\d{2}T[\d:.]+Z\s+/, "")
+            .trim()
+    );
+    const completed = lines.some((line) => /(^|\s)Task complete\.$/.test(line));
+    return completed && !lines.some((line) => line.startsWith("::error::run failed"));
+}
+
 /** The last line a run's log says went wrong, for a run that died before it
  *  could report. */
 export function lastErrorOf(log: string): string | null {
