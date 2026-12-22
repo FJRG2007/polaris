@@ -18,6 +18,7 @@
 import * as actions from "../actions";
 import Link from "next/link";
 import type { CameraActivity } from "../../lib/vision-activity";
+import { MatterCodeInput } from "../matter-code-input";
 import { useEffect, useRef, useState } from "react";
 import type { CameraView } from "../../lib/cameras";
 import { CircleCheck, Loader2, Sparkles } from "lucide-react";
@@ -712,16 +713,12 @@ export function CameraDialog({
                                               : undefined
                                     }
                                 >
-                                    <Input
+                                    <MatterCodeInput
                                         value={form.password}
-                                        onChange={(event) => set("password", event.target.value)}
-                                        autoComplete="off"
-                                        spellCheck={false}
+                                        onValueChange={(code) => set("password", code)}
                                         disabled={matterAdded}
-                                        placeholder="3497-0112-332"
-                                        aria-invalid={
-                                            codeIssue === "format" || codeIssue === "check"
-                                        }
+                                        invalid={codeIssue === "format" || codeIssue === "check"}
+                                        label={t("dialog.matterCode")}
                                     />
                                     {matterAdded ? null : (
                                         <MatterScan onCode={(code) => set("password", code)} />

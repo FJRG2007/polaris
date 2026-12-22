@@ -8,8 +8,8 @@
 
 import { useRef, useState, type FormEvent } from "react";
 import { captchaProof } from "@/lib/captcha/client";
-import { formatInviteCode, INVITE_CODE_LENGTH, normalizeInviteCode } from "@polaris/core";
-import { Button, Card, CardBody, CardHeader, CardTitle, Input, PolarisMark } from "@polaris/ui";
+import { INVITE_CODE_LENGTH, normalizeInviteCode } from "@polaris/core";
+import { Button, Card, CardBody, CardHeader, CardTitle, PolarisMark, CodeInput } from "@polaris/ui";
 import { AcceptInviteForm } from "./accept-invite-form";
 import { lookupInviteCodeAction } from "./actions";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -63,17 +63,15 @@ export function InviteCodeForm() {
                 </CardHeader>
                 <CardBody>
                     <form onSubmit={onSubmit} noValidate className="flex flex-col gap-3">
-                        <Input
+                        <CodeInput
                             ref={codeRef}
-                            autoComplete="off"
-                            autoFocus
-                            spellCheck={false}
-                            // i18n-ignore - the shape of a code, not words
-                            placeholder="ABCD-EFGH-JKMN"
+                            autoSubmit
+                            length={INVITE_CODE_LENGTH}
+                            alphabet="alphanumeric"
+                            group={4}
                             aria-label={t("invite.codeLabel")}
-                            className="text-center font-mono tracking-widest"
-                            value={formatInviteCode(code)}
-                            onChange={(event) => setCode(normalizeInviteCode(event.target.value))}
+                            value={code}
+                            onValueChange={setCode}
                         />
                         {error ? <p role="alert" className="text-sm text-danger">{error}</p> : null}
                         <Button

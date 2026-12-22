@@ -97,15 +97,15 @@ describe("Polaris Cloud card", () => {
         expect(screen.getByText("Open the approval page again").closest("a")?.getAttribute("href")).toBe(
             "https://panel.example/link?request=1"
         );
-        expect(screen.queryByPlaceholderText("XXXX-XXXX-XXXX")).toBeNull();
+        expect(screen.queryByRole("textbox")).toBeNull();
         fireEvent.click(screen.getByRole("button", { name: "Have a code?" }));
         const finish = screen.getByRole("button", { name: "Finish linking" });
         expect(finish.getAttribute("aria-disabled")).toBe("true");
-        const input = screen.getByPlaceholderText("XXXX-XXXX-XXXX");
+        const input = screen.getByRole("textbox");
         fireEvent.change(input, { target: { value: "abcd-2345-efgh" } });
         expect(finish.getAttribute("aria-disabled")).toBe("false");
         fireEvent.click(finish);
-        await waitFor(() => expect(completeCloudLinkAction).toHaveBeenCalledWith({ code: "ABCD-2345-EFGH" }));
+        await waitFor(() => expect(completeCloudLinkAction).toHaveBeenCalledWith({ code: "ABCD2345EFGH" }));
     });
 
     it("finishes by itself once the link is approved", async () => {
@@ -137,7 +137,7 @@ describe("Polaris Cloud card", () => {
         render(<CloudCard />);
         await screen.findByText("Waiting for your approval...");
         await vi.advanceTimersByTimeAsync(3_000);
-        expect(await screen.findByPlaceholderText("XXXX-XXXX-XXXX")).toBeTruthy();
+        expect(await screen.findByRole("textbox")).toBeTruthy();
         expect(screen.queryByText("Waiting for your approval...")).toBeNull();
         expect(screen.getByText(/type the code it shows here/)).toBeTruthy();
         await vi.advanceTimersByTimeAsync(10_000);

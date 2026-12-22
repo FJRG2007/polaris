@@ -15,6 +15,7 @@
  * the same reason the approval on Account > Sessions asks for it.
  */
 
+import { USER_CODE_LENGTH } from "@/lib/device-code";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { scanTarget } from "@/lib/scan-target";
@@ -22,7 +23,7 @@ import { decideQrSignInAction } from "./actions";
 import { QuickPinInput, pinReady } from "@/components/quick-pin-input";
 import { RelativeTime } from "@/components/relative-time";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { Button, Card, CardBody, cn, Input, settingType } from "@polaris/ui";
+import { Button, Card, CardBody, cn, Input, settingType, CodeInput } from "@polaris/ui";
 import { Camera, Check, ShieldQuestion, X } from "lucide-react";
 import type { QrSignInRequest } from "@/lib/qr-sign-in-service";
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -202,18 +203,27 @@ function ReadCard({ stale }: { stale: boolean }) {
                     <label className={settingType.body} htmlFor="qr-code">
                         {t("scan.typeCode")}
                     </label>
-                    <div className="flex gap-2">
-                        <Input
+                    <div className="flex flex-wrap items-center gap-2">
+                        <CodeInput
                             id="qr-code"
-                            // i18n-ignore: the shape of a sign-in code
-                            placeholder="ABCD-1234"
-                            autoComplete="off"
-                            autoCapitalize="characters"
-                            className="font-mono tracking-widest"
+                            autoSubmit
+                            autoFocus={false}
+                            length={USER_CODE_LENGTH}
+                            alphabet="alphanumeric"
+                            group={4}
+                            className="min-w-0 flex-1"
                             value={typed}
-                            onChange={(event) => {
-                                setTyped(event.target.value);
+                            onValueChange={(next) => {
+                                setTyped(next);
                                 setError(null);
+                            }}
+                            // A pasted link carries its own code, and boxes would cut it up.
+                            onPaste={(event) => {
+                                const text = event.clipboardData.getData("text");
+                                const target = text.includes("/") ? scanTarget(text) : null;
+                                if (!target) return;
+                                event.preventDefault();
+                                open(target);
                             }}
                         />
                         <Button type="submit" disabled={typed.trim().length === 0}>

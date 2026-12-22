@@ -13,19 +13,10 @@
  * keeps its wording and its catalog.
  */
 
+import { USER_CODE_LENGTH } from "@/lib/device-code";
 import type { ReactNode } from "react";
 import { Check, MoreHorizontal } from "lucide-react";
-import {
-    Button,
-    Card,
-    CardBody,
-    CardHeader,
-    CardTitle,
-    Input,
-    PolarisMark,
-    Skeleton,
-    cn
-} from "@polaris/ui";
+import { Button, Card, CardBody, CardHeader, CardTitle, PolarisMark, Skeleton, cn, CodeInput } from "@polaris/ui";
 
 /** One decision button. */
 export interface ConsentAction {
@@ -210,21 +201,25 @@ export function ConsentCodeEntry({
 }) {
     if (checking) return <Skeleton className="h-9 w-full" />;
     return (
-        <>
-            <Input
-                autoFocus
+        <form
+            className="contents"
+            onSubmit={(event) => {
+                event.preventDefault();
+                if (!busy && value.trim() !== "") onSubmit();
+            }}
+        >
+            <CodeInput
+                autoSubmit
+                length={USER_CODE_LENGTH}
+                alphabet="alphanumeric"
+                group={4}
                 value={value}
-                maxLength={16}
+                onValueChange={onChange}
                 aria-label={label}
-                className="text-center font-mono tracking-widest"
-                // i18n-ignore: the shape of the code, not words
-                placeholder="XXXX-XXXX"
-                onChange={(event) => onChange(event.target.value)}
-                onKeyDown={(event) => event.key === "Enter" && value.trim() !== "" && onSubmit()}
             />
-            <Button disabled={busy || value.trim() === ""} onClick={onSubmit}>
+            <Button type="submit" disabled={busy || value.trim() === ""}>
                 {submit}
             </Button>
-        </>
+        </form>
     );
 }

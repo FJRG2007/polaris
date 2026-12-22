@@ -18,9 +18,25 @@ export function exampleCode(length = CODE_LENGTH): string {
     return EXAMPLE_DIGITS.repeat(Math.ceil(length / EXAMPLE_DIGITS.length)).slice(0, length);
 }
 
-/** Only the digits of what was typed, at most a code's worth. */
-export function codeDigits(typed: string, length = CODE_LENGTH): string {
-    return typed.replace(/\D/g, "").slice(0, length);
+/** Which characters a code is made of. Letters are read in either case and
+ *  kept upper case. */
+export type CodeAlphabet = "digits" | "hex" | "alphanumeric";
+
+const REFUSED: Readonly<Record<CodeAlphabet, RegExp>> = {
+    digits: /[^0-9]/g,
+    hex: /[^0-9A-F]/g,
+    alphanumeric: /[^0-9A-Z]/g
+};
+
+/** What was typed with everything outside the alphabet gone: spaces and the
+ *  dashes a code is shown with among it. */
+export function codeClean(typed: string, alphabet: CodeAlphabet = "digits"): string {
+    return typed.toUpperCase().replace(REFUSED[alphabet], "");
+}
+
+/** Only the code's characters of what was typed, at most a code's worth. */
+export function codeDigits(typed: string, length = CODE_LENGTH, alphabet: CodeAlphabet = "digits"): string {
+    return codeClean(typed, alphabet).slice(0, length);
 }
 
 /** Whether a code box holds a whole code, which is when its submit may be pressed. */
@@ -77,9 +93,10 @@ export function pasteInto(
     start: number,
     end: number,
     text: string,
-    length = CODE_LENGTH
+    length = CODE_LENGTH,
+    alphabet: CodeAlphabet = "digits"
 ): { value: string; caret: number } | null {
-    const digits = text.replace(/\D/g, "");
+    const digits = codeClean(text, alphabet);
     if (!digits) return null;
     if (digits.length >= length) return { value: digits.slice(0, length), caret: length };
     const from = Math.min(start, value.length);

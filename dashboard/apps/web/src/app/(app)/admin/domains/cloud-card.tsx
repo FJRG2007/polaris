@@ -22,7 +22,7 @@ import { RelativeTime } from "@/components/relative-time";
 import type { CloudView } from "@/lib/polaris-cloud/service";
 import { useLiveResource } from "@/components/use-live-resource";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { Button, cn, ConfirmDeleteDialog, CopyButton, Input, settingType, Skeleton } from "@polaris/ui";
+import { Button, cn, ConfirmDeleteDialog, CopyButton, settingType, Skeleton, CodeInput } from "@polaris/ui";
 
 const STATUS_URL = "/api/admin/cloud";
 const POLL_MS = 5_000;
@@ -212,16 +212,16 @@ export function CloudCard() {
                                         if (codeReady && !busy) void finish();
                                     }}
                                 >
-                                    <label className="flex min-w-0 flex-col gap-1">
+                                    <label className="flex w-full max-w-md min-w-0 flex-col gap-1">
                                         <span className={settingType.title}>{t("domains.cloud.codeLabel")} *</span>
-                                        <Input
+                                        <CodeInput
+                                            autoSubmit
+                                            length={12}
+                                            alphabet="alphanumeric"
+                                            group={4}
+                                            aria-label={t("domains.cloud.codeLabel")}
                                             value={code}
-                                            onChange={(event) => setCode(event.target.value.toUpperCase())}
-                                            placeholder="XXXX-XXXX-XXXX"
-                                            autoComplete="one-time-code"
-                                            spellCheck={false}
-                                            maxLength={20}
-                                            className="w-48 font-mono"
+                                            onValueChange={setCode}
                                         />
                                     </label>
                                     <Button size="sm" type="submit" disabled={busy} aria-disabled={!codeReady} title={!codeReady ? t("domains.cloud.codeHint") : undefined}>

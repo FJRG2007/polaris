@@ -2395,16 +2395,8 @@
         "tv": {
             "ok": "OK",
             "input": "Input",
-            "inputPlaceholder": "Switch to...",
             "app": "App",
             "appPlaceholder": "Open...",
-            "inputs": {
-                "tv": "TV tuner",
-                "hdmi1": "HDMI 1",
-                "hdmi2": "HDMI 2",
-                "hdmi3": "HDMI 3",
-                "hdmi4": "HDMI 4"
-            },
             "keys": {
                 "back": "Back",
                 "up": "Move up",
@@ -2568,7 +2560,9 @@
         "denied": "Camera access was blocked. Allow it for this site in the browser, choose a photo of the code, or type the code.",
         "notFound": "No QR code was found in that photo. Try a sharper one, or type the code.",
         "notPicture": "That file could not be read as a photo.",
-        "notMatter": "That QR code is not a Matter code. Use the one on the device or in its app."
+        "notMatter": "That QR code is not a Matter code. Use the one on the device or in its app.",
+        "longCode": "My code is longer, or starts with MT:",
+        "shortCode": "My code has 11 digits"
     },
     "connect": {
         "reconnectTitle": "Reconnect {name}",
@@ -2607,7 +2601,10 @@
             "fileLarge": "That file is larger than an app file can be.",
             "fileFailed": "The file could not be sent. Try again.",
             "fileReading": "Reading the app file",
-            "fileSend": "Upload"
+            "fileSend": "Upload",
+            "screenCode": "Code on the TV screen",
+            "screenShow": "Show the code on the TV",
+            "screenResend": "Show a new code"
         },
         "unsupported": "Connected. {count, plural, one {This model is} other {These models are}} not supported yet ({models}): listed with power and what {count, plural, one {it reports} other {they report}}, but modes cannot be set from Polaris yet.",
         "done": "Done",

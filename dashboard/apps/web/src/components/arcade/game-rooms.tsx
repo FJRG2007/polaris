@@ -19,7 +19,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Loader2, Plus, RefreshCw, Users } from "lucide-react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { readSnapshot, writeSnapshot } from "@/lib/snapshot-cache";
-import { Button, Input, Skeleton, Switch } from "@polaris/ui";
+import { Button, Input, Skeleton, Switch, CodeInput } from "@polaris/ui";
 import { normalizeRoomCode, roomCodeSchema, ROOM_CODE_LENGTH } from "@/lib/arcade/room-code";
 import {
     createGameRoom,
@@ -150,17 +150,16 @@ export function GameRooms({ game: { id: game } }: { game: RoomGame }) {
                     }}
                 >
                     <h3 className="text-sm font-medium">{t("gameRooms.joinTitle")}</h3>
-                    <Input
+                    <CodeInput
+                        autoSubmit
+                        autoFocus={false}
+                        length={ROOM_CODE_LENGTH}
+                        alphabet="alphanumeric"
+                        group={4}
                         value={code}
-                        onChange={(event) => setCode(event.target.value)}
-                        // i18n-ignore: the shape of a room code
-                        placeholder="ABCD-2345"
+                        onValueChange={setCode}
                         aria-label={t("gameRooms.code")}
                         aria-invalid={codeWrong || undefined}
-                        autoComplete="off"
-                        spellCheck={false}
-                        maxLength={16}
-                        className="font-mono uppercase tracking-wider"
                     />
                     {codeWrong && (
                         <p className="text-sm text-danger">{t("gameRooms.codeInvalid")}</p>

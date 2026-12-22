@@ -437,10 +437,10 @@ export function TvRemote({
                     <div className={row} role="group" aria-label={t("devicePanel.tv.colors")}>
                         {(
                             [
-                                ["red", "bg-red-500"],
-                                ["green", "bg-green-500"],
-                                ["yellow", "bg-yellow-400"],
-                                ["blue", "bg-blue-500"]
+                                ["red", "bg-danger"],
+                                ["green", "bg-success"],
+                                ["yellow", "bg-warning"],
+                                ["blue", "bg-primary"]
                             ] as const
                         ).map(([key, color]) => button(key, <span className={cn("h-2 w-6 rounded-full", color)} />))}
                     </div>
