@@ -348,6 +348,29 @@ describe("the install dialog", () => {
         expect(screen.getByText(/open Settings > My Fire TV > About/)).toBeTruthy();
     });
 
+    it("offers many TVs in a searchable list instead of a button each", async () => {
+        await openDialog(
+            Promise.resolve(
+                Array.from({ length: 40 }, (_, at) => ({
+                    id: `tv-${at}`,
+                    name: `Room ${at + 100}`,
+                    model: null,
+                    platform: "fire-os" as const,
+                    place: null,
+                    address: `192.168.1.${at + 100}`,
+                    app: "Places",
+                    href: "/places/devices"
+                }))
+            )
+        );
+        const picker = await screen.findByRole("button", { name: "Choose a TV" });
+        expect(screen.queryByRole("button", { name: /^Room/ })).toBeNull();
+        await userEvent.click(picker);
+        await userEvent.type(await screen.findByRole("textbox"), "Room 117");
+        await userEvent.click(await screen.findByRole("menuitem", { name: /Room 117/ }));
+        expect(screen.getByLabelText<HTMLInputElement>("TV address").value).toBe("192.168.1.117");
+    });
+
     it("keeps working when the TVs cannot be read", async () => {
         await openDialog(Promise.reject(new Error("no")));
         expect(await screen.findByRole("button", { name: "Install" })).toBeTruthy();

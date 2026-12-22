@@ -189,7 +189,7 @@ function ModelRow({ model, links }: { model: tv.TvModel; links: Links }) {
 /** A TV already connected to this Polaris, with what it can take. */
 function OwnTvRow({ own, links }: { own: tv.OwnTv; links: Links }) {
     const t = useTranslations("tvCompat");
-    const answer = tv.ownTvAnswer(tv.TV_MODELS, own);
+    const answer = useMemo(() => tv.ownTvAnswer(tv.TV_MODELS, own), [own]);
     const about = [own.model, own.place].filter(Boolean).join(" - ");
     return (
         <li className="flex min-w-0 flex-col gap-2 rounded-lg border border-border p-3">
@@ -257,10 +257,43 @@ function OwnTvs({
     );
 }
 
-/** What a search that found nothing shows instead of nothing. */
-function Unlisted({ query, links }: { query: string; links: Links }) {
+/** What a search that found nothing shows instead of nothing: other brands' matches when only
+ *  the brand chip hid them, or the nearest TVs to a model that is not listed. */
+function Unlisted({
+    query,
+    brand,
+    onAllBrands,
+    links
+}: {
+    query: string;
+    brand: string | null;
+    onAllBrands: () => void;
+    links: Links;
+}) {
     const t = useTranslations("tvCompat");
+    const elsewhere = useMemo(
+        () => (brand ? tv.searchTvModels(tv.TV_MODELS, query) : []),
+        [query, brand]
+    );
     const near = useMemo(() => tv.nearestTvs(tv.TV_MODELS, query), [query]);
+    if (brand && elsewhere.length > 0)
+        return (
+            <>
+                <p className="min-w-0 break-words text-sm">
+                    {t("unlisted.otherBrands", { name: brand })}
+                </p>
+                <ul className="grid grid-cols-1 min-w-0 gap-2 lg:grid-cols-2">
+                    {elsewhere.slice(0, NEAR_SHOWN).map((model) => (
+                        <ModelRow key={model.id} model={model} links={links} />
+                    ))}
+                </ul>
+                {elsewhere.length > NEAR_SHOWN ? (
+                    <Button variant="outline" className="self-start" onClick={onAllBrands}>
+                        {t("search.showMore")}
+                    </Button>
+                ) : null}
+            </>
+        );
     return (
         <>
             <p className="min-w-0 break-words text-sm">
@@ -443,7 +476,12 @@ export function TvChecker({
                         ))}
                     </ul>
                 ) : (
-                    <Unlisted query={query} links={links} />
+                    <Unlisted
+                        query={query}
+                        brand={brand}
+                        onAllBrands={() => pick(null)}
+                        links={links}
+                    />
                 )}
                 {found.length > shown ? (
                     <div className="flex min-w-0 flex-wrap items-center gap-3">

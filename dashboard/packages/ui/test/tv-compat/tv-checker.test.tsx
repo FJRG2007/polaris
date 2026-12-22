@@ -77,6 +77,26 @@ describe("TvChecker", () => {
         expect(within(results).getByRole("button", { name: "Install here" })).toBeTruthy();
     });
 
+    it("shows a model of another brand instead of calling it unlisted", () => {
+        render(inLocale("en-US", <TvChecker heading={false} />));
+        const chips = screen.getByRole("group", { name: en.search.brands });
+        const results = screen.getByRole("region", { name: en.search.results });
+        const search = screen.getByLabelText(en.search.label);
+        fireEvent.click(within(chips).getByRole("button", { name: /^Sony/ }));
+        fireEvent.change(search, { target: { value: "55C645" } });
+        expect(within(results).getByText("No Sony TV matches. In other brands:")).toBeTruthy();
+        expect(within(results).getByText(/55C645/)).toBeTruthy();
+        expect(within(results).queryByText(/not listed/)).toBeNull();
+        fireEvent.change(search, { target: { value: "TCL" } });
+        fireEvent.click(within(results).getByRole("button", { name: en.search.showMore }));
+        expect(
+            within(chips).getByRole("button", { name: /^All/ }).getAttribute("aria-pressed")
+        ).toBe("true");
+        fireEvent.click(within(chips).getByRole("button", { name: /^Sony/ }));
+        fireEvent.change(search, { target: { value: "98RM7L" } });
+        expect(within(results).getByText(/The RM7L series is/)).toBeTruthy();
+    });
+
     it("draws the connected TVs first, with what each can take", () => {
         const one = (id: string, over: Partial<OwnTv>): OwnTv => ({
             id,

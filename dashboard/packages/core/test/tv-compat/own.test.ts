@@ -18,6 +18,15 @@ describe("nearestTvs", () => {
         }
     });
 
+    it("reads a size written apart from the number", () => {
+        for (const typed of ["TCL 98 RM7L", '98" RM7L', "98\u201d RM7L", "98 inch RM7L"])
+            expect(nearestTvs(TV_MODELS, typed)).toMatchObject({
+                by: "series",
+                name: "RM7L",
+                models: [{ id: "tcl-85rm7l-google-tv" }]
+            });
+    });
+
     it("falls back to the brand, and to nothing", () => {
         const near = nearestTvs(TV_MODELS, "Sony ZZ9999Q");
         expect(near).toMatchObject({ by: "brand", name: "Sony" });
@@ -39,6 +48,16 @@ describe("ownTvAnswer", () => {
         expect(answer(null, "android-tv")).toMatchObject({ tier: "full", platform: "android-tv" });
         // A Roku stays a Roku whatever model number it shares.
         expect(answer("98RM7L", "roku")).toMatchObject({ tier: "network", platform: "roku" });
+    });
+
+    it("takes the tier and the quirks of a listed series together", () => {
+        const answer = (model: string) =>
+            ownTvAnswer(TV_MODELS, { ...tv, model, platform: "android-tv" });
+        expect(answer("KD-65X8000C")).toMatchObject({
+            tier: "network",
+            quirks: ["android-too-old"]
+        });
+        expect(answer("Kalley 50G200")).toMatchObject({ tier: "app", quirks: ["huawei-refusal"] });
     });
 
     it("says nothing when neither the connection nor the list knows", () => {

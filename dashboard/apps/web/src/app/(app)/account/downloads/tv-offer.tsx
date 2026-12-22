@@ -21,7 +21,7 @@
  */
 
 import { Tv } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
     Button,
     CodeInput,
@@ -33,6 +33,7 @@ import {
     DialogTitle,
     Input,
     SegmentedControl,
+    Select,
     cn,
     settingType
 } from "@polaris/ui";
@@ -68,6 +69,8 @@ const OPEN_PARAM = "tv";
 const OPEN_VALUE = "install";
 /** How long the desktop app has to take the window's focus before it counts as absent. */
 const OPEN_WAIT_MS = 2_500;
+/** The most TVs offered as buttons; past it they are picked from a searchable list. */
+const TV_BUTTONS = 6;
 /** A private IPv4 address, the only kind the app installs to; it checks again. */
 const PRIVATE_IPV4 = /^(?:10\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])|192\.168)\.\d{1,3}\.\d{1,3}$/;
 
@@ -180,6 +183,23 @@ function InstallSteps({
     const [code, setCode] = useState("");
     const typed = useRef(address);
     const arrived = state?.outcome ?? null;
+    const reachable = useMemo(() => {
+        const byHost = new Map<
+            string,
+            { host: string; name: string; platform: TvPlatform | null }
+        >();
+        for (const one of own) {
+            if (!one.address || byHost.has(one.address)) continue;
+            const answer = ownTvAnswer(TV_MODELS, one);
+            if (answer?.tier === "network") continue;
+            byHost.set(one.address, {
+                host: one.address,
+                name: one.name,
+                platform: answer?.platform ?? null
+            });
+        }
+        return [...byHost.values()];
+    }, [own]);
 
     useEffect(() => {
         typed.current = address;
@@ -238,12 +258,6 @@ function InstallSteps({
     const blocked = outcome === "unreachable" ? (state.blocked ?? null) : null;
     // The app names the TV it found; before that, the platform the checker answered.
     const waiting = state.waiting ?? null;
-    const reachable = own.flatMap((one) => {
-        const answer = ownTvAnswer(TV_MODELS, one);
-        return one.address && answer?.tier !== "network"
-            ? [{ host: one.address, name: one.name, platform: answer?.platform ?? null }]
-            : [];
-    });
     const chosen = reachable.find((one) => one.host === address.trim());
     const system = chosen?.platform ?? platform;
     const menus = system ? debuggingFor(system, locale) : undefined;
@@ -256,7 +270,18 @@ function InstallSteps({
                 networkTvs.networkLabel(host, server.networks)
         })),
         ...tvs.filter(({ host }) => !reachable.some((one) => one.host === host))
-    ];
+    ].map(({ host, name, network }) => ({
+        host,
+        label: t("downloads.tv.dialog.tvOnNetwork", {
+            name: name ? `${name} - ${host}` : host,
+            network
+        })
+    }));
+    const choose = (host: string) => {
+        setAddress(host);
+        setUsbId(null);
+        setNotStarted(false);
+    };
     const showBefore = !waiting && idle && menus && (!outcome || outcome === "adb-off");
     const usbPicked = usbListed.some((one) => one.id === usbId)
         ? usbId
@@ -317,9 +342,19 @@ function InstallSteps({
                             {addressError ?? t("downloads.tv.dialog.notStarted")}
                         </p>
                     ) : null}
-                    {offered.length > 0 ? (
+                    {offered.length > TV_BUTTONS ? (
+                        <Select
+                            searchable
+                            aria-label={t("downloads.tv.dialog.choose")}
+                            placeholder={t("downloads.tv.dialog.choose")}
+                            value={address.trim()}
+                            disabled={!idle}
+                            onValueChange={choose}
+                            options={offered.map(({ host, label }) => ({ value: host, label }))}
+                        />
+                    ) : offered.length > 0 ? (
                         <div className="flex min-w-0 flex-wrap gap-2">
-                            {offered.map(({ host, name, network }) => (
+                            {offered.map(({ host, label }) => (
                                 <Button
                                     key={host}
                                     size="sm"
@@ -327,18 +362,10 @@ function InstallSteps({
                                     className="min-w-0 max-w-full"
                                     variant={host === address.trim() ? "primary" : "outline"}
                                     disabled={!idle}
-                                    onClick={() => {
-                                        setAddress(host);
-                                        setUsbId(null);
-                                    }}
+                                    onClick={() => choose(host)}
                                 >
                                     <Tv className="size-3.5 shrink-0" />
-                                    <span className="truncate">
-                                        {t("downloads.tv.dialog.tvOnNetwork", {
-                                            name: name ? `${name} - ${host}` : host,
-                                            network
-                                        })}
-                                    </span>
+                                    <span className="truncate">{label}</span>
                                 </Button>
                             ))}
                         </div>

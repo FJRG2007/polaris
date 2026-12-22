@@ -52,7 +52,11 @@ export async function televisions(user: SessionUser): Promise<readonly AppTelevi
         }
     });
     if (rows.length === 0) return [];
-    const accounts = (await managesHome(user, reach)) ? await listAccountAddresses(install.id) : [];
+    const accountIds = [...new Set(rows.flatMap(({ account }) => account?.id ?? []))];
+    const accounts =
+        accountIds.length > 0 && (await managesHome(user, reach))
+            ? await listAccountAddresses(install.id, accountIds)
+            : [];
     const address = new Map(
         accounts.map((account) => [
             account.id,

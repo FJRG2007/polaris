@@ -51,33 +51,39 @@ function seriesOf(number: string): string | null {
     return series !== number && series.length >= 3 && /\d/.test(series) ? series : null;
 }
 
+/** A size written apart from the number after it: `98 RM7L`, `98" RM7L`, `98 inch RM7L`. */
+const SIZE_APART = /\b(\d{2,3})(?:[\s"'\u2019\u201d\u2033]|inch(?:es)?\b|pulgadas\b)+(?=[a-z])/gi;
+
+/** The series a text names, whether each size is joined to its number or not. */
+function seriesIn(text: string): string[] {
+    return modelNumbers(text.replace(SIZE_APART, "$1")).flatMap((number) => seriesOf(number) ?? []);
+}
+
 /** The brand a text names, when the list has it. */
 function brandIn(models: readonly TvModel[], text: string): string | null {
     const words = ` ${text.toLowerCase().split(/\s+/).join(" ")} `;
     return models.find((one) => words.includes(` ${one.brand.toLowerCase()} `))?.brand ?? null;
 }
 
-const numbersOf = (model: TvModel) => [model.model, ...model.aliases].flatMap(modelNumbers);
-
-/** The models with one of these numbers; none when they are of several brands and none was named. */
+/** The models whose names read as one of these; none when they are of several brands and none was named. */
 function sharing(
     models: readonly TvModel[],
     brand: string | null,
     wanted: readonly string[],
-    read: (number: string) => string | null
+    read: (text: string) => string[]
 ): TvModel[] {
     if (wanted.length === 0) return [];
     const found = models.filter(
         (model) =>
             (brand === null || model.brand === brand) &&
-            numbersOf(model).some((number) => wanted.includes(read(number) ?? ""))
+            [model.model, ...model.aliases].flatMap(read).some((one) => wanted.includes(one))
     );
     return new Set(found.map((model) => model.brand)).size === 1 ? found : [];
 }
 
 function sameSeries(models: readonly TvModel[], text: string): NearestTvs | null {
-    const series = modelNumbers(text).flatMap((number) => seriesOf(number) ?? []);
-    const found = sharing(models, brandIn(models, text), series, seriesOf);
+    const series = [...new Set(seriesIn(text))];
+    const found = sharing(models, brandIn(models, text), series, seriesIn);
     return found.length > 0
         ? { by: "series", name: series.join(" ").toUpperCase(), models: found }
         : null;
@@ -108,11 +114,9 @@ export function ownTvAnswer(
         tv.platform === null || family(model.platform) === family(tv.platform);
     const model = tv.model ?? "";
     const brand = brandIn(models, `${tv.name} ${model}`);
-    const exact = sharing(models, brand, modelNumbers(model), (number) => number).find(fits);
-    if (exact) return { tier: exact.tier, platform: exact.platform, quirks: exact.quirks };
-    const near = sameSeries(models, brand ? `${brand} ${model}` : model)?.models.find(fits);
-    const platform = near?.platform ?? tv.platform;
-    if (platform === null) return null;
-    const ruling = tierFor(platform);
-    return { ...ruling, platform, quirks: near?.quirks ?? ruling.quirks };
+    const listed =
+        sharing(models, brand, modelNumbers(model), modelNumbers).find(fits) ??
+        sameSeries(models, brand ? `${brand} ${model}` : model)?.models.find(fits);
+    if (listed) return { tier: listed.tier, platform: listed.platform, quirks: listed.quirks };
+    return tv.platform && { ...tierFor(tv.platform), platform: tv.platform };
 }
