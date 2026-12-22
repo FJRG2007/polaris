@@ -4,31 +4,31 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { fetchNetworkTvs, mergeTvs, networkLabel, NO_NETWORK_TVS } from "@/lib/tv/network-tvs";
 
 const server = {
-    tvs: [{ host: "192.168.40.7", port: 6466, name: "Living room", network: "IoT" }],
-    networks: [{ cidr: "192.168.40.0/24", name: "IoT" }]
+    tvs: [{ host: "10.20.40.7", port: 6466, name: "Living room", network: "IoT" }],
+    networks: [{ cidr: "10.20.40.0/24", name: "IoT" }]
 };
 
 afterEach(() => vi.unstubAllGlobals());
 
 describe("networkLabel", () => {
     it("names the network, else its range, else the /24", () => {
-        expect(networkLabel("192.168.40.9", server.networks)).toBe("IoT");
+        expect(networkLabel("10.20.40.9", server.networks)).toBe("IoT");
         expect(networkLabel("10.0.1.9", [{ cidr: "10.0.0.0/22", name: null }])).toBe("10.0.0.0/22");
-        expect(networkLabel("192.168.1.9", server.networks)).toBe("192.168.1.0/24");
+        expect(networkLabel("10.20.1.9", server.networks)).toBe("10.20.1.0/24");
     });
 });
 
 describe("mergeTvs", () => {
     it("adds the server's TVs, one per address, in address order", () => {
-        expect(mergeTvs(["192.168.1.20", "192.168.40.7"], { "192.168.40.7": "TCL" }, server)).toEqual([
-            { host: "192.168.1.20", name: null, network: "192.168.1.0/24" },
-            { host: "192.168.40.7", name: "TCL", network: "IoT" }
+        expect(mergeTvs(["10.20.1.20", "10.20.40.7"], { "10.20.40.7": "TCL" }, server)).toEqual([
+            { host: "10.20.1.20", name: null, network: "10.20.1.0/24" },
+            { host: "10.20.40.7", name: "TCL", network: "IoT" }
         ]);
-        expect(mergeTvs([], {}, server)).toEqual([{ host: "192.168.40.7", name: "Living room", network: "IoT" }]);
+        expect(mergeTvs([], {}, server)).toEqual([{ host: "10.20.40.7", name: "Living room", network: "IoT" }]);
     });
 
     it("keeps the local search alone when the server knows nothing", () => {
-        expect(mergeTvs(["192.168.1.20"], {}, NO_NETWORK_TVS)).toHaveLength(1);
+        expect(mergeTvs(["10.20.1.20"], {}, NO_NETWORK_TVS)).toHaveLength(1);
     });
 });
 

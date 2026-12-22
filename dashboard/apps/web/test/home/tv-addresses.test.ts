@@ -16,8 +16,8 @@ vi.mock("@polaris/db", () => ({
 vi.mock("@polaris-app/places/src/lib/drivers/tv", () => ({ ANDROID_TV: "androidtv" }));
 vi.mock("@polaris-app/places/src/lib/device-accounts", () => ({
     listAccountAddresses: async () => [
-        { id: "a1", label: "TV", addresses: [{ value: "192.168.40.7", mac: null }] },
-        { id: "a2", label: "Roku", addresses: [{ value: "192.168.40.9", mac: null }] }
+        { id: "a1", label: "TV", addresses: [{ value: "10.20.40.7", mac: null }] },
+        { id: "a2", label: "Roku", addresses: [{ value: "10.20.40.9", mac: null }] }
     ]
 }));
 vi.mock("@polaris-app/places/src/lib/access", () => ({
@@ -59,7 +59,7 @@ describe("tvsOnNetwork", () => {
         managesHome.mockResolvedValue(true);
         expect(await tvsOnNetwork(viewer)).toEqual({
             network: true,
-            tvs: [{ name: "Living room", address: "192.168.40.7" }]
+            tvs: [{ name: "Living room", address: "10.20.40.7" }]
         });
         expect(findDevices.mock.calls[0]![0].where.id).toBeUndefined();
     });

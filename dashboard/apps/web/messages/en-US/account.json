@@ -2231,7 +2231,7 @@
                 "connectingApp": "Asking the desktop app...",
                 "refused": "The desktop app did not let this page install. Use \"Install on a TV\" in its menu instead.",
                 "address": "TV address",
-                "addressInvalid": "Type the TV's address, like 192.168.1.50.",
+                "addressInvalid": "Type the TV's address, like 10.0.0.20.",
                 "find": "Find TVs",
                 "stopSearch": "Stop search",
                 "noneFound": "No TV was found. Type its address instead.",
