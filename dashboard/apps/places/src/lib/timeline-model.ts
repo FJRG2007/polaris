@@ -13,6 +13,68 @@ export interface ClipSpan {
     readonly start: number;
     readonly end: number;
     readonly reason: string;
+    /** The event that started it, for a recording kept on movement. */
+    readonly cause?: ClipCause | null;
+}
+
+export interface ClipCause {
+    readonly at: number;
+    readonly kind: string;
+    readonly label: string | null;
+    readonly zones: readonly string[];
+}
+
+/** Why a recording was kept, in the words the screen has for it. */
+export function causeOf(clip: ClipSpan): "continuous" | "motion" | "manual" {
+    return clip.reason === "continuous" || clip.reason === "manual" ? clip.reason : "motion";
+}
+
+/** How many cameras the picture can be split into. */
+export const TILE_COUNTS = [1, 2, 4, 9] as const;
+
+/**
+ * The camera in each slot of the grid: what was picked for it, otherwise the
+ * focused one first and then the rest in order, none of them twice.
+ */
+export function gridCameras(
+    ids: readonly string[],
+    focused: string,
+    picks: readonly (string | undefined)[],
+    count: number
+): string[] {
+    // One camera has no picker: it is always the focused one.
+    if (count <= 1) return ids.includes(focused) ? [focused] : ids.slice(0, 1);
+    const slots = Array.from({ length: Math.min(count, ids.length) }, (_, index) => {
+        const pick = picks[index];
+        return pick && ids.includes(pick) ? pick : null;
+    });
+    const used = new Set(slots.filter(Boolean));
+    const spare = [focused, ...ids].filter((id) => ids.includes(id));
+    return slots.map((slot) => {
+        if (slot) return slot;
+        const next = spare.find((id) => !used.has(id))!;
+        used.add(next);
+        return next;
+    });
+}
+
+/** The recording a tile keeps playing: the one it holds while that still covers
+ *  the instant - recordings on movement overlap, and jumping to the newer one
+ *  mid-play would skip - otherwise whichever covers it. */
+export function heldClip(
+    clips: readonly ClipSpan[],
+    held: ClipSpan | null,
+    at: number
+): ClipSpan | null {
+    const current = held ? clips.find((clip) => clip.id === held.id) : undefined;
+    if (current && current.start <= at && at <= current.end) return current;
+    return clipAt(clips, at);
+}
+
+/** Whether a picture is far enough from where it should be to be moved. Wider at
+ *  speed: moving it for every report would be all it ever did. */
+export function drifted(seconds: number, wanted: number, speed: number): boolean {
+    return Math.abs(seconds - wanted) > Math.max(0.7, speed * 0.5);
 }
 
 /** A visible stretch of recording: adjacent clips folded into one. */
@@ -34,9 +96,6 @@ const HOUR = 60 * MINUTE;
 /** How much time the track shows at each zoom, widest first: a whole day down to
  *  ten minutes, which is where a moment can be picked to the second. */
 export const SCALES = [24 * HOUR, 12 * HOUR, 6 * HOUR, 3 * HOUR, HOUR, 30 * MINUTE, 10 * MINUTE] as const;
-
-/** How fast the footage can be played. */
-export const SPEEDS = [0.5, 1, 2, 4, 8, 16] as const;
 
 /** Fold clips into the stretches to draw, clamped to the window. Input order does
  *  not matter. */
@@ -153,11 +212,13 @@ export function neighborOf(
 }
 
 /** `lane` of a camera in words the lane can say when there is nothing to draw. */
-export type EmptyLane = "recordingOff" | "nothingInWindow" | null;
+export type EmptyLane = "recordingOff" | "noDetector" | "nothingInWindow" | null;
 
-export function emptyLane(recording: string, spans: readonly Span[]): EmptyLane {
+export function emptyLane(recording: string, spans: readonly Span[], detects = true): EmptyLane {
     if (spans.length > 0) return null;
-    return recording === "off" ? "recordingOff" : "nothingInWindow";
+    if (recording === "off") return "recordingOff";
+    // On movement with nothing looking for movement is never going to record.
+    return recording === "motion" && !detects ? "noDetector" : "nothingInWindow";
 }
 
 function two(value: number): string {

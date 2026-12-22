@@ -1041,6 +1041,11 @@ export function CameraDialog({
                                 { value: "continuous", label: t("dialog.keep.continuous") }
                             ]}
                         />
+                        {form.recording === "motion" && form.detector === "none" ? (
+                            <p className="text-[0.75rem] leading-relaxed text-warning">
+                                {t("dialog.keep.noDetector")}
+                            </p>
+                        ) : null}
                         {battery && form.recording !== "off" ? (
                             <p className="text-[0.75rem] leading-relaxed text-warning">
                                 {t(BATTERY_COST_WARNING)}

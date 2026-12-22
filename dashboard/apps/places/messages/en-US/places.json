@@ -477,7 +477,8 @@
         "keep": {
             "off": "Nothing",
             "motion": "When something happens",
-            "continuous": "Everything"
+            "continuous": "Everything",
+            "noDetector": "Nothing will be recorded: this camera is not set to detect movement. Choose a detection option above."
         },
         "storeOn": "Store on",
         "storeOnHint": "Footage already written stays where it is; this decides where the next of it goes.",
@@ -3815,7 +3816,6 @@
         "pressATrack": "Press a track below to watch from that moment.",
         "previousEvent": "Previous event",
         "nextEvent": "Next event",
-        "speed": "Playback speed",
         "export": "Export",
         "tracks": "Recordings by camera",
         "recordingOff": "Recording is off for this camera.",
@@ -3837,6 +3837,17 @@
         "exportNone": "Nothing was recorded in that range.",
         "exportDone": "{count, plural, one {# recording saved.} other {# recordings saved.}}",
         "exportStart": "Save recordings",
-        "close": "Close"
+        "close": "Close",
+        "views": "Cameras on screen",
+        "viewsOf": "{count, plural, one {# camera at a time} other {# cameras at a time}}",
+        "nothingHereNow": "Nothing was recorded at this moment.",
+        "noDetector": "Set to record on movement, but nothing detects movement here. Choose a detection option in the camera's settings.",
+        "startedBy": "Started by {what} at {time}",
+        "previewNothing": "{time} - nothing recorded",
+        "why": {
+            "continuous": "Recorded all the time",
+            "motion": "Recorded on movement",
+            "manual": "Recorded by hand"
+        }
     }
 }
