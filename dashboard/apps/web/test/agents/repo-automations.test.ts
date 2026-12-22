@@ -351,9 +351,17 @@ describe("moving the rules", () => {
     });
 
     it("never makes an automation of the review, which is the repository's own switch", async () => {
-        rules.push(rule(), rule({ mode: null, instructions: "" }));
+        rules.push(rule({ instructions: " " }), rule({ mode: null, instructions: "" }));
         expect(await move.moveAgentRules()).toBe(0);
         expect(imported).toHaveLength(0);
         expect(marked).toHaveLength(0);
+    });
+
+    it("moves a review rule that has words, so they can be read and edited", async () => {
+        rules.push(rule());
+        expect(await move.moveAgentRules()).toBe(1);
+        const [made] = imported as unknown as { graph: core.AutomationGraph }[];
+        const name = "code.pull-request-opened" as never;
+        expect(reviewWordsIn(made!.graph, { name, payload })).toEqual(["Be brief."]);
     });
 });

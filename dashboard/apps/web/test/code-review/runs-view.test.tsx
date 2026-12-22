@@ -86,10 +86,24 @@ describe("the runs", () => {
         const link = (await screen.findByText("Add the export button")).closest("a");
         expect(link?.getAttribute("href")).toBe("https://github.com/acme/app/pull/7");
         expect(link?.textContent).toContain("#7");
-        expect(screen.getByText("This server")).toBeTruthy();
-        expect(screen.getByText("3 min 12 sec")).toBeTruthy();
+        // Once in its column, once in the line a narrow screen reads instead.
+        expect(screen.getAllByText("This server")).toHaveLength(2);
+        expect(screen.getAllByText("3 min 12 sec")).toHaveLength(2);
         expect(screen.getByText("Work key")).toBeTruthy();
         expect(screen.getAllByText("Succeeded").length).toBeGreaterThan(0);
+    });
+
+    it("opens the job that ran it on a narrow screen too", async () => {
+        mocks.reviewRuns.mockResolvedValue({
+            items: [run("j", { execution: "actions", githubRunId: "42" })],
+            next: null
+        });
+        show();
+        const jobs = await screen.findAllByTitle("Open the job that ran this");
+        expect(jobs.map((job) => job.getAttribute("href"))).toEqual(
+            Array(2).fill("https://github.com/acme/app/actions/runs/42")
+        );
+        expect(jobs[0]!.closest(".lg\\:hidden")).toBeTruthy();
     });
 
     it("folds the same failure into one sentence with its fix, the message kept apart", async () => {

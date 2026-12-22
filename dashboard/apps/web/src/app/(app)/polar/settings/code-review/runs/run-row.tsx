@@ -242,16 +242,30 @@ export function RunRow({
                 {cause && !nested ? (
                     <p className={cn(settingType.small, "break-words text-danger")}>{cause}</p>
                 ) : null}
-                {/* A phone has no room for the columns, so what they say is here. */}
+                {/* Each column that has no room says it here instead. */}
                 <div
                     className={cn(
                         settingType.hint,
-                        "mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-2 sm:hidden"
+                        "mt-1.5 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 lg:hidden"
                     )}
                 >
-                    <RunState state={run.state} />
-                    <RelativeTime iso={run.createdAt} />
-                    {cause && !nested ? <FixButton run={run} actions={actions} /> : null}
+                    <span className="inline-flex sm:hidden">
+                        <RunState state={run.state} />
+                    </span>
+                    <span className="sm:hidden">
+                        <RelativeTime iso={run.createdAt} />
+                    </span>
+                    {length === null ? null : (
+                        <span className="whitespace-nowrap md:hidden">
+                            {runLength(length, locale)}
+                        </span>
+                    )}
+                    <RunPlace where={where} job={job} />
+                    {cause && !nested ? (
+                        <span className="inline-flex sm:hidden">
+                            <FixButton run={run} actions={actions} />
+                        </span>
+                    ) : null}
                 </div>
                 {open && details ? (
                     <div className="mt-2 flex min-w-0 flex-col gap-2">
@@ -272,23 +286,7 @@ export function RunRow({
                 ) : null}
             </td>
             <Cell className="hidden lg:table-cell">
-                {/* The job itself, which is where the whole log is. */}
-                {job ? (
-                    <a
-                        href={job}
-                        target="_blank"
-                        rel="noreferrer"
-                        title={t("runs.openJob")}
-                        className="inline-flex max-w-[10rem] items-center gap-1 hover:underline"
-                    >
-                        <span className="truncate">{where}</span>
-                        <ExternalLink className="size-3 shrink-0" aria-hidden />
-                    </a>
-                ) : (
-                    <span className="block max-w-[10rem] truncate" title={where}>
-                        {where}
-                    </span>
-                )}
+                <RunPlace where={where} job={job} />
             </Cell>
             <td className="hidden whitespace-nowrap px-3 py-2 sm:table-cell">
                 <RunState state={run.state} />
@@ -354,6 +352,29 @@ export function RunRow({
                 </div>
             </td>
         </tr>
+    );
+}
+
+/** Where it ran, opening the job itself when there is one: that is where the whole log is. */
+function RunPlace({ where, job }: { where: string; job: string | null }) {
+    const t = useTranslations("agents");
+    if (!job)
+        return (
+            <span className="block max-w-[10rem] truncate" title={where}>
+                {where}
+            </span>
+        );
+    return (
+        <a
+            href={job}
+            target="_blank"
+            rel="noreferrer"
+            title={t("runs.openJob")}
+            className="inline-flex max-w-[10rem] items-center gap-1 hover:underline"
+        >
+            <span className="truncate">{where}</span>
+            <ExternalLink className="size-3 shrink-0" aria-hidden />
+        </a>
     );
 }
 

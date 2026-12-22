@@ -14,7 +14,9 @@
  *
  * A rule that only asked for a review stays where it is: the repository's own
  * switch reviews its pull requests, and moving one would present that as an
- * automation somebody could delete.
+ * automation somebody could delete. One with words of its own does move, since
+ * an automation is where they can be read and edited: its step starts no second
+ * review, and the switch's review takes the words (`code-review/review-words.ts`).
  *
  * Server-only.
  */
@@ -222,7 +224,10 @@ export async function moveAgentRules(repoId?: string): Promise<number> {
             take: BATCH,
             select: MOVABLE
         });
-        for (const row of rows) if (!isReviewRule(row) && (await moveRule(row))) moved += 1;
+        for (const row of rows) {
+            if (isReviewRule(row) && row.instructions.trim() === "") continue;
+            if (await moveRule(row)) moved += 1;
+        }
         if (rows.length < BATCH) return moved;
         after = rows.at(-1)!.id;
     }
