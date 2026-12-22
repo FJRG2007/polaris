@@ -24,6 +24,7 @@
  */
 
 import { macOf } from "./merge";
+import { endOf, timeoutOf, timeoutRecords, timeoutsIn, type Timeout } from "./timeouts";
 import { DAYS, type Limit, type Restriction, type Schedule } from "./shapes";
 import { accessOf, type PolicyStore } from "./policy-store";
 import { ACCESS_KEYS, NETWORK_DROP, SCHEDULER, SCHEDULER_WRITABLE, accessRecords } from "../access/records";
@@ -85,6 +86,8 @@ export function maxLimit(limit: Limit): string {
 
 export type RuleChange =
     | { readonly kind: "block"; readonly mac: string; readonly on: boolean }
+    /** Sent away for so many minutes from now, on the router's clock; null lets it back in. */
+    | { readonly kind: "timeout"; readonly mac: string; readonly minutes: number | null }
     | { readonly kind: "restrict"; readonly mac: string; readonly restriction: Restriction | null }
     | {
           readonly kind: "limit";
@@ -260,7 +263,7 @@ export function desiredRules(
     policies?: PolicyStore,
     /** The router has the IPv6 package: every drop is written for IPv6 as well. */
     v6 = false,
-    /** The router's own clock (`YYYY-MM-DDTHH:mm`), which timed access is measured on. */
+    /** The router's own clock (`YYYY-MM-DDTHH:mm`), which timed access and time-outs are measured on. */
     now: string | null = null
 ): DesiredState {
     const owned = new Map<string, OwnedRecord>();
@@ -271,8 +274,21 @@ export function desiredRules(
             if (policies && DERIVED.some((prefix) => key.startsWith(prefix))) continue;
             owned.set(key, { menu, key, fields: pick(record, menu) });
         }
+    const letBack = (mac: string) => {
+        for (const key of [...owned.keys()]) if (timeoutOf(key)?.mac === mac) owned.delete(key);
+    };
     for (const change of "kind" in changes ? [changes] : changes) {
-        if (change.kind === "block") {
+        if (change.kind === "timeout") {
+            letBack(change.mac);
+            if (change.minutes !== null && now !== null)
+                for (const record of timeoutRecords({
+                    mac: change.mac,
+                    end: endOf(now, change.minutes)
+                }))
+                    owned.set(record.key, record);
+        } else if (change.kind === "block") {
+            // A block, or taking one off, settles it: no time-out is left behind either.
+            letBack(change.mac);
             const key = blockKey(change.mac);
             if (change.on)
                 owned.set(key, {
@@ -306,6 +322,13 @@ export function desiredRules(
             else owned.delete(key);
         }
     }
+    // Every time-out still running keeps its scheduler; one whose time has passed goes.
+    for (const key of [...owned.keys()]) {
+        const out = timeoutOf(key);
+        if (!out) continue;
+        if (now !== null && out.end <= now) owned.delete(key);
+        else for (const record of timeoutRecords(out)) owned.set(record.key, record);
+    }
     if (policies) {
         const ownLimits = new Set(
             [...owned.keys()]
@@ -332,7 +355,10 @@ export function desiredRules(
     ];
     const sorted = raws.sort((a, b) => rank(a.key) - rank(b.key));
     const mirrored = v6 ? mirror6(sorted, policies, needsPrivate) : { raws: [], entries: [] };
-    const scheduled = access?.scheduled ?? [];
+    const scheduled = [
+        ...all.filter((one) => one.menu === SCHEDULER),
+        ...(access?.scheduled ?? [])
+    ];
     return {
         menus: [
             RAW,
@@ -407,6 +433,8 @@ function mirror6(
 export interface ClientRules {
     /** Uppercase MACs with a block rule. */
     readonly blocked: ReadonlySet<string>;
+    /** Devices sent away for a while, with the end on the router's clock; ended ones included. */
+    readonly timeouts: readonly Timeout[];
     readonly limits: ReadonlyMap<
         string,
         { readonly up: number; readonly down: number; readonly bytes: number | null }
@@ -489,5 +517,5 @@ export function readRules(
             destinations: group.destinations,
             schedule: scheduleOf(group.times.a, group.times.b)
         });
-    return { blocked, limits, restrictions };
+    return { blocked, timeouts: timeoutsIn(raw), limits, restrictions };
 }

@@ -18,10 +18,22 @@ import { Field } from "../router-field";
 import { useEffect, useState } from "react";
 import { RestrictionFields } from "./restriction-fields";
 import { useClientRun } from "./use-client-run";
+import { isAway } from "@/lib/router/equipment/clients/away";
 import { usePolicies } from "./policy-dialog";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { Client } from "@/lib/router/equipment/clients/merge";
-import { Ban, Gauge, Loader2, Pin, Save, ShieldCheck, Users } from "lucide-react";
+import {
+    Ban,
+    Clock,
+    Gauge,
+    Loader2,
+    Pin,
+    Save,
+    ShieldCheck,
+    Undo2,
+    Unplug,
+    Users
+} from "lucide-react";
 import {
     draftOf,
     limitOf,
@@ -50,8 +62,9 @@ export function ClientActions({
     onManagePolicies: () => void;
 }) {
     const t = useTranslations("router");
+    const actionsRun = useClientRun(routerId, onChanged);
     const { busy, local, setLocal, run, confirmElement, confirmSelf, block, unblock, fix } =
-        useClientRun(routerId, onChanged);
+        actionsRun;
     const [name, setName] = useState(client.customName);
     const policies = usePolicies(routerId);
     // What is true now, as far as this sheet knows: the row, with what was just asked on top.
@@ -81,6 +94,7 @@ export function ClientActions({
     const limitChanged = limit.ok && !sameLimit(limit.value, shown.limit);
     const accessReady = restriction.ok && limit.ok && (restrictionChanged || limitChanged);
     const inPolicy = shown.policy !== null;
+    const away = isAway(shown);
     const nameChanged = name.trim() !== client.customName;
     const working = busy !== null;
     const spinner = <Loader2 className="size-4 animate-spin" aria-hidden />;
@@ -305,6 +319,51 @@ export function ClientActions({
 
             <div className="flex min-w-0 flex-col gap-1">
                 <div className="flex min-w-0 flex-wrap gap-2">
+                    {shown.blocked || away ? null : (
+                        <ui.Button
+                            size="sm"
+                            variant="outline"
+                            disabled={working || !client.online}
+                            title={client.online ? undefined : t("devices.kick.offline")}
+                            onClick={() => void actionsRun.kick(client)}
+                        >
+                            {busy === "kick" ? (
+                                spinner
+                            ) : (
+                                <Unplug className="size-4" aria-hidden />
+                            )}
+                            {t("devices.kick.action")}
+                        </ui.Button>
+                    )}
+                    {shown.blocked ? null : away ? (
+                        <ui.Button
+                            size="sm"
+                            variant="outline"
+                            disabled={working}
+                            onClick={() => void actionsRun.letBack(client)}
+                        >
+                            {busy === "timeout" ? (
+                                spinner
+                            ) : (
+                                <Undo2 className="size-4" aria-hidden />
+                            )}
+                            {t("devices.timeout.end")}
+                        </ui.Button>
+                    ) : (
+                        <ui.Button
+                            size="sm"
+                            variant="outline"
+                            disabled={working}
+                            onClick={() => actionsRun.timeOut(client)}
+                        >
+                            {busy === "timeout" ? (
+                                spinner
+                            ) : (
+                                <Clock className="size-4" aria-hidden />
+                            )}
+                            {t("devices.timeout.action")}
+                        </ui.Button>
+                    )}
                     {shown.blocked ? (
                         <ui.Button
                             size="sm"

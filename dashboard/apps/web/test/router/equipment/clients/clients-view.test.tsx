@@ -47,7 +47,11 @@ const block = vi.fn(async (..._input: unknown[]) => ({ outcome: "applied" }));
 const rename = vi.fn(async (..._input: unknown[]) => ({ outcome: "applied" }));
 const limit = vi.fn(async (..._input: unknown[]) => ({ outcome: "applied" }));
 const fixed = vi.fn(async (..._input: unknown[]): Promise<object> => ({ outcome: "applied" }));
+const kick = vi.fn(async (..._input: unknown[]): Promise<object> => ({ outcome: "wifi" }));
+const timeOut = vi.fn(async (..._input: unknown[]): Promise<object> => ({ outcome: "applied" }));
 vi.mock("@/app/(app)/router/clients/actions", () => ({
+    kickClientAction: (input: unknown) => kick(input),
+    timeoutClientAction: (input: unknown) => timeOut(input),
     blockClientAction: (input: unknown) => block(input),
     renameClientAction: (input: unknown) => rename(input),
     limitClientAction: (input: unknown) => limit(input),
@@ -77,6 +81,7 @@ const client = (overrides: Record<string, unknown> = {}) => ({
     bytes: null,
     fixed: false,
     blocked: false,
+    timeoutUntil: null,
     limit: null,
     ips: ["10.99.20.20"],
     ip6: [],
@@ -134,6 +139,8 @@ beforeEach(() => {
     window.localStorage.clear();
     asked.length = 0;
     block.mockClear();
+    kick.mockClear();
+    timeOut.mockClear();
     rename.mockClear();
     limit.mockClear();
     fixed.mockClear();
@@ -298,9 +305,9 @@ describe("a row's menu", () => {
     it("blocks after the same question the sheet asks", async () => {
         await openListed();
         const menu = await menuOf("Kitchen display");
-        fireEvent.click(within(menu).getByRole("menuitem", { name: "Block device" }));
-        await screen.findByText("Block this device?");
-        const confirmButtons = screen.getAllByRole("button", { name: "Block device" });
+        fireEvent.click(within(menu).getByRole("menuitem", { name: "Ban device" }));
+        await screen.findByText("Ban this device?");
+        const confirmButtons = screen.getAllByRole("button", { name: "Ban device" });
         await act(async () => fireEvent.click(confirmButtons.at(-1)!));
         expect(block).toHaveBeenCalledWith({
             routerId: router().id,
@@ -308,6 +315,68 @@ describe("a row's menu", () => {
             blocked: true,
             confirmSelf: false
         });
+    });
+
+    it("kicks once confirmed", async () => {
+        await openListed();
+        const menu = await menuOf("Kitchen display");
+        fireEvent.click(within(menu).getByRole("menuitem", { name: "Kick device" }));
+        await screen.findByText("Kick Kitchen display?");
+        expect(kick).not.toHaveBeenCalled();
+        await act(async () =>
+            fireEvent.click(screen.getAllByRole("button", { name: "Kick device" }).at(-1)!)
+        );
+        expect(kick).toHaveBeenCalledWith({
+            routerId: router().id,
+            mac: "AA:11:22:33:44:01",
+            confirmSelf: false
+        });
+    });
+
+    const pickLength = async () => {
+        await openListed();
+        const menu = await menuOf("Kitchen display");
+        fireEvent.click(within(menu).getByRole("menuitem", { name: "Time out" }));
+        return screen.findByRole("dialog");
+    };
+
+    it("times out for a usual length, shown at once", async () => {
+        const dialog = await pickLength();
+        fireEvent.click(within(dialog).getByRole("button", { name: "1 hour" }));
+        await act(async () =>
+            fireEvent.click(within(dialog).getByRole("button", { name: "Time out" }))
+        );
+        expect(timeOut).toHaveBeenCalledWith(expect.objectContaining({ minutes: 60 }));
+        expect(await screen.findByText("Timed out")).toBeTruthy();
+    });
+
+    it("times out for a length of the operator's own, once it is a valid one", async () => {
+        const dialog = await pickLength();
+        fireEvent.click(within(dialog).getByRole("button", { name: "Other" }));
+        const send = within(dialog).getByRole("button", { name: "Time out" });
+        fireEvent.click(send);
+        const amount = within(dialog).getByLabelText(/For how long \*/);
+        fireEvent.change(amount, { target: { value: "9999" } });
+        // 9999 hours is past a year: said, and not sent.
+        expect(within(dialog).getByText("Use a whole number, up to a year.")).toBeTruthy();
+        fireEvent.click(send);
+        expect(timeOut).not.toHaveBeenCalled();
+        fireEvent.change(amount, { target: { value: "3" } });
+        await act(async () => fireEvent.click(send));
+        expect(timeOut).toHaveBeenLastCalledWith(expect.objectContaining({ minutes: 180 }));
+    });
+
+    it("offers only the way back for a device that is timed out, until its time is up", async () => {
+        const at = (ms: number) => new Date(Date.now() + ms).toISOString();
+        answer = () => page([client({ timeoutUntil: at(3_600_000) })]);
+        await openListed();
+        expect(await screen.findByText("Timed out")).toBeTruthy();
+        const menu = await menuOf("Kitchen display");
+        expect(within(menu).queryByRole("menuitem", { name: "Kick device" })).toBeNull();
+        await act(async () =>
+            fireEvent.click(within(menu).getByRole("menuitem", { name: "End time-out" }))
+        );
+        expect(timeOut).toHaveBeenCalledWith(expect.objectContaining({ minutes: null }));
     });
 
     it("opens the sheet for details", async () => {
@@ -358,17 +427,17 @@ describe("a device's sheet", () => {
 
     it("asks before blocking, and does not block when the answer is no", async () => {
         await opened();
-        fireEvent.click(await screen.findByRole("button", { name: "Block device" }));
-        expect(await screen.findByText("Block this device?")).toBeTruthy();
+        fireEvent.click(await screen.findByRole("button", { name: "Ban device" }));
+        expect(await screen.findByText("Ban this device?")).toBeTruthy();
         fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
         expect(block).not.toHaveBeenCalled();
     });
 
     it("blocks once confirmed", async () => {
         await opened();
-        fireEvent.click(await screen.findByRole("button", { name: "Block device" }));
-        await screen.findByText("Block this device?");
-        const confirmButtons = screen.getAllByRole("button", { name: "Block device" });
+        fireEvent.click(await screen.findByRole("button", { name: "Ban device" }));
+        await screen.findByText("Ban this device?");
+        const confirmButtons = screen.getAllByRole("button", { name: "Ban device" });
         await act(async () => fireEvent.click(confirmButtons.at(-1)!));
         expect(block).toHaveBeenCalledWith({
             routerId: router().id,
@@ -445,7 +514,7 @@ describe("a device's sheet", () => {
     it("offers to unblock a blocked device, and to lift a cap", async () => {
         answer = () => page([client({ blocked: true, limit: { up: 5, down: 20 } })]);
         fireEvent.click(await listed());
-        expect(await screen.findByRole("button", { name: "Unblock device" })).toBeTruthy();
+        expect(await screen.findByRole("button", { name: "Unban device" })).toBeTruthy();
         expect(screen.getByRole("button", { name: "Remove limit" })).toBeTruthy();
         expect(screen.getByText("Now limited to 20 down and 5 up.")).toBeTruthy();
     });

@@ -8,6 +8,7 @@
 
 import { MessagesWrapper } from "../../setup/i18n";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { wifiFileText } from "@/lib/router/equipment/wifi-file";
 import { NO_WIFI_FILTER, wifiRows } from "@/lib/router/equipment/wifi-rows";
 import { blankNetwork, type RouterNetwork } from "@/lib/router/equipment/networks";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -398,6 +399,7 @@ describe("the row menu", () => {
             "Pause",
             "Schedule hours",
             "Duplicate",
+            "Export",
             "Connected devices",
             "Disconnect everyone",
             "Change password",
@@ -453,6 +455,58 @@ describe("the row menu", () => {
         );
         expect(await screen.findByText("editing Home 2")).toBeTruthy();
         expect(applied).not.toHaveBeenCalled();
+    });
+
+    it("exports one network to a file", async () => {
+        const saved: Blob[] = [];
+        URL.createObjectURL = (blob: Blob | MediaSource) => (saved.push(blob as Blob), "blob:x");
+        URL.revokeObjectURL = () => undefined;
+        const click = vi
+            .spyOn(HTMLAnchorElement.prototype, "click")
+            .mockImplementation(() => undefined);
+        open();
+        fireEvent.click(
+            within(await menuOf("Home Wi-Fi")).getByRole("menuitem", { name: "Export" })
+        );
+        expect(saved).toHaveLength(1);
+        expect(click).toHaveBeenCalledTimes(1);
+        click.mockRestore();
+        expect(saved[0]!.type).toBe("application/json");
+    });
+
+    it("imports a file: asks for each password, then applies the plan with them", async () => {
+        const text = wifiFileText(wifiRows(PLAN as never, "", NO_WIFI_FILTER).slice(0, 1));
+        open();
+        const trigger = await screen.findByRole("button", { name: "Import and export" });
+        fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+        fireEvent.click(await screen.findByRole("menuitem", { name: "Import" }));
+        const dialog = await screen.findByRole("dialog");
+        const choose = (body: string) =>
+            fireEvent.change(dialog.querySelector('input[type="file"]')!, {
+                target: {
+                    files: [
+                        Object.assign(new File([body], "wifi.json"), { text: async () => body })
+                    ]
+                }
+            });
+        choose("not a file of ours");
+        expect(
+            await within(dialog).findByText("This is not a Wi-Fi file exported from Polaris.")
+        ).toBeTruthy();
+        choose(text);
+        // Its name, VLAN and subnet are taken by the network it came from.
+        expect(await within(dialog).findByText("Home Wi-Fi 2")).toBeTruthy();
+        const send = within(dialog).getByRole("button", { name: "Import 1 network" });
+        fireEvent.click(send);
+        expect(applied).not.toHaveBeenCalled();
+        fireEvent.change(within(dialog).getByLabelText(/Wi-Fi password/), {
+            target: { value: "a long enough one" }
+        });
+        fireEvent.click(send);
+        await waitFor(() => expect(applied).toHaveBeenCalledTimes(1));
+        const added = sentPlan(0).networks.at(-1)!;
+        expect(added.wifi?.ssid).toBe("Home Wi-Fi 2");
+        expect(JSON.stringify(applied.mock.calls[0]![0])).toContain("a long enough one");
     });
 
     it("saves weekly hours through the apply", async () => {

@@ -98,6 +98,8 @@ export type EquipmentRefusalCode =
     | "clientRefused"
     | "clientTooMany"
     | "clientSelf"
+    | "clientAlreadyOut"
+    | "clientNoClock"
     | "policyMissing"
     | "policyTooMany"
     | "policyName";

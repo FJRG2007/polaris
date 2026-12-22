@@ -1,7 +1,8 @@
 "use client";
 
 /**
- * The changes to one device that are one press: block, unblock, fix its address.
+ * The changes to one device that are one press: kick it, send it away for a while,
+ * ban it, take either back, fix its address.
  * Shared by the sheet and by a row's menu, so both ask the same questions (the extra
  * yes for the operator's own machine, the router saying filtering is off) and write
  * the same way. Each change is shown at once and put back if the router refuses.
@@ -10,11 +11,14 @@
 import * as ui from "@polaris/ui";
 import * as actions from "./actions";
 import { useState } from "react";
+import { TimeoutDialog } from "./timeout-dialog";
 import { useConfirm } from "@/components/confirm-dialog";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { Client } from "@/lib/router/equipment/clients/merge";
 
-export type Local = Partial<Pick<Client, "blocked" | "restriction" | "limit" | "policy" | "fixed">>;
+export type Local = Partial<
+    Pick<Client, "blocked" | "timeoutUntil" | "restriction" | "limit" | "policy" | "fixed">
+>;
 
 export function useClientRun(routerId: string, onChanged: () => void) {
     const t = useTranslations("router");
@@ -23,6 +27,8 @@ export function useClientRun(routerId: string, onChanged: () => void) {
     const [busy, setBusy] = useState<string | null>(null);
     const [local, setLocal] = useState<Local>({});
     const [target, setTarget] = useState<string | null>(null);
+    /** The device a length of time is being picked for. */
+    const [timing, setTiming] = useState<Client | null>(null);
 
     /**
      * Applies `patch` at once; puts it back if the call fails, or answers null because
@@ -32,7 +38,7 @@ export function useClientRun(routerId: string, onChanged: () => void) {
         key: string,
         patch: Local,
         call: () => Promise<{ error?: string } | null>,
-        done: string
+        done: string | (() => string)
     ): Promise<boolean> {
         setBusy(key);
         setLocal((current) => ({ ...current, ...patch }));
@@ -45,7 +51,7 @@ export function useClientRun(routerId: string, onChanged: () => void) {
         if (answer.error !== undefined) {
             setLocal({});
             await confirm({ title: answer.error, alert: true });
-        } else toast.show({ title: done });
+        } else toast.show({ title: typeof done === "string" ? done : done() });
         onChanged();
         return answer.error === undefined;
     }
@@ -66,6 +72,55 @@ export function useClientRun(routerId: string, onChanged: () => void) {
         return target === client.mac ? { ...client, ...local } : client;
     }
 
+    async function kick(client: Client) {
+        const yes = client.self
+            ? await confirmSelf(client, t("devices.self.kickBody"))
+            : await confirm({
+                  title: t("devices.kick.title", { name: client.name || client.mac }),
+                  description: t("devices.kick.body"),
+                  confirmLabel: t("devices.kick.confirm"),
+                  danger: true
+              });
+        if (!yes) return;
+        setTarget(client.mac);
+        let how: "wifi" | "minute" = "wifi";
+        await run(
+            "kick",
+            {},
+            async () => {
+                const answer = await actions.kickClientAction({
+                    routerId,
+                    mac: client.mac,
+                    confirmSelf: client.self
+                });
+                if (answer.error === undefined) how = answer.outcome;
+                return answer;
+            },
+            () => t(`devices.kick.done.${how}`)
+        );
+    }
+
+    /** Null lets the device back in before its time. */
+    async function sendAway(client: Client, minutes: number | null) {
+        setTiming(null);
+        setTarget(client.mac);
+        await run(
+            "timeout",
+            {
+                timeoutUntil:
+                    minutes === null ? null : new Date(Date.now() + minutes * 60_000).toISOString()
+            },
+            () =>
+                actions.timeoutClientAction({
+                    routerId,
+                    mac: client.mac,
+                    minutes,
+                    confirmSelf: client.self
+                }),
+            minutes === null ? t("devices.timeout.ended") : t("devices.timeout.done")
+        );
+    }
+
     async function block(client: Client) {
         const yes = client.self
             ? await confirmSelf(client, t("devices.self.blockBody"))
@@ -79,7 +134,7 @@ export function useClientRun(routerId: string, onChanged: () => void) {
         setTarget(client.mac);
         await run(
             "block",
-            { blocked: true },
+            { blocked: true, timeoutUntil: null },
             () =>
                 actions.blockClientAction({
                     routerId,
@@ -129,8 +184,23 @@ export function useClientRun(routerId: string, onChanged: () => void) {
         shown,
         run,
         confirm,
-        confirmElement,
+        confirmElement: (
+            <>
+                {confirmElement}
+                {timing ? (
+                    <TimeoutDialog
+                        client={timing}
+                        onClose={() => setTiming(null)}
+                        onConfirm={(minutes) => void sendAway(timing, minutes)}
+                    />
+                ) : null}
+            </>
+        ),
         confirmSelf,
+        kick,
+        /** Asks how long for, then sends the device away. */
+        timeOut: setTiming,
+        letBack: (client: Client) => sendAway(client, null),
         block,
         unblock,
         fix

@@ -12,6 +12,7 @@ import {
     type RouterNetwork,
     type WifiHours
 } from "./networks";
+import { freeName } from "./wifi-file";
 import type { WifiNetwork } from "./wifi-rows";
 
 export type RowItemId =
@@ -24,6 +25,7 @@ export type RowItemId =
     | "resume"
     | "schedule"
     | "duplicate"
+    | "export"
     | "devices"
     | "disconnect"
     | "changePassword"
@@ -71,6 +73,7 @@ export function wifiRowMenu(network: WifiNetwork, context: RowContext): RowItem[
     add(wifi.enabled ? "pause" : "resume", change());
     add("schedule", change());
     add("duplicate", context.full ? "full" : undefined);
+    add("export");
     add("devices");
     add("disconnect", !wifi.enabled ? "off" : context.busy ? "busy" : undefined);
     if (!open) add("changePassword", context.busy ? "busy" : undefined);
@@ -116,14 +119,7 @@ export function withoutNetwork(plan: NetworkPlan, id: string): NetworkPlan {
 export function duplicateNetwork(plan: NetworkPlan, source: WifiNetwork): RouterNetwork {
     const fresh = blankNetwork(plan, true);
     const taken = new Set(plan.networks.flatMap((one) => [one.name, one.wifi?.ssid ?? one.name]));
-    const named = (text: string) => {
-        let candidate = text.slice(0, 32);
-        for (let count = 2; taken.has(candidate); count += 1) {
-            const suffix = ` ${count}`;
-            candidate = `${text.slice(0, 32 - suffix.length)}${suffix}`;
-        }
-        return candidate;
-    };
+    const named = (text: string) => freeName(text, taken);
     const hours = source.wifi.hours;
     return {
         ...fresh,

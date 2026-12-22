@@ -263,8 +263,8 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         leaseMs: 2 * MINUTE,
         // Reaches into the operator's routers.
         heavy: true,
-        // Only the routers that have devices in a policy, and one that does not
-        // answer is skipped until the next pass.
+        // A router with no devices in a policy costs one short read, and one that
+        // does not answer is skipped until the next pass.
         run: () => syncAllPolicies()
     },
     {

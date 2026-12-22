@@ -392,7 +392,9 @@
             "clientSelf": "Es el dispositivo que usas. Confirma antes para dejarlo sin red.",
             "policyMissing": "Esa política ya no existe. Recarga e inténtalo de nuevo.",
             "policyTooMany": "Ya hay demasiadas políticas. Elimina una antes.",
-            "policyName": "Otra política ya tiene ese nombre."
+            "policyName": "Otra política ya tiene ese nombre.",
+            "clientAlreadyOut": "Este equipo ya está baneado o aislado.",
+            "clientNoClock": "No se pudo leer el reloj del router, así que nada pondría fin al aislamiento. Prueba en un momento."
         },
         "networksHint": "Cada red tiene su VLAN, sus direcciones y su DHCP en el router, y su Wi-Fi en cada controlador de puntos de acceso.",
         "networkTitle": "Red",
@@ -987,7 +989,8 @@
                 "devices": "Ver dispositivos",
                 "disconnect": "Desconectar a todos",
                 "changePassword": "Cambiar contraseña",
-                "delete": "Eliminar red"
+                "delete": "Eliminar red",
+                "export": "Exportar"
             },
             "reasons": {
                 "noPassword": "Reescribe antes la contraseña en Editar",
@@ -995,6 +998,27 @@
                 "off": "La red está apagada",
                 "places": "Places usa esta red",
                 "busy": "Se está aplicando un cambio"
+            }
+        },
+        "file": {
+            "menu": "Importar y exportar",
+            "import": "Importar",
+            "exportAll": "Exportar todo",
+            "exported": "Guardado en un archivo, sin claves"
+        },
+        "import": {
+            "title": "Importar redes Wi-Fi",
+            "body": "Elige un archivo exportado de Polaris. Nunca lleva contraseñas, así que pon una a cada red.",
+            "choose": "Elegir archivo",
+            "include": "Importar {name}",
+            "renamed": "Ese nombre ya existe aquí, así que entra con este.",
+            "moved": "Su VLAN o subred ya se usa aquí: recibe otras libres y pierde sus direcciones fijas.",
+            "confirm": "{count, plural, =0 {Importar} one {Importar # red} other {Importar # redes}}",
+            "problems": {
+                "notOurs": "No es un archivo Wi-Fi exportado de Polaris.",
+                "newer": "El archivo es de un Polaris más nuevo. Actualiza este.",
+                "invalid": "Este archivo tiene ajustes no válidos.",
+                "invalidNamed": "La red {name} de este archivo tiene ajustes no válidos."
             }
         }
     },
@@ -1056,7 +1080,7 @@
         "noRouterBody": "Añade uno en Equipos de red y sus dispositivos aparecen aquí.",
         "goEquipment": "Equipos de red",
         "limited": "El router no compartió todas las listas, así que puede faltar algún dispositivo o dato.",
-        "blockedBadge": "Bloqueado",
+        "blockedBadge": "Baneado",
         "limitedBadge": "Limitado",
         "actions": {
             "title": "Acciones",
@@ -1065,12 +1089,12 @@
             "nameHint": "Se guarda en Polaris y se muestra donde aparezca este dispositivo.",
             "save": "Guardar",
             "saved": "Guardado",
-            "block": "Bloquear equipo",
-            "unblock": "Desbloquear equipo",
-            "blockTitle": "¿Bloquear este dispositivo?",
-            "blockBody": "No llegará a internet, al router ni a otras redes hasta que lo desbloquees. Los dispositivos del mismo switch podrán seguir hablando entre sí.",
-            "blocked": "Equipo bloqueado",
-            "unblocked": "Equipo desbloqueado",
+            "block": "Banear",
+            "unblock": "Quitar baneo",
+            "blockTitle": "¿Banear este equipo?",
+            "blockBody": "Se queda sin internet, sin router y sin otras redes, y no puede volver al Wi-Fi, hasta que le quites el baneo. Por cable, aún puede hablar con los equipos del mismo switch.",
+            "blocked": "Equipo baneado",
+            "unblocked": "Baneo quitado",
             "fixedMake": "Fijar dirección",
             "fixedRelease": "Liberar dirección",
             "fixedMade": "La dirección ahora es fija",
@@ -1169,7 +1193,8 @@
             "title": "Es el dispositivo que usas",
             "blockBody": "Bloquearlo te deja sin red, y sin Polaris si lo abres a través de este router. Sigue solo si puedes deshacerlo desde otro sitio.",
             "restrictBody": "Esta restricción afecta al dispositivo que usas ahora. Puedes perder la conexión mientras esté activa.",
-            "confirm": "Aplicar igual"
+            "confirm": "Aplicar igual",
+            "kickBody": "Te desconectarás un momento, y Polaris contigo si lo abres a través de este router."
         },
         "access": {
             "title": "Acceso",
@@ -1249,6 +1274,46 @@
             "deleteTitle": "¿Eliminar {name}?",
             "deleteBody": "{count, plural, one {# dispositivo pierde} other {# dispositivos pierden}} su restricción y límite de velocidad.",
             "deleted": "Política eliminada"
+        },
+        "kick": {
+            "action": "Expulsar",
+            "title": "¿Expulsar a {name}?",
+            "body": "Se desconecta ahora y puede volver por sí solo.",
+            "confirm": "Expulsar",
+            "offline": "No está conectado",
+            "done": {
+                "wifi": "Expulsado del Wi-Fi. Puede volver.",
+                "minute": "Sin red durante un minuto; luego vuelve."
+            }
+        },
+        "timeout": {
+            "action": "Aislar",
+            "end": "Dejar volver",
+            "badge": "Aislado",
+            "until": "Aislado hasta {when}",
+            "title": "Aislar a {name}",
+            "body": "Se queda sin internet y sin otras redes hasta que pase el tiempo. El router lo deja volver, aunque Polaris esté apagado.",
+            "length": "Durante",
+            "own": "Otro",
+            "unit": "Unidad",
+            "bad": "Usa un número entero, hasta un año.",
+            "confirm": "Aislar",
+            "done": "Equipo aislado",
+            "ended": "Ya no está aislado",
+            "self": "Es el dispositivo que usas. Te quedas sin conexión, y quizá sin Polaris, hasta que pase el tiempo.",
+            "usual": {
+                "1": "1 minuto",
+                "5": "5 minutos",
+                "10": "10 minutos",
+                "60": "1 hora",
+                "1440": "1 día",
+                "10080": "1 semana"
+            },
+            "units": {
+                "minutes": "Minutos",
+                "hours": "Horas",
+                "days": "Días"
+            }
         }
     },
     "portal": {

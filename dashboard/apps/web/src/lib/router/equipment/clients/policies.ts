@@ -27,7 +27,13 @@ import { accessContext, NO_CONTEXT, type AccessContext } from "../access/context
 import type { Transport } from "../transport";
 import { forgetClients, readClients, type Held } from "./service";
 import { EquipmentRefusal, findRouter, listEquipment } from "../service";
-import { changeRules, refuseProtected, refuseSelf, type ChangeOutcome } from "./apply";
+import {
+    changeRules,
+    clearEndedTimeouts,
+    refuseProtected,
+    refuseSelf,
+    type ChangeOutcome
+} from "./apply";
 
 const router = z.string().uuid();
 
@@ -360,8 +366,9 @@ export async function syncAddresses(
 }
 
 /**
- * The scheduler's pass: every router that has devices in a policy, once. A router
- * that does not answer is skipped, and tried again at the next pass.
+ * The scheduler's pass: every router once. Devices in a policy have their addresses
+ * brought up to date, and a time-out that ended while the router was off is taken
+ * away. A router that does not answer is skipped, and tried again at the next pass.
  */
 export async function syncAllPolicies(
     transport?: Transport
@@ -371,10 +378,19 @@ export async function syncAllPolicies(
     for (const one of await listEquipment()) {
         if (one.kind !== "routeros") continue;
         try {
+            const ended = await clearEndedTimeouts(one.id, transport);
             const held = await store.readStore(one.id);
-            if (Object.keys(held.members).length === 0 && !store.hasAccess(held)) continue;
-            const read = await readClients(one.id, { transport, fresh: true });
-            if (await syncAddresses(one.id, read, transport, Date.now(), 0)) synced += 1;
+            const follows = Object.keys(held.members).length > 0 || store.hasAccess(held);
+            const moved =
+                follows &&
+                (await syncAddresses(
+                    one.id,
+                    await readClients(one.id, { transport, fresh: true }),
+                    transport,
+                    Date.now(),
+                    0
+                ));
+            if (ended || moved) synced += 1;
         } catch {
             skipped += 1;
         }

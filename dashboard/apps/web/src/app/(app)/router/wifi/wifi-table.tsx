@@ -10,7 +10,7 @@
 import * as ui from "@polaris/ui";
 import { WifiRowMenu } from "./row-menu";
 import { useCallback, useMemo } from "react";
-import { Plus, RadioTower } from "lucide-react";
+import { Download, FileUp, MoreHorizontal, Plus, RadioTower } from "lucide-react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { LoadPage } from "@/components/paged-list/use-paged-list";
 import type { NetworkPlan, RouterNetwork } from "@/lib/router/equipment/networks";
@@ -44,6 +44,8 @@ export function WifiTable({
     onRouter,
     onOpen,
     onAdd,
+    onImport,
+    onExport,
     onToggle,
     onAction,
     busy,
@@ -56,6 +58,10 @@ export function WifiTable({
     onRouter: (id: string) => void;
     onOpen: (network: RouterNetwork) => void;
     onAdd: () => void;
+    /** Opens the import of networks from a file. */
+    onImport: () => void;
+    /** Saves every Wi-Fi network to a file. */
+    onExport: () => void;
     /** Switches a network's broadcast on or off. */
     onToggle: (network: WifiNetwork, on: boolean) => void;
     /** A row menu item that is not a link. */
@@ -165,7 +171,34 @@ export function WifiTable({
                     ["hidden", "visible"] as const,
                     (value) => t(`wifiPage.filters.${value}`)
                 )}
-                <div className="sm:ms-auto">{addButton}</div>
+                <div className="flex items-center gap-2 sm:ms-auto">
+                    {addButton}
+                    <ui.DropdownMenu>
+                        <ui.DropdownMenuTrigger asChild>
+                            <ui.Button
+                                size="icon-sm"
+                                variant="ghost"
+                                aria-label={t("wifiPage.file.menu")}
+                                title={t("wifiPage.menu.more")}
+                            >
+                                <MoreHorizontal className="size-4" aria-hidden />
+                            </ui.Button>
+                        </ui.DropdownMenuTrigger>
+                        <ui.DropdownMenuContent align="end">
+                            <ui.DropdownMenuItem disabled={busy || full} onSelect={onImport}>
+                                <FileUp className="size-3.5" aria-hidden />
+                                {t("wifiPage.file.import")}
+                            </ui.DropdownMenuItem>
+                            <ui.DropdownMenuItem
+                                disabled={everyone.length === 0}
+                                onSelect={onExport}
+                            >
+                                <Download className="size-3.5" aria-hidden />
+                                {t("wifiPage.file.exportAll")}
+                            </ui.DropdownMenuItem>
+                        </ui.DropdownMenuContent>
+                    </ui.DropdownMenu>
+                </div>
             </PagedTableToolbar>
             <PagedTable<WifiNetwork>
                 state={table}

@@ -65,6 +65,7 @@ describe("row menu", () => {
             "pause",
             "schedule",
             "duplicate",
+            "export",
             "devices",
             "disconnect",
             "changePassword",

@@ -14,6 +14,9 @@
 import { z } from "zod";
 import * as merge from "./merge";
 import * as rules from "./rules";
+import { timeoutsIn } from "./timeouts";
+import { timeoutSchema } from "./shapes";
+import { dropFromWifi, refuseOnWifi } from "./wifi-access";
 import type { Transport } from "../transport";
 import { isHostOf } from "@/lib/vpn/networks";
 import { nativeView } from "../inform/service";
@@ -38,6 +41,12 @@ const target = z.object({
 /** `confirmSelf` is the operator's yes to cutting off the very device they are using. */
 export const blockSchema = target.extend({
     blocked: z.boolean(),
+    confirmSelf: z.boolean().default(false)
+});
+export const kickSchema = target.extend({ confirmSelf: z.boolean().default(false) });
+export const timeoutInputSchema = target.extend({
+    /** Null lets the device back in now. */
+    minutes: timeoutSchema.nullable(),
     confirmSelf: z.boolean().default(false)
 });
 export const limitInputSchema = target.extend({ limit: rules.limitSchema.nullable() });
@@ -181,11 +190,19 @@ export async function changeRules(
                 router,
                 rules.listsOf(policies, options.previous ?? policies)
             );
-            // Timed access is measured on the router's own clock; only read when there is some.
-            const now =
-                accessOf(policies).grants.length > 0
-                    ? clockStamp(await router.one("/system/clock").catch(() => null))
-                    : null;
+            // What ends at a time is measured on the router's own clock; only read when there is some.
+            const asked = ("kind" in change ? [change] : change).some(
+                (one) => one.kind === "timeout" && one.minutes !== null
+            );
+            const timed =
+                asked ||
+                accessOf(policies).grants.length > 0 ||
+                timeoutsIn(current.get(rules.RAW) ?? []).length > 0;
+            const now = timed
+                ? clockStamp(await router.one("/system/clock").catch(() => null))
+                : null;
+            // Without a clock it could never be let back in by itself.
+            if (asked && now === null) throw new EquipmentRefusal("clientNoClock");
             const desired = rules.desiredRules(
                 current,
                 change,
@@ -206,7 +223,13 @@ export async function changeRules(
     }
 }
 
-/** Drops everything the device sends through the router, or lets it through again. */
+/**
+ * Drops everything the device sends through the router and keeps it off the Wi-Fi of
+ * every controller, or lets it through and join again. The router's rule is what a
+ * block stands on: a controller that does not answer never stops one. Taking it off
+ * asks the controllers first, so a device is never shown as free while a controller
+ * still turns it away: it stays blocked, and trying again finishes it.
+ */
 export async function setBlocked(
     input: unknown,
     transport?: Transport,
@@ -218,12 +241,92 @@ export async function setBlocked(
         const client = await deviceOf(parsed.routerId, parsed.mac, transport);
         await refuseProtected(client, stored.host);
         refuseSelf(client, selfIp, parsed.confirmSelf);
+    } else {
+        try {
+            await refuseOnWifi(parsed.mac, false, transport);
+        } catch (error) {
+            throw refusalFrom(error);
+        }
     }
-    return changeRules(
+    const outcome = await changeRules(
         parsed.routerId,
         { kind: "block", mac: parsed.mac, on: parsed.blocked },
         transport
     );
+    if (parsed.blocked)
+        await refuseOnWifi(parsed.mac, true, transport).catch((error: unknown) => {
+            console.error("polaris: a blocked device could not be kept off the Wi-Fi:", error);
+        });
+    return outcome;
+}
+
+/** Sends the device away for so many minutes, or lets it back in before its time. */
+export async function setTimedOut(
+    input: unknown,
+    transport?: Transport,
+    selfIp?: string | null
+): Promise<ChangeOutcome> {
+    const parsed = timeoutInputSchema.parse(input);
+    const stored = await findRouter(parsed.routerId);
+    if (parsed.minutes !== null) {
+        const client = await deviceOf(parsed.routerId, parsed.mac, transport);
+        if (client.blocked) throw new EquipmentRefusal("clientAlreadyOut");
+        await refuseProtected(client, stored.host);
+        refuseSelf(client, selfIp, parsed.confirmSelf);
+    }
+    return changeRules(
+        parsed.routerId,
+        { kind: "timeout", mac: parsed.mac, minutes: parsed.minutes },
+        transport
+    );
+}
+
+/** `wifi`: dropped from the Wi-Fi, back when it rejoins. `minute`: cut off for one minute. */
+export type KickOutcome = "wifi" | "minute";
+
+/**
+ * Disconnects the device once; it can come back. On a controller's Wi-Fi it is dropped
+ * from the air. Anything else (a cable, an access point under no controller) has no
+ * connection to drop from here, so it is sent away for the shortest time there is.
+ */
+export async function kickClient(
+    input: unknown,
+    transport?: Transport,
+    selfIp?: string | null
+): Promise<KickOutcome> {
+    const parsed = kickSchema.parse(input);
+    const stored = await findRouter(parsed.routerId);
+    const client = await deviceOf(parsed.routerId, parsed.mac, transport);
+    // Its minute would replace the time it was sent away for.
+    if (client.blocked || client.timeoutUntil) throw new EquipmentRefusal("clientAlreadyOut");
+    await refuseProtected(client, stored.host);
+    refuseSelf(client, selfIp, parsed.confirmSelf);
+    if (await dropFromWifi(parsed.mac, transport)) {
+        forgetClients(parsed.routerId);
+        return "wifi";
+    }
+    await changeRules(
+        parsed.routerId,
+        { kind: "timeout", mac: parsed.mac, minutes: 1 },
+        transport
+    );
+    return "minute";
+}
+
+/**
+ * Takes away the time-outs whose end the router missed because it was off then.
+ * Returns whether there were any. A router with none costs one short read.
+ */
+export async function clearEndedTimeouts(
+    routerId: string,
+    transport?: Transport
+): Promise<boolean> {
+    const router = routerOf(await findRouter(routerId), transport);
+    const timeouts = timeoutsIn(await router.list(rules.RAW, ["comment", "disabled"]));
+    if (timeouts.length === 0) return false;
+    const now = clockStamp(await router.one("/system/clock"));
+    if (now === null || timeouts.every((one) => one.end > now)) return false;
+    return (await changeRules(routerId, [], transport, { syncing: true })) === "applied";
 }
 
 /** Caps the device's speed at its current address, or takes the cap off. */
