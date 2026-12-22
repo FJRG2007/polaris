@@ -148,6 +148,8 @@ vi.mock("@/app/(app)/router/equipment/network-dialog", () => ({
 }));
 
 const { WifiSection } = await import("@/app/(app)/router/wifi/wifi-view");
+// The picker is loaded on demand; loaded here, a slow machine does not time out waiting for it.
+await import("@/components/file-picker/choose-files-dialog");
 
 beforeEach(() => {
     readPlan = PLAN;
@@ -475,6 +477,22 @@ describe("the row menu", () => {
         expect(saved[0]!.type).toBe("application/json");
     });
 
+    /** Picks a file off this computer in the shared picker the dialog opens. */
+    const choose = async (dialog: HTMLElement, body: string) => {
+        fireEvent.click(within(dialog).getByRole("button", { name: "Choose file" }));
+        const input = await waitFor(() => {
+            const found = document.querySelector('input[type="file"]');
+            expect(found).toBeTruthy();
+            return found!;
+        });
+        fireEvent.change(input, {
+            target: {
+                files: [Object.assign(new File([body], "wifi.json"), { text: async () => body })]
+            }
+        });
+        await waitFor(() => expect(document.querySelector('input[type="file"]')).toBeNull());
+    };
+
     it("imports a file: asks for each password, then applies the plan with them", async () => {
         const text = wifiFileText(wifiRows(PLAN as never, "", NO_WIFI_FILTER).slice(0, 1));
         open();
@@ -482,19 +500,11 @@ describe("the row menu", () => {
         fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
         fireEvent.click(await screen.findByRole("menuitem", { name: "Import" }));
         const dialog = await screen.findByRole("dialog");
-        const choose = (body: string) =>
-            fireEvent.change(dialog.querySelector('input[type="file"]')!, {
-                target: {
-                    files: [
-                        Object.assign(new File([body], "wifi.json"), { text: async () => body })
-                    ]
-                }
-            });
-        choose("not a file of ours");
+        await choose(dialog, "not a file of ours");
         expect(
             await within(dialog).findByText("This is not a Wi-Fi file exported from Polaris.")
         ).toBeTruthy();
-        choose(text);
+        await choose(dialog, text);
         // Its name, VLAN and subnet are taken by the network it came from.
         expect(await within(dialog).findByText("Home Wi-Fi 2")).toBeTruthy();
         const send = within(dialog).getByRole("button", { name: "Import 1 network" });
@@ -516,11 +526,7 @@ describe("the row menu", () => {
         fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
         fireEvent.click(await screen.findByRole("menuitem", { name: "Import" }));
         const dialog = await screen.findByRole("dialog");
-        fireEvent.change(dialog.querySelector('input[type="file"]')!, {
-            target: {
-                files: [Object.assign(new File([text], "wifi.json"), { text: async () => text })]
-            }
-        });
+        await choose(dialog, text);
         return dialog;
     };
 

@@ -11,9 +11,10 @@ import { FileUp } from "lucide-react";
 import * as actions from "../equipment/actions";
 import { Field } from "../router-field";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { usePasswordBreached } from "@/lib/use-password-safety";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import { useChooseFiles } from "@/components/file-picker/use-choose-files";
 import {
     MAX_NETWORKS,
     needsWifiPassword,
@@ -44,7 +45,7 @@ export function WifiImportDialog({
     onClose: () => void;
 }) {
     const t = useTranslations("router");
-    const picker = useRef<HTMLInputElement>(null);
+    const [chooseFiles, chooser] = useChooseFiles();
     const [fileName, setFileName] = useState("");
     const [incoming, setIncoming] = useState<WifiFile | null>(null);
     /** The groups of access points the controllers have; null until they are read. */
@@ -144,6 +145,11 @@ export function WifiImportDialog({
         setIncoming(found);
     }
 
+    async function pick() {
+        const [file] = await chooseFiles({ accept: ".json", onFailed: setProblem });
+        if (file) await open(file);
+    }
+
     function submit() {
         if (!ready || busy) return;
         const typed = Object.fromEntries(
@@ -172,25 +178,7 @@ export function WifiImportDialog({
                     }}
                 >
                     <div className="flex min-w-0 flex-wrap items-center gap-3">
-                        <input
-                            ref={picker}
-                            type="file"
-                            accept=".json,application/json"
-                            className="sr-only"
-                            tabIndex={-1}
-                            aria-label={t("wifiPage.import.choose")}
-                            onChange={(event) => {
-                                const file = event.target.files?.[0];
-                                // The same file can be picked again after it is fixed.
-                                event.target.value = "";
-                                if (file) void open(file);
-                            }}
-                        />
-                        <ui.Button
-                            type="button"
-                            variant="outline"
-                            onClick={() => picker.current?.click()}
-                        >
+                        <ui.Button type="button" variant="outline" onClick={() => void pick()}>
                             <FileUp className="size-4" aria-hidden />
                             {t("wifiPage.import.choose")}
                         </ui.Button>
@@ -207,7 +195,10 @@ export function WifiImportDialog({
                         </p>
                     ) : null}
                     {read.length > 0 ? (
-                        <div ref={setScroller} className="max-h-[50vh] min-w-0 overflow-y-auto">
+                        <div
+                            ref={setScroller}
+                            className="max-h-[50vh] min-w-0 overflow-y-auto overscroll-contain"
+                        >
                             <ul
                                 className="min-w-0"
                                 style={{
@@ -262,6 +253,7 @@ export function WifiImportDialog({
                         </ui.Button>
                     </ui.DialogFooter>
                 </form>
+                {chooser}
             </ui.DialogContent>
         </ui.Dialog>
     );
