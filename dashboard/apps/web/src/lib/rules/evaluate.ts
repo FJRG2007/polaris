@@ -63,7 +63,7 @@ function matcher(glob: string): (path: string) => boolean {
     return (path) => regex.test(path);
 }
 
-function within(globs: readonly string[]): (path: string) => boolean {
+export function within(globs: readonly string[]): (path: string) => boolean {
     const tests = globs.map(matcher);
     return (path) => tests.some((test) => test(path));
 }
@@ -107,7 +107,7 @@ function diffOf(files: readonly ChangedFile[], scope: (path: string) => boolean)
 }
 
 /** Indexes of the lines a pattern matches. Throws when it runs too long. */
-function matching(pattern: string, texts: string[], until: number): number[] {
+export function matching(pattern: string, texts: string[], until: number): number[] {
     const left = Math.min(PATTERN_TIMEOUT_MS, until - Date.now());
     if (left <= 0) throw new Error("the patterns ran out of time");
     return runInNewContext(
@@ -259,6 +259,10 @@ function check(rule: Rule, change: Change, until: number): Violation | null {
         }
         case "dependency":
             return dependencyViolation(rule, change);
+        // Held in the session (`session.ts`); a pull request shows neither.
+        case "command":
+        case "tool":
+            return null;
     }
 }
 
