@@ -1,5 +1,5 @@
 /**
- * Containers an agent session or a sign-in left running after it ended.
+ * Containers an agent session, a sign-in or a server run left after it ended.
  *
  * Every way a session or a sign-in ends takes its container down - Stop, a
  * failed start, the sweep of sessions that went silent, the sweep of sign-ins
@@ -28,7 +28,11 @@ export const ENDED_GRACE_MS = 5 * 60_000;
 
 const KINDS = [
     { prefix: "polaris-session-", kind: "session" },
-    { prefix: "polaris-signin-", kind: "signin" }
+    { prefix: "polaris-signin-", kind: "signin" },
+    // A review or other server run. Each is its own compose project with its own
+    // network, and nothing else ever takes it down: enough of them and the engine
+    // has no address range left for the next run.
+    { prefix: "polaris-agent-", kind: "run" }
 ] as const;
 
 type Kind = (typeof KINDS)[number]["kind"];
@@ -54,7 +58,8 @@ export function leftoverProjects(
     listed: readonly ListedContainer[],
     prefix: string,
     ended: EndedAt,
-    now: Date
+    now: Date,
+    graceMs = ENDED_GRACE_MS
 ): string[] {
     const projects = new Set<string>();
     for (const container of listed) {
@@ -63,12 +68,12 @@ export function leftoverProjects(
         const id = project.slice(prefix.length);
         if (!id) continue;
         if (!ended.has(id)) {
-            if (now.getTime() - container.createdAt.getTime() >= ENDED_GRACE_MS)
+            if (now.getTime() - container.createdAt.getTime() >= graceMs)
                 projects.add(project);
             continue;
         }
         const at = ended.get(id) ?? null;
-        if (at && now.getTime() - at.getTime() >= ENDED_GRACE_MS) projects.add(project);
+        if (at && now.getTime() - at.getTime() >= graceMs) projects.add(project);
     }
     return [...projects];
 }
@@ -131,6 +136,13 @@ interface Ended {
 
 async function endedAt(kind: Kind, ids: string[]): Promise<Ended> {
     if (ids.length === 0) return { at: new Map(), unsaved: new Set() };
+    if (kind === "run") {
+        const rows = await prisma.agentRun.findMany({
+            where: { id: { in: ids } },
+            select: { id: true, finishedAt: true }
+        });
+        return { at: new Map(rows.map((row) => [row.id, row.finishedAt])), unsaved: new Set() };
+    }
     if (kind === "session") {
         const rows = await prisma.agentSession.findMany({
             where: { id: { in: ids } },
@@ -159,10 +171,14 @@ async function endedAt(kind: Kind, ids: string[]): Promise<Ended> {
 }
 
 /** Take down every leftover container on this machine. Returns how many went. */
-export async function reapLeftoverContainers(now = new Date()): Promise<number> {
+export async function reapLeftoverContainers(
+    now = new Date(),
+    { only, graceMs }: { only?: Kind; graceMs?: number } = {}
+): Promise<number> {
     const daemon = new HostdClient();
     let reaped = 0;
     for (const { prefix, kind } of KINDS) {
+        if (only && kind !== only) continue;
         const containers = await listed(daemon, prefix);
         // A daemon that will not say what is running is not a list of nothing.
         if (!containers || containers.length === 0) continue;
@@ -175,7 +191,7 @@ export async function reapLeftoverContainers(now = new Date()): Promise<number> 
         const spares = kind === "session" ? await reservedSpareIds(ids).catch(() => null) : new Set();
         if (!spares) continue;
         const ended = await endedAt(kind, ids);
-        for (const project of leftoverProjects(containers, prefix, ended.at, now)) {
+        for (const project of leftoverProjects(containers, prefix, ended.at, now, graceMs)) {
             // Only an id-shaped name, so nothing else that happens to share the
             // prefix is ever taken down.
             const id = project.slice(prefix.length);

@@ -73,6 +73,12 @@ export async function startServerRun(input: StartServerRunInput): Promise<void> 
     const name = containerNameFor(input.runId);
     const ports = new HostdPorts();
 
+    // Room for this one: a burst of runs ends faster than the clock sweeps them.
+    const { reapLeftoverContainers } = await import("@/lib/agents/leftover-containers");
+    await reapLeftoverContainers(new Date(), { only: "run", graceMs: 60_000 }).catch((error) =>
+        console.error("polaris: could not clear finished runs:", error)
+    );
+
     await ports.composeUp({
         project: name,
         services: [

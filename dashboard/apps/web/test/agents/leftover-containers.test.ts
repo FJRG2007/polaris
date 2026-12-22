@@ -20,7 +20,8 @@ const state = vi.hoisted(() => ({
 vi.mock("@polaris/db", () => ({
     prisma: {
         agentSession: { findMany: async () => state.sessions },
-        agentSigninAttempt: { findMany: async () => [] }
+        agentSigninAttempt: { findMany: async () => [] },
+        agentRun: { findMany: async () => [] }
     }
 }));
 vi.mock("@polaris/hostd-client", () => ({
@@ -165,6 +166,15 @@ describe("reaping a session that ended on its own", () => {
         expect(state.endContainerSession).not.toHaveBeenCalled();
         // With its checkout, which lives on the box rather than in the container.
         expect(state.releaseContainer).toHaveBeenCalledWith(`${PREFIX}${ID}`);
+    });
+});
+
+describe("server runs", () => {
+    it("are taken down too, network and all, once they ended", () => {
+        const run = { name: `polaris-agent-${ID}`, project: `polaris-agent-${ID}`, createdAt: ago(3_600_000) };
+        const ended = new Map([[ID, ago(61_000)]]);
+        expect(leftoverProjects([run], "polaris-agent-", ended, NOW, 60_000)).toEqual([run.project]);
+        expect(leftoverProjects([run], "polaris-agent-", new Map([[ID, null]]), NOW, 60_000)).toEqual([]);
     });
 });
 
