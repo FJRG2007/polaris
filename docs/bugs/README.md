@@ -13,7 +13,7 @@ Security findings are not kept here; they live in
 To file a report, add one file and nothing else:
 
 1. Pick the folder it belongs to: `accounts-and-security`, `calls`, `chat`, `ci-and-releases`, `dashboard`, `desktop-and-clients`, `device-plugins`, `game-servers`, `hospitality`, `infrastructure`, `mail`, `polar`, `terminal-and-remote-desktops`. A report goes where its subject is, not where it was seen; with two areas, the first is the subject.
-2. Name it `docs/bugs/<folder>/BUG-NNNN-<slug>.md` with the next free number, which is **BUG-0441** on main. A pull request open at the same time may have taken it: look at the open ones first, and take the next if it did. A number is used once: a second report with the same one gets no row until it is renumbered.
+2. Name it `docs/bugs/<folder>/BUG-NNNN-<slug>.md` with the next free number, which is **BUG-0442** on main. A pull request open at the same time may have taken it: look at the open ones first, and take the next if it did. A number is used once: a second report with the same one gets no row until it is renumbered.
 3. Start it with the header the row is written from: `# BUG-NNNN: <title>`, then `- Area:`, `- Status:`, `- Reported:` and `- Where:` lines. A field left out is shown as `-`.
 
 The row is written once, on main. When a report's status changes, change its row by hand too.
@@ -431,6 +431,7 @@ A new folder is for a subject with several reports, never for one. A report left
 | [BUG-0438](accounts-and-security/BUG-0438-desktop-lan-move-stuck-on-passkey-gate.md) | The desktop app's move to its LAN address got stuck on the passkey screen | accounts-and-security | Auth (instance security) | Fixed, watching | dashboard/packages/auth/src/security.ts, dashboard/apps/web/src/lib/instance-security.ts | 2026-12-21 |
 | [BUG-0439](device-plugins/BUG-0439-stream-deck-switch-refused-after-power-cut.md) | A Stream Deck key stopped switching a device after a power cut, until Restore was pressed | device-plugins | Places, Stream Deck | Fixed, watching | dashboard/apps/places/src/lib/devices.ts, dashboard/apps/places/src/lib/device-absence.ts, dashboard/apps/places/src/lib/deck-actions.ts | 2026-12-21 |
 | [BUG-0440](device-plugins/BUG-0440-light-key-flips-back-after-a-press.md) | A light switched from a key flipped back a few seconds later | device-plugins | Places (devices), Stream Deck | Fixed, watching | dashboard/apps/places/src/lib/devices.ts | 2026-12-22 |
+| [BUG-0441](dashboard/BUG-0441-presentations-crash-react-konva.md) | Every presentation view crashed with "react-konva requires React 19.3" | dashboard | Office (slides), Drive viewer | Fixed, watching | dashboard/packages/genoffice-slides/package.json | 2026-12-22 |
 | [BUG-0437](ci-and-releases/BUG-0437-readme-media-check-failed-on-five-scenes.md) | The README media check failed on five scenes, so no picture was refreshed | ci-and-releases | CI, README media | Fixed, watching | dashboard/scripts/readme-media/scenes/settings.tsx, dashboard/scripts/readme-media/scenes/drive.tsx, dashboard/scripts/readme-media/scenes/polar.tsx, dashboard/scripts/readme-media/scenes/router.tsx, dashboard/scripts/readme-media/fixtures/settings.ts | 2026-12-21 |
 | ID | Title | Category | Area | Status | Location | Reported |
 | -- | ----- | -------- | ---- | ------ | -------- | -------- |

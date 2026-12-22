@@ -125,7 +125,7 @@
         "mermaid": "11.17.2",
         "mmdb-lib": "3.0.3",
         "mongodb": "7.9.0",
-        "mysql2": "3.24.6",
+        "mysql2": "3.25.0",
         "next": "15.5.29",
         "node-stream-zip": "1.16.0",
         "node-unrar-js": "2.0.2",
