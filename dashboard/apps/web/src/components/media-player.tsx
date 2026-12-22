@@ -678,6 +678,8 @@ export function castFrom(
 ): { source: CastSource; title: string } | null {
     const path = src.split("#")[0] ?? "";
     if (!CASTABLE.test(path) || path.length > 400) return null;
+    // The cast route refuses a path that climbs out of `/api/`; nor is it offered.
+    if (path.split("?")[0]!.split("/").some((part) => part === ".." || part === ".")) return null;
     return { source: { kind: "app", path, live }, title: name?.trim() || "Polaris" };
 }
 

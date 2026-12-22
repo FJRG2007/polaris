@@ -153,6 +153,6 @@ describe("play on a TV", () => {
             live: false
         });
         expect(castFrom("https://elsewhere.example/v.mp4", "v", false)).toBeNull();
-        expect(castFrom("/api/../secret", "x", false)?.source.kind ?? null).not.toBe("drive");
+        expect(castFrom("/api/../secret", "x", false)).toBeNull();
     });
 });
