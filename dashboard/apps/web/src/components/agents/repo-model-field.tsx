@@ -80,6 +80,7 @@ export function RepoModelField({
         <CodeModelPicker
             sources={choices?.sources ?? null}
             problems={choices?.problems ?? null}
+            modelIds={choices?.slugs ?? null}
             value={pick}
             onChange={(next) => {
                 const slug = choices ? slugOf(next, choices) : null;

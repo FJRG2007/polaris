@@ -23,6 +23,7 @@ import Link from "next/link";
 import { ArrowDownUp, Check, History, Shuffle } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { IntegrationLogo } from "@/components/logos";
+import { isModelId } from "@/lib/polar/model-id";
 import { distinctNames } from "@/lib/agents/model-names";
 import {
     DropdownMenu,
@@ -223,6 +224,27 @@ export function searchModels(
 ): ModelSelectorProvider[] {
     const term = query.trim();
     if (!term) return providers;
+    const ranked = rankModels(providers, index, term);
+    const exact = providers.flatMap((entry) => {
+        const hits = entry.models.filter((model) => isModelId(term, model.provider, model.model));
+        return hits.length > 0 ? [{ ...entry, models: hits }] : [];
+    });
+    if (exact.length === 0) return ranked;
+    // The pasted id's own model first, then whatever else the words match.
+    const first = exact.map((hit) => {
+        const taken = new Set(hit.models.map((model) => model.model));
+        const others = ranked.find((entry) => entry.provider === hit.provider)?.models ?? [];
+        return { ...hit, models: [...hit.models, ...others.filter((model) => !taken.has(model.model))] };
+    });
+    return [...first, ...ranked.filter((entry) => !exact.some((hit) => hit.provider === entry.provider))];
+}
+
+/** The fuzzy half of `searchModels`: providers ranked, models best first. */
+function rankModels(
+    providers: ModelSelectorProvider[],
+    index: Fuse<ModelEntry>,
+    term: string
+): ModelSelectorProvider[] {
     const found = findModels(index, term);
     const top = found.reduce((low, result) => Math.min(low, result.score ?? 1), 1);
     const order = new Map(providers.map((entry, position) => [entry.provider, position]));

@@ -49,6 +49,9 @@ import {
     type CodeSource,
     type CodeSourceModel
 } from "@/lib/polar/agents/code-sources";
+import { repoSlugKey } from "@/lib/agents/repo-model";
+import { cleanModelId, isModelId } from "@/lib/polar/model-id";
+import { claudeProviderOf, planProviderOf } from "@/lib/polar/chatgpt-plan/accounts";
 import {
     firstModels,
     MODEL_TRIGGER,
@@ -143,6 +146,25 @@ function typedTargets(
     return targets;
 }
 
+/** Whether what was typed is an id of this source's model: as listed, as a plan
+ *  account's own provider names it, or as `modelIds` says it is stored. */
+function isRowId(
+    typed: string,
+    source: CodeSource,
+    model: CodeSourceModel,
+    modelIds: Readonly<Record<string, string>> | null
+): boolean {
+    if (!model.model) return false;
+    const stored = modelIds?.[repoSlugKey(source.key, model.model)];
+    const known = stored ? [stored] : [];
+    if (source.key.startsWith("account:")) {
+        const account = source.key.slice("account:".length);
+        if (source.logo === "openai") known.push(`${planProviderOf(account)}/${model.model}`);
+        if (source.logo === "anthropic") known.push(`${claudeProviderOf(account)}/${model.model}`);
+    }
+    return isModelId(typed, model.provider, model.model, known);
+}
+
 const same = (pick: CodePick | null, source: string, model: string | null) =>
     pick?.source === source && pick.model === model;
 
@@ -208,8 +230,12 @@ export function CodeModelPicker({
     unavailable = null,
     triggerClassName,
     automaticHint,
-    unknownLabel
+    unknownLabel,
+    modelIds = null
 }: {
+    /** `repoSlugKey(source, model)` -> the id the caller stores for it, so that
+     *  id pasted into the search finds the model. */
+    modelIds?: Readonly<Record<string, string>> | null;
     /** Source keys the caller cannot use, with the reason in the reader's
      *  words: listed grayed and unpickable, so the person sees why a source
      *  they connected is not on offer here instead of not finding it. */
@@ -275,8 +301,20 @@ export function CodeModelPicker({
         [rows]
     );
     const searching = query.trim().length > 0;
+    // The models a pasted id names, ones this caller can pick first.
+    const exact = useMemo(() => {
+        if (!searching) return [];
+        const usable = (row: Row) => Number(!unavailable?.[row.source]);
+        return rows
+            .filter((row) => {
+                const owner = ordered.find((entry) => entry.key === row.source);
+                return owner ? isRowId(query, owner, row.model, modelIds) : false;
+            })
+            .sort((left, right) => usable(right) - usable(left));
+    }, [ordered, rows, query, searching, modelIds, unavailable]);
     const groups = useMemo(() => {
-        const found = searching ? index.search(query.trim()).map((result) => result.item) : rows;
+        const fuzzy = searching ? index.search(query.trim()).map((result) => result.item) : rows;
+        const found = [...exact, ...fuzzy.filter((row) => !exact.includes(row))];
         const grouped = ordered
             .map((source) => ({ source, models: found.filter((row) => row.source === source.key) }))
             .filter((group) => group.models.length > 0);
@@ -285,18 +323,25 @@ export function CodeModelPicker({
         // resellers; the person's own order holds within each (a stable sort).
         const firstParty = (group: (typeof grouped)[number]) =>
             group.models.some((row) => isFirstParty(group.source, row.model));
+        const place = (group: (typeof grouped)[number]) => {
+            const at = exact.findIndex((row) => row.source === group.source.key);
+            return at < 0 ? exact.length : at;
+        };
         return [...grouped].sort(
-            (left, right) => Number(firstParty(right)) - Number(firstParty(left))
+            (left, right) =>
+                place(left) - place(right) || Number(firstParty(right)) - Number(firstParty(left))
         );
-    }, [ordered, rows, index, query, searching]);
+    }, [ordered, rows, index, query, searching, exact]);
     const { shown, more } = useMemo(() => firstModels(groups, limit), [groups, limit]);
     // Any model id can be typed: a tool's list, however it was read, is never
     // the whole of what it accepts.
-    const typed = query.trim();
+    const typed = cleanModelId(query);
+    // A listed model's full id is that model, never a new name to send elsewhere.
+    const qualified = exact.length > 0 && exact.every((row) => row.model.model !== typed);
     const typedSources = useMemo(
-        () => (searching && core.SAFE_MODEL_ID.test(typed) ? typedTargets(ordered.filter((entry) => !unavailable?.[entry.key]), typed, t) : []),
+        () => (searching && !qualified && core.SAFE_MODEL_ID.test(typed) ? typedTargets(ordered.filter((entry) => !unavailable?.[entry.key]), typed, t) : []),
         // eslint-disable-next-line react-hooks/exhaustive-deps
-        [ordered, searching, typed]
+        [ordered, searching, typed, qualified]
     );
     const recent = useMemo(
         () =>

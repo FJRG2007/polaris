@@ -76,6 +76,7 @@ export function RepoRoleFields({
                         <CodeModelPicker
                             sources={choices?.sources ?? null}
                             problems={choices?.problems ?? null}
+                            modelIds={choices?.slugs ?? null}
                             value={pickOf(model, choices)}
                             onChange={(pick) => saved && set(role, saved.agent, specOf(pick))}
                             automatic
