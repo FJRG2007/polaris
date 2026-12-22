@@ -28,6 +28,7 @@ import { canAny, userHasPermission } from "@polaris/auth";
 import { isAppInstalled } from "@/lib/apps/install-presence";
 import { hasPermission, type GrantSubject, type Permission } from "@polaris/core";
 import { homePathFor, type AppAccessInput } from "@/lib/app-access";
+import { castActing } from "@/lib/cast/acting";
 import { resolveViewAs, type ViewAsIdentity } from "@/lib/view-as-service";
 
 export interface SessionUser {
@@ -145,6 +146,10 @@ const clearedSession = cache(async function clearedSession(
  * decided by each account's privacy, exactly as it is for a signed-out reader.
  */
 export async function guardedUser(options: { touch?: boolean } = {}): Promise<SessionUser | null> {
+    // A TV fetching a cast: the grant was verified and the person loaded by the
+    // route that set this (`lib/cast/acting`).
+    const acting = castActing.getStore();
+    if (acting) return acting;
     const cleared = await clearedSession(options.touch ?? true);
     return cleared && "user" in cleared ? cleared.user : null;
 }

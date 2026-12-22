@@ -217,6 +217,25 @@ const Avatar = dynamic(() => import("@/components/avatar").then((module) => modu
     ssr: false
 });
 
+/** The cast button brings its own words: an app draws it where nobody handed them down. */
+const CastButton = dynamic(
+    () =>
+        Promise.all([
+            import("@/components/cast/cast-button"),
+            import("@/components/i18n/client-namespaces")
+        ]).then(([module, i18n]) => {
+            const Button = module.CastButton;
+            return function CastButtonWithWords(props: ComponentProps<typeof Button>) {
+                return (
+                    <i18n.ClientMessages namespaces={["cast"]} fallback={null}>
+                        <Button {...props} />
+                    </i18n.ClientMessages>
+                );
+            };
+        }),
+    { ssr: false }
+);
+
 const MediaPlayer = dynamic(
     () => import("@/components/media-player").then((module) => module.MediaPlayer),
     { ssr: false }
@@ -346,6 +365,7 @@ export const clientHost = {
     terminalView: { TerminalView },
     logos: { IntegrationLogo },
     mediaPlayer: { MediaPlayer },
+    castButton: { CastButton },
     notificationSound: { soundGain },
     soundingClient: { anotherClientSounds, thisClientRings },
     offline: {
