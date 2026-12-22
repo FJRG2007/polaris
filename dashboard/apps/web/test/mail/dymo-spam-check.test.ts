@@ -15,7 +15,10 @@ let remembered = new Map<string, { allow: boolean; reason: string | null }>();
 let paused = false;
 let budgetLeft = true;
 
-const checkEmailSpam = vi.fn(async (_key: string, _email: string) => ({ spam: false as boolean | null }));
+const checkEmailSpam = vi.fn(async (_key: string, _email: string) => ({
+    spam: false as boolean | null,
+    fraud: false
+}));
 const rememberReputation = vi.fn(
     async (_kind: string, value: string, provider: string, verdict: { allow: boolean; reason: string | null }) => {
         remembered.set(`${provider}:${value}`, verdict);
@@ -83,7 +86,7 @@ beforeEach(() => {
     remembered = new Map();
     paused = false;
     budgetLeft = true;
-    checkEmailSpam.mockReset().mockResolvedValue({ spam: false });
+    checkEmailSpam.mockReset().mockResolvedValue({ spam: false, fraud: false });
     rememberReputation.mockClear();
     knownReputation.mockClear();
     spam.resetDymoSpamState();
@@ -112,7 +115,7 @@ describe("the switch", () => {
 
 describe("one request per sender", () => {
     it("sends one request on a miss and remembers both answers for 30 days", async () => {
-        checkEmailSpam.mockResolvedValueOnce({ spam: true });
+        checkEmailSpam.mockResolvedValueOnce({ spam: true, fraud: false });
         expect(await spam.senderIsSpam("Spammer@Sender.example")).toBe(true);
         expect(checkEmailSpam).toHaveBeenCalledTimes(1);
         expect(checkEmailSpam).toHaveBeenCalledWith("key", "spammer@sender.example");
@@ -155,13 +158,13 @@ describe("one request per sender", () => {
     });
 
     it("shares one lookup between concurrent messages from the same sender", async () => {
-        let release: (value: { spam: boolean | null }) => void = () => undefined;
+        let release: (value: { spam: boolean | null; fraud: boolean }) => void = () => undefined;
         checkEmailSpam.mockImplementationOnce(
             () => new Promise((resolve) => (release = resolve))
         );
         const asks = Array.from({ length: 10 }, () => spam.senderIsSpam("burst@sender.example"));
         await vi.waitFor(() => expect(checkEmailSpam).toHaveBeenCalledTimes(1));
-        release({ spam: true });
+        release({ spam: true, fraud: false });
         expect(await Promise.all(asks)).toEqual(Array.from({ length: 10 }, () => true));
         expect(checkEmailSpam).toHaveBeenCalledTimes(1);
     });
@@ -238,7 +241,7 @@ describe("the breaker", () => {
     });
 
     it("stops on an answer without the spam plugin (no paid plan) instead of asking every message", async () => {
-        checkEmailSpam.mockResolvedValue({ spam: null });
+        checkEmailSpam.mockResolvedValue({ spam: null, fraud: false });
         expect(await spam.senderIsSpam("one@sender.example")).toBeNull();
         expect(await spam.senderIsSpam("two@sender.example")).toBeNull();
         expect(checkEmailSpam).toHaveBeenCalledTimes(1);
@@ -339,5 +342,41 @@ describe("the person's own word comes first", () => {
                 false
             )
         ).toBe(false);
+    });
+});
+
+describe("fraud and a clean answer's age", () => {
+    it("files a sender Dymo holds as fraud even when it does not list it as spam", async () => {
+        checkEmailSpam.mockResolvedValueOnce({ spam: false, fraud: true });
+        expect(await spam.senderVerdict("lauren@fraud.example")).toBe(spam.DYMO_FRAUD_REASON);
+        expect(remembered.get(`${spam.SPAM_CACHE_PROVIDER}:lauren@fraud.example`)).toEqual({
+            allow: false,
+            reason: spam.DYMO_FRAUD_REASON
+        });
+        // Remembered: the next message is filed without a second request.
+        expect(await spam.senderIsSpam("lauren@fraud.example")).toBe(true);
+        expect(checkEmailSpam).toHaveBeenCalledTimes(1);
+    });
+
+    it("reads fraud without the spam plugin rather than stopping for the plan", async () => {
+        checkEmailSpam.mockResolvedValueOnce({ spam: null, fraud: true });
+        expect(await spam.senderVerdict("other@fraud.example")).toBe(spam.DYMO_FRAUD_REASON);
+        expect((await spam.dymoSpamOverview()).stopped).toBeNull();
+    });
+
+    it("asks again about a sender once its clean answer is three days old", async () => {
+        // The cache honors the age it is asked under: a clean row is too old for
+        // the clean age and young enough for the long one.
+        knownReputation.mockImplementation(async (_kind, value, provider, _deny, ttl) =>
+            ttl === spam.SPAM_CLEAN_TTL_MS ? null : (remembered.get(`${provider}:${value}`) ?? null)
+        );
+        remembered.set(`${spam.SPAM_CACHE_PROVIDER}:was-clean@sender.example`, { allow: true, reason: null });
+        checkEmailSpam.mockResolvedValueOnce({ spam: true, fraud: false });
+        expect(await spam.senderIsSpam("was-clean@sender.example")).toBe(true);
+        expect(checkEmailSpam).toHaveBeenCalledTimes(1);
+        expect(spam.SPAM_CLEAN_TTL_MS).toBe(3 * DAY);
+        knownReputation.mockImplementation(
+            async (_kind, value, provider) => remembered.get(`${provider}:${value}`) ?? null
+        );
     });
 });

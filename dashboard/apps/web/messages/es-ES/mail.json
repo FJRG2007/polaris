@@ -872,6 +872,7 @@
         "blocked": "Bloqueaste a este remitente",
         "marked": "Lo marcaste como spam",
         "dymoSpam": "Dymo API marca a este remitente como spam",
+        "dymoFraud": "Dymo API marca a este remitente como fraudulento",
         "linkSays": "Un enlace dice {said} y va a {target}",
         "subjectAddress": "El asunto contiene una dirección de correo ({address})",
         "subjectUrgent": "El asunto presiona para que decidas (\"{words}\")",

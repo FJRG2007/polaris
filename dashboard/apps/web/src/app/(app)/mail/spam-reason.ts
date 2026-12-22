@@ -40,7 +40,8 @@ const FIXED: Readonly<Record<string, MailKey>> = {
     "Its wording matches what you have marked as junk": "spam.learned",
     "You blocked this sender": "spam.blocked",
     "You marked this as junk": "spam.marked",
-    "Dymo API lists this sender as spam": "spam.dymoSpam"
+    "Dymo API lists this sender as spam": "spam.dymoSpam",
+    "Dymo API lists this sender as fraudulent": "spam.dymoFraud"
 };
 
 /** Reasons that carry a value, by the shape of their English. */
