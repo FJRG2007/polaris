@@ -31,11 +31,12 @@ export const UNEXPLAINED =
 /** What is said when a battery camera did not answer at all. Not an error: the
  *  camera sleeps between uses and its radio takes a few seconds to come back. */
 export const BATTERY_ASLEEP =
-    "The camera is asleep or out of reach. A battery camera wakes when it is opened - give it a moment and try again, and check it is in range of its Wi-Fi.";
+    "The camera is asleep or out of reach and did not wake. Check its battery and Wi-Fi signal, and that its address has not changed, then try again.";
 
 /** The relay failing to reach a camera at all, as opposed to the camera
  *  refusing it. */
-const UNREACHABLE = /i\/o timeout|timeout|deadline exceeded|no route to host|connection refused|dial tcp/i;
+const UNREACHABLE =
+    /i\/o timeout|timeout|deadline exceeded|no route to host|connection refused|dial tcp/i;
 
 /**
  * The failures worth naming, most specific first.

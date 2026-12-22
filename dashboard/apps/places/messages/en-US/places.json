@@ -375,7 +375,7 @@
         "tapo-battery": {
             "label": "TP-Link Tapo (battery, no RTSP)",
             "method": "TP-Link's own protocol",
-            "note": "For the ones with a battery in them - C400, C410, C420, C425, D230 - which publish no RTSP however they are configured. One of these is asleep almost all the time and answers nothing at all while it is: it wakes on its own movement, or when the Tapo app opens it. Polaris can watch one while it is awake and cannot wake one itself, so treat it as a camera you look in on rather than one that is always there."
+            "note": "For the ones with a battery in them - C400, C410, C420, C425, D230 - which publish no RTSP however they are configured. One of these is asleep almost all the time and answers nothing at all while it is: it wakes on its own movement, or when somebody opens it. Opening it in Polaris wakes it over your network, with no hub, when this server reaches it directly, so treat it as a camera you look in on rather than one that is always there."
         },
         "tapo-cloud": {
             "label": "TP-Link Tapo (Tapo password)",
@@ -389,7 +389,7 @@
         }
     },
     "viewer": {
-        "asleep": "The camera is asleep or out of reach. Opening it wakes it - give it a moment and try again.",
+        "asleep": "The camera did not wake. Check its battery and Wi-Fi signal, and that its address has not changed, then try again.",
         "fullscreen": "Fullscreen",
         "leaveFullscreen": "Leave fullscreen",
         "mute": "Mute",
