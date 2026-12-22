@@ -120,7 +120,7 @@ export function FilePreview({
         return <SheetEditor src={src} target={target} readOnly={readOnly} onSaved={onSaved} />;
     if (kind === "doc")
         return <DocView src={src} target={target} readOnly={readOnly} onSaved={onSaved} />;
-    if (kind === "slides") return <PptxView src={src} token={token} />;
+    if (kind === "slides") return <PptxView src={src} token={token} local={Boolean(target.local)} />;
     if (kind === "markdown")
         return <MarkdownView src={src} target={target} readOnly={readOnly} onSaved={onSaved} />;
     if (kind === "code")

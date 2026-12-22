@@ -127,7 +127,16 @@ function useDeckImages(slides: readonly RenderSlide[] | null): Map<string, HTMLI
     return images;
 }
 
-export function PptxView({ src, token }: { src: string; token?: string }) {
+export function PptxView({
+    src,
+    token,
+    local = false
+}: {
+    src: string;
+    token?: string;
+    /** A file on this computer: drawn in the tab, never sent to the server. */
+    local?: boolean;
+}) {
     const t = useTranslations("driveViewer");
     const [slides, setSlides] = useState<readonly RenderSlide[] | null>(null);
     const [failed, setFailed] = useState<string | null>(null);
@@ -149,6 +158,12 @@ export function PptxView({ src, token }: { src: string; token?: string }) {
             try {
                 const file = await fetch(src);
                 if (!file.ok) throw new Error("read failed");
+                if (local) {
+                    const { renderPptxDeck } = await import("@/lib/office/pptx-deck");
+                    const drawn = await renderPptxDeck(new Uint8Array(await file.arrayBuffer()), BUILD_WIDTH);
+                    if (alive) setSlides(drawn.slides);
+                    return;
+                }
                 const query = new URLSearchParams({ w: String(BUILD_WIDTH) });
                 if (token) query.set("t", token);
                 const built = await fetch(`/api/drive/slides?${query.toString()}`, {
@@ -168,7 +183,7 @@ export function PptxView({ src, token }: { src: string; token?: string }) {
         return () => {
             alive = false;
         };
-    }, [src, token]);
+    }, [src, token, local]);
 
     // One measurement drives the deck: the pages are built once and drawn at
     // whatever width the dialog settles on.
