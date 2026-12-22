@@ -859,7 +859,25 @@
         "thinqCannot": "An LG appliance cannot be told to do that",
         "profileValue": "That value is not one this device accepts",
         "badStretch": "That is not a stretch of time",
-        "longStretch": "That is too long a stretch"
+        "longStretch": "That is too long a stretch",
+        "tvChoose": "Choose the TV to connect.",
+        "tvSayKeyOrApp": "Say which key to press or which app to open.",
+        "tvCannot": "A TV cannot be told to do that.",
+        "tvNotPairedYet": "This TV has not been paired yet.",
+        "tvNotPaired": "This TV is not paired. Connect it again.",
+        "tvOwnNetwork": "A TV is always on your own network.",
+        "tvPairAgain": "The TV does not accept this connection any more. Pair it again.",
+        "tvNoAnswer": "The TV did not answer.",
+        "tvNotRoku": "That is not a Roku.",
+        "tvNoKey": "This TV has no such key.",
+        "tvNoApp": "This TV does not have that app.",
+        "tvAppNotOpened": "The TV did not open that app.",
+        "tvNoPairing": "The TV did not start pairing. Check that it is on and on the same network (port 6467).",
+        "tvPairingRanOut": "Pairing ran out of time. Start again.",
+        "tvCodeMismatch": "That code does not match the one on the TV.",
+        "tvCodeRefused": "The TV did not accept that code. Start again.",
+        "tvNoApps": "That TV has not said which apps it has yet",
+        "tvNotThatApp": "That TV does not have that app"
     },
     "connections": {
         "nuki-web": {
@@ -3049,7 +3067,8 @@
                 "appliance": "{count, plural, one {# kitchen appliance} other {# kitchen appliances}}",
                 "litter": "{count, plural, one {# litter box} other {# litter boxes}}",
                 "machine": "{count, plural, one {# home appliance} other {# home appliances}}",
-                "equipment": "{count, plural, one {# home appliance} other {# home appliances}}"
+                "equipment": "{count, plural, one {# home appliance} other {# home appliances}}",
+                "tv": "{count, plural, one {# television} other {# televisions}}"
             }
         },
         "log": {

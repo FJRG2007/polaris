@@ -859,7 +859,25 @@
         "thinqCannot": "A un aparato LG no se le puede pedir eso",
         "profileValue": "Ese valor no es uno que acepte este dispositivo",
         "badStretch": "Eso no es un tramo de tiempo",
-        "longStretch": "Ese tramo es demasiado largo"
+        "longStretch": "Ese tramo es demasiado largo",
+        "tvChoose": "Elige el televisor que quieres conectar.",
+        "tvSayKeyOrApp": "Di qué tecla pulsar o qué app abrir.",
+        "tvCannot": "A un televisor no se le puede pedir eso.",
+        "tvNotPairedYet": "Este televisor todavía no está emparejado.",
+        "tvNotPaired": "Este televisor no está emparejado. Vuelve a conectarlo.",
+        "tvOwnNetwork": "Un televisor siempre está en tu propia red.",
+        "tvPairAgain": "El televisor ya no acepta esta conexión. Emparéjalo de nuevo.",
+        "tvNoAnswer": "El televisor no ha respondido.",
+        "tvNotRoku": "Eso no es un Roku.",
+        "tvNoKey": "Este televisor no tiene esa tecla.",
+        "tvNoApp": "Este televisor no tiene esa app.",
+        "tvAppNotOpened": "El televisor no ha abierto esa app.",
+        "tvNoPairing": "El televisor no ha empezado a emparejar. Comprueba que está encendido y en la misma red (puerto 6467).",
+        "tvPairingRanOut": "El emparejamiento ha caducado. Empieza de nuevo.",
+        "tvCodeMismatch": "Ese código no coincide con el del televisor.",
+        "tvCodeRefused": "El televisor no ha aceptado ese código. Empieza de nuevo.",
+        "tvNoApps": "Ese televisor todavía no ha dicho qué apps tiene",
+        "tvNotThatApp": "Ese televisor no tiene esa app"
     },
     "connections": {
         "nuki-web": {
@@ -3049,7 +3067,8 @@
                 "appliance": "{count, plural, one {# electrodoméstico} other {# electrodomésticos}}",
                 "litter": "{count, plural, one {# arenero} other {# areneros}}",
                 "machine": "{count, plural, one {# electrodoméstico del hogar} other {# electrodomésticos del hogar}}",
-                "equipment": "{count, plural, one {# electrodoméstico del hogar} other {# electrodomésticos del hogar}}"
+                "equipment": "{count, plural, one {# electrodoméstico del hogar} other {# electrodomésticos del hogar}}",
+                "tv": "{count, plural, one {# televisor} other {# televisores}}"
             }
         },
         "log": {

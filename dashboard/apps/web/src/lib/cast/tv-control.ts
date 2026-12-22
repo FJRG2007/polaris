@@ -14,7 +14,7 @@ import { randomUUID } from "node:crypto";
 import { isPrivateIp } from "@polaris/core";
 import { discoverUnits } from "./discovery";
 import { selfSignedCertificate } from "./x509";
-import { ANDROID_APPS, ANDROID_KEYS, PairingCodeError, REMOTE_PORT, pairStart, withRemote, type PairingHandle, type RemoteLink } from "./android-tv";
+import { ANDROID_APPS, ANDROID_KEYS, PairingCodeError, PAIRING_PORT, pairStart, withRemote, type PairingHandle, type RemoteLink } from "./android-tv";
 
 export interface TvTarget {
     readonly protocol: "androidtv" | "roku";
@@ -195,7 +195,7 @@ export async function tvPairBegin(address: string): Promise<string> {
         waiting.set(id, { handle, cert, address, expires: Date.now() + PAIRING_MS });
         return id;
     } catch {
-        throw new TvRefusal(`The TV did not start pairing. Check that it is on and on the same network (port ${REMOTE_PORT + 1}).`, "unreachable");
+        throw new TvRefusal(`The TV did not start pairing. Check that it is on and on the same network (port ${PAIRING_PORT}).`, "unreachable");
     }
 }
 

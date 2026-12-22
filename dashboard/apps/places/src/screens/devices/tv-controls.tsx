@@ -40,6 +40,10 @@ const INPUT_LABELS: Readonly<Record<(typeof kinds.TV_INPUT_KEYS)[number], string
     input_hdmi4: "devicePanel.tv.inputs.hdmi4"
 };
 
+/** The keys the pad draws as buttons: channels are left to automations, and the
+ *  inputs are picked from their own list. */
+type PadKey = Exclude<kinds.TvKey, "channel_up" | "channel_down" | (typeof kinds.TV_INPUT_KEYS)[number]>;
+
 export function TvControls({
     device,
     canControl,
@@ -62,7 +66,7 @@ export function TvControls({
     const reason = controlReason(device, canControl, t);
     const disabled = reason !== "";
     const press = (key: kinds.TvKey) => onAct("press", { action: "press", key });
-    const key = (name: kinds.TvKey, icon: ReactNode, extra?: string) => (
+    const key = (name: PadKey, icon: ReactNode, extra?: string) => (
         <Button
             type="button"
             variant="secondary"

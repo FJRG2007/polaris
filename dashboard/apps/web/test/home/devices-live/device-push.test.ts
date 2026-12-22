@@ -131,6 +131,7 @@ vi.mock("@/lib/access/grants", () => ({
 }));
 
 vi.mock("@polaris-app/places/src/lib/automation-runtime", () => ({
+    observePresses: vi.fn(),
     observeDevices: async () => undefined
 }));
 
