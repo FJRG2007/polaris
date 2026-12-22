@@ -753,17 +753,19 @@ export function readApGroups(rows: readonly unknown[]): ApGroup[] {
     });
 }
 
-/** Every controller's groups of access points; one that cannot be read has none. */
-export async function listApGroups(transport?: Transport): Promise<ApGroup[]> {
+/** Every controller's groups of access points; `missed` when some controller could not be read. */
+export async function listApGroups(
+    transport?: Transport
+): Promise<{ groups: ApGroup[]; missed: boolean }> {
     const controllers = (await storedEquipment()).filter((one) => one.kind === "unifi");
     const lists = await Promise.all(
         controllers.map((one) =>
             missingAsNone(controllerOf(one, transport).apGroups())
                 .then(readApGroups)
-                .catch(() => [] as ApGroup[])
+                .catch(() => null)
         )
     );
-    return lists.flat();
+    return { groups: lists.flatMap((one) => one ?? []), missed: lists.includes(null) };
 }
 
 export const applyWanSchema = z.object({

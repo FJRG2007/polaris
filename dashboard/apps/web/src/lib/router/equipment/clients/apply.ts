@@ -250,7 +250,12 @@ export async function setBlocked(
         try {
             await refuseOnWifi(parsed.mac, false, transport);
         } catch (error) {
-            if (!isControllerRefusal(error)) throw refusalFrom(error);
+            if (!isControllerRefusal(error)) {
+                // Anything that is not a device failing is thrown as it is.
+                refusalFrom(error);
+                console.error("polaris: a controller could not be asked to lift a ban:", error);
+                throw new EquipmentRefusal("clientWifiDown");
+            }
             wifiMissed = true;
         }
     }

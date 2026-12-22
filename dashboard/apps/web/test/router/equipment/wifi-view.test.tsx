@@ -92,9 +92,11 @@ vi.mock("@/app/(app)/router/equipment/actions", () => ({
         passwordsKept: readKept
     })),
     readWanPlanAction: vi.fn(async () => ({ wan: { lines: [] } })),
-    listApGroupsAction: vi.fn(async () => ({ groups: [] })),
+    listApGroupsAction: () => apGroups(),
     applyNetworkPlanAction: (input: unknown) => applied(input)
 }));
+
+const apGroups = vi.fn(async (): Promise<object> => ({ groups: [], missed: false }));
 
 // Sharing a network is a server action that reads the session; the table only opens its dialog.
 vi.mock("@/app/(app)/router/wifi/share-actions", () => ({
@@ -541,6 +543,26 @@ describe("the row menu", () => {
         expect(
             await within(dialog).findByText(/every access point will broadcast it/)
         ).toBeTruthy();
+    });
+
+    it("holds a network back while its access point groups cannot be read", async () => {
+        apGroups.mockResolvedValueOnce({ groups: [], missed: true });
+        const floor = { ...HOME, wifi: { ...HOME.wifi!, security: "open", apGroups: ["floor1"] } };
+        const dialog = await importing(wifiFileText([floor] as never));
+        const again = await within(dialog).findByRole("button", { name: "Try again" });
+        expect(within(dialog).queryByText(/every access point will broadcast it/)).toBeNull();
+        const send = within(dialog).getByRole("button", { name: "Import 1 network" });
+        fireEvent.click(send);
+        expect(applied).not.toHaveBeenCalled();
+        apGroups.mockResolvedValueOnce({
+            groups: [{ id: "floor1", name: "Floor 1", devices: 2 }],
+            missed: false
+        });
+        fireEvent.click(again);
+        await waitFor(() => expect(send.getAttribute("aria-disabled")).toBe("false"));
+        fireEvent.click(send);
+        await waitFor(() => expect(applied).toHaveBeenCalledTimes(1));
+        expect(sentPlan(0).networks.at(-1)!.wifi?.apGroups).toEqual(["floor1"]);
     });
 
     it("draws only part of a file of hundreds of networks", async () => {

@@ -11,7 +11,7 @@
  */
 
 import { UnifiError } from "../unifi";
-import type { Transport } from "../transport";
+import { PinMismatchError, type Transport } from "../transport";
 import { controllerOf, storedEquipment } from "../service";
 
 /** What a controller answers about a device it has never seen. */
@@ -20,9 +20,13 @@ const UNKNOWN_DEVICE: ReadonlySet<string> = new Set([
     "api.err.UnknownUser"
 ]);
 
-/** Whether a controller answered and said no, rather than not answering. */
+/**
+ * Whether a controller said no in a way that asking again does not change: it refused
+ * the request or Polaris's sign-in, or it is not the machine Polaris trusted.
+ */
 export const isControllerRefusal = (error: unknown): boolean =>
-    error instanceof UnifiError && (error.code === "rejected" || error.code === "notFound");
+    error instanceof PinMismatchError ||
+    (error instanceof UnifiError && error.code !== "unexpected");
 
 /** Runs `ask` on every controller; `unknown` when it does not have the device. */
 async function onControllers<T>(

@@ -100,6 +100,7 @@ export type EquipmentRefusalCode =
     | "clientSelf"
     | "clientAlreadyOut"
     | "clientNoClock"
+    | "clientWifiDown"
     | "policyMissing"
     | "policyTooMany"
     | "policyName";

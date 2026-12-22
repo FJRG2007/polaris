@@ -40,7 +40,7 @@ const RAW6 = "/ipv6/firewall/raw";
 const SCHEDULER = "/system/scheduler";
 
 /** What the controller answers about the device, and every command it was given. */
-let station: "wifi" | "cabled" | "unknown" | "down" | "forbidden" = "unknown";
+let station: "wifi" | "cabled" | "unknown" | "down" | "forbidden" | "signedOut" = "unknown";
 const commands: string[] = [];
 let clock: Record<string, string> | null;
 
@@ -51,6 +51,7 @@ function network() {
         const url = new URL(request.url);
         if (url.hostname === "192.0.2.9") {
             if (station === "down") return { status: 503, body: "" };
+            if (station === "signedOut") return { status: 401, body: "" };
             if (station === "forbidden")
                 return {
                     status: 403,
@@ -307,15 +308,18 @@ describe("banning a device", () => {
         expect(await apply.setBlocked({ ...target, blocked: true }, router)).toBe("wifiMissed");
         expect(router.rows(RAW)).toHaveLength(1);
         await expect(apply.setBlocked({ ...target, blocked: false }, router)).rejects.toMatchObject(
-            { code: "unexpected" }
+            { code: "clientWifiDown" }
         );
         errors.mockRestore();
         expect(router.rows(RAW)).toHaveLength(1);
     });
 
-    it("says so when a controller refuses its part, and never traps the device", async () => {
+    it.each([
+        ["refuses its part", "forbidden"],
+        ["no longer takes Polaris's sign-in", "signedOut"]
+    ] as const)("says so when a controller %s, and never traps the device", async (_what, how) => {
         const router = network();
-        station = "forbidden";
+        station = how;
         const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
         expect(await apply.setBlocked({ ...target, blocked: true }, router)).toBe("wifiMissed");
         expect(router.rows(RAW)).toHaveLength(1);

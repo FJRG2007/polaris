@@ -394,7 +394,8 @@
             "policyTooMany": "There are too many policies already. Delete one first.",
             "policyName": "Another policy already has that name.",
             "clientAlreadyOut": "This device is already banned or timed out.",
-            "clientNoClock": "The router's clock could not be read, so nothing would end the time-out. Try again in a moment."
+            "clientNoClock": "The router's clock could not be read, so nothing would end the time-out. Try again in a moment.",
+            "clientWifiDown": "The Wi-Fi controller did not answer, so the device stays banned. Check that the controller is on and try again."
         },
         "networksHint": "Each network gets its own VLAN, addresses and DHCP on the router, and its Wi-Fi on every access point controller.",
         "networkTitle": "Network",
@@ -1021,6 +1022,7 @@
             },
             "hadPortal": "Its guest portal is not in the file. Anyone who joins skips it until you set it up again.",
             "checking": "Checking access point groups",
+            "groupsUnread": "The Wi-Fi controller did not answer, so it is not known which access points these networks belong on. Try again, or switch off the ones limited to some access points.",
             "confirm": "{count, plural, =0 {Import} one {Import # network} other {Import # networks}}",
             "problems": {
                 "notOurs": "This is not a Wi-Fi file exported from Polaris.",
@@ -1100,7 +1102,7 @@
             "block": "Ban device",
             "unblock": "Unban device",
             "blockTitle": "Ban this device?",
-            "blockBody": "It loses the internet, the router and other networks, and cannot rejoin the Wi-Fi, until you unban it. On a cable, it can still talk to devices on the same switch.",
+            "blockBody": "It loses the internet, the router and other networks until you unban it. It also cannot rejoin a Wi-Fi run by your UniFi controller. On a cable or any other Wi-Fi, it can still talk to devices on the same network.",
             "blocked": "Device banned",
             "unblocked": "Device unbanned",
             "fixedMake": "Make address fixed",

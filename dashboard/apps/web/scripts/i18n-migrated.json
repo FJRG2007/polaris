@@ -3114,6 +3114,15 @@
         "places/src/screens/devices/tv-controls.tsx",
         "places/src/screens/devices/remote-requests.ts",
         "places/src/screens/matter-code-input.tsx",
-        "places/src/routes/api/home/devices/[id]/remote/route.ts"
+        "places/src/routes/api/home/devices/[id]/remote/route.ts",
+        "web/src/app/(app)/router/clients/actions.ts",
+        "web/src/app/(app)/router/clients/timeout-dialog.tsx",
+        "web/src/app/(app)/router/wifi/import-dialog.tsx",
+        "web/src/app/(app)/router/wifi/row-menu.tsx",
+        "web/src/lib/router/equipment/clients/apply.ts",
+        "web/src/lib/router/equipment/clients/timeouts.ts",
+        "web/src/lib/router/equipment/clients/wifi-access.ts",
+        "web/src/lib/router/equipment/wifi-file.ts",
+        "web/src/lib/router/equipment/wifi-row.ts"
     ]
 }

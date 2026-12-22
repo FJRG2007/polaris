@@ -49,7 +49,10 @@ export function WifiImportDialog({
     const [fileName, setFileName] = useState("");
     const [incoming, setIncoming] = useState<WifiFile | null>(null);
     /** The groups of access points the controllers have; null until they are read. */
-    const [groups, setGroups] = useState<ReadonlySet<string> | null>(null);
+    const [groups, setGroups] = useState<{ ids: ReadonlySet<string>; missed: boolean } | null>(
+        null
+    );
+    const [asked, setAsked] = useState(0);
     const [problem, setProblem] = useState<string | null>(null);
     const [left, setLeft] = useState<ReadonlySet<string>>(new Set());
     const [passwords, setPasswords] = useState<Record<string, string>>({});
@@ -61,28 +64,41 @@ export function WifiImportDialog({
             .listApGroupsAction()
             .catch(() => null)
             .then((answer) => {
-                const found = answer && "groups" in answer ? answer.groups : [];
-                if (live) setGroups(new Set(found.map((one) => one.id)));
+                if (!live) return;
+                setGroups(
+                    answer && "groups" in answer
+                        ? {
+                              ids: new Set(answer.groups.map((one) => one.id)),
+                              missed: answer.missed
+                          }
+                        : { ids: new Set(), missed: true }
+                );
             });
         return () => {
             live = false;
         };
-    }, []);
+    }, [asked]);
 
+    // A group is only gone when every controller was read and none has it.
+    const known = groups && !groups.missed ? groups.ids : null;
     const read = useMemo(
-        () => (incoming ? fitNetworks(plan, incoming.networks, groups) : []),
-        [plan, incoming, groups]
+        () => (incoming ? fitNetworks(plan, incoming.networks, known) : []),
+        [plan, incoming, known]
     );
     const chosen = useMemo(
         () => read.filter((one) => !one.noRoom && !left.has(one.network.id)),
         [read, left]
     );
     const checking = groups === null && chosen.some((one) => one.network.wifi.apGroups.length > 0);
+    const unread =
+        groups?.missed === true &&
+        chosen.some((one) => one.network.wifi.apGroups.some((group) => !groups.ids.has(group)));
     const full = plan.networks.length + chosen.length > MAX_NETWORKS;
     const ready =
         chosen.length > 0 &&
         !full &&
         !checking &&
+        !unread &&
         chosen.every(
             ({ network }) =>
                 !needsWifiPassword(network.wifi) ||
@@ -238,6 +254,27 @@ export function WifiImportDialog({
                         <p role="status" className="text-sm text-muted-foreground">
                             {t("wifiPage.import.checking")}
                         </p>
+                    ) : null}
+                    {unread ? (
+                        <div
+                            role="alert"
+                            className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2"
+                        >
+                            <p className="min-w-0 flex-[1_1_16rem] break-words text-sm text-danger">
+                                {t("wifiPage.import.groupsUnread")}
+                            </p>
+                            <ui.Button
+                                type="button"
+                                size="sm"
+                                variant="secondary"
+                                onClick={() => {
+                                    setGroups(null);
+                                    setAsked((count) => count + 1);
+                                }}
+                            >
+                                {t("tryAgain")}
+                            </ui.Button>
+                        </div>
                     ) : null}
                     {full ? (
                         <p role="alert" className="text-sm text-danger">
