@@ -22,6 +22,8 @@ import * as live from "../lib/live";
 import { cookies } from "next/headers";
 import * as relay from "../lib/relay";
 import { untilTrue, untilWoken } from "../lib/camera-wake";
+import { wakeForViewing } from "../lib/camera-wake-open";
+import { sleepsOnLan, wakeOnLan } from "../lib/camera-lan-wake";
 import { drawsFromBattery } from "../lib/camera-models";
 import * as routing from "../lib/route-manager";
 import { revalidatePath } from "next/cache";
@@ -616,6 +618,8 @@ export async function probeCameraAction(input: unknown): Promise<{
         // is asked about again for the wake window rather than judged on the
         // first refusal (see `untilTrue`).
         const sleeper = vendor.battery === true;
+        if (sleepsOnLan({ vendor: parsed.data.vendor, power: "" }))
+            await wakeOnLan(parsed.data.address);
         const [streaming, answering] = await Promise.all([
             sleeper
                 ? untilTrue(() => portOpen(parsed.data.address, port, REACH_TIMEOUT_MS))
@@ -721,6 +725,8 @@ export async function testCameraStreamAction(
         // silence in the first seconds is asked about again rather than
         // reported (see `untilWoken`).
         const battery = drawsFromBattery(camera.power);
+        const routed = await routing.routedCamera(install.id, camera.id);
+        if (routed) await wakeForViewing(install.id, routed);
         const ask = (quality: "main" | "sub") =>
             relay.frameOrReason(endpoint, camera.id, quality, { battery });
         // The window is spent once, on the small stream: the good one is asked
