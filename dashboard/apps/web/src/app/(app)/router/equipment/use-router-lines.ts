@@ -1,7 +1,7 @@
 "use client";
 
+import * as reads from "../reads";
 import { useMemo } from "react";
-import * as actions from "./actions";
 import { useVpnRead } from "@/app/(app)/vpn/use-vpn-read";
 import { portRoles } from "@/lib/router/equipment/port-roles";
 import type { RosStatus } from "@/lib/router/equipment/routeros";
@@ -17,12 +17,12 @@ export function useRouterLines(routerId: string, status: RosStatus | null) {
     const t = useTranslations("router");
     const wan = useVpnRead(
         `router:equipment:wan:${routerId}`,
-        () => actions.readWanPlanAction({ id: routerId }),
+        () => reads.readWanPlanAction({ id: routerId }),
         t("errors.generic")
     );
     const networks = useVpnRead(
         `router:equipment:networks:${routerId}`,
-        () => actions.readNetworkPlanAction({ id: routerId }),
+        () => reads.readNetworkPlanAction({ id: routerId }),
         t("errors.generic")
     );
     const wanLines = wan.data?.wan.lines;

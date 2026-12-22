@@ -6,12 +6,13 @@
  * tab opens, and every change is an administrator's.
  */
 
+import * as reads from "../reads";
+import * as actions from "./system-actions";
 import { useState } from "react";
 import * as ui from "@polaris/ui";
 import { Field } from "../router-field";
 import { SystemLog } from "./system-log";
 import { formatBytes } from "@polaris/core";
-import * as actions from "./system-actions";
 import { SystemUsers } from "./system-users";
 import { ReadFailure } from "../read-failure";
 import { NoticeLine, type Notice } from "./system-notice";
@@ -62,7 +63,7 @@ function Overview({ routerId }: { routerId: string }) {
     const t = useTranslations("router");
     const read = useVpnRead(
         `router:system:${routerId}`,
-        () => actions.readSystemAction({ routerId }),
+        () => reads.readSystemAction({ routerId }),
         t("errors.generic")
     );
     const view = read.data?.view ?? null;
@@ -282,11 +283,7 @@ function ClockForm({
                 label={`${t("equipment.system.timeZone")} *`}
                 error={zoneProblem}
             >
-                <ui.TimeZoneSelect
-                    id="system-zone"
-                    value={timeZone}
-                    onValueChange={setTimeZone}
-                />
+                <ui.TimeZoneSelect id="system-zone" value={timeZone} onValueChange={setTimeZone} />
             </Field>
             <label className="flex min-w-0 items-center gap-2 text-sm">
                 <ui.Switch

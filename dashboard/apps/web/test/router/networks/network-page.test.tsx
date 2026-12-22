@@ -40,6 +40,9 @@ const actions = vi.hoisted(() => ({
 }));
 const navigation = vi.hoisted(() => ({ push: vi.fn() }));
 
+vi.mock("@/app/(app)/router/reads", async () => ({
+    ...(await import("@/app/(app)/router/equipment/actions"))
+}));
 vi.mock("@/app/(app)/router/equipment/actions", () => actions);
 vi.mock("@/app/(app)/router/wifi/share-actions", () => ({
     revealWifiAction: vi.fn(),

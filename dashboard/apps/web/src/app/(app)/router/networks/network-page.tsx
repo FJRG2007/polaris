@@ -13,12 +13,12 @@
  * so.
  */
 
+import * as reads from "../reads";
 import Link from "next/link";
 import * as ui from "@polaris/ui";
 import { ArrowLeft } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { ReadFailure } from "../read-failure";
-import * as actions from "../equipment/actions";
 import { useEffect, useMemo, useState } from "react";
 import { useLeaveWarning } from "./use-leave-warning";
 import { NetworkAccess } from "./access/network-access";
@@ -64,7 +64,7 @@ export function NetworkPage({
     const creating = networkId === "new";
     const read = useVpnRead(
         `router:equipment:networks:${routerId}`,
-        () => actions.readNetworkPlanAction({ id: routerId }),
+        () => reads.readNetworkPlanAction({ id: routerId }),
         t("errors.generic")
     );
     const saved = read.data?.plan ?? null;
@@ -148,7 +148,9 @@ export function NetworkPage({
     }
 
     const full = creating && plan !== null && plan.networks.length >= MAX_NETWORKS;
-    const title = creating ? t("equipment.networkPage.newTitle") : t("equipment.networkPage.editTitle");
+    const title = creating
+        ? t("equipment.networkPage.newTitle")
+        : t("equipment.networkPage.editTitle");
     let body: React.ReactNode;
     if (read.error && plan === null) {
         body = <ReadFailure error={read.error} onRetry={read.reload} />;

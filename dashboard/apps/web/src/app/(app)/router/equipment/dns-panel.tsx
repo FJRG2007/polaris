@@ -8,6 +8,7 @@
  * answer at once and are read again in the background.
  */
 
+import * as reads from "../reads";
 import * as ui from "@polaris/ui";
 import { Loader2 } from "lucide-react";
 import * as actions from "./ip-actions";
@@ -23,7 +24,11 @@ import { EntriesCard } from "./dns-entries-table";
 import { useConfirm } from "@/components/confirm-dialog";
 import { useVpnRead } from "@/app/(app)/vpn/use-vpn-read";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { normalizeResolver, RESOLVER_PRESETS, resolverIssue } from "@/lib/router/equipment/dns-units";
+import {
+    normalizeResolver,
+    RESOLVER_PRESETS,
+    resolverIssue
+} from "@/lib/router/equipment/dns-units";
 import {
     dnsSettingsSchema,
     CACHE_KIB,
@@ -41,7 +46,7 @@ export function DnsPanel({ routerId }: { routerId: string }) {
     const t = useTranslations("router");
     const read = useVpnRead(
         `router:equipment:dns:${routerId}`,
-        () => actions.readDnsAction({ routerId }),
+        () => reads.readDnsAction({ routerId }),
         t("errors.generic")
     );
     const [confirm, confirmElement] = useConfirm();
@@ -120,7 +125,9 @@ export function DnsPanel({ routerId }: { routerId: string }) {
                         forcing={view.force.networks.some((one) => one.forced)}
                         installing={busy === "authorities"}
                         onInstall={() => void install()}
-                        onSave={(input) => run("settings", () => actions.saveDnsSettingsAction(input))}
+                        onSave={(input) =>
+                            run("settings", () => actions.saveDnsSettingsAction(input))
+                        }
                         t={t}
                     />
                     <ForceCard
@@ -141,7 +148,9 @@ export function DnsPanel({ routerId }: { routerId: string }) {
                         routerId={routerId}
                         usedKiB={view.settings.cacheUsedKiB}
                         busy={busy === "flush"}
-                        onFlush={() => run("flush", () => actions.flushDnsCacheAction({ routerId }))}
+                        onFlush={() =>
+                            run("flush", () => actions.flushDnsCacheAction({ routerId }))
+                        }
                     />
                 </>
             )}
@@ -153,7 +162,9 @@ export function DnsPanel({ routerId }: { routerId: string }) {
                     busy={busy === "entry"}
                     onClose={() => setEditing(null)}
                     onSave={async (input, id) => {
-                        const ok = await run("entry", () => actions.saveStaticEntryAction(input, id));
+                        const ok = await run("entry", () =>
+                            actions.saveStaticEntryAction(input, id)
+                        );
                         if (ok) setEditing(null);
                     }}
                     t={t}
@@ -165,15 +176,7 @@ export function DnsPanel({ routerId }: { routerId: string }) {
 }
 
 /** A titled card holding one part of the DNS settings. */
-function Part({
-    title,
-    intro,
-    children
-}: {
-    title: string;
-    intro?: string;
-    children: ReactNode;
-}) {
+function Part({ title, intro, children }: { title: string; intro?: string; children: ReactNode }) {
     return (
         <ui.Card>
             <ui.CardHeader>
@@ -419,7 +422,9 @@ function ForceCard({
         <Part title={t("ipServices.dns.forceTitle")}>
             <SwitchRow
                 label={t("ipServices.force.title")}
-                hint={networks.length ? t("ipServices.force.hint") : t("ipServices.force.noNetworks")}
+                hint={
+                    networks.length ? t("ipServices.force.hint") : t("ipServices.force.noNetworks")
+                }
                 value={forced.size > 0}
                 disabled={busy || networks.length === 0}
                 onChange={(on) =>

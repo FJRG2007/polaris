@@ -13,6 +13,7 @@
  * view, so a router with thousands of devices costs what one with twenty does.
  */
 
+import * as reads from "../reads";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import * as ui from "@polaris/ui";
@@ -20,7 +21,6 @@ import { ClientSheet } from "./client-sheet";
 import { ReadFailure } from "../read-failure";
 import { NetworkSelect } from "../network-select";
 import { PoliciesDialog } from "./policy-dialog";
-import * as equipment from "../equipment/actions";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { RelativeTime } from "@/components/relative-time";
 import { useVpnRead } from "@/app/(app)/vpn/use-vpn-read";
@@ -84,7 +84,7 @@ function remember(id: string): void {
 
 export function ClientsSection() {
     const t = useTranslations("router");
-    const list = useVpnRead("router:equipment", equipment.listEquipmentAction, t("errors.generic"));
+    const list = useVpnRead("router:equipment", reads.listEquipmentAction, t("errors.generic"));
     const routers = useMemo(
         () => (list.data?.items ?? []).filter((one) => one.kind === "routeros"),
         [list.data]

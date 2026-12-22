@@ -9,6 +9,7 @@
  * router's plan.
  */
 
+import * as reads from "../reads";
 import Link from "next/link";
 import * as ui from "@polaris/ui";
 import { WifiTable } from "./wifi-table";
@@ -18,7 +19,6 @@ import { WifiHoursDialog } from "./hours-dialog";
 import * as rowActions from "./row-actions";
 import { useConfirm } from "@/components/confirm-dialog";
 import { ReadFailure } from "../read-failure";
-import * as equipment from "../equipment/actions";
 import { lazy, Suspense, useMemo, useRef, useState } from "react";
 import { useVpnRead } from "@/app/(app)/vpn/use-vpn-read";
 import { NetworkDialog } from "../equipment/network-dialog";
@@ -50,7 +50,6 @@ import {
     type RowItemId
 } from "@/lib/router/equipment/wifi-row";
 
-
 /** The staff screen of the portal loads when it is opened: it is never part of this table. */
 const PortalDialog = lazy(() =>
     import("../equipment/portal-dialog").then((module) => ({ default: module.PortalDialog }))
@@ -58,7 +57,7 @@ const PortalDialog = lazy(() =>
 
 export function WifiSection() {
     const t = useTranslations("router");
-    const list = useVpnRead("router:equipment", equipment.listEquipmentAction, t("errors.generic"));
+    const list = useVpnRead("router:equipment", reads.listEquipmentAction, t("errors.generic"));
     const routers = useMemo(
         () => (list.data?.items ?? []).filter((one) => one.kind === "routeros"),
         [list.data]
@@ -104,7 +103,7 @@ function WifiNetworks({
     const t = useTranslations("router");
     const read = useVpnRead(
         `router:equipment:networks:${routerId}`,
-        () => equipment.readNetworkPlanAction({ id: routerId }),
+        () => reads.readNetworkPlanAction({ id: routerId }),
         t("errors.generic")
     );
     const saved = read.data?.plan ?? null;
@@ -135,7 +134,9 @@ function WifiNetworks({
     const isKept = (id: string) => kept.includes(id) || passwords[id] !== undefined;
     const problem = pending ? planProblem(pending) : null;
     const retype = pending
-        ? pending.networks.filter((one) => needsWifiPassword(one.wifi) && !isKept(one.id)).map((one) => one.name)
+        ? pending.networks
+              .filter((one) => needsWifiPassword(one.wifi) && !isKept(one.id))
+              .map((one) => one.name)
         : [];
     const needsTrunk = plan !== null && wifiWithoutTrunk(plan);
     const router = useRouterPorts(routerId);
@@ -155,7 +156,10 @@ function WifiNetworks({
         if (applying || planProblem(next) !== null) return;
         if (
             next.networks.some(
-                (one) => needsWifiPassword(one.wifi) && typed[one.id] === undefined && !kept.includes(one.id)
+                (one) =>
+                    needsWifiPassword(one.wifi) &&
+                    typed[one.id] === undefined &&
+                    !kept.includes(one.id)
             )
         )
             return;

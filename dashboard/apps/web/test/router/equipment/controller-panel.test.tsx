@@ -10,6 +10,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import type { ControllerView } from "@/lib/router/equipment/controller-service";
 
+vi.mock("@/app/(app)/router/reads", async () => ({
+    ...(await import("@/app/(app)/router/equipment/actions"))
+}));
 vi.mock("@/app/(app)/router/equipment/actions", () => ({
     controllerViewAction: vi.fn(),
     startControllerAction: vi.fn(),

@@ -6,6 +6,7 @@
  * starts off, and turning it on says what it lets devices do.
  */
 
+import * as reads from "../reads";
 import { useState } from "react";
 import * as ui from "@polaris/ui";
 import * as actions from "./ip-actions";
@@ -25,7 +26,7 @@ export function InternetPanel({ routerId }: { routerId: string }) {
     const t = useTranslations("router");
     const read = useVpnRead(
         `router:equipment:internet:${routerId}`,
-        () => actions.readInternetAction({ routerId }),
+        () => reads.readInternetAction({ routerId }),
         t("errors.generic")
     );
     const [confirm, confirmElement] = useConfirm();

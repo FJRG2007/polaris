@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import * as equipment from "./actions";
+import * as reads from "../reads";
+import { useMemo } from "react";
+import { fetchReading, readingKey } from "./equipment-reading";
 import { useVpnRead } from "@/app/(app)/vpn/use-vpn-read";
 import type { RosPort } from "@/lib/router/equipment/routeros";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -15,28 +16,16 @@ export function useRouterPorts(routerId: string) {
     const t = useTranslations("router");
     const wan = useVpnRead(
         `router:equipment:wan:${routerId}`,
-        () => equipment.readWanPlanAction({ id: routerId }),
+        () => reads.readWanPlanAction({ id: routerId }),
         t("errors.generic")
     );
-    const [reading, setReading] = useState<EquipmentReading | null>(null);
-    useEffect(() => {
-        let current = true;
-        void (async () => {
-            try {
-                const response = await fetch(
-                    `/api/router/equipment/${encodeURIComponent(routerId)}`,
-                    { cache: "no-store" }
-                );
-                const answer = (await response.json()) as { reading?: EquipmentReading };
-                if (current && answer.reading) setReading(answer.reading);
-            } catch {
-                // Without the front panel the dialog offers no dedicated ports; the rest works.
-            }
-        })();
-        return () => {
-            current = false;
-        };
-    }, [routerId]);
+    const read = useVpnRead<{ reading: EquipmentReading; message: string | null }>(
+        readingKey(routerId),
+        () => fetchReading(routerId),
+        t("errors.generic")
+    );
+    // Without the front panel the dialog offers no dedicated ports; the rest works.
+    const reading = read.data?.reading ?? null;
     const ros = reading?.ok && reading.reading.kind === "routeros" ? reading.reading.status : null;
     const wanLines = wan.data?.wan.lines;
     return useMemo(

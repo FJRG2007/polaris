@@ -19,6 +19,9 @@ vi.mock("@/app/(app)/router/actions", () => ({
     removeRouterAction: vi.fn()
 }));
 
+vi.mock("@/app/(app)/router/reads", async () => ({
+    ...(await import("@/app/(app)/router/sites/actions"))
+}));
 vi.mock("@/app/(app)/router/sites/actions", () => ({
     readSitesAction: vi.fn(async () => ({
         sites: [

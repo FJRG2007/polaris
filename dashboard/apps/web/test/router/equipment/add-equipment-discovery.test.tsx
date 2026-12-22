@@ -15,6 +15,9 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 
 const discoverNetworkAction = vi.fn();
 const hostGatewayAction = vi.fn();
+vi.mock("@/app/(app)/router/reads", async () => ({
+    ...(await import("@/app/(app)/router/equipment/actions"))
+}));
 vi.mock("@/app/(app)/router/equipment/actions", () => ({
     probeEquipmentAction: vi.fn(),
     addEquipmentAction: vi.fn(),

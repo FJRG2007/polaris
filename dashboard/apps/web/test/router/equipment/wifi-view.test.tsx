@@ -81,6 +81,9 @@ const taken = async (input: unknown) => ({
 });
 const applied = vi.fn<(input: unknown) => Promise<object>>(taken);
 
+vi.mock("@/app/(app)/router/reads", async () => ({
+    ...(await import("@/app/(app)/router/equipment/actions"))
+}));
 vi.mock("@/app/(app)/router/equipment/actions", () => ({
     listEquipmentAction: vi.fn(async () => ({ items: [ROUTER] })),
     readNetworkPlanAction: vi.fn(async () => ({
@@ -306,7 +309,11 @@ describe("the switch", () => {
         fireEvent.click(toggle);
         // Shown before the router answers.
         await waitFor(() =>
-            expect(screen.getByRole("switch", { name: "Broadcast Home Wi-Fi" }).getAttribute("aria-checked")).toBe("false")
+            expect(
+                screen
+                    .getByRole("switch", { name: "Broadcast Home Wi-Fi" })
+                    .getAttribute("aria-checked")
+            ).toBe("false")
         );
         await waitFor(() => expect(applied).toHaveBeenCalledTimes(1));
         const plan = sentPlan(0);
@@ -314,7 +321,11 @@ describe("the switch", () => {
         expect(plan.networks.find((one) => one.id === "guest001")?.wifi?.enabled).toBe(true);
         release(await taken({ plan }));
         await waitFor(() =>
-            expect(screen.getByRole("switch", { name: "Broadcast Home Wi-Fi" }).getAttribute("aria-checked")).toBe("false")
+            expect(
+                screen
+                    .getByRole("switch", { name: "Broadcast Home Wi-Fi" })
+                    .getAttribute("aria-checked")
+            ).toBe("false")
         );
         expect(screen.getByText("Paused")).toBeTruthy();
     });
@@ -325,7 +336,11 @@ describe("the switch", () => {
         fireEvent.click(await switchOf("Home Wi-Fi"));
         expect(await screen.findByText("The router said no")).toBeTruthy();
         await waitFor(() =>
-            expect(screen.getByRole("switch", { name: "Broadcast Home Wi-Fi" }).getAttribute("aria-checked")).toBe("true")
+            expect(
+                screen
+                    .getByRole("switch", { name: "Broadcast Home Wi-Fi" })
+                    .getAttribute("aria-checked")
+            ).toBe("true")
         );
         expect(screen.queryByText("Paused")).toBeNull();
     });
@@ -338,7 +353,11 @@ describe("the switch", () => {
         expect(applied).not.toHaveBeenCalled();
         fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
         await waitFor(() =>
-            expect(screen.getByRole("switch", { name: "Broadcast Home Wi-Fi" }).getAttribute("aria-checked")).toBe("true")
+            expect(
+                screen
+                    .getByRole("switch", { name: "Broadcast Home Wi-Fi" })
+                    .getAttribute("aria-checked")
+            ).toBe("true")
         );
         expect(applied).not.toHaveBeenCalled();
         fireEvent.click(screen.getByRole("switch", { name: "Broadcast Home Wi-Fi" }));
@@ -351,7 +370,9 @@ describe("the switch", () => {
         open();
         const toggle = await switchOf("Home Wi-Fi");
         expect((toggle as HTMLButtonElement).disabled).toBe(true);
-        expect(toggle.parentElement?.getAttribute("title")).toBe("Retype the password in Edit first");
+        expect(toggle.parentElement?.getAttribute("title")).toBe(
+            "Retype the password in Edit first"
+        );
     });
 });
 
@@ -382,19 +403,25 @@ describe("the row menu", () => {
             "Change password",
             "Delete network"
         ]);
-        expect(within(menu).getByRole("menuitem", { name: "Open network page" }).getAttribute("href")).toBe(
+        expect(
+            within(menu).getByRole("menuitem", { name: "Open network page" }).getAttribute("href")
+        ).toBe(
             "/router/networks/home0001?router=0b6f1c0e-5a3d-4c1e-9d7a-000000000001&return=%2Frouter%2Fwifi"
         );
-        expect(within(menu).getByRole("menuitem", { name: "Connected devices" }).getAttribute("href")).toBe(
-            "/router/clients?router=0b6f1c0e-5a3d-4c1e-9d7a-000000000001&network=home0001"
-        );
+        expect(
+            within(menu).getByRole("menuitem", { name: "Connected devices" }).getAttribute("href")
+        ).toBe("/router/clients?router=0b6f1c0e-5a3d-4c1e-9d7a-000000000001&network=home0001");
     });
 
     it("pauses the network from the menu through the same apply", async () => {
         open();
-        fireEvent.click(within(await menuOf("Home Wi-Fi")).getByRole("menuitem", { name: "Pause" }));
+        fireEvent.click(
+            within(await menuOf("Home Wi-Fi")).getByRole("menuitem", { name: "Pause" })
+        );
         await waitFor(() => expect(applied).toHaveBeenCalledTimes(1));
-        expect(sentPlan(0).networks.find((one) => one.id === "home0001")?.wifi?.enabled).toBe(false);
+        expect(sentPlan(0).networks.find((one) => one.id === "home0001")?.wifi?.enabled).toBe(
+            false
+        );
         expect(await screen.findByText("Paused")).toBeTruthy();
     });
 
@@ -413,20 +440,26 @@ describe("the row menu", () => {
 
     it("opens the dialog on the password with a warning for Change password", async () => {
         open();
-        fireEvent.click(within(await menuOf("Home Wi-Fi")).getByRole("menuitem", { name: "Change password" }));
+        fireEvent.click(
+            within(await menuOf("Home Wi-Fi")).getByRole("menuitem", { name: "Change password" })
+        );
         expect(await screen.findByText("editing Home")).toBeTruthy();
     });
 
     it("duplicates into a new network to edit before it is added", async () => {
         open();
-        fireEvent.click(within(await menuOf("Home Wi-Fi")).getByRole("menuitem", { name: "Duplicate" }));
+        fireEvent.click(
+            within(await menuOf("Home Wi-Fi")).getByRole("menuitem", { name: "Duplicate" })
+        );
         expect(await screen.findByText("editing Home 2")).toBeTruthy();
         expect(applied).not.toHaveBeenCalled();
     });
 
     it("saves weekly hours through the apply", async () => {
         open();
-        fireEvent.click(within(await menuOf("Home Wi-Fi")).getByRole("menuitem", { name: "Schedule hours" }));
+        fireEvent.click(
+            within(await menuOf("Home Wi-Fi")).getByRole("menuitem", { name: "Schedule hours" })
+        );
         fireEvent.click(await screen.findByRole("button", { name: "Save hours" }));
         await waitFor(() => expect(applied).toHaveBeenCalledTimes(1));
         expect(sentPlan(0).networks.find((one) => one.id === "home0001")?.wifi?.hours).toEqual({
@@ -438,7 +471,11 @@ describe("the row menu", () => {
 
     it("disconnects everyone only after it is confirmed", async () => {
         open();
-        fireEvent.click(within(await menuOf("Home Wi-Fi")).getByRole("menuitem", { name: "Disconnect everyone" }));
+        fireEvent.click(
+            within(await menuOf("Home Wi-Fi")).getByRole("menuitem", {
+                name: "Disconnect everyone"
+            })
+        );
         expect(await screen.findByText("Disconnect everyone on Home Wi-Fi?")).toBeTruthy();
         expect(disconnected).not.toHaveBeenCalled();
         fireEvent.click(screen.getByRole("button", { name: "Disconnect" }));
@@ -456,7 +493,9 @@ describe("deleting a network", () => {
         const trigger = await screen.findByRole("button", { name: "Actions for Visitors" });
         fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
         fireEvent.click(
-            within(await screen.findByRole("menu")).getByRole("menuitem", { name: "Delete network" })
+            within(await screen.findByRole("menu")).getByRole("menuitem", {
+                name: "Delete network"
+            })
         );
     };
 
@@ -465,7 +504,9 @@ describe("deleting a network", () => {
         await deleteFrom();
         expect(await screen.findByText("Delete Visitors?")).toBeTruthy();
         expect(screen.getByText(/The Wi-Fi Visitors stops broadcasting\./)).toBeTruthy();
-        expect(screen.getByText(/VLAN 20 and its subnet 10\.99\.20\.0\/24 are removed\./)).toBeTruthy();
+        expect(
+            screen.getByText(/VLAN 20 and its subnet 10\.99\.20\.0\/24 are removed\./)
+        ).toBeTruthy();
         expect(applied).not.toHaveBeenCalled();
         fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
         expect(applied).not.toHaveBeenCalled();

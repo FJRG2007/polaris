@@ -14,6 +14,10 @@ vi.setConfig({ testTimeout: 30_000 });
 
 const listEquipmentAction = vi.fn();
 const readCardAction = vi.fn();
+vi.mock("@/app/(app)/router/reads", async () => ({
+    ...(await import("@/app/(app)/router/equipment/actions")),
+    ...(await import("@/app/(app)/router/sites/actions"))
+}));
 vi.mock("@/app/(app)/router/equipment/actions", () => ({ listEquipmentAction }));
 vi.mock("@/app/(app)/router/overview-actions", () => ({ readCardAction }));
 vi.mock("@/app/(app)/router/equipment/portal-dialog", () => ({
@@ -73,6 +77,7 @@ beforeEach(() => {
 
 afterEach(() => {
     cleanup();
+    window.sessionStorage.clear();
     vi.clearAllMocks();
 });
 
