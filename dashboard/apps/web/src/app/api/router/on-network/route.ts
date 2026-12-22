@@ -17,7 +17,8 @@ export async function GET(request: Request): Promise<Response> {
     const query = whereaboutsSchema.safeParse(
         Object.fromEntries(new URL(request.url).searchParams)
     );
-    if (!user?.isAdmin || !query.success) return NextResponse.json({ client: null }, { headers });
+    if (!user?.isAdmin) return NextResponse.json({ client: null }, { status: 403, headers });
+    if (!query.success) return NextResponse.json({ client: null }, { status: 400, headers });
     try {
         return NextResponse.json({ client: await findOnNetwork(query.data) }, { headers });
     } catch (error) {
