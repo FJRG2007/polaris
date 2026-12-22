@@ -436,6 +436,19 @@ describe("reading a unit", () => {
     });
 });
 
+describe("a unit reset since it was paired", () => {
+    it("is bound again with its new key, and the key is kept", async () => {
+        const unit = fakeUnit({ mac: "aabbcc778899", name: "Studio" });
+        const credentials = await connected(unit);
+        // Reset and paired again in the Gree+ app: same unit, a new key.
+        unit.key = "FixtureKey000002";
+        const [row] = await gree.greeLocalDriver.list(credentials);
+        expect(row).toMatchObject({ externalId: "aabbcc778899", online: true, state: "on" });
+        const renewed = (await gree.greeLocalDriver.renew!(credentials)) as Record<string, string>;
+        expect(JSON.parse(renewed.units!)[0]).toMatchObject({ key: "FixtureKey000002" });
+    });
+});
+
 describe("telling a unit what to do", () => {
     it("switches it, with the column the library uses", async () => {
         const unit = fakeUnit({ status: { ...fakeUnit().status, Pow: 0 } });
