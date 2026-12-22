@@ -3167,5 +3167,29 @@
             "chromeos": "ChromeOS",
             "linux": "Linux"
         }
+    },
+    "player": {
+        "adjust": "Ajustes de imagen",
+        "brightness": "Brillo",
+        "contrast": "Contraste",
+        "gain": "Exposición",
+        "saturation": "Saturación",
+        "sharpness": "Nitidez",
+        "zoomIn": "Acercar",
+        "zoomOut": "Alejar",
+        "reset": "Restablecer la imagen",
+        "play": "Reproducir",
+        "pause": "Pausar",
+        "mute": "Silenciar",
+        "unmute": "Activar sonido",
+        "settings": "Ajustes",
+        "speed": "Velocidad",
+        "normal": "Normal",
+        "menuBack": "Volver",
+        "download": "Descargar",
+        "enterFullscreen": "Pantalla completa",
+        "exitFullscreen": "Salir de pantalla completa",
+        "seek": "Buscar",
+        "volume": "Volumen"
     }
 }

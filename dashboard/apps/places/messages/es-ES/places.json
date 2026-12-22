@@ -477,7 +477,8 @@
         "keep": {
             "off": "Nada",
             "motion": "Cuando pasa algo",
-            "continuous": "Todo"
+            "continuous": "Todo",
+            "noDetector": "No se grabará nada: esta cámara no está configurada para detectar movimiento. Elige arriba una opción de detección."
         },
         "storeOn": "Guardar en",
         "storeOnHint": "Lo ya grabado se queda donde está; esto decide adónde va lo siguiente.",
@@ -3815,7 +3816,6 @@
         "pressATrack": "Pulsa una pista de abajo para ver desde ese momento.",
         "previousEvent": "Anterior",
         "nextEvent": "Siguiente",
-        "speed": "Velocidad",
         "export": "Exportar",
         "tracks": "Grabaciones por cámara",
         "recordingOff": "La grabación de esta cámara está desactivada.",
@@ -3837,6 +3837,17 @@
         "exportNone": "No se grabó nada en ese rango.",
         "exportDone": "{count, plural, one {# grabación guardada.} other {# grabaciones guardadas.}}",
         "exportStart": "Guardar grabaciones",
-        "close": "Cerrar"
+        "close": "Cerrar",
+        "views": "Cámaras en pantalla",
+        "viewsOf": "{count, plural, one {# cámara a la vez} other {# cámaras a la vez}}",
+        "nothingHereNow": "No se grabó nada en este momento.",
+        "noDetector": "Configurada para grabar al haber movimiento, pero nada lo detecta aquí. Elige una opción de detección en los ajustes de la cámara.",
+        "startedBy": "Iniciada por {what} a las {time}",
+        "previewNothing": "{time} - sin grabación",
+        "why": {
+            "continuous": "Grabación continua",
+            "motion": "Grabada por movimiento",
+            "manual": "Grabada a mano"
+        }
     }
 }

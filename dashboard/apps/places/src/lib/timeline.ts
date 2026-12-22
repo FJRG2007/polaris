@@ -12,6 +12,7 @@
 import { prisma } from "@polaris/db";
 import { HomeError } from "./home-error";
 import { parseEventZones } from "./events";
+import type { ClipCause } from "./timeline-model";
 import { footageFileName } from "./footage-name";
 
 /** The widest window one read answers. A day, with room to spare for a track
@@ -22,6 +23,10 @@ export const MAX_WINDOW_MS = 48 * 60 * 60 * 1000;
  *  minutes, so a day of continuous recording is under three hundred. */
 const CLIP_CEILING = 600;
 const EVENT_CEILING = 500;
+
+/** How far before the window an event may be and still have started a recording
+ *  that is in it. */
+const TRIGGER_REACH_MS = 2 * 60 * 1000;
 
 /** How many cameras one read covers: the cameras of a place, bounded. */
 const CAMERA_CEILING = 64;
@@ -41,11 +46,15 @@ export interface TimelineLane {
     /** off | motion | continuous - so an empty lane can say whether that is
      *  because nothing is being kept. */
     readonly recording: string;
+    /** Whether anything looks for movement on it, which recording on movement
+     *  cannot happen without. */
+    readonly detects: boolean;
     readonly clips: readonly {
         readonly id: string;
         readonly start: number;
         readonly end: number;
         readonly reason: string;
+        readonly cause: ClipCause | null;
     }[];
     readonly events: readonly TimelineEvent[];
 }
@@ -78,7 +87,7 @@ async function camerasOf(
         },
         orderBy: { name: "asc" },
         take: CAMERA_CEILING,
-        select: { id: true, name: true, recording: true }
+        select: { id: true, name: true, recording: true, detector: true }
     });
 }
 
@@ -96,7 +105,7 @@ export async function readTimeline(
     if (cameras.length === 0) return [];
     const ids = cameras.map((camera) => camera.id);
 
-    const [clips, events] = await Promise.all([
+    const [clips, events, triggers] = await Promise.all([
         prisma.cameraClip.findMany({
             where: {
                 cameraId: { in: ids },
@@ -121,14 +130,39 @@ export async function readTimeline(
                 label: true,
                 zones: true
             }
+        }),
+        // What started the recordings kept on movement. Asked by camera and time
+        // (the index there is), reaching back far enough for a recording that
+        // began just before the window.
+        prisma.cameraEvent.findMany({
+            where: {
+                cameraId: { in: ids },
+                at: { gte: new Date(from.getTime() - TRIGGER_REACH_MS), lte: to },
+                clipId: { not: null }
+            },
+            orderBy: { at: "asc" },
+            take: CLIP_CEILING * cameras.length,
+            select: { clipId: true, at: true, kind: true, label: true, zones: true }
         })
     ]);
+
+    const causes = new Map<string, ClipCause>();
+    for (const event of triggers) {
+        if (!event.clipId || causes.has(event.clipId)) continue;
+        causes.set(event.clipId, {
+            at: event.at.getTime(),
+            kind: event.kind,
+            label: event.label,
+            zones: parseEventZones(event.zones)
+        });
+    }
 
     const now = Date.now();
     return cameras.map((camera) => ({
         cameraId: camera.id,
         name: camera.name,
         recording: camera.recording,
+        detects: camera.detector !== "none",
         clips: clips
             .filter((clip) => clip.cameraId === camera.id)
             .slice(0, CLIP_CEILING)
@@ -136,7 +170,8 @@ export async function readTimeline(
                 id: clip.id,
                 start: clip.startedAt.getTime(),
                 end: (clip.endedAt ?? new Date(now)).getTime(),
-                reason: clip.reason
+                reason: clip.reason,
+                cause: causes.get(clip.id) ?? null
             })),
         events: events
             .filter((event) => event.cameraId === camera.id)

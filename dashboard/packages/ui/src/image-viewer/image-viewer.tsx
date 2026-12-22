@@ -165,8 +165,13 @@ export function ImageViewer({
     onNavigate,
     origin = thumbnailOf,
     embedded = false,
-    onPictureLoad
+    onPictureLoad,
+    videoPlayer
 }: {
+    /** Draws a video slide with the host's own player, handing back the element
+     *  so the viewer can fade it and stop it. A host with none gets the
+     *  browser's. */
+    videoPlayer?: (image: ViewedImage, ref: (node: HTMLVideoElement | null) => void) => ReactNode;
     /** The picture being looked at, or null for none. */
     image: ViewedImage | null;
     onClose: () => void;
@@ -210,6 +215,18 @@ export function ImageViewer({
     );
     // Which picture has arrived, for its blurred stand-in to step aside.
     const [arrivedUrl, setArrivedUrl] = useState<string | null>(null);
+    const videoName = image?.name;
+    const videoUrl = image?.url;
+    const takeClip = useCallback(
+        (node: HTMLVideoElement | null) => {
+            clip.current = node;
+            if (!node) return;
+            node.setAttribute("data-viewer-video", "");
+            node.setAttribute("aria-label", videoName ?? "");
+            setArrivedUrl(videoUrl ?? null);
+        },
+        [videoName, videoUrl]
+    );
     // Whether this opening has flown in yet, and whether it is on its way out.
     // Moving to the next picture is not an opening, so it does not fly.
     const flown = useRef(false);
@@ -462,19 +479,25 @@ export function ImageViewer({
                     className="pointer-events-none absolute inset-0 size-full select-none object-contain"
                 />
             )}
-            <video
-                key={image.url}
-                ref={clip}
-                data-viewer-video=""
-                src={image.url}
-                poster={image.poster}
-                controls
-                playsInline
-                preload="metadata"
-                aria-label={image.name}
-                onLoadedData={() => setArrivedUrl(image.url)}
-                className="relative max-h-full max-w-full"
-            />
+            {videoPlayer ? (
+                <div key={image.url} className="relative flex max-h-full min-h-0 w-full max-w-5xl">
+                    {videoPlayer(image, takeClip)}
+                </div>
+            ) : (
+                <video
+                    key={image.url}
+                    ref={clip}
+                    data-viewer-video=""
+                    src={image.url}
+                    poster={image.poster}
+                    controls
+                    playsInline
+                    preload="metadata"
+                    aria-label={image.name}
+                    onLoadedData={() => setArrivedUrl(image.url)}
+                    className="relative max-h-full max-w-full"
+                />
+            )}
         </div>
     ) : (
         <div

@@ -241,6 +241,11 @@ const MediaPlayer = dynamic(
     { ssr: false }
 );
 
+const FramePreview = dynamic(
+    () => import("@/components/frame-preview").then((module) => module.FramePreview),
+    { ssr: false }
+);
+
 /** Its module reaches the mention server actions, which nothing that merely
  *  renders a screen should pay for. */
 const AccountInput = dynamic(
@@ -364,7 +369,7 @@ export const clientHost = {
     logViewer: { LogViewer },
     terminalView: { TerminalView },
     logos: { IntegrationLogo },
-    mediaPlayer: { MediaPlayer },
+    mediaPlayer: { FramePreview, MediaPlayer },
     castButton: { CastButton },
     notificationSound: { soundGain },
     soundingClient: { anotherClientSounds, thisClientRings },

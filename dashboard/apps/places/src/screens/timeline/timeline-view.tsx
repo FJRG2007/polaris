@@ -11,6 +11,8 @@
  *   instead of looking like a quiet night.
  * - Motion recording draws as marks (a clip each time something moved);
  *   continuous recording draws as a solid bar.
+ * - The picture can be split into 2, 4 or 9 cameras that show the same instant,
+ *   and every recording says why it was kept.
  * - The window is a day at most and zooms down to ten minutes. Only the window on
  *   screen is read, by the server, bounded; the last answer stays drawn while the
  *   next arrives, so zooming never blanks the tracks.
@@ -52,8 +54,10 @@ import type { TimelineLane } from "../../lib/timeline";
 import * as model from "../../lib/timeline-model";
 import { usePlacesT } from "../use-places-t";
 import { kindLabel } from "../detection-label";
+import { TimelineTile } from "./timeline-tile";
 
 const { runAction } = hostUi.runAction;
+const { FramePreview } = hostUi.mediaPlayer;
 const { useDisplayFormat } = hostUi.displayFormat;
 
 const MINUTE = 60_000;
@@ -74,12 +78,16 @@ const MARK_COLOR: Readonly<Record<string, string>> = {
 
 const KINDS = ["", "person", "face", "vehicle", "animal", "package", "motion", "tamper"] as const;
 
-/** What is playing: a clip, and how far into it to start. */
-interface Source {
+/** Where the pointer is over a track, and the instant under it. */
+interface Hover {
     readonly cameraId: string;
-    readonly clip: model.ClipSpan;
-    readonly offset: number;
+    readonly at: number;
+    readonly x: number;
+    readonly y: number;
 }
+
+/** The width of the preview, `w-40`, for keeping it on the screen. */
+const PREVIEW_WIDTH = 160;
 
 export function TimelineView() {
     const t = usePlacesT();
@@ -92,14 +100,19 @@ export function TimelineView() {
     const [loading, setLoading] = useState(false);
     const [playhead, setPlayhead] = useState<number | null>(null);
     const [scrub, setScrub] = useState<number | null>(null);
-    const [source, setSource] = useState<Source | null>(null);
+    const [focus, setFocus] = useState("");
+    const [seekSignal, setSeekSignal] = useState(0);
+    const [playing, setPlaying] = useState(true);
     const [speed, setSpeed] = useState<number>(1);
+    const [count, setCount] = useState<number>(1);
+    const [picks, setPicks] = useState<readonly string[]>([]);
+    const [hover, setHover] = useState<Hover | null>(null);
     const [note, setNote] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [finding, setFinding] = useState(false);
     const [exporting, setExporting] = useState(false);
     const [width, setWidth] = useState(800);
-    const video = useRef<HTMLVideoElement | null>(null);
+    const slotsRef = useRef<readonly string[]>([]);
     const axis = useRef<HTMLDivElement | null>(null);
     const lanesRef = useRef<TimelineLane[]>([]);
     lanesRef.current = lanes ?? [];
@@ -158,35 +171,37 @@ export function TimelineView() {
         []
     );
 
-    /** Play a camera from an instant. A gap says so and plays what comes next. */
-    const seek = useCallback((id: string, at: number, silent = false) => {
-        const lane = lanesRef.current.find((item) => item.cameraId === id);
-        if (!lane) return;
-        const clip = model.clipAt(lane.clips, at);
-        if (clip) {
-            setNote(null);
-            setPlayhead(at);
-            const offset = Math.max(0, (at - clip.start) / 1000);
-            setSource((current) => {
-                if (current?.clip.id === clip.id && video.current) {
-                    video.current.currentTime = offset;
-                    return current;
-                }
-                return { cameraId: id, clip, offset };
-            });
-            return;
-        }
-        const next = model.nextRecording(lane.clips, at);
-        if (next) {
-            if (!silent) setNote(t("timeline.nothingThen"));
-            setPlayhead(next.start);
-            setSource({ cameraId: id, clip: next, offset: 0 });
-            return;
-        }
-        setPlayhead(at);
-        setSource(null);
-        setNote(t("timeline.nothingAfter"));
-    }, [t]);
+    /** Show an instant on every tile. A gap on all of them says so and plays what
+     *  comes next on this camera. */
+    const seek = useCallback(
+        (id: string, at: number, silent = false) => {
+            const lane = lanesRef.current.find((item) => item.cameraId === id);
+            if (!lane) return;
+            const go = (instant: number) => {
+                setFocus(id);
+                setPlayhead(instant);
+                setSeekSignal((signal) => signal + 1);
+                setPlaying(true);
+            };
+            const elsewhere = lanesRef.current.some(
+                (item) => slotsRef.current.includes(item.cameraId) && model.clipAt(item.clips, at)
+            );
+            if (model.clipAt(lane.clips, at) || elsewhere) {
+                setNote(null);
+                go(at);
+                return;
+            }
+            const next = model.nextRecording(lane.clips, at);
+            if (next) {
+                if (!silent) setNote(t("timeline.nothingThen"));
+                go(next.start);
+                return;
+            }
+            go(at);
+            setNote(t("timeline.nothingAfter"));
+        },
+        [t]
+    );
 
     /** Show an instant: the window moves if it is outside, and it plays. */
     const goTo = useCallback(
@@ -208,8 +223,27 @@ export function TimelineView() {
         seek(pending.id, pending.at, true);
     }, [pending, lanes, seek, window_.from, window_.to]);
 
-    const focused = source?.cameraId ?? lanes?.[0]?.cameraId ?? "";
+    const focused = focus || lanes?.[0]?.cameraId || "";
     const lane = lanes?.find((item) => item.cameraId === focused);
+    const slots = model.gridCameras(
+        (lanes ?? []).map((item) => item.cameraId),
+        focused,
+        picks,
+        count
+    );
+    slotsRef.current = slots;
+    // The tile that plays and says where the playhead is: the focused one while it
+    // has footage there, otherwise the first that does.
+    const leader =
+        playhead === null
+            ? undefined
+            : [focused, ...slots].find((id) => {
+                  const item = lanes?.find((entry) => entry.cameraId === id);
+                  return slots.includes(id) && item && model.clipAt(item.clips, playhead);
+              });
+
+    const pick = (index: number, id: string) =>
+        setPicks(slots.map((current, at) => (at === index ? id : current === id ? slots[index]! : current)));
 
     const step = async (direction: "previous" | "next") => {
         const at = playhead ?? (direction === "next" ? window_.from : window_.to);
@@ -229,6 +263,8 @@ export function TimelineView() {
     };
 
     const onKey = (event: React.KeyboardEvent) => {
+        // The player answers its own keys.
+        if ((event.target as HTMLElement).closest(".plyr, [data-player-tool], input")) return;
         const at = playhead ?? window_.to;
         const id = focused;
         const move = (ms: number) => {
@@ -265,26 +301,19 @@ export function TimelineView() {
         return list;
     }, [scale, width, window_.from, window_.to]);
 
-    const onEnded = () => {
-        if (!source) return;
-        const lanePlaying = lanesRef.current.find((item) => item.cameraId === source.cameraId);
-        const next = lanePlaying ? model.nextRecording(lanePlaying.clips, source.clip.end - 1) : null;
-        if (!next) return;
-        seek(source.cameraId, next.start, next.start - source.clip.end <= model.JOIN_GAP_MS);
+    const onEnded = (cameraId: string, clip: model.ClipSpan) => {
+        const playingLane = lanesRef.current.find((item) => item.cameraId === cameraId);
+        const next = playingLane ? model.nextRecording(playingLane.clips, clip.end - 1) : null;
+        if (next) seek(cameraId, next.start, next.start - clip.end <= model.JOIN_GAP_MS);
+        else setPlaying(false);
     };
 
-    const onTime = () => {
-        if (!source || !video.current) return;
-        const at = source.clip.start + video.current.currentTime * 1000;
+    const onTime = (at: number) => {
         setPlayhead(at);
         // Followed while it plays: a playhead running off the right edge takes
         // the window with it.
         if (at > window_.to || at < window_.from) centerOn(at, scale);
     };
-
-    useEffect(() => {
-        if (video.current) video.current.playbackRate = speed;
-    }, [speed, source]);
 
     const playheadFraction =
         scrub !== null
@@ -310,7 +339,9 @@ export function TimelineView() {
                     value={cameraId}
                     onValueChange={(value) => {
                         setCameraId(value);
-                        setSource(null);
+                        setFocus(value);
+                        setPicks([]);
+                        setPlayhead(null);
                     }}
                     className="w-52"
                     aria-label={t("cameras.columns.camera")}
@@ -410,28 +441,45 @@ export function TimelineView() {
 
             {error ? <p className="text-xs text-danger">{error}</p> : null}
 
-            <div className="overflow-hidden rounded-lg border border-border bg-black">
-                {source ? (
-                    <video
-                        key={`${source.clip.id}-${source.offset}`}
-                        ref={video}
-                        className="aspect-video max-h-[60vh] w-full bg-black"
-                        src={`/api/home/clips/${source.clip.id}/video#t=${source.offset}`}
-                        controls
-                        autoPlay
-                        playsInline
-                        onTimeUpdate={onTime}
-                        onEnded={onEnded}
-                        onLoadedMetadata={(loaded) => {
-                            loaded.currentTarget.playbackRate = speed;
-                        }}
-                    />
-                ) : (
-                    <div className="flex aspect-video max-h-[60vh] w-full items-center justify-center px-4 text-center text-sm text-white/70">
-                        {t("timeline.pressATrack")}
-                    </div>
-                )}
-            </div>
+            {slots.length > 0 && playhead !== null ? (
+                <div
+                    className={cn(
+                        "grid min-w-0 gap-2",
+                        count > 1 && "sm:grid-cols-2",
+                        count > 4 && "lg:grid-cols-3"
+                    )}
+                >
+                    {slots.map((id, index) => {
+                        const item = lanes?.find((entry) => entry.cameraId === id);
+                        return item ? (
+                            <TimelineTile
+                                key={id}
+                                lane={item}
+                                cameras={(lanes ?? []).map((entry) => ({
+                                    value: entry.cameraId,
+                                    label: entry.name
+                                }))}
+                                onPick={(next) => pick(index, next)}
+                                at={playhead}
+                                seekSignal={seekSignal}
+                                leader={id === leader}
+                                single={slots.length === 1}
+                                playing={playing}
+                                speed={speed}
+                                onTime={onTime}
+                                onSeek={seek}
+                                onEnded={onEnded}
+                                onPlayingChange={setPlaying}
+                                onSpeedChange={setSpeed}
+                            />
+                        ) : null;
+                    })}
+                </div>
+            ) : (
+                <div className="flex aspect-video max-h-[60vh] w-full items-center justify-center rounded-lg border border-border bg-black px-4 text-center text-sm text-white/70">
+                    {t("timeline.pressATrack")}
+                </div>
+            )}
 
             <div className="flex flex-wrap items-center gap-2">
                 <Button variant="secondary" size="sm" onClick={() => void step("previous")}>
@@ -442,16 +490,19 @@ export function TimelineView() {
                     <SkipForward className="size-4 shrink-0" />
                     {t("timeline.nextEvent")}
                 </Button>
-                <div className="flex items-center gap-1" role="group" aria-label={t("timeline.speed")}>
-                    {model.SPEEDS.map((value) => (
+                <div className="flex items-center gap-1" role="group" aria-label={t("timeline.views")}>
+                    {model.TILE_COUNTS.map((value) => (
                         <Button
                             key={value}
-                            variant={speed === value ? "secondary" : "ghost"}
+                            variant={count === value ? "secondary" : "ghost"}
                             size="sm"
-                            aria-pressed={speed === value}
-                            onClick={() => setSpeed(value)}
+                            aria-pressed={count === value}
+                            disabled={value > 1 && (lanes?.length ?? 0) < 2}
+                            title={t("timeline.viewsOf", { count: value })}
+                            aria-label={t("timeline.viewsOf", { count: value })}
+                            onClick={() => setCount(value)}
                         >
-                            {value}x
+                            {value}
                         </Button>
                     ))}
                 </div>
@@ -515,6 +566,9 @@ export function TimelineView() {
                             playhead={playheadFraction}
                             ticks={ticks}
                             onScrub={setScrub}
+                            onHover={(hovered) =>
+                                setHover(hovered ? { cameraId: item.cameraId, ...hovered } : null)
+                            }
                             onSeek={(at) => {
                                 setScrub(null);
                                 seek(item.cameraId, at);
@@ -542,6 +596,8 @@ export function TimelineView() {
                     </p>
                 ) : null}
             </div>
+
+            {hover ? <TrackPreview hover={hover} lanes={lanes ?? []} /> : null}
 
             {finding ? (
                 <FindDialog
@@ -573,6 +629,7 @@ function Lane({
     playhead,
     ticks,
     onScrub,
+    onHover,
     onSeek,
     describe
 }: {
@@ -583,6 +640,7 @@ function Lane({
     playhead: number | null;
     ticks: readonly number[];
     onScrub: (at: number | null) => void;
+    onHover: (hovered: { at: number; x: number; y: number } | null) => void;
     onSeek: (at: number) => void;
     describe: (event: TimelineLane["events"][number]) => string;
 }) {
@@ -601,7 +659,7 @@ function Lane({
             ),
         [lane.clips, from, to]
     );
-    const empty = model.emptyLane(lane.recording, spans);
+    const empty = model.emptyLane(lane.recording, spans, lane.detects);
     const track = useRef<HTMLDivElement | null>(null);
     const pressed = useRef(false);
 
@@ -629,6 +687,13 @@ function Lane({
             <div
                 ref={track}
                 className="relative h-8 min-w-0 flex-1 cursor-pointer touch-none overflow-hidden rounded bg-background"
+                onPointerMove={(event) => {
+                    // A finger scrubs instead: there is no hover to preview.
+                    if (event.pointerType !== "mouse") return;
+                    const box = event.currentTarget.getBoundingClientRect();
+                    onHover({ at: at(event.clientX), x: event.clientX, y: box.top });
+                }}
+                onPointerLeave={() => onHover(null)}
                 onPointerDown={(event) => {
                     // An event marker inside the track is its own button.
                     if ((event.target as HTMLElement).closest("button")) return;
@@ -688,7 +753,13 @@ function Lane({
                 ))}
                 {empty ? (
                     <span className="pointer-events-none absolute inset-0 flex items-center px-2 text-xs text-foreground-subtle">
-                        {t(empty === "recordingOff" ? "timeline.recordingOff" : "timeline.nothingHere")}
+                        {t(
+                            empty === "recordingOff"
+                                ? "timeline.recordingOff"
+                                : empty === "noDetector"
+                                  ? "timeline.noDetector"
+                                  : "timeline.nothingHere"
+                        )}
                     </span>
                 ) : null}
                 {playhead !== null ? (
@@ -698,6 +769,31 @@ function Lane({
                     />
                 ) : null}
             </div>
+        </div>
+    );
+}
+
+/** The picture of the instant under the pointer, over the track it is on. */
+function TrackPreview({ hover, lanes }: { hover: Hover; lanes: readonly TimelineLane[] }) {
+    const t = usePlacesT();
+    const format = useDisplayFormat();
+    const lane = lanes.find((item) => item.cameraId === hover.cameraId);
+    const clip = lane ? model.clipAt(lane.clips, hover.at) : null;
+    const time = format.time(hover.at, { seconds: true });
+    const left = Math.min(
+        window.innerWidth - PREVIEW_WIDTH - 8,
+        Math.max(8, hover.x - PREVIEW_WIDTH / 2)
+    );
+    return (
+        <div
+            className="fixed z-50 -translate-y-full pb-2"
+            style={{ left, top: hover.y }}
+        >
+            <FramePreview
+                src={clip ? `/api/home/clips/${clip.id}/video` : null}
+                atSeconds={clip ? (hover.at - clip.start) / 1000 : 0}
+                label={clip ? time : t("timeline.previewNothing", { time })}
+            />
         </div>
     );
 }
