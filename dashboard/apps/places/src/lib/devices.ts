@@ -550,7 +550,7 @@ export async function actOnDevice(
 
     // A remote's key changes nothing that is stored, and a history row per
     // arrow would bury everything that did happen to the TV.
-    if (action === "press") return device;
+    if (action === "press") return toView(device);
 
     // Where the make keeps a log of its own, the entry comes from there on the
     // next sync - which is better, because it says what the device did rather

@@ -138,8 +138,8 @@ describe("the Devices tab opened from that QR", () => {
                 <DevicesScreen />
             </ToastProvider>
         );
-        const code = screen.getByPlaceholderText("ABCD-EFGH") as HTMLInputElement;
-        expect(code.value).toBe("ABCD-EFGH");
+        const code = screen.getByRole("textbox", { name: "devices.code" }) as HTMLInputElement;
+        expect(code.value).toBe("ABCDEFGH");
         const name = screen.getByPlaceholderText("devices.namePlaceholder");
         await waitFor(() => expect(document.activeElement).toBe(name));
         fireEvent.change(name, { target: { value: "Barra 1" } });
@@ -156,6 +156,6 @@ describe("the Devices tab opened from that QR", () => {
                 <DevicesScreen />
             </ToastProvider>
         );
-        expect((screen.getByPlaceholderText("ABCD-EFGH") as HTMLInputElement).value).toBe("");
+        expect((screen.getByRole("textbox", { name: "devices.code" }) as HTMLInputElement).value).toBe("");
     });
 });

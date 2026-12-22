@@ -7,7 +7,7 @@
  * for it, turns them into an ordinary field.
  */
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { usePlacesT } from "./use-places-t";
 import { CodeInput, Input } from "@polaris/ui";
 
@@ -34,7 +34,13 @@ export function MatterCodeInput({
 }) {
     const t = usePlacesT();
     const [free, setFree] = useState(false);
-    const plain = free || isLong(value);
+    const long = isLong(value);
+    const plain = free || long;
+    // Kept an ordinary field once it held a long one: editing that down must
+    // not swap the field under the typing.
+    useEffect(() => {
+        if (long) setFree(true);
+    }, [long]);
 
     return (
         <div className="flex min-w-0 flex-col gap-1">
@@ -66,7 +72,7 @@ export function MatterCodeInput({
                     }}
                 />
             )}
-            {!disabled && !isLong(value) && (
+            {!disabled && !long && (
                 <button
                     type="button"
                     className="self-start text-xs text-primary hover:underline"

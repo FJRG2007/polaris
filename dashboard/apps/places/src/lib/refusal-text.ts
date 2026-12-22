@@ -612,6 +612,13 @@ const EXACT: ReadonlyMap<string, PlacesKey> = new Map<string, PlacesKey>([
     ["The TV did not accept that code. Start again.", "refusals.tvCodeRefused"],
     ["That TV has not said which apps it has yet", "refusals.tvNoApps"],
     ["That TV does not have that app", "refusals.tvNotThatApp"],
+    ["That TV has no such key", "refusals.tvNotThatKey"],
+    ["That TV cannot be typed into", "refusals.tvNoTyping"],
+    ["Update Polaris to type on a TV.", "refusals.tvUpdateToType"],
+    [
+        "This Roku refuses remote control. On the TV: Settings, System, Advanced system settings, Control by mobile apps, Network access.",
+        "refusals.tvRokuRestricted"
+    ],
     ["That device is not on this account", "refusals.notOnAccount"]
 ]);
 

@@ -52,7 +52,9 @@ import { Button, Input, Select, cn } from "@polaris/ui";
 import type { DeviceAction, DeviceCommand, DeviceView } from "../../lib/device-kinds";
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 
-export type RemoteAct = (action: DeviceAction, command?: DeviceCommand) => void | Promise<unknown>;
+/** Sends it to the TV. Where the caller can tell, a press that did not land
+ *  rejects or answers false. */
+export type RemoteAct = (action: DeviceAction, command?: DeviceCommand) => void | Promise<void | boolean>;
 
 /** The keys a held button repeats. */
 const REPEATS: ReadonlySet<kinds.TvKey> = new Set([
@@ -123,7 +125,15 @@ export function TvRemote({
 
     const act = useRef(onAct);
     act.current = onAct;
-    const press = (key: kinds.TvKey) => act.current("press", { action: "press", key });
+    /** Whether it landed. Never rejects: the screen already shows the refusal. */
+    const tell = async (action: DeviceAction, command?: DeviceCommand): Promise<boolean> => {
+        try {
+            return (await act.current(action, command)) !== false;
+        } catch {
+            return false;
+        }
+    };
+    const press = (key: kinds.TvKey) => tell("press", { action: "press", key });
 
     const held = useRef<ReturnType<typeof setTimeout> | null>(null);
     const release = () => {
@@ -134,20 +144,17 @@ export function TvRemote({
     const hold = (key: kinds.TvKey) => {
         release();
         buzz();
-        const first = press(key);
+        let pending = press(key);
         if (!REPEATS.has(key)) return;
-        let pending = Promise.resolve(first);
         const again = (delay: number) => {
             const timer = setTimeout(() => {
-                void pending.then(
-                    () => {
-                        if (held.current !== timer) return;
-                        pending = Promise.resolve(press(key));
-                        again(130);
-                    },
+                void pending.then((landed) => {
+                    if (held.current !== timer) return;
                     // A press that failed ends the hold: the error is on screen.
-                    release
-                );
+                    if (!landed) return release();
+                    pending = press(key);
+                    again(130);
+                });
             }, delay);
             held.current = timer;
         };
@@ -156,10 +163,20 @@ export function TvRemote({
 
     const available = useRef(remote.keys);
     available.current = remote.keys;
+    const holding = useRef(hold);
+    holding.current = hold;
     useEffect(() => {
         if (!shortcuts || disabled) return;
+        // By its place on the keyboard: letting Shift go first turns "+" into "=".
+        let down: string | null = null;
+        const letGo = () => {
+            if (down === null) return;
+            down = null;
+            release();
+        };
         const onKey = (event: KeyboardEvent) => {
-            if (event.ctrlKey || event.metaKey || event.altKey || event.defaultPrevented) return;
+            if (event.ctrlKey || event.metaKey || event.altKey) return letGo();
+            if (event.defaultPrevented) return;
             const target = event.target as HTMLElement | null;
             if (target?.closest("input, textarea, select, [role=listbox], [role=dialog]")) return;
             // Somebody who tabbed to a button presses that button.
@@ -167,10 +184,23 @@ export function TvRemote({
             const key = SHORTCUTS[event.key.length === 1 ? event.key.toLowerCase() : event.key];
             if (!key || !available.current.has(key)) return;
             event.preventDefault();
-            void act.current("press", { action: "press", key });
+            // The hold repeats at the TV's pace; the keyboard's own is far faster.
+            if (event.repeat) return;
+            down = event.code;
+            holding.current(key);
+        };
+        const onKeyUp = (event: KeyboardEvent) => {
+            if (event.code === down) letGo();
         };
         window.addEventListener("keydown", onKey);
-        return () => window.removeEventListener("keydown", onKey);
+        window.addEventListener("keyup", onKeyUp);
+        window.addEventListener("blur", letGo);
+        return () => {
+            letGo();
+            window.removeEventListener("keydown", onKey);
+            window.removeEventListener("keyup", onKeyUp);
+            window.removeEventListener("blur", letGo);
+        };
     }, [shortcuts, disabled]);
 
     const button = (key: kinds.TvKey, icon: ReactNode, extra?: string) => {
@@ -195,6 +225,10 @@ export function TvRemote({
                 onPointerLeave={release}
                 onPointerCancel={release}
                 onContextMenu={(event) => event.preventDefault()}
+                // A held Enter would click as fast as the keyboard repeats.
+                onKeyDown={(event) => {
+                    if (event.repeat && event.key === "Enter") event.preventDefault();
+                }}
                 // A click with no pointer behind it is the keyboard's.
                 onClick={(event) => {
                     if (event.detail === 0) void press(key);
@@ -265,7 +299,9 @@ export function TvRemote({
         buzz();
         setText("");
         // A refusal is shown by the screen; the words are put back to try again.
-        void Promise.resolve(onAct("press", { action: "press", text: typed })).catch(() => setText(typed));
+        void tell("press", { action: "press", text: typed }).then((landed) => {
+            if (!landed) setText((now) => now || typed);
+        });
     };
 
     return (
@@ -289,8 +325,7 @@ export function TvRemote({
                         aria-pressed={on}
                         onClick={() => {
                             buzz();
-                            const action = on ? "turn-off" : "turn-on";
-                            void Promise.resolve(onAct(action)).catch(() => undefined);
+                            void tell(on ? "turn-off" : "turn-on");
                         }}
                         className={cn(large ? "size-14" : "size-10", on && "text-danger")}
                     >
@@ -456,8 +491,7 @@ export function TvRemote({
                                 disabled={disabled}
                                 onClick={() => {
                                     buzz();
-                                    const launch = onAct("launch", { action: "launch", app: String(choice) });
-                                    void Promise.resolve(launch).catch(() => undefined);
+                                    void tell("launch", { action: "launch", app: String(choice) });
                                 }}
                                 className={cn("max-w-40", large && "h-12")}
                             >
@@ -476,7 +510,7 @@ export function TvRemote({
                                     label: kinds.profileValueText(apps, choice, t)
                                 }))}
                                 onValueChange={(picked) => {
-                                    if (picked) void onAct("launch", { action: "launch", app: picked });
+                                    if (picked) void tell("launch", { action: "launch", app: picked });
                                 }}
                             />
                         )}
@@ -493,7 +527,7 @@ export function TvRemote({
                                 disabled={disabled}
                                 onClick={() => {
                                     buzz();
-                                    void Promise.resolve(press(key)).catch(() => undefined);
+                                    void press(key);
                                 }}
                                 className={large ? "h-12" : undefined}
                             >

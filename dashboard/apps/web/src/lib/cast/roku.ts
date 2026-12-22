@@ -128,6 +128,7 @@ const base = (address: string): string => `http://${address}:${ROKU_PORT}`;
 
 async function get(address: string, path: string): Promise<string> {
     const response = await fetch(`${base(address)}${path}`, { signal: AbortSignal.timeout(4000) });
+    if (response.status === 403) throw new RokuRestricted();
     if (!response.ok) throw new Error(`The Roku refused ${path} (HTTP ${response.status})`);
     return response.text();
 }

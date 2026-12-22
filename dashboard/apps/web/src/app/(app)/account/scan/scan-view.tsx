@@ -23,7 +23,7 @@ import { decideQrSignInAction } from "./actions";
 import { QuickPinInput, pinReady } from "@/components/quick-pin-input";
 import { RelativeTime } from "@/components/relative-time";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { Button, Card, CardBody, cn, Input, settingType, CodeInput } from "@polaris/ui";
+import { Button, Card, CardBody, cn, settingType, CodeInput } from "@polaris/ui";
 import { Camera, Check, ShieldQuestion, X } from "lucide-react";
 import type { QrSignInRequest } from "@/lib/qr-sign-in-service";
 import { useEffect, useRef, useState, type FormEvent } from "react";

@@ -1,10 +1,12 @@
 /**
  * A television as a Places device: the profile it is read into, the commands it
- * accepts (a remote key, an app) and what a command does to what is shown.
+ * accepts (a remote key, an app), what a command does to what is shown, and the
+ * remote drawn from the keys its profile lists.
  */
 
 import { blankSetting } from "@polaris-app/places/src/lib/automation-kinds";
 import { ROKU_KEYS } from "@/lib/cast/roku";
+import { ANDROID_KEYS } from "@/lib/cast/android-tv";
 import { describe, expect, it } from "vitest";
 import * as kinds from "@polaris-app/places/src/lib/device-kinds";
 
@@ -105,6 +107,38 @@ describe("tv commands", () => {
     });
 });
 
+describe("a TV's remote", () => {
+    const bare: kinds.TvReading = { on: true, volume: null, muted: null, apps: [], app: null, playing: null };
+
+    it("is what the driver said it has", () => {
+        const view = kinds.tvProfile({ ...bare, keys: ["up", "ok", "guide"], text: true });
+        const remote = kinds.tvRemoteOf(view);
+        expect([...remote.keys].sort()).toEqual(["guide", "ok", "up"]);
+        expect(remote.text).toBe(true);
+    });
+
+    it("is the basic set when nothing was said", () => {
+        const remote = kinds.tvRemoteOf(kinds.tvProfile(bare));
+        expect([...remote.keys]).toEqual([...kinds.TV_BASE_KEYS]);
+        expect(remote.keys.has("num_1")).toBe(false);
+        expect(remote.text).toBe(false);
+    });
+
+    it("refuses a key or typing the TV lacks", () => {
+        const view = kinds.tvProfile({ ...bare, keys: ["up"], text: false });
+        expect(kinds.tvCommandIssue(view, { action: "press", key: "up" })).toBeNull();
+        expect(kinds.tvCommandIssue(view, { action: "press", key: "guide" })).not.toBeNull();
+        expect(kinds.tvCommandIssue(view, { action: "press", text: "hi" })).not.toBeNull();
+    });
+
+    it("keeps typed text as typed, within its length", () => {
+        expect(kinds.tvCommandSchema.parse({ action: "press", text: " a " })).toEqual({ action: "press", text: " a " });
+        expect(kinds.tvCommandSchema.safeParse({ action: "press", text: "" }).success).toBe(false);
+        expect(kinds.tvCommandSchema.safeParse({ action: "press", text: "x".repeat(201) }).success).toBe(false);
+        expect(kinds.tvCommandSchema.safeParse({ action: "press", key: "nope" }).success).toBe(false);
+    });
+});
+
 describe("tv automation steps", () => {
     it("starts a key step on home and an app step empty", () => {
         expect(blankSetting("press", null)).toEqual({ action: "press", key: "home" });
@@ -119,9 +153,12 @@ describe("tv vocabulary", () => {
         expect(kinds.appSlug("!!!")).toBe("");
     });
 
-    it("has a Roku key for every key but the power ones Roku takes by name", () => {
-        const missing = kinds.TV_KEYS.filter((key) => !(key in ROKU_KEYS));
-        expect(missing).toEqual([]);
+    it("has a Roku key for every key a TV is assumed to have", () => {
+        expect(kinds.TV_BASE_KEYS.filter((key) => !(key in ROKU_KEYS))).toEqual([]);
+    });
+
+    it("has no key that no make acts on", () => {
+        expect(kinds.TV_KEYS.filter((key) => !(key in ROKU_KEYS) && !(key in ANDROID_KEYS))).toEqual([]);
     });
 
     it("names every input as a key", () => {

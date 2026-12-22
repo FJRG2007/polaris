@@ -47,9 +47,6 @@ export function displayUserCode(code: string): string {
     return `${code.slice(0, 4)}-${code.slice(4)}`;
 }
 
-/** The example a code field shows, in the shape a device displays it. */
-export const USER_CODE_EXAMPLE = "ABCD-EFGH";
-
 /** The Devices tab, where a manager approves a code. */
 export const APPROVE_PATH = "/hospitality/devices";
 

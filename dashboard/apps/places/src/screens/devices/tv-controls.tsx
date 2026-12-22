@@ -9,12 +9,12 @@
  */
 
 import { Smartphone } from "lucide-react";
-import { TvRemote } from "./tv-remote";
+import { TvRemote, type RemoteAct } from "./tv-remote";
 import { usePlacesT } from "../use-places-t";
 import * as kinds from "../../lib/device-kinds";
 import { buttonVariants, cn } from "@polaris/ui";
 import { DeviceSwitch } from "./device-switch";
-import type { DeviceAction, DeviceCommand, DeviceView } from "../../lib/device-kinds";
+import type { DeviceAction, DeviceView } from "../../lib/device-kinds";
 
 export function TvControls({
     device,
@@ -27,7 +27,7 @@ export function TvControls({
     device: DeviceView;
     canControl: boolean;
     busy: DeviceAction | null;
-    onAct: (action: DeviceAction, command?: DeviceCommand) => void;
+    onAct: RemoteAct;
     detailed?: boolean;
     className?: string;
 }) {

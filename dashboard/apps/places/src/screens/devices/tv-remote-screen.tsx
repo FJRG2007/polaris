@@ -8,29 +8,35 @@
 
 import { ArrowLeft } from "lucide-react";
 import { TvRemote } from "./tv-remote";
+import { useLentActions } from "./lent-actions";
+import { operateRemote, readRemote } from "./remote-requests";
 import { useDeviceAct } from "./use-device-act";
 import { usePlacesT } from "../use-places-t";
 import { useCallback, useEffect, useState } from "react";
-import { buttonVariants, cn, pollWhileVisible } from "@polaris/ui";
-import { readDeviceAction } from "../actions";
+import { buttonVariants, clearWindowControls, cn, pollWhileVisible, windowControlsBand } from "@polaris/ui";
 import type { DeviceAction, DeviceCommand, DeviceView } from "../../lib/device-kinds";
 
 /** How often the TV's state is read again while the remote is on screen. */
 const REFRESH_MS = 15_000;
 
-export function TvRemoteScreen({ initial, canControl }: { initial: DeviceView; canControl: boolean }) {
+export function TvRemoteScreen({
+    initial,
+    canControl: resident
+}: {
+    initial: DeviceView;
+    canControl: boolean;
+}) {
     const t = usePlacesT();
+    const canControl = useLentActions(initial.id).includes("operate") || resident;
     const [device, setDevice] = useState(initial);
     const [error, setError] = useState("");
     const update = useCallback((change: (entry: DeviceView) => DeviceView) => setDevice(change), []);
     const resync = useCallback(() => {
-        void readDeviceAction(initial.id)
-            .then((result) => {
-                if (result.device) setDevice(result.device);
-            })
+        void readRemote(initial.id)
+            .then(setDevice)
             .catch(() => undefined);
     }, [initial.id]);
-    const { act } = useDeviceAct({ update, setError, resync });
+    const { act } = useDeviceAct({ update, setError, resync, operate: operateRemote });
     useEffect(() => pollWhileVisible(resync, REFRESH_MS), [resync]);
 
     // Put on a home screen from here, it opens here rather than at the dashboard.
@@ -51,7 +57,8 @@ export function TvRemoteScreen({ initial, canControl }: { initial: DeviceView; c
     const onAct = (action: DeviceAction, command?: DeviceCommand) => act(device, action, command);
 
     return (
-        <div className="fixed inset-0 z-40 overflow-y-auto overscroll-contain bg-background pb-[max(1rem,env(safe-area-inset-bottom))] px-[max(1rem,env(safe-area-inset-left),env(safe-area-inset-right))] pt-[max(0.5rem,env(safe-area-inset-top))] select-none">
+        <div className={clearWindowControls("fixed inset-0 z-40 overflow-y-auto overscroll-contain bg-background pb-[max(1rem,env(safe-area-inset-bottom))] px-[max(1rem,env(safe-area-inset-left),env(safe-area-inset-right))] pt-[max(0.5rem,env(safe-area-inset-top))] select-none")}>
+            <div aria-hidden className={windowControlsBand("bg-background")} />
             <div className="mx-auto flex min-h-full w-full max-w-md flex-col gap-3 landscape:max-lg:max-w-3xl">
                 <header className="flex min-w-0 items-center gap-2">
                     <a

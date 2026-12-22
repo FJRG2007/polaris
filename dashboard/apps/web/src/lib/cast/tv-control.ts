@@ -174,9 +174,9 @@ export async function tvRead(target: TvTarget): Promise<TvRead> {
 
 // --- doing ---------------------------------------------------------------------
 
-function rokuRefusal(error: unknown): never {
+function rokuRefusal(error: unknown, otherwise = "The TV did not answer."): never {
     if (error instanceof RokuRestricted) throw new TvRefusal(error.message, "refused");
-    throw new TvRefusal("The TV did not answer.", "unreachable");
+    throw new TvRefusal(otherwise, "unreachable");
 }
 
 export async function tvPress(target: TvTarget, key: string): Promise<void> {
@@ -204,14 +204,10 @@ export async function tvText(target: TvTarget, text: string): Promise<void> {
 export async function tvLaunch(target: TvTarget, app: string): Promise<void> {
     guard(target);
     if (target.protocol === "roku") {
-        const apps = await roku.apps(target.address).catch(() => {
-            throw new TvRefusal("The TV did not answer.", "unreachable");
-        });
+        const apps = await roku.apps(target.address).catch((error: unknown) => rokuRefusal(error));
         const found = apps.find((entry) => slug(entry.name) === slug(app));
         if (!found) throw new TvRefusal("This TV does not have that app.");
-        await roku.launch(target.address, found.id).catch(() => {
-            throw new TvRefusal("The TV did not open that app.", "unreachable");
-        });
+        await roku.launch(target.address, found.id).catch((error: unknown) => rokuRefusal(error, "The TV did not open that app."));
         return;
     }
     const found = ANDROID_APPS.find((entry) => slug(entry.name) === slug(app));
@@ -223,9 +219,7 @@ export async function tvLaunch(target: TvTarget, app: string): Promise<void> {
 export async function tvPower(target: TvTarget, on: boolean): Promise<void> {
     guard(target);
     if (target.protocol === "roku") {
-        await roku.key(target.address, on ? "power_on" : "power_off").catch(() => {
-            throw new TvRefusal("The TV did not answer.", "unreachable");
-        });
+        await roku.key(target.address, on ? "power_on" : "power_off").catch((error: unknown) => rokuRefusal(error));
         return;
     }
     await visit(target, 2500, (link) => {

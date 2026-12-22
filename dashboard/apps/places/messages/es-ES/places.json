@@ -880,7 +880,11 @@
         "tvCodeRefused": "El televisor no ha aceptado ese código. Empieza de nuevo.",
         "tvNoApps": "Ese televisor todavía no ha dicho qué apps tiene",
         "tvNotThatApp": "Ese televisor no tiene esa app",
-        "tvPowerUnknown": "El televisor no ha dicho si está encendido."
+        "tvPowerUnknown": "El televisor no ha dicho si está encendido.",
+        "tvNotThatKey": "No tiene esa tecla",
+        "tvNoTyping": "No admite texto escrito",
+        "tvUpdateToType": "Actualiza Polaris para escribir en un televisor.",
+        "tvRokuRestricted": "Este Roku rechaza el control remoto. En el televisor: Ajustes, Sistema, Ajustes avanzados del sistema, Control por aplicaciones móviles, Acceso a la red."
     },
     "connections": {
         "nuki-web": {
@@ -2449,8 +2453,6 @@
                 "num_9": "9"
             },
             "openRemote": "Abrir mando",
-            "remote": "Mando",
-            "loading": "Cargando el mando",
             "back": "Ir a dispositivos",
             "power": "Energía",
             "dpad": "Botones",

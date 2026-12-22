@@ -48,7 +48,7 @@ import * as automations from "../lib/automations";
 import * as devices from "../lib/devices";
 import * as readings from "../lib/readings";
 import * as readingKinds from "../lib/reading-kinds";
-import { operateDevice } from "../lib/device-operation";
+import { operateFromBrowser, type OperateAnswer } from "../lib/device-operation";
 import * as cameras from "../lib/cameras";
 import * as privacy from "../lib/privacy";
 import * as tapoControls from "../lib/tapo-controls";
@@ -86,7 +86,7 @@ import { REACH_TIMEOUT_MS, discoverCameras, portOpen } from "../lib/discovery";
 import { managesHome, requireHome, requireHomeInstall, requireHomeShared } from "../lib/access";
 import { LOCAL_MACHINE, needsSomewhereToRun, type Detector } from "../lib/detection";
 import type { DeviceAction, DeviceEventView, DeviceView } from "../lib/device-kinds";
-import { DEVICE_ACTIONS, deviceCommandSchema } from "../lib/device-kinds";
+import { deviceCommandSchema } from "../lib/device-kinds";
 import { currentPlace, PLACE_COOKIE, PLACE_COOKIE_MAX_AGE } from "../lib/current-place";
 import { openPlaceShelf } from "../lib/shelf";
 import { onlyReachable, reachesDevice, type PlacesReach } from "../lib/sharing";
@@ -1782,15 +1782,6 @@ export async function listDevicesAction(): Promise<{
     return { devices: result.value?.list, accounts: result.value?.connected };
 }
 
-/** One device as it was last read, for a screen about that device alone. */
-export async function readDeviceAction(deviceId: string): Promise<{ device?: DeviceView; error?: string }> {
-    const { install, reach } = await requireHomeShared();
-    const id = String(deviceId).slice(0, 64);
-    if (!reach.everything && !reach.devices.has(id)) return {};
-    const result = await guard(() => devices.getDevice(install.id, id));
-    return result.error ? { error: result.error } : { device: result.value };
-}
-
 /**
  * Go and ask the account what it has, now.
  *
@@ -1844,37 +1835,10 @@ export async function operateDeviceAction(
     action: DeviceAction,
     command?: unknown,
     where?: unknown
-): Promise<{ device?: DeviceView; error?: string; nearby?: NearbyRefused }> {
+): Promise<OperateAnswer> {
     const user = await requireUser();
     const install = await requireHomeInstall();
-    // Both arrive from the browser, so neither is taken on trust: an action this
-    // app does not have, or a setting in the wrong shape, stops here.
-    const known = (DEVICE_ACTIONS as readonly unknown[]).includes(action);
-    const setting =
-        command === undefined || command === null ? null : deviceCommandSchema.safeParse(command);
-    if (!known || (setting !== null && !setting.success)) {
-        return { error: await say("refusals.deviceCannot") };
-    }
-    // A grant fenced to the place says why it refused, so the screen can ask
-    // the browser where it is and try once more rather than only showing it.
-    let near: NearbyRefused | undefined;
-    const result = await guard(async () => {
-        try {
-            return await operateDevice(
-                user,
-                install.id,
-                String(deviceId),
-                action,
-                setting?.success ? setting.data : undefined,
-                reportedLocation(where)
-            );
-        } catch (caught) {
-            if (caught instanceof NearbyRefusal) near = caught.verdict;
-            throw caught;
-        }
-    });
-    if (result.error) return { error: result.error, ...(near ? { nearby: near } : {}) };
-    return { device: result.value };
+    return operateFromBrowser(user, install.id, String(deviceId), action, command, where);
 }
 
 /** What a door is called, where it is, and whether Polaris may operate it. */

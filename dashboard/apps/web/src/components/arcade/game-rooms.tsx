@@ -19,7 +19,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Loader2, Plus, RefreshCw, Users } from "lucide-react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { readSnapshot, writeSnapshot } from "@/lib/snapshot-cache";
-import { Button, Input, Skeleton, Switch, CodeInput } from "@polaris/ui";
+import { Button, Skeleton, Switch, CodeInput } from "@polaris/ui";
 import { normalizeRoomCode, roomCodeSchema, ROOM_CODE_LENGTH } from "@/lib/arcade/room-code";
 import {
     createGameRoom,
