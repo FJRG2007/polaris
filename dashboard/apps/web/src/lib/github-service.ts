@@ -2404,6 +2404,9 @@ export async function publishCheck(input: {
     /** The sentence beside the name, which is the whole of what most people
      *  read: "Deployment has completed". */
     summary: string;
+    /** The heading over a longer summary; without one the summary is cut to
+     *  make it. */
+    title?: string;
     /** Where Details goes. Left off rather than pointed at a name only this
      *  network resolves. */
     detailsUrl?: string | null;
@@ -2425,7 +2428,7 @@ export async function publishCheck(input: {
                   }
                 : { started_at: new Date().toISOString() }),
             ...(input.detailsUrl ? { details_url: input.detailsUrl } : {}),
-            output: { title: shortDescription(input.summary), summary: input.summary }
+            output: { title: input.title ?? shortDescription(input.summary), summary: input.summary }
         };
 
         // The one already on this commit, if there is one.
@@ -2451,6 +2454,13 @@ export async function publishCheck(input: {
     } catch {
         return { id: null, status: 0 };
     }
+}
+
+/** The GitHub App's own id, which a branch rule names its check by; null on a
+ *  token connection. */
+export async function githubAppId(): Promise<number | null> {
+    const secrets = await getAppSecrets();
+    return Number(secrets?.appId) || null;
 }
 
 /** The GitHub App's webhook secret (app method only), used to verify push events. */

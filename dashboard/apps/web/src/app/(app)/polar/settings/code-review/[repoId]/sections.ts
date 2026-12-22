@@ -11,6 +11,7 @@ export const REPO_SECTIONS = [
     "reviews",
     "review-content",
     "checks",
+    "rules",
     "knowledge",
     "schedule"
 ] as const;
