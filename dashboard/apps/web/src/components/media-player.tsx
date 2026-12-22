@@ -50,7 +50,10 @@ import "plyr/dist/plyr.css";
 import { cn } from "@polaris/ui";
 import { createPortal } from "react-dom";
 import { useZoomPan } from "@polaris/ui/use-zoom-pan";
+import type { CastSource } from "@/lib/cast/grant";
+import { CastButton } from "@/components/cast/cast-button";
 import { FramePreview } from "@/components/frame-preview";
+import { ClientMessages } from "@/components/i18n/client-namespaces";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import * as adjust from "@/components/view-adjustments";
 import {
@@ -179,6 +182,7 @@ export function MediaPlayer({
     fill = false,
     muted = false,
     restricted = false,
+    cast,
     startAt,
     speed,
     adjustKey,
@@ -270,6 +274,13 @@ export function MediaPlayer({
     /** Something meant to be watched and not kept: no saving, casting, speeds,
      *  picture-in-picture or preview. */
     restricted?: boolean;
+    /**
+     * What "play on a TV" sends. Left out, a video served from one of Polaris'
+     * own routes offers it as that route (what any screen playing it already
+     * reads); a screen whose file needs another source passes it, and `null`
+     * takes the button away. Never on a restricted player.
+     */
+    cast?: { source: CastSource; title: string } | null;
     /** Where to start, in seconds. */
     startAt?: number;
     /** The speed to play at, for a screen that drives several players as one. */
@@ -508,6 +519,21 @@ export function MediaPlayer({
             (target as HTMLElement).closest?.(".plyr__controls, [data-player-tool], button, input")
         );
 
+    const casting = video && !restricted ? (cast === undefined ? castFrom(src, name, live) : cast) : null;
+    const castTool = casting ? (
+        <div
+            data-player-tool=""
+            className="absolute start-2 top-2 z-10"
+            onClick={(event) => event.stopPropagation()}
+            onDoubleClick={(event) => event.stopPropagation()}
+            onKeyDown={(event) => event.stopPropagation()}
+        >
+            <ClientMessages namespaces={["cast"]} fallback={null}>
+                <CastButton {...casting} className="rounded-md bg-black/60 text-white hover:bg-black/80" />
+            </ClientMessages>
+        </div>
+    ) : null;
+
     const panel = video ? (
         <adjust.AdjustmentPanel
             value={adjustments}
@@ -629,6 +655,7 @@ export function MediaPlayer({
             ) : null}
             {video ? <adjust.AdjustmentFilter id={filterId} value={adjustments} /> : null}
             {panel && chrome ? createPortal(panel, chrome) : panel}
+            {castTool && chrome ? createPortal(castTool, chrome) : castTool}
             {hover ? (
                 <div className="absolute z-20" style={{ left: hover.left, bottom: hover.bottom }}>
                     <FramePreview src={src} atSeconds={hover.seconds} label={clock(hover.seconds)} />
@@ -636,6 +663,24 @@ export function MediaPlayer({
             ) : null}
         </div>
     );
+}
+
+/** An app route's path, the form a cast source takes: under `/api/`, without
+ *  the `#t=` a screen adds to start partway in. */
+const CASTABLE = /^\/api\/[A-Za-z0-9._~%/-]+(\?[A-Za-z0-9._~%=&+-]*)?$/;
+
+/** What casting a player's own source sends, or null when it is not one of
+ *  Polaris' routes (a blob, another site) and a TV could not fetch it. Pure. */
+export function castFrom(
+    src: string,
+    name: string | undefined,
+    live: boolean
+): { source: CastSource; title: string } | null {
+    const path = src.split("#")[0] ?? "";
+    if (!CASTABLE.test(path) || path.length > 400) return null;
+    // The cast route refuses a path that climbs out of `/api/`; nor is it offered.
+    if (path.split("?")[0]!.split("/").some((part) => part === ".." || part === ".")) return null;
+    return { source: { kind: "app", path, live }, title: name?.trim() || "Polaris" };
 }
 
 /** The width of the preview, `w-40`, for keeping it inside the player. */

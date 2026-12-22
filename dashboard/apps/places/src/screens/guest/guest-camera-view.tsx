@@ -166,6 +166,8 @@ export function GuestCameraView({
                         autoPlay
                         className="size-full"
                         src={src}
+                        // A guest has no Polaris account to cast as.
+                        cast={null}
                         poster={`${base}/snapshot`}
                         name={t("guestCamera.live", { name })}
                         onError={() => void stopped()}
