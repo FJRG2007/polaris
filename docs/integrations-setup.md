@@ -176,6 +176,8 @@ network or from anywhere, and lists its steps.
 | Nuki on your own network         | Same network  | The address and credentials of the MQTT broker you entered in the Nuki app                                                                                                                                                                                            |
 | A broker on your own network     | Same network  | The address and credentials of an MQTT broker that devices announce themselves on                                                                                                                                                                                     |
 | Matter light, plug, switch or remote | Same network | The 11-digit pairing code, or the QR text starting with `MT:`, from the device's own app (share with another app); its address only if Polaris cannot find it by itself |
+| Google TV or Android TV (TCL, Sony, Philips, Xiaomi, Hisense, Nvidia Shield) | Same network | The six-character code the TV shows on its own screen, typed in once; Polaris then keeps its own certificate |
+| Roku TV (TCL, Hisense, Onn, Philips)   | Same network  | Nothing to type; if it refuses, turn on Settings > System > Advanced system settings > Control by mobile apps > Network access on the TV |
 
 A device with one of these "Same network" addresses is also followed by its
 MAC: if it answers at a different address later, such as after it moves to

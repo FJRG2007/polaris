@@ -111,6 +111,13 @@ presses show in its history and can start automations; a device that needs
 Thread rather than Wi-Fi needs a Thread border router already on your
 network, and the screen says so by name if none answers.
 
+**Open remote** on a TV opens its own full-screen remote, sized for a phone
+or a tablet and bookmarkable or addable to a home screen. It shows only the
+buttons that TV's protocol supports - a d-pad, a touchpad, numbers, color
+keys, volume and channel, text typed into whatever field the TV has focused,
+and the apps it has open - with haptics on each press and keyboard shortcuts
+when it is open on a desktop.
+
 Rename a device in its maker's own app and Places follows, next time it syncs.
 Rename it here instead, and that name stays, whatever the maker's app calls it
 after.

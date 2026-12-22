@@ -125,6 +125,14 @@ automatizaciones; un dispositivo que necesita Thread en vez de Wi-Fi necesita
 un border router de Thread ya en tu red, y la pantalla lo dice por su nombre
 si ninguno responde.
 
+**Abrir mando** en una tele abre su propio mando a pantalla completa, pensado
+para un móvil o una tableta y que se puede guardar en marcadores o añadir a
+una pantalla de inicio. Solo muestra los botones que admite el protocolo de
+esa tele - un pad direccional, un panel táctil, números, teclas de color,
+volumen y canal, texto escrito en el campo que tenga enfocado la tele, y las
+apps que tiene abiertas - con vibración en cada pulsación y atajos de teclado
+cuando está abierto en un ordenador.
+
 ## Red de casa
 
 **Red de casa** da a tus dispositivos de domótica su propia Wi-Fi, aparte de

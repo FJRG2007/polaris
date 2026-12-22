@@ -183,6 +183,8 @@ la misma red o desde donde sea, y lista sus pasos.
 | Nuki en tu propia red             | En la misma red | La dirección y las credenciales del bróker MQTT que pusiste en la app Nuki                                                                                                                                                                                                                                      |
 | Un bróker en tu propia red        | En la misma red | La dirección y las credenciales de un bróker MQTT en el que los dispositivos se anuncian                                                                                                                                                                                                                        |
 | Luz, enchufe, interruptor o mando Matter | En la misma red | El código de 11 dígitos, o el texto del QR que empieza por `MT:`, de la app del propio dispositivo (compartir con otra app); su dirección solo si Polaris no lo encuentra por sí mismo |
+| Google TV o Android TV (TCL, Sony, Philips, Xiaomi, Hisense, Nvidia Shield) | En la misma red | El código de seis caracteres que la tele muestra en su propia pantalla, escrito una vez; Polaris guarda después su propio certificado |
+| Tele Roku (TCL, Hisense, Onn, Philips) | En la misma red | Nada que escribir; si se niega, activa en la tele Configuración > Sistema > Opciones avanzadas del sistema > Control por apps móviles > Acceso de red |
 
 Un dispositivo con una de estas direcciones "En la misma red" también se sigue
 por su MAC: si más tarde responde en otra dirección, por ejemplo tras pasar a
