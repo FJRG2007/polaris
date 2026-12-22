@@ -19,7 +19,6 @@ import { WifiHoursDialog } from "./hours-dialog";
 import * as rowActions from "./row-actions";
 import { useConfirm } from "@/components/confirm-dialog";
 import { ReadFailure } from "../read-failure";
-import * as equipment from "../equipment/actions";
 import { lazy, Suspense, useMemo, useRef, useState } from "react";
 import { useVpnRead } from "@/app/(app)/vpn/use-vpn-read";
 import { NetworkDialog } from "../equipment/network-dialog";
