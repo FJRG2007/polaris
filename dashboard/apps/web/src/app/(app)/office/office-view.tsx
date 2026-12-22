@@ -22,6 +22,7 @@ import * as core from "@polaris/core";
 import { useRouter } from "next/navigation";
 import { useConfirm } from "@/components/confirm-dialog";
 import { useShelfScope } from "@/components/shelf-scope";
+import { PERSONAL_SHELF } from "@/lib/shelf";
 import { RelativeTime } from "@/components/relative-time";
 import { asFiles } from "@/components/file-picker/as-files";
 import type { OfficeDocumentView } from "@/lib/office/documents";
@@ -128,6 +129,10 @@ export function OfficeView({
     const router = useRouter();
     const toast = useToast();
     const on = useShelfScope();
+    // The organization a new document goes to: none on the personal shelf, whose
+    // id is a word rather than an organization's, and which the server refused
+    // as "not an organization you can create for".
+    const orgOn = on === PERSONAL_SHELF ? null : on;
     const [documents, setDocuments] = useState<OfficeDocumentView[] | null>(null);
     const [sort, setSort] = useState<core.OfficeSort>(core.DEFAULT_OFFICE_SORT);
     const [query, setQuery] = useState("");
@@ -263,7 +268,7 @@ export function OfficeView({
                 for (const file of files) {
                     const form = new FormData();
                     form.set("file", file);
-                    if (on) form.set("orgId", on);
+                    if (orgOn) form.set("orgId", orgOn);
                     const answer = await fetch("/api/office/import", {
                         method: "POST",
                         body: form
@@ -515,7 +520,7 @@ export function OfficeView({
             )}
 
             {fromGoogle ? (
-                <GoogleImportDialog orgId={on ?? null} onClose={() => setFromGoogle(false)} />
+                <GoogleImportDialog orgId={orgOn} onClose={() => setFromGoogle(false)} />
             ) : null}
 
             {importing ? (
