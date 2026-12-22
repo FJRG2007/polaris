@@ -5,7 +5,7 @@ import { getGithubStatus } from "@/lib/github-service";
 import { providersFor } from "@/lib/agents/model-keys";
 import { listAgentRepos } from "@/lib/agents/agent-repo-service";
 import { polarShelfOrg } from "@/lib/polar/shelf";
-import { Button, Card, CardBody } from "@polaris/ui";
+import { Button, Card, CardBody, cn, settingType } from "@polaris/ui";
 import { PageHead } from "../page-head";
 import { getTranslations } from "@/lib/i18n/request";
 import { aiProvidersHref } from "@/lib/connections/hub-href";
@@ -69,7 +69,7 @@ export default async function AgentSetupPage() {
                 {appReady && modelReady && repoReady ? (
                     <Card>
                         <CardBody className="space-y-2 py-6">
-                            <p className="text-sm">
+                            <p className={settingType.body}>
                                 {t.rich("setup.ready", {
                                     app: `@${github?.login ?? t("setup.theApp")}`,
                                     code: (chunks) => (
@@ -79,7 +79,7 @@ export default async function AgentSetupPage() {
                                     )
                                 })}
                             </p>
-                            <p className="text-sm text-muted-foreground">{t("setup.readyHint")}</p>
+                            <p className={cn(settingType.body, "text-muted-foreground")}>{t("setup.readyHint")}</p>
                         </CardBody>
                     </Card>
                 ) : null}
@@ -115,8 +115,8 @@ function Step({
                     {done ? <Check className="size-3.5 shrink-0" /> : null}
                 </span>
                 <div className="min-w-0 flex-1 space-y-1">
-                    <p className="text-sm font-medium">{title}</p>
-                    <p className="text-sm text-muted-foreground">{body}</p>
+                    <p className={cn(settingType.body, "font-medium")}>{title}</p>
+                    <p className={cn(settingType.body, "text-muted-foreground")}>{body}</p>
                 </div>
                 {done ? null : (
                     <Button asChild size="sm" variant="secondary">

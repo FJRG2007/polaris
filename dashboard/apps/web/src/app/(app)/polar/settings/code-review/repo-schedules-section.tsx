@@ -8,7 +8,15 @@ import { useDisplayFormat } from "@/components/display-format";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { Plus } from "lucide-react";
 import { useEffect, useMemo, useState, useTransition } from "react";
-import { Button, Select, Skeleton, Switch, Textarea } from "@polaris/ui";
+import {
+    Button,
+    Select,
+    Skeleton,
+    Switch,
+    Textarea,
+    cn,
+    settingType
+} from "@polaris/ui";
 import { CronScheduleField, browserTimeZone } from "@/components/cron-schedule-field";
 import {
     SESSION_SCHEDULE_PROMPT_MAX,
@@ -138,8 +146,8 @@ export function RepoSchedulesSection({ repoId }: { repoId: string }) {
         <section className="flex min-w-0 flex-col gap-2 border-t border-border pt-4">
             <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
-                    <p className="text-sm font-medium">{t("repoSchedules.title")}</p>
-                    <p className="text-xs text-muted-foreground">{t("repoSchedules.hint")}</p>
+                    <p className={cn(settingType.body, "font-medium")}>{t("repoSchedules.title")}</p>
+                    <p className={cn(settingType.small, "text-muted-foreground")}>{t("repoSchedules.hint")}</p>
                 </div>
                 {rows !== undefined && !draft ? (
                     <Button size="sm" onClick={startNew} disabled={agents.length === 0}>
@@ -151,7 +159,7 @@ export function RepoSchedulesSection({ repoId }: { repoId: string }) {
             {draft ? null : rows === undefined ? (
                 <Skeleton className="h-10 w-full" />
             ) : rows.length === 0 && !draft ? (
-                <p className="text-sm text-muted-foreground">{t("repoSchedules.empty")}</p>
+                <p className={cn(settingType.body, "text-muted-foreground")}>{t("repoSchedules.empty")}</p>
             ) : (
                 <ul className="flex min-w-0 flex-col gap-2">
                     {rows.map((row) => (
@@ -165,7 +173,7 @@ export function RepoSchedulesSection({ repoId }: { repoId: string }) {
                                     onChange={(on) => toggle(row, on)}
                                     aria-label={t("repoSchedules.enabled")}
                                 />
-                                <p className="min-w-0 flex-1 truncate text-sm" title={row.prompt}>
+                                <p className={cn(settingType.body, "min-w-0 flex-1 truncate")} title={row.prompt}>
                                     {row.prompt}
                                 </p>
                                 {removing === row.id ? (
@@ -216,7 +224,7 @@ export function RepoSchedulesSection({ repoId }: { repoId: string }) {
                                 )}
                             </div>
                             <p
-                                className="truncate text-xs text-muted-foreground"
+                                className={cn(settingType.small, "truncate text-muted-foreground")}
                                 title={row.schedule}
                             >
                                 {t("repoSchedules.summary", {
@@ -236,7 +244,7 @@ export function RepoSchedulesSection({ repoId }: { repoId: string }) {
                             {row.runs.map((run) => (
                                 <p
                                     key={run.id}
-                                    className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground"
+                                    className={cn(settingType.small, "flex min-w-0 items-center gap-1 text-muted-foreground")}
                                 >
                                     <span className="shrink-0" title={format.dateTime(run.at)}>
                                         {relativeTime(run.at, format)}
@@ -266,11 +274,11 @@ export function RepoSchedulesSection({ repoId }: { repoId: string }) {
 
             {draft ? (
                 <div className="flex min-w-0 flex-col gap-3 rounded-md border border-border p-3">
-                    <p className="text-sm font-medium">
+                    <p className={cn(settingType.body, "font-medium")}>
                         {draft.id ? t("repoSchedules.editTitle") : t("repoSchedules.newTitle")}
                     </p>
                     <label className="flex flex-col gap-1">
-                        <span className="text-xs font-medium text-muted-foreground">
+                        <span className={cn(settingType.small, "font-medium text-muted-foreground")}>
                             {t("repoSchedules.agent")} <span aria-hidden>*</span>
                         </span>
                         <Select
@@ -291,7 +299,7 @@ export function RepoSchedulesSection({ repoId }: { repoId: string }) {
                         />
                     </label>
                     <div className="flex flex-col gap-1">
-                        <span className="text-xs font-medium text-muted-foreground">
+                        <span className={cn(settingType.small, "font-medium text-muted-foreground")}>
                             {t("repoSchedules.schedule")} <span aria-hidden>*</span>
                         </span>
                         <CronScheduleField
@@ -303,7 +311,7 @@ export function RepoSchedulesSection({ repoId }: { repoId: string }) {
                         />
                     </div>
                     <label className="flex flex-col gap-1">
-                        <span className="text-xs font-medium text-muted-foreground">
+                        <span className={cn(settingType.small, "font-medium text-muted-foreground")}>
                             {t("repoSchedules.prompt")} <span aria-hidden>*</span>
                         </span>
                         <Textarea
@@ -328,13 +336,13 @@ export function RepoSchedulesSection({ repoId }: { repoId: string }) {
                         </Button>
                     </div>
                     {error ? (
-                        <p className="text-sm text-danger" role="alert">
+                        <p className={cn(settingType.body, "text-danger")} role="alert">
                             {error}
                         </p>
                     ) : null}
                 </div>
             ) : null}
-            {error && !draft ? <p className="text-sm text-danger">{error}</p> : null}
+            {error && !draft ? <p className={cn(settingType.body, "text-danger")}>{error}</p> : null}
         </section>
     );
 }

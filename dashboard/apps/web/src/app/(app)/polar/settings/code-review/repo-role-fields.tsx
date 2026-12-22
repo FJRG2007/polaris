@@ -1,6 +1,6 @@
 "use client";
 
-import { Select } from "@polaris/ui";
+import { Select, cn, settingType } from "@polaris/ui";
 import { AGENT_CLIS, agentCliById } from "@polaris/core";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { CodeModelPicker } from "@/components/polar/code-model-picker";
@@ -13,7 +13,7 @@ const INHERIT = "inherit";
 
 /** The look of a form field, for a picker that is not a chip on a composer. */
 const FIELD =
-    "flex h-8 w-full min-w-0 max-w-full items-center justify-start gap-2 rounded-md border border-border bg-field px-2.5 text-[0.8125rem] hover:border-border-strong";
+    cn(settingType.body, "flex h-8 w-full min-w-0 max-w-full items-center justify-start gap-2 rounded-md border border-border bg-field px-2.5 hover:border-border-strong");
 
 /** The `provider/model` a session start takes for a pick; empty is the agent's own default. */
 function specOf(pick: CodePick): string {
@@ -52,8 +52,8 @@ export function RepoRoleFields({
     return (
         <section className="flex min-w-0 flex-col gap-3">
             <div className="min-w-0">
-                <p className="text-sm font-medium">{t("repoRoles.title")}</p>
-                <p className="text-xs text-muted-foreground">{t("repoRoles.intro")}</p>
+                <p className={cn(settingType.body, "font-medium")}>{t("repoRoles.title")}</p>
+                <p className={cn(settingType.small, "text-muted-foreground")}>{t("repoRoles.intro")}</p>
             </div>
             {AGENT_ROLES.map((role) => {
                 const saved = value[role];
@@ -61,7 +61,7 @@ export function RepoRoleFields({
                 const fallback = agentCliById(ROLE_DEFAULTS[role].agent)?.label ?? ROLE_DEFAULTS[role].agent;
                 return (
                     <div key={role} className="grid min-w-0 gap-2 sm:grid-cols-[8rem_minmax(0,1fr)_minmax(0,1fr)] sm:items-start">
-                        <span className="truncate pt-1.5 text-sm">{t(`repoRoles.roles.${role}`)}</span>
+                        <span className={cn(settingType.body, "truncate pt-1.5")}>{t(`repoRoles.roles.${role}`)}</span>
                         <Select
                             aria-label={t("repoRoles.agent", { role: t(`repoRoles.roles.${role}`) })}
                             value={saved?.agent ?? INHERIT}

@@ -10,7 +10,14 @@ import Link from "next/link";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Loader2 } from "lucide-react";
-import { Badge, Button, Card, CardBody } from "@polaris/ui";
+import {
+    Badge,
+    Button,
+    Card,
+    CardBody,
+    cn,
+    settingType
+} from "@polaris/ui";
 import { runAction } from "@/lib/run-action";
 import type { SessionView } from "@/lib/agents/session-service";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -49,16 +56,16 @@ export function CompareView({ variants }: { variants: Variant[] }) {
 
     return (
         <div className="space-y-3">
-            <Link href="/polar/settings/code-review/orchestration" className="text-sm text-muted-foreground underline">
+            <Link href="/polar/settings/code-review/orchestration" className={cn(settingType.body, "text-muted-foreground underline")}>
                 {t("orchestration.back")}
             </Link>
-            {error ? <p className="text-sm text-danger">{error}</p> : null}
+            {error ? <p className={cn(settingType.body, "text-danger")}>{error}</p> : null}
             <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 2xl:grid-cols-3">
                 {variants.map((variant) => (
                     <Card key={variant.id} className={variant.chosen ? "ring-1 ring-success" : ""}>
                         <CardBody className="min-w-0 space-y-3">
                             <div className="flex flex-wrap items-center gap-2">
-                                <p className="min-w-0 flex-[1_1_16rem] truncate text-sm font-medium" title={variant.title}>
+                                <p className={cn(settingType.body, "min-w-0 flex-[1_1_16rem] truncate font-medium")} title={variant.title}>
                                     {variant.title}
                                 </p>
                                 {variant.chosen ? <Badge>{t("orchestration.kept")}</Badge> : null}
@@ -74,14 +81,14 @@ export function CompareView({ variants }: { variants: Variant[] }) {
                                 ) : null}
                             </div>
                             {variant.result ? (
-                                <p className="line-clamp-3 text-xs text-muted-foreground">
+                                <p className={cn(settingType.small, "line-clamp-3 text-muted-foreground")}>
                                     {agentText(t, variant.result)}
                                 </p>
                             ) : null}
                             {variant.session ? (
                                 <SessionChanges session={variant.session} />
                             ) : (
-                                <p className="text-sm text-muted-foreground">{t("orchestration.noChanges")}</p>
+                                <p className={cn(settingType.body, "text-muted-foreground")}>{t("orchestration.noChanges")}</p>
                             )}
                         </CardBody>
                     </Card>

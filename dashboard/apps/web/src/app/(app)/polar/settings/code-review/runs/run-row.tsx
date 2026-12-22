@@ -258,7 +258,7 @@ export function RunRow({
                                 <RichText
                                     value={agentText(t, run.error)}
                                     remoteImages={false}
-                                    className="min-w-0 text-sm [&>*:first-child]:mt-0 [&>*:last-child]:mb-0"
+                                    className={cn(settingType.body, "min-w-0 [&>*:first-child]:mt-0 [&>*:last-child]:mb-0")}
                                 />
                             </div>
                         ) : null}
@@ -412,7 +412,7 @@ function GateSteps({ steps }: { steps: readonly GateStepReport[] }) {
                         ) : null}
                     </span>
                     {step.state === "failed" && step.detail ? (
-                        <pre className="mt-1 max-h-40 overflow-auto overscroll-contain whitespace-pre-wrap rounded-md bg-surface/60 px-2 py-1 text-[0.6875rem] text-danger">
+                        <pre className={cn(settingType.small, "mt-1 max-h-40 overflow-auto overscroll-contain whitespace-pre-wrap rounded-md bg-surface/60 px-2 py-1 text-danger")}>
                             {step.detail}
                         </pre>
                     ) : null}

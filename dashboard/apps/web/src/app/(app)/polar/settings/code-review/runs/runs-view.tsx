@@ -50,7 +50,8 @@ import {
     SearchableSelect,
     Textarea,
     pollWhileVisible,
-    settingType
+    settingType,
+    cn
 } from "@polaris/ui";
 
 /** How often the list is read again: quickly while a run is going, and now and
@@ -204,7 +205,7 @@ export function RunsView({
                     className="flex flex-wrap items-center gap-3 rounded-lg border border-warning-edge bg-warning-soft px-4 py-3"
                 >
                     <Pause className="size-4 shrink-0 text-warning-ink" aria-hidden />
-                    <div className="min-w-0 flex-[1_1_16rem] text-sm">
+                    <div className={cn(settingType.body, "min-w-0 flex-[1_1_16rem]")}>
                         <p className="font-medium text-foreground">{t("runs.paused.title")}</p>
                         <p className="text-muted-foreground">
                             {paused.reason === "credits"
@@ -224,7 +225,7 @@ export function RunsView({
             {runId ? (
                 <Link
                     href="/polar/settings/code-review/runs"
-                    className="w-fit text-sm text-muted-foreground hover:text-foreground hover:underline"
+                    className={cn(settingType.body, "w-fit text-muted-foreground hover:text-foreground hover:underline")}
                 >
                     {t("runs.showAll")}
                 </Link>
@@ -367,7 +368,7 @@ function StartRunDialog({ repos, onClose, onStarted }: { repos: string[]; onClos
                 </DialogHeader>
                 <div className="space-y-4">
                     <div className="space-y-1">
-                        <label className="text-sm font-medium">
+                        <label className={cn(settingType.body, "font-medium")}>
                             {t("sessions.form.repository")}
                         </label>
                         <SearchableSelect
@@ -382,7 +383,7 @@ function StartRunDialog({ repos, onClose, onStarted }: { repos: string[]; onClos
                         />
                     </div>
                     <div className="space-y-1">
-                        <label className="text-sm font-medium">{t("runs.what")}</label>
+                        <label className={cn(settingType.body, "font-medium")}>{t("runs.what")}</label>
                         <Textarea
                             rows={5}
                             value={prompt}
@@ -393,7 +394,7 @@ function StartRunDialog({ repos, onClose, onStarted }: { repos: string[]; onClos
                     {gap ? (
                         <GithubAppGapNotice gap={gap} checking={pending} onCheckAgain={start} />
                     ) : null}
-                    {error ? <p className="text-sm text-danger">{error}</p> : null}
+                    {error ? <p className={cn(settingType.body, "text-danger")}>{error}</p> : null}
                 </div>
                 <DialogFooter>
                     <Button variant="ghost" onClick={onClose}>
