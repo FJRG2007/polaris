@@ -72,8 +72,11 @@ export function PickFace({
         >
             <span
                 aria-hidden
+                // Flex, not block: a block puts the face in a line box, which
+                // adds the font's descender under it, so the button came out
+                // taller than wide and the tick drawn over it was an oval.
                 className={cn(
-                    "block",
+                    "flex",
                     TURN,
                     box
                         ? "scale-75 opacity-0"
