@@ -69,7 +69,9 @@ export function RepoOverview({
             <Card>
                 <CardBody className="flex min-w-0 items-center gap-3">
                     <div className="flex min-w-0 flex-1 flex-col">
-                        <span className={cn(settingType.body, "font-medium")}>{t("repoPage.reviewSwitch")}</span>
+                        <span className={cn(settingType.body, "font-medium")}>
+                            {t("repoPage.reviewSwitch")}
+                        </span>
                         <span className={settingType.hint}>
                             {on ? t("repoPage.reviewOn") : t("repoPage.reviewOff")}
                         </span>
@@ -100,14 +102,28 @@ export function RepoOverview({
                             href={row.href}
                             className="flex min-w-0 items-center gap-3 px-3 py-2.5 hover:bg-muted/50"
                         >
-                            <span className={cn("w-36 shrink-0 truncate font-medium", settingType.body)} title={row.label}>{row.label}</span>
                             <span
-                                className={cn("min-w-0 flex-1 truncate text-muted-foreground", settingType.body)}
+                                className={cn(
+                                    "w-36 shrink-0 truncate font-medium",
+                                    settingType.body
+                                )}
+                                title={row.label}
+                            >
+                                {row.label}
+                            </span>
+                            <span
+                                className={cn(
+                                    "min-w-0 flex-1 truncate text-muted-foreground",
+                                    settingType.body
+                                )}
                                 title={row.value}
                             >
                                 {row.value}
                             </span>
-                            <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                            <ChevronRight
+                                className="size-4 shrink-0 text-muted-foreground"
+                                aria-hidden
+                            />
                         </Link>
                     </li>
                 ))}
@@ -138,7 +154,10 @@ export function RepoOverview({
                     description={t("repoPage.removeBody")}
                     confirmLabel={t("repoPage.remove")}
                     onConfirm={async () => {
-                        const result = await runAction(() => removeRepoAction({ repoId: repo.id }), setError);
+                        const result = await runAction(
+                            () => removeRepoAction({ repoId: repo.id }),
+                            setError
+                        );
                         if (result?.error) {
                             setError(result.error);
                             setRemoving(false);

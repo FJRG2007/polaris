@@ -79,7 +79,9 @@ export default async function AgentSetupPage() {
                                     )
                                 })}
                             </p>
-                            <p className={cn(settingType.body, "text-muted-foreground")}>{t("setup.readyHint")}</p>
+                            <p className={cn(settingType.body, "text-muted-foreground")}>
+                                {t("setup.readyHint")}
+                            </p>
                         </CardBody>
                     </Card>
                 ) : null}

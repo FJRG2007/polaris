@@ -29,9 +29,15 @@ export default async function CompareVariantsPage({
 
     return (
         <>
-            <PageHeader title={t("orchestration.compareTitle", { title })} description={t("pages.compare")} />
+            <PageHeader
+                title={t("orchestration.compareTitle", { title })}
+                description={t("pages.compare")}
+            />
             <CompareView
-                variants={variants.map((variant, index) => ({ ...variant, session: sessions[index] ?? null }))}
+                variants={variants.map((variant, index) => ({
+                    ...variant,
+                    session: sessions[index] ?? null
+                }))}
             />
         </>
     );

@@ -128,7 +128,10 @@ export async function reviewRunsPage(
             execution: row.execution as AgentExecution,
             poolName: row.execution === "runners" ? (row.repo.pool?.name ?? null) : null,
             state: row.state as AgentRunState,
-            model: names[row.model] ?? compatModelOf(row.model)?.split("/").slice(1).join("/") ?? row.model,
+            model:
+                names[row.model] ??
+                compatModelOf(row.model)?.split("/").slice(1).join("/") ??
+                row.model,
             accountName: row.accountName,
             provider: providerOf(row.model),
             number: row.prNumber ?? row.issueNumber,

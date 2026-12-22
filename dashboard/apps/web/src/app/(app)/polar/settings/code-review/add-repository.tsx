@@ -63,7 +63,9 @@ export function AddRepository({
     // GitLab connects by project id, which the picker's rows do not carry.
     const projects = useRef(new Map<string, number>());
 
-    const rememberProjects = (rows: Array<{ fullName: string; projectId: number | null; private: boolean }>) =>
+    const rememberProjects = (
+        rows: Array<{ fullName: string; projectId: number | null; private: boolean }>
+    ) =>
         rows.map((row) => {
             if (row.projectId !== null) projects.current.set(row.fullName, row.projectId);
             return { fullName: row.fullName, defaultBranch: "", private: row.private };

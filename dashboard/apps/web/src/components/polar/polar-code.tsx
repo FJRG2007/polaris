@@ -48,7 +48,12 @@ import {
 } from "@/lib/polar/agents/code-sources";
 import { CodeModelPicker } from "@/components/polar/code-model-picker";
 import { neighbourSession, useCodeKeys } from "@/components/polar/polar-code-keys";
-import { runConfigCommand, useCodeSteps, useCodeTheme, useWorkflowSettings } from "@/components/polar/polar-display";
+import {
+    runConfigCommand,
+    useCodeSteps,
+    useCodeTheme,
+    useWorkflowSettings
+} from "@/components/polar/polar-display";
 import { StepsOffer, StepsToggle } from "@/components/polar/code-steps-view";
 import { CodeActions } from "@/components/polar/actions/code-actions";
 import { DEFAULT_CODE_STEP_VIEW } from "@/lib/polar/code-steps";
@@ -115,10 +120,12 @@ import * as acpProviders from "@/lib/agents/acp/providers";
 import * as drafts from "@/lib/agents/draft-frames";
 import { automaticChoice, type ModelChoice } from "@/lib/polar/shared";
 import { usePolarUploads } from "@/components/polar/polar-uploads";
-import { POLAR_ATTACHMENT_MOST, POLAR_ATTACHMENT_TYPES, POLAR_COMMAND_PROMPT_MAX } from "@/lib/polar/shared";
 import {
-    type ModelSelectorProvider
-} from "@/components/polar/elements/model-selector";
+    POLAR_ATTACHMENT_MOST,
+    POLAR_ATTACHMENT_TYPES,
+    POLAR_COMMAND_PROMPT_MAX
+} from "@/lib/polar/shared";
+import { type ModelSelectorProvider } from "@/components/polar/elements/model-selector";
 import { PolarComposer, type PolarVoiceKit } from "@/components/polar/polar-composer";
 import { CodeVoiceCall, type VoiceWatch } from "@/components/polar/code-voice-call";
 import type { RealtimeLink } from "@/lib/polar/realtime-link";
@@ -128,7 +135,11 @@ import { useCodeSuggestion } from "@/components/polar/code-suggestion";
 import * as codeCommands from "@/lib/polar/code-commands";
 import * as goals from "@/lib/polar/goals";
 import { goalStateKey, PolarGoalBar } from "@/components/polar/polar-goal";
-import { CommandForm, usePolarCommands, type CommandDraft } from "@/components/polar/polar-commands";
+import {
+    CommandForm,
+    usePolarCommands,
+    type CommandDraft
+} from "@/components/polar/polar-commands";
 import { ContextBar } from "@/components/polar/polar-context";
 import * as codeStatus from "@/lib/polar/code-status";
 import {
@@ -222,13 +233,17 @@ const RepoMemorySection = dynamic(
 
 /** Loaded when somebody asks for the shortcuts: the settings are not needed to read a thread. */
 const ShortcutsDialog = dynamic(
-    () => import("@/components/shortcuts/shortcuts-dialog").then((module) => module.ShortcutsDialog),
+    () =>
+        import("@/components/shortcuts/shortcuts-dialog").then((module) => module.ShortcutsDialog),
     { ssr: false }
 );
 
 /** Loaded after the thread, not with it: its terminal is not needed to read one. */
 const PolarCodeWorkspace = dynamic(
-    () => import("@/components/polar/polar-code-workspace").then((module) => module.PolarCodeWorkspace),
+    () =>
+        import("@/components/polar/polar-code-workspace").then(
+            (module) => module.PolarCodeWorkspace
+        ),
     { ssr: false }
 );
 
@@ -240,15 +255,19 @@ const SessionTools = dynamic(
             import("@/components/agents/sessions/session-pull"),
             import("@/components/agents/sessions/share-button"),
             import("@/components/i18n/client-namespaces")
-        ]).then(([pull, share, i18n]) =>
-            function SessionTools({ session }: { session: SessionView }) {
-                return (
-                    <i18n.ClientMessages namespaces={["agents"]} fallback={null}>
-                        {session.pullRequest ? <pull.SessionPull session={session} /> : null}
-                        <share.SessionShareButton sessionId={session.id} title={session.title} />
-                    </i18n.ClientMessages>
-                );
-            }
+        ]).then(
+            ([pull, share, i18n]) =>
+                function SessionTools({ session }: { session: SessionView }) {
+                    return (
+                        <i18n.ClientMessages namespaces={["agents"]} fallback={null}>
+                            {session.pullRequest ? <pull.SessionPull session={session} /> : null}
+                            <share.SessionShareButton
+                                sessionId={session.id}
+                                title={session.title}
+                            />
+                        </i18n.ClientMessages>
+                    );
+                }
         ),
     { ssr: false }
 );
@@ -483,8 +502,9 @@ export function usePolarCode({ enabled = true }: { enabled?: boolean } = {}): Po
             const retitle = (value: string) =>
                 setRows(
                     (current) =>
-                        current?.map((each) => (each.id === id ? { ...each, title: value } : each)) ??
-                        null
+                        current?.map((each) =>
+                            each.id === id ? { ...each, title: value } : each
+                        ) ?? null
                 );
             retitle(title);
             const ok = await edit({ action: "rename", sessionId: id, title });
@@ -633,11 +653,16 @@ function useCodeChoices(canStart: boolean) {
                 // ("New task") brings its own pick.
                 const legacy = readStored(AGENT_KEY) ?? "";
                 const stored = readStoredPick(readStored(CODE_PICK_STORAGE_KEY));
-                const migrated = migrateStoredAgent(legacy, loaded.code?.sources ?? [], loaded.code?.personas ?? []);
+                const migrated = migrateStoredAgent(
+                    legacy,
+                    loaded.code?.sources ?? [],
+                    loaded.code?.personas ?? []
+                );
                 const opened = legacy.startsWith("agent:") ? migrated : null;
                 setPersona((current) => current ?? opened?.persona ?? null);
                 setPick(
-                    (current) => current ?? opened?.pick ?? stored ?? migrated.pick ?? AUTOMATIC_PICK
+                    (current) =>
+                        current ?? opened?.pick ?? stored ?? migrated.pick ?? AUTOMATIC_PICK
                 );
                 if (!stored && migrated.pick) {
                     writeStored(CODE_PICK_STORAGE_KEY, JSON.stringify(migrated.pick));
@@ -1100,7 +1125,9 @@ function CodeStart({
     // only while the task runs on this computer, and picking one moves it there.
     const thisComputer = useThisComputer();
     const here = thisComputer.computer;
-    const hereOnline = Boolean(here && computers?.some((computer) => computer.id === here.runnerId && computer.online));
+    const hereOnline = Boolean(
+        here && computers?.some((computer) => computer.id === here.runnerId && computer.online)
+    );
     const [folderPick, setFolderPick] = useState<string | null>(null);
     const chooseFolder = (next: string | null) => {
         setFolderPick(next);
@@ -1139,7 +1166,8 @@ function CodeStart({
             if (command === "help") return setPrompt("/");
             if (command === "resume") return onHistory();
             if (command === "model") return setModelOpen(true);
-            if (command === "hooks") return settingsPath.openFromChat((href) => router.push(href), "hooks");
+            if (command === "hooks")
+                return settingsPath.openFromChat((href) => router.push(href), "hooks");
             if (command === "config") {
                 return void runConfigCommand(rest, t as never).then((done) =>
                     done.kind === "open"
@@ -1197,7 +1225,8 @@ function CodeStart({
           ? { cli: POLAR_RUNTIME, accountId: null, useMachineLogin: false, modelChoice: null }
           : null;
     const polar = resolved?.cli === POLAR_RUNTIME;
-    const localFolder = !polar && hereOnline && here && computerId === here.runnerId ? folderPick : null;
+    const localFolder =
+        !polar && hereOnline && here && computerId === here.runnerId ? folderPick : null;
     // This task's engine override, when one is picked and can run the model;
     // the server resolves it again with the person's own setting.
     const engineOverride =
@@ -1209,9 +1238,7 @@ function CodeStart({
                   undefined,
                   placeOf(codePlaceTarget(computers, computerId)).place,
                   computers?.find((entry) => entry.id === computerId)?.native ?? false
-              ).find(
-                  (option) => option.id === engine && option.disabled === null
-              )?.id ?? null)
+              ).find((option) => option.id === engine && option.disabled === null)?.id ?? null)
             : null;
     const tool =
         resolved && !polar
@@ -1221,7 +1248,8 @@ function CodeStart({
             : null;
     // Only a tool whose questions are answered from here is given a mode.
     const asksMode = tool !== null && core.takesPermissionMode(tool);
-    const offersChat = tool !== null && acpProviders.chatAvailable(tool, computerId ? "computer" : "local");
+    const offersChat =
+        tool !== null && acpProviders.chatAvailable(tool, computerId ? "computer" : "local");
     const model: ModelChoice | null = polar
         ? auto
             ? automaticChoice()
@@ -1253,7 +1281,8 @@ function CodeStart({
      *  kept on the session from its creation. */
     const startGoal = (rest: string) => {
         const asked = goals.parseGoalCommand(rest);
-        if (asked.kind === "too_long") return setError(t("goal.tooLong", { max: goals.GOAL_CONDITION_MAX }));
+        if (asked.kind === "too_long")
+            return setError(t("goal.tooLong", { max: goals.GOAL_CONDITION_MAX }));
         if (asked.kind !== "set") return setError(t("goal.none"));
         // A task Polar answers itself has no session to keep a goal on.
         if (polar) {
@@ -1323,7 +1352,9 @@ function CodeStart({
                             localFolder: localFolder ?? "",
                             // Only a task in Polaris's own container takes one.
                             environmentId:
-                                computerId || localFolder ? null : environmentField(environmentPick),
+                                computerId || localFolder
+                                    ? null
+                                    : environmentField(environmentPick),
                             sharedHome: false,
                             baseRef: workspace || localFolder ? "" : baseRef.trim(),
                             prompt: text,
@@ -1332,7 +1363,8 @@ function CodeStart({
                             permissionMode: asksMode ? mode : null,
                             surface: offersChat ? surface : "terminal",
                             effort: tool && core.agentEffortLevels(tool).length > 0 ? effort : null,
-                            issueNumber: workspace || localFolder ? null : (started.issue?.number ?? null),
+                            issueNumber:
+                                workspace || localFolder ? null : (started.issue?.number ?? null),
                             skill: started.skill,
                             // Code in Polar is the harness's work: Enigma on, the
                             // rest following the repository and the instance.
@@ -1392,7 +1424,10 @@ function CodeStart({
 
     const shownError = error ?? choicesError;
     return (
-        <div className="flex min-w-0 flex-col gap-2" aria-busy={pending || sent !== null || undefined}>
+        <div
+            className="flex min-w-0 flex-col gap-2"
+            aria-busy={pending || sent !== null || undefined}
+        >
             {sent !== null ? (
                 <div className="flex min-w-0 flex-col gap-3 pb-2">
                     <Message from="user">
@@ -1400,66 +1435,85 @@ function CodeStart({
                             <p className="whitespace-pre-wrap">{sent}</p>
                         </MessageContent>
                     </Message>
-                    <div role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <div
+                        role="status"
+                        className="flex items-center gap-2 text-sm text-muted-foreground"
+                    >
                         <ThinkingOrb state="breathing" size={20} decorative />
                         <Shimmer>{t("code.starting")}</Shimmer>
                     </div>
                 </div>
             ) : null}
             <div className="relative">
-            {slash.list}
-            <PolarComposer
-                textareaProps={slash.textareaProps}
-                kit={voiceKit}
-                notice={parts.notice}
-                onNotice={parts.setNotice}
-                inputId={inputId}
-                label={t("code.promptLabel")}
-                value={prompt}
-                onValueChange={setPrompt}
-                placeholder={t("code.placeholder")}
-                disabled={!canStart || busy}
-                maxLength={PROMPT_MAX}
-                onSubmit={() => submit()}
-                sendable={!polar && issue !== null}
-                picker={
-                    canStart || pending ? (
-                        <>
-                            <CodeModelPicker
-                                sources={sources}
-                                problems={choices?.code?.problems ?? null}
-                                value={current}
-                                onChange={onPick}
-                                automatic={polarSources.length > 0}
-                                disabled={busy || pending}
-                                open={modelOpen}
-                                onOpenChange={setModelOpen}
-                                effort={tool ? codeEffort(tool, effort, chooseEffort, t) : null}
-                            />
-                            <CodeStartOptions
-                                mode={asksMode ? { value: mode, onChange: chooseMode } : null}
-                                surface={offersChat ? { value: surface, onChange: chooseSurface } : null}
-                                engine={
-                                    tool && runOn ? { source: runOn, value: engineOverride, onChange: setEngine } : null
-                                }
-                                place={
-                                    !polar ? { computers, value: computerId, onChange: choosePlace } : null
-                                }
-                                disabled={busy || pending}
-                            />
-                        </>
-                    ) : null
-                }
-                attach={parts.attach}
-                voiceMode={parts.voiceMode}
-                submit={{
-                    busy: false,
-                    disabled: !ready || busy,
-                    sendLabel: polar ? t("actions.send") : t("code.start"),
-                    stopLabel: t("code.start"),
-                    onStop: () => undefined
-                }}
-            />
+                {slash.list}
+                <PolarComposer
+                    textareaProps={slash.textareaProps}
+                    kit={voiceKit}
+                    notice={parts.notice}
+                    onNotice={parts.setNotice}
+                    inputId={inputId}
+                    label={t("code.promptLabel")}
+                    value={prompt}
+                    onValueChange={setPrompt}
+                    placeholder={t("code.placeholder")}
+                    disabled={!canStart || busy}
+                    maxLength={PROMPT_MAX}
+                    onSubmit={() => submit()}
+                    sendable={!polar && issue !== null}
+                    picker={
+                        canStart || pending ? (
+                            <>
+                                <CodeModelPicker
+                                    sources={sources}
+                                    problems={choices?.code?.problems ?? null}
+                                    value={current}
+                                    onChange={onPick}
+                                    automatic={polarSources.length > 0}
+                                    disabled={busy || pending}
+                                    open={modelOpen}
+                                    onOpenChange={setModelOpen}
+                                    effort={tool ? codeEffort(tool, effort, chooseEffort, t) : null}
+                                />
+                                <CodeStartOptions
+                                    mode={asksMode ? { value: mode, onChange: chooseMode } : null}
+                                    surface={
+                                        offersChat
+                                            ? { value: surface, onChange: chooseSurface }
+                                            : null
+                                    }
+                                    engine={
+                                        tool && runOn
+                                            ? {
+                                                  source: runOn,
+                                                  value: engineOverride,
+                                                  onChange: setEngine
+                                              }
+                                            : null
+                                    }
+                                    place={
+                                        !polar
+                                            ? {
+                                                  computers,
+                                                  value: computerId,
+                                                  onChange: choosePlace
+                                              }
+                                            : null
+                                    }
+                                    disabled={busy || pending}
+                                />
+                            </>
+                        ) : null
+                    }
+                    attach={parts.attach}
+                    voiceMode={parts.voiceMode}
+                    submit={{
+                        busy: false,
+                        disabled: !ready || busy,
+                        sendLabel: polar ? t("actions.send") : t("code.start"),
+                        stopLabel: t("code.start"),
+                        onStop: () => undefined
+                    }}
+                />
             </div>
             {/* Drawn from the first paint, switched off until access and the
                 choices are read, so nothing under the composer moves when they
@@ -1506,7 +1560,11 @@ function CodeStart({
                     {/* A skill is picked with "/" in the box; once picked it shows
                         here only to say so and to be removed. */}
                     {skill !== null ? (
-                        <CodeSkillTag skill={skill} onClear={() => setSkill(null)} disabled={busy} />
+                        <CodeSkillTag
+                            skill={skill}
+                            onClear={() => setSkill(null)}
+                            disabled={busy}
+                        />
                     ) : null}
                     {(choices?.code?.personas.length ?? 0) > 0 ? (
                         <CodePersonaChip
@@ -1515,7 +1573,9 @@ function CodeStart({
                             onPersona={(id) => {
                                 onPersona(id);
                                 // An agent set up on a model opens on it.
-                                const chosen = choices?.code?.personas.find((entry) => entry.id === id);
+                                const chosen = choices?.code?.personas.find(
+                                    (entry) => entry.id === id
+                                );
                                 if (chosen?.pick) onPick(chosen.pick);
                             }}
                             disabled={busy}
@@ -1537,7 +1597,10 @@ function CodeStart({
                     {choices.githubConnected === false ? (
                         <>
                             {t("code.noGithub")}{" "}
-                            <Link href="/account/connections" className="text-primary hover:underline">
+                            <Link
+                                href="/account/connections"
+                                className="text-primary hover:underline"
+                            >
                                 {t("code.connectGithub")}
                             </Link>
                         </>
@@ -1565,7 +1628,9 @@ function CodeStart({
                     checking={connecting}
                 />
             ) : null}
-            {gap ? <GithubAppGapNotice gap={gap} onCheckAgain={() => submit()} checking={busy} /> : null}
+            {gap ? (
+                <GithubAppGapNotice gap={gap} onCheckAgain={() => submit()} checking={busy} />
+            ) : null}
             {shownError ? <Notice error>{shownError}</Notice> : null}
         </div>
     );
@@ -1623,7 +1688,9 @@ function CodeThread({
     // The files, the changes and the terminal, beside the thread.
     const [workspace, setWorkspace] = useState(false);
     // The pane the composer's "+" asked for, stamped so asking twice still moves it.
-    const [workspacePane, setWorkspacePane] = useState<{ pane: WorkspacePane; at: number } | null>(null);
+    const [workspacePane, setWorkspacePane] = useState<{ pane: WorkspacePane; at: number } | null>(
+        null
+    );
     const [failed, setFailed] = useState(false);
     const [reply, setReply] = useState("");
     // The "/context" card, open until closed.
@@ -1644,7 +1711,10 @@ function CodeThread({
     const parts = useCodeComposerParts(
         busy,
         thread?.canManage && thread.session.live
-            ? { disabled: busy || call !== null, onOpen: () => onCall({ greeting: null, watching: [] }) }
+            ? {
+                  disabled: busy || call !== null,
+                  onOpen: () => onCall({ greeting: null, watching: [] })
+              }
             : null,
         // A stopped session takes a typed message, which starts it again; a
         // call needs it up first.
@@ -1714,7 +1784,10 @@ function CodeThread({
     const answers = useMemo(
         () =>
             (thread?.entries ?? [])
-                .filter((entry) => entry.type === "message" && entry.role !== "user" && entry.role !== "system")
+                .filter(
+                    (entry) =>
+                        entry.type === "message" && entry.role !== "user" && entry.role !== "system"
+                )
                 .map((entry) => entry.text),
         [thread]
     );
@@ -1774,7 +1847,11 @@ function CodeThread({
         if (prompt.length > PROMPT_MAX) return setError(t("code.pick.tooLong"));
         setError(null);
         setInfo(null);
-        setSent({ text, said, during: thread?.session.live === true && thread.session.state === "working" });
+        setSent({
+            text,
+            said,
+            during: thread?.session.live === true && thread.session.state === "working"
+        });
         setReply("");
         if (carried.length > 0) setPicks([]);
         startTransition(() => {
@@ -1786,11 +1863,14 @@ function CodeThread({
                               sessionId,
                               condition: text
                           })
-                        : postCode<{ error?: string; queued?: boolean; denied?: boolean }>("/api/polar/code/prompt", {
-                              sessionId,
-                              text: prompt,
-                              attachments
-                          }),
+                        : postCode<{ error?: string; queued?: boolean; denied?: boolean }>(
+                              "/api/polar/code/prompt",
+                              {
+                                  sessionId,
+                                  text: prompt,
+                                  attachments
+                              }
+                          ),
                 setError
             ).then((result) => {
                 // Refused: the message goes back where it was typed.
@@ -1806,7 +1886,8 @@ function CodeThread({
                 if (result.queued) setSent(null);
                 // It answered the agent's open request instead: say so, as
                 // that request's card is gone.
-                if ("denied" in result && result.denied) setInfo(t("code.permission.deniedByMessage"));
+                if ("denied" in result && result.denied)
+                    setInfo(t("code.permission.deniedByMessage"));
                 if (!goal) parts.uploads.clear();
                 read();
             });
@@ -1817,10 +1898,15 @@ function CodeThread({
         setError(null);
         startTransition(() => {
             void runAction(
-                () => postCode<{ error?: string }>("/api/polar/code/goal", { action: "clear", sessionId }),
+                () =>
+                    postCode<{ error?: string }>("/api/polar/code/goal", {
+                        action: "clear",
+                        sessionId
+                    }),
                 setError
             ).then((result) => {
-                if (!result || result.error) return setError(result?.error ?? t("goal.clearFailed"));
+                if (!result || result.error)
+                    return setError(result?.error ?? t("goal.clearFailed"));
                 setInfo(t("goal.cleared"));
                 read();
             });
@@ -1830,7 +1916,8 @@ function CodeThread({
     /** `/goal`: shown by its bar, cleared, or set and sent as the next turn. */
     const goalCommand = (rest: string) => {
         const asked = goals.parseGoalCommand(rest);
-        if (asked.kind === "too_long") return setError(t("goal.tooLong", { max: goals.GOAL_CONDITION_MAX }));
+        if (asked.kind === "too_long")
+            return setError(t("goal.tooLong", { max: goals.GOAL_CONDITION_MAX }));
         if (asked.kind === "set") return sendText(asked.condition, { goal: true });
         if (!thread?.goal) return setInfo(t("goal.none"));
         if (asked.kind === "clear") return clearGoal();
@@ -1901,7 +1988,8 @@ function CodeThread({
         // (Polaris's own agent answers one itself, out of the conversation).
         if (command === "btw" && !(cli && codeCommands.forwardedText(command, rest, cli)))
             return setInfo(t("slash.code.btwHere"));
-        if (command === "hooks") return settingsPath.openFromChat((href) => router.push(href), "hooks");
+        if (command === "hooks")
+            return settingsPath.openFromChat((href) => router.push(href), "hooks");
         if (command === "config") {
             return void runConfigCommand(rest, t as never).then((done) =>
                 done.kind === "open"
@@ -1920,7 +2008,11 @@ function CodeThread({
         if (command === "context") return setShowContext(true);
         if (command === "export") {
             const format = rest.toLowerCase() === "jsonl" ? "jsonl" : "md";
-            return downloadTranscript(sessionId, format, t(format === "jsonl" ? "code.export.jsonl" : "code.export.markdown"));
+            return downloadTranscript(
+                sessionId,
+                format,
+                t(format === "jsonl" ? "code.export.jsonl" : "code.export.markdown")
+            );
         }
         if (command === "rename") {
             if (!rest) return setReply("/rename ");
@@ -1966,7 +2058,9 @@ function CodeThread({
     // takes one, on a session that picked one (otherwise the place and Enigma
     // decided, and Polaris does not know the mode in force).
     const liveMode =
-        cli && core.takesPermissionMode(cli) && thread?.session.live ? (thread.view.permissionMode ?? null) : null;
+        cli && core.takesPermissionMode(cli) && thread?.session.live
+            ? (thread.view.permissionMode ?? null)
+            : null;
     const changeMode = (mode: core.SessionPermissionMode) => {
         setError(null);
         startTransition(() => {
@@ -1990,7 +2084,8 @@ function CodeThread({
         setError(null);
         startTransition(() => {
             void runAction(
-                () => postCode<{ error?: string }>("/api/polar/code/surface", { sessionId, surface }),
+                () =>
+                    postCode<{ error?: string }>("/api/polar/code/surface", { sessionId, surface }),
                 setError
             ).then((result) => {
                 if (result?.error) setError(result.error);
@@ -2027,19 +2122,27 @@ function CodeThread({
         : null;
     // The account, changeable while it runs, for a session that signs in with
     // a stored account rather than its machine's own login.
-    const liveAccount = Boolean(thread?.session.live && thread.canManage && !thread.view.useMachineLogin);
+    const liveAccount = Boolean(
+        thread?.session.live && thread.canManage && !thread.view.useMachineLogin
+    );
     // Another agent or model, for a session on Polaris with a branch to carry
     // the work on - running, still starting or ended: the same checks the
     // switch makes on the server.
     const liveSwitch = canSwitchAgent(thread ?? null);
     // The effort, changeable while it runs, for a tool with an effort command.
-    const liveEffort = Boolean(cli && core.agentEffortLevels(cli).length > 0 && thread?.session.live);
+    const liveEffort = Boolean(
+        cli && core.agentEffortLevels(cli).length > 0 && thread?.session.live
+    );
     const changeEffort = (next: core.AgentEffortLevel) => {
         if (next === view?.effort) return;
         setError(null);
         startTransition(() => {
             void runAction(
-                () => postCode<{ error?: string }>("/api/polar/code/effort", { sessionId, effort: next }),
+                () =>
+                    postCode<{ error?: string }>("/api/polar/code/effort", {
+                        sessionId,
+                        effort: next
+                    }),
                 setError
             ).then((result) => {
                 if (result?.error) setError(result.error);
@@ -2052,7 +2155,11 @@ function CodeThread({
         setError(null);
         startTransition(() => {
             void runAction(
-                () => postCode<{ error?: string }>("/api/polar/code/model", { sessionId, model: next.model }),
+                () =>
+                    postCode<{ error?: string }>("/api/polar/code/model", {
+                        sessionId,
+                        model: next.model
+                    }),
                 setError
             ).then((result) => {
                 if (result?.error) setError(result.error);
@@ -2066,7 +2173,10 @@ function CodeThread({
     // How the agent's steps show: the person's pick, compact until they make one.
     const stepsPick = useCodeSteps();
     const stepView = stepsPick ?? DEFAULT_CODE_STEP_VIEW;
-    const hasSteps = useMemo(() => (thread?.entries ?? []).some((entry) => entry.type === "tool"), [thread]);
+    const hasSteps = useMemo(
+        () => (thread?.entries ?? []).some((entry) => entry.type === "tool"),
+        [thread]
+    );
     // The places a stopped session can be continued on, read once it stopped.
     const places = useCodeComputers(!live && !!thread?.canManage && canPrompt);
     // The agent mid-turn draws its steps moving; a message on its way to it
@@ -2082,7 +2192,8 @@ function CodeThread({
     // steer it, while it is open and between turns.
     const retry = useMemo(() => codeRetryOf(thread?.entries ?? []), [thread]);
     const canRetry = live && !!thread?.canManage && canPrompt && !busy && !turning && !pending;
-    const askAgain = () => retry.ask && sendText(parseVoiceDelegation(retry.ask.text) ?? retry.ask.text);
+    const askAgain = () =>
+        retry.ask && sendText(parseVoiceDelegation(retry.ask.text) ?? retry.ask.text);
     useEffect(() => () => answerActions.stopReading(), []);
     const answerMarks = answerActions.useAnswerMarks({ session: sessionId });
     // Polaris's own agent keeps the files of each turn (`/rewind`): a message
@@ -2096,7 +2207,10 @@ function CodeThread({
         });
         if (!ok) return;
         const users = (thread?.entries ?? []).filter(
-            (other) => other.type === "message" && other.role === "user" && other.text.trim() === entry.text.trim()
+            (other) =>
+                other.type === "message" &&
+                other.role === "user" &&
+                other.text.trim() === entry.text.trim()
         );
         // The same prompt sent again later: which one, counted from the newest.
         const nth = users.length - users.indexOf(entry);
@@ -2104,12 +2218,17 @@ function CodeThread({
     };
     const messageActions = (entry: PolarCodeEntry): CodeMessageActions => ({
         onCompose: setReply,
-        ...(rewinds && entry.role === "user" && !entry.text.trim().startsWith("/") ? { onRewind: () => void rewindTo(entry) } : {}),
+        ...(rewinds && entry.role === "user" && !entry.text.trim().startsWith("/")
+            ? { onRewind: () => void rewindTo(entry) }
+            : {}),
         onResend: canRetry && entry === retry.ask ? askAgain : undefined,
         onRegenerate: canRetry && entry === retry.answer ? askAgain : undefined,
         onSaveCommand: () =>
             setCommandDraft({
-                prompt: (parseVoiceDelegation(entry.text) ?? entry.text).slice(0, POLAR_COMMAND_PROMPT_MAX)
+                prompt: (parseVoiceDelegation(entry.text) ?? entry.text).slice(
+                    0,
+                    POLAR_COMMAND_PROMPT_MAX
+                )
             }),
         speech: voiceKit.voice.speech,
         payer: voiceKit.payer,
@@ -2148,7 +2267,11 @@ function CodeThread({
     /** Change the queue: edit or take back a message (text, or null), move
      *  one, send one now, or stop the turn and take every typed one back. */
     const changeQueued = (id: string, text: string | null) =>
-        queueAction(text === null ? { action: "remove", sessionId, id } : { action: "edit", sessionId, id, text });
+        queueAction(
+            text === null
+                ? { action: "remove", sessionId, id }
+                : { action: "edit", sessionId, id, text }
+        );
     const queueAction = (
         body:
             | { action: "edit"; sessionId: string; id: string; text: string }
@@ -2159,7 +2282,11 @@ function CodeThread({
         setError(null);
         startTransition(() => {
             void runAction(
-                () => postCode<{ text?: string; gone?: boolean; error?: string }>("/api/polar/code/queue", body),
+                () =>
+                    postCode<{ text?: string; gone?: boolean; error?: string }>(
+                        "/api/polar/code/queue",
+                        body
+                    ),
                 setError
             ).then((result) => {
                 if (result?.error) setError(result.error);
@@ -2177,7 +2304,11 @@ function CodeThread({
 
     // The subagents the last prompt started, against what it allows: a
     // number typed in it, else the person's size guideline (`sizing.ts`).
-    const lastPrompt = thread ? [...thread.entries].reverse().find((entry) => entry.type === "message" && entry.role === "user") : undefined;
+    const lastPrompt = thread
+        ? [...thread.entries]
+              .reverse()
+              .find((entry) => entry.type === "message" && entry.role === "user")
+        : undefined;
     const promptSince = lastPrompt ? Date.parse(lastPrompt.at) : 0;
     const agentCounter =
         thread && (thread.subagents ?? []).length > 0
@@ -2216,17 +2347,27 @@ function CodeThread({
     // A stopped session keeps its reply box, like any chat: what is sent there
     // starts it again on its own conversation (`reopenSessionAs`). Only work
     // still held in its kept container cannot start again yet.
-    const reopenable = Boolean(thread?.canManage && canPrompt && thread.view.work?.state !== "kept");
+    const reopenable = Boolean(
+        thread?.canManage && canPrompt && thread.view.work?.state !== "kept"
+    );
     const dock = !thread ? null : !live && !reopenable ? (
         <div className="flex min-w-0 flex-col gap-2">
             <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
                 <Notice>{t("code.ended")}</Notice>
                 {thread.canManage && canPrompt ? (
                     <div className="flex min-w-0 flex-wrap items-center gap-2">
-                        <Button type="button" size="sm" variant="outline" onClick={() => carryOn()} disabled={busy}>
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => carryOn()}
+                            disabled={busy}
+                        >
                             {t("code.continue")}
                         </Button>
-                        <span className="text-muted-foreground text-xs">{t("code.place.continueOn")}</span>
+                        <span className="text-muted-foreground text-xs">
+                            {t("code.place.continueOn")}
+                        </span>
                         <CodePlacePicker
                             computers={places}
                             value={thread.view.runnerId ?? thread.view.hostId ?? null}
@@ -2250,7 +2391,13 @@ function CodeThread({
                             ? ` ${t("code.queued.position", { position: thread.queued.position })}`
                             : ""}
                     </Notice>
-                    <Button type="button" size="sm" variant="outline" onClick={cancelQueued} disabled={busy}>
+                    <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={cancelQueued}
+                        disabled={busy}
+                    >
                         {t("code.queued.cancel")}
                     </Button>
                 </div>
@@ -2313,9 +2460,13 @@ function CodeThread({
                 disabled={busy}
                 onEdit={(id, text) => changeQueued(id, text)}
                 onTakeBack={(id) => changeQueued(id, null)}
-                onMove={(id, direction) => queueAction({ action: "move", sessionId, id, direction })}
+                onMove={(id, direction) =>
+                    queueAction({ action: "move", sessionId, id, direction })
+                }
                 onSendNow={canStop ? (id) => queueAction({ action: "now", sessionId, id }) : null}
-                onStopAll={canStop && turning ? () => queueAction({ action: "stop", sessionId }) : null}
+                onStopAll={
+                    canStop && turning ? () => queueAction({ action: "stop", sessionId }) : null
+                }
             />
             {thread.context ? (
                 // How full the agent's own conversation is: the tool compacts it
@@ -2345,42 +2496,44 @@ function CodeThread({
                     onEnd={() => onCall(null)}
                 />
             ) : null}
-            <PickedChips picks={picks} onRemove={(index) => setPicks((list) => list.filter((_, at) => at !== index))} />
+            <PickedChips
+                picks={picks}
+                onRemove={(index) => setPicks((list) => list.filter((_, at) => at !== index))}
+            />
             <div className="relative">
-            {slash.list}
-            <PolarComposer
-                textareaProps={{
-                    ...slash.textareaProps,
-                    onKeyDown: suggestion.onKeyDown(slash.textareaProps.onKeyDown),
-                    "aria-describedby": suggestion.describedBy
-                }}
-                beforeInput={suggestion.beforeInput}
-                kit={voiceKit}
-                inCall={call !== null}
-                notice={parts.notice}
-                onNotice={parts.setNotice}
-                inputId={inputId}
-                label={t("code.reply")}
-                value={reply}
-                onValueChange={setReply}
-                placeholder={suggestion.placeholder(t("code.reply"))}
-                disabled={busy}
-                maxLength={PROMPT_MAX}
-                onSubmit={send}
-                views={
-                    thread?.canManage
-                        ? (
-                              [
-                                  ["files", FolderTree],
-                                  ["preview", Globe],
-                                  ...(thread.view.place === "local"
-                                      ? ([["browser", MousePointer2]] as const)
-                                      : []),
-                                  ["changes", GitCompare],
-                                  ["terminal", SquareTerminal]
-                              ] as const
-                          ).map(
-                              ([pane, Icon]): PlusMenuView => ({
+                {slash.list}
+                <PolarComposer
+                    textareaProps={{
+                        ...slash.textareaProps,
+                        onKeyDown: suggestion.onKeyDown(slash.textareaProps.onKeyDown),
+                        "aria-describedby": suggestion.describedBy
+                    }}
+                    beforeInput={suggestion.beforeInput}
+                    kit={voiceKit}
+                    inCall={call !== null}
+                    notice={parts.notice}
+                    onNotice={parts.setNotice}
+                    inputId={inputId}
+                    label={t("code.reply")}
+                    value={reply}
+                    onValueChange={setReply}
+                    placeholder={suggestion.placeholder(t("code.reply"))}
+                    disabled={busy}
+                    maxLength={PROMPT_MAX}
+                    onSubmit={send}
+                    views={
+                        thread?.canManage
+                            ? (
+                                  [
+                                      ["files", FolderTree],
+                                      ["preview", Globe],
+                                      ...(thread.view.place === "local"
+                                          ? ([["browser", MousePointer2]] as const)
+                                          : []),
+                                      ["changes", GitCompare],
+                                      ["terminal", SquareTerminal]
+                                  ] as const
+                              ).map(([pane, Icon]): PlusMenuView => ({
                                   id: pane,
                                   label: t(`code.pane.${pane}`),
                                   icon: <Icon />,
@@ -2388,85 +2541,101 @@ function CodeThread({
                                       setWorkspacePane({ pane, at: Date.now() });
                                       setWorkspace(true);
                                   }
-                              })
-                          )
-                        : undefined
-                }
-                picker={
-                    liveSource || liveMode || liveEffort || liveAccount || liveSurface || liveSwitch ? (
-                        <>
-                            {/* Both dialogs speak the Agents app's words, which the
+                              }))
+                            : undefined
+                    }
+                    picker={
+                        liveSource ||
+                        liveMode ||
+                        liveEffort ||
+                        liveAccount ||
+                        liveSurface ||
+                        liveSwitch ? (
+                            <>
+                                {/* Both dialogs speak the Agents app's words, which the
                                 shell does not hand to Polar (BUG-0037). */}
-                            {liveSwitch ? (
-                                <ClientMessages namespaces={["agents"]} fallback={null}>
-                                    <CodeAgentSwitch
-                                        sessionId={sessionId}
+                                {liveSwitch ? (
+                                    <ClientMessages namespaces={["agents"]} fallback={null}>
+                                        <CodeAgentSwitch
+                                            sessionId={sessionId}
+                                            disabled={busy}
+                                            onSwitched={onOpen}
+                                            onError={setError}
+                                        />
+                                    </ClientMessages>
+                                ) : null}
+                                {liveAccount ? (
+                                    <ClientMessages namespaces={["agents"]} fallback={null}>
+                                        <CodeAccountSwitch
+                                            sessionId={sessionId}
+                                            disabled={busy}
+                                            onSwitched={read}
+                                            onError={setError}
+                                        />
+                                    </ClientMessages>
+                                ) : null}
+                                {liveSource ? (
+                                    <CodeModelPicker
+                                        sources={[liveSource]}
+                                        value={livePick}
+                                        onChange={changeModel}
+                                        automatic={false}
                                         disabled={busy}
-                                        onSwitched={onOpen}
-                                        onError={setError}
+                                        open={modelOpen}
+                                        onOpenChange={setModelOpen}
+                                        effort={
+                                            liveEffort && cli
+                                                ? codeEffort(
+                                                      cli,
+                                                      view?.effort ?? null,
+                                                      changeEffort,
+                                                      t
+                                                  )
+                                                : null
+                                        }
                                     />
-                                </ClientMessages>
-                            ) : null}
-                            {liveAccount ? (
-                                <ClientMessages namespaces={["agents"]} fallback={null}>
-                                    <CodeAccountSwitch
-                                        sessionId={sessionId}
+                                ) : null}
+                                {liveMode ? (
+                                    <PermissionModePicker
+                                        value={liveMode}
+                                        onChange={changeMode}
                                         disabled={busy}
-                                        onSwitched={read}
-                                        onError={setError}
                                     />
-                                </ClientMessages>
-                            ) : null}
-                            {liveSource ? (
-                                <CodeModelPicker
-                                    sources={[liveSource]}
-                                    value={livePick}
-                                    onChange={changeModel}
-                                    automatic={false}
-                                    disabled={busy}
-                                    open={modelOpen}
-                                    onOpenChange={setModelOpen}
-                                    effort={liveEffort && cli ? codeEffort(cli, view?.effort ?? null, changeEffort, t) : null}
-                                />
-                            ) : null}
-                            {liveMode ? (
-                                <PermissionModePicker value={liveMode} onChange={changeMode} disabled={busy} />
-                            ) : null}
-                            {liveSurface ? (
-                                <SessionSurfacePicker
-                                    value={liveSurface}
-                                    onChange={changeSurface}
-                                    disabled={busy}
-                                />
-                            ) : null}
-                        </>
-                    ) : null
-                }
-                attach={parts.attach}
-                voiceMode={parts.voiceMode}
-                submit={{
-                    // Mid-turn with nothing typed the button stops the turn, as
-                    // in Chat; with words in the box it sends them (queued).
-                    busy: canStop && turning && !reply.trim(),
-                    disabled:
-                        !reply.trim() || busy || parts.uploads.uploading || parts.uploads.failed,
-                    sendLabel: t("code.send"),
-                    stopLabel: t("code.queue.stopTurn"),
-                    onStop: stopTurn,
-                    stopping,
-                    stoppingLabel: t("actions.stopping")
-                }}
-            />
+                                ) : null}
+                                {liveSurface ? (
+                                    <SessionSurfacePicker
+                                        value={liveSurface}
+                                        onChange={changeSurface}
+                                        disabled={busy}
+                                    />
+                                ) : null}
+                            </>
+                        ) : null
+                    }
+                    attach={parts.attach}
+                    voiceMode={parts.voiceMode}
+                    submit={{
+                        // Mid-turn with nothing typed the button stops the turn, as
+                        // in Chat; with words in the box it sends them (queued).
+                        busy: canStop && turning && !reply.trim(),
+                        disabled:
+                            !reply.trim() ||
+                            busy ||
+                            parts.uploads.uploading ||
+                            parts.uploads.failed,
+                        sendLabel: t("code.send"),
+                        stopLabel: t("code.queue.stopTurn"),
+                        onStop: stopTurn,
+                        stopping,
+                        stoppingLabel: t("actions.stopping")
+                    }}
+                />
             </div>
             <CodeStatusLine
                 parts={statusParts}
                 onStopAll={live && thread?.canManage && canPrompt ? stopTurn : null}
             />
-            {error ? (
-                <Notice error>{error}</Notice>
-            ) : info ? (
-                <Notice>{info}</Notice>
-            ) : null}
+            {error ? <Notice error>{error}</Notice> : info ? <Notice>{info}</Notice> : null}
         </div>
     );
 
@@ -2543,9 +2712,15 @@ function CodeThread({
                                         turning &&
                                         (!pending || sent?.during === true) &&
                                         index === blocks.length - 1 &&
-                                        !block.entries.some((entry) => entry.step?.state === "running")
+                                        !block.entries.some(
+                                            (entry) => entry.step?.state === "running"
+                                        )
                                     }
-                                    waitingOn={thread.permission && !thread.permission.ask ? thread.permission.tool : null}
+                                    waitingOn={
+                                        thread.permission && !thread.permission.ask
+                                            ? thread.permission.tool
+                                            : null
+                                    }
                                     subagents={thread.subagents ?? []}
                                 />
                             )
@@ -2579,7 +2754,10 @@ function CodeThread({
                             </Message>
                         ) : null}
                         {indicator && !draft ? (
-                            <div className="flex items-center gap-2 text-xs text-muted-foreground" role="status">
+                            <div
+                                className="flex items-center gap-2 text-xs text-muted-foreground"
+                                role="status"
+                            >
                                 <ThinkingOrb state="solving" size={20} decorative />
                                 <div className="flex min-w-0 flex-col">
                                     <Shimmer>
@@ -2594,8 +2772,14 @@ function CodeThread({
                                 <ThinkingOrb state="breathing" size={20} decorative />
                                 <Shimmer>
                                     {thread.session.state === "starting" && thread.canManage ? (
-                                        <ClientMessages namespaces={["agents"]} fallback={t("code.quiet")}>
-                                            <CodeBootLine sessionId={sessionId} fallback={t("code.quiet")} />
+                                        <ClientMessages
+                                            namespaces={["agents"]}
+                                            fallback={t("code.quiet")}
+                                        >
+                                            <CodeBootLine
+                                                sessionId={sessionId}
+                                                fallback={t("code.quiet")}
+                                            />
                                         </ClientMessages>
                                     ) : (
                                         t("code.quiet")
@@ -2607,15 +2791,29 @@ function CodeThread({
                         {thread.refusedSignIn ? (
                             <SignInRefusedNotice account={thread.refusedSignIn.account} />
                         ) : null}
-                        {thread.stopped && live && thread.canManage && canPrompt && !turning && !pending ? (
+                        {thread.stopped &&
+                        live &&
+                        thread.canManage &&
+                        canPrompt &&
+                        !turning &&
+                        !pending ? (
                             <div
                                 role="status"
                                 className="flex min-w-0 flex-wrap items-center gap-2 rounded-lg border border-border bg-card p-3 text-sm"
                             >
                                 <span className="min-w-0 flex-1 basis-48 break-words">
-                                    {t(thread.stopped === "loop" ? "code.stopped.loop" : "code.stopped.steps")}
+                                    {t(
+                                        thread.stopped === "loop"
+                                            ? "code.stopped.loop"
+                                            : "code.stopped.steps"
+                                    )}
                                 </span>
-                                <Button type="button" size="sm" disabled={busy} onClick={() => sendText(CONTINUE_PROMPT)}>
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    disabled={busy}
+                                    onClick={() => sendText(CONTINUE_PROMPT)}
+                                >
                                     {t("code.stopped.continue")}
                                 </Button>
                             </div>
@@ -2667,7 +2865,10 @@ function CodePermission({
     const [error, setError] = useState<string | null>(null);
     const [busy, startTransition] = useTransition();
     // An edit offered hunk by hunk: every hunk kept until rejected.
-    const hunks = useMemo(() => (asked.hunks ? splitHunks(asked.hunks.before ?? "", asked.hunks.after) : []), [asked.hunks]);
+    const hunks = useMemo(
+        () => (asked.hunks ? splitHunks(asked.hunks.before ?? "", asked.hunks.after) : []),
+        [asked.hunks]
+    );
     const [rejected, setRejected] = useState<ReadonlySet<number>>(() => new Set());
     const answer = (choice: "allow" | "always" | "deny", kept?: number[]) => {
         setError(null);
@@ -2718,14 +2919,26 @@ function CodePermission({
                         type="button"
                         size="sm"
                         className="[@media(pointer:coarse)]:h-11"
-                        onClick={() => answer("allow", hunks.map((hunk) => hunk.index).filter((index) => !rejected.has(index)))}
+                        onClick={() =>
+                            answer(
+                                "allow",
+                                hunks
+                                    .map((hunk) => hunk.index)
+                                    .filter((index) => !rejected.has(index))
+                            )
+                        }
                         disabled={busy}
                     >
                         {t("code.permission.apply")}
                     </Button>
                 ) : null}
-                <Button type="button" size="sm"
-                    className="[@media(pointer:coarse)]:h-11" onClick={() => answer("allow")} disabled={busy}>
+                <Button
+                    type="button"
+                    size="sm"
+                    className="[@media(pointer:coarse)]:h-11"
+                    onClick={() => answer("allow")}
+                    disabled={busy}
+                >
                     {t("code.permission.allow")}
                 </Button>
                 <Button
@@ -2783,9 +2996,18 @@ function HunkReview({
                     {path}
                 </span>
                 <span className="shrink-0" role="status">
-                    {t("code.permission.kept", { kept: hunks.length - rejected.size, total: hunks.length })}
+                    {t("code.permission.kept", {
+                        kept: hunks.length - rejected.size,
+                        total: hunks.length
+                    })}
                 </span>
-                <Button type="button" size="sm" variant="ghost" disabled={disabled || rejected.size === 0} onClick={() => onChange(new Set())}>
+                <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    disabled={disabled || rejected.size === 0}
+                    onClick={() => onChange(new Set())}
+                >
                     {t("code.permission.keepAll")}
                 </Button>
                 <Button
@@ -2804,7 +3026,10 @@ function HunkReview({
                     return (
                         <li
                             key={hunk.index}
-                            className={cn("min-w-0 rounded-md border border-border", !kept && "opacity-60")}
+                            className={cn(
+                                "min-w-0 rounded-md border border-border",
+                                !kept && "opacity-60"
+                            )}
                         >
                             <div className="flex min-w-0 flex-wrap items-center gap-2 border-b border-border px-2 py-1 text-xs">
                                 <span className="min-w-0 flex-1 basis-24 truncate font-medium">
@@ -2833,16 +3058,32 @@ function HunkReview({
                             </div>
                             <div className="min-w-0 overflow-x-auto whitespace-pre px-2 py-1 font-mono text-xs leading-5">
                                 {hunk.before.map((line, index) => (
-                                    <div key={`b${index}`} className="text-muted-foreground"> {line}</div>
+                                    <div key={`b${index}`} className="text-muted-foreground">
+                                        {" "}
+                                        {line}
+                                    </div>
                                 ))}
                                 {hunk.removed.map((line, index) => (
-                                    <div key={`r${index}`} className="bg-danger-soft text-danger-ink">-{line}</div>
+                                    <div
+                                        key={`r${index}`}
+                                        className="bg-danger-soft text-danger-ink"
+                                    >
+                                        -{line}
+                                    </div>
                                 ))}
                                 {hunk.added.map((line, index) => (
-                                    <div key={`a${index}`} className="bg-success-soft text-success-ink">+{line}</div>
+                                    <div
+                                        key={`a${index}`}
+                                        className="bg-success-soft text-success-ink"
+                                    >
+                                        +{line}
+                                    </div>
                                 ))}
                                 {hunk.after.map((line, index) => (
-                                    <div key={`t${index}`} className="text-muted-foreground"> {line}</div>
+                                    <div key={`t${index}`} className="text-muted-foreground">
+                                        {" "}
+                                        {line}
+                                    </div>
                                 ))}
                             </div>
                         </li>
@@ -2888,7 +3129,13 @@ export interface CodeMessageActions {
  * (back into the composer), send again and save as a command; on the agent's,
  * read aloud and, on the last one, answer again.
  */
-export function CodeMessage({ entry, actions }: { entry: PolarCodeEntry; actions: CodeMessageActions }) {
+export function CodeMessage({
+    entry,
+    actions
+}: {
+    entry: PolarCodeEntry;
+    actions: CodeMessageActions;
+}) {
     const t = useTranslations("polar");
     const toast = useToast();
     const format = useDisplayFormat();
@@ -2910,7 +3157,9 @@ export function CodeMessage({ entry, actions }: { entry: PolarCodeEntry; actions
             <MessageContent from={from}>
                 {from === "user" ? (
                     // Words said in a voice call show as said, not in their envelope.
-                    <p className="whitespace-pre-wrap">{parseVoiceDelegation(entry.text) ?? entry.text}</p>
+                    <p className="whitespace-pre-wrap">
+                        {parseVoiceDelegation(entry.text) ?? entry.text}
+                    </p>
                 ) : (
                     <MessageResponse>{entry.text}</MessageResponse>
                 )}
@@ -2939,7 +3188,10 @@ export function CodeMessage({ entry, actions }: { entry: PolarCodeEntry; actions
                         <History />
                     </MessageAction>
                 ) : null}
-                <MessageAction label={t("actions.reply")} onClick={() => onCompose(quoteOf(entry.text))}>
+                <MessageAction
+                    label={t("actions.reply")}
+                    onClick={() => onCompose(quoteOf(entry.text))}
+                >
                     <Reply />
                 </MessageAction>
                 <MessageAction
@@ -2949,7 +3201,10 @@ export function CodeMessage({ entry, actions }: { entry: PolarCodeEntry; actions
                     <CopyIcon copied={copied} />
                 </MessageAction>
                 {from === "assistant" && actions.onMark ? (
-                    <answerActions.AnswerMarks mark={actions.mark ?? null} onMark={actions.onMark} />
+                    <answerActions.AnswerMarks
+                        mark={actions.mark ?? null}
+                        onMark={actions.onMark}
+                    />
                 ) : null}
                 {from === "assistant" && actions.speech && entry.text.trim() ? (
                     <MessageAction
@@ -2960,8 +3215,11 @@ export function CodeMessage({ entry, actions }: { entry: PolarCodeEntry; actions
                         onClick={() =>
                             reading.active
                                 ? answerActions.stopReading()
-                                : answerActions.readAloud(readId, entry.text, actions.payer, (error) =>
-                                      toast.show({ title: t(`voice.errors.${error}`) })
+                                : answerActions.readAloud(
+                                      readId,
+                                      entry.text,
+                                      actions.payer,
+                                      (error) => toast.show({ title: t(`voice.errors.${error}`) })
                                   )
                         }
                     >
@@ -2982,6 +3240,11 @@ export function CodeMessage({ entry, actions }: { entry: PolarCodeEntry; actions
 
 /** A message quoted at the head of a reply, as Markdown, its first 200 characters. */
 export function quoteOf(text: string): string {
-    const quoted = text.trim().slice(0, 200).split("\n").map((line) => `> ${line}`).join("\n");
+    const quoted = text
+        .trim()
+        .slice(0, 200)
+        .split("\n")
+        .map((line) => `> ${line}`)
+        .join("\n");
     return `${quoted}\n\n`;
 }

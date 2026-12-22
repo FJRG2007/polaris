@@ -54,7 +54,10 @@ export function SettingsView({
         const stored = new Map(tiers.map((tier) => [tier.scope, tier]));
         // The catch-all tier is always on the screen even when it has never been
         // saved: it is where everything below it inherits from.
-        return [stored.get(GENERAL) ?? emptyTier(GENERAL), ...tiers.filter((tier) => tier.scope !== GENERAL)];
+        return [
+            stored.get(GENERAL) ?? emptyTier(GENERAL),
+            ...tiers.filter((tier) => tier.scope !== GENERAL)
+        ];
     });
     const t = useTranslations("agents");
     const tcommon = useTranslations("common");
@@ -97,7 +100,10 @@ export function SettingsView({
                     onRemoved={
                         row.scope === GENERAL
                             ? undefined
-                            : () => setRows((current) => current.filter((entry) => entry.scope !== row.scope))
+                            : () =>
+                                  setRows((current) =>
+                                      current.filter((entry) => entry.scope !== row.scope)
+                                  )
                     }
                     onError={setError}
                 />
@@ -106,9 +112,13 @@ export function SettingsView({
             {adding ? (
                 <Card>
                     <CardBody className="space-y-3">
-                        <p className={cn(settingType.body, "font-medium")}>{t("settings.oneAccount")}</p>
+                        <p className={cn(settingType.body, "font-medium")}>
+                            {t("settings.oneAccount")}
+                        </p>
                         {addable.length === 0 ? (
-                            <p className={cn(settingType.body, "text-muted-foreground")}>{t("settings.allHaveOwn")}</p>
+                            <p className={cn(settingType.body, "text-muted-foreground")}>
+                                {t("settings.allHaveOwn")}
+                            </p>
                         ) : (
                             <Select
                                 value=""
@@ -128,7 +138,12 @@ export function SettingsView({
                     </CardBody>
                 </Card>
             ) : (
-                <Button variant="ghost" size="sm" onClick={() => setAdding(true)} disabled={addable.length === 0}>
+                <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setAdding(true)}
+                    disabled={addable.length === 0}
+                >
                     <Plus className="size-4 shrink-0" />
                     {t("settings.oneAccount")}
                 </Button>

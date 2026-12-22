@@ -147,7 +147,10 @@ export async function agentRepoByFullName(repoFullName: string) {
  * re-asking it per repository on a settings screen would spend the connection's
  * rate limit on a list that changes when somebody creates a repository.
  */
-export async function poolsServing(ownerId: string, repoFullName: string): Promise<Array<{ id: string; name: string; labels: string[] }>> {
+export async function poolsServing(
+    ownerId: string,
+    repoFullName: string
+): Promise<Array<{ id: string; name: string; labels: string[] }>> {
     const owner = repoFullName.split("/")[0] ?? "";
     const pools = await prisma.runnerPool.findMany({
         where: {
@@ -157,7 +160,11 @@ export async function poolsServing(ownerId: string, repoFullName: string): Promi
         },
         select: { id: true, name: true, labels: true }
     });
-    return pools.map((pool) => ({ id: pool.id, name: pool.name, labels: parseLabels(pool.labels) }));
+    return pools.map((pool) => ({
+        id: pool.id,
+        name: pool.name,
+        labels: parseLabels(pool.labels)
+    }));
 }
 
 /**
@@ -167,7 +174,11 @@ export async function poolsServing(ownerId: string, repoFullName: string): Promi
  * instance reachable only on a LAN has a LAN address configured, and a hosted
  * runner cannot reach it whatever a probe from inside the network would say.
  */
-export async function adviseExecution(ownerId: string, repoFullName: string, isPrivate: boolean): Promise<ExecutionAdvice> {
+export async function adviseExecution(
+    ownerId: string,
+    repoFullName: string,
+    isPrivate: boolean
+): Promise<ExecutionAdvice> {
     const [pools, appUrl, serverCapable] = await Promise.all([
         poolsServing(ownerId, repoFullName),
         appBaseUrl(),
@@ -197,7 +208,8 @@ export function isPublicUrl(raw: string | null): boolean {
     if (host === "localhost" || host.endsWith(".local") || host.endsWith(".internal")) return false;
     if (/^\d+\.\d+\.\d+\.\d+$/.test(host)) {
         const [a = 0, b = 0] = host.split(".").map(Number);
-        if (a === 10 || a === 127 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31)) return false;
+        if (a === 10 || a === 127 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31))
+            return false;
     }
     // A name with no dot cannot be resolved from outside, whatever it resolves to
     // in here.
@@ -261,7 +273,9 @@ export async function upsertAgentRepo(
                       : JSON.stringify(input.config.review)
               }),
         // Same convention: absent leaves the agent's notes alone.
-        ...(input.config.learnings === null ? {} : { learnings: input.config.learnings.trim() || null }),
+        ...(input.config.learnings === null
+            ? {}
+            : { learnings: input.config.learnings.trim() || null }),
         // A change of execution invalidates whatever workflow is in the repository,
         // so the installer runs again rather than trusting the stamp.
         error: null
@@ -349,7 +363,11 @@ async function liftRulesRequirement(where: Prisma.AgentRepoWhereInput): Promise<
 }
 
 /** Forget the repository entirely, with its automations and runs. */
-export async function removeAgentRepo(ownerId: string, repoId: string, org?: PolarOrg): Promise<boolean> {
+export async function removeAgentRepo(
+    ownerId: string,
+    repoId: string,
+    org?: PolarOrg
+): Promise<boolean> {
     const scope = polarScope(org);
     if (!scope) return false;
     const sessions = await prisma.agentSession.findMany({
@@ -365,11 +383,16 @@ export async function removeAgentRepo(ownerId: string, repoId: string, org?: Pol
         );
     }
     await liftRulesRequirement({ id: repoId, ownerId, ...scope });
-    const { count } = await prisma.agentRepo.deleteMany({ where: { id: repoId, ownerId, ...scope } });
+    const { count } = await prisma.agentRepo.deleteMany({
+        where: { id: repoId, ownerId, ...scope }
+    });
     // Its workspaces cascade with it; what was lent of them does not.
     if (count > 0) {
         const { forgetSubject } = await import("@/lib/access/forget");
-        await forgetSubject("agents.session", sessions.map((session) => session.id));
+        await forgetSubject(
+            "agents.session",
+            sessions.map((session) => session.id)
+        );
     }
     return count > 0;
 }

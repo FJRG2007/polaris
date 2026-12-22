@@ -76,7 +76,9 @@ export default async function Page({
     }));
     // The old dialog's address (`?repo=owner/name`) lands on that repository's page.
     const wanted = typeof named === "string" ? named.trim().toLowerCase() : "";
-    const target = wanted ? repos.find((row) => row.repoFullName.toLowerCase() === wanted) : undefined;
+    const target = wanted
+        ? repos.find((row) => row.repoFullName.toLowerCase() === wanted)
+        : undefined;
     if (target) redirect(repoPath(target.id));
     const enabled = repos.filter((repo) => repo.enabled);
     const states = await securityStates(enabled.map((repo) => repo.id));

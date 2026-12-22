@@ -20,35 +20,46 @@ const ROOT = fileURLToPath(new URL("../../../../", import.meta.url));
 
 /** Files that write a `<pre>`, each with what it holds. */
 const PLAIN_PRE: Record<string, string> = {
-    "apps/extension/src/entrypoints/sidepanel/offline.tsx": "offline reply text; the extension ships no highlighter",
-    "apps/hospitality/src/screens/ticket-templates-panel.tsx": "a printed ticket's preview, fixed-width receipt text",
+    "apps/extension/src/entrypoints/sidepanel/offline.tsx":
+        "offline reply text; the extension ships no highlighter",
+    "apps/hospitality/src/screens/ticket-templates-panel.tsx":
+        "a printed ticket's preview, fixed-width receipt text",
     "apps/translate/src/screens/website-mode.tsx": "a translated web page's own <pre> content",
-    "apps/web/src/app/(app)/polar/settings/code-review/runs/run-row.tsx": "a failed gate step's log",
+    "apps/web/src/app/(app)/polar/settings/code-review/runs/run-row.tsx":
+        "a failed gate step's log",
     "apps/web/src/app/(app)/apps/databases/workbench.tsx": "a stored value that is not JSON",
     "apps/web/src/app/(app)/apps/deploy/cron-panel.tsx": "a cron run's output",
     "apps/web/src/app/(app)/apps/deploy/settings/automations-section.tsx": "a step's output",
-    "apps/web/src/components/rich-text/document-blocks.tsx": "LaTeX or Mermaid source, shown while its drawing loads or on request; neither has a grammar",
-    "apps/web/src/components/rules/condition-builder.tsx": "a rule expression (firewall, account access rules); no grammar exists for it",
-    "apps/web/src/app/(app)/firewall/managed-rule-page.tsx": "a firewall expression; no grammar exists for it",
+    "apps/web/src/components/rich-text/document-blocks.tsx":
+        "LaTeX or Mermaid source, shown while its drawing loads or on request; neither has a grammar",
+    "apps/web/src/components/rules/condition-builder.tsx":
+        "a rule expression (firewall, account access rules); no grammar exists for it",
+    "apps/web/src/app/(app)/firewall/managed-rule-page.tsx":
+        "a firewall expression; no grammar exists for it",
     "apps/web/src/app/(app)/apps/servers/edge-panel.tsx": "an edge repair log",
     "apps/web/src/app/(app)/drive/viewer/text-editor.tsx": "a plain text file with find marks",
     "apps/web/src/app/(app)/mail-server/[id]/overview-tab.tsx": "a setup log",
-    "apps/web/src/components/polar/actions/action-effects.tsx": "a tool step's output in Polar, a log with no grammar",
-    "apps/web/src/app/(app)/telemetry/event-detail.tsx": "stack frames painted per line by the highlighter, and a non-JSON body",
+    "apps/web/src/components/polar/actions/action-effects.tsx":
+        "a tool step's output in Polar, a log with no grammar",
+    "apps/web/src/app/(app)/telemetry/event-detail.tsx":
+        "stack frames painted per line by the highlighter, and a non-JSON body",
     "apps/web/src/app/vs/[id]/send-reader.tsx": "a shared plain text",
     "apps/web/src/components/code-surface.tsx": "the highlighter itself",
     "apps/web/src/components/json-view.tsx": "the highlighter itself",
     "apps/web/src/components/model-keys/signin-dialog.tsx": "a terminal screen",
     "apps/web/src/components/polar/elements/tool.tsx": "a tool result that is not JSON",
     "apps/web/src/components/rich-text/code-block.tsx": "a code block painted by the highlighter",
-    "apps/web/src/components/rich-text/editor-code-block.tsx": "a code block painted by the highlighter",
+    "apps/web/src/components/rich-text/editor-code-block.tsx":
+        "a code block painted by the highlighter",
     "apps/web/src/components/rich-text/rich-text.tsx": "the rich-text renderer's code node"
 };
 
 /** Files with a scrolling `<code>` that is not a snippet, each with what it holds. */
 const PLAIN_CODE: Record<string, string> = {
-    "apps/site/src/components/install-command.tsx": "the unpainted fallback of a line painted at build time",
-    "apps/web/src/app/(app)/account/assistants/connect-guides.tsx": "a name, an address or a transport; commands and configs use CodeView"
+    "apps/site/src/components/install-command.tsx":
+        "the unpainted fallback of a line painted at build time",
+    "apps/web/src/app/(app)/account/assistants/connect-guides.tsx":
+        "a name, an address or a transport; commands and configs use CodeView"
 };
 
 function sources(dir: string): string[] {
@@ -71,7 +82,10 @@ const files = readdirSync(join(ROOT, "apps"), { withFileTypes: true })
             return [];
         }
     })
-    .map((path) => ({ name: relative(ROOT, path).split(sep).join("/"), text: readFileSync(path, "utf8") }));
+    .map((path) => ({
+        name: relative(ROOT, path).split(sep).join("/"),
+        text: readFileSync(path, "utf8")
+    }));
 
 describe("code is painted wherever it is shown", () => {
     it("found the dashboard's sources", () => {
@@ -86,14 +100,18 @@ describe("code is painted wherever it is shown", () => {
     });
 
     it("keeps no stale entry on that list", () => {
-        const names = new Set(files.filter((file) => /<pre\b/.test(file.text)).map((file) => file.name));
+        const names = new Set(
+            files.filter((file) => /<pre\b/.test(file.text)).map((file) => file.name)
+        );
         expect(Object.keys(PLAIN_PRE).filter((name) => !names.has(name))).toEqual([]);
     });
 
     it("never shows a snippet in a read-only input or a scrolling <code>", () => {
         const offending = files.flatMap((file) => {
             const found: string[] = [];
-            if (/<Input(?=[^>]*readOnly)[^>]*value=\{\s*(snippet|code|command|tag)/s.test(file.text)) {
+            if (
+                /<Input(?=[^>]*readOnly)[^>]*value=\{\s*(snippet|code|command|tag)/s.test(file.text)
+            ) {
                 found.push(`${file.name}: read-only input`);
             }
             if (

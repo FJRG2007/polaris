@@ -40,14 +40,7 @@ export const RUN_STATE_FILTERS = ["all", "active", "succeeded", "failed", "cance
 export type RunStateFilter = (typeof RUN_STATE_FILTERS)[number];
 
 export type RunCause =
-    | "credit"
-    | "key"
-    | "model"
-    | "busy"
-    | "context"
-    | "credentials"
-    | "stuck"
-    | "other";
+    "credit" | "key" | "model" | "busy" | "context" | "credentials" | "stuck" | "other";
 
 const CAUSES: Readonly<Record<string, RunCause>> = {
     "provider-billing": "credit",
@@ -115,7 +108,7 @@ export function groupRuns(
     hasMore = false
 ): RunEntry[] {
     const out: RunEntry[] = [];
-    for (let at = 0; at < runs.length; ) {
+    for (let at = 0; at < runs.length;) {
         const problem = problemOf(runs[at]!);
         let end = at + 1;
         while (problem !== null && end < runs.length && problemOf(runs[end]!) === problem) end += 1;

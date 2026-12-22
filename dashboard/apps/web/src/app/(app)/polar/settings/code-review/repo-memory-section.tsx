@@ -53,10 +53,15 @@ export function RepoMemorySection({ repoFullName }: { repoFullName: string }) {
             {summary === undefined ? (
                 <Skeleton className="h-8 w-full" />
             ) : empty ? (
-                <p className={cn(settingType.body, "text-muted-foreground")}>{t("repoMemory.empty")}</p>
+                <p className={cn(settingType.body, "text-muted-foreground")}>
+                    {t("repoMemory.empty")}
+                </p>
             ) : (
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
-                    <p className={cn(settingType.body, "min-w-0 flex-[1_1_16rem] truncate")} title={summary!.files.map((file) => file.path).join("\n")}>
+                    <p
+                        className={cn(settingType.body, "min-w-0 flex-[1_1_16rem] truncate")}
+                        title={summary!.files.map((file) => file.path).join("\n")}
+                    >
                         {t("repoMemory.summary", {
                             count: summary!.files.length,
                             size: kilobytes(summary!.bytes),
@@ -65,7 +70,12 @@ export function RepoMemorySection({ repoFullName }: { repoFullName: string }) {
                     </p>
                     {confirming ? (
                         <>
-                            <Button className="ms-auto" size="sm" variant="ghost" onClick={() => setConfirming(false)}>
+                            <Button
+                                className="ms-auto"
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => setConfirming(false)}
+                            >
                                 {t("repoMemory.keep")}
                             </Button>
                             <Button size="sm" variant="danger" onClick={clear} disabled={pending}>
@@ -73,7 +83,12 @@ export function RepoMemorySection({ repoFullName }: { repoFullName: string }) {
                             </Button>
                         </>
                     ) : (
-                        <Button size="sm" variant="outline" onClick={() => setConfirming(true)} disabled={pending}>
+                        <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => setConfirming(true)}
+                            disabled={pending}
+                        >
                             {t("repoMemory.clear")}
                         </Button>
                     )}

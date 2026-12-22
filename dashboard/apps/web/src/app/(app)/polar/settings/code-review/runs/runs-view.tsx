@@ -70,8 +70,7 @@ interface RunsFilter {
 const load = (cursor: string | null, params: Narrowing<RunsFilter>, limit?: number) =>
     reviewRuns({ cursor, query: params.query, ...params.filter, limit });
 
-const entryKey = (entry: RunEntry) =>
-    entry.kind === "group" ? `group:${entry.id}` : entry.run.id;
+const entryKey = (entry: RunEntry) => (entry.kind === "group" ? `group:${entry.id}` : entry.run.id);
 
 export function RunsView({
     repos,
@@ -222,7 +221,12 @@ export function RunsView({
                         </p>
                     </div>
                     {canManage ? (
-                        <Button className="ms-auto" size="sm" disabled={toggling} onClick={togglePause}>
+                        <Button
+                            className="ms-auto"
+                            size="sm"
+                            disabled={toggling}
+                            onClick={togglePause}
+                        >
                             <Play className="size-4 shrink-0" aria-hidden />
                             {t("runs.paused.resume")}
                         </Button>
@@ -233,7 +237,10 @@ export function RunsView({
             {runId ? (
                 <Link
                     href="/polar/settings/code-review/runs"
-                    className={cn(settingType.body, "w-fit text-muted-foreground hover:text-foreground hover:underline")}
+                    className={cn(
+                        settingType.body,
+                        "w-fit text-muted-foreground hover:text-foreground hover:underline"
+                    )}
                 >
                     {t("runs.showAll")}
                 </Link>
@@ -339,7 +346,15 @@ export function RunsView({
     );
 }
 
-function StartRunDialog({ repos, onClose, onStarted }: { repos: string[]; onClose: () => void; onStarted: () => void }) {
+function StartRunDialog({
+    repos,
+    onClose,
+    onStarted
+}: {
+    repos: string[];
+    onClose: () => void;
+    onStarted: () => void;
+}) {
     const t = useTranslations("agents");
     const tcommon = useTranslations("common");
     const [repoFullName, setRepoFullName] = useState(repos[0] ?? "");
@@ -359,8 +374,7 @@ function StartRunDialog({ repos, onClose, onStarted }: { repos: string[]; onClos
                 if (result && !result.error) {
                     onStarted();
                     onClose();
-                }
-                else if (result?.error) {
+                } else if (result?.error) {
                     setGap(result.githubGap ?? null);
                     setError(result.githubGap ? null : result.error);
                 }
@@ -391,7 +405,9 @@ function StartRunDialog({ repos, onClose, onStarted }: { repos: string[]; onClos
                         />
                     </div>
                     <div className="space-y-1">
-                        <label className={cn(settingType.body, "font-medium")}>{t("runs.what")}</label>
+                        <label className={cn(settingType.body, "font-medium")}>
+                            {t("runs.what")}
+                        </label>
                         <Textarea
                             rows={5}
                             value={prompt}

@@ -54,7 +54,9 @@ export function ExecutionPicker({
                     label: agentWord(t, "execution", execution)
                 }))}
             />
-            <p className={cn(settingType.small, "text-muted-foreground")}>{agentWord(t, "executionNote", value)}</p>
+            <p className={cn(settingType.small, "text-muted-foreground")}>
+                {agentWord(t, "executionNote", value)}
+            </p>
 
             {advice && advice.execution === value ? (
                 <p className={cn(settingType.small, "flex items-start gap-1.5 text-success")}>
@@ -79,7 +81,9 @@ export function ExecutionPicker({
             {value === "runners" ? (
                 offered.length > 0 ? (
                     <div className="space-y-1 pt-2">
-                        <label className={cn(settingType.body, "font-medium")}>{t("repoDialog.pool")}</label>
+                        <label className={cn(settingType.body, "font-medium")}>
+                            {t("repoDialog.pool")}
+                        </label>
                         <Select
                             value={poolId ?? ""}
                             onValueChange={(next) => onPoolChange(next || null)}
@@ -89,15 +93,21 @@ export function ExecutionPicker({
                                 // A pool that does not serve this repository yet is
                                 // offered and labeled as such, rather than silently
                                 // producing a job nothing picks up.
-                                label: covering.has(pool.id) ? pool.name : t("repoDialog.notCovering", { name: pool.name })
+                                label: covering.has(pool.id)
+                                    ? pool.name
+                                    : t("repoDialog.notCovering", { name: pool.name })
                             }))}
                         />
                         {poolId && !covering.has(poolId) ? (
-                            <p className={cn(settingType.small, "text-warning")}>{t("repoDialog.widen")}</p>
+                            <p className={cn(settingType.small, "text-warning")}>
+                                {t("repoDialog.widen")}
+                            </p>
                         ) : null}
                     </div>
                 ) : (
-                    <p className={cn(settingType.small, "text-warning")}>{t("repoDialog.noPools")}</p>
+                    <p className={cn(settingType.small, "text-warning")}>
+                        {t("repoDialog.noPools")}
+                    </p>
                 )
             ) : null}
 

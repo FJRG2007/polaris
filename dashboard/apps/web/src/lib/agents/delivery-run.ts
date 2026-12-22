@@ -13,7 +13,9 @@ export function deliveryRunId(
     what: string
 ): string | null {
     if (!delivery) return null;
-    const hex = createHash("sha256").update(JSON.stringify([delivery, repoId, what])).digest("hex");
+    const hex = createHash("sha256")
+        .update(JSON.stringify([delivery, repoId, what]))
+        .digest("hex");
     // Version 8: a UUID whose bits are the application's own.
     const variant = ((parseInt(hex.charAt(16), 16) & 3) | 8).toString(16);
     return [

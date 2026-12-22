@@ -161,7 +161,10 @@ export function RunGroupRow({
                         {entry.open ? (
                             <ChevronDown className="size-4 shrink-0" aria-hidden />
                         ) : (
-                            <ChevronRight className="size-4 shrink-0 rtl:-scale-x-100" aria-hidden />
+                            <ChevronRight
+                                className="size-4 shrink-0 rtl:-scale-x-100"
+                                aria-hidden
+                            />
                         )}
                         <span className="min-w-0 break-words font-medium">
                             {t(entry.more ? "runs.groupMore" : "runs.group", {
@@ -258,7 +261,10 @@ export function RunRow({
                                 <RichText
                                     value={agentText(t, run.error)}
                                     remoteImages={false}
-                                    className={cn(settingType.body, "min-w-0 [&>*:first-child]:mt-0 [&>*:last-child]:mb-0")}
+                                    className={cn(
+                                        settingType.body,
+                                        "min-w-0 [&>*:first-child]:mt-0 [&>*:last-child]:mb-0"
+                                    )}
                                 />
                             </div>
                         ) : null}
@@ -412,7 +418,12 @@ function GateSteps({ steps }: { steps: readonly GateStepReport[] }) {
                         ) : null}
                     </span>
                     {step.state === "failed" && step.detail ? (
-                        <pre className={cn(settingType.small, "mt-1 max-h-40 overflow-auto overscroll-contain whitespace-pre-wrap rounded-md bg-surface/60 px-2 py-1 text-danger")}>
+                        <pre
+                            className={cn(
+                                settingType.small,
+                                "mt-1 max-h-40 overflow-auto overscroll-contain whitespace-pre-wrap rounded-md bg-surface/60 px-2 py-1 text-danger"
+                            )}
+                        >
                             {step.detail}
                         </pre>
                     ) : null}

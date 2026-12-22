@@ -42,7 +42,9 @@ describe("code review in Polar settings", () => {
     it("leaves no page behind, and every one exists where it moved to", () => {
         expect(existsSync(join(app, "automations/code-review"))).toBe(false);
         for (const page of ["", ...PAGES])
-            expect(existsSync(join(app, "polar/settings/code-review", page, "page.tsx"))).toBe(true);
+            expect(existsSync(join(app, "polar/settings/code-review", page, "page.tsx"))).toBe(
+                true
+            );
     });
 
     it("is listed under Polar and never under Automations", () => {

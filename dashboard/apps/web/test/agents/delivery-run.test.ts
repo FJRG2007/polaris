@@ -24,7 +24,9 @@ vi.mock("@/lib/domain-service", () => ({ appBaseUrl: vi.fn(), publicAppUrl: vi.f
 vi.mock("@/lib/github-service", () => ({ githubAppInstallationToken: vi.fn() }));
 vi.mock("@/lib/agents/agent-server-executor", () => ({ startServerRun: mocks.startServerRun }));
 vi.mock("@/lib/agents/run-account", () => ({ runAccountName: async () => null }));
-vi.mock("@/lib/agents/repo-model-resolve", () => ({ resolveRepoModel: async () => "fixture/model" }));
+vi.mock("@/lib/agents/repo-model-resolve", () => ({
+    resolveRepoModel: async () => "fixture/model"
+}));
 vi.mock("@/lib/agents/repo-model", () => ({ isInstanceModel: () => false }));
 vi.mock("@/lib/agents/agent-usage-limits", () => ({
     checkUsageLimits: async () => ({ allowed: true })

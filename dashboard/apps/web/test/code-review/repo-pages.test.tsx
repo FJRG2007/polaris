@@ -173,14 +173,18 @@ describe("the Model page", () => {
         render(<ModelSection repo={repo} canManage />, { wrapper: MessagesWrapper });
         // The repository's own model is the first picker; the roles below it have theirs.
         expect(screen.getAllByRole("button", { name: /Automatic/ })[0]).toBeTruthy();
-        expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true);
+        expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(
+            true
+        );
         expect(
             await screen.findByText(/Each run uses the first model your connected keys serve/)
         ).toBeTruthy();
         await user.click(screen.getAllByRole("button", { name: /Model/ })[0]!);
         const menu = await screen.findByRole("menu");
         await waitFor(() => expect(menu.textContent).toContain("team@example.test"));
-        expect(menu.textContent).toMatch(/none of this plan's models can be called through polaris/i);
+        expect(menu.textContent).toMatch(
+            /none of this plan's models can be called through polaris/i
+        );
     });
 
     it("saves the picked model with the rest of the repository as it was", async () => {

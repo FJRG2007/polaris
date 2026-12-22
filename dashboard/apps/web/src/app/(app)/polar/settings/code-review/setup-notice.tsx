@@ -168,7 +168,12 @@ export async function SetupNotice() {
 
 function Notice({ children }: { children: React.ReactNode }) {
     return (
-        <div className={cn(settingType.body, "rounded-lg border border-warning-edge bg-warning-soft px-4 py-3 text-warning-ink")}>
+        <div
+            className={cn(
+                settingType.body,
+                "rounded-lg border border-warning-edge bg-warning-soft px-4 py-3 text-warning-ink"
+            )}
+        >
             {children}
         </div>
     );

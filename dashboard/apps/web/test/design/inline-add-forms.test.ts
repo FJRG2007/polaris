@@ -29,32 +29,77 @@ const ROOTS = [join(APPS, "web", "src"), join(APPS, "..", "packages", "ui", "src
 
 /** Sites that are not inline add forms, by path under `apps/`, with the exact count. */
 const KNOWN: Record<string, { count: number; why: string }> = {
-    "web/src/app/(app)/admin/domains/setup-wizard.tsx": { count: 1, why: "a setup wizard step, not a list screen" },
+    "web/src/app/(app)/admin/domains/setup-wizard.tsx": {
+        count: 1,
+        why: "a setup wizard step, not a list screen"
+    },
     "web/src/app/(app)/polar/settings/polar-environments.tsx": {
         count: 2,
         why: "the secret variables and the network secrets of the one environment being edited, multi-value fields of that record; environments themselves are added from the header button"
     },
-    "web/src/app/(app)/analytics/visitors/visitor-profile.tsx": { count: 1, why: "name and value fields of the traits of the one visitor being viewed, not a list of records" },
-    "web/src/app/(app)/analytics/sites/new/add-site-flow.tsx": { count: 1, why: "a creation page of its own" },
-    "web/src/app/(app)/apps/deploy/deploy-view.tsx": { count: 1, why: "the database form of the New service dialog, drawn in a component of its own" },
-    "web/src/app/(app)/apps/deploy/variable-groups.tsx": { count: 1, why: "inside the variable groups dialog: New group swaps the form in for the list, one modal at a time" },
-    "web/src/app/(app)/polar/settings/code-review/repo-schedules-section.tsx": { count: 1, why: "inside the repository dialog: the form swaps in for the list, one modal at a time" },
-    "web/src/app/(app)/automations/[id]/alert-fields.tsx": { count: 1, why: "one generated address inside an automation form" },
-    "web/src/app/(app)/automations/[id]/flow-fields.tsx": { count: 1, why: "value rows inside an automation step form" },
-    "web/src/app/(app)/automations/[id]/polar-fields.tsx": { count: 2, why: "outcome and field rows inside an automation step form" },
-    "web/src/app/(app)/automations/[id]/webhook-fields.tsx": { count: 1, why: "limit rows inside an automation step form" },
-    "web/src/app/(app)/office/c/[id]/comparison-editor.tsx": { count: 2, why: "columns of a document being edited, not records" },
-    "web/src/app/(app)/tasks/planning-view.tsx": { count: 2, why: "quick-add inside a task board, the task-app standard" },
-    "web/src/app/(app)/tasks/space-view.tsx": { count: 2, why: "quick-add inside a task board, the task-app standard" },
-    "web/src/app/(app)/tasks/task-subwork.tsx": { count: 1, why: "quick-add of sub-work inside one task, the task-app standard" },
+    "web/src/app/(app)/analytics/visitors/visitor-profile.tsx": {
+        count: 1,
+        why: "name and value fields of the traits of the one visitor being viewed, not a list of records"
+    },
+    "web/src/app/(app)/analytics/sites/new/add-site-flow.tsx": {
+        count: 1,
+        why: "a creation page of its own"
+    },
+    "web/src/app/(app)/apps/deploy/deploy-view.tsx": {
+        count: 1,
+        why: "the database form of the New service dialog, drawn in a component of its own"
+    },
+    "web/src/app/(app)/apps/deploy/variable-groups.tsx": {
+        count: 1,
+        why: "inside the variable groups dialog: New group swaps the form in for the list, one modal at a time"
+    },
+    "web/src/app/(app)/polar/settings/code-review/repo-schedules-section.tsx": {
+        count: 1,
+        why: "inside the repository dialog: the form swaps in for the list, one modal at a time"
+    },
+    "web/src/app/(app)/automations/[id]/alert-fields.tsx": {
+        count: 1,
+        why: "one generated address inside an automation form"
+    },
+    "web/src/app/(app)/automations/[id]/flow-fields.tsx": {
+        count: 1,
+        why: "value rows inside an automation step form"
+    },
+    "web/src/app/(app)/automations/[id]/polar-fields.tsx": {
+        count: 2,
+        why: "outcome and field rows inside an automation step form"
+    },
+    "web/src/app/(app)/automations/[id]/webhook-fields.tsx": {
+        count: 1,
+        why: "limit rows inside an automation step form"
+    },
+    "web/src/app/(app)/office/c/[id]/comparison-editor.tsx": {
+        count: 2,
+        why: "columns of a document being edited, not records"
+    },
+    "web/src/app/(app)/tasks/planning-view.tsx": {
+        count: 2,
+        why: "quick-add inside a task board, the task-app standard"
+    },
+    "web/src/app/(app)/tasks/space-view.tsx": {
+        count: 2,
+        why: "quick-add inside a task board, the task-app standard"
+    },
+    "web/src/app/(app)/tasks/task-subwork.tsx": {
+        count: 1,
+        why: "quick-add of sub-work inside one task, the task-app standard"
+    },
     "web/src/components/rule-list-input.tsx": { count: 1, why: "a multi-value form field" },
     "web/src/components/rules/chip-list.tsx": { count: 1, why: "a multi-value form field" },
-    "web/src/components/rules/value-pickers.tsx": { count: 1, why: "a multi-value form field" },
+    "web/src/components/rules/value-pickers.tsx": { count: 1, why: "a multi-value form field" }
 };
 
-const OVERLAY = /<(DialogContent|SheetContent|PopoverContent|AlertDialogContent|DropdownMenuContent)\b/g;
-const OVERLAY_END = /<\/(DialogContent|SheetContent|PopoverContent|AlertDialogContent|DropdownMenuContent)>/g;
-const ADD = /<Plus\b|t\("[\w.]*\.(add|create|new)(?![a-z])\w*"\)|t\("[\w.]*(Add|Create)(?![a-z])\w*"\)/;
+const OVERLAY =
+    /<(DialogContent|SheetContent|PopoverContent|AlertDialogContent|DropdownMenuContent)\b/g;
+const OVERLAY_END =
+    /<\/(DialogContent|SheetContent|PopoverContent|AlertDialogContent|DropdownMenuContent)>/g;
+const ADD =
+    /<Plus\b|t\("[\w.]*\.(add|create|new)(?![a-z])\w*"\)|t\("[\w.]*(Add|Create)(?![a-z])\w*"\)/;
 const FIELD = /<(Input|PhoneInput|Textarea|[A-Z]\w*Fields)\b/;
 const LOOKUP = /search|find|filter|match/i;
 const LIST = /<table\b|<ul\b|<tbody\b|\.map\(/;
@@ -168,6 +213,8 @@ describe("adding to a list", () => {
     });
 
     it("leaves nothing listed as still to convert", () => {
-        expect(Object.entries(KNOWN).filter(([, entry]) => /pending|convert/i.test(entry.why))).toEqual([]);
+        expect(
+            Object.entries(KNOWN).filter(([, entry]) => /pending|convert/i.test(entry.why))
+        ).toEqual([]);
     });
 });

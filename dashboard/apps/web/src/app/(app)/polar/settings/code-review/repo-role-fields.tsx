@@ -12,8 +12,10 @@ import { AUTOMATIC_PICK, isAutomaticPick, type CodePick } from "@/lib/polar/agen
 const INHERIT = "inherit";
 
 /** The look of a form field, for a picker that is not a chip on a composer. */
-const FIELD =
-    cn(settingType.body, "flex h-8 w-full min-w-0 max-w-full items-center justify-start gap-2 rounded-md border border-border bg-field px-2.5 hover:border-border-strong");
+const FIELD = cn(
+    settingType.body,
+    "flex h-8 w-full min-w-0 max-w-full items-center justify-start gap-2 rounded-md border border-border bg-field px-2.5 hover:border-border-strong"
+);
 
 /** The `provider/model` a session start takes for a pick; empty is the agent's own default. */
 function specOf(pick: CodePick): string {
@@ -53,23 +55,40 @@ export function RepoRoleFields({
         <section className="flex min-w-0 flex-col gap-3">
             <div className="min-w-0">
                 <p className={cn(settingType.body, "font-medium")}>{t("repoRoles.title")}</p>
-                <p className={cn(settingType.small, "text-muted-foreground")}>{t("repoRoles.intro")}</p>
+                <p className={cn(settingType.small, "text-muted-foreground")}>
+                    {t("repoRoles.intro")}
+                </p>
             </div>
             {AGENT_ROLES.map((role) => {
                 const saved = value[role];
                 const model = saved?.model ?? "";
-                const fallback = agentCliById(ROLE_DEFAULTS[role].agent)?.label ?? ROLE_DEFAULTS[role].agent;
+                const fallback =
+                    agentCliById(ROLE_DEFAULTS[role].agent)?.label ?? ROLE_DEFAULTS[role].agent;
                 return (
-                    <div key={role} className="grid min-w-0 gap-2 sm:grid-cols-[8rem_minmax(0,1fr)_minmax(0,1fr)] sm:items-start">
-                        <span className={cn(settingType.body, "truncate pt-1.5")}>{t(`repoRoles.roles.${role}`)}</span>
+                    <div
+                        key={role}
+                        className="grid min-w-0 gap-2 sm:grid-cols-[8rem_minmax(0,1fr)_minmax(0,1fr)] sm:items-start"
+                    >
+                        <span className={cn(settingType.body, "truncate pt-1.5")}>
+                            {t(`repoRoles.roles.${role}`)}
+                        </span>
                         <Select
-                            aria-label={t("repoRoles.agent", { role: t(`repoRoles.roles.${role}`) })}
+                            aria-label={t("repoRoles.agent", {
+                                role: t(`repoRoles.roles.${role}`)
+                            })}
                             value={saved?.agent ?? INHERIT}
                             onValueChange={(agent) =>
-                                set(role, agent === INHERIT ? "" : agent, agent === saved?.agent ? model : "")
+                                set(
+                                    role,
+                                    agent === INHERIT ? "" : agent,
+                                    agent === saved?.agent ? model : ""
+                                )
                             }
                             options={[
-                                { value: INHERIT, label: t("repoRoles.inherit", { agent: fallback }) },
+                                {
+                                    value: INHERIT,
+                                    label: t("repoRoles.inherit", { agent: fallback })
+                                },
                                 ...AGENT_CLIS.map((cli) => ({ value: cli.id, label: cli.label }))
                             ]}
                         />

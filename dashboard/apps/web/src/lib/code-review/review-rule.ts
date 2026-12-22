@@ -42,7 +42,5 @@ export function isReviewRule(rule: {
     instructions: string;
 }): boolean {
     if (!isReviewTrigger(rule.trigger) || rule.target === "session") return false;
-    return rule.mode === null
-        ? rule.instructions.trim() === ""
-        : REVIEW_MODES.includes(rule.mode);
+    return rule.mode === null ? rule.instructions.trim() === "" : REVIEW_MODES.includes(rule.mode);
 }

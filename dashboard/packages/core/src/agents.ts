@@ -55,8 +55,10 @@ export const AGENT_EXECUTION_LABELS: Record<AgentExecution, string> = {
 
 /** What each choice actually does, in the terms that decide between them. */
 export const AGENT_EXECUTION_NOTES: Record<AgentExecution, string> = {
-    actions: "Runs on a GitHub-hosted machine. Free on public repositories, billed per minute on private ones.",
-    runners: "Runs on one of your enrolled servers through a runner pool. GitHub still schedules it, so a private repository still spends Actions minutes.",
+    actions:
+        "Runs on a GitHub-hosted machine. Free on public repositories, billed per minute on private ones.",
+    runners:
+        "Runs on one of your enrolled servers through a runner pool. GitHub still schedules it, so a private repository still spends Actions minutes.",
     server: "Runs in a container on the Polaris box, without GitHub Actions. Nothing is metered and the repository needs no workflow file."
 };
 
@@ -109,10 +111,12 @@ export function recommendExecution(input: ExecutionAdviceInput): ExecutionAdvice
             "A GitHub-hosted runner has to reach this Polaris instance, and it has no public address yet.";
     }
     if (!input.serverCapable) {
-        unavailable.server = "This Polaris instance cannot start containers, so it cannot run an agent itself.";
+        unavailable.server =
+            "This Polaris instance cannot start containers, so it cannot run an agent itself.";
     }
     if (!input.servingPool) {
-        unavailable.runners = "No runner pool covers this repository yet. Add one under Apps > Runners.";
+        unavailable.runners =
+            "No runner pool covers this repository yet. Add one under Apps > Runners.";
     }
 
     // A public repository costs nothing on GitHub's own machines, and running it
@@ -227,12 +231,16 @@ export const AGENT_TRIGGER_LABELS: Record<AgentTrigger, string> = {
 };
 
 export const AGENT_TRIGGER_NOTES: Record<AgentTrigger, string> = {
-    mention: "Somebody names the app in an issue, a pull request or a comment. Always on: it is how people ask for something specific.",
+    mention:
+        "Somebody names the app in an issue, a pull request or a comment. Always on: it is how people ask for something specific.",
     "issue.opened": "A new issue. Useful for triage, or for attempting a fix straight away.",
-    "issue.labeled": "A label is added to an issue. Pair it with a label so only the ones you mark are picked up.",
+    "issue.labeled":
+        "A label is added to an issue. Pair it with a label so only the ones you mark are picked up.",
     "pr.opened": "A new pull request, for an automatic review.",
-    "pr.updated": "New commits on a pull request, for a review of what changed. Only when new pushes are reviewed.",
-    "pr.merged": "A pull request was merged, for follow-up work such as release notes or a backport.",
+    "pr.updated":
+        "New commits on a pull request, for a review of what changed. Only when new pushes are reviewed.",
+    "pr.merged":
+        "A pull request was merged, for follow-up work such as release notes or a backport.",
     "pr.review_requested": "The app is asked for a review by name.",
     "pr.review_submitted": "Somebody reviewed a pull request, so their feedback can be addressed.",
     "ci.failed": "A check run failed, so the logs can be read and a fix attempted.",
@@ -297,7 +305,8 @@ export const AGENT_PUSH_POLICY_LABELS: Record<AgentPushPolicy, string> = {
 
 export const AGENT_PUSH_POLICY_NOTES: Record<AgentPushPolicy, string> = {
     disabled: "The agent can read the repository and comment, and cannot push anything.",
-    restricted: "The agent can push its own branches and open pull requests. It cannot push to the default branch, delete a branch, or push tags.",
+    restricted:
+        "The agent can push its own branches and open pull requests. It cannot push to the default branch, delete a branch, or push tags.",
     enabled: "The agent can push anywhere it has access to, including the default branch."
 };
 
@@ -311,8 +320,10 @@ export const AGENT_SHELL_POLICY_LABELS: Record<AgentShellPolicy, string> = {
 };
 
 export const AGENT_SHELL_POLICY_NOTES: Record<AgentShellPolicy, string> = {
-    disabled: "The agent cannot run commands. It can still read files and use its git and GitHub tools.",
-    restricted: "The agent can run commands, with secrets filtered out of the environment they see.",
+    disabled:
+        "The agent cannot run commands. It can still read files and use its git and GitHub tools.",
+    restricted:
+        "The agent can run commands, with secrets filtered out of the environment they see.",
     enabled: "The agent can run commands with the job's full environment."
 };
 
@@ -412,7 +423,9 @@ export type AgentPolicyOverride = { readonly [K in keyof AgentPolicy]?: AgentPol
  * Pass them in the order they should win - repository, then organization, then
  * instance. A tier that says nothing about a field does not vote on it.
  */
-export function resolveAgentPolicy(...tiers: ReadonlyArray<AgentPolicyOverride | null | undefined>): AgentPolicy {
+export function resolveAgentPolicy(
+    ...tiers: ReadonlyArray<AgentPolicyOverride | null | undefined>
+): AgentPolicy {
     const pick = <K extends keyof AgentPolicy>(key: K): AgentPolicy[K] => {
         for (const tier of tiers) {
             const value = tier?.[key];

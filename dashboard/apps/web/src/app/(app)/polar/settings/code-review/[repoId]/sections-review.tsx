@@ -18,7 +18,10 @@ import { PREVIEW_COMMAND_MAX } from "@/lib/agents/session-preview-command";
 import { RepoMemorySection } from "@/app/(app)/polar/settings/code-review/repo-memory-section";
 import { AGENT_LEARNINGS_MAX, DEFAULT_AGENT_POLICY, type ReviewSettings } from "@polaris/core";
 import { RepoSchedulesSection } from "@/app/(app)/polar/settings/code-review/repo-schedules-section";
-import { ReviewOutputFields, type ReviewOutputPart } from "@/components/agents/review-output-fields";
+import {
+    ReviewOutputFields,
+    type ReviewOutputPart
+} from "@/components/agents/review-output-fields";
 
 interface SectionProps {
     repo: AgentRepoView;
@@ -37,7 +40,10 @@ export function ReviewsSection({ repo, canManage }: SectionProps) {
             canManage={canManage}
             title={t("repoPage.sections.reviews")}
             intro={t("repoPage.intros.reviews")}
-            dirty={isDirty({ pullRequests: repo.pullRequests, review: repo.review }, { pullRequests, review })}
+            dirty={isDirty(
+                { pullRequests: repo.pullRequests, review: repo.review },
+                { pullRequests, review }
+            )}
             patch={() => ({ config: { pullRequests, review } })}
         >
             <InheritedSwitch
@@ -71,7 +77,12 @@ export function ReviewPartSection({
             dirty={isDirty({ review: repo.review }, { review })}
             patch={() => ({ config: { review } })}
         >
-            <ReviewOutputFields part={part} value={review} inherited={advice.review} onChange={setReview} />
+            <ReviewOutputFields
+                part={part}
+                value={review}
+                inherited={advice.review}
+                onChange={setReview}
+            />
         </SectionForm>
     );
 }
@@ -95,7 +106,12 @@ export function KnowledgeSection({ repo, canManage }: SectionProps) {
             )}
             patch={() => ({ config: { review, learnings }, cues })}
         >
-            <ReviewOutputFields part="knowledge" value={review} inherited={advice.review} onChange={setReview} />
+            <ReviewOutputFields
+                part="knowledge"
+                value={review}
+                inherited={advice.review}
+                onChange={setReview}
+            />
             <div className="flex min-w-0 flex-col gap-1">
                 <label className={cn(settingType.body, "font-medium")} htmlFor="repo-cues">
                     {t("repoDialog.cues")}
@@ -111,7 +127,9 @@ export function KnowledgeSection({ repo, canManage }: SectionProps) {
                 <p className={settingType.hint}>{t("repoDialog.cuesHint")}</p>
             </div>
             <details className="group min-w-0 rounded-md border border-border p-3">
-                <summary className={cn("cursor-pointer font-medium", settingType.body)}>{t("repoPage.advanced")}</summary>
+                <summary className={cn("cursor-pointer font-medium", settingType.body)}>
+                    {t("repoPage.advanced")}
+                </summary>
                 <div className="mt-3 flex min-w-0 flex-col gap-1">
                     <label className={cn(settingType.body, "font-medium")} htmlFor="repo-learnings">
                         {t("repoDialog.learnings")}
@@ -155,7 +173,11 @@ export function ScheduleSection({ repo, canManage }: SectionProps) {
                         setupRequired: repo.setupRequired,
                         previewCommand: repo.previewCommand.trim()
                     },
-                    { setupScript: setupScript.trim(), setupRequired, previewCommand: previewCommand.trim() }
+                    {
+                        setupScript: setupScript.trim(),
+                        setupRequired,
+                        previewCommand: previewCommand.trim()
+                    }
                 )}
                 patch={() => ({
                     setup: { script: setupScript, required: setupRequired },
@@ -163,7 +185,10 @@ export function ScheduleSection({ repo, canManage }: SectionProps) {
                 })}
             >
                 <div className="flex min-w-0 flex-col gap-1">
-                    <label className={cn(settingType.body, "font-medium")} htmlFor="repo-setup-script">
+                    <label
+                        className={cn(settingType.body, "font-medium")}
+                        htmlFor="repo-setup-script"
+                    >
                         {t("repoDialog.setup")}
                     </label>
                     <CodeEditor
@@ -188,7 +213,10 @@ export function ScheduleSection({ repo, canManage }: SectionProps) {
                     </div>
                 ) : null}
                 <div className="flex min-w-0 flex-col gap-1">
-                    <label className={cn(settingType.body, "font-medium")} htmlFor="repo-preview-command">
+                    <label
+                        className={cn(settingType.body, "font-medium")}
+                        htmlFor="repo-preview-command"
+                    >
                         {t("repoDialog.previewCommand")}
                     </label>
                     <CodeEditor

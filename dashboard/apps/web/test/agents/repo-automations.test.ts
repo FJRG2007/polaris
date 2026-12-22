@@ -30,12 +30,14 @@ vi.mock("@polaris/db", () => ({
         agentRepo: { findUnique: async ({ where }: any) => repos.get(where.id) ?? null },
         agentAutomation: {
             findMany: async ({ where }: any) =>
-                where.movedToId ? [{ movedToId: "a1" }] : rules.filter(
-                    (rule) =>
-                        rule.movedToId === null &&
-                        (!where.repoId || (rule.repo as any).id === where.repoId) &&
-                        (!where.id || (rule.id as string) > where.id.gt)
-                ),
+                where.movedToId
+                    ? [{ movedToId: "a1" }]
+                    : rules.filter(
+                          (rule) =>
+                              rule.movedToId === null &&
+                              (!where.repoId || (rule.repo as any).id === where.repoId) &&
+                              (!where.id || (rule.id as string) > where.id.gt)
+                      ),
             updateMany: async ({ where, data }: any) => {
                 const rule = rules.find((row) => row.id === where.id && row.movedToId === null);
                 if (rule) {
@@ -214,7 +216,9 @@ describe("the agent step", () => {
         legacyRef = "agent:0190c6a0-0000-7000-8000-0000000000a1";
         const none = { output: { runId: null, sessionId: null, repo: "acme/web" } };
         const review = { ...config, mode: "Review" as const };
-        expect(await agentWorkNode.run({ ...review, instructions: "" }, context, io())).toEqual(none);
+        expect(await agentWorkNode.run({ ...review, instructions: "" }, context, io())).toEqual(
+            none
+        );
         // Its words are in the review the switch started.
         published = move.agentRuleGraph(rule({ instructions: "Check the tests." }));
         expect(await agentWorkNode.run(review, context, io())).toEqual(none);
@@ -300,7 +304,9 @@ describe("moving the rules", () => {
         const name = "code.pull-request-opened" as const;
         const graph = move.agentRuleGraph(rule())!;
         expect(reviewWordsIn(graph, { name, payload })).toEqual(["Be brief."]);
-        expect(reviewWordsIn(graph, { name, payload: { ...payload, labels: ["wip"] } })).toEqual([]);
+        expect(reviewWordsIn(graph, { name, payload: { ...payload, labels: ["wip"] } })).toEqual(
+            []
+        );
         expect(
             reviewWordsIn(graph, { name: "code.pull-request-updated" as never, payload })
         ).toEqual([]);

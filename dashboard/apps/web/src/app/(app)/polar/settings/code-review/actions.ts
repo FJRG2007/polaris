@@ -20,10 +20,7 @@ import { AUTOMATIC_REPO_MODEL } from "@/lib/agents/repo-model";
 import { syncRepoWorkflow } from "@/lib/agents/agent-workflow";
 import { enableRepoAction } from "@/app/(app)/polar/settings/code-review/agent-actions";
 import { GitlabReviewError, setGitlabReview } from "@/lib/code-review/gitlab-review";
-import {
-    defaultConfigFor,
-    setAgentRepoEnabled
-} from "@/lib/agents/agent-repo-service";
+import { defaultConfigFor, setAgentRepoEnabled } from "@/lib/agents/agent-repo-service";
 import { ownReviewDefaults, saveOwnReviewDefaults } from "@/lib/agents/agent-defaults-service";
 import { connectedReposPage, type ConnectedPage } from "@/lib/code-review/connected-repos";
 import { CODE_REVIEW_PATH, readCodeReviewPreferences } from "@/lib/code-review/preferences";

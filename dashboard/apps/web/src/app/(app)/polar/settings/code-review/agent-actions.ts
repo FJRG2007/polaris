@@ -515,9 +515,7 @@ export async function startRunAction(
 }
 
 /** One page of runs, newest first, narrowed by repository, state or a search. */
-export async function listReviewRunsAction(
-    input: unknown
-): Promise<RunsPage | { error: string }> {
+export async function listReviewRunsAction(input: unknown): Promise<RunsPage | { error: string }> {
     const user = await requirePermission("agents.read");
     const parsed = runsQuerySchema.safeParse(input);
     if (!parsed.success) return { error: await say("errors.checkRequest") };

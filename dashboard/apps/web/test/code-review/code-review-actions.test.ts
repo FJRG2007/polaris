@@ -174,21 +174,23 @@ describe("a repository's switch", () => {
 
     it("connects on Automatic when no tier chose a model, even with no provider key yet", async () => {
         // The model asked of the tiers is the fallback: Automatic, never a provider's first model.
-        mocks.defaultConfigFor.mockImplementation(async (_owner, _name, _private, fallback: string) => ({
-            execution: "server",
-            poolId: null,
-            model: fallback,
-            effort: "medium",
-            push: "restricted",
-            shell: "restricted",
-            enabled: true,
-            pullRequests: null,
-            issues: null,
-            gate: null,
-            review: null,
-            learnings: null,
-            advice: { execution: "server" }
-        }));
+        mocks.defaultConfigFor.mockImplementation(
+            async (_owner, _name, _private, fallback: string) => ({
+                execution: "server",
+                poolId: null,
+                model: fallback,
+                effort: "medium",
+                push: "restricted",
+                shell: "restricted",
+                enabled: true,
+                pullRequests: null,
+                issues: null,
+                gate: null,
+                review: null,
+                learnings: null,
+                advice: { execution: "server" }
+            })
+        );
         const answer = await setCodeReviewRepoAction({
             provider: "github",
             fullName: "acme/app",
