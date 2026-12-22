@@ -84,6 +84,11 @@ describe("chatgptPlanModels", () => {
         expect(url).toMatch(/^https:\/\/chatgpt\.com\/backend-api\/codex\/models\?client_version=\d+\.\d+\.\d+$/);
         expect(init.headers.authorization).toBe("Bearer tok-ask");
         expect(init.headers["chatgpt-account-id"]).toBe("acc-1");
+        // The catalog is close to a megabyte (940 KB for a Team plan in December
+        // 2026): read at the sign-in size it was cut and listed nothing.
+        const { PLAN_MODELS_MAX_BYTES } = await import("@/lib/agents/plan-models");
+        expect((init as { maxBytes?: number }).maxBytes).toBe(PLAN_MODELS_MAX_BYTES);
+        expect(PLAN_MODELS_MAX_BYTES).toBeGreaterThanOrEqual(2 * 1024 * 1024);
     });
 
     it("asks nothing without a connected plan", async () => {
