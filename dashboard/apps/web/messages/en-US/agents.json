@@ -1277,7 +1277,9 @@
         "errors": {
             "invalid": "Some fields are not valid.",
             "notFound": "That repository was not found.",
-            "pattern": "This is not a valid regular expression."
+            "pattern": "This is not a valid regular expression.",
+            "notWriter": "Only somebody who can push to this repository on GitHub can change its rules.",
+            "notAdmin": "Only an admin of this repository on GitHub can make the check required."
         }
     }
 }

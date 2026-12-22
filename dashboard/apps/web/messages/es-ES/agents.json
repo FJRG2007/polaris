@@ -1277,7 +1277,9 @@
         "errors": {
             "invalid": "Algunos campos no son válidos.",
             "notFound": "No se ha encontrado ese repositorio.",
-            "pattern": "No es una expresión regular válida."
+            "pattern": "No es una expresión regular válida.",
+            "notWriter": "Solo quien puede hacer push a este repositorio en GitHub puede cambiar sus reglas.",
+            "notAdmin": "Solo un administrador de este repositorio en GitHub puede hacer obligatoria la comprobación."
         }
     }
 }
