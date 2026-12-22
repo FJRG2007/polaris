@@ -14,8 +14,13 @@
 //! A leg is Polaris-to-device access, not a door in: the host firewall drops
 //! everything arriving on a leg except replies and the discovery answers Places
 //! needs (mDNS 5353, SSDP and WS-Discovery replies), nothing is forwarded to or
-//! from a leg (docker's published ports included), IPv6 is off on it, and the
-//! kernel answers ARP for a leg's address only on the leg.
+//! from a leg (docker's published ports included), and the kernel answers ARP for
+//! a leg's address only on the leg.
+//!
+//! IPv6 on a leg is link-local only, for Matter, which speaks nothing else: no
+//! router advertisements, no global address, no forwarding, and an `ip6tables`
+//! twin of the input policy. Where that policy cannot be installed, IPv6 stays
+//! off on the legs and IPv4 works as before.
 //!
 //! The one door in is a guest network's captive portal: a leg marked `portal`
 //! takes new TCP connections to its own address on port 80, which the edge
@@ -41,6 +46,9 @@ const PORTAL_CHAIN: &str = "POLARIS-PORTAL";
 const PORTAL_PORT: &str = "80";
 /// Interface-name wildcard iptables uses for every leg.
 const WILDCARD: &str = "plg+";
+
+/// Rules that hook a chain in, as `(chain, arguments)`, in the order they sit.
+pub type Hooks = Vec<(&'static str, Vec<&'static str>)>;
 
 static APPLY: Mutex<()> = Mutex::new(());
 
@@ -270,7 +278,9 @@ pub fn plan_commands(
         });
         if !exact || rebuilt {
             if !held.is_empty() && !rebuilt {
-                out.push(s(&["addr", "flush", "dev", &name]));
+                // IPv4 only: a flush of everything takes the link-local address
+                // with it, and an interface already up does not make another.
+                out.push(s(&["-4", "addr", "flush", "dev", &name]));
             }
             out.push(s(&[
                 "addr",
@@ -286,7 +296,7 @@ pub fn plan_commands(
 }
 
 /// Kernel settings of a leg: ARP answered only for the address on the leg and
-/// announced from it, loose reverse-path filtering, no redirects, no IPv6.
+/// announced from it, loose reverse-path filtering, no redirects.
 pub fn sysctls(vlan: u16) -> Vec<(String, &'static str)> {
     let name = link_name(vlan);
     vec![
@@ -301,7 +311,72 @@ pub fn sysctls(vlan: u16) -> Vec<(String, &'static str)> {
             format!("/proc/sys/net/ipv4/conf/{name}/send_redirects"),
             "0",
         ),
-        (format!("/proc/sys/net/ipv6/conf/{name}/disable_ipv6"), "1"),
+    ]
+}
+
+/// The IPv6 settings of a leg, in the order they are written. `on` gives it a
+/// link-local address and nothing a device on the network can add to it; the
+/// switch itself is last, so nothing is configured under looser settings.
+pub fn ipv6_sysctls(vlan: u16, on: bool) -> Vec<(String, &'static str)> {
+    let at = |key: &str| format!("/proc/sys/net/ipv6/conf/{}/{key}", link_name(vlan));
+    if !on {
+        return vec![(at("disable_ipv6"), "1")];
+    }
+    vec![
+        (at("accept_ra"), "0"),
+        (at("autoconf"), "0"),
+        (at("accept_redirects"), "0"),
+        (at("forwarding"), "0"),
+        // A host set to generate none would leave the leg with no address.
+        (at("addr_gen_mode"), "0"),
+        (at("disable_ipv6"), "0"),
+    ]
+}
+
+/// The IPv6 twin of `chain_rules`: replies, neighbor discovery (without which
+/// nothing on the link can be addressed), the multicast listener query a
+/// snooping switch relies on, echo, and mDNS from link-local. Matter's UDP 5540
+/// is only ever opened by Polaris, so it comes back as established.
+pub fn chain_rules6() -> Vec<Vec<&'static str>> {
+    let icmp = |kind: &'static str| vec!["-p", "ipv6-icmp", "--icmpv6-type", kind, "-j", "ACCEPT"];
+    vec![
+        vec![
+            "-m",
+            "conntrack",
+            "--ctstate",
+            "ESTABLISHED,RELATED",
+            "-j",
+            "ACCEPT",
+        ],
+        icmp("128"),
+        icmp("130"),
+        icmp("133"),
+        icmp("134"),
+        icmp("135"),
+        icmp("136"),
+        vec![
+            "-s",
+            "fe80::/10",
+            "-p",
+            "udp",
+            "--sport",
+            "5353",
+            "--dport",
+            "5353",
+            "-j",
+            "ACCEPT",
+        ],
+        vec!["-j", "DROP"],
+    ]
+}
+
+/// The IPv6 twin of `hook_rules`. A link-local address is never routed, so
+/// nothing at all is forwarded to or from a leg.
+pub fn hook_rules6(forward: &'static str) -> Hooks {
+    vec![
+        ("INPUT", vec!["-i", WILDCARD, "-j", CHAIN]),
+        (forward, vec!["-i", WILDCARD, "-j", "DROP"]),
+        (forward, vec!["-o", WILDCARD, "-j", "DROP"]),
     ]
 }
 
@@ -416,7 +491,7 @@ fn ip(args: &[&str]) -> Result<String, String> {
 /// own rules are overridden. Containers (the camera relay, the dashboard) may
 /// open connections to a leg; a device may only answer them; nothing else is
 /// forwarded to or from a leg.
-pub fn hook_rules(forward: &'static str) -> Vec<(&'static str, Vec<&'static str>)> {
+pub fn hook_rules(forward: &'static str) -> Hooks {
     vec![
         ("INPUT", vec!["-i", WILDCARD, "-j", CHAIN]),
         (
@@ -455,21 +530,46 @@ fn iptables_program() -> &'static str {
     }
 }
 
-/// Make the firewall policy exist exactly once, wherever docker's own rules sit.
+/// Make the IPv4 firewall policy exist exactly once.
 fn ensure_firewall(any_legs: bool, portals: &[(u16, Ipv4Addr)]) -> Result<(), String> {
-    let program = iptables_program();
+    let chains = [
+        (CHAIN, chain_rules(portals)),
+        (PORTAL_CHAIN, portal_rules(portals)),
+    ];
+    ensure_policy(iptables_program(), &chains, hook_rules, any_legs)
+}
+
+/// The same for IPv6, with the front end that matches the IPv4 one.
+fn ensure_firewall6(any_legs: bool) -> Result<(), String> {
+    let legacy = iptables_program() == "iptables-legacy"
+        && run("ip6tables-legacy", &["-n", "-L", "INPUT"].map(String::from)).is_ok();
+    let program = if legacy {
+        "ip6tables-legacy"
+    } else {
+        "ip6tables"
+    };
+    let rules = chain_rules6()
+        .into_iter()
+        .map(|rule| rule.into_iter().map(String::from).collect())
+        .collect();
+    ensure_policy(program, &[(CHAIN, rules)], hook_rules6, any_legs)
+}
+
+/// Fill the chains and hook them once, wherever docker's own rules sit.
+fn ensure_policy(
+    program: &str,
+    chains: &[(&str, Vec<Vec<String>>)],
+    hooks: fn(&'static str) -> Hooks,
+    any_legs: bool,
+) -> Result<(), String> {
     let tables = |args: &[&str]| {
         let mut all = vec!["-w".to_string(), "5".to_string()];
         all.extend(args.iter().map(|a| a.to_string()));
         run(program, &all)
     };
-    let _ = tables(&["-N", CHAIN]);
-    let _ = tables(&["-N", PORTAL_CHAIN]);
-    if any_legs {
-        for (chain, rules) in [
-            (CHAIN, chain_rules(portals)),
-            (PORTAL_CHAIN, portal_rules(portals)),
-        ] {
+    for (chain, rules) in chains {
+        let _ = tables(&["-N", chain]);
+        if any_legs {
             tables(&["-F", chain])?;
             for rule in rules {
                 let mut args = vec!["-A", chain];
@@ -484,9 +584,8 @@ fn ensure_firewall(any_legs: bool, portals: &[(u16, Ipv4Addr)]) -> Result<(), St
     } else {
         "FORWARD"
     };
-    let rules = hook_rules(forward);
     // Inserted last-first at the top, so the first rule ends up first.
-    for (hook, rule) in rules.iter().rev() {
+    for (hook, rule) in hooks(forward).iter().rev() {
         let mut check = vec!["-C", *hook];
         check.extend(rule.iter().copied());
         let present = tables(&check).is_ok();
@@ -501,12 +600,46 @@ fn ensure_firewall(any_legs: bool, portals: &[(u16, Ipv4Addr)]) -> Result<(), St
         }
     }
     if !any_legs {
-        for chain in [CHAIN, PORTAL_CHAIN] {
+        for (chain, _) in chains {
             let _ = tables(&["-F", chain]);
             let _ = tables(&["-X", chain]);
         }
     }
     Ok(())
+}
+
+/// Whether this kernel has IPv6 at all.
+fn kernel_has_ipv6() -> bool {
+    Path::new("/proc/sys/net/ipv6").exists()
+}
+
+fn write_settings(settings: Vec<(String, &'static str)>) -> Result<(), String> {
+    for (path, value) in settings {
+        std::fs::write(&path, value).map_err(|e| format!("{path}: {e}"))?;
+    }
+    Ok(())
+}
+
+/// Give a leg its kernel settings. IPv6 that cannot be configured safely is
+/// switched off rather than failing the leg.
+fn settle(vlan: u16, ipv6: bool) -> Result<(), String> {
+    write_settings(sysctls(vlan))?;
+    if !kernel_has_ipv6() {
+        return Ok(());
+    }
+    if ipv6 {
+        match write_settings(ipv6_sysctls(vlan, true)) {
+            Ok(()) => return Ok(()),
+            Err(error) => eprintln!("polaris-hostd: IPv6 left off: {error}"),
+        }
+    }
+    write_settings(ipv6_sysctls(vlan, false))
+}
+
+/// Whether a link has IPv6 switched on now.
+fn ipv6_is_on(name: &str) -> bool {
+    std::fs::read_to_string(format!("/proc/sys/net/ipv6/conf/{name}/disable_ipv6"))
+        .is_ok_and(|value| value.trim() == "0")
 }
 
 /// The interface the host's default route leaves by.
@@ -525,6 +658,8 @@ pub struct LegState {
     pub name: String,
     pub address: String,
     pub prefix: u8,
+    /// Whether the leg speaks link-local IPv6, which Matter needs.
+    pub ipv6: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -548,6 +683,7 @@ fn report(parent: String) -> Result<Report, String> {
                 name: net.iface.clone(),
                 address: net.address.to_string(),
                 prefix: net.prefix,
+                ipv6: ipv6_is_on(&net.iface),
             })
         })
         .collect();
@@ -590,20 +726,40 @@ pub fn apply(legs: &[LegSpec]) -> Result<Report, String> {
         .filter_map(|leg| leg.address.parse().ok().map(|address| (leg.vlan, address)))
         .collect();
     // The policy goes in before any leg has an address to be reached on.
+    let mut ipv6 = false;
     if !want.is_empty() {
         ensure_firewall(true, &portals)?;
+        if kernel_has_ipv6() {
+            match ensure_firewall6(true) {
+                Ok(()) => ipv6 = true,
+                Err(error) => {
+                    eprintln!("polaris-hostd: IPv6 left off on the legs: {error}");
+                    for vlan in present.iter().filter_map(|(name, _)| managed_vlan(name)) {
+                        write_settings(ipv6_sysctls(vlan, false))?;
+                    }
+                }
+            }
+        }
     }
     for args in plan_commands(&parent, &want, &present, &all) {
         let refs: Vec<&str> = args.iter().map(String::as_str).collect();
-        ip(&refs)?;
-    }
-    for (vlan, _, _) in &want {
-        for (path, value) in sysctls(*vlan) {
-            std::fs::write(&path, value).map_err(|e| format!("{path}: {e}"))?;
+        // Settings go in while a new link is still down: brought up first, it
+        // would listen to router advertisements until they were written.
+        if let ["link", "set", name, "up"] = refs.as_slice() {
+            if let Some(vlan) = managed_vlan(name) {
+                settle(vlan, ipv6)?;
+            }
         }
+        ip(&refs)?;
     }
     if want.is_empty() {
         ensure_firewall(false, &[])?;
+        if kernel_has_ipv6() {
+            // A host that never allowed the rules has none to remove.
+            if let Err(error) = ensure_firewall6(false) {
+                eprintln!("polaris-hostd: IPv6 leg rules not removed: {error}");
+            }
+        }
     }
     report(parent)
 }
@@ -830,7 +986,7 @@ br0\t0002000A\t00000000\t0001\t0\t0\t100\t00FFFFFF\t0\t0\t0
             prefix: 24,
         }];
         let changed = plan_commands("br0", &want, &links, &readdressed);
-        assert_eq!(changed[0].join(" "), "addr flush dev plg30");
+        assert_eq!(changed[0].join(" "), "-4 addr flush dev plg30");
         assert_eq!(changed[1].join(" "), "addr add 10.99.30.2/24 dev plg30");
         let moved = plan_commands("br1", &want, &links, &held);
         assert_eq!(moved[0].join(" "), "link del plg30");
@@ -926,8 +1082,58 @@ br0\t0002000A\t00000000\t0001\t0\t0\t100\t00FFFFFF\t0\t0\t0
         assert!(sysctls(30)
             .iter()
             .any(|(p, v)| p.ends_with("plg30/arp_ignore") && *v == "1"));
-        assert!(sysctls(30)
+    }
+
+    #[test]
+    fn a_leg_takes_link_local_ipv6_and_nothing_a_network_can_add() {
+        let on = ipv6_sysctls(30, true);
+        let values: Vec<(&str, &str)> = on
             .iter()
-            .any(|(p, _)| p.ends_with("plg30/disable_ipv6")));
+            .map(|(path, value)| {
+                let key = path.strip_prefix("/proc/sys/net/ipv6/conf/plg30/").unwrap();
+                (key, *value)
+            })
+            .collect();
+        assert_eq!(
+            values,
+            vec![
+                ("accept_ra", "0"),
+                ("autoconf", "0"),
+                ("accept_redirects", "0"),
+                ("forwarding", "0"),
+                ("addr_gen_mode", "0"),
+                ("disable_ipv6", "0"),
+            ]
+        );
+        assert_eq!(
+            ipv6_sysctls(30, false),
+            vec![(
+                "/proc/sys/net/ipv6/conf/plg30/disable_ipv6".to_string(),
+                "1"
+            )]
+        );
+    }
+
+    #[test]
+    fn the_ipv6_policy_lets_in_replies_discovery_and_nothing_else() {
+        let rules: Vec<String> = chain_rules6().iter().map(|r| r.join(" ")).collect();
+        let icmp = |kind| format!("-p ipv6-icmp --icmpv6-type {kind} -j ACCEPT");
+        let mut expected = vec!["-m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT".to_string()];
+        expected.extend([128, 130, 133, 134, 135, 136].map(icmp));
+        expected.push("-s fe80::/10 -p udp --sport 5353 --dport 5353 -j ACCEPT".into());
+        expected.push("-j DROP".into());
+        assert_eq!(rules, expected);
+        let hooks: Vec<String> = hook_rules6("FORWARD")
+            .iter()
+            .map(|(chain, rule)| format!("{chain} {}", rule.join(" ")))
+            .collect();
+        assert_eq!(
+            hooks,
+            vec![
+                "INPUT -i plg+ -j POLARIS-LEGS",
+                "FORWARD -i plg+ -j DROP",
+                "FORWARD -o plg+ -j DROP",
+            ]
+        );
     }
 }

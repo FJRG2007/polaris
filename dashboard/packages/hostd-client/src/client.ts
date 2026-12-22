@@ -1111,7 +1111,8 @@ function isHealth(value: unknown): value is HostdHealth {
 export interface HostdLegsReport {
     parent: string;
     mac: string | null;
-    legs: Array<{ vlan: number; name: string; address: string; prefix: number }>;
+    /** `ipv6`: link-local IPv6 is on, which Matter needs. Absent from an older daemon. */
+    legs: Array<{ vlan: number; name: string; address: string; prefix: number; ipv6?: boolean }>;
 }
 
 /** One UPS a host daemon found on its USB bus. */
