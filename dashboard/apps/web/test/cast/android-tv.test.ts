@@ -142,7 +142,7 @@ describe("remote events", () => {
 
     it("reads the open app", () => {
         const info = enc.string(12, "com.netflix.ninja");
-        expect(readRemoteEvent(wrap(20, enc.message(1, info)))).toEqual({ type: "app", app: "com.netflix.ninja" });
+        expect(readRemoteEvent(wrap(20, enc.message(1, info)))).toEqual({ type: "app", app: "com.netflix.ninja", imeCounter: 0, fieldCounter: 0 });
     });
 
     it("reads a ping, an error and anything else", () => {
@@ -155,7 +155,8 @@ describe("remote events", () => {
 describe("vocabulary", () => {
     it("maps every remote key Places speaks to an Android key code", async () => {
         const { TV_KEYS } = await import("@polaris-app/places/src/lib/tv-kinds");
-        const missing = TV_KEYS.filter((key) => !(key in ANDROID_KEYS) && key !== "mute");
+        // The two only a Roku has.
+        const missing = TV_KEYS.filter((key) => !(key in ANDROID_KEYS) && !["replay", "find_remote"].includes(key));
         expect(missing).toEqual([]);
     });
 

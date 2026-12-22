@@ -10,7 +10,7 @@
  *
  * Message layouts follow the open implementations (androidtvremote2, Home
  * Assistant's `androidtv_remote`). The builders and parsers are pure; the sockets
- * are `pairStart`/`pairFinish` and `withRemote` at the bottom.
+ * are `pairStart` and `openRemote` at the bottom.
  */
 
 import { connect, type TLSSocket } from "node:tls";
@@ -106,7 +106,14 @@ export const remoteMessage = {
     active: (supported: number): Buffer => delimited(enc.message(2, enc.uint(1, supported & WANTED_FEATURES))),
     ping: (value: number): Buffer => delimited(enc.message(9, enc.uint(1, value))),
     key: (code: number): Buffer => delimited(enc.message(10, [...enc.uint(1, code), ...enc.uint(2, 3)])),
-    appLink: (link: string): Buffer => delimited(enc.message(90, enc.string(1, link)))
+    appLink: (link: string): Buffer => delimited(enc.message(90, enc.string(1, link))),
+    /** Types `text` at the cursor of the focused field (`remote_ime_batch_edit`).
+     *  The counters are the field's, as the TV last reported them. */
+    text: (text: string, imeCounter: number, fieldCounter: number): Buffer => {
+        const value = [...enc.uint(1, text.length), ...enc.uint(2, text.length), ...enc.string(3, text)];
+        const edit = [...enc.uint(1, 1), ...enc.message(2, value)];
+        return delimited(enc.message(21, [...enc.uint(1, imeCounter), ...enc.uint(2, fieldCounter), ...enc.message(3, edit)]));
+    }
 };
 
 export type RemoteEvent =
@@ -115,7 +122,8 @@ export type RemoteEvent =
     | { readonly type: "ping"; readonly value: number }
     | { readonly type: "start"; readonly on: boolean }
     | { readonly type: "volume"; readonly level: number; readonly max: number; readonly muted: boolean }
-    | { readonly type: "app"; readonly app: string }
+    | { readonly type: "app"; readonly app: string; readonly imeCounter: number; readonly fieldCounter: number }
+    | { readonly type: "ime"; readonly imeCounter: number | null; readonly fieldCounter: number | null }
     | { readonly type: "error" }
     | { readonly type: "other" };
 
@@ -138,11 +146,23 @@ export function readRemoteEvent(message: Uint8Array): RemoteEvent {
         const inner = decode(volume);
         return { type: "volume", level: firstUint(inner, 7) ?? 0, max: firstUint(inner, 6) ?? 100, muted: firstUint(inner, 8) === 1 };
     }
-    const ime = firstBytes(fields, 20);
-    if (ime) {
-        const info = firstBytes(decode(ime), 1);
-        const app = info ? firstString(decode(info), 12) : null;
-        if (app) return { type: "app", app };
+    const inject = firstBytes(fields, 20);
+    if (inject) {
+        const inner = decode(inject);
+        const info = decode(firstBytes(inner, 1) ?? new Uint8Array());
+        const app = firstString(info, 12);
+        const status = decode(firstBytes(inner, 2) ?? new Uint8Array());
+        if (app) return { type: "app", app, imeCounter: firstUint(info, 1) ?? 0, fieldCounter: firstUint(status, 1) ?? 0 };
+    }
+    const show = firstBytes(fields, 22);
+    if (show) {
+        const status = decode(firstBytes(decode(show), 2) ?? new Uint8Array());
+        return { type: "ime", imeCounter: null, fieldCounter: firstUint(status, 1) };
+    }
+    const batch = firstBytes(fields, 21);
+    if (batch) {
+        const inner = decode(batch);
+        return { type: "ime", imeCounter: firstUint(inner, 1), fieldCounter: firstUint(inner, 2) };
     }
     return { type: "other" };
 }
@@ -176,7 +196,29 @@ export const ANDROID_KEYS: Readonly<Record<string, number>> = {
     "input_hdmi1": 243,
     "input_hdmi2": 244,
     "input_hdmi3": 245,
-    "input_hdmi4": 246
+    "input_hdmi4": 246,
+    "num_0": 7,
+    "num_1": 8,
+    "num_2": 9,
+    "num_3": 10,
+    "num_4": 11,
+    "num_5": 12,
+    "num_6": 13,
+    "num_7": 14,
+    "num_8": 15,
+    "num_9": 16,
+    enter: 66,
+    backspace: 67,
+    search: 84,
+    info: 165,
+    guide: 172,
+    captions: 175,
+    settings: 176,
+    "last_channel": 229,
+    red: 183,
+    green: 184,
+    yellow: 185,
+    blue: 186
 };
 
 /** Apps launched by link, which a Google TV opens when the app is installed. */
@@ -280,39 +322,60 @@ export interface RemoteStatus {
 export interface RemoteLink {
     key(code: number): void;
     appLink(link: string): void;
+    text(text: string): void;
     status(): RemoteStatus;
+    /** The feature bits the TV said it supports, 0 before it said. */
+    features(): number;
 }
 
+/** A remote connection kept open, for as long as somebody is using it. */
+export interface RemoteSession extends RemoteLink {
+    /** False once the TV closed it, refused it or stopped pinging. */
+    alive(): boolean;
+    close(): void;
+}
+
+/** The TV pings every few seconds; longer than this without a byte is a dead
+ *  line (a TV unplugged sends no close). */
+const SILENCE_MS = 20_000;
+
 /**
- * One short visit to a paired TV: connect, shake hands, let the TV say how it is
- * (power, volume, app) for `listenMs`, run `work`, and leave. A TV that is
- * unreachable rejects; the caller decides whether that means off.
+ * Connect to a paired TV, shake hands and let it say how it is (power, volume,
+ * app). Resolves as soon as it has said whether it is on, or after `listenMs`.
+ * A TV that is unreachable or does not know this certificate rejects.
  */
-export async function withRemote<T>(
+export async function openRemote(
     address: string,
     cert: { certPem: string; keyPem: string },
-    listenMs: number,
-    work: (link: RemoteLink) => Promise<T> | T
-): Promise<T> {
+    listenMs: number
+): Promise<RemoteSession> {
     const socket = await open(address, REMOTE_PORT, cert);
     let on: boolean | null = null;
     let volume: RemoteStatus["volume"] = null;
     let app: string | null = null;
     let model = "";
     let vendor = "";
+    let features = 0;
+    let imeCounter = 0;
+    let fieldCounter = 0;
     let refused = false;
     let dropped = false;
+    let heard = Date.now();
+    let ready: () => void = () => undefined;
+    const settled = new Promise<void>((resolve) => (ready = resolve));
     socket.on("error", () => (dropped = true));
-    socket.on("close", () => (dropped = true));
-    const alive = (): void => {
-        if (dropped) throw new Error("The TV closed the connection");
-    };
+    socket.on("close", () => {
+        dropped = true;
+        ready();
+    });
+    socket.on("data", () => (heard = Date.now()));
     messages(socket, (message) => {
         const event = readRemoteEvent(message);
         switch (event.type) {
             case "configure":
                 model = event.model;
                 vendor = event.vendor;
+                features = event.features;
                 socket.write(remoteMessage.configure(event.features));
                 socket.write(remoteMessage.active(event.features));
                 break;
@@ -321,32 +384,46 @@ export async function withRemote<T>(
                 break;
             case "start":
                 on = event.on;
+                // The volume follows the power straight after; a moment for it.
+                setTimeout(ready, 150).unref();
                 break;
             case "volume":
                 volume = { level: event.level, max: event.max, muted: event.muted };
                 break;
             case "app":
                 app = event.app;
+                imeCounter = event.imeCounter || imeCounter;
+                fieldCounter = event.fieldCounter || fieldCounter;
+                break;
+            case "ime":
+                imeCounter = event.imeCounter || imeCounter;
+                fieldCounter = event.fieldCounter || fieldCounter;
                 break;
             case "error":
                 refused = true;
+                ready();
                 break;
         }
     });
-    try {
-        await new Promise((resolve) => setTimeout(resolve, listenMs));
-        if (refused) throw new Error("The TV does not accept this connection any more. Pair it again.");
-        alive();
-        const result = await work({
-            key: (code) => void socket.write(remoteMessage.key(code)),
-            appLink: (link) => void socket.write(remoteMessage.appLink(link)),
-            status: () => ({ on, volume, app, model, vendor })
-        });
-        // Give the last write a moment to leave before closing.
-        await new Promise((resolve) => setTimeout(resolve, 150));
-        alive();
-        return result;
-    } finally {
+    const limit = setTimeout(ready, listenMs);
+    await settled;
+    clearTimeout(limit);
+    if (refused || dropped) {
         socket.destroy();
+        throw new Error(refused ? "The TV does not accept this connection any more. Pair it again." : "The TV closed the connection");
     }
+    const alive = (): boolean => !dropped && !refused && !socket.destroyed && Date.now() - heard < SILENCE_MS;
+    const write = (message: Buffer): void => {
+        if (!alive()) throw new Error("The TV closed the connection");
+        socket.write(message);
+    };
+    return {
+        key: (code) => write(remoteMessage.key(code)),
+        appLink: (link) => write(remoteMessage.appLink(link)),
+        text: (text) => write(remoteMessage.text(text, imeCounter, fieldCounter)),
+        status: () => ({ on, volume, app, model, vendor }),
+        features: () => features,
+        alive,
+        close: () => socket.destroy()
+    };
 }

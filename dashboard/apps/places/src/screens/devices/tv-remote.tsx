@@ -1,0 +1,508 @@
+"use client";
+
+/**
+ * The remote itself, drawn from what the TV says it has: a key it lacks is not
+ * drawn, rather than drawn dead. The device panel and the full-screen remote
+ * (`/wall/remote/<id>`) are both this.
+ *
+ * A held arrow, volume or seek button repeats, one press at a time: the next is
+ * not sent until the last one answered, so letting go stops it.
+ */
+
+import {
+    ArrowDown,
+    ArrowLeft,
+    ArrowRight,
+    ArrowUp,
+    Captions,
+    ChevronDown,
+    ChevronUp,
+    CornerDownLeft,
+    CornerUpLeft,
+    Delete,
+    FastForward,
+    Grid3x3,
+    Hand,
+    History,
+    House,
+    Info,
+    Keyboard,
+    Menu,
+    Minus,
+    MonitorSmartphone,
+    Play,
+    Plus,
+    Power,
+    Radio,
+    Rewind,
+    RotateCcw,
+    Search,
+    Settings,
+    SkipBack,
+    SkipForward,
+    Square,
+    TvMinimal,
+    VolumeX,
+    Volume2
+} from "lucide-react";
+import { usePlacesT } from "../use-places-t";
+import * as kinds from "../../lib/device-kinds";
+import { controlReason } from "./device-switch";
+import { Button, Input, Select, cn } from "@polaris/ui";
+import type { DeviceAction, DeviceCommand, DeviceView } from "../../lib/device-kinds";
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+
+export type RemoteAct = (action: DeviceAction, command?: DeviceCommand) => void | Promise<unknown>;
+
+/** The keys a held button repeats. */
+const REPEATS: ReadonlySet<kinds.TvKey> = new Set([
+    "up",
+    "down",
+    "left",
+    "right",
+    "volume_up",
+    "volume_down",
+    "channel_up",
+    "channel_down",
+    "rewind",
+    "forward",
+    "backspace"
+]);
+
+/** What the computer keyboard sends, on the full-screen remote. */
+const SHORTCUTS: Readonly<Record<string, kinds.TvKey>> = {
+    ArrowUp: "up",
+    ArrowDown: "down",
+    ArrowLeft: "left",
+    ArrowRight: "right",
+    Enter: "ok",
+    Backspace: "back",
+    Escape: "back",
+    " ": "play_pause",
+    h: "home",
+    m: "mute",
+    "+": "volume_up",
+    "-": "volume_down",
+    PageUp: "channel_up",
+    PageDown: "channel_down",
+    ...Object.fromEntries(Array.from({ length: 10 }, (_, n) => [String(n), `num_${n}` as kinds.TvKey]))
+};
+
+/** A swipe this far moves once; each further step moves again. */
+const SWIPE_PX = 40;
+
+function buzz(): void {
+    if (typeof navigator !== "undefined" && "vibrate" in navigator) navigator.vibrate(12);
+}
+
+export function TvRemote({
+    device,
+    canControl,
+    onAct,
+    shortcuts = false,
+    large = false,
+    className
+}: {
+    device: DeviceView;
+    canControl: boolean;
+    onAct: RemoteAct;
+    /** Read the computer keyboard: only where the remote is the whole page. */
+    shortcuts?: boolean;
+    /** Bigger touch targets, and two columns in landscape. */
+    large?: boolean;
+    className?: string;
+}) {
+    const t = usePlacesT();
+    const reason = controlReason(device, canControl, t);
+    const disabled = reason !== "";
+    const remote = kinds.tvRemoteOf(device.profile);
+    const has = (key: kinds.TvKey) => remote.keys.has(key);
+    const [touch, setTouch] = useState(false);
+    const [panel, setPanel] = useState<"keyboard" | "numbers" | null>(null);
+    const [text, setText] = useState("");
+
+    const act = useRef(onAct);
+    act.current = onAct;
+    const press = (key: kinds.TvKey) => act.current("press", { action: "press", key });
+
+    const held = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const release = () => {
+        if (held.current) clearTimeout(held.current);
+        held.current = null;
+    };
+    useEffect(() => release, []);
+    const hold = (key: kinds.TvKey) => {
+        release();
+        buzz();
+        const first = press(key);
+        if (!REPEATS.has(key)) return;
+        let pending = Promise.resolve(first);
+        const again = (delay: number) => {
+            const timer = setTimeout(() => {
+                void pending.then(
+                    () => {
+                        if (held.current !== timer) return;
+                        pending = Promise.resolve(press(key));
+                        again(130);
+                    },
+                    // A press that failed ends the hold: the error is on screen.
+                    release
+                );
+            }, delay);
+            held.current = timer;
+        };
+        again(400);
+    };
+
+    const available = useRef(remote.keys);
+    available.current = remote.keys;
+    useEffect(() => {
+        if (!shortcuts || disabled) return;
+        const onKey = (event: KeyboardEvent) => {
+            if (event.ctrlKey || event.metaKey || event.altKey || event.defaultPrevented) return;
+            const target = event.target as HTMLElement | null;
+            if (target?.closest("input, textarea, select, [role=listbox], [role=dialog]")) return;
+            // Somebody who tabbed to a button presses that button.
+            if ((event.key === "Enter" || event.key === " ") && target?.closest("button, a")) return;
+            const key = SHORTCUTS[event.key.length === 1 ? event.key.toLowerCase() : event.key];
+            if (!key || !available.current.has(key)) return;
+            event.preventDefault();
+            void act.current("press", { action: "press", key });
+        };
+        window.addEventListener("keydown", onKey);
+        return () => window.removeEventListener("keydown", onKey);
+    }, [shortcuts, disabled]);
+
+    const button = (key: kinds.TvKey, icon: ReactNode, extra?: string) => {
+        if (!has(key)) return null;
+        const label = t(`devicePanel.tv.keys.${key}` as never);
+        return (
+            <Button
+                key={key}
+                type="button"
+                variant="secondary"
+                size="icon"
+                disabled={disabled}
+                title={reason || label}
+                aria-label={label}
+                onPointerDown={(event) => {
+                    if (event.button !== 0) return;
+                    // Focus stays off the pad, so Enter keeps meaning OK.
+                    event.preventDefault();
+                    hold(key);
+                }}
+                onPointerUp={release}
+                onPointerLeave={release}
+                onPointerCancel={release}
+                onContextMenu={(event) => event.preventDefault()}
+                // A click with no pointer behind it is the keyboard's.
+                onClick={(event) => {
+                    if (event.detail === 0) void press(key);
+                }}
+                className={cn(
+                    "shrink-0 touch-manipulation select-none active:scale-95 active:bg-primary active:text-primary-foreground",
+                    large ? "size-14" : "size-10",
+                    extra
+                )}
+            >
+                {icon}
+            </Button>
+        );
+    };
+
+    const swipe = useRef<{ x: number; y: number; moved: boolean } | null>(null);
+    const onTouchDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+        event.currentTarget.setPointerCapture(event.pointerId);
+        swipe.current = { x: event.clientX, y: event.clientY, moved: false };
+    };
+    const onTouchMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+        const from = swipe.current;
+        if (!from || disabled) return;
+        const x = event.clientX - from.x;
+        const y = event.clientY - from.y;
+        if (Math.max(Math.abs(x), Math.abs(y)) < SWIPE_PX) return;
+        buzz();
+        void press(Math.abs(x) > Math.abs(y) ? (x > 0 ? "right" : "left") : y > 0 ? "down" : "up");
+        swipe.current = { x: event.clientX, y: event.clientY, moved: true };
+    };
+    const onTouchUp = () => {
+        if (swipe.current && !swipe.current.moved && !disabled) {
+            buzz();
+            void press("ok");
+        }
+        swipe.current = null;
+    };
+
+    const apps = device.profile?.properties.find((entry) => entry.id === kinds.TV_PROPERTY.app) ?? null;
+    const inputs = kinds.TV_INPUT_KEYS.filter(has);
+    const muted = device.profile?.properties.find((entry) => entry.id === kinds.TV_PROPERTY.muted)?.value === true;
+    const on = device.state === "on";
+    const powerLabel = t("devicePanel.tv.power");
+    const numbers = [1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map((n) => `num_${n}` as kinds.TvKey).filter(has);
+    const row = "flex flex-wrap items-center justify-center gap-3";
+    const rocker = "flex flex-col items-center gap-2 rounded-2xl border border-border p-2";
+    const icon = large ? "size-6" : "size-4";
+
+    const toggle = (name: "keyboard" | "numbers", glyph: ReactNode) => (
+        <Button
+            type="button"
+            variant={panel === name ? "primary" : "secondary"}
+            size="icon"
+            disabled={disabled}
+            aria-pressed={panel === name}
+            title={reason || t(`devicePanel.tv.${name}`)}
+            aria-label={t(`devicePanel.tv.${name}`)}
+            onClick={() => setPanel(panel === name ? null : name)}
+            className={large ? "size-14" : "size-10"}
+        >
+            {glyph}
+        </Button>
+    );
+
+    const send = () => {
+        const typed = text.slice(0, kinds.TV_TEXT_MAX);
+        if (!typed) return;
+        buzz();
+        setText("");
+        // A refusal is shown by the screen; the words are put back to try again.
+        void Promise.resolve(onAct("press", { action: "press", text: typed })).catch(() => setText(typed));
+    };
+
+    return (
+        <div
+            className={cn(
+                "flex min-w-0 flex-col gap-4",
+                large && "landscape:max-lg:grid landscape:max-lg:grid-cols-2 landscape:max-lg:items-start",
+                className
+            )}
+            title={reason || undefined}
+        >
+            <div className="flex min-w-0 flex-col gap-4">
+                <div className={row}>
+                    <Button
+                        type="button"
+                        variant="secondary"
+                        size="icon"
+                        disabled={disabled}
+                        title={reason || powerLabel}
+                        aria-label={powerLabel}
+                        aria-pressed={on}
+                        onClick={() => {
+                            buzz();
+                            const action = on ? "turn-off" : "turn-on";
+                            void Promise.resolve(onAct(action)).catch(() => undefined);
+                        }}
+                        className={cn(large ? "size-14" : "size-10", on && "text-danger")}
+                    >
+                        <Power className={icon} />
+                    </Button>
+                    {button("input_pick", <MonitorSmartphone className={icon} />)}
+                    {button("settings", <Settings className={icon} />)}
+                    {button("search", <Search className={icon} />)}
+                    <Button
+                        type="button"
+                        variant="secondary"
+                        size="icon"
+                        aria-pressed={touch}
+                        title={t(touch ? "devicePanel.tv.dpad" : "devicePanel.tv.touchpad")}
+                        aria-label={t(touch ? "devicePanel.tv.dpad" : "devicePanel.tv.touchpad")}
+                        onClick={() => setTouch(!touch)}
+                        className={large ? "size-14" : "size-10"}
+                    >
+                        {touch ? <Grid3x3 className={icon} /> : <Hand className={icon} />}
+                    </Button>
+                </div>
+
+                {touch ? (
+                    <div
+                        role="application"
+                        aria-label={t("devicePanel.tv.touchpad")}
+                        onPointerDown={onTouchDown}
+                        onPointerMove={onTouchMove}
+                        onPointerUp={onTouchUp}
+                        onPointerCancel={() => (swipe.current = null)}
+                        className={cn(
+                            "flex w-full touch-none select-none items-center justify-center rounded-3xl border border-border bg-muted p-4 text-center text-sm text-muted-foreground",
+                            large ? "h-64" : "h-44",
+                            disabled && "opacity-50"
+                        )}
+                    >
+                        {t("devicePanel.tv.touchHint")}
+                    </div>
+                ) : (
+                    <div className="grid w-fit grid-cols-3 gap-2 self-center">
+                        <span />
+                        {button("up", <ArrowUp className={icon} />)}
+                        <span />
+                        {button("left", <ArrowLeft className={icon} />)}
+                        {button("ok", <span className="font-medium">{t("devicePanel.tv.ok")}</span>, "rounded-full")}
+                        {button("right", <ArrowRight className={icon} />)}
+                        <span />
+                        {button("down", <ArrowDown className={icon} />)}
+                        <span />
+                    </div>
+                )}
+
+                <div className={row}>
+                    {button("back", <CornerUpLeft className={icon} />)}
+                    {button("home", <House className={icon} />)}
+                    {button("menu", <Menu className={icon} />)}
+                </div>
+            </div>
+
+            <div className="flex min-w-0 flex-col gap-4">
+                <div className="flex items-center justify-center gap-4">
+                    {has("volume_up") && (
+                        <div className={rocker} role="group" aria-label={t("devicePanel.tv.volume")}>
+                            {button("volume_up", <Plus className={icon} />)}
+                            <Volume2 className="size-4 text-muted-foreground" aria-hidden />
+                            {button("volume_down", <Minus className={icon} />)}
+                        </div>
+                    )}
+                    {button("mute", <VolumeX className={icon} />, muted ? "text-danger" : undefined)}
+                    {has("channel_up") && (
+                        <div className={rocker} role="group" aria-label={t("devicePanel.tv.channel")}>
+                            {button("channel_up", <ChevronUp className={icon} />)}
+                            <TvMinimal className="size-4 text-muted-foreground" aria-hidden />
+                            {button("channel_down", <ChevronDown className={icon} />)}
+                        </div>
+                    )}
+                </div>
+
+                <div className={row}>
+                    {button("previous", <SkipBack className={icon} />)}
+                    {button("rewind", <Rewind className={icon} />)}
+                    {button("play_pause", <Play className={icon} />)}
+                    {button("stop", <Square className={icon} />)}
+                    {button("forward", <FastForward className={icon} />)}
+                    {button("next", <SkipForward className={icon} />)}
+                </div>
+
+                <div className={row}>
+                    {button("replay", <RotateCcw className={icon} />)}
+                    {button("guide", <Menu className={icon} />)}
+                    {button("info", <Info className={icon} />)}
+                    {button("captions", <Captions className={icon} />)}
+                    {button("last_channel", <History className={icon} />)}
+                    {button("find_remote", <Radio className={icon} />)}
+                    {remote.text && toggle("keyboard", <Keyboard className={icon} />)}
+                    {numbers.length > 0 && toggle("numbers", <span className="text-sm font-medium">123</span>)}
+                </div>
+
+                {panel === "keyboard" && remote.text && (
+                    <form
+                        className="flex min-w-0 flex-col gap-2"
+                        onSubmit={(event) => {
+                            event.preventDefault();
+                            send();
+                        }}
+                    >
+                        <div className="flex min-w-0 items-center gap-2">
+                            <Input
+                                value={text}
+                                onChange={(event) => setText(event.target.value)}
+                                maxLength={kinds.TV_TEXT_MAX}
+                                disabled={disabled}
+                                autoFocus
+                                autoComplete="off"
+                                enterKeyHint="send"
+                                aria-label={t("devicePanel.tv.textLabel")}
+                                className="min-w-0 flex-1"
+                            />
+                            <Button type="submit" disabled={disabled || text === ""} className="shrink-0">
+                                {t("devicePanel.tv.send")}
+                            </Button>
+                        </div>
+                        <p className="text-xs text-muted-foreground">{t("devicePanel.tv.textHint")}</p>
+                        <div className={row}>
+                            {button("backspace", <Delete className={icon} />)}
+                            {button("enter", <CornerDownLeft className={icon} />)}
+                        </div>
+                    </form>
+                )}
+
+                {panel === "numbers" && (
+                    <div className="grid w-fit grid-cols-3 gap-2 self-center">
+                        {numbers.map((key) =>
+                            button(
+                                key,
+                                <span className="text-lg tabular-nums">{key.slice(4)}</span>,
+                                key === "num_0" ? "col-start-2" : undefined
+                            )
+                        )}
+                    </div>
+                )}
+
+                {has("red") && (
+                    <div className={row} role="group" aria-label={t("devicePanel.tv.colors")}>
+                        {(
+                            [
+                                ["red", "bg-red-500"],
+                                ["green", "bg-green-500"],
+                                ["yellow", "bg-yellow-400"],
+                                ["blue", "bg-blue-500"]
+                            ] as const
+                        ).map(([key, color]) => button(key, <span className={cn("h-2 w-6 rounded-full", color)} />))}
+                    </div>
+                )}
+
+                {apps && apps.choices.length > 0 && (
+                    <div className={row} role="group" aria-label={t("devicePanel.tv.apps")}>
+                        {apps.choices.slice(0, 12).map((choice) => (
+                            <Button
+                                key={String(choice)}
+                                type="button"
+                                variant={choice === apps.value ? "primary" : "secondary"}
+                                disabled={disabled}
+                                onClick={() => {
+                                    buzz();
+                                    const launch = onAct("launch", { action: "launch", app: String(choice) });
+                                    void Promise.resolve(launch).catch(() => undefined);
+                                }}
+                                className={cn("max-w-40", large && "h-12")}
+                            >
+                                <span className="truncate">{kinds.profileValueText(apps, choice, t)}</span>
+                            </Button>
+                        ))}
+                        {apps.choices.length > 12 && (
+                            <Select
+                                value=""
+                                placeholder={t("devicePanel.tv.appPlaceholder")}
+                                disabled={disabled}
+                                aria-label={t("devicePanel.tv.app")}
+                                className="w-44 max-w-full"
+                                options={apps.choices.slice(12).map((choice) => ({
+                                    value: String(choice),
+                                    label: kinds.profileValueText(apps, choice, t)
+                                }))}
+                                onValueChange={(picked) => {
+                                    if (picked) void onAct("launch", { action: "launch", app: picked });
+                                }}
+                            />
+                        )}
+                    </div>
+                )}
+
+                {inputs.length > 0 && (
+                    <div className={row} role="group" aria-label={t("devicePanel.tv.input")}>
+                        {inputs.map((key) => (
+                            <Button
+                                key={key}
+                                type="button"
+                                variant="secondary"
+                                disabled={disabled}
+                                onClick={() => {
+                                    buzz();
+                                    void Promise.resolve(press(key)).catch(() => undefined);
+                                }}
+                                className={large ? "h-12" : undefined}
+                            >
+                                {t(`devicePanel.tv.keys.${key}` as never)}
+                            </Button>
+                        ))}
+                    </div>
+                )}
+            </div>
+        </div>
+    );
+}

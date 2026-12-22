@@ -67,7 +67,9 @@ function snapshotOf(read: Awaited<ReturnType<typeof host.tvControl.tvRead>>): De
         muted: read.muted,
         apps: read.apps,
         app: read.app,
-        playing: read.playing
+        playing: read.playing,
+        keys: read.keys,
+        text: read.text
     };
     return {
         externalId: EXTERNAL_ID,
@@ -105,8 +107,10 @@ async function act(
         if (action === "press" || action === "launch") {
             const parsed = tvCommandSchema.safeParse(command);
             if (!parsed.success) throw new DriverError("Say which key to press or which app to open.", "refused");
-            if (parsed.data.action === "press") await host.tvControl.tvPress(target, parsed.data.key);
-            else await host.tvControl.tvLaunch(target, parsed.data.app);
+            if (parsed.data.action === "launch") await host.tvControl.tvLaunch(target, parsed.data.app);
+            else if ("key" in parsed.data) await host.tvControl.tvPress(target, parsed.data.key);
+            else if (host.tvControl.tvText) await host.tvControl.tvText(target, parsed.data.text);
+            else throw new DriverError("Update Polaris to type on a TV.", "refused");
             return;
         }
         throw new DriverError("A TV cannot be told to do that.", "refused");

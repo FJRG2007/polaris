@@ -114,7 +114,8 @@ export function useDeviceAct({
         // The lock answers before the door has finished moving, so the state that
         // matters is the one after it. Asked for once, a few seconds later, rather
         // than left saying "moving" until the minute is up.
-        setTimeout(resync, 4000);
+        // A remote key changes nothing a read would show.
+        if (action !== "press") setTimeout(resync, 4000);
     };
 
     return { busy, act };

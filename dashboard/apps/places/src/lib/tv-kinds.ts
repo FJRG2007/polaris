@@ -37,15 +37,54 @@ export const TV_KEYS = [
     "input_hdmi1",
     "input_hdmi2",
     "input_hdmi3",
-    "input_hdmi4"
+    "input_hdmi4",
+    "input_pick",
+    "stop",
+    "next",
+    "previous",
+    "replay",
+    "search",
+    "enter",
+    "backspace",
+    "info",
+    "guide",
+    "captions",
+    "settings",
+    "last_channel",
+    "find_remote",
+    "red",
+    "green",
+    "yellow",
+    "blue",
+    "num_0",
+    "num_1",
+    "num_2",
+    "num_3",
+    "num_4",
+    "num_5",
+    "num_6",
+    "num_7",
+    "num_8",
+    "num_9"
 ] as const;
 export type TvKey = (typeof TV_KEYS)[number];
+
+/** The keys every TV was asked for before drivers said which ones they have. A
+ *  profile read by an older version, or through an older dashboard, lists none,
+ *  and gets these. */
+export const TV_BASE_KEYS: readonly TvKey[] = TV_KEYS.slice(0, TV_KEYS.indexOf("input_pick"));
+
+/** The longest text typed into a TV at once. */
+export const TV_TEXT_MAX = 200;
 
 /** The inputs a TV can be put on, as keys. */
 export const TV_INPUT_KEYS = ["input_tv", "input_hdmi1", "input_hdmi2", "input_hdmi3", "input_hdmi4"] as const;
 
-export const tvCommandSchema = z.discriminatedUnion("action", [
+export const tvCommandSchema = z.union([
     z.object({ action: z.literal("press"), key: z.enum(TV_KEYS) }),
+    // Typed into the field the TV has focused. Never trimmed: a space is a
+    // character somebody meant.
+    z.object({ action: z.literal("press"), text: z.string().min(1).max(TV_TEXT_MAX) }),
     z.object({ action: z.literal("launch"), app: z.string().trim().min(1).max(60) })
 ]);
 export type TvCommand = z.infer<typeof tvCommandSchema>;
@@ -56,8 +95,12 @@ export const TV_PROPERTY = {
     volume: "volume",
     muted: "muted",
     app: "app",
-    playing: "playing"
+    playing: "playing",
+    /** What its remote has: key names, and `text` where it can be typed into. */
+    keys: "keys"
 } as const;
+
+const TEXT_CHOICE = "text";
 
 /** An app's name as the word a command and a profile use for it: `Prime Video`
  *  is `prime_video`. Letters and digits only, so it is also a catalog key. */
@@ -80,6 +123,10 @@ export interface TvReading {
     readonly app: string | null;
     /** What the open app is, in words, when it is not one of `apps`. */
     readonly playing: string | null;
+    /** The keys it acts on; absent from a dashboard too old to say. */
+    readonly keys?: readonly string[];
+    /** Whether text can be typed into it. */
+    readonly text?: boolean;
 }
 
 function property(
@@ -145,6 +192,15 @@ export function tvProfile(reading: TvReading): ProfileView {
                       })
                   ]
                 : []),
+            ...(reading.keys
+                ? [
+                      property(TV_PROPERTY.keys, "enum", {
+                          readable: false,
+                          writable: false,
+                          choices: [...reading.keys, ...(reading.text ? [TEXT_CHOICE] : [])].slice(0, PROFILE_LIMITS.choices)
+                      })
+                  ]
+                : []),
             ...(reading.playing ? [property(TV_PROPERTY.playing, "string", { readable: true, writable: false, value: reading.playing.slice(0, 200) })] : [])
         ]
     };
@@ -159,9 +215,22 @@ export function appChoice(view: ProfileView | null | undefined, wanted: string):
     return app?.choices.find((choice) => choice === slug) ? slug : null;
 }
 
+/** What this TV's remote has. */
+export function tvRemoteOf(view: ProfileView | null | undefined): { keys: ReadonlySet<TvKey>; text: boolean } {
+    const listed = view?.properties.find((entry) => entry.id === TV_PROPERTY.keys)?.choices;
+    if (!listed) return { keys: new Set(TV_BASE_KEYS), text: false };
+    return { keys: new Set(TV_KEYS.filter((key) => listed.includes(key))), text: listed.includes(TEXT_CHOICE) };
+}
+
 /** Why a remote command cannot go to this TV, or null when it can. */
 export function tvCommandIssue(view: ProfileView | null, command: TvCommand): string | null {
-    if (command.action === "press") return null;
+    if (command.action === "press") {
+        const remote = tvRemoteOf(view);
+        if ("text" in command) return remote.text ? null : "That TV cannot be typed into";
+        // Without a list the TV itself is the judge.
+        const listed = view?.properties.some((entry) => entry.id === TV_PROPERTY.keys);
+        return !listed || remote.keys.has(command.key) ? null : "That TV has no such key";
+    }
     if (!view) return "That TV has not said which apps it has yet";
     return appChoice(view, command.app) ? null : "That TV does not have that app";
 }

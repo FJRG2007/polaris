@@ -93,6 +93,9 @@ export async function operateDevice(
             outcome: "done"
         });
     }
+    // A resident's remote presses are not audit lines: a volume held down is
+    // thirty of them. A visitor's are, since each spends their grant.
+    if (action === "press" && !lent) return device;
     await host.auditService.recordAudit({
         actorId: user.id,
         action: `places.device.${action}`,
@@ -105,7 +108,8 @@ export async function operateDevice(
             lent: Boolean(lent),
             // Whether a fenced grant was checked and found near - never where.
             ...(near ? { nearby: true } : {}),
-            ...(setting ? { setting } : {})
+            // What was typed into a TV may be a password: never written down.
+            ...(setting ? { setting: "text" in setting ? { action: setting.action } : setting } : {})
         }
     });
     return device;

@@ -1782,6 +1782,15 @@ export async function listDevicesAction(): Promise<{
     return { devices: result.value?.list, accounts: result.value?.connected };
 }
 
+/** One device as it was last read, for a screen about that device alone. */
+export async function readDeviceAction(deviceId: string): Promise<{ device?: DeviceView; error?: string }> {
+    const { install, reach } = await requireHomeShared();
+    const id = String(deviceId).slice(0, 64);
+    if (!reach.everything && !reach.devices.has(id)) return {};
+    const result = await guard(() => devices.getDevice(install.id, id));
+    return result.error ? { error: result.error } : { device: result.value };
+}
+
 /**
  * Go and ask the account what it has, now.
  *

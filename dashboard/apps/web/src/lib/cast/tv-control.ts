@@ -9,12 +9,12 @@
  * Server-only.
  */
 
-import { ROKU_KEYS, roku } from "./roku";
+import { ROKU_KEYS, ROKU_TV_ONLY, RokuRestricted, roku } from "./roku";
 import { isIPv4 } from "node:net";
 import { randomUUID } from "node:crypto";
 import { discoverUnits } from "./discovery";
 import { selfSignedCertificate } from "./x509";
-import { ANDROID_APPS, ANDROID_KEYS, PairingCodeError, PAIRING_PORT, pairStart, withRemote, type PairingHandle, type RemoteLink } from "./android-tv";
+import { ANDROID_APPS, ANDROID_KEYS, PairingCodeError, PAIRING_PORT, openRemote, pairStart, type PairingHandle, type RemoteLink, type RemoteSession } from "./android-tv";
 
 export interface TvTarget {
     readonly protocol: "androidtv" | "roku";
@@ -33,6 +33,10 @@ export interface TvRead {
     readonly apps: readonly string[];
     readonly app: string | null;
     readonly playing: string | null;
+    /** The remote keys this TV acts on. */
+    readonly keys: readonly string[];
+    /** Whether text can be typed into it. */
+    readonly text: boolean;
 }
 
 export class TvRefusal extends Error {
@@ -64,10 +68,51 @@ function certificate(target: TvTarget): { certPem: string; keyPem: string } {
     return { certPem: target.cert, keyPem: target.key };
 }
 
-/** The remote link, with an unreachable TV told as one. */
-async function visit<T>(target: TvTarget, listenMs: number, work: (link: RemoteLink) => Promise<T> | T): Promise<T> {
+// --- the warm connection --------------------------------------------------------
+
+/** How long a connection is kept after the last thing asked of it, so a remote
+ *  in somebody's hand does not pay a TLS handshake per press. */
+const IDLE_MS = 90_000;
+
+interface Warm {
+    readonly session: Promise<RemoteSession>;
+    idle: ReturnType<typeof setTimeout> | null;
+}
+
+/** One connection per paired TV. Bounded by the TVs of the install, and each is
+ *  dropped after `IDLE_MS` of nothing. */
+const warm = new Map<string, Warm>();
+
+function drop(id: string, entry: Warm): void {
+    if (warm.get(id) === entry) warm.delete(id);
+    if (entry.idle) clearTimeout(entry.idle);
+    void entry.session.then((session) => session.close()).catch(() => undefined);
+}
+
+async function session(id: string, target: TvTarget, listenMs: number): Promise<RemoteSession> {
+    const held = warm.get(id);
+    if (held && (await held.session.catch(() => null))?.alive() === false) drop(id, held);
+    // Read again: another press may have opened one while this one waited.
+    let entry = warm.get(id);
+    if (!entry) {
+        entry = { session: openRemote(target.address, certificate(target), listenMs), idle: null };
+        warm.set(id, entry);
+    }
+    const current = entry;
+    if (current.idle) clearTimeout(current.idle);
+    current.idle = setTimeout(() => drop(id, current), IDLE_MS);
+    current.idle.unref?.();
+    return current.session.catch((error: unknown) => {
+        drop(id, current);
+        throw error;
+    });
+}
+
+/** Run `work` on the TV's warm connection, with an unreachable TV told as one. */
+async function visit<T>(target: TvTarget, listenMs: number, work: (link: RemoteLink) => T): Promise<T> {
+    const id = `${target.address}\n${target.cert ?? ""}`;
     try {
-        return await withRemote(target.address, certificate(target), listenMs, work);
+        return work(await session(id, target, listenMs));
     } catch (error) {
         if (error instanceof TvRefusal) throw error;
         const message = error instanceof Error ? error.message : "";
@@ -92,13 +137,20 @@ async function readRoku(target: TvTarget): Promise<TvRead> {
         muted: null,
         apps: apps.map((app) => app.name),
         app: open?.name ?? null,
-        playing: open?.name ?? null
+        playing: open?.name ?? null,
+        keys: Object.keys(ROKU_KEYS).filter(
+            (key) => !key.startsWith("power_") && (info.isTv || !ROKU_TV_ONLY.has(key)) && (info.findRemote || key !== "find_remote")
+        ),
+        text: true
     };
 }
 
 async function readAndroid(target: TvTarget): Promise<TvRead> {
     return visit(target, 1800, (link) => {
         const status = link.status();
+        // Feature bits: 4 is text input, 64 is volume. 0 means it never said.
+        const features = link.features();
+        const has = (bit: number): boolean => features === 0 || (features & bit) !== 0;
         const known = ANDROID_APPS.find((app) => app.pkg === status.app);
         return {
             name: status.model || "TV",
@@ -108,7 +160,9 @@ async function readAndroid(target: TvTarget): Promise<TvRead> {
             muted: status.volume ? status.volume.muted : null,
             apps: ANDROID_APPS.map((app) => app.name),
             app: known?.name ?? null,
-            playing: known ? null : status.app
+            playing: known ? null : status.app,
+            keys: Object.keys(ANDROID_KEYS).filter((key) => key !== "power_toggle" && (has(64) || !["volume_up", "volume_down", "mute"].includes(key))),
+            text: has(4)
         };
     });
 }
@@ -120,18 +174,31 @@ export async function tvRead(target: TvTarget): Promise<TvRead> {
 
 // --- doing ---------------------------------------------------------------------
 
+function rokuRefusal(error: unknown): never {
+    if (error instanceof RokuRestricted) throw new TvRefusal(error.message, "refused");
+    throw new TvRefusal("The TV did not answer.", "unreachable");
+}
+
 export async function tvPress(target: TvTarget, key: string): Promise<void> {
     guard(target);
     if (target.protocol === "roku") {
         if (!ROKU_KEYS[key]) throw new TvRefusal("This TV has no such key.");
-        await roku.key(target.address, key).catch(() => {
-            throw new TvRefusal("The TV did not answer.", "unreachable");
-        });
+        await roku.key(target.address, key).catch(rokuRefusal);
         return;
     }
     const code = ANDROID_KEYS[key];
     if (code === undefined) throw new TvRefusal("This TV has no such key.");
     await visit(target, 600, (link) => link.key(code));
+}
+
+/** Type into whatever field the TV has focused. */
+export async function tvText(target: TvTarget, text: string): Promise<void> {
+    guard(target);
+    if (target.protocol === "roku") {
+        await roku.type(target.address, text).catch(rokuRefusal);
+        return;
+    }
+    await visit(target, 600, (link) => link.text(text));
 }
 
 export async function tvLaunch(target: TvTarget, app: string): Promise<void> {
