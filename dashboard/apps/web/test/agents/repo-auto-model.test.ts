@@ -10,13 +10,20 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const state = vi.hoisted(() => ({ providers: ["anthropic"] as string[], created: [] as string[] }));
 
 vi.mock("@polaris/db", () => ({ prisma: { agentRepo: { update: vi.fn(async () => ({})) } } }));
-vi.mock("@/lib/setting-store", () => ({ getSetting: vi.fn(async () => null), setSetting: vi.fn() }));
-vi.mock("@/lib/domain-service", () => ({ appBaseUrl: vi.fn(async () => "https://polaris.example") }));
+vi.mock("@/lib/setting-store", () => ({
+    getSetting: vi.fn(async () => null),
+    setSetting: vi.fn()
+}));
+vi.mock("@/lib/domain-service", () => ({
+    appBaseUrl: vi.fn(async () => "https://polaris.example")
+}));
 vi.mock("@/lib/github-service", () => ({ githubAppInstallationToken: vi.fn(async () => "token") }));
 vi.mock("@/lib/agents/server-run-slots", () => ({
     startWaitingServerRuns: vi.fn(async () => new Map())
 }));
-vi.mock("@/lib/agents/agent-server-executor", () => ({ startServerRun: vi.fn(async () => undefined) }));
+vi.mock("@/lib/agents/agent-server-executor", () => ({
+    startServerRun: vi.fn(async () => undefined)
+}));
 vi.mock("@/lib/agents/agent-usage-limits", () => ({
     checkUsageLimits: vi.fn(async () => ({ allowed: true }))
 }));
@@ -88,7 +95,11 @@ describe("Automatic", () => {
     });
 
     it("keeps a repository's own model as it is", async () => {
-        await dispatchRun({ repo: { ...repo, model: "openai/gpt-fixture" }, trigger: "manual", prompt: "x" });
+        await dispatchRun({
+            repo: { ...repo, model: "openai/gpt-fixture" },
+            trigger: "manual",
+            prompt: "x"
+        });
         expect(state.created).toEqual(["openai/gpt-fixture"]);
     });
 });

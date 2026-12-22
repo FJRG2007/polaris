@@ -15,7 +15,12 @@ import { AGENT_TRIGGERS } from "@polaris/core";
 import { pauseStops, readAgentPause } from "@/lib/agents/agent-pause";
 import { START_TIMEOUT_MS } from "@/lib/agents/session-start-deadline";
 import { finishAgentRun, isRunOpen, issueRunToken } from "@/lib/agents/agent-run-service";
-import { containerNameFor, serverRunState, startServerRun, stopServerRun } from "@/lib/agents/agent-server-executor";
+import {
+    containerNameFor,
+    serverRunState,
+    startServerRun,
+    stopServerRun
+} from "@/lib/agents/agent-server-executor";
 
 /** Server runs on the box at once. */
 export const MAX_SERVER_RUNS = 2;
@@ -26,7 +31,11 @@ export const MAX_SERVER_RUNS = 2;
 export const LOST_CLAIM_MS = START_TIMEOUT_MS + 5 * 60 * 1000;
 
 /** A run that holds a slot: claimed, whether or not its container is up yet. */
-const OCCUPYING = { execution: "server", state: { in: ["queued", "running"] }, startedAt: { not: null } };
+const OCCUPYING = {
+    execution: "server",
+    state: { in: ["queued", "running"] },
+    startedAt: { not: null }
+};
 
 /** A run in the queue, not claimed yet. */
 const WAITING = { execution: "server", state: "queued", startedAt: null };
@@ -76,7 +85,9 @@ async function recoverLostClaims(): Promise<void> {
         const requeue = container === "gone" && run.state === "queued";
         await prisma.agentRun.updateMany({
             where: { id: run.id, state: run.state, containerId: null, startedAt: run.startedAt },
-            data: requeue ? { startedAt: null } : { state: "running", containerId: containerNameFor(run.id) }
+            data: requeue
+                ? { startedAt: null }
+                : { state: "running", containerId: containerNameFor(run.id) }
         });
     }
 }
@@ -99,18 +110,28 @@ async function pausedOwners(): Promise<string[]> {
 async function claimWaiting() {
     const paused = await pausedOwners();
     return prisma.$transaction(async (tx) => {
-        await tx.$executeRawUnsafe("SELECT pg_advisory_xact_lock(hashtext('polaris.agents.server-run-slots'))");
+        await tx.$executeRawUnsafe(
+            "SELECT pg_advisory_xact_lock(hashtext('polaris.agents.server-run-slots'))"
+        );
         const free = MAX_SERVER_RUNS - (await tx.agentRun.count({ where: OCCUPYING }));
         if (free <= 0) return [];
         const waiting = await tx.agentRun.findMany({
             where: {
                 ...WAITING,
                 repo: { enabled: true },
-                OR: [{ trigger: { in: UNPAUSED_TRIGGERS } }, { repo: { ownerId: { notIn: paused } } }]
+                OR: [
+                    { trigger: { in: UNPAUSED_TRIGGERS } },
+                    { repo: { ownerId: { notIn: paused } } }
+                ]
             },
             orderBy: { createdAt: "asc" },
             take: free,
-            select: { id: true, repoId: true, prompt: true, repo: { select: { repoFullName: true } } }
+            select: {
+                id: true,
+                repoId: true,
+                prompt: true,
+                repo: { select: { repoFullName: true } }
+            }
         });
         const claimed: typeof waiting = [];
         for (const run of waiting) {

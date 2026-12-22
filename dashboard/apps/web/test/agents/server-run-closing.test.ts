@@ -41,7 +41,8 @@ vi.mock("@polaris/db", () => {
                 (!where.id || row.id === where.id) &&
                 where.state.in.includes(row.state) &&
                 (!where.containerId || row.containerId !== null) &&
-                (!where.startedAt || (row.startedAt !== null && row.startedAt < where.startedAt.lt)) &&
+                (!where.startedAt ||
+                    (row.startedAt !== null && row.startedAt < where.startedAt.lt)) &&
                 (!where.createdAt || row.createdAt < where.createdAt.lt)
         );
     return {
@@ -58,8 +59,12 @@ vi.mock("@polaris/db", () => {
     };
 });
 vi.mock("@/lib/agents/agent-notices", () => ({ noticeRunFinished: mocks.notice }));
-vi.mock("@/lib/agents/server-run-slots", () => ({ startWaitingServerRuns: vi.fn(async () => new Map()) }));
-vi.mock("@/lib/domain-service", () => ({ appBaseUrl: vi.fn(async () => "https://polaris.example") }));
+vi.mock("@/lib/agents/server-run-slots", () => ({
+    startWaitingServerRuns: vi.fn(async () => new Map())
+}));
+vi.mock("@/lib/domain-service", () => ({
+    appBaseUrl: vi.fn(async () => "https://polaris.example")
+}));
 vi.mock("@/lib/agents/session-capacity", () => ({
     sessionLimits: vi.fn(async () => ({ cpus: 2, memoryMb: 4096 }))
 }));
@@ -74,7 +79,8 @@ vi.mock("@/lib/deploy/ports-hostd", () => ({
         }
         public composeUp = mocks.composeUp;
         public containerState = async () => mocks.container;
-        public logs = async (_ref: string, onData: (chunk: Buffer) => void) => onData(Buffer.from(mocks.log));
+        public logs = async (_ref: string, onData: (chunk: Buffer) => void) =>
+            onData(Buffer.from(mocks.log));
     }
 }));
 
@@ -158,7 +164,12 @@ describe("a container that never comes up", () => {
     it("is given up on, and the daemon's command ended", async () => {
         vi.useFakeTimers();
         mocks.composeUp.mockImplementationOnce(() => new Promise<undefined>(() => {}));
-        const started = startServerRun({ runId: "run-1", runToken: "t", repoFullName: "acme/widgets", prompt: "" });
+        const started = startServerRun({
+            runId: "run-1",
+            runToken: "t",
+            repoFullName: "acme/widgets",
+            prompt: ""
+        });
         const refused = expect(started).rejects.toThrow(RUN_START_TIMED_OUT);
         await vi.advanceTimersByTimeAsync(START_TIMEOUT_MS);
         await refused;

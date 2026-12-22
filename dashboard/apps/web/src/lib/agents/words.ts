@@ -71,14 +71,16 @@ const EXACT: Readonly<Record<string, NamespaceKey<"agents">>> = {
     "Canceled before it started.": "text.queueCancelled",
     // The spelling runs finished before the catalogs moved to US English were stored with.
     "Cancelled before it started.": "text.queueCancelled",
-    "The agent could not reopen this conversation, so it was given a summary of it.": "text.resumeSummary",
+    "The agent could not reopen this conversation, so it was given a summary of it.":
+        "text.resumeSummary",
     "Polaris could not write the earlier conversation into this session. The agent was given a summary of it.":
         "text.handoffFileFailed",
     "The agent is still on the last message. Stop it or wait for it to finish.": "text.acpBusy",
     "This agent has no such mode in Chat.": "text.acpNoMode",
     "The agent exited as soon as it started.": "text.acpExited",
     "The agent did not start in time.": "text.acpSlow",
-    "This agent's version here is too old for Chat. Use Terminal for this session.": "text.acpTooOld",
+    "This agent's version here is too old for Chat. Use Terminal for this session.":
+        "text.acpTooOld",
     "This agent cannot be used in Chat here.": "text.acpUnavailable",
     "The agent stopped before it answered.": "text.acpTurnFailed",
     "The agent declined to carry on.": "text.acpRefused",
@@ -240,7 +242,11 @@ const SHAPED: readonly (readonly [RegExp, NamespaceKey<"agents">, readonly strin
         ["conclusion"]
     ],
     // A session moving between accounts on a usage limit (`account-rotation.ts`).
-    [/^Switched to (.+) - (.+) hit its limit, resets at (\S+)\.$/, "text.accountSwitched", ["to", "from", "at"]],
+    [
+        /^Switched to (.+) - (.+) hit its limit, resets at (\S+)\.$/,
+        "text.accountSwitched",
+        ["to", "from", "at"]
+    ],
     [
         /^Switched to (.+) - (.+) hit its limit, back in rotation at (\S+)\.$/,
         "text.accountSwitchedBack",
@@ -281,7 +287,11 @@ const SHAPED: readonly (readonly [RegExp, NamespaceKey<"agents">, readonly strin
         "text.bootStalledStep",
         ["minutes", "step"]
     ],
-    [/^The provider is overloaded\. Polaris sends the turn again in (\d+) seconds\.$/, "text.overloadedRetry", ["count"]]
+    [
+        /^The provider is overloaded\. Polaris sends the turn again in (\d+) seconds\.$/,
+        "text.overloadedRetry",
+        ["count"]
+    ]
 ];
 
 /** The usage-limit refusal, which names whose limit, what and over what window. */

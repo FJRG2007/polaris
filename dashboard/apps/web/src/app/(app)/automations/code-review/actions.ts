@@ -110,9 +110,9 @@ const AGENTS_PATH = "/automations/code-review";
 export async function agentModelChoices(): Promise<PickerModel[]> {
     const user = await requirePermission("agents.manage");
     const providers = await providersFor(user.id);
-    const prefixes = modelProviders().filter((provider) => providers.includes(provider.slug)).map(
-        (provider) => provider.modelPrefix
-    );
+    const prefixes = modelProviders()
+        .filter((provider) => providers.includes(provider.slug))
+        .map((provider) => provider.modelPrefix);
     if (prefixes.length === 0) return [];
     const models = await listCatalogModels(prefixes);
     return models.map((model) => ({
@@ -338,7 +338,10 @@ export async function updateRepoConfigAction(
             // Optional so a caller that predates it changes nothing.
             setup: z
                 .object({
-                    script: z.string().max(REPO_SETUP_MAX).transform((value) => value.trim()),
+                    script: z
+                        .string()
+                        .max(REPO_SETUP_MAX)
+                        .transform((value) => value.trim()),
                     required: z.boolean()
                 })
                 .optional(),

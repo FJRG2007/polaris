@@ -16,9 +16,15 @@ interface Row {
 
 const rows = vi.hoisted(() => new Map<string, Row>());
 
-vi.mock("@polaris/config", () => ({ loadEnv: () => ({ POLARIS_AUTH_SECRET: "a-test-secret-of-some-length-1234567890" }) }));
+vi.mock("@polaris/config", () => ({
+    loadEnv: () => ({ POLARIS_AUTH_SECRET: "a-test-secret-of-some-length-1234567890" })
+}));
 vi.mock("@polaris/db", () => ({
-    prisma: { agentRun: { findUnique: async ({ where }: { where: { id: string } }) => rows.get(where.id) ?? null } }
+    prisma: {
+        agentRun: {
+            findUnique: async ({ where }: { where: { id: string } }) => rows.get(where.id) ?? null
+        }
+    }
 }));
 vi.mock("@/lib/agents/agent-workflow", () => ({ TIMEOUT_MINUTES: 60 }));
 vi.mock("@/lib/api-key-auth", () => ({ authenticateApiKey: async () => null }));
@@ -35,7 +41,14 @@ vi.mock("@/lib/polar/models", () => ({
             provider: "chatgpt-plan",
             name: "ChatGPT",
             payers: ["own"],
-            models: [{ provider: "chatgpt-plan", model: "fixture-astra", name: "Fixture Astra", contextTokens: 272000 }]
+            models: [
+                {
+                    provider: "chatgpt-plan",
+                    model: "fixture-astra",
+                    name: "Fixture Astra",
+                    contextTokens: 272000
+                }
+            ]
         }
     ]
 }));
@@ -46,13 +59,23 @@ import { profileModel } from "@/lib/polar/gateway/call";
 import { isCompatError } from "@/lib/polar/compat/errors";
 import { instanceModelSlug } from "@/lib/agents/repo-model";
 import { mintScopedToken, readScopedToken } from "@/lib/agents/scoped-model-token";
-import { runEndpointFor, runForModelToken, runKeyExpiry, runModelToken } from "@/lib/agents/run-model-key";
+import {
+    runEndpointFor,
+    runForModelToken,
+    runKeyExpiry,
+    runModelToken
+} from "@/lib/agents/run-model-key";
 
 const SLUG = instanceModelSlug("chatgpt-plan", "fixture-astra")!;
 const NOW = new Date("2026-12-21T10:00:00Z");
 
 function open(id: string, patch: Partial<Row> = {}): void {
-    rows.set(id, { state: "running", model: SLUG, repo: { ownerId: "owner-1", enabled: true }, ...patch });
+    rows.set(id, {
+        state: "running",
+        model: SLUG,
+        repo: { ownerId: "owner-1", enabled: true },
+        ...patch
+    });
 }
 
 const call = (token: string, init: { method?: string; path?: string } = {}) =>
@@ -70,7 +93,10 @@ describe("minting", () => {
         expect(token.startsWith("rn.run-1.")).toBe(true);
         expect(readScopedToken({ prefix: "rn.", label: "run-model" }, token, true)).toBe("run-1");
         // Moving the expiry later breaks the signature.
-        const stretched = token.replace(String(Math.floor(until.getTime() / 1000)), String(Math.floor(until.getTime() / 1000) + 99999));
+        const stretched = token.replace(
+            String(Math.floor(until.getTime() / 1000)),
+            String(Math.floor(until.getTime() / 1000) + 99999)
+        );
         expect(readScopedToken({ prefix: "rn.", label: "run-model" }, stretched, true)).toBeNull();
     });
 
@@ -85,7 +111,13 @@ describe("minting", () => {
 
     it("is not a review key, and a review key is not a run key", () => {
         const run = runModelToken("x", NOW);
-        expect(readScopedToken({ prefix: "rv.", label: "review-model" }, run.replace("rn.", "rv."), false)).toBeNull();
+        expect(
+            readScopedToken(
+                { prefix: "rv.", label: "review-model" },
+                run.replace("rn.", "rv."),
+                false
+            )
+        ).toBeNull();
         expect(readScopedToken({ prefix: "rn.", label: "run-model" }, "rv.x.sig", true)).toBeNull();
         expect(readScopedToken({ prefix: "rn.", label: "run-model" }, "", true)).toBeNull();
     });
@@ -95,12 +127,21 @@ describe("whose key it is, and while", () => {
     it("is the repository owner's, for a live run on an instance model", async () => {
         open("run-1");
         const held = await runForModelToken(runModelToken("run-1", new Date()));
-        expect(held).toEqual({ runId: "run-1", userId: "owner-1", model: "chatgpt-plan/fixture-astra" });
+        expect(held).toEqual({
+            runId: "run-1",
+            userId: "owner-1",
+            model: "chatgpt-plan/fixture-astra"
+        });
     });
 
     it("is revoked when the run ends, is cancelled, or the repository is switched off", async () => {
         const token = runModelToken("run-1", new Date());
-        for (const patch of [{ state: "succeeded" }, { state: "failed" }, { state: "cancelled" }, { repo: { ownerId: "owner-1", enabled: false } }]) {
+        for (const patch of [
+            { state: "succeeded" },
+            { state: "failed" },
+            { state: "cancelled" },
+            { repo: { ownerId: "owner-1", enabled: false } }
+        ]) {
             open("run-1", patch);
             expect(await runForModelToken(token)).toBeNull();
         }
@@ -130,14 +171,23 @@ describe("the compatible API caller", () => {
         expect(caller.runId).toBe("run-1");
         expect(caller.keyId).toBeNull();
         // The agent names some other model; the run still lands on its own.
-        expect(profileModel(caller, "anthropic/claude-opus-4-1")).toBe("chatgpt-plan/fixture-astra");
-        expect(exactPick(caller, { via: "direct", choice: { provider: "chatgpt-plan" } } as never)).toBe(true);
+        expect(profileModel(caller, "anthropic/claude-opus-4-1")).toBe(
+            "chatgpt-plan/fixture-astra"
+        );
+        expect(
+            exactPick(caller, { via: "direct", choice: { provider: "chatgpt-plan" } } as never)
+        ).toBe(true);
     });
 
     it("opens chat completions only, and only by POST", async () => {
         open("run-1");
         const token = runModelToken("run-1", new Date());
-        for (const path of ["/api/v1/embeddings", "/api/v1/models", "/api/v1/images/generations", "/api/v1/messages"]) {
+        for (const path of [
+            "/api/v1/embeddings",
+            "/api/v1/models",
+            "/api/v1/images/generations",
+            "/api/v1/messages"
+        ]) {
             expect(isCompatError(await compatCaller(call(token, { path })))).toBe(true);
         }
         expect(isCompatError(await compatCaller(call(token, { method: "GET" })))).toBe(true);
@@ -145,7 +195,9 @@ describe("the compatible API caller", () => {
 
     it("refuses a key whose run is over", async () => {
         open("run-1", { state: "failed" });
-        expect(isCompatError(await compatCaller(call(runModelToken("run-1", new Date()))))).toBe(true);
+        expect(isCompatError(await compatCaller(call(runModelToken("run-1", new Date()))))).toBe(
+            true
+        );
     });
 });
 
@@ -170,7 +222,13 @@ describe("what the run is handed in place of a sign-in", () => {
 
     it("is nothing for an ordinary provider model", async () => {
         expect(
-            await runEndpointFor({ ownerId: "o", storedModel: "openai/gpt-fixture", runId: "r", startedAt: new Date(), apiUrl: "https://x.test" })
+            await runEndpointFor({
+                ownerId: "o",
+                storedModel: "openai/gpt-fixture",
+                runId: "r",
+                startedAt: new Date(),
+                apiUrl: "https://x.test"
+            })
         ).toBeNull();
     });
 });

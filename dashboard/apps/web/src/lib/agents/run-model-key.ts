@@ -45,7 +45,10 @@ export interface RunKeyHolder {
 }
 
 /** The run a key was made for, while it is live; else null. */
-export async function runForModelToken(token: string, now = Date.now()): Promise<RunKeyHolder | null> {
+export async function runForModelToken(
+    token: string,
+    now = Date.now()
+): Promise<RunKeyHolder | null> {
     const runId = readScopedToken(KIND, token, true, now);
     if (!runId) return null;
     const row = await prisma.agentRun.findUnique({
@@ -88,7 +91,10 @@ export async function runEndpointFor(input: {
     };
     const [provider, ...rest] = compat.split("/");
     const catalogue = await polarCatalogue(input.ownerId).catch(() => []);
-    const known = catalogue.find((entry) => entry.provider === provider)?.models.find((entry) => entry.model === rest.join("/"));
-    if (known?.contextTokens && known.contextTokens > 0) secrets.OPENAI_COMPATIBLE_CONTEXT = String(known.contextTokens);
+    const known = catalogue
+        .find((entry) => entry.provider === provider)
+        ?.models.find((entry) => entry.model === rest.join("/"));
+    if (known?.contextTokens && known.contextTokens > 0)
+        secrets.OPENAI_COMPATIBLE_CONTEXT = String(known.contextTokens);
     return { model: RUN_ENDPOINT_MODEL, secrets };
 }

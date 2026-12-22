@@ -206,7 +206,11 @@ export async function issueRunToken(runId: string): Promise<string> {
 
 /** Whether a run has not ended yet. */
 export async function isRunOpen(runId: string): Promise<boolean> {
-    return (await prisma.agentRun.count({ where: { id: runId, state: { in: ["queued", "running"] } } })) > 0;
+    return (
+        (await prisma.agentRun.count({
+            where: { id: runId, state: { in: ["queued", "running"] } }
+        })) > 0
+    );
 }
 
 /** Note that the run actually started, and where. */

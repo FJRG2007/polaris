@@ -48,7 +48,8 @@ const state = vi.hoisted(() => ({
 /** The subset of Prisma's filters these queries use. */
 function matches(row: Record<string, unknown>, where: Record<string, unknown>): boolean {
     return Object.entries(where).every(([key, want]) => {
-        if (key === "OR") return (want as Record<string, unknown>[]).some((part) => matches(row, part));
+        if (key === "OR")
+            return (want as Record<string, unknown>[]).some((part) => matches(row, part));
         const have = row[key];
         if (want instanceof Date) return have instanceof Date && have.getTime() === want.getTime();
         if (want === null || typeof want !== "object") return have === want;
@@ -82,7 +83,11 @@ vi.mock("@polaris/db", () => {
         agentRun,
         agentRepo: {
             update: async () => ({}),
-            findMany: async ({ where }: { where: { enabled: boolean; runs: { some: Record<string, unknown> } } }) => [
+            findMany: async ({
+                where
+            }: {
+                where: { enabled: boolean; runs: { some: Record<string, unknown> } };
+            }) => [
                 ...new Map(
                     found(where.runs.some)
                         .map((run) => run.repo as Repo)
@@ -113,7 +118,8 @@ vi.mock("@/lib/agents/agent-server-executor", () => ({
     startServerRun: state.start,
     stopServerRun: state.stop,
     containerNameFor: (id: string) => `polaris-agent-${id}`,
-    serverRunState: async (id: string) => (state.containers.has(id) ? state.containers.get(id) : "gone")
+    serverRunState: async (id: string) =>
+        state.containers.has(id) ? state.containers.get(id) : "gone"
 }));
 
 import { sweepStaleRuns } from "@/lib/agents/agent-run-service";
@@ -197,14 +203,19 @@ describe("server run slots", () => {
         const pass = await startWaitingServerRuns();
         expect(await pass.get("a")).toBe("no network left");
         expect(state.stop).toHaveBeenCalledWith("a");
-        expect(state.finish).toHaveBeenCalledWith("a", { state: "failed", error: "no network left" });
+        expect(state.finish).toHaveBeenCalledWith("a", {
+            state: "failed",
+            error: "no network left"
+        });
     });
 });
 
 describe("a start that is still going", () => {
     function holdStart(): () => void {
         let release = () => {};
-        state.start.mockImplementationOnce(() => new Promise<undefined>((done) => (release = () => done(undefined))));
+        state.start.mockImplementationOnce(
+            () => new Promise<undefined>((done) => (release = () => done(undefined)))
+        );
         return () => release();
     }
 
@@ -325,11 +336,24 @@ describe("a start a restart interrupted", () => {
 describe("the stale sweep", () => {
     it("measures a server run from its start and stops the one it closes", async () => {
         const waiting = add("waiting", { createdAt: ago(20 * HOUR) });
-        const late = add("late", { state: "running", createdAt: ago(20 * HOUR), startedAt: ago(HOUR) });
-        const stale = add("stale", { state: "running", createdAt: ago(20 * HOUR), startedAt: ago(7 * HOUR) });
+        const late = add("late", {
+            state: "running",
+            createdAt: ago(20 * HOUR),
+            startedAt: ago(HOUR)
+        });
+        const stale = add("stale", {
+            state: "running",
+            createdAt: ago(20 * HOUR),
+            startedAt: ago(7 * HOUR)
+        });
         const job = add("job", { execution: "actions", createdAt: ago(7 * HOUR) });
         expect(await sweepStaleRuns()).toBe(2);
-        expect([waiting.state, late.state, stale.state, job.state]).toEqual(["queued", "running", "failed", "failed"]);
+        expect([waiting.state, late.state, stale.state, job.state]).toEqual([
+            "queued",
+            "running",
+            "failed",
+            "failed"
+        ]);
         expect(state.stop.mock.calls).toEqual([["stale"]]);
     });
 });

@@ -16,7 +16,7 @@ const executor = await import("@/lib/agents/agent-server-executor");
 
 // A pull request's body is several lines; the host daemon refuses an environment
 // value with a line break in it, so a review never started.
-const PROMPT = "Pull request #1794 opened.\n\n## Summary\n- one\n- two \"quoted\" $HOME `tick`";
+const PROMPT = 'Pull request #1794 opened.\n\n## Summary\n- one\n- two "quoted" $HOME `tick`';
 
 describe("a server run's prompt", () => {
     it("reaches the environment with no control character in it", () => {
@@ -57,7 +57,9 @@ describe("a server run's log", () => {
     });
 
     it("names the last error a run printed before it died", () => {
-        expect(executor.lastErrorOf(LOG)).toBe("run failed: Bad credentials - https://docs.github.com/rest");
+        expect(executor.lastErrorOf(LOG)).toBe(
+            "run failed: Bad credentials - https://docs.github.com/rest"
+        );
     });
 
     // A review was posted and the run still showed as failed: nothing reports a
@@ -67,7 +69,9 @@ describe("a server run's log", () => {
         expect(executor.finishedCleanly(`::set-output name=result::ok\n${done}`)).toBe(true);
         expect(executor.finishedCleanly("\u001b[32m\u00bb Task complete.\u001b[0m")).toBe(true);
         expect(executor.finishedCleanly(LOG)).toBe(false);
-        expect(executor.finishedCleanly(`${done}\n::error::run failed: lost the result`)).toBe(false);
+        expect(executor.finishedCleanly(`${done}\n::error::run failed: lost the result`)).toBe(
+            false
+        );
         expect(executor.finishedCleanly("")).toBe(false);
     });
 
@@ -87,7 +91,9 @@ describe("a server run's log", () => {
         const done = await logOf(noise, "\u00bb Task complete.\n");
         expect(done.length).toBeLessThanOrEqual(200_000);
         expect(executor.finishedCleanly(done)).toBe(true);
-        const failed = await logOf(`\u00bb Task complete.\n${noise}::error::run failed: lost the result\n`);
+        const failed = await logOf(
+            `\u00bb Task complete.\n${noise}::error::run failed: lost the result\n`
+        );
         expect(executor.lastErrorOf(failed)).toBe("run failed: lost the result");
     });
 

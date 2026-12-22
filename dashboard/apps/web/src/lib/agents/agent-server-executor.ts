@@ -22,7 +22,11 @@ import { availableParallelism } from "node:os";
 import { appBaseUrl } from "@/lib/domain-service";
 import { HostdPorts } from "@/lib/deploy/ports-hostd";
 import { markRunStarted } from "@/lib/agents/agent-run-service";
-import { START_TIMEOUT_MINUTES, START_TIMEOUT_MS, withDeadline } from "@/lib/agents/session-start-deadline";
+import {
+    START_TIMEOUT_MINUTES,
+    START_TIMEOUT_MS,
+    withDeadline
+} from "@/lib/agents/session-start-deadline";
 import { cloneAuthHeader, githubAppInstallationToken } from "@/lib/github-service";
 
 /**
@@ -259,7 +263,9 @@ export async function serverRunLog(runId: string): Promise<string> {
 }
 
 /** What the engine says of a run's container, or null when it did not answer. */
-export async function serverRunState(runId: string): Promise<"running" | "stopped" | "gone" | null> {
+export async function serverRunState(
+    runId: string
+): Promise<"running" | "stopped" | "gone" | null> {
     return withDeadline(
         new HostdPorts().containerState(containerNameFor(runId)),
         STATE_TIMEOUT_MS,

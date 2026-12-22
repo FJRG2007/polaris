@@ -7,25 +7,47 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const HOUR = 60 * 60_000;
-const run = vi.hoisted(() => ({ state: "queued", startedAt: null as Date | null, createdAt: new Date(0) }));
+const run = vi.hoisted(() => ({
+    state: "queued",
+    startedAt: null as Date | null,
+    createdAt: new Date(0)
+}));
 const endpointFor = vi.hoisted(() => vi.fn(async (_input: { startedAt: Date }) => null));
 
 vi.mock("@polaris/db", () => ({
     prisma: {
-        agentRepo: { findUnique: async () => ({ enabled: true, ownerId: "owner-1", repoFullName: "acme/widgets" }) },
+        agentRepo: {
+            findUnique: async () => ({
+                enabled: true,
+                ownerId: "owner-1",
+                repoFullName: "acme/widgets"
+            })
+        },
         agentRun: {
-            findUnique: async () => ({ ...run, mode: null, model: "fixture", trigger: "manual", instructions: "" })
+            findUnique: async () => ({
+                ...run,
+                mode: null,
+                model: "fixture",
+                trigger: "manual",
+                instructions: ""
+            })
         }
     }
 }));
 vi.mock("@/lib/agents/agent-auth", () => ({
-    authenticateRun: async () => ({ runId: "run-1", repoId: "repo-1", repoFullName: "acme/widgets" })
+    authenticateRun: async () => ({
+        runId: "run-1",
+        repoId: "repo-1",
+        repoFullName: "acme/widgets"
+    })
 }));
 vi.mock("@/lib/domain-service", () => ({ appBaseUrl: async () => "https://polaris.example" }));
 vi.mock("@/lib/agents/repo-model-resolve", () => ({ resolveRepoModel: vi.fn() }));
 vi.mock("@/lib/agents/agent-run-context", () => ({ buildRunContext: async () => ({}) }));
 vi.mock("@/lib/agents/run-model-key", () => ({ runEndpointFor: endpointFor }));
-vi.mock("@/lib/agents/agent-defaults-service", () => ({ policyForRepo: async () => ({ gate: "off" }) }));
+vi.mock("@/lib/agents/agent-defaults-service", () => ({
+    policyForRepo: async () => ({ gate: "off" })
+}));
 vi.mock("@/lib/agents/review-gate", async () => ({
     reviewSettingsFor: async () => (await import("@polaris/core")).DEFAULT_REVIEW
 }));

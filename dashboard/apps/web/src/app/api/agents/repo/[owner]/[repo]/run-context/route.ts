@@ -27,7 +27,13 @@ import { runEndpointFor } from "@/lib/agents/run-model-key";
 import { policyForRepo } from "@/lib/agents/agent-defaults-service";
 import { reviewSettingsFor } from "@/lib/agents/review-gate";
 import { repoRules } from "@/lib/rules/enforce";
-import { DEFAULT_REVIEW, linkedRepoAccess, recipeInstructions, reviewInstructions, rulesInstructions } from "@polaris/core";
+import {
+    DEFAULT_REVIEW,
+    linkedRepoAccess,
+    recipeInstructions,
+    reviewInstructions,
+    rulesInstructions
+} from "@polaris/core";
 import { issueRunToken, markRunStarted } from "@/lib/agents/agent-run-service";
 
 export const runtime = "nodejs";
@@ -70,7 +76,10 @@ export async function GET(
     });
     if (!row?.enabled) {
         // i18n-ignore read by a machine, not shown to a person
-        return Response.json({ reason: "commercial", error: "agent runs are not enabled for this repository" }, { status: 402 });
+        return Response.json(
+            { reason: "commercial", error: "agent runs are not enabled for this repository" },
+            { status: 402 }
+        );
     }
 
     // The run row holds the mode and the model it was dispatched with; the
@@ -78,7 +87,14 @@ export async function GET(
     // keeps a settings change mid-flight from redirecting a run already going.
     const run = await prisma.agentRun.findUnique({
         where: { id: caller.runId },
-        select: { mode: true, model: true, trigger: true, instructions: true, state: true, startedAt: true }
+        select: {
+            mode: true,
+            model: true,
+            trigger: true,
+            instructions: true,
+            state: true,
+            startedAt: true
+        }
     });
 
     const [instructions, policy, apiUrl, review] = await Promise.all([
@@ -104,7 +120,10 @@ export async function GET(
     // Recording GitHub's own run id here is what lets the `workflow_run` webhook
     // close this row out later: that webhook knows GitHub's id and nothing else,
     // so a run that never records it can only ever be closed by the stale sweep.
-    await markRunStarted(caller.runId, caller.githubRunId ? { githubRunId: caller.githubRunId } : {});
+    await markRunStarted(
+        caller.runId,
+        caller.githubRunId ? { githubRunId: caller.githubRunId } : {}
+    );
 
     // A model only this instance reaches (a plan, a computer, a server) is not
     // handed a sign-in: the run calls this instance's model API with its own key.
@@ -156,7 +175,11 @@ export async function GET(
  * enabled automations contribute; an operator who turned a rule off does not
  * expect its wording to keep reaching the agent.
  */
-async function instructionsFor(repoId: string, trigger: string | null, mode: string | null): Promise<string> {
+async function instructionsFor(
+    repoId: string,
+    trigger: string | null,
+    mode: string | null
+): Promise<string> {
     const rows = await prisma.agentAutomation.findMany({
         where: {
             repoId,
