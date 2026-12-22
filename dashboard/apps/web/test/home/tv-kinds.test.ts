@@ -3,6 +3,7 @@
  * accepts (a remote key, an app) and what a command does to what is shown.
  */
 
+import { blankSetting } from "@polaris-app/places/src/lib/automation-kinds";
 import { ROKU_KEYS } from "@/lib/cast/roku";
 import { describe, expect, it } from "vitest";
 import * as kinds from "@polaris-app/places/src/lib/device-kinds";
@@ -44,6 +45,14 @@ describe("tv profile", () => {
         const odd = kinds.tvProfile({ ...reading, volume: { level: 300, max: 100 }, playing: "x".repeat(500) });
         expect(odd.properties.find((entry) => entry.id === "volume")?.value).toBe(100);
         expect((odd.properties.find((entry) => entry.id === "playing")?.value as string).length).toBe(200);
+    });
+
+    it("keeps the apps within what a profile can hold, the open one among them", () => {
+        const apps = Array.from({ length: 130 }, (_, index) => `Channel ${index}`);
+        const full = kinds.tvProfile({ ...reading, apps, app: "Channel 129" });
+        const choices = full.properties.find((entry) => entry.id === "app")!.choices;
+        expect(choices).toHaveLength(kinds.PROFILE_LIMITS.choices);
+        expect(choices).toContain("channel_129");
     });
 
     it("reports the volume as a share", () => {
@@ -93,6 +102,13 @@ describe("tv commands", () => {
         expect(opened.properties.find((entry) => entry.id === "app")?.value).toBe("youtube");
         expect(kinds.applyTv(profile, { action: "press", key: "home" })).toBe(profile);
         expect(kinds.applyTv(profile, { action: "launch", app: "Hulu" })).toBe(profile);
+    });
+});
+
+describe("tv automation steps", () => {
+    it("starts a key step on home and an app step empty", () => {
+        expect(blankSetting("press", null)).toEqual({ action: "press", key: "home" });
+        expect(blankSetting("launch", null)).toEqual({ action: "launch", app: "" });
     });
 });
 

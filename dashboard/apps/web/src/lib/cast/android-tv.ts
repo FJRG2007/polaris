@@ -140,7 +140,7 @@ export function readRemoteEvent(message: Uint8Array): RemoteEvent {
     }
     const ime = firstBytes(fields, 20);
     if (ime) {
-        const info = firstBytes(decode(ime), 2);
+        const info = firstBytes(decode(ime), 1);
         const app = info ? firstString(decode(info), 12) : null;
         if (app) return { type: "app", app };
     }
@@ -196,7 +196,12 @@ function open(address: string, port: number, cert: { certPem: string; keyPem: st
     return new Promise((resolve, reject) => {
         // The TV's certificate is its own and unsigned by anything we trust; the
         // pairing code is what proves it is the TV on the screen.
-        const socket = connect({ host: address, port, cert: cert.certPem, key: cert.keyPem, rejectUnauthorized: false }, () => resolve(socket));
+        const socket = connect({ host: address, port, cert: cert.certPem, key: cert.keyPem, rejectUnauthorized: false }, () => {
+            // The deadline is for connecting. Pairing then waits minutes for a
+            // person to type the code; each reply has its own.
+            socket.setTimeout(0);
+            resolve(socket);
+        });
         socket.setTimeout(10_000, () => socket.destroy(new Error("The TV did not answer")));
         socket.once("error", reject);
     });
@@ -296,6 +301,12 @@ export async function withRemote<T>(
     let model = "";
     let vendor = "";
     let refused = false;
+    let dropped = false;
+    socket.on("error", () => (dropped = true));
+    socket.on("close", () => (dropped = true));
+    const alive = (): void => {
+        if (dropped) throw new Error("The TV closed the connection");
+    };
     messages(socket, (message) => {
         const event = readRemoteEvent(message);
         switch (event.type) {
@@ -325,14 +336,17 @@ export async function withRemote<T>(
     try {
         await new Promise((resolve) => setTimeout(resolve, listenMs));
         if (refused) throw new Error("The TV does not accept this connection any more. Pair it again.");
-        return await work({
+        alive();
+        const result = await work({
             key: (code) => void socket.write(remoteMessage.key(code)),
             appLink: (link) => void socket.write(remoteMessage.appLink(link)),
             status: () => ({ on, volume, app, model, vendor })
         });
-    } finally {
         // Give the last write a moment to leave before closing.
         await new Promise((resolve) => setTimeout(resolve, 150));
+        alive();
+        return result;
+    } finally {
         socket.destroy();
     }
 }

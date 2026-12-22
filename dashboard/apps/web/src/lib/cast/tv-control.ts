@@ -9,9 +9,9 @@
  * Server-only.
  */
 
-import { roku } from "./roku";
+import { ROKU_KEYS, roku } from "./roku";
+import { isIPv4 } from "node:net";
 import { randomUUID } from "node:crypto";
-import { isPrivateIp } from "@polaris/core";
 import { discoverUnits } from "./discovery";
 import { selfSignedCertificate } from "./x509";
 import { ANDROID_APPS, ANDROID_KEYS, PairingCodeError, PAIRING_PORT, pairStart, withRemote, type PairingHandle, type RemoteLink } from "./android-tv";
@@ -50,8 +50,13 @@ const slug = (name: string): string =>
         .replace(/[^a-z0-9]+/g, "_")
         .replace(/^_+|_+$/g, "");
 
+/** An IPv4 address literal in a home or office range: never a name, loopback
+ *  or link-local, which would point back at this server. */
+const onLan = (address: string): boolean =>
+    isIPv4(address) && /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)/.test(address);
+
 function guard(target: TvTarget): void {
-    if (!isPrivateIp(target.address)) throw new TvRefusal("A TV is always on your own network.");
+    if (!onLan(target.address)) throw new TvRefusal("A TV is always on your own network.");
 }
 
 function certificate(target: TvTarget): { certPem: string; keyPem: string } {
@@ -118,8 +123,9 @@ export async function tvRead(target: TvTarget): Promise<TvRead> {
 export async function tvPress(target: TvTarget, key: string): Promise<void> {
     guard(target);
     if (target.protocol === "roku") {
-        await roku.key(target.address, key).catch((error: unknown) => {
-            throw new TvRefusal(error instanceof Error && /key is not one/.test(error.message) ? "This TV has no such key." : "The TV did not answer.", "refused");
+        if (!ROKU_KEYS[key]) throw new TvRefusal("This TV has no such key.");
+        await roku.key(target.address, key).catch(() => {
+            throw new TvRefusal("The TV did not answer.", "unreachable");
         });
         return;
     }
@@ -137,7 +143,7 @@ export async function tvLaunch(target: TvTarget, app: string): Promise<void> {
         const found = apps.find((entry) => slug(entry.name) === slug(app));
         if (!found) throw new TvRefusal("This TV does not have that app.");
         await roku.launch(target.address, found.id).catch(() => {
-            throw new TvRefusal("The TV did not open that app.");
+            throw new TvRefusal("The TV did not open that app.", "unreachable");
         });
         return;
     }
@@ -155,8 +161,10 @@ export async function tvPower(target: TvTarget, on: boolean): Promise<void> {
         });
         return;
     }
-    await visit(target, 1500, (link) => {
+    await visit(target, 2500, (link) => {
         const now = link.status().on;
+        // Power is one key that flips: pressed blind it could do the opposite.
+        if (now === null) throw new TvRefusal("The TV did not say whether it is on.");
         if (now === on) return;
         link.key(ANDROID_KEYS.power_toggle!);
     });
@@ -186,7 +194,7 @@ function forgetOld(): void {
 
 /** Puts a six-digit code on the TV's screen. The id is what finishes it. */
 export async function tvPairBegin(address: string): Promise<string> {
-    if (!isPrivateIp(address)) throw new TvRefusal("A TV is always on your own network.");
+    if (!onLan(address)) throw new TvRefusal("A TV is always on your own network.");
     forgetOld();
     const cert = selfSignedCertificate("Polaris");
     try {

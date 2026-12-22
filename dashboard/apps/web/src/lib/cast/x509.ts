@@ -48,9 +48,9 @@ export interface ClientCertificate {
 export function selfSignedCertificate(common: string, now = new Date()): ClientCertificate {
     const { publicKey, privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
     const spki = publicKey.export({ type: "spki", format: "der" });
-    // A positive serial: the high bit cleared.
+    // A positive, minimal serial: the high bit clear and the first byte never zero.
     const serial = randomBytes(16);
-    serial[0] = serial[0]! & 0x7f;
+    serial[0] = (serial[0]! & 0x7f) | 0x40;
     const ends = new Date(now.getTime() + 10 * 365 * 24 * 3600 * 1000);
     const tbs = der(
         0x30,

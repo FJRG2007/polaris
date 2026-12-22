@@ -877,7 +877,8 @@
         "tvCodeMismatch": "Ese código no coincide con el del televisor.",
         "tvCodeRefused": "El televisor no ha aceptado ese código. Empieza de nuevo.",
         "tvNoApps": "Ese televisor todavía no ha dicho qué apps tiene",
-        "tvNotThatApp": "Ese televisor no tiene esa app"
+        "tvNotThatApp": "Ese televisor no tiene esa app",
+        "tvPowerUnknown": "El televisor no ha dicho si está encendido."
     },
     "connections": {
         "nuki-web": {
@@ -2416,7 +2417,14 @@
                 "mute": "Silenciar",
                 "volume_up": "Subir volumen",
                 "rewind": "Rebobinar",
-                "forward": "Avanzar"
+                "forward": "Avanzar",
+                "channel_up": "Subir canal",
+                "channel_down": "Bajar canal",
+                "input_tv": "TV",
+                "input_hdmi1": "HDMI 1",
+                "input_hdmi2": "HDMI 2",
+                "input_hdmi3": "HDMI 3",
+                "input_hdmi4": "HDMI 4"
             }
         }
     },
@@ -3069,7 +3077,9 @@
                 "machine": "{count, plural, one {# electrodoméstico del hogar} other {# electrodomésticos del hogar}}",
                 "equipment": "{count, plural, one {# electrodoméstico del hogar} other {# electrodomésticos del hogar}}",
                 "tv": "{count, plural, one {# televisor} other {# televisores}}"
-            }
+            },
+            "key": "Tecla",
+            "app": "App"
         },
         "log": {
             "title": "Qué hizo",

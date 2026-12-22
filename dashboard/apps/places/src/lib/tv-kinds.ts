@@ -12,7 +12,7 @@
  */
 
 import { z } from "zod";
-import { POWER_OFF, POWER_ON, type ProfileProperty, type ProfileView } from "./profile-kinds";
+import { POWER_OFF, POWER_ON, PROFILE_LIMITS, type ProfileProperty, type ProfileView } from "./profile-kinds";
 
 /** The keys of a remote, as every make is asked for them. Inputs are keys too:
  *  the TV is told which one to show, which is what a remote's button does. */
@@ -105,8 +105,12 @@ function property(
 
 /** The profile a reading is stored as. */
 export function tvProfile(reading: TvReading): ProfileView {
-    const slugs = reading.apps.map(appSlug).filter(Boolean);
     const open = reading.app ? appSlug(reading.app) : "";
+    // A profile holds only so many choices; a Roku can have more channels, and
+    // the open one is kept among them.
+    const all = [...new Set(reading.apps.map(appSlug).filter(Boolean))];
+    const slugs = all.slice(0, PROFILE_LIMITS.choices);
+    if (all.includes(open) && !slugs.includes(open)) slugs[slugs.length - 1] = open;
     return {
         type: "TV",
         power: TV_PROPERTY.power,

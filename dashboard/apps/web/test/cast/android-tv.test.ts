@@ -142,7 +142,7 @@ describe("remote events", () => {
 
     it("reads the open app", () => {
         const info = enc.string(12, "com.netflix.ninja");
-        expect(readRemoteEvent(wrap(20, enc.message(2, info)))).toEqual({ type: "app", app: "com.netflix.ninja" });
+        expect(readRemoteEvent(wrap(20, enc.message(1, info)))).toEqual({ type: "app", app: "com.netflix.ninja" });
     });
 
     it("reads a ping, an error and anything else", () => {

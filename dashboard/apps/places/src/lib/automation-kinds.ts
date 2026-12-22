@@ -692,6 +692,19 @@ const airSettingSchema = z.discriminatedUnion(
     ],
     settingError
 );
+/** A TV's: the remote key pressed, or the app opened. */
+const tvSettingSchema = z.discriminatedUnion(
+    "action",
+    [
+        z.object({ action: z.literal("press"), key: z.enum(kinds.TV_KEYS, settingError) }),
+        z.object({
+            action: z.literal("launch"),
+            app: z.string(settingError).trim().min(1, "automations.errors.setting").max(60)
+        })
+    ],
+    settingError
+);
+type TvSetting = z.infer<typeof tvSettingSchema>;
 type ClimateSetting = z.infer<typeof climateSettingSchema>;
 type AirSetting = z.infer<typeof airSettingSchema>;
 
@@ -715,19 +728,28 @@ function airShaped(value: unknown): boolean {
 
 /** Either kind's setting, checked by the one it is shaped as - so a complaint
  *  is about the field that is wrong rather than "neither kind". */
-const settingSchema = z.unknown().transform((value, context): ClimateSetting | AirSetting => {
-    const parsed = (airShaped(value) ? airSettingSchema : climateSettingSchema).safeParse(value);
+const settingSchema = z.unknown().transform((value, context): StepSetting => {
+    const action = (value as { action?: unknown } | null)?.action;
+    const schema =
+        action === "press" || action === "launch"
+            ? tvSettingSchema
+            : airShaped(value)
+              ? airSettingSchema
+              : climateSettingSchema;
+    const parsed = schema.safeParse(value);
     if (parsed.success) return parsed.data;
     for (const issue of parsed.error.issues)
         context.addIssue({ ...issue, message: issue.message } as z.IssueData);
     return z.NEVER;
 });
 
-export type StepSetting = ClimateSetting | AirSetting;
+export type StepSetting = ClimateSetting | AirSetting | TvSetting;
 
 /** The field of a setting its value is in, which is where a complaint about it
  *  is drawn. */
 export function settingField(setting: StepSetting): string {
+    if ("key" in setting) return "key";
+    if ("app" in setting) return "app";
     if ("mode" in setting) return "mode";
     if ("fan" in setting) return "fan";
     if ("speed" in setting) return "speed";
@@ -1626,6 +1648,9 @@ export function blankSetting(
     climate: kinds.ClimateSettings | null | undefined,
     air?: { readonly kind: string; readonly settings: kinds.AirSettings | null | undefined }
 ): StepSetting | undefined {
+    if (action === "press") return { action, key: "home" };
+    // Empty until one is picked: there is no app every TV has.
+    if (action === "launch") return { action, app: "" };
     if (air && kinds.isAirKind(air.kind)) return blankAirSetting(action, air.settings);
     switch (action) {
         case "set-mode":

@@ -877,7 +877,8 @@
         "tvCodeMismatch": "That code does not match the one on the TV.",
         "tvCodeRefused": "The TV did not accept that code. Start again.",
         "tvNoApps": "That TV has not said which apps it has yet",
-        "tvNotThatApp": "That TV does not have that app"
+        "tvNotThatApp": "That TV does not have that app",
+        "tvPowerUnknown": "The TV did not say whether it is on."
     },
     "connections": {
         "nuki-web": {
@@ -2416,7 +2417,14 @@
                 "mute": "Mute sound",
                 "volume_up": "Turn volume up",
                 "rewind": "Rewind video",
-                "forward": "Fast forward"
+                "forward": "Fast forward",
+                "channel_up": "Channel up",
+                "channel_down": "Channel down",
+                "input_tv": "TV tuner",
+                "input_hdmi1": "HDMI 1",
+                "input_hdmi2": "HDMI 2",
+                "input_hdmi3": "HDMI 3",
+                "input_hdmi4": "HDMI 4"
             }
         }
     },
@@ -3069,7 +3077,9 @@
                 "machine": "{count, plural, one {# home appliance} other {# home appliances}}",
                 "equipment": "{count, plural, one {# home appliance} other {# home appliances}}",
                 "tv": "{count, plural, one {# television} other {# televisions}}"
-            }
+            },
+            "key": "Remote key",
+            "app": "App"
         },
         "log": {
             "title": "What it did",
