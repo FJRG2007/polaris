@@ -48,6 +48,18 @@
             "package": "zod",
             "reason": "No Zod 3 release carries the fix; it ships only in 4.6.6. Every workspace pins zod 3.25.76 and imports the v3 API, so the fix is the Zod 4 migration, its own project. Not unreachable: an unbounded z.array() over request input can be fed a large array, bounded only by the request body size. Transitive 4.x copies (better-auth, MCP SDK, fastmcp) move with their parents.",
             "expires": "2027-01-05"
+        },
+        {
+            "id": "GHSA-42h4-gpjh-8xhf",
+            "package": "domutils",
+            "reason": "The fix is only in domutils 4.1, which is ESM-only; every production copy is the 3.x line that htmlparser2 8 and 10 require() (the web app's own HTML reading, html-to-text, mailparser, linkedom), and no 3.x release carries it. The vulnerable function is never called: Polaris uses findAll, findOne, getAttributeValue and textContent, none of these packages call removeSubsets (linkedom ships its own), and css-select, which does, is on a fixed 4.x copy.",
+            "expires": "2027-01-05"
+        },
+        {
+            "id": "GHSA-67qx-9g9r-35qr",
+            "package": "domutils",
+            "reason": "The fix is only in domutils 4.1, which is ESM-only; every production copy is the 3.x line that htmlparser2 8 and 10 require() (the web app's own HTML reading, html-to-text, mailparser, linkedom), and no 3.x release carries it. The vulnerable function is never called: Polaris uses findAll, findOne, getAttributeValue and textContent, none of these packages call getFeed or htmlparser2's parseFeed, and Polaris parses no RSS or Atom feed with them.",
+            "expires": "2027-01-05"
         }
     ]
 }

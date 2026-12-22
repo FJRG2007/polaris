@@ -43,6 +43,7 @@
         "vitest": "4.1.11"
     },
     "overrides": {
+        "axios": "^1.22.0",
         "cross-spawn": "^7.1.0",
         "esbuild": ">=0.25.0",
         "mongodb": "7.9.0",
