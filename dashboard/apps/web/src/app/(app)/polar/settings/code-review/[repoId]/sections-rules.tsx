@@ -266,7 +266,7 @@ function Requirement({ repoId }: { repoId: string }) {
                     aria-label={t("guardrails.require")}
                     checked={required === true}
                     disabled={busy || required === null}
-                    onCheckedChange={(next) => void ask(next)}
+                    onChange={(next) => void ask(next)}
                 />
             </label>
             <p className={settingType.hint}>{t("guardrails.requireHint")}</p>
