@@ -22,10 +22,14 @@ import { whereNow, type ReportedLocation } from "@polaris/core";
 
 const { runAction } = hostUi.runAction;
 
+/** Sends one press to the server. */
+export type OperateDevice = typeof actions.operateDeviceAction;
+
 export function useDeviceAct({
     update,
     setError,
-    resync
+    resync,
+    operate
 }: {
     /** Apply a change to every copy of a device the screen holds - the list and
      *  an open panel - so they never disagree about what a door is doing. */
@@ -33,6 +37,9 @@ export function useDeviceAct({
     setError: (message: string) => void;
     /** Read the list again, quietly; asked for once a few seconds after a press. */
     resync: () => void;
+    /** How a press is sent, for a screen left open across updates; the server
+     *  action when absent. */
+    operate?: OperateDevice;
 }) {
     const [busy, setBusy] = useState<{ id: string; action: DeviceAction } | null>(null);
 
@@ -73,10 +80,14 @@ export function useDeviceAct({
         else if (switchSettings) settle({ ...device, switchSettings });
         else if (profile) settle({ ...device, profile });
         else if (settled) settle({ ...device, state: settled });
+        let failure = "";
         const send = (where?: ReportedLocation) =>
             runAction(
-                () => actions.operateDeviceAction(device.id, action, command, where),
-                setError
+                () => (operate ?? actions.operateDeviceAction)(device.id, action, command, where),
+                (message) => {
+                    failure = message;
+                    setError(message);
+                }
             );
         let result = await send();
         // A grant fenced to the place answers first that it needs to know where
@@ -106,7 +117,7 @@ export function useDeviceAct({
                     return entry;
                 });
             }
-            if (!result) return;
+            if (!result) throw new Error(failure);
             setError(result.error ?? "");
             throw new Error(result.error);
         }
@@ -114,7 +125,8 @@ export function useDeviceAct({
         // The lock answers before the door has finished moving, so the state that
         // matters is the one after it. Asked for once, a few seconds later, rather
         // than left saying "moving" until the minute is up.
-        setTimeout(resync, 4000);
+        // A remote key changes nothing a read would show.
+        if (action !== "press") setTimeout(resync, 4000);
     };
 
     return { busy, act };

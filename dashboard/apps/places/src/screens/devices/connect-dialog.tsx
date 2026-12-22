@@ -64,7 +64,9 @@ import {
     Input,
     SearchField,
     Select,
-    type CatalogEntry
+    type CatalogEntry,
+    CodeInput,
+    justCompleted
 } from "@polaris/ui";
 import { FoundUnits } from "./found-units";
 import { usePlacesT } from "../use-places-t";
@@ -781,8 +783,8 @@ export function ConnectDialog({
 
     /** Send the emailed code. A wrong one leaves the box where it is, saying why,
      *  so it can be typed again or a new one asked for. */
-    const sendCode = async () => {
-        const typed = code.replace(/\s+/g, "");
+    const sendCode = async (entered: string = code) => {
+        const typed = entered.replace(/\s+/g, "");
         if (!connection || !pairing || !typed || saving || expired) return;
         setSaving(true);
         setError("");
@@ -1060,22 +1062,50 @@ export function ConnectDialog({
                                     )}
                                     <label className="flex flex-col gap-1.5">
                                         <span className="text-xs text-muted-foreground">
-                                            {t("connect.pair.codeField")}
+                                            {t(
+                                                connection.pairing.screenCode
+                                                    ? "connect.pair.screenCode"
+                                                    : "connect.pair.codeField"
+                                            )}
                                             <span className="text-danger"> *</span>
                                         </span>
-                                        <Input
-                                            value={code}
-                                            maxLength={32}
-                                            spellCheck={false}
-                                            autoComplete="one-time-code"
-                                            autoFocus
-                                            disabled={expired}
-                                            onChange={(event) => setCode(event.target.value)}
-                                            onKeyDown={(event) => {
-                                                if (event.key === "Enter") void sendCode();
-                                            }}
-                                            aria-label={t("connect.pair.codeField")}
-                                        />
+                                        {connection.pairing.screenCode ? (
+                                            <CodeInput
+                                                length={connection.pairing.screenCode.length}
+                                                alphabet={connection.pairing.screenCode.alphabet}
+                                                value={code}
+                                                disabled={expired}
+                                                aria-label={t("connect.pair.screenCode")}
+                                                onValueChange={(next) => {
+                                                    setCode(next);
+                                                    if (
+                                                        justCompleted(
+                                                            code,
+                                                            next,
+                                                            connection.pairing?.screenCode?.length
+                                                        )
+                                                    )
+                                                        void sendCode(next);
+                                                }}
+                                                onKeyDown={(event) => {
+                                                    if (event.key === "Enter") void sendCode();
+                                                }}
+                                            />
+                                        ) : (
+                                            <Input
+                                                value={code}
+                                                maxLength={32}
+                                                spellCheck={false}
+                                                autoComplete="one-time-code"
+                                                autoFocus
+                                                disabled={expired}
+                                                onChange={(event) => setCode(event.target.value)}
+                                                onKeyDown={(event) => {
+                                                    if (event.key === "Enter") void sendCode();
+                                                }}
+                                                aria-label={t("connect.pair.codeField")}
+                                            />
+                                        )}
                                     </label>
                                     {expired && (
                                         <p className="text-xs text-muted-foreground">
@@ -1090,7 +1120,11 @@ export function ConnectDialog({
                                         disabled={saving}
                                     >
                                         <RefreshCw className="size-4" />
-                                        {t("connect.pair.resend")}
+                                        {t(
+                                            connection.pairing.screenCode
+                                                ? "connect.pair.screenResend"
+                                                : "connect.pair.resend"
+                                        )}
                                     </Button>
                                 </div>
                             )}
@@ -1498,7 +1532,11 @@ export function ConnectDialog({
                                           ? connection.pairing.kind === "qr"
                                               ? t("connect.pair.showCode")
                                               : connection.pairing.kind === "code"
-                                                ? t("connect.pair.getCode")
+                                                ? t(
+                                                      connection.pairing.screenCode
+                                                          ? "connect.pair.screenShow"
+                                                          : "connect.pair.getCode"
+                                                  )
                                                 : t("connect.pair.start")
                                           : t("connect.connect")}
                                 </Button>

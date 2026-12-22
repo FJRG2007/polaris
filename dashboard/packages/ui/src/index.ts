@@ -95,6 +95,7 @@ export { RadioGroup, RadioMark, type RadioOption } from "./components/radio-grou
 export {
     CODE_LENGTH,
     CodeInput,
+    codeClean,
     codeDigits,
     exampleCode,
     isWholeCode,

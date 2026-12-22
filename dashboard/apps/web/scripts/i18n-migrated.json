@@ -3108,6 +3108,12 @@
         "web/src/app/(app)/router/clients/use-client-pages.ts",
         "web/src/lib/router/equipment/clients/merge.ts",
         "web/src/lib/router/equipment/clients/service.ts",
-        "web/src/lib/router/equipment/clients/network-label.ts"
+        "web/src/lib/router/equipment/clients/network-label.ts",
+        "places/src/screens/devices/tv-remote.tsx",
+        "places/src/screens/devices/tv-remote-screen.tsx",
+        "places/src/screens/devices/tv-controls.tsx",
+        "places/src/screens/devices/remote-requests.ts",
+        "places/src/screens/matter-code-input.tsx",
+        "places/src/routes/api/home/devices/[id]/remote/route.ts"
     ]
 }

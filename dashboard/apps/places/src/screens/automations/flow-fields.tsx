@@ -1242,6 +1242,7 @@ export function SettingFields({
     const climate = device?.climate ?? null;
     const at = [...path, "setting"];
     if (setting.action === "press") {
+        const has = kinds.tvRemoteOf(device?.profile).keys;
         return (
             <Field label={t("automations.fields.key")} path={[...at, "key"]} required>
                 {(id, invalid) => (
@@ -1250,7 +1251,10 @@ export function SettingFields({
                         value={setting.key}
                         disabled={disabled}
                         className={invalid ? "border-danger-edge" : undefined}
-                        options={kinds.TV_KEYS.map((key) => ({
+                        // The saved key stays listed, or the field would read as empty.
+                        options={kinds.TV_KEYS.filter(
+                            (key) => has.has(key) || key === setting.key
+                        ).map((key) => ({
                             value: key,
                             label: words.tvKeyText(key, t)
                         }))}
