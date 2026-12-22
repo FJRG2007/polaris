@@ -532,7 +532,9 @@ describe("the row menu", () => {
         };
         const dialog = await importing(wifiFileText([guests] as never));
         expect(await within(dialog).findByText(/Its guest portal is not in the file/)).toBeTruthy();
-        expect(await within(dialog).findByText(/every access point will broadcast it/)).toBeTruthy();
+        expect(
+            await within(dialog).findByText(/every access point will broadcast it/)
+        ).toBeTruthy();
     });
 
     it("draws only part of a file of hundreds of networks", async () => {

@@ -61,7 +61,9 @@ export function TimeoutDialog({
                                 type="button"
                                 size="sm"
                                 variant="outline"
-                                className={usual === minutes ? "border-primary bg-primary/10" : undefined}
+                                className={
+                                    usual === minutes ? "border-primary bg-primary/10" : undefined
+                                }
                                 aria-pressed={usual === minutes}
                                 onClick={() => setUsual(minutes)}
                             >
@@ -119,11 +121,7 @@ export function TimeoutDialog({
                         <ui.Button type="button" variant="ghost" onClick={onClose}>
                             {t("cancel")}
                         </ui.Button>
-                        <ui.Button
-                            type="submit"
-                            variant="danger"
-                            aria-disabled={!parsed.success}
-                        >
+                        <ui.Button type="submit" variant="danger" aria-disabled={!parsed.success}>
                             {t("devices.timeout.confirm")}
                         </ui.Button>
                     </ui.DialogFooter>

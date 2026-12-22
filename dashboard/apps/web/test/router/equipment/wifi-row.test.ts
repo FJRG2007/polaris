@@ -32,7 +32,10 @@ import {
 const HOURS = { days: ["mon", "tue", "wed", "thu", "fri"], from: "08:00", to: "22:00" } as const;
 const CONTEXT: RowContext = { kept: true, busy: false, full: false, saved: true };
 
-function network(patch: Partial<RouterNetwork> = {}, wifi: Partial<NonNullable<RouterNetwork["wifi"]>> = {}) {
+function network(
+    patch: Partial<RouterNetwork> = {},
+    wifi: Partial<NonNullable<RouterNetwork["wifi"]>> = {}
+) {
     const base = blankNetwork(null, true);
     return {
         ...base,
@@ -71,7 +74,9 @@ describe("row menu", () => {
             "changePassword",
             "delete"
         ]);
-        expect(wifiRowMenu(network(), CONTEXT).every((item) => item.state === "enabled")).toBe(true);
+        expect(wifiRowMenu(network(), CONTEXT).every((item) => item.state === "enabled")).toBe(
+            true
+        );
     });
 
     it("does not export a network the router does not have yet, and says why", () => {
@@ -144,9 +149,9 @@ describe("switch", () => {
             disabled: false,
             reason: null
         });
-        expect(switchState(network({}, { security: "open" }), { kept: false, busy: false }).disabled).toBe(
-            false
-        );
+        expect(
+            switchState(network({}, { security: "open" }), { kept: false, busy: false }).disabled
+        ).toBe(false);
     });
 
     it("is disabled with its reason otherwise", () => {
@@ -159,7 +164,10 @@ describe("switch", () => {
 });
 
 describe("plans a row comes to", () => {
-    const plan = planOf(network(), network({ id: "guest", name: "Guest", vlan: 20 }, { ssid: "Guest" }));
+    const plan = planOf(
+        network(),
+        network({ id: "guest", name: "Guest", vlan: 20 }, { ssid: "Guest" })
+    );
 
     it("switches only the one network", () => {
         const next = withWifiEnabled(plan, "home", false);
@@ -217,7 +225,16 @@ describe("hours on the router", () => {
     });
 
     it("writes only two windows when every day is open", () => {
-        const every = network({}, { hours: { days: ["mon", "tue", "wed", "thu", "fri", "sat", "sun"], from: "06:00", to: "23:00" } });
+        const every = network(
+            {},
+            {
+                hours: {
+                    days: ["mon", "tue", "wed", "thu", "fri", "sat", "sun"],
+                    from: "06:00",
+                    to: "23:00"
+                }
+            }
+        );
         expect(wifiHoursRecords(every).map((one) => one.fields.time)).toEqual([
             "00:00:00-06:00:00",
             "23:00:00-23:59:59"
@@ -227,7 +244,9 @@ describe("hours on the router", () => {
     it("writes nothing without hours, or for a network that is off", () => {
         expect(wifiHoursRecords(network())).toEqual([]);
         expect(
-            wifiHoursRecords(network({}, { enabled: false, hours: { ...HOURS, days: [...HOURS.days] } }))
+            wifiHoursRecords(
+                network({}, { enabled: false, hours: { ...HOURS, days: [...HOURS.days] } })
+            )
         ).toEqual([]);
     });
 
@@ -263,10 +282,12 @@ describe("what the controller is told", () => {
                 if (collection === "wlanconf") wlans.push(body);
                 return [{ _id: `${collection}-${wlans.length}` }];
             }),
-            update: vi.fn(async (collection: string, _id: string, body: Record<string, unknown>) => {
-                if (collection === "wlanconf") wlans.push(body);
-                return [];
-            })
+            update: vi.fn(
+                async (collection: string, _id: string, body: Record<string, unknown>) => {
+                    if (collection === "wlanconf") wlans.push(body);
+                    return [];
+                }
+            )
         };
         return { fake, wlans };
     }
@@ -275,7 +296,10 @@ describe("what the controller is told", () => {
         const { fake, wlans } = controller();
         await applyToController(
             fake as unknown as UnifiController,
-            planOf(network(), network({ id: "guest", name: "Guest", vlan: 20 }, { ssid: "Guest", enabled: false })),
+            planOf(
+                network(),
+                network({ id: "guest", name: "Guest", vlan: 20 }, { ssid: "Guest", enabled: false })
+            ),
             { home: "correct horse", guest: "battery staple" },
             {}
         );
@@ -321,14 +345,22 @@ describe("optimistic change", () => {
 
     it("shows the change at once and takes the preview away once it is applied", async () => {
         const shown: (NetworkPlan | null)[] = [];
-        const ok = await optimistically((preview) => shown.push(preview), after, async () => true);
+        const ok = await optimistically(
+            (preview) => shown.push(preview),
+            after,
+            async () => true
+        );
         expect(ok).toBe(true);
         expect(shown).toEqual([after, null]);
     });
 
     it("puts the row back when the router refuses", async () => {
         const shown: (NetworkPlan | null)[] = [];
-        const ok = await optimistically((preview) => shown.push(preview), after, async () => false);
+        const ok = await optimistically(
+            (preview) => shown.push(preview),
+            after,
+            async () => false
+        );
         expect(ok).toBe(false);
         expect(shown).toEqual([after, null]);
     });
@@ -347,7 +379,8 @@ describe("optimistic change", () => {
     });
 
     it("keeps the row table's rows in step with the preview", () => {
-        const rows = (plan: NetworkPlan) => wifiRows(plan, "", NO_WIFI_FILTER).map((one) => one.wifi.enabled);
+        const rows = (plan: NetworkPlan) =>
+            wifiRows(plan, "", NO_WIFI_FILTER).map((one) => one.wifi.enabled);
         expect(rows(before)).toEqual([true]);
         expect(rows(after)).toEqual([false]);
     });

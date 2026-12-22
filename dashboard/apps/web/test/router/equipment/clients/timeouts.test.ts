@@ -58,7 +58,10 @@ function network() {
                 };
             if (url.pathname.includes("/stat/sta/"))
                 return station === "unknown"
-                    ? { status: 400, body: { meta: { rc: "error", msg: "api.err.UnknownStation" } } }
+                    ? {
+                          status: 400,
+                          body: { meta: { rc: "error", msg: "api.err.UnknownStation" } }
+                      }
                     : { body: { meta: { rc: "ok" }, data: [{ is_wired: station === "cabled" }] } };
             if (url.pathname.endsWith("/cmd/stamgr")) {
                 const sent = JSON.parse(request.body ?? "{}") as { cmd: string; mac: string };
@@ -81,7 +84,10 @@ function network() {
         const rows = menus.get(menu) ?? [];
         if (request.method === "PUT") {
             const row = JSON.parse(request.body ?? "{}") as Record<string, string>;
-            menus.set(menu, [...rows, { ...row, ".id": `*${(serial += 1).toString(16).toUpperCase()}` }]);
+            menus.set(menu, [
+                ...rows,
+                { ...row, ".id": `*${(serial += 1).toString(16).toUpperCase()}` }
+            ]);
             return { body: {} };
         }
         if (request.method === "PATCH") {
@@ -212,9 +218,9 @@ describe("sending a device away for a while", () => {
     it("is refused when the router's clock cannot be read: nothing would end it", async () => {
         const router = network();
         clock = null;
-        await expect(
-            apply.setTimedOut({ ...target, minutes: 60 }, router)
-        ).rejects.toMatchObject({ code: "clientNoClock" });
+        await expect(apply.setTimedOut({ ...target, minutes: 60 }, router)).rejects.toMatchObject({
+            code: "clientNoClock"
+        });
         expect(router.rows(RAW)).toEqual([]);
     });
 
@@ -300,9 +306,9 @@ describe("banning a device", () => {
         const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
         expect(await apply.setBlocked({ ...target, blocked: true }, router)).toBe("wifiMissed");
         expect(router.rows(RAW)).toHaveLength(1);
-        await expect(
-            apply.setBlocked({ ...target, blocked: false }, router)
-        ).rejects.toMatchObject({ code: "unexpected" });
+        await expect(apply.setBlocked({ ...target, blocked: false }, router)).rejects.toMatchObject(
+            { code: "unexpected" }
+        );
         errors.mockRestore();
         expect(router.rows(RAW)).toHaveLength(1);
     });

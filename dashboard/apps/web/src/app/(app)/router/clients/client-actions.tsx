@@ -327,11 +327,7 @@ export function ClientActions({
                             title={client.online ? undefined : t("devices.kick.offline")}
                             onClick={() => void actionsRun.kick(client)}
                         >
-                            {busy === "kick" ? (
-                                spinner
-                            ) : (
-                                <Unplug className="size-4" aria-hidden />
-                            )}
+                            {busy === "kick" ? spinner : <Unplug className="size-4" aria-hidden />}
                             {t("devices.kick.action")}
                         </ui.Button>
                     )}

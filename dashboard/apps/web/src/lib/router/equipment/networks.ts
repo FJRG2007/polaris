@@ -348,7 +348,6 @@ export function withNetwork(plan: NetworkPlan, network: RouterNetwork): NetworkP
     };
 }
 
-
 /** Wi-Fi networks one UniFi access point radio broadcasts: the device's own maximum. */
 export const WIFI_PER_ACCESS_POINT = 8;
 
@@ -504,9 +503,7 @@ export function blankNetwork(
         role: "trusted",
         internet: true,
         accessPorts: [],
-        wifi: withWifi
-            ? newWifi("", "wpa2wpa3")
-            : null,
+        wifi: withWifi ? newWifi("", "wpa2wpa3") : null,
         homeAutomation: false,
         polarisReach: false,
         polarisAddress: null,

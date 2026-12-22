@@ -74,9 +74,7 @@ export interface WifiFile {
  * The networks a file holds, each checked against the same schema a network typed in
  * the dialog is. One bad network refuses the file: half an import is not what was asked.
  */
-export function readWifiFile(
-    text: string
-): WifiFile | { problem: WifiFileProblem; name?: string } {
+export function readWifiFile(text: string): WifiFile | { problem: WifiFileProblem; name?: string } {
     let raw: unknown;
     try {
         raw = JSON.parse(text);

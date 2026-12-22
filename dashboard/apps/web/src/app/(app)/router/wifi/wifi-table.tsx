@@ -193,10 +193,7 @@ export function WifiTable({
                                 <FileUp className="size-3.5" aria-hidden />
                                 {t("wifiPage.file.import")}
                             </ui.DropdownMenuItem>
-                            <ui.DropdownMenuItem
-                                disabled={!exportable}
-                                onSelect={onExport}
-                            >
+                            <ui.DropdownMenuItem disabled={!exportable} onSelect={onExport}>
                                 <Download className="size-3.5" aria-hidden />
                                 <span className="flex min-w-0 flex-col">
                                     <span>{t("wifiPage.file.exportAll")}</span>
@@ -247,7 +244,9 @@ export function WifiTable({
                             {!network.wifi.enabled || network.wifi.hours ? (
                                 <span className="mt-0.5 flex flex-wrap gap-1">
                                     {network.wifi.enabled ? null : (
-                                        <ui.Badge variant="warning">{t("wifiPage.offBadge")}</ui.Badge>
+                                        <ui.Badge variant="warning">
+                                            {t("wifiPage.offBadge")}
+                                        </ui.Badge>
                                     )}
                                     {network.wifi.hours ? (
                                         <ui.Badge>
@@ -344,7 +343,11 @@ function RowEnd({
         >
             <span
                 className="me-1 inline-flex"
-                title={state.reason ? t(`wifiPage.menu.reasons.${state.reason}`) : t("wifiPage.switchHint")}
+                title={
+                    state.reason
+                        ? t(`wifiPage.menu.reasons.${state.reason}`)
+                        : t("wifiPage.switchHint")
+                }
             >
                 <ui.Switch
                     checked={network.wifi.enabled}

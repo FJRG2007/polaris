@@ -312,11 +312,7 @@ export async function kickClient(
         forgetClients(parsed.routerId);
         return "wifi";
     }
-    await changeRules(
-        parsed.routerId,
-        { kind: "timeout", mac: parsed.mac, minutes: 1 },
-        transport
-    );
+    await changeRules(parsed.routerId, { kind: "timeout", mac: parsed.mac, minutes: 1 }, transport);
     return "minute";
 }
 

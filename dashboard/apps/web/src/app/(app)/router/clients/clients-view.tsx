@@ -517,7 +517,9 @@ function DeviceRow({
                                         when: format.dateTime(client.timeoutUntil!)
                                     })}
                                 >
-                                    <ui.Badge variant="danger">{t("devices.timeout.badge")}</ui.Badge>
+                                    <ui.Badge variant="danger">
+                                        {t("devices.timeout.badge")}
+                                    </ui.Badge>
                                 </span>
                             ) : null}
                             {client.restriction ? (

@@ -92,7 +92,9 @@ export function WifiRowMenu({
                         <>
                             {ICONS[item.id]}
                             <span className="flex min-w-0 flex-col">
-                                <span className="truncate" title={label}>{label}</span>
+                                <span className="truncate" title={label}>
+                                    {label}
+                                </span>
                                 {item.reason ? (
                                     <span className="truncate text-xs text-muted-foreground">
                                         {t(`wifiPage.menu.reasons.${item.reason}`)}

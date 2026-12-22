@@ -107,7 +107,12 @@ function withAccess(
                         members[mac] = before;
             return [
                 id,
-                { ...rule, members, iface: fact?.iface ?? rule.iface, extra: fact?.extra ?? rule.extra }
+                {
+                    ...rule,
+                    members,
+                    iface: fact?.iface ?? rule.iface,
+                    extra: fact?.extra ?? rule.extra
+                }
             ];
         })
     );
