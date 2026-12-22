@@ -1035,14 +1035,7 @@ export interface AppExtension {
 
 /** How the sky is drawn: one drawing and one word each. */
 export type SkyGroup =
-    | "clear"
-    | "partly"
-    | "cloudy"
-    | "fog"
-    | "drizzle"
-    | "rain"
-    | "snow"
-    | "storm";
+    "clear" | "partly" | "cloudy" | "fog" | "drizzle" | "rain" | "snow" | "storm";
 
 /** The weather outside one account's home. Temperatures in Celsius. */
 export interface OutsideWeather {
