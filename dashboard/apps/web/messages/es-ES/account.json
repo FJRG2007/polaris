@@ -2231,7 +2231,7 @@
                 "connectingApp": "Consultando la app de escritorio...",
                 "refused": "La app de escritorio no dejó instalar desde esta página. Usa \"Install on a TV\" en su menú.",
                 "address": "IP de la TV",
-                "addressInvalid": "Escribe la dirección de la TV, como 10.0.0.20.",
+                "addressInvalid": "Escribe la dirección de la TV, como 172.16.0.20.",
                 "find": "Buscar TVs",
                 "stopSearch": "Parar búsqueda",
                 "noneFound": "No se ha encontrado ninguna TV. Escribe su dirección.",

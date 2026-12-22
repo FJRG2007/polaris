@@ -13,7 +13,7 @@ vi.mock("@/lib/app-extensions/registry", () => ({ appTvs: (viewer: unknown) => a
 vi.mock("@/lib/cast/discovery", () => ({ discoverUnits: () => discoverUnits() }));
 vi.mock("@/lib/cast/android-tv", () => ({ REMOTE_PORT: 6466 }));
 vi.mock("@/lib/router/equipment/leg-service", () => ({
-    legNetworks: async () => [{ network: "10.20.40.0/24", address: "10.20.40.2", vlan: 40, name: "IoT" }]
+    legNetworks: async () => [{ network: "198.51.100.0/24", address: "198.51.100.2", vlan: 40, name: "IoT" }]
 }));
 
 const ask = (query = "") => GET(new Request(`http://polaris.test/api/account/tv/network${query}`));
@@ -22,10 +22,10 @@ beforeEach(() => {
     vi.clearAllMocks();
     apiUser.mockResolvedValue({ id: "u1" });
     discoverUnits.mockResolvedValue([
-        { address: "10.20.40.8", name: "Bedroom", protocols: ["androidtv", "cast"] },
-        { address: "10.20.1.9", name: "Speaker", protocols: ["cast"] }
+        { address: "198.51.100.8", name: "Bedroom", protocols: ["androidtv", "cast"] },
+        { address: "203.0.113.9", name: "Speaker", protocols: ["cast"] }
     ]);
-    appTvs.mockResolvedValue({ tvs: [{ name: "Living room", address: "10.20.40.7" }], network: true });
+    appTvs.mockResolvedValue({ tvs: [{ name: "Living room", address: "198.51.100.7" }], network: true });
 });
 
 describe("GET /api/account/tv/network", () => {
@@ -36,20 +36,20 @@ describe("GET /api/account/tv/network", () => {
     });
 
     it("refuses an unknown parameter", async () => {
-        expect((await ask("?host=10.0.0.1")).status).toBe(400);
+        expect((await ask("?host=172.16.0.1")).status).toBe(400);
     });
 
     it("answers Places TVs and Android TVs the server can see, with their network", async () => {
         const body = networkTvsSchema.parse(await (await ask()).json());
         expect(body.tvs).toEqual([
-            { host: "10.20.40.8", port: 6466, name: "Bedroom", network: "IoT" },
-            { host: "10.20.40.7", port: null, name: "Living room", network: "IoT" }
+            { host: "198.51.100.8", port: 6466, name: "Bedroom", network: "IoT" },
+            { host: "198.51.100.7", port: null, name: "Living room", network: "IoT" }
         ]);
-        expect(body.networks).toEqual([{ cidr: "10.20.40.0/24", name: "IoT" }]);
+        expect(body.networks).toEqual([{ cidr: "198.51.100.0/24", name: "IoT" }]);
     });
 
     it("searches no network for somebody who does not manage Places", async () => {
-        appTvs.mockResolvedValue({ tvs: [{ name: "Lent", address: "10.20.40.7" }], network: false });
+        appTvs.mockResolvedValue({ tvs: [{ name: "Lent", address: "198.51.100.7" }], network: false });
         const body = networkTvsSchema.parse(await (await ask()).json());
         expect(discoverUnits).not.toHaveBeenCalled();
         expect(body.tvs.map((tv) => tv.name)).toEqual(["Lent"]);
