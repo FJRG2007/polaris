@@ -784,6 +784,18 @@ export async function syncDevices(
 }
 
 /** One account: what it holds now, and what has happened on it. */
+/** Whether a device's state was written (by a command) after a list began:
+ *  the list then holds an older state than the one stored. */
+export function overtaken(stateAt: Date | null, listedFrom: Date): boolean {
+    return stateAt !== null && stateAt.getTime() > listedFrom.getTime();
+}
+
+/** A reading with what a command sets left out, so the newer state stands. */
+export function withoutState<T extends Record<string, unknown>>(reading: T): Omit<T, "state" | "light" | "climate" | "air" | "appliance" | "doorState" | "stateAt"> {
+    const { state: _state, light: _light, climate: _climate, air: _air, appliance: _appliance, doorState: _door, stateAt: _at, ...rest } = reading;
+    return rest;
+}
+
 async function syncAccount(
     installedAppId: string,
     accountId: string,
@@ -808,6 +820,10 @@ async function syncAccount(
         // still marked with the refusal below.
         let snapshots: readonly DeviceSnapshot[];
         let refused: DriverError | null = null;
+        // A list takes seconds, and a command sent meanwhile writes the state
+        // it set: what the list read before that is older, and must not be
+        // written back over it (BUG-0440).
+        const listedFrom = new Date();
         try {
             snapshots = await driver.list(credentials);
         } catch (caught) {
@@ -849,7 +865,7 @@ async function syncAccount(
             (
                 await prisma.placeDevice.findMany({
                     where: { accountId, externalId: { in: listed } },
-                    select: { externalId: true, name: true, sourceName: true }
+                    select: { externalId: true, name: true, sourceName: true, stateAt: true }
                 })
             ).map((row) => [row.externalId, row])
         );
@@ -884,6 +900,9 @@ async function syncAccount(
                 stateAt: new Date()
             };
             const existing = named.get(snapshot.externalId);
+            const update = overtaken(existing?.stateAt ?? null, listedFrom)
+                ? withoutState(reading)
+                : reading;
             const next = existing ? names.followSourceName(existing, snapshot.name) : null;
             if (existing && next && !names.sameNames(existing, next))
                 await prisma.placeDevice.updateMany({
@@ -903,7 +922,7 @@ async function syncAccount(
                 // "Warehouse side door" every minute would make the field
                 // pointless, and one that never took a rename made at the source
                 // would leave the device under a name nobody uses any more.
-                update: reading,
+                update,
                 create: {
                     ...reading,
                     installedAppId,

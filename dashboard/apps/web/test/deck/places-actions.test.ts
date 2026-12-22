@@ -371,3 +371,14 @@ describe("what a press shows before Polaris answers", () => {
         });
     });
 });
+
+describe("a key press does not wait on the device accounts", () => {
+    it("reads every device key's state from what is held, never a fresh account read", () => {
+        // Reading a cloud account again before and after a press cost seconds
+        // per light; the accounts are read on their own turn and pushed.
+        const reads = placesDeckActions().filter((action) => action.read?.tool === "places_devices");
+        expect(reads.length).toBeGreaterThan(0);
+        for (const action of reads)
+            expect(action.read!.input({ deviceId: "d1" })).toMatchObject({ stored: true });
+    });
+});

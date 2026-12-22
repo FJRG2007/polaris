@@ -217,7 +217,7 @@ const deviceField = (...actions: readonly string[]) => ({
 
 const readDevice = {
     tool: "places_devices",
-    input: (options: Record<string, unknown>) => ({ deviceId: options.deviceId })
+    input: (options: Record<string, unknown>) => ({ deviceId: options.deviceId, stored: true })
 };
 
 const naturalRows = z.object({
@@ -851,7 +851,7 @@ export function placesDeckActions(): readonly AppDeckAction[] {
             },
             read: {
                 tool: "places_devices",
-                input: (options) => ({ deviceId: options.deviceId }),
+                input: (options) => ({ deviceId: options.deviceId, stored: true }),
                 pick: deviceState,
                 press: (state, _options, _structured, locale) =>
                     typeof state.on === "boolean"
@@ -940,7 +940,7 @@ export function placesDeckActions(): readonly AppDeckAction[] {
             },
             read: {
                 tool: "places_devices",
-                input: () => ({}),
+                input: () => ({ stored: true }),
                 pick: devicesState,
                 press: (state, options, structured) =>
                     switchPress(
@@ -973,7 +973,7 @@ export function placesDeckActions(): readonly AppDeckAction[] {
             },
             read: {
                 tool: "places_devices",
-                input: (options) => ({ deviceId: options.deviceId }),
+                input: (options) => ({ deviceId: options.deviceId, stored: true }),
                 pick: deviceState
             }
         },
