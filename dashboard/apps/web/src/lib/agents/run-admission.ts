@@ -20,6 +20,10 @@ const MIN_FREE_SHARE = 0.3;
 /** Load per core above which nothing new starts. */
 const MAX_LOAD_PER_CORE = 0.75;
 /** A run is over after an hour by the runtime's own ceiling; an older row is stale. */
+/** Load per core, or share of memory left, past which running runs are stopped. */
+const CRITICAL_LOAD_PER_CORE = 1.5;
+const CRITICAL_FREE_SHARE = 0.1;
+/** A run is over after an hour by the runtime's own ceiling; an older row is stale. */
 const RUN_CEILING_MS = 60 * 60 * 1000;
 const POLL_MS = 15_000;
 const MAX_WAIT_MS = 2 * 60 * 60 * 1000;
@@ -90,4 +94,34 @@ export async function admitRun(
             waiting -= 1;
         }
     });
+}
+
+/**
+ * Take load off a machine that is already drowning: the newest run on it is
+ * stopped, one each pass until there is room to breathe. Only Polaris's own
+ * agent runs are ever stopped - never an app or a game server somebody deployed.
+ */
+export async function relieveHost(): Promise<number> {
+    const drowning =
+        loadavg()[0]! > availableParallelism() * CRITICAL_LOAD_PER_CORE ||
+        freemem() < totalmem() * CRITICAL_FREE_SHARE;
+    if (!drowning) return 0;
+    const run = await prisma.agentRun.findFirst({
+        where: {
+            execution: "server",
+            state: "running",
+            startedAt: { gt: new Date(Date.now() - RUN_CEILING_MS) }
+        },
+        orderBy: { startedAt: "desc" },
+        select: { id: true }
+    });
+    if (!run) return 0;
+    const { stopServerRun } = await import("@/lib/agents/agent-server-executor");
+    const { finishAgentRun } = await import("@/lib/agents/agent-run-service");
+    await stopServerRun(run.id);
+    // i18n-ignore stored with the run and said in the reader's words by lib/agents/words.ts
+    const error = "Polaris stopped this run because the server was running out of resources.";
+    // Closing it is what tells the account, through the failed run notice.
+    await finishAgentRun(run.id, { state: "failed", error });
+    return 1;
 }
