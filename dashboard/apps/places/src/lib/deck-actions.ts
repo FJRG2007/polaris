@@ -88,8 +88,9 @@ function deviceState(structured: unknown, locale: Locale) {
 
 /** What a lock's bolt is, in the reader's language. */
 const BOLT: Readonly<Record<"locked" | "unlocked", LocaleWords>> = {
-    locked: { "en-US": "Locked", "es-ES": "Cerrada" },
-    unlocked: { "en-US": "Unlocked", "es-ES": "Abierta" }
+    // The bolt, not the door: "Abierta" read as the door standing open.
+    locked: { "en-US": "Locked", "es-ES": "Bloqueada" },
+    unlocked: { "en-US": "Unlocked", "es-ES": "Desbloqueada" }
 };
 
 /** A lock's state as a key draws it: the bolt, never whether the door is open,
