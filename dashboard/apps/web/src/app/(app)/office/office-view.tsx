@@ -272,6 +272,7 @@ export function OfficeView({
                         id?: string;
                         kind?: core.OfficeKind;
                         error?: string;
+                        notice?: string;
                     } | null;
                     if (!answer.ok || !body?.id || !body.kind) {
                         toast.show({
@@ -279,6 +280,7 @@ export function OfficeView({
                         });
                         continue;
                     }
+                    if (body.notice) toast.show({ title: body.notice });
                     opened.push({ id: body.id, kind: body.kind });
                 }
 
