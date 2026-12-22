@@ -131,6 +131,7 @@ export async function dispatchRun(input: DispatchInput): Promise<DispatchResult>
                     startServerRun({
                         runId,
                         runToken: token,
+                        repoId: input.repo.id,
                         repoFullName: input.repo.repoFullName,
                         prompt: input.prompt
                     }),

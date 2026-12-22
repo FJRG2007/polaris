@@ -72,6 +72,32 @@ export const CLONE_PERMISSIONS = { contents: "read" } as const;
 
 const LEVEL = { read: 1, write: 2 } as const;
 
+/** What a run may be minted on a repository with this push policy: a read-only
+ *  one gets nothing that can change its contents. */
+export function runPermissions(push: string): InstallationScope["permissions"] {
+    if (push !== "disabled") return AGENT_RUN_PERMISSIONS;
+    const { workflows: _workflows, ...rest } = AGENT_RUN_PERMISSIONS;
+    return { ...rest, contents: "read" };
+}
+
+/** The permissions in both, each at the lower of the two levels. */
+export function permissionsWithin(
+    wanted: InstallationScope["permissions"],
+    limit: Readonly<Record<string, string>>
+): InstallationScope["permissions"] {
+    const out: Record<string, "read" | "write"> = {};
+    for (const [name, level] of Object.entries(wanted)) {
+        const held = limit[name];
+        if (held !== "read" && held !== "write") continue;
+        out[name] = LEVEL[held] < LEVEL[level] ? held : level;
+    }
+    return out;
+}
+
+export function readsContentsOnly(permissions: InstallationScope["permissions"]): boolean {
+    return Object.keys(permissions).length === 1 && permissions.contents === "read";
+}
+
 /**
  * The permissions asked for, cut to what the installation was granted: a write
  * it holds only as read becomes read, and one it does not hold at all is left
@@ -84,12 +110,7 @@ export function withinGrant(
     granted: Readonly<Record<string, string>> | undefined
 ): InstallationScope["permissions"] {
     if (!granted || Object.keys(granted).length === 0) return wanted;
-    const out: Record<string, "read" | "write"> = {};
-    for (const [name, level] of Object.entries(wanted)) {
-        const held = granted[name];
-        if (held !== "read" && held !== "write") continue;
-        out[name] = LEVEL[held] < LEVEL[level] ? held : level;
-    }
+    const out = permissionsWithin(wanted, granted);
     // An empty list would be read as "everything the installation has".
     return Object.keys(out).length > 0 ? out : wanted;
 }

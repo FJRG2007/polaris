@@ -23,7 +23,9 @@ import { appBaseUrl } from "@/lib/domain-service";
 import { HostdPorts } from "@/lib/deploy/ports-hostd";
 import * as scoping from "@/lib/github-installation-scope";
 import { markRunStarted } from "@/lib/agents/agent-run-service";
-import { cloneAuthHeader, githubAppInstallationToken } from "@/lib/github-service";
+import { cloneAuthHeader } from "@/lib/github-service";
+import { repositoryToken } from "@/lib/agents/repository-token";
+import { linkedReadToken, linkedRepositories, runRepository } from "@/lib/agents/run-token";
 
 /**
  * The image a run happens in.
@@ -51,6 +53,7 @@ export interface StartServerRunInput {
     runId: string;
     /** Handed to the container once, through the environment. */
     runToken: string;
+    repoId: string;
     repoFullName: string;
     prompt: string;
 }
@@ -68,14 +71,15 @@ const RUN_MEMORY_MB = 6144;
 const RUN_CPUS = 2;
 
 export async function startServerRun(input: StartServerRunInput): Promise<void> {
-    const scoped = scoping.repositoryScope(input.repoFullName, scoping.AGENT_RUN_PERMISSIONS);
-    const owner = scoped?.owner ?? input.repoFullName.split("/")[0] ?? "";
-    const token = scoped ? await githubAppInstallationToken(scoped.owner, scoped.scope) : null;
-    if (!token) {
-        throw new Error(
-            `Polaris has no GitHub App installation for ${owner}, so it cannot check the repository out.`
-        );
-    }
+    const repo = await runRepository(input.repoId);
+    if (!repo) throw new Error("The run could not be started");
+    const token = await repositoryToken(input.repoFullName, scoping.runPermissions(repo.push));
+    const readToken = await linkedRepositories(repo)
+        .then((linked) => linkedReadToken(input.repoFullName, linked))
+        .catch((error) => {
+            console.error(`[agent-run] linked repositories of ${input.repoFullName}:`, error);
+            return null;
+        });
 
     const apiUrl = (await appBaseUrl()).replace(/\/+$/, "");
     const name = containerNameFor(input.runId);
@@ -113,7 +117,8 @@ export async function startServerRun(input: StartServerRunInput): Promise<void> 
                     GITHUB_REPOSITORY: input.repoFullName,
                     // The runtime's git tooling reads this for pushes; it is the
                     // same installation token the clone uses.
-                    GH_TOKEN: token
+                    GH_TOKEN: token,
+                    ...(readToken ? { POLARIS_LINKED_READ_TOKEN: readToken } : {})
                 },
                 ports: [],
                 volumes: [],

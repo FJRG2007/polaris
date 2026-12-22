@@ -54,11 +54,8 @@ import { opencodeModelEnv } from "@/lib/agents/opencode-model";
 import { nativeLaunchEnv, nativeModelId } from "@/lib/agents/native-launch";
 import { readerWords } from "@/lib/i18n/reader-words";
 import * as attachments from "@/lib/agents/session-attachments";
-import {
-    GitHubStatusError,
-    cloneAuthHeader,
-    githubAppInstallationToken
-} from "@/lib/github-service";
+import { cloneAuthHeader } from "@/lib/github-service";
+import { repositoryToken, RepositoryTokenRefusal } from "@/lib/agents/repository-token";
 import * as scoping from "@/lib/github-installation-scope";
 import {
     claudeHookSettings,
@@ -898,31 +895,12 @@ export async function placeAttachments(
  * worth trying again rather than reconfiguring.
  */
 async function cloneToken(repoFullName: string): Promise<string> {
-    const scoped = scoping.repositoryScope(repoFullName, scoping.CLONE_PERMISSIONS);
-    if (!scoped)
-        throw new SessionRefusal(
-            `Polaris cannot read ${repoFullName} as a GitHub repository name.`
-        );
-    let token: string | null;
     try {
-        token = await githubAppInstallationToken(scoped.owner, scoped.scope);
+        return await repositoryToken(repoFullName, scoping.CLONE_PERMISSIONS);
     } catch (error) {
-        console.error(`[agent-session] scoped token for ${repoFullName}:`, error);
-        if (error instanceof GitHubStatusError && error.status === 422) {
-            throw new SessionRefusal(
-                `The GitHub App installed on ${scoped.owner} does not reach ${repoFullName}. The administrators have to add it to the installation.`
-            );
-        }
-        throw new SessionRefusal(
-            `GitHub did not hand Polaris a token for ${repoFullName}. Try again in a moment.`
-        );
+        if (error instanceof RepositoryTokenRefusal) throw new SessionRefusal(error.message);
+        throw error;
     }
-    if (!token) {
-        throw new SessionRefusal(
-            `Polaris has no GitHub App installation for ${scoped.owner}. An administrator connects one under Integrations.`
-        );
-    }
-    return token;
 }
 
 /** The repository's setup script and whether it may fail. Null for a repository
