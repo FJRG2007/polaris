@@ -254,13 +254,17 @@ describe("the Midea / Comfee driver", () => {
         expect(scans).toHaveLength(1);
     });
 
-    it("signs in again once when MSmartHome ends the session", async () => {
+    it.each([
+        [3106, "expired"],
+        // The newer API's wording, seen on a real account.
+        [40002, "移动平台Token校验不通过 [user token not exist]"]
+    ])("signs in again once when MSmartHome ends the session (%i)", async (code, msg) => {
         await driver.mideaLanDriver.list(CREDENTIALS);
         vi.useFakeTimers({ now: Date.now() + 11 * 60_000, toFake: ["Date"] });
         try {
             let ended = true;
             const listed = answers["/v1/appliance/user/list/get"];
-            answers["/v1/appliance/user/list/get"] = { code: 3106, msg: "expired" };
+            answers["/v1/appliance/user/list/get"] = { code, msg };
             cloud.setMideaFetcher(async (input) => {
                 const alias = decodeURI(new URL(String(input)).searchParams.get("alias") ?? "");
                 fetched.push(alias);
