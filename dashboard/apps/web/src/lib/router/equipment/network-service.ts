@@ -321,8 +321,7 @@ export async function applyDesired(
     if (ops.length === 0) {
         return "unchanged";
     }
-    for (const batch of batchesOf(ops, desired))
-        await applyOps(router, batch, reconnect);
+    for (const batch of batchesOf(ops, desired)) await applyOps(router, batch, reconnect);
     return "applied";
 }
 
@@ -539,9 +538,7 @@ export async function applyToController(
         if (made.made) await save(map);
         const grouped = network.wifi!.apGroups.length > 0;
         const back = !grouped && ids?.grouped === true;
-        const allGroup = back
-            ? defaultGroup(await missingAsNone(controller.apGroups()))
-            : null;
+        const allGroup = back ? defaultGroup(await missingAsNone(controller.apGroups())) : null;
         const body = wlanBody(
             network,
             made.id,
@@ -880,7 +877,10 @@ export async function adoptLines(
         const uplinks = uplinksOf({ clients, routes, addresses, interfaces });
         const saved = await storedWan(stored.id);
         if (!wantsAutoPlan(saved, maker, uplinks)) return null;
-        const key = `${stored.id}:${uplinks.map((one) => one.interface).sort().join(",")}`;
+        const key = `${stored.id}:${uplinks
+            .map((one) => one.interface)
+            .sort()
+            .join(",")}`;
         if (now - (tried.get(key) ?? 0) < AUTO_RETRY_MS) return null;
         tried.set(key, now);
         const outcome = await applyWanIn(
