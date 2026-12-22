@@ -223,15 +223,7 @@ function OwnTvRow({ own, links }: { own: tv.OwnTv; links: Links }) {
     );
 }
 
-function OwnTvs({
-    own,
-    query,
-    links
-}: {
-    own: readonly tv.OwnTv[];
-    query: string;
-    links: Links;
-}) {
+function OwnTvs({ own, query, links }: { own: readonly tv.OwnTv[]; query: string; links: Links }) {
     const t = useTranslations("tvCompat");
     const [all, setAll] = useState(false);
     const found = useMemo(() => searchItems(own, query, OWN_FIELDS), [own, query]);

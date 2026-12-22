@@ -338,9 +338,13 @@ describe("the install dialog", () => {
                 one("Lent", {})
             ])
         );
-        const mine = await screen.findByRole("button", { name: "Bedroom - 192.0.2.7 on 192.0.2.0/24" });
+        const mine = await screen.findByRole("button", {
+            name: "Bedroom - 192.0.2.7 on 192.0.2.0/24"
+        });
         act(() => listener?.({ ...BASE, found: ["192.0.2.7", "192.0.2.9"] }));
-        expect(await screen.findByRole("button", { name: "192.0.2.9 on 192.0.2.0/24" })).toBeTruthy();
+        expect(
+            await screen.findByRole("button", { name: "192.0.2.9 on 192.0.2.0/24" })
+        ).toBeTruthy();
         expect(screen.getAllByRole("button", { name: /192\.0\.2\.7/ })).toHaveLength(1);
         expect(screen.queryByRole("button", { name: /Roku|Lent/ })).toBeNull();
         // Its own menus, from the system its connection proves.

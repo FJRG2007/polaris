@@ -371,18 +371,16 @@ function InstallSteps({
                         </div>
                     ) : null}
                     {tvs.length === 0 && searched && idle && !asking ? (
-                        <p className={settingType.hint}>
-                            {t("downloads.tv.dialog.noneFound")}
-                        </p>
+                        <p className={settingType.hint}>{t("downloads.tv.dialog.noneFound")}</p>
                     ) : null}
                 </div>
 
                 {findUsb ? (
                     <div className="flex min-w-0 flex-col gap-1.5">
-                        <span className={cn(settingType.body, "font-medium")}>{t("downloads.tv.dialog.usb")}</span>
-                        <p className={settingType.hint}>
-                            {t("downloads.tv.dialog.usbHint")}
-                        </p>
+                        <span className={cn(settingType.body, "font-medium")}>
+                            {t("downloads.tv.dialog.usb")}
+                        </span>
+                        <p className={settingType.hint}>{t("downloads.tv.dialog.usbHint")}</p>
                         <div className="flex min-w-0 flex-wrap gap-2">
                             <Button
                                 variant="secondary"
@@ -412,9 +410,7 @@ function InstallSteps({
                             ))}
                         </div>
                         {state.usb && state.usb.length === 0 && idle ? (
-                            <p className={settingType.hint}>
-                                {t("downloads.tv.dialog.usbNone")}
-                            </p>
+                            <p className={settingType.hint}>{t("downloads.tv.dialog.usbNone")}</p>
                         ) : null}
                     </div>
                 ) : null}
@@ -444,9 +440,7 @@ function InstallSteps({
                             : t("downloads.tv.dialog.mode.appHint")}
                     </p>
                 </div>
-                <p className={settingType.hint}>
-                    {t("downloads.tv.dialog.backupNote")}
-                </p>
+                <p className={settingType.hint}>{t("downloads.tv.dialog.backupNote")}</p>
 
                 {usbListing ? (
                     <TvLoader label={t("downloads.tv.dialog.steps.usbListing")} />
@@ -488,7 +482,9 @@ function InstallSteps({
                     <TvControlReport control={state.control} />
                 ) : null}
                 {state.phase === "done" && state.linking ? (
-                    <p className={cn(settingType.body, "text-foreground")}>{t("downloads.tv.dialog.linking")}</p>
+                    <p className={cn(settingType.body, "text-foreground")}>
+                        {t("downloads.tv.dialog.linking")}
+                    </p>
                 ) : null}
                 {asksCode ? (
                     <div className="flex min-w-0 flex-col gap-1.5">
@@ -520,9 +516,7 @@ function InstallSteps({
                     </p>
                 ) : null}
                 {!idle && !searching && !waiting ? (
-                    <p className={settingType.hint}>
-                        {t("downloads.tv.dialog.keepsGoing")}
-                    </p>
+                    <p className={settingType.hint}>{t("downloads.tv.dialog.keepsGoing")}</p>
                 ) : null}
             </div>
             <DialogFooter>
@@ -565,15 +559,13 @@ function TvControlReport({ control }: { control: readonly DesktopTvControl[] }) 
     const t = useTranslations("account");
     const known = knownControl(control);
     if (control.length === 0)
-        return (
-            <p className={settingType.hint}>
-                {t("downloads.tv.dialog.control.appOnly")}
-            </p>
-        );
+        return <p className={settingType.hint}>{t("downloads.tv.dialog.control.appOnly")}</p>;
     if (known.length === 0) return null;
     return (
         <div className="flex min-w-0 flex-col gap-1">
-            <p className={cn(settingType.body, "font-medium")}>{t("downloads.tv.dialog.control.title")}</p>
+            <p className={cn(settingType.body, "font-medium")}>
+                {t("downloads.tv.dialog.control.title")}
+            </p>
             <ul className={cn(settingType.small, "flex min-w-0 flex-col gap-0.5")}>
                 {known.map((one) => (
                     <li key={one.rung} className="flex min-w-0 justify-between gap-3">
@@ -652,7 +644,9 @@ function OpenInApp({ download, onClose }: { download: ReactNode; onClose: () => 
     if (phone) {
         return (
             <>
-                <p className={cn(settingType.body, "text-muted-foreground")}>{t("downloads.tv.dialog.phone")}</p>
+                <p className={cn(settingType.body, "text-muted-foreground")}>
+                    {t("downloads.tv.dialog.phone")}
+                </p>
                 <DialogFooter>
                     <Button variant="ghost" onClick={onClose}>
                         {t("downloads.tv.dialog.close")}
@@ -769,14 +763,18 @@ export function TvOffer({
             preview={<TvPreview />}
         >
             {available === false ? (
-                <p className={cn(settingType.body, "text-muted-foreground")}>{t("downloads.tv.notReleased")}</p>
+                <p className={cn(settingType.body, "text-muted-foreground")}>
+                    {t("downloads.tv.notReleased")}
+                </p>
             ) : (
                 <div>
                     <Button onClick={press}>{t("downloads.tv.install")}</Button>
                 </div>
             )}
             {reach === "old-app" ? (
-                <p className={cn(settingType.body, "text-muted-foreground")}>{t("downloads.tv.updateApp")}</p>
+                <p className={cn(settingType.body, "text-muted-foreground")}>
+                    {t("downloads.tv.updateApp")}
+                </p>
             ) : null}
             <p className={settingType.hint}>{t("downloads.tv.supported")}</p>
 
