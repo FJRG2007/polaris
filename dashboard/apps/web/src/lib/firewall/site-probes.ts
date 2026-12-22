@@ -17,6 +17,7 @@ import { publicA } from "@/lib/dns/authoritative";
 import { edgeOrigin } from "@/lib/deploy/dial";
 import { resolveName, vettedAddresses } from "@/lib/safe-fetch";
 import { acceptedAddresses, publishableAddress } from "@/lib/serving-address";
+import { judgeTunnelStatus } from "./site-connector";
 import {
     encodeDetail,
     judgeCertificate,
@@ -164,6 +165,60 @@ export async function probeOrigin(
         return {
             ok: false,
             detail: controller.signal.aborted ? "timeout" : tls ? "tls" : "unreachable",
+            status: null,
+            ms: null
+        };
+    } finally {
+        clearTimeout(timer);
+        void agent.close().catch(() => undefined);
+    }
+}
+
+/** Every address and name Polaris itself answers on, for refusing a tunnel origin that
+ *  would point the connector back at it. Whatever cannot be read is left out. */
+export async function ownAddresses(): Promise<string[]> {
+    // Loaded here: only a tunnel site's creation needs them, and they pull in the whole
+    // domain layer.
+    const [{ dashboardHosts }, { getPublicIp }] = await Promise.all([
+        import("@/lib/domain-edge"),
+        import("@/lib/domain-service")
+    ]);
+    const [accepted, target, lan, hosts] = await Promise.all([
+        acceptedAddresses().catch((): string[] => []),
+        recordTarget(),
+        getPublicIp().catch(() => null),
+        dashboardHosts().catch((): string[] => [])
+    ]);
+    return [...new Set([...accepted, ...(target ? [target] : []), ...(lan ? [lan] : []), ...hosts])];
+}
+
+/**
+ * Test a tunnel site's origin the way a visitor reaches it: a request to this Polaris's
+ * own edge for the site's name, which carries it through the site's route and the
+ * tunnel to the origin. The origin's address is never dialed from here - it may be
+ * private, and the connector is what reaches it. The certificate is not checked: it is
+ * the edge's own, which the certificate step already judged.
+ */
+export async function probeTunnelOrigin(hostname: string): Promise<OriginProbe> {
+    const agent = new Agent({ connect: { rejectUnauthorized: false, servername: hostname } });
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), PROBE_TIMEOUT_MS);
+    const started = Date.now();
+    try {
+        const response = await originFetch(`https://${edgeHost()}/`, {
+            method: "GET",
+            redirect: "manual",
+            headers: { host: hostname, "user-agent": "Polaris-Firewall-Check" },
+            signal: controller.signal,
+            dispatcher: agent
+        });
+        void response.body?.cancel().catch(() => undefined);
+        const detail = judgeTunnelStatus(response.status);
+        return { ok: detail === null, detail, status: response.status, ms: Date.now() - started };
+    } catch {
+        return {
+            ok: false,
+            detail: controller.signal.aborted ? "timeout" : "unreachable",
             status: null,
             ms: null
         };

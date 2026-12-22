@@ -18,7 +18,7 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import * as actions from "./actions";
 import { EditGroupDialog } from "./edit-group-dialog";
 import { useChat } from "./chat-context";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { runAction } from "@/lib/run-action";
@@ -1039,6 +1039,8 @@ function SearchBox({
     onSearch: (term: string) => void;
 }) {
     const [term, setTerm] = useState("");
+    const box = useRef<HTMLInputElement>(null);
+    const cut = usePlaceholderCut(box, placeholder);
     return (
         <form
             role="search"
@@ -1056,7 +1058,11 @@ function SearchBox({
                 value={term}
                 aria-label={label}
                 placeholder={placeholder}
-                title={placeholder}
+                ref={box}
+                // Only when the placeholder is cut short: a tooltip repeating
+                // words already in full on screen just covers what is beside
+                // the box (on the desktop app, its window buttons).
+                title={cut && !term ? placeholder : undefined}
                 onChange={(event) => setTerm(event.target.value)}
                 className="h-7 w-full min-w-0 truncate rounded-md border border-border bg-muted/40 ps-2 pe-7 text-xs text-foreground placeholder:text-foreground-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             />
@@ -1066,6 +1072,32 @@ function SearchBox({
             />
         </form>
     );
+}
+
+/** Whether an input's placeholder is wider than the room the input gives it. */
+function usePlaceholderCut(box: React.RefObject<HTMLInputElement | null>, placeholder: string): boolean {
+    const [cut, setCut] = useState(false);
+    useEffect(() => {
+        const input = box.current;
+        // Nothing to measure with where layout is not real (server, tests).
+        if (!input || typeof ResizeObserver === "undefined") return;
+        const context = document.createElement("canvas").getContext("2d");
+        if (!context) return;
+        const measure = () => {
+            const style = getComputedStyle(input);
+            context.font = style.font;
+            const room =
+                input.clientWidth -
+                parseFloat(style.paddingInlineStart || "0") -
+                parseFloat(style.paddingInlineEnd || "0");
+            setCut(context.measureText(placeholder).width > room);
+        };
+        measure();
+        const observer = new ResizeObserver(measure);
+        observer.observe(input);
+        return () => observer.disconnect();
+    }, [box, placeholder]);
+    return cut;
 }
 
 /**

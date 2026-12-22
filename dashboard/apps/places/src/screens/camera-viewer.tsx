@@ -42,6 +42,7 @@ import { useZoomPan } from "@polaris/ui/use-zoom-pan";
 import type { CameraView } from "../lib/cameras";
 import {
     Camera,
+    Loader2,
     Maximize2,
     Minimize2,
     Pause,
@@ -65,6 +66,8 @@ import {
     type Transport
 } from "../lib/player";
 import { playLive } from "../lib/live-player";
+import { drawsFromBattery } from "../lib/camera-models";
+import { WAKE_WINDOW_MS, wakeState } from "../lib/camera-wake";
 import { useReconnect } from "./use-reconnect";
 import { reportStall, routeLabel, useCameraRoutes } from "./use-camera-routes";
 import { streamBox, streamShape, viewerFrame } from "../lib/viewer-shape";
@@ -173,6 +176,15 @@ export function CameraViewer({
     const [playing, setPlaying] = useState(false);
     const [trying, setTrying] = useState(true);
     const reconnect = useReconnect();
+    /**
+     * A battery camera is asleep until this opens it, and its first connections
+     * fail for a few seconds while it wakes. The window is how long that is
+     * waited out - saying "waking" and carrying on trying - before the view says
+     * the camera is asleep or out of reach. `wakeRound` restarts it.
+     */
+    const battery = drawsFromBattery(camera.power);
+    const [wakeOver, setWakeOver] = useState(false);
+    const [wakeRound, setWakeRound] = useState(0);
     const [transport, setTransport] = useState<Transport>("mse");
     /**
      * The picture the tile this was opened from was showing, if there was one.
@@ -197,6 +209,30 @@ export function CameraViewer({
     const boxes = useDetections(watching, true)[camera.id] ?? [];
 
     useEffect(() => setTransport(preferredTransport()), []);
+
+    // The window closing ends the attempts as well as the wording: a camera
+    // that has not woken in twenty seconds is not helped by being asked every
+    // few seconds after that, and each ask is charge.
+    useEffect(() => {
+        if (!battery || playing) return;
+        setWakeOver(false);
+        const closing = setTimeout(() => {
+            setWakeOver(true);
+            setTrying(false);
+        }, WAKE_WINDOW_MS);
+        return () => clearTimeout(closing);
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- `playing`
+        // only cancels it; a stream dropping later starts no new window.
+    }, [battery, wakeRound]);
+    useEffect(() => {
+        if (playing) setWakeOver(false);
+    }, [playing]);
+    const waking = wakeState({
+        battery,
+        playing,
+        drawn,
+        windowOver: wakeOver
+    });
 
     // The frame's own shape, and every time it changes: entering fullscreen, a
     // dialog that resized, a phone turned on its side.
@@ -540,7 +576,7 @@ export function CameraViewer({
                                     return;
                                 }
                                 setDrawn(false);
-                                if (!playing) after(FRAME_RETRY_MS);
+                                if (!playing && !wakeOver) after(FRAME_RETRY_MS);
                             }}
                         />
                         {trying ? (
@@ -607,7 +643,33 @@ export function CameraViewer({
                         ))}
                     </div>
 
-                    {drawn === false && !playing ? (
+                    {waking === "waking" ? (
+                        <span
+                            role="status"
+                            className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 text-white/70"
+                        >
+                            <Loader2 className="size-6 shrink-0 animate-spin" />
+                            <span className="text-[0.75rem]">{t("viewer.waking")}</span>
+                        </span>
+                    ) : waking === "asleep" ? (
+                        <span className="absolute inset-0 flex flex-col items-center justify-center gap-2 px-6 text-center text-white/70">
+                            <Camera className="size-6 shrink-0" />
+                            <span className="text-[0.75rem]">{t("viewer.asleep")}</span>
+                            <button
+                                type="button"
+                                className="rounded-md bg-white/10 px-2.5 py-1 text-[0.75rem] text-white hover:bg-white/20"
+                                onClick={() => {
+                                    setDrawn(null);
+                                    setTransport(preferredTransport());
+                                    setTrying(true);
+                                    setWakeRound((value) => value + 1);
+                                    after(0);
+                                }}
+                            >
+                                {t("viewer.tryAgain")}
+                            </button>
+                        </span>
+                    ) : drawn === false && !playing ? (
                         <span className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 text-white/70">
                             <Camera className="size-6 shrink-0" />
                             <span className="text-[0.75rem]">{t("viewer.notAnswering")}</span>

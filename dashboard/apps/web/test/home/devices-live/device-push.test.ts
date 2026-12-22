@@ -61,21 +61,33 @@ vi.mock("@polaris/db", () => ({
                 return row;
             },
             findMany: async (args: {
-                where: { externalId?: { notIn?: string[] }; goneAt?: unknown };
+                where: {
+                    accountId?: string;
+                    externalId?: { notIn?: string[]; in?: string[] };
+                    goneAt?: unknown;
+                };
             }) =>
                 [...rows.values()].filter(
                     (row) =>
+                        (args.where.accountId === undefined ||
+                            row.accountId === args.where.accountId) &&
                         !args.where.externalId?.notIn?.includes(row.externalId) &&
-                        (args.where.goneAt === undefined || Boolean(row.goneAt))
+                        (args.where.externalId?.in === undefined ||
+                            args.where.externalId.in.includes(row.externalId)) &&
+                        (args.where.goneAt === undefined ||
+                            (args.where.goneAt === null
+                                ? !row.goneAt
+                                : Boolean(row.goneAt)))
                 ),
-            // Marking gone: what the account no longer lists, and was not already.
+            // Marking gone: the devices a sync found long gone, by id.
             updateMany: async (args: {
-                where: { goneAt?: null; externalId: { notIn: string[] } };
+                where: { id?: { in?: string[] }; goneAt?: null };
                 data: Partial<Row>;
             }) => {
-                if (args.where.goneAt !== null) return { count: 0 };
+                const ids = args.where.id?.in;
+                if (!ids || args.where.goneAt !== null) return { count: 0 };
                 const marked = [...rows.values()].filter(
-                    (row) => !row.goneAt && !args.where.externalId.notIn.includes(row.externalId)
+                    (row) => !row.goneAt && ids.includes(row.id)
                 );
                 for (const row of marked) Object.assign(row, args.data);
                 return { count: marked.length };
@@ -159,6 +171,8 @@ describe("a sync, as an open screen hears it", () => {
         ];
         await syncDevices("install-2");
         heard.length = 0;
+        // Away for days, not for the length of one listing.
+        rows.get("id-b")!.stateAt = new Date(Date.now() - 5 * 24 * 60 * 60 * 1000);
 
         snapshots = [{ externalId: "a", state: "on" }];
         await syncDevices("install-2");

@@ -209,3 +209,73 @@ describe("certificate judgment", () => {
         expect(shape.certNameCovers("*.example.com", "example.com")).toBe(false);
     });
 });
+describe("tunnel mode", () => {
+    const ok = { hostname: "a.example.com", origin: "http://localhost:3000", mode: "tunnel" };
+
+    it("goes through the connector first, then the same steps a record does", () => {
+        const base = { mode: "tunnel" };
+        expect(shape.stepsFor("tunnel")).toEqual(["method", "connector", "dns", "certificate", "origin", "live"]);
+        expect(shape.stepsFor("dns")).not.toContain("connector");
+        expect(shape.siteProgress(facts(base)).current).toBe("connector");
+        const connected = shape.siteProgress(facts({ ...base, connectorOkAt: NOW }));
+        expect(connected.current).toBe("dns");
+        expect(shape.siteProgress(facts({ ...base, connectorOkAt: NOW, dnsOkAt: NOW })).current).toBe("certificate");
+        const live = shape.siteProgress(
+            facts({ ...base, connectorOkAt: NOW, dnsOkAt: NOW, certOkAt: NOW, originOkAt: NOW, liveAt: NOW })
+        );
+        expect(live.state).toBe("live");
+    });
+
+    it("publishes the route only when the name resolves here and the connector was seen", () => {
+        const base = { mode: "tunnel" };
+        expect(shape.siteProgress(facts({ ...base, dnsOkAt: NOW })).routed).toBe(false);
+        expect(shape.siteProgress(facts({ ...base, connectorOkAt: NOW })).routed).toBe(false);
+        expect(shape.siteProgress(facts({ ...base, dnsOkAt: NOW, connectorOkAt: NOW })).routed).toBe(true);
+        expect(shape.siteProgress(facts({ ...base, dnsOkAt: NOW, connectorOkAt: NOW, enabled: false })).routed).toBe(false);
+        // A record-mode site has no connector to wait for.
+        expect(shape.siteProgress(facts({ dnsOkAt: NOW })).routed).toBe(true);
+    });
+
+    it("does not let a link skip the connector, nor open it on a record-mode site", () => {
+        const tunnel = shape.siteProgress(facts({ mode: "tunnel" }));
+        expect(shape.stepReachable(tunnel, "connector")).toBe(true);
+        expect(shape.stepReachable(tunnel, "dns")).toBe(false);
+        expect(shape.stepReachable(shape.siteProgress(facts()), "connector")).toBe(false);
+    });
+
+    it("takes a private origin, which is the point, but only one the connector can dial", () => {
+        const parsed = shape.protectedSiteInputSchema.safeParse(ok);
+        expect(parsed.success && parsed.data.origin.host).toBe("localhost");
+        const priv = shape.protectedSiteInputSchema.safeParse({ ...ok, origin: "http://192.168.1.20:8080" });
+        expect(priv.success).toBe(true);
+        const v6 = shape.protectedSiteInputSchema.safeParse({ ...ok, origin: "http://[fd00::1]:80" });
+        expect(v6.success ? null : v6.error.issues[0]?.message).toBe("target");
+    });
+
+    it("refuses strict encryption, which has no name to verify against", () => {
+        const strict = shape.protectedSiteInputSchema.safeParse({ ...ok, origin: "https://app.lan", tlsMode: "strict" });
+        expect(strict.success ? null : strict.error.issues[0]?.message).toBe("strict");
+        expect(shape.protectedSiteInputSchema.safeParse({ ...ok, origin: "https://app.lan", tlsMode: "full" }).success).toBe(true);
+    });
+});
+
+describe("shape.isOwnAddress", () => {
+    const own = ["198.51.100.7", "192.168.1.2", "polaris.example.net"];
+
+    it("refuses Polaris's own addresses, names and internal services", () => {
+        expect(shape.isOwnAddress("198.51.100.7", own)).toBe(true);
+        expect(shape.isOwnAddress("Polaris.Example.NET", own)).toBe(true);
+        expect(shape.isOwnAddress("postgres", own)).toBe(true);
+        expect(shape.isOwnAddress("host.docker.internal", own)).toBe(true);
+        expect(shape.isOwnAddress("polaris-edge-guard", own)).toBe(true);
+        expect(shape.isOwnAddress("wg-pub-0123456789ab", own)).toBe(true);
+        expect(shape.isOwnAddress("db.corp.internal", own)).toBe(true);
+    });
+
+    it("lets the origin's own machine and network through", () => {
+        expect(shape.isOwnAddress("localhost", own)).toBe(false);
+        expect(shape.isOwnAddress("127.0.0.1", own)).toBe(false);
+        expect(shape.isOwnAddress("10.0.0.5", own)).toBe(false);
+        expect(shape.isOwnAddress("nas.lan", own)).toBe(false);
+    });
+});

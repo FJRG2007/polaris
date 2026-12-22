@@ -4,14 +4,13 @@ import { ArrowLeft, Check } from "lucide-react";
 import { Badge, buttonVariants } from "@polaris/ui";
 import { getTranslations } from "@/lib/i18n/request";
 import {
-    SITE_STEPS,
     siteProgress,
     stepReachable,
     type SiteStep
 } from "@/lib/firewall/protected-site";
 import type { SiteRow } from "@/lib/firewall/site-service";
 
-export type SiteTab = Exclude<SiteStep, "method"> | "rules" | "settings";
+export type SiteTab = Exclude<SiteStep, "method"> | "traffic" | "rules" | "settings";
 
 /**
  * The header every page of one site shares: its name and state, the setup steps as
@@ -29,7 +28,7 @@ export async function SiteFrame({
 }) {
     const t = await getTranslations("firewall");
     const progress = siteProgress(site);
-    const steps = SITE_STEPS.filter((step) => step !== "method");
+    const steps = progress.steps.filter((step) => step !== "method");
     const base = `/firewall/sites/${site.id}`;
     const look = (active: boolean) =>
         buttonVariants({ size: "sm", variant: active ? "secondary" : "ghost" });
@@ -87,6 +86,13 @@ export async function SiteFrame({
                     );
                 })}
                 <span className="mx-1 h-4 w-px bg-border" aria-hidden="true" />
+                <Link
+                    href={`${base}/traffic`}
+                    className={look(tab === "traffic")}
+                    aria-current={tab === "traffic" ? "page" : undefined}
+                >
+                    {t("sites.traffic.tab")}
+                </Link>
                 <Link
                     href={`${base}/rules`}
                     className={look(tab === "rules")}

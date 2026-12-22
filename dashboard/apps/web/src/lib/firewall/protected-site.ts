@@ -27,9 +27,27 @@ export type MinTls = (typeof MIN_TLS_VERSIONS)[number];
 export const DEFAULT_TLS_MODE: TlsMode = "full";
 export const DEFAULT_MIN_TLS: MinTls = "1.2";
 
-/** The steps of onboarding, in order. Each is a page of its own. */
-export const SITE_STEPS = ["method", "dns", "certificate", "origin", "live"] as const;
+/** Every step of onboarding, each a page of its own. "connector" exists in tunnel mode only. */
+export const SITE_STEPS = ["method", "connector", "dns", "certificate", "origin", "live"] as const;
 export type SiteStep = (typeof SITE_STEPS)[number];
+
+/**
+ * The steps a site goes through, in order. In tunnel mode the connector comes first:
+ * the origin has to be dialing out before anything else can be seen to work, and the
+ * name still points at Polaris (only the origin's address is hidden).
+ */
+export function stepsFor(mode: string): readonly SiteStep[] {
+    return mode === "tunnel"
+        ? ["method", "connector", "dns", "certificate", "origin", "live"]
+        : ["method", "dns", "certificate", "origin", "live"];
+}
+
+/** The id prefix every protected site's route carries (and so its router name). */
+export const SITE_ROUTE_PREFIX = "site-";
+
+/** The platforms a connector's install command is written for. */
+export const CONNECTOR_PLATFORMS = ["linux", "macos", "windows"] as const;
+export type ConnectorPlatform = (typeof CONNECTOR_PLATFORMS)[number];
 
 /** A name as a visitor types it: two or more labels, no wildcard, not an address. */
 const LABEL = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
@@ -165,7 +183,18 @@ export const protectedSiteInputSchema = z
             ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["origin"], message: "loop" });
             return z.NEVER;
         }
+        if (input.mode === "tunnel" && !isTunnelTarget(origin.host)) {
+            ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["origin"], message: "target" });
+            return z.NEVER;
+        }
         const tlsMode = input.tlsMode ?? defaultTlsMode(origin.scheme);
+        // The edge reaches a tunnel by the tunnel's own name, so there is no origin
+        // name to verify a certificate against: the tunnel itself is the encrypted,
+        // authenticated hop.
+        if (input.mode === "tunnel" && tlsMode === "strict") {
+            ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["tlsMode"], message: "strict" });
+            return z.NEVER;
+        }
         // Plain HTTP is only the origin's scheme under "flexible", and the other way
         // round: refusing the mismatch beats silently dialing something else.
         if (originScheme(tlsMode) !== origin.scheme) {
@@ -178,13 +207,60 @@ export type ProtectedSiteInput = z.input<typeof protectedSiteInputSchema>;
 export type ProtectedSiteValues = z.output<typeof protectedSiteInputSchema>;
 
 /* -------------------------------------------------------------------------- */
-/* Onboarding state machine                                                    */
+/* Tunnel origins                                                              */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * The host the connector dials, which its config carries as plain text: a name or an
+ * IPv4 address. A bracketed IPv6 address is not representable there.
+ */
+export function isTunnelTarget(host: string): boolean {
+    return /^[a-z0-9.-]+$/i.test(host);
+}
+
+/** Names Polaris's own containers answer to on its internal networks. */
+const INTERNAL_NAMES: ReadonlySet<string> = new Set([
+    "postgres",
+    "web",
+    "livekit",
+    "caddy",
+    "mdns",
+    "hostd",
+    "desktop-gateway",
+    "traefik",
+    "edge-guard",
+    "mc-router",
+    "host.docker.internal",
+    "gateway.docker.internal"
+]);
+
+/**
+ * Whether a tunnel origin names something that belongs to Polaris itself.
+ *
+ * A tunnel origin may be a private address - that is the point: the connector runs on
+ * the origin's own network, and `localhost` there is the origin. What it may not be is
+ * Polaris's own: its internal service names, the host gateway, or the addresses Polaris
+ * answers on. Somebody could run the connector on the Polaris machine, and then the
+ * "origin" would be a way to the dashboard, the database or the host daemon.
+ * `own` is the set of addresses and names Polaris answers on.
+ */
+export function isOwnAddress(host: string, own: readonly string[]): boolean {
+    const name = host.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
+    if (INTERNAL_NAMES.has(name) || name.endsWith(".internal")) return true;
+    if (/^polaris-[a-z0-9-]+$/.test(name) || /^wg-(pub|nat)-[a-f0-9]+$/.test(name)) return true;
+    return own.some((address) => address.toLowerCase() === name);
+}
+
+/* -------------------------------------------------------------------------- */
+/* Onboarding state machine                                                   */
 /* -------------------------------------------------------------------------- */
 
 /** What is known about a site, as the state machine reads it. */
 export interface SiteFacts {
     readonly mode: string;
     readonly enabled: boolean;
+    /** Tunnel mode: when the connector was first seen connected. */
+    readonly connectorOkAt?: Date | null;
     readonly dnsOkAt: Date | null;
     readonly certOkAt: Date | null;
     readonly originOkAt: Date | null;
@@ -192,10 +268,13 @@ export interface SiteFacts {
 }
 
 export interface SiteProgress {
+    /** The steps this site goes through, in order. */
+    readonly steps: readonly SiteStep[];
     /** The step the owner should be on: the first one not done. */
     readonly current: SiteStep;
     readonly done: Readonly<Record<SiteStep, boolean>>;
-    /** Whether the route is published: DNS proven and not switched off. */
+    /** Whether the route is published: DNS proven (and, in tunnel mode, the connector
+     *  seen) and not switched off. */
     readonly routed: boolean;
     /** Setting up, live, or switched off. */
     readonly state: "setup" | "live" | "off";
@@ -211,23 +290,29 @@ export interface SiteProgress {
  * visitor reaches it, and "live" is the owner's confirmation of all of it.
  */
 export function siteProgress(facts: SiteFacts): SiteProgress {
+    const steps = stepsFor(facts.mode);
     const done: Record<SiteStep, boolean> = {
         method: true,
+        // A site that dials nothing out has no connector to wait for.
+        connector: facts.mode !== "tunnel" || (facts.connectorOkAt ?? null) !== null,
         dns: facts.dnsOkAt !== null,
         certificate: facts.certOkAt !== null,
         origin: facts.originOkAt !== null,
         live: facts.liveAt !== null
     };
-    const current = SITE_STEPS.find((step) => !done[step]) ?? "live";
+    const current = steps.find((step) => !done[step]) ?? "live";
     const state = !facts.enabled ? "off" : done.live ? "live" : "setup";
-    return { current, done, routed: facts.enabled && done.dns, state };
+    // The route points at the tunnel's own endpoint, so it is only published once a
+    // connector has been seen there: before that it would answer 502 to a visitor.
+    return { steps, current, done, routed: facts.enabled && done.dns && done.connector, state };
 }
 
 /** The earliest step a page may be opened at: a step is reachable once every step
  *  before it is done, so a link cannot skip the certificate. */
 export function stepReachable(progress: SiteProgress, step: SiteStep): boolean {
-    const index = SITE_STEPS.indexOf(step);
-    return SITE_STEPS.slice(0, index).every((before) => progress.done[before]);
+    const index = progress.steps.indexOf(step);
+    if (index < 0) return false;
+    return progress.steps.slice(0, index).every((before) => progress.done[before]);
 }
 
 /* -------------------------------------------------------------------------- */

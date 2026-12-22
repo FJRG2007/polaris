@@ -18,6 +18,7 @@ export default async function SiteSettingsPage({ params }: { params: Promise<{ i
                     id: site.id,
                     hostname: site.hostname,
                     originUrl: site.originUrl,
+                    mode: site.mode === "tunnel" ? "tunnel" : "dns",
                     tlsMode: site.tlsMode as TlsMode,
                     minTls: site.minTls as MinTls,
                     enabled: site.enabled

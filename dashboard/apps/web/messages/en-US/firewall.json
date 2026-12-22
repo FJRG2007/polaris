@@ -765,7 +765,8 @@
             "deleteTitle": "Remove this site?",
             "deleteBody": "{name} stops going through Polaris and its rules are deleted. The DNS record is yours to change at the registrar.",
             "cancel": "Cancel",
-            "danger": "Remove"
+            "danger": "Remove",
+            "connectorAgain": "After saving, run the connector command again so it reaches the new address."
         },
         "back": "All sites",
         "state": {
@@ -777,7 +778,8 @@
             "dns": "DNS",
             "certificate": "Certificate",
             "origin": "Origin",
-            "live": "Go live"
+            "live": "Go live",
+            "connector": "Connector"
         },
         "steps": "Setup steps",
         "new": {
@@ -801,7 +803,10 @@
             "methodDns": "Point the DNS record at Polaris",
             "methodDnsHint": "Polaris gets the certificate by itself and forwards to your server.",
             "submit": "Continue",
-            "adding": "Adding..."
+            "adding": "Adding...",
+            "methodTunnel": "Connect through a tunnel",
+            "methodTunnelHint": "Your server dials out to Polaris. Its address stays hidden and no port needs to be open.",
+            "originHintTunnel": "Where the connector reaches it from its own machine, such as http://localhost:3000."
         },
         "dns": {
             "title": "Point the name at Polaris",
@@ -847,7 +852,9 @@
             "address": "Address",
             "encryption": "Encryption",
             "change": "Change in settings",
-            "next": "Continue"
+            "next": "Continue",
+            "viaTunnel": "The test goes through the tunnel, the way a visitor's request does.",
+            "tunnel": "The tunnel got no answer ({code}). Check that the connector is running and the address is right."
         },
         "live": {
             "title": "Go live",
@@ -855,7 +862,8 @@
             "confirm": "Mark as live",
             "isLive": "This site is live. Rules, bans, geo and rate limits apply to it.",
             "openRules": "Edit its rules",
-            "visit": "Open the site"
+            "visit": "Open the site",
+            "openTraffic": "See traffic"
         },
         "errors": {
             "invalid": "Check the site name and your server's address.",
@@ -863,9 +871,61 @@
             "private": "That address is private or internal. Polaris only forwards to public servers.",
             "notFound": "That site no longer exists.",
             "order": "Finish the earlier steps first.",
-            "generic": "Something went wrong. Try again."
+            "generic": "Something went wrong. Try again.",
+            "own": "That address belongs to Polaris itself. Use your server's own address.",
+            "strict": "A tunnel has no server name to verify a certificate against. Use Full.",
+            "tunnel": "The tunnel could not be set up. Try again in a moment.",
+            "leftover": "The tunnel could not be removed because its server cannot be reached. Try again once it is back."
         },
         "more": "Show more",
-        "settingsTab": "Settings"
+        "settingsTab": "Settings",
+        "connector": {
+            "title": "Install the connector",
+            "hint": "Run this on the machine that hosts the site. It opens a connection to Polaris, so nothing has to be open to the internet.",
+            "platform": "System",
+            "platforms": {
+                "linux": "Linux",
+                "macos": "macOS",
+                "windows": "Windows"
+            },
+            "hintLinux": "Needs Docker. The connector reaches your site on the machine's own network.",
+            "hintDesktop": "Needs Docker Desktop. A site on localhost is reached through host.docker.internal.",
+            "noAddress": "Polaris cannot tell its own public address yet. Set it under Admin, Domains, then come back.",
+            "status": "Connector",
+            "state": {
+                "connected": "Connected",
+                "waiting": "Waiting for it",
+                "offline": "Offline",
+                "unknown": "Not readable"
+            },
+            "lastSeen": "Last seen",
+            "never": "Never",
+            "version": "Version",
+            "check": "Check now",
+            "checking": "Checking...",
+            "next": "Continue",
+            "removeTitle": "Remove the connector from the machine"
+        },
+        "traffic": {
+            "tab": "Traffic",
+            "title": "Traffic",
+            "window": "Period",
+            "windows": {
+                "1": "1 hour",
+                "24": "24 hours",
+                "168": "7 days"
+            },
+            "requests": "Requests",
+            "blocked": "Blocked",
+            "share": "Blocked share",
+            "chart": "Requests over time, blocked ones in red",
+            "countries": "Top countries",
+            "paths": "Top paths",
+            "blockedPaths": "Top blocked paths",
+            "none": "Nothing yet.",
+            "empty": "No traffic recorded in this period.",
+            "unavailable": "Traffic cannot be read right now.",
+            "note": "Read from the edge log, so it reaches as far back as the log does. Blocked counts 403 answers, including any your own site returns."
+        }
     }
 }
