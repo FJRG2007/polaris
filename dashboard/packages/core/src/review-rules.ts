@@ -17,7 +17,7 @@ import { z } from "zod";
 /** The check a commit carries. Do not rename: branch protection matches on it. */
 export const RULES_CHECK_NAME = "polaris-rules";
 
-export const RULE_KINDS = ["path", "pattern", "together", "size", "dependency"] as const;
+export const RULE_KINDS = ["path", "pattern", "together", "size", "dependency", "command", "tool"] as const;
 export type RuleKind = (typeof RULE_KINDS)[number];
 
 /** `block` fails when the matcher is found, `require` fails when it is not. */
@@ -30,8 +30,13 @@ export const RULE_KIND_ACTIONS: Readonly<Record<RuleKind, readonly RuleAction[]>
     pattern: ["block", "require"],
     together: ["require", "block"],
     size: ["block"],
-    dependency: ["block"]
+    dependency: ["block"],
+    command: ["block"],
+    tool: ["block"]
 };
+
+/** Matchers only a session can be held to: a pull request shows no commands. */
+export const SESSION_ONLY_KINDS: readonly RuleKind[] = ["command", "tool"];
 
 /** A bound on one stored list, so a request cannot be made arbitrarily large. */
 export const RULES_MOST = 200;
@@ -76,7 +81,9 @@ const ruleShape = z.discriminatedUnion("kind", [
         .strict(),
     z
         .object({ ...base, kind: z.literal("dependency"), names: z.array(line(200)).min(1).max(RULE_LIST_MOST) })
-        .strict()
+        .strict(),
+    z.object({ ...base, kind: z.literal("command"), pattern }).strict(),
+    z.object({ ...base, kind: z.literal("tool"), names: z.array(line(200)).min(1).max(RULE_LIST_MOST) }).strict()
 ]);
 
 export const ruleSchema = ruleShape.refine((rule) => RULE_KIND_ACTIONS[rule.kind].includes(rule.action), {
@@ -118,6 +125,10 @@ function ruleSentence(rule: Rule): string {
             return `Must not change more than ${rule.maxLines} lines${rule.paths.length ? ` in ${list(rule.paths)}` : ""}.`;
         case "dependency":
             return `Must not add these dependencies: ${list(rule.names)}.`;
+        case "command":
+            return `Never run a command matching /${rule.pattern}/.`;
+        case "tool":
+            return `Never use these tools: ${list(rule.names)}.`;
     }
 }
 

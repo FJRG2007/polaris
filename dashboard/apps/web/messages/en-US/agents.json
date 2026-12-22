@@ -1237,6 +1237,8 @@
         "max": "Maximum"
     },
     "guardrails": {
+        "tools": "Tools",
+        "sessionNote": "Commands and tools are refused in Claude Code sessions. File rules also stop its edits.",
         "broken": "The saved rules could not be read, so every check fails. Save them again.",
         "empty": "No rules yet.",
         "add": "Add rule",
@@ -1268,6 +1270,8 @@
             "require": "Require"
         },
         "kinds": {
+            "command": "Commands run",
+            "tool": "Tools used",
             "path": "Changed files",
             "pattern": "Added lines",
             "together": "Files changed together",

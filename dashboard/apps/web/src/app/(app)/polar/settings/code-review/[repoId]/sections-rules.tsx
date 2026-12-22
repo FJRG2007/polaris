@@ -68,9 +68,9 @@ function draftOf(rule: Rule): Draft {
         action: rule.action,
         paths: "paths" in rule ? rule.paths.join("\n") : "",
         others: rule.kind === "together" ? rule.others.join("\n") : "",
-        pattern: rule.kind === "pattern" ? rule.pattern : "",
+        pattern: rule.kind === "pattern" || rule.kind === "command" ? rule.pattern : "",
         maxLines: rule.kind === "size" ? String(rule.maxLines) : "",
-        names: rule.kind === "dependency" ? rule.names.join("\n") : ""
+        names: rule.kind === "dependency" || rule.kind === "tool" ? rule.names.join("\n") : ""
     };
 }
 
@@ -81,7 +81,9 @@ function ruleOf(draft: Draft) {
         pattern: { pattern: draft.pattern, paths: lines(draft.paths) },
         together: { paths: lines(draft.paths), others: lines(draft.others) },
         size: { maxLines: Number(draft.maxLines), paths: lines(draft.paths) },
-        dependency: { names: lines(draft.names) }
+        dependency: { names: lines(draft.names) },
+        command: { pattern: draft.pattern },
+        tool: { names: lines(draft.names) }
     }[draft.kind];
     const { id, name, message, kind, action } = draft;
     return ruleSchema.safeParse({ id, name, message, kind, action, ...own });
@@ -128,6 +130,7 @@ export function RulesSection({
             <div className="flex min-w-0 flex-col gap-1">
                 <h2 className={cn(settingType.title, "font-semibold")}>{t("repoPage.sections.rules")}</h2>
                 <p className={settingType.hint}>{t("repoPage.intros.rules")}</p>
+                <p className={settingType.hint}>{t("guardrails.sessionNote")}</p>
             </div>
             {!canManage ? <p className={settingType.hint}>{t("repoPage.readOnly")}</p> : null}
             {stored.broken ? (
@@ -297,7 +300,7 @@ function RuleDialog({
     const set = (patch: Partial<Draft>) => onChange({ ...draft, ...patch });
     // A half-typed pattern is incomplete; only one that cannot compile is wrong.
     const badPattern =
-        draft.kind === "pattern" &&
+        (draft.kind === "pattern" || draft.kind === "command") &&
         draft.pattern !== "" &&
         !parsed.success &&
         parsed.error.issues.some((issue) => issue.path[0] === "pattern");
@@ -351,7 +354,7 @@ function RuleDialog({
                             />
                         </div>
                     ) : null}
-                    {draft.kind === "pattern" ? (
+                    {draft.kind === "pattern" || draft.kind === "command" ? (
                         <label className={cn("flex min-w-0 flex-col gap-1", settingType.body)}>
                             {t("guardrails.pattern")} *
                             <Input
@@ -374,7 +377,11 @@ function RuleDialog({
                             />
                         </label>
                     ) : null}
-                    {draft.kind === "dependency"
+                    {draft.kind === "command"
+                        ? null
+                        : draft.kind === "tool"
+                        ? area("names", `${t("guardrails.tools")} *`, t("guardrails.namesHint"))
+                        : draft.kind === "dependency"
                         ? area("names", `${t("guardrails.names")} *`, t("guardrails.namesHint"))
                         : area(
                               "paths",
