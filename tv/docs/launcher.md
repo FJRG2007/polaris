@@ -64,10 +64,10 @@ into a group and Left comes back to it.
 
 **Appearance**:
 
-- **Wallpaper**: one picture from the theme's collection (or its `wallpaper.jpg`), one of your own, **None**, or
-  **Theme default**. A pick holds that picture and stops the rotation until you choose Theme default, press
-  Follow theme, or push the theme again. **Add a picture from this TV** shows on a TV with a file or photo app;
-  your pictures stay when the theme changes.
+- **Wallpaper**: one image from the theme's collection (or its `wallpaper.jpg`), one of your own, **None**, or
+  **Theme default**. A pick holds that image and stops the rotation until you choose Theme default, press
+  Follow theme, or push the theme again. **Add an image from this TV** shows on a TV with a file or photo app;
+  your images stay when the theme changes.
 - **Seasonal look**, on by default: Home dresses up by itself on the dates your Polaris uses - pumpkins and bats
   from 7 October to 2 November, snow and snowmen from 15 November to 9 January, and lanterns for the lunar new
   year. A theme with its own festival keeps it, and a Polaris with seasons turned off keeps the TV plain too.
@@ -83,7 +83,7 @@ into a group and Left comes back to it.
 
 - **Starts after**: how long Home waits without a key before the clock comes up, or Never
   (`home_idle_clock_minutes` in a theme).
-- **Background**: the same picture as Home, a soft glow, black, or one picture of the theme's or your own.
+- **Background**: the same image as Home, a soft glow, black, or one image of the theme's or your own.
 - **See it now** opens it, and **Use it outside Home too** opens the TV's own screensaver settings, where it is
   called Clock.
 
