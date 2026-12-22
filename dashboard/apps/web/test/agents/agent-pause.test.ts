@@ -21,7 +21,7 @@ vi.mock("@/lib/domain-service", () => ({
 }));
 vi.mock("@/lib/github-service", () => ({ githubAppInstallationToken: vi.fn(async () => "token") }));
 vi.mock("@/lib/agents/server-run-slots", () => ({
-    startWaitingServerRuns: vi.fn(async () => ({ started: 1, failed: {} }))
+    startWaitingServerRuns: vi.fn(async () => new Map())
 }));
 vi.mock("@/lib/agents/agent-server-executor", () => ({
     startServerRun: vi.fn(async () => undefined)

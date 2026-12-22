@@ -36,7 +36,13 @@ const state = vi.hoisted(() => ({
     locks: [] as string[],
     start: vi.fn(async (_input: { runId: string }) => undefined),
     stop: vi.fn(async (_runId: string) => undefined),
-    finish: vi.fn(async () => true)
+    finish: vi.fn(async (id: string, input: { state: string }) => {
+        const run = (state.runs as { id: string; state: string }[]).find((row) => row.id === id);
+        if (!run || !["queued", "running"].includes(run.state)) return false;
+        run.state = input.state;
+        return true;
+    }),
+    issue: vi.fn(async (_runId: string) => "fresh-token")
 }));
 
 /** The subset of Prisma's filters these queries use. */
@@ -101,7 +107,7 @@ vi.mock("@/lib/agents/agent-notices", () => ({ noticeRunFinished: vi.fn(async ()
 vi.mock("@/lib/agents/agent-run-service", async (original) => ({
     ...(await original<typeof import("@/lib/agents/agent-run-service")>()),
     finishAgentRun: state.finish,
-    issueRunToken: vi.fn(async () => "fresh-token")
+    issueRunToken: state.issue
 }));
 vi.mock("@/lib/agents/agent-server-executor", () => ({
     startServerRun: state.start,
@@ -111,7 +117,12 @@ vi.mock("@/lib/agents/agent-server-executor", () => ({
 }));
 
 import { sweepStaleRuns } from "@/lib/agents/agent-run-service";
-import { LOST_CLAIM_MS, MAX_SERVER_RUNS, startWaitingServerRuns } from "@/lib/agents/server-run-slots";
+import {
+    cancelServerRun,
+    LOST_CLAIM_MS,
+    MAX_SERVER_RUNS,
+    startWaitingServerRuns as claimSlots
+} from "@/lib/agents/server-run-slots";
 
 const HOUR = 60 * 60 * 1000;
 const ago = (ms: number) => new Date(Date.now() - ms);
@@ -134,6 +145,13 @@ function add(id: string, patch: Partial<Run> = {}, repo: Partial<Repo> = {}): Ru
     return run;
 }
 
+/** A pass, and every start it set off. */
+async function startWaitingServerRuns() {
+    const pass = await claimSlots();
+    await Promise.all(pass.values());
+    return pass;
+}
+
 const startedIds = () => state.start.mock.calls.map((call) => call[0].runId);
 
 beforeEach(() => {
@@ -149,7 +167,7 @@ beforeEach(() => {
 describe("server run slots", () => {
     it("starts only as many as there is room for, oldest first", async () => {
         ["a", "b", "c", "d"].forEach((id) => add(id));
-        expect((await startWaitingServerRuns()).started).toBe(MAX_SERVER_RUNS);
+        expect((await startWaitingServerRuns()).size).toBe(MAX_SERVER_RUNS);
         expect(startedIds()).toEqual(["a", "b"]);
     });
 
@@ -157,7 +175,7 @@ describe("server run slots", () => {
         add("x", { state: "running", startedAt: new Date(), containerId: "x" });
         add("y", { startedAt: new Date() });
         add("a");
-        expect((await startWaitingServerRuns()).started).toBe(0);
+        expect((await startWaitingServerRuns()).size).toBe(0);
         expect(state.start).not.toHaveBeenCalled();
     });
 
@@ -177,8 +195,72 @@ describe("server run slots", () => {
         add("a");
         state.start.mockRejectedValueOnce(new Error("no network left"));
         const pass = await startWaitingServerRuns();
-        expect(pass.failed).toEqual({ a: "no network left" });
+        expect(await pass.get("a")).toBe("no network left");
+        expect(state.stop).toHaveBeenCalledWith("a");
         expect(state.finish).toHaveBeenCalledWith("a", { state: "failed", error: "no network left" });
+    });
+});
+
+describe("a start that is still going", () => {
+    function holdStart(): () => void {
+        let release = () => {};
+        state.start.mockImplementationOnce(() => new Promise<undefined>((done) => (release = () => done(undefined))));
+        return () => release();
+    }
+
+    it("holds up neither the caller nor the next pass", async () => {
+        const release = holdStart();
+        add("slow");
+        const first = await claimSlots();
+        add("next");
+        const second = await claimSlots();
+        expect(await second.get("next")).toBeNull();
+        expect(startedIds()).toEqual(["slow", "next"]);
+        release();
+        expect(await first.get("slow")).toBeNull();
+    });
+
+    it("takes its container down when the run was canceled meanwhile", async () => {
+        const release = holdStart();
+        const run = add("a");
+        const pass = await claimSlots();
+        await vi.waitFor(() => expect(state.start).toHaveBeenCalled());
+        await cancelServerRun("a", "Canceled from Polaris.");
+        state.stop.mockClear();
+        release();
+        expect(await pass.get("a")).toBeNull();
+        expect(run.state).toBe("cancelled");
+        expect(state.stop.mock.calls).toEqual([["a"]]);
+    });
+
+    it("never starts a run canceled before its container was asked for", async () => {
+        const run = add("a");
+        state.issue.mockImplementationOnce(async () => {
+            run.state = "cancelled";
+            return "fresh-token";
+        });
+        await startWaitingServerRuns();
+        expect(state.start).not.toHaveBeenCalled();
+    });
+
+    it("keeps a canceled run canceled when its start then fails", async () => {
+        const run = add("a");
+        state.start.mockImplementationOnce(async () => {
+            run.state = "cancelled";
+            throw new Error("network removed");
+        });
+        const pass = await startWaitingServerRuns();
+        expect(await pass.get("a")).toBeNull();
+        expect(run.state).toBe("cancelled");
+    });
+
+    it("stops a container that came up between a cancel's stop and its close", async () => {
+        add("a", { state: "running", startedAt: new Date() });
+        await cancelServerRun("a", "Canceled from Polaris.");
+        const [before, after] = state.stop.mock.invocationCallOrder;
+        const closed = state.finish.mock.invocationCallOrder[0]!;
+        expect(before).toBeLessThan(closed);
+        expect(after).toBeGreaterThan(closed);
     });
 });
 

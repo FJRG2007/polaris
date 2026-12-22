@@ -13,15 +13,17 @@
 import { prisma } from "@polaris/db";
 import { AGENT_TRIGGERS } from "@polaris/core";
 import { pauseStops, readAgentPause } from "@/lib/agents/agent-pause";
-import { finishAgentRun, issueRunToken } from "@/lib/agents/agent-run-service";
-import { containerNameFor, serverRunState, startServerRun } from "@/lib/agents/agent-server-executor";
+import { START_TIMEOUT_MS } from "@/lib/agents/session-start-deadline";
+import { finishAgentRun, isRunOpen, issueRunToken } from "@/lib/agents/agent-run-service";
+import { containerNameFor, serverRunState, startServerRun, stopServerRun } from "@/lib/agents/agent-server-executor";
 
 /** Server runs on the box at once. */
 export const MAX_SERVER_RUNS = 2;
 
 /** How long a claimed run may go without a recorded container before its start
- *  is taken as interrupted. Generous: the first start on a box pulls the image. */
-export const LOST_CLAIM_MS = 10 * 60 * 1000;
+ *  is taken as interrupted. Longer than any start still going can take, with
+ *  room to take its container down. */
+export const LOST_CLAIM_MS = START_TIMEOUT_MS + 5 * 60 * 1000;
 
 /** A run that holds a slot: claimed, whether or not its container is up yet. */
 const OCCUPYING = { execution: "server", state: { in: ["queued", "running"] }, startedAt: { not: null } };
@@ -32,13 +34,11 @@ const WAITING = { execution: "server", state: "queued", startedAt: null };
 /** The triggers a paused account still starts. */
 const UNPAUSED_TRIGGERS = AGENT_TRIGGERS.filter((trigger) => !pauseStops(trigger));
 
-/** What one pass did: how many it started, and why the ones it could not failed. */
-export interface SlotPass {
-    started: number;
-    failed: Record<string, string>;
-}
+/** The runs one pass claimed. Each start goes on after the pass and settles with
+ *  why it failed, or null; it never rejects. */
+export type SlotPass = ReadonlyMap<string, Promise<string | null>>;
 
-const EMPTY: SlotPass = { started: 0, failed: {} };
+const EMPTY: SlotPass = new Map();
 
 let pass: Promise<SlotPass> = Promise.resolve(EMPTY);
 
@@ -46,7 +46,8 @@ let pass: Promise<SlotPass> = Promise.resolve(EMPTY);
  * Start the oldest waiting server runs while there is room. One pass at a time
  * in this process, and claims are made under a database lock, so passes that
  * overlap anywhere cannot both fill the same slot; a call during a pass runs
- * again after it.
+ * again after it. The containers come up outside the pass, so a slow one holds
+ * up neither the next pass nor whoever asked for this one.
  */
 export function startWaitingServerRuns(): Promise<SlotPass> {
     pass = pass.catch(() => EMPTY).then(fillSlots);
@@ -123,34 +124,58 @@ async function claimWaiting() {
     });
 }
 
+type ClaimedRun = Awaited<ReturnType<typeof claimWaiting>>[number];
+
+/** Start one claimed run. Answers why it failed, or null when it is up or was
+ *  canceled on the way. */
+async function startClaimed(run: ClaimedRun): Promise<string | null> {
+    try {
+        // A fresh token: the one minted when the row was opened went nowhere.
+        const runToken = await issueRunToken(run.id);
+        if (!(await isRunOpen(run.id))) return null;
+        await startServerRun({
+            runId: run.id,
+            runToken,
+            repoFullName: run.repo.repoFullName,
+            prompt: run.prompt ?? ""
+        });
+        if (!(await isRunOpen(run.id))) await stopServerRun(run.id);
+        return null;
+    } catch (caught) {
+        const message = caught instanceof Error ? caught.message : "The run could not be started";
+        await stopServerRun(run.id);
+        const closed = await finishAgentRun(run.id, { state: "failed", error: message });
+        if (!closed) return null;
+        await prisma.agentRepo
+            .update({ where: { id: run.repoId }, data: { error: message } })
+            .catch(() => undefined);
+        return message;
+    }
+}
+
 async function fillSlots(): Promise<SlotPass> {
     await recoverLostClaims().catch((error: unknown) => {
         console.error("[agent-runs] could not recover interrupted server runs:", error);
     });
     const claimed = await claimWaiting();
-    let started = 0;
-    const failed: Record<string, string> = {};
-    await Promise.all(
-        claimed.map(async (run) => {
-            try {
-                // A fresh token: the one minted when the row was opened went nowhere.
-                const runToken = await issueRunToken(run.id);
-                await startServerRun({
-                    runId: run.id,
-                    runToken,
-                    repoFullName: run.repo.repoFullName,
-                    prompt: run.prompt ?? ""
-                });
-                started += 1;
-            } catch (caught) {
-                const message = caught instanceof Error ? caught.message : "The run could not be started";
-                failed[run.id] = message;
-                await finishAgentRun(run.id, { state: "failed", error: message });
-                await prisma.agentRepo
-                    .update({ where: { id: run.repoId }, data: { error: message } })
-                    .catch(() => undefined);
-            }
-        })
+    return new Map(
+        claimed.map((run) => [
+            run.id,
+            startClaimed(run).catch((error: unknown) => {
+                console.error(`[agent-runs] could not close server run ${run.id}:`, error);
+                return "The run could not be started";
+            })
+        ])
     );
-    return { started, failed };
+}
+
+/**
+ * Cancel a server run, wherever its start has got to. Its container is taken
+ * down before the slot is freed, and once more after: one that came up between
+ * the two was started while the run still read as open.
+ */
+export async function cancelServerRun(runId: string, error: string): Promise<void> {
+    await stopServerRun(runId);
+    await finishAgentRun(runId, { state: "cancelled", error });
+    await stopServerRun(runId);
 }

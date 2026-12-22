@@ -14,6 +14,7 @@ import { effectiveExecution } from "@/lib/agents/actions-queue";
 import { prisma } from "@polaris/db";
 import { appBaseUrl, publicAppUrl } from "@/lib/domain-service";
 import { githubAppInstallationToken } from "@/lib/github-service";
+import { withDeadline } from "@/lib/agents/session-start-deadline";
 import { startWaitingServerRuns } from "@/lib/agents/server-run-slots";
 import { createAgentRun, finishAgentRun } from "@/lib/agents/agent-run-service";
 import { resolveRepoModel } from "@/lib/agents/repo-model-resolve";
@@ -27,6 +28,9 @@ import {
     resolveRunsOn,
     TIMEOUT_MINUTES
 } from "@/lib/agents/agent-workflow";
+
+/** How long somebody starting a run by hand waits to hear that it could not. */
+const START_ANSWER_MS = 5 * 1000;
 
 export interface DispatchInput {
     /** The enabled repository row. */
@@ -125,9 +129,15 @@ export async function dispatchRun(input: DispatchInput): Promise<DispatchResult>
     try {
         if (execution === "server") {
             // Queued until a slot is free; it may start now, or when one ends.
-            // A start that failed closed the run with its reason.
-            const { failed } = await startWaitingServerRuns();
-            if (failed[runId]) return { runId, error: failed[runId] };
+            // A start that failed closes the run with its reason, which somebody
+            // starting one by hand is told when it comes quickly.
+            const start = (await startWaitingServerRuns()).get(runId);
+            if (start && input.trigger === "manual") {
+                const error = await withDeadline(start, START_ANSWER_MS, () => new Error("Still starting")).catch(
+                    () => null
+                );
+                if (error) return { runId, error };
+            }
         } else {
             await dispatchWorkflow({ ...input, runId, execution });
         }

@@ -267,6 +267,11 @@ const SHAPED: readonly (readonly [RegExp, NamespaceKey<"agents">, readonly strin
         ["minutes"]
     ],
     [
+        /^The container for this run took more than (\d+) minutes to come up, so Polaris stopped waiting\.$/,
+        "text.runStartTimedOut",
+        ["minutes"]
+    ],
+    [
         /^The agent did not come up within (\d+) minutes, so Polaris stopped the session\. Send a message to try again\.$/,
         "text.bootStalled",
         ["minutes"]

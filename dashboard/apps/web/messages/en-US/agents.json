@@ -181,6 +181,7 @@
         "machineSilent": "The machine running this session stopped reporting.",
         "containerDeleted": "The container running this session was deleted.",
         "startLost": "This session never got a machine: Polaris was interrupted while starting it. Send a message to start it again.",
+        "runStartTimedOut": "The container for this run took more than {minutes} minutes to come up, so Polaris stopped waiting.",
         "startTimedOut": "The machine for this session took more than {minutes} minutes to come up, so Polaris stopped waiting. Send a message to try again.",
         "bootStalled": "The agent did not come up within {minutes} minutes, so Polaris stopped the session. Send a message to try again.",
         "bootStalledStep": "The agent did not come up within {minutes} minutes, so Polaris stopped the session. Send a message to try again. Last step: {step}",

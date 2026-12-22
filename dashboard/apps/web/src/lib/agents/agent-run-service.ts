@@ -193,12 +193,20 @@ export async function createAgentRun(
  * Rotating on every context fetch is deliberate: a run only asks once, so a
  * second fetch means either a retry, in which case the previous value was never
  * used, or something replaying the assertion, in which case the old token stops
- * working.
+ * working. A run that has ended stores none, so its token opens nothing.
  */
 export async function issueRunToken(runId: string): Promise<string> {
     const token = generateToken();
-    await prisma.agentRun.update({ where: { id: runId }, data: { tokenHash: hashToken(token) } });
+    await prisma.agentRun.updateMany({
+        where: { id: runId, state: { in: ["queued", "running"] } },
+        data: { tokenHash: hashToken(token) }
+    });
     return token;
+}
+
+/** Whether a run has not ended yet. */
+export async function isRunOpen(runId: string): Promise<boolean> {
+    return (await prisma.agentRun.count({ where: { id: runId, state: { in: ["queued", "running"] } } })) > 0;
 }
 
 /** Note that the run actually started, and where. */

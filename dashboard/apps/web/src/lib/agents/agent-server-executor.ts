@@ -22,6 +22,7 @@ import { availableParallelism } from "node:os";
 import { appBaseUrl } from "@/lib/domain-service";
 import { HostdPorts } from "@/lib/deploy/ports-hostd";
 import { markRunStarted } from "@/lib/agents/agent-run-service";
+import { START_TIMEOUT_MINUTES, START_TIMEOUT_MS, withDeadline } from "@/lib/agents/session-start-deadline";
 import { cloneAuthHeader, githubAppInstallationToken } from "@/lib/github-service";
 
 /**
@@ -41,6 +42,16 @@ const LABEL_KEY = "polaris.agent-run";
 /** How much of a container's log is read back at once, counted from its end. */
 const MAX_LOG = 200_000;
 
+/** How long the engine gets to say what state a container is in. */
+const STATE_TIMEOUT_MS = 15 * 1000;
+
+/** How long taking a run's container down may take. */
+const STOP_TIMEOUT_MS = 60 * 1000;
+
+/** On a run whose container was not up within `START_TIMEOUT_MS`. */
+// i18n-ignore stored with the run and said in the reader's words by lib/agents/words.ts
+export const RUN_START_TIMED_OUT = `The container for this run took more than ${START_TIMEOUT_MINUTES} minutes to come up, so Polaris stopped waiting.`;
+
 /** The project, and therefore the container, one run gets. */
 export function containerNameFor(runId: string): string {
     return `polaris-agent-${runId}`;
@@ -59,7 +70,8 @@ export interface StartServerRunInput {
  *
  * Returns as soon as the container is up: the run reports its own progress
  * through the control plane from inside, and holding this call open for an hour
- * would tie a request to the length of a run.
+ * would tie a request to the length of a run. Refused, and the daemon's command
+ * ended, when that takes longer than `START_TIMEOUT_MS`.
  */
 /** What one run may take, so a burst of reviews cannot starve the machine the
  *  dashboard runs on. A CPU limit above the machine's own count is refused. */
@@ -67,6 +79,16 @@ const RUN_MEMORY_MB = 6144;
 const RUN_CPUS = 2;
 
 export async function startServerRun(input: StartServerRunInput): Promise<void> {
+    const controller = new AbortController();
+    await withDeadline(bringUp(input, controller.signal), START_TIMEOUT_MS, () => {
+        const refusal = new Error(RUN_START_TIMED_OUT);
+        controller.abort(refusal);
+        return refusal;
+    });
+    await markRunStarted(input.runId, { containerId: containerNameFor(input.runId) });
+}
+
+async function bringUp(input: StartServerRunInput, signal: AbortSignal): Promise<void> {
     const owner = input.repoFullName.split("/")[0] ?? "";
     const token = await githubAppInstallationToken(owner);
     if (!token) {
@@ -77,7 +99,7 @@ export async function startServerRun(input: StartServerRunInput): Promise<void> 
 
     const apiUrl = (await appBaseUrl()).replace(/\/+$/, "");
     const name = containerNameFor(input.runId);
-    const ports = new HostdPorts();
+    const ports = new HostdPorts(signal);
 
     // Room for this one: a burst of runs ends faster than the clock sweeps them.
     const { reapLeftoverContainers } = await import("@/lib/agents/leftover-containers");
@@ -128,8 +150,6 @@ export async function startServerRun(input: StartServerRunInput): Promise<void> 
         volumes: [],
         networks: []
     });
-
-    await markRunStarted(input.runId, { containerId: name });
 }
 
 /**
@@ -240,7 +260,11 @@ export async function serverRunLog(runId: string): Promise<string> {
 
 /** What the engine says of a run's container, or null when it did not answer. */
 export async function serverRunState(runId: string): Promise<"running" | "stopped" | "gone" | null> {
-    return new HostdPorts().containerState(containerNameFor(runId)).catch(() => null);
+    return withDeadline(
+        new HostdPorts().containerState(containerNameFor(runId)),
+        STATE_TIMEOUT_MS,
+        () => new Error("The engine did not answer in time")
+    ).catch(() => null);
 }
 
 /** Whether a run's container has stopped or is gone, read from the engine. */
@@ -251,5 +275,7 @@ export async function serverRunStopped(runId: string): Promise<boolean> {
 
 /** Stop a run and take its container with it. */
 export async function stopServerRun(runId: string): Promise<void> {
-    await new HostdPorts().composeDown(containerNameFor(runId)).catch(() => undefined);
+    await new HostdPorts(AbortSignal.timeout(STOP_TIMEOUT_MS))
+        .composeDown(containerNameFor(runId))
+        .catch(() => undefined);
 }
