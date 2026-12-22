@@ -7,7 +7,7 @@
 
 import "@/components/app-host/client";
 import type { TimelineLane } from "@polaris-app/places/src/lib/timeline";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { TimelineView } from "@polaris-app/places/src/screens/timeline/timeline-view";
 
@@ -96,9 +96,15 @@ describe("the timeline", () => {
         await screen.findByText("Front door");
         // The window is midnight to noon, so x = 505 of 1000 is 06:03:36, 216 s into the clip.
         await press(container.querySelectorAll<HTMLElement>(".touch-none")[0]!, 505);
-        expect(container.querySelector("video")?.getAttribute("src")).toBe(
-            "/api/home/clips/clip-1/video#t=216"
-        );
+        const video = await waitFor(() => {
+            const found = container.querySelector("video");
+            expect(found?.getAttribute("src")).toBe("/api/home/clips/clip-1/video");
+            return found!;
+        });
+        // A clip that knows its length; one that does not is measured first.
+        Object.defineProperty(video, "duration", { value: 300 });
+        fireEvent.loadedMetadata(video);
+        expect(video.currentTime).toBe(216);
     });
 
     it("explains a press on a gap and plays what comes next", async () => {
@@ -107,6 +113,8 @@ describe("the timeline", () => {
         // 03:00, before the only recording.
         await press(container.querySelectorAll<HTMLElement>(".touch-none")[0]!, 250);
         expect(screen.getByText(/Nothing was recorded at that moment/)).toBeDefined();
-        expect(container.querySelector("video")?.getAttribute("src")).toContain("clip-1");
+        await waitFor(() =>
+            expect(container.querySelector("video")?.getAttribute("src")).toContain("clip-1")
+        );
     });
 });

@@ -190,7 +190,7 @@ export function AdjustmentPanel({
                 ) : null}
             </button>
             {open ? (
-                <div className="flex min-h-0 w-56 max-w-full flex-col gap-2 overflow-y-auto rounded-md border border-border bg-background p-3 text-foreground shadow-lg">
+                <div className="flex min-h-0 w-56 max-w-full flex-col gap-2 overflow-y-auto overscroll-contain rounded-md border border-border bg-background p-3 text-foreground shadow-lg">
                     {KEYS.map((key) => {
                         const [low, high] = RANGES[key];
                         const label = t(`player.${key}`);

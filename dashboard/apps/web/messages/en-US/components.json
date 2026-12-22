@@ -3169,7 +3169,7 @@
         }
     },
     "player": {
-        "adjust": "Picture adjustments",
+        "adjust": "Image adjustments",
         "brightness": "Brightness",
         "contrast": "Contrast",
         "gain": "Exposure",
@@ -3177,7 +3177,7 @@
         "sharpness": "Sharpness",
         "zoomIn": "Zoom in",
         "zoomOut": "Zoom out",
-        "reset": "Reset the picture",
+        "reset": "Reset the image",
         "play": "Play",
         "pause": "Pause",
         "mute": "Mute",
