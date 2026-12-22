@@ -14,6 +14,7 @@ import { effectiveExecution } from "@/lib/agents/actions-queue";
 import { prisma } from "@polaris/db";
 import { appBaseUrl, publicAppUrl } from "@/lib/domain-service";
 import { githubAppInstallationToken } from "@/lib/github-service";
+import { admitRun } from "@/lib/agents/run-admission";
 import { startServerRun } from "@/lib/agents/agent-server-executor";
 import { createAgentRun, finishAgentRun } from "@/lib/agents/agent-run-service";
 import { resolveRepoModel } from "@/lib/agents/repo-model-resolve";
@@ -124,12 +125,20 @@ export async function dispatchRun(input: DispatchInput): Promise<DispatchResult>
 
     try {
         if (execution === "server") {
-            await startServerRun({
+            await admitRun(
                 runId,
-                runToken: token,
-                repoFullName: input.repo.repoFullName,
-                prompt: input.prompt
-            });
+                () =>
+                    startServerRun({
+                        runId,
+                        runToken: token,
+                        repoFullName: input.repo.repoFullName,
+                        prompt: input.prompt
+                    }),
+                async (error) => {
+                    const message = error instanceof Error ? error.message : "The run could not be started";
+                    await finishAgentRun(runId, { state: "failed", error: message });
+                }
+            );
         } else {
             await dispatchWorkflow({ ...input, runId, execution });
         }
