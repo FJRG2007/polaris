@@ -83,8 +83,11 @@ export async function startServerRun(input: StartServerRunInput): Promise<void> 
                     POLARIS_API_URL: apiUrl,
                     POLARIS_RUN_ID: input.runId,
                     // The runtime reads its inputs the way a GitHub Action does, so
-                    // one entrypoint serves all three executions.
-                    INPUT_PROMPT: input.prompt,
+                    // one entrypoint serves all three executions. The prompt carries
+                    // a pull request's body, line breaks and all, and the host daemon
+                    // refuses any environment value holding a control character, so
+                    // it travels encoded and the boot script turns it back.
+                    INPUT_PROMPT_B64: encodePrompt(input.prompt),
                     // What the run authenticates its callbacks with. It arrives as
                     // INPUT_TOKEN because that is the first place the runtime looks
                     // for the credential it presents to its control plane, which on
@@ -123,8 +126,19 @@ export async function startServerRun(input: StartServerRunInput): Promise<void> 
  * environment, and the credentials are unset before the agent starts so the
  * process it runs cannot read them back out of its own environment.
  */
-const BOOT = [
+/** The prompt as the container's environment can hold it. */
+export function encodePrompt(prompt: string): string {
+    return Buffer.from(prompt, "utf8").toString("base64");
+}
+
+export const BOOT = [
     "set -eu",
+    // Decoded before anything else runs, so the runtime finds INPUT_PROMPT where
+    // a GitHub Action would put it. Command substitution drops trailing line
+    // breaks, which a prompt does not need.
+    'INPUT_PROMPT=$(printf %s "$INPUT_PROMPT_B64" | base64 -d)',
+    "export INPUT_PROMPT",
+    "unset INPUT_PROMPT_B64",
     // The clone credential goes to git through a config value read from the
     // environment, never as part of the URL, which would put it in the reflog and
     // in every error message git prints.
