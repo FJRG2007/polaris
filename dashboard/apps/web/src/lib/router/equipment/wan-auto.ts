@@ -11,7 +11,7 @@
  * Pure: the router's replies in, the decision and the plan out.
  */
 
-import type { RosRecord } from "./routeros";
+import { lineOf, type RosRecord } from "./routeros";
 import { isRosPortName } from "./port-roles";
 import {
     behindCarrierNat,
@@ -101,9 +101,12 @@ export function uplinksOf(replies: RouterReplies): Uplink[] {
         note: string
     ) => {
         const hint = hints.get(port);
-        const active = defaults.some(
-            (route) => yes(route.active) && (route.gateway ?? "").split("%")[0] === gateway
-        );
+        // Two lines can share a gateway address: the route's port tells them apart.
+        const active = defaults.some((route) => {
+            if (!yes(route.active)) return false;
+            const line = lineOf(route);
+            return line.port ? line.port === port : line.address === gateway;
+        });
         out.push({
             interface: port,
             addressing,
