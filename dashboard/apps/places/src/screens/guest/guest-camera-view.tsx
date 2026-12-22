@@ -161,6 +161,7 @@ export function GuestCameraView({
                         key={src}
                         kind="video"
                         live
+                        fill
                         muted
                         autoPlay
                         className="size-full"

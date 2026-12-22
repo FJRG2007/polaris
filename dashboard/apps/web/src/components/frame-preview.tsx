@@ -7,7 +7,7 @@
  */
 
 import { cn } from "@polaris/ui";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 /** How long the pointer rests before the moment is fetched, so a sweep across a
  *  track does not ask for every position it crossed. */
@@ -26,22 +26,27 @@ export function FramePreview({
     className?: string;
 }): ReactNode {
     const element = useRef<HTMLVideoElement | null>(null);
+    // Nothing is fetched, not even the file, until the pointer rests.
+    const [settled, setSettled] = useState<{ src: string | null; at: number }>({
+        src: null,
+        at: 0
+    });
+
+    useEffect(() => {
+        const timer = setTimeout(() => setSettled({ src, at: atSeconds }), SETTLE_MS);
+        return () => clearTimeout(timer);
+    }, [src, atSeconds]);
 
     useEffect(() => {
         const media = element.current;
         if (!media) return;
         const move = () => {
-            media.currentTime = atSeconds;
+            media.currentTime = settled.at;
         };
-        const timer = setTimeout(() => {
-            if (media.readyState >= 1) move();
-            else media.addEventListener("loadedmetadata", move, { once: true });
-        }, SETTLE_MS);
-        return () => {
-            clearTimeout(timer);
-            media.removeEventListener("loadedmetadata", move);
-        };
-    }, [src, atSeconds]);
+        if (media.readyState >= 1) move();
+        else media.addEventListener("loadedmetadata", move, { once: true });
+        return () => media.removeEventListener("loadedmetadata", move);
+    }, [settled]);
 
     return (
         <div
@@ -51,7 +56,7 @@ export function FramePreview({
                 className
             )}
         >
-            {src ? (
+            {src && settled.src === src ? (
                 <video
                     key={src}
                     ref={element}

@@ -20,6 +20,9 @@ import type { TimelineLane } from "../../lib/timeline";
 const { MediaPlayer } = hostUi.mediaPlayer;
 const { useDisplayFormat } = hostUi.displayFormat;
 
+/** How long after a press on the bar its seek may still be arriving. */
+const BY_HAND_MS = 1000;
+
 export function TimelineTile({
     lane,
     cameras,
@@ -65,26 +68,30 @@ export function TimelineTile({
         setHeld({ signal: seekSignal, clip });
     const offset = clip ? Math.max(0, (at - clip.start) / 1000) : 0;
 
-    // Whether somebody pressed this tile since it was last moved for them. A
-    // follower also seeks on its own - clamped by a file a little shorter than
-    // its row says - and that must not drag everybody back.
-    const handled = useRef(false);
-    const byHand = () => {
-        handled.current = true;
+    // Whether somebody has hold of this tile's bar. A follower also seeks on its
+    // own - clamped by a file a little shorter than its row says - and that must
+    // not drag everybody back.
+    const grip = useRef({ down: false, until: 0 });
+    const byHand = (event: React.SyntheticEvent) => {
+        if (!(event.target as HTMLElement).closest(".plyr__progress")) return;
+        grip.current = { down: event.type === "pointerdown", until: Date.now() + BY_HAND_MS };
     };
 
     // A follower is kept within reach of the leader; the leader only moves when
     // an instant was asked for.
     const offsetRef = useRef(offset);
     offsetRef.current = offset;
+    // Asked for an instant: go there, however close it already is.
     useEffect(() => {
         const media = element.current;
-        if (!media || media.readyState < 1) return;
-        if (model.drifted(media.currentTime, offsetRef.current, speed)) {
-            handled.current = false;
+        if (media && media.readyState >= 1) media.currentTime = offsetRef.current;
+    }, [seekSignal]);
+    useEffect(() => {
+        const media = element.current;
+        if (leader || !media || media.readyState < 1) return;
+        if (model.drifted(media.currentTime, offsetRef.current, speed))
             media.currentTime = offsetRef.current;
-        }
-    }, [seekSignal, leader ? 0 : offset]);
+    }, [offset]);
 
     useEffect(() => {
         const media = element.current;
@@ -99,6 +106,7 @@ export function TimelineTile({
             className="flex min-w-0 flex-col gap-1"
             data-timeline-tile={lane.cameraId}
             onPointerDownCapture={byHand}
+            onPointerUpCapture={byHand}
             onKeyDownCapture={byHand}
         >
             {single ? null : (
@@ -135,11 +143,8 @@ export function TimelineTile({
                         }}
                         onSeeked={(seconds) => {
                             // A bar dragged on a follower moves everybody.
-                            if (
-                                !leader &&
-                                handled.current &&
-                                model.drifted(seconds, offsetRef.current, speed * 2)
-                            )
+                            const dragged = grip.current.down || Date.now() < grip.current.until;
+                            if (!leader && dragged && Math.abs(seconds - offsetRef.current) > 0.25)
                                 onSeek(lane.cameraId, clip.start + seconds * 1000);
                         }}
                         onEnded={() => {

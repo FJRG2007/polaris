@@ -178,6 +178,8 @@ export function TimelineView() {
             const lane = lanesRef.current.find((item) => item.cameraId === id);
             if (!lane) return;
             const go = (instant: number) => {
+                // A camera that is not on screen takes its place again.
+                if (!slotsRef.current.includes(id)) setPicks([]);
                 setFocus(id);
                 setPlayhead(instant);
                 setSeekSignal((signal) => signal + 1);
@@ -301,11 +303,26 @@ export function TimelineView() {
         return list;
     }, [scale, width, window_.from, window_.to]);
 
-    const onEnded = (cameraId: string, clip: model.ClipSpan) => {
-        const playingLane = lanesRef.current.find((item) => item.cameraId === cameraId);
-        const next = playingLane ? model.nextRecording(playingLane.clips, clip.end - 1) : null;
-        if (next) seek(cameraId, next.start, next.start - clip.end <= model.JOIN_GAP_MS);
-        else setPlaying(false);
+    /** The leading recording ran out: on with whatever the grid still has. */
+    const onEnded = (_cameraId: string, clip: model.ClipSpan) => {
+        const shown = lanesRef.current.filter((item) => slotsRef.current.includes(item.cameraId));
+        const after = clip.end + 1;
+        const next = shown.some((item) => model.clipAt(item.clips, after))
+            ? after
+            : Math.min(
+                  ...shown.map(
+                      (item) =>
+                          model.nextRecording(item.clips, clip.end - 1)?.start ?? Number.POSITIVE_INFINITY
+                  )
+              );
+        if (!Number.isFinite(next)) {
+            setPlaying(false);
+            return;
+        }
+        // The focus stays where it is, so no tile changes place.
+        if (next - clip.end > model.JOIN_GAP_MS) setNote(t("timeline.nothingThen"));
+        setPlayhead(next);
+        setSeekSignal((signal) => signal + 1);
     };
 
     const onTime = (at: number) => {

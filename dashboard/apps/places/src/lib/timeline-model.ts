@@ -42,6 +42,8 @@ export function gridCameras(
     picks: readonly (string | undefined)[],
     count: number
 ): string[] {
+    // One camera has no picker: it is always the focused one.
+    if (count <= 1) return ids.includes(focused) ? [focused] : ids.slice(0, 1);
     const slots = Array.from({ length: Math.min(count, ids.length) }, (_, index) => {
         const pick = picks[index];
         return pick && ids.includes(pick) ? pick : null;

@@ -176,6 +176,7 @@ export function MediaPlayer({
     className,
     onClick,
     live = false,
+    fill = false,
     muted = false,
     restricted = false,
     startAt,
@@ -263,6 +264,8 @@ export function MediaPlayer({
     overlay?: (surface: PlayerSurface) => ReactNode;
     /** A stream with no end: no bar, no speeds, no preview. */
     live?: boolean;
+    /** Fills a box the caller gave a height, the picture contained in it. */
+    fill?: boolean;
     muted?: boolean;
     /** Something meant to be watched and not kept: no saving, casting, speeds,
      *  picture-in-picture or preview. */
@@ -306,6 +309,8 @@ export function MediaPlayer({
     listener.current = elementRef;
     const speedRef = useRef(speed);
     speedRef.current = speed;
+    const mutedRef = useRef(muted);
+    mutedRef.current = muted;
     const element = useRef<HTMLMediaElement | null>(null);
     const frame = useRef<HTMLDivElement | null>(null);
     const [atMs, setAtMs] = useState(0);
@@ -375,6 +380,12 @@ export function MediaPlayer({
             media.playbackRate = speed;
     }, [speed, src]);
 
+    // Plyr writes its own idea of muted onto the element, so a change is made
+    // here as well as on the element's attribute.
+    useEffect(() => {
+        if (element.current) element.current.muted = muted;
+    }, [muted, src]);
+
     useEffect(() => {
         let player: { destroy(): void; elements?: { container?: HTMLElement | null } } | null = null;
         let active = true;
@@ -391,6 +402,7 @@ export function MediaPlayer({
                         : download && !restricted
                           ? [...CONTROLS, "download"]
                           : CONTROLS,
+                    muted: mutedRef.current,
                     speed: {
                         selected: speedRef.current ?? 1,
                         options: restricted || live ? [1] : PLAYER_SPEEDS
@@ -514,7 +526,11 @@ export function MediaPlayer({
         <div
             ref={frame}
             data-player-frame=""
-            className={cn("relative w-full", className)}
+            className={cn(
+                "relative w-full",
+                fill && "[&_.plyr]:h-full [&_.plyr__video-wrapper]:h-full",
+                className
+            )}
             style={style}
             onClick={onClick}
             onClickCapture={(event) => {
@@ -542,7 +558,7 @@ export function MediaPlayer({
                 frame with it whatever Plyr did inside. */}
             <div
                 ref={video ? zoom.frameRef : undefined}
-                className={cn("w-full", zoom.zoomed && "cursor-grab")}
+                className={cn("w-full", fill && "h-full", zoom.zoomed && "cursor-grab")}
                 onPointerDown={(event) => {
                     if (!video || onControls(event.target)) return;
                     dragged.current = { x: event.clientX, y: event.clientY, moved: false };
@@ -552,7 +568,7 @@ export function MediaPlayer({
                 onPointerUp={zoom.frameProps.onPointerUp}
                 onPointerCancel={zoom.frameProps.onPointerCancel}
             >
-                <div key={src} className="w-full">
+                <div key={src} className={cn("w-full", fill && "h-full")}>
                     {video ? (
                         <video
                             ref={attach}
@@ -574,6 +590,7 @@ export function MediaPlayer({
                             {...events}
                             className={cn(
                                 "w-full object-contain",
+                                fill && "h-full",
                                 maxVideoHeight &&
                                     "max-h-[var(--media-max-h)] [.plyr--fullscreen-fallback_&]:max-h-none [:fullscreen_&]:max-h-none"
                             )}

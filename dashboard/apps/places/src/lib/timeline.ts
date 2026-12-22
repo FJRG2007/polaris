@@ -105,7 +105,7 @@ export async function readTimeline(
     if (cameras.length === 0) return [];
     const ids = cameras.map((camera) => camera.id);
 
-    const [clips, events, triggers] = await Promise.all([
+    const [clips, events] = await Promise.all([
         prisma.cameraClip.findMany({
             where: {
                 cameraId: { in: ids },
@@ -130,21 +130,22 @@ export async function readTimeline(
                 label: true,
                 zones: true
             }
-        }),
-        // What started the recordings kept on movement. Asked by camera and time
-        // (the index there is), reaching back far enough for a recording that
-        // began just before the window.
-        prisma.cameraEvent.findMany({
-            where: {
-                cameraId: { in: ids },
-                at: { gte: new Date(from.getTime() - TRIGGER_REACH_MS), lte: to },
-                clipId: { not: null }
-            },
-            orderBy: { at: "asc" },
-            take: CLIP_CEILING * cameras.length,
-            select: { clipId: true, at: true, kind: true, label: true, zones: true }
         })
     ]);
+
+    // What started the recordings kept on movement, asked for by the recordings
+    // being returned so nothing else takes their room - and by camera and time,
+    // which is the index there is.
+    const triggers = await prisma.cameraEvent.findMany({
+        where: {
+            cameraId: { in: ids },
+            at: { gte: new Date(from.getTime() - TRIGGER_REACH_MS), lte: to },
+            clipId: { in: clips.map((clip) => clip.id) }
+        },
+        orderBy: { at: "asc" },
+        take: CLIP_CEILING * cameras.length,
+        select: { clipId: true, at: true, kind: true, label: true, zones: true }
+    });
 
     const causes = new Map<string, ClipCause>();
     for (const event of triggers) {

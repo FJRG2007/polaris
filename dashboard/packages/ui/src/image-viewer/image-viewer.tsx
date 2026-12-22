@@ -223,7 +223,10 @@ export function ImageViewer({
             if (!node) return;
             node.setAttribute("data-viewer-video", "");
             node.setAttribute("aria-label", videoName ?? "");
-            setArrivedUrl(videoUrl ?? null);
+            // The stand-in stays until there is a frame to show.
+            const arrived = () => setArrivedUrl(videoUrl ?? null);
+            if (node.readyState >= 2) arrived();
+            else node.addEventListener("loadeddata", arrived, { once: true });
         },
         [videoName, videoUrl]
     );
