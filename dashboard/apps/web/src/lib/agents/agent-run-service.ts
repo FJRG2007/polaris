@@ -11,8 +11,10 @@
  */
 
 import { prisma } from "@polaris/db";
+import { coalescer } from "@/lib/coalesce";
 import { generateToken, hashToken } from "@polaris/core/tokens";
 import { parseGateSteps, type GateStepReport } from "@/lib/agents/agent-gate";
+import { runKeyExpiry } from "@/lib/agents/run-deadline";
 import { noticeRunFinished } from "@/lib/agents/agent-notices";
 import {
     isTerminalRunState,
@@ -353,6 +355,8 @@ export async function sweepStaleRuns(): Promise<number> {
  *  taken as dead rather than still starting. */
 const SERVER_RUN_GRACE_MS = 60 * 1000;
 
+const closing = coalescer<number>();
+
 /**
  * Close out server runs whose container stopped without reporting.
  *
@@ -362,23 +366,36 @@ const SERVER_RUN_GRACE_MS = 60 * 1000;
  * it has stopped, the run is over - closed `succeeded` when its log shows it
  * delivered a result (`finishedCleanly`), `failed` with the last error it
  * printed otherwise.
+ *
+ * A container still up once the run's model key has expired is hung: it is
+ * stopped and closed the same way, so it cannot hold its slot. Calls that
+ * overlap share one pass, or a second would find the container the first just
+ * removed and close the run without its log.
  */
-export async function closeDeadServerRuns(): Promise<number> {
+export function closeDeadServerRuns(): Promise<number> {
+    return closing.run("server-runs", closeEndedRuns);
+}
+
+async function closeEndedRuns(): Promise<number> {
     const started = await prisma.agentRun.findMany({
         where: {
             state: { in: ["queued", "running"] },
             containerId: { not: null },
             startedAt: { lt: new Date(Date.now() - SERVER_RUN_GRACE_MS) }
         },
-        select: { id: true },
+        select: { id: true, startedAt: true },
         take: 100
     });
     if (started.length === 0) return 0;
     const executor = await import("./agent-server-executor");
     let closed = 0;
     for (const run of started) {
-        if (!(await executor.serverRunStopped(run.id))) continue;
+        const container = await executor.serverRunState(run.id);
+        if (container === null || !run.startedAt) continue;
+        const hung = container === "running";
+        if (hung && runKeyExpiry(run.startedAt).getTime() > Date.now()) continue;
         const log = await executor.serverRunLog(run.id);
+        if (hung) await executor.stopServerRun(run.id);
         // Nothing reports a server run's end but its container: a GitHub job
         // has its workflow_run, this has only the log. A run that delivered
         // its result said so there, and closing it as failed put "Agent run
@@ -387,11 +404,13 @@ export async function closeDeadServerRuns(): Promise<number> {
             if (await finishAgentRun(run.id, { state: "succeeded" })) closed += 1;
             continue;
         }
-        const cause = executor.lastErrorOf(log);
+        const cause = hung ? executor.markedErrorOf(log) : executor.lastErrorOf(log);
         // i18n-ignore stored with the run and said in the reader's words by lib/agents/words.ts
         const reported = `The run stopped before it reported: ${cause}`;
         // i18n-ignore stored with the run and said in the reader's words by lib/agents/words.ts
-        const unexplained = "The run stopped before it reported. Its log is on the run.";
+        const unexplained = hung
+            ? "The run was still going past its time limit, so Polaris stopped it."
+            : "The run stopped before it reported. Its log is on the run.";
         const finished = await finishAgentRun(run.id, {
             state: "failed",
             error: cause ? reported : unexplained

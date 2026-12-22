@@ -40,10 +40,11 @@ queue, so a restart loses nothing - and starts when one ends.
 
 ## A container never takes the whole box
 
-A server run's container gets the same CPU/memory ceiling an interactive
-agent session does, read from `sessionLimits()` and passed to the compose spec
-as `cpus`/`memoryMb` (`agent-server-executor.ts`). A run with no ceiling could
-take all of the box Polaris itself runs on.
+A server run's container gets a fixed ceiling: `RUN_CPUS` (2, or the machine's
+own core count when that is lower) and `RUN_MEMORY_MB` (6144), passed to the
+compose spec as `cpus`/`memoryMb` (`agent-server-executor.ts`). It does not
+follow the limits set for interactive sessions. A run with no ceiling could take
+all of the box Polaris itself runs on.
 
 `startServerRun` is also bounded by `START_TIMEOUT_MS`: a container not up in
 time aborts the daemon's command and closes the run with `RUN_START_TIMED_OUT`
@@ -64,10 +65,15 @@ entrypoint prints `"::error::run failed"` for anything that failed after. A
 log with the first and not the second closes the run `succeeded`; anything
 else falls back to `lastErrorOf` and closes it `failed`, same as before.
 
+A container still up past `runKeyExpiry` (the run's hour plus a five-minute
+grace) is hung: its model key no longer works. The same pass reads its log,
+stops it and closes the run by that log, so it cannot hold a slot until the
+six-hour sweep.
+
 ## Timed from when it started, not when it was created
 
 A server run can sit `queued` for a while before a slot is free, so its model
-key (`runModelToken`/`runKeyExpiry`, `run-model-key.ts`) and its staleness
+key (`runModelToken`, expiring at `runKeyExpiry` in `run-deadline.ts`) and its staleness
 check (`sweepStaleRuns`, `agent-run-service.ts`) are both timed from
 `startedAt`, not `createdAt` - a wait for a slot must not eat into the run's
 model budget window or make it read as stuck before it has even started. The

@@ -118,6 +118,7 @@ const EXACT: Readonly<Record<string, NamespaceKey<"agents">>> = {
     "Cancelled from Polaris.": "text.cancelled",
     "The run stopped reporting and was closed out. Its logs, if any, are on the job it ran as.":
         "text.stoppedReporting",
+    "The run was still going past its time limit, so Polaris stopped it.": "text.runOverran",
     "The run reported a failure without saying why. Its log is on the run in GitHub Actions.":
         "text.reportedFailure",
     "Could not write the workflow file": "text.workflowWrite",

@@ -76,10 +76,8 @@ export async function GET(
     });
     if (!row?.enabled) {
         // i18n-ignore read by a machine, not shown to a person
-        return Response.json(
-            { reason: "commercial", error: "agent runs are not enabled for this repository" },
-            { status: 402 }
-        );
+        const error = "agent runs are not enabled for this repository";
+        return Response.json({ reason: "commercial", error }, { status: 402 });
     }
 
     // The run row holds the mode and the model it was dispatched with; the

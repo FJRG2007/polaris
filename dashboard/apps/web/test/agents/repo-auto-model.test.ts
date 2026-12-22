@@ -42,8 +42,7 @@ vi.mock("@/lib/agents/agent-workflow", () => ({
     AGENT_WORKFLOW_PATH: ".github/workflows/polaris-agent.yml",
     installWorkflow: vi.fn(),
     renderWorkflow: vi.fn(),
-    resolveRunsOn: vi.fn(),
-    TIMEOUT_MINUTES: 60
+    resolveRunsOn: vi.fn()
 }));
 
 import { dispatchRun } from "@/lib/agents/agent-dispatch";

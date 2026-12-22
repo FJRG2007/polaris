@@ -22,12 +22,8 @@ import { isInstanceModel } from "@/lib/agents/repo-model";
 import { checkUsageLimits } from "@/lib/agents/agent-usage-limits";
 import { pauseStops, readAgentPause } from "@/lib/agents/agent-pause";
 import { AGENT_WORKFLOW_PATH, type AgentExecution, type AgentTrigger } from "@polaris/core";
-import {
-    installWorkflow,
-    renderWorkflow,
-    resolveRunsOn,
-    TIMEOUT_MINUTES
-} from "@/lib/agents/agent-workflow";
+import { TIMEOUT_MINUTES } from "@/lib/agents/run-deadline";
+import { installWorkflow, renderWorkflow, resolveRunsOn } from "@/lib/agents/agent-workflow";
 
 /** How long somebody starting a run by hand waits to hear that it could not. */
 const START_ANSWER_MS = 5 * 1000;
@@ -109,9 +105,9 @@ export async function dispatchRun(input: DispatchInput): Promise<DispatchResult>
     // Refused here, in words, rather than as a job that starts and cannot connect.
     if (isInstanceModel(model) && execution === "actions" && !(await publicAppUrl())) {
         // i18n-ignore stored with the run and said in the reader's words by lib/agents/words.ts
-        return {
-            error: "This model runs through Polaris, and GitHub's runners cannot reach this Polaris from the internet. Pick a model from an API key, or run this repository on your own runners."
-        };
+        const error =
+            "This model runs through Polaris, and GitHub's runners cannot reach this Polaris from the internet. Pick a model from an API key, or run this repository on your own runners.";
+        return { error };
     }
     const { id: runId } = await createAgentRun({
         repoId: input.repo.id,

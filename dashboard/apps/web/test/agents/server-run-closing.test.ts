@@ -24,6 +24,7 @@ const mocks = vi.hoisted(() => ({
     container: "stopped",
     notice: vi.fn(async (_runId: string, _state: string) => undefined),
     composeUp: vi.fn(async () => undefined),
+    composeDown: vi.fn(async (_project: string) => undefined),
     signals: [] as (AbortSignal | undefined)[]
 }));
 
@@ -65,9 +66,6 @@ vi.mock("@/lib/agents/server-run-slots", () => ({
 vi.mock("@/lib/domain-service", () => ({
     appBaseUrl: vi.fn(async () => "https://polaris.example")
 }));
-vi.mock("@/lib/agents/session-capacity", () => ({
-    sessionLimits: vi.fn(async () => ({ cpus: 2, memoryMb: 4096 }))
-}));
 vi.mock("@/lib/github-service", () => ({
     cloneAuthHeader: vi.fn(() => "header"),
     githubAppInstallationToken: vi.fn(async () => "token")
@@ -78,7 +76,11 @@ vi.mock("@/lib/deploy/ports-hostd", () => ({
             mocks.signals.push(signal);
         }
         public composeUp = mocks.composeUp;
-        public containerState = async () => mocks.container;
+        public composeDown = mocks.composeDown;
+        public containerState = async () => {
+            if (mocks.container === "unanswered") throw new Error("no answer");
+            return mocks.container;
+        };
         public logs = async (_ref: string, onData: (chunk: Buffer) => void) =>
             onData(Buffer.from(mocks.log));
     }
@@ -126,7 +128,8 @@ describe("a server run whose container stopped", () => {
 
     it("is closed as failed with the cause its log ends on", async () => {
         const row = add(HOUR);
-        mocks.log = "\u00bb Task complete.\n::error::run failed: lost the result\n";
+        mocks.log =
+            "\u00bb Task complete.\n2026-01-02T03:04:06.000000000Z ::error::run failed: lost the result\n";
         expect(await closeDeadServerRuns()).toBe(1);
         expect(row).toMatchObject({
             state: "failed",
@@ -146,6 +149,43 @@ describe("a server run whose container stopped", () => {
         mocks.container = "running";
         expect(await closeDeadServerRuns()).toBe(0);
         expect(row.state).toBe("running");
+    });
+});
+
+describe("a server run whose container hangs past its time limit", () => {
+    beforeEach(() => {
+        mocks.container = "running";
+        mocks.composeDown.mockImplementation(async () => {
+            mocks.container = "gone";
+            mocks.log = "";
+        });
+    });
+
+    it("is stopped and closed as succeeded when it had delivered its result", async () => {
+        const row = add(2 * HOUR);
+        mocks.log = "2026-01-02T03:04:05.000000000Z \u00bb Task complete.\n";
+        await Promise.all([closeDeadServerRuns(), closeDeadServerRuns()]);
+        expect(mocks.composeDown.mock.calls).toEqual([["polaris-agent-run-1"]]);
+        expect(row).toMatchObject({ state: "succeeded", error: null });
+    });
+
+    it("is stopped and closed as failed when it had not", async () => {
+        const row = add(2 * HOUR);
+        mocks.log = "2026-01-02T03:04:05.000000000Z still working\n";
+        expect(await closeDeadServerRuns()).toBe(1);
+        expect(mocks.composeDown).toHaveBeenCalledTimes(1);
+        expect(row).toMatchObject({
+            state: "failed",
+            error: "The run was still going past its time limit, so Polaris stopped it."
+        });
+    });
+
+    it("is left alone when the engine does not answer", async () => {
+        const row = add(2 * HOUR);
+        mocks.container = "unanswered";
+        expect(await closeDeadServerRuns()).toBe(0);
+        expect(row.state).toBe("running");
+        expect(mocks.composeDown).not.toHaveBeenCalled();
     });
 });
 

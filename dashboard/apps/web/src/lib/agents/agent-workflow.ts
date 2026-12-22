@@ -23,6 +23,7 @@ import { Buffer } from "node:buffer";
 import { prisma } from "@polaris/db";
 import { AGENT_EXECUTIONS, AGENT_WORKFLOW_PATH, needsWorkflowFile, type AgentExecution } from "@polaris/core";
 import { appBaseUrl } from "@/lib/domain-service";
+import { TIMEOUT_MINUTES } from "@/lib/agents/run-deadline";
 import { parseLabels } from "@/lib/runners/runner-labels";
 import { githubAppInstallationToken } from "@/lib/github-service";
 
@@ -32,10 +33,6 @@ const WORKFLOW_PATH = AGENT_WORKFLOW_PATH;
 
 /** Node major the runtime is built for. The runner's default is older. */
 const NODE_VERSION = "24";
-
-/** Ceiling on one run. The runtime has its own, lower by default; this is the
- *  backstop that stops a wedged job holding a runner for a day. */
-export const TIMEOUT_MINUTES = 60;
 
 export interface WorkflowInput {
     /** Where the run reports back to. Baked in rather than passed per dispatch so

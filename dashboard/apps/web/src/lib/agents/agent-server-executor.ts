@@ -208,34 +208,38 @@ export function redactRunLog(text: string): string {
         .replace(/\b(gh[pousr]_[A-Za-z0-9_.-]{8,}|github_pat_[A-Za-z0-9_]{8,})/g, "[redacted]");
 }
 
-/** Whether a stopped run's log shows it finished its work: the runtime prints
- *  "Task complete." only on the paths that delivered a result, and its
- *  entrypoint prints "::error::run failed" for anything that failed after. */
-export function finishedCleanly(log: string): boolean {
-    // Lines arrive with the engine's timestamp in front and may carry color.
-    const lines = log.split("\n").map((line) =>
+/** A log's lines as the runtime printed them: they arrive with the engine's
+ *  timestamp in front and may carry color. */
+function plainLines(log: string): string[] {
+    return log.split("\n").map((line) =>
         line
             .replace(/\x1b\[[0-9;]*m/g, "")
             .replace(/^\S*\d{4}-\d{2}-\d{2}T[\d:.]+Z\s+/, "")
             .trim()
     );
+}
+
+/** Whether a stopped run's log shows it finished its work: the runtime prints
+ *  "Task complete." only on the paths that delivered a result, and its
+ *  entrypoint prints "::error::run failed" for anything that failed after. */
+export function finishedCleanly(log: string): boolean {
+    const lines = plainLines(log);
     const completed = lines.some((line) => /(^|\s)Task complete\.$/.test(line));
     return completed && !lines.some((line) => line.startsWith("::error::run failed"));
+}
+
+/** The last error a run's log marks as one, or null when it marks none. */
+export function markedErrorOf(log: string): string | null {
+    const lines = plainLines(redactRunLog(log)).reverse();
+    const marked = lines.find((line) => line.startsWith("::error::"));
+    return marked?.replace("::error::", "").slice(0, 300) || null;
 }
 
 /** The last line a run's log says went wrong, for a run that died before it
  *  could report. */
 export function lastErrorOf(log: string): string | null {
-    const lines = redactRunLog(log)
-        .split("\n")
-        .map((line) => line.trim())
-        .filter(Boolean);
-    for (let index = lines.length - 1; index >= 0; index -= 1) {
-        const line = lines[index]!;
-        const marked = /^::error::(.*)$/.exec(line);
-        if (marked) return marked[1]!.slice(0, 300);
-    }
-    return lines.length > 0 ? lines[lines.length - 1]!.slice(0, 300) : null;
+    const last = plainLines(redactRunLog(log)).reverse().find(Boolean);
+    return markedErrorOf(log) ?? last?.slice(0, 300) ?? null;
 }
 
 /** What the container has printed so far. Polled by the run screen while a run is
@@ -271,12 +275,6 @@ export async function serverRunState(
         STATE_TIMEOUT_MS,
         () => new Error("The engine did not answer in time")
     ).catch(() => null);
-}
-
-/** Whether a run's container has stopped or is gone, read from the engine. */
-export async function serverRunStopped(runId: string): Promise<boolean> {
-    const state = await serverRunState(runId);
-    return state === "stopped" || state === "gone";
 }
 
 /** Stop a run and take its container with it. */

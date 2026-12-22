@@ -14,7 +14,7 @@
 
 import { prisma } from "@polaris/db";
 import { isTerminalRunState, type AgentRunState } from "@polaris/core";
-import { TIMEOUT_MINUTES } from "@/lib/agents/agent-workflow";
+import { runKeyExpiry } from "@/lib/agents/run-deadline";
 import { compatModelOf } from "@/lib/agents/repo-model";
 import { mintScopedToken, readScopedToken, type TokenKind } from "@/lib/agents/scoped-model-token";
 import { polarCatalogue } from "@/lib/polar/models";
@@ -23,15 +23,8 @@ const KIND: TokenKind = { prefix: "rn.", label: "run-model" };
 
 /** The runtime's one routing slug for "an OpenAI-compatible endpoint, model from the environment". */
 export const RUN_ENDPOINT_MODEL = "openai-compatible/byok";
-/** After the job's own ceiling, so a run cut at the limit still closes out its calls. */
-const GRACE_MS = 5 * 60_000;
 /** What an endpoint that publishes no catalog is told a run may write at once. */
 const MAX_OUTPUT_TOKENS = 16_384;
-
-/** When a run's key stops working whatever the run says: its ceiling plus a grace. */
-export function runKeyExpiry(startedAt: Date): Date {
-    return new Date(startedAt.getTime() + TIMEOUT_MINUTES * 60_000 + GRACE_MS);
-}
 
 export function runModelToken(runId: string, startedAt: Date): string {
     return mintScopedToken(KIND, runId, runKeyExpiry(startedAt));

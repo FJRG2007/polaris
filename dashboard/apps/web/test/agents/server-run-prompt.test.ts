@@ -4,9 +4,6 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/domain-service", () => ({ appBaseUrl: vi.fn() }));
 vi.mock("@/lib/deploy/ports-hostd", () => ({ HostdPorts: vi.fn() }));
 vi.mock("@/lib/agents/agent-run-service", () => ({ markRunStarted: vi.fn() }));
-vi.mock("@/lib/agents/session-capacity", () => ({
-    sessionLimits: vi.fn(async () => ({ cpus: 2, memoryMb: 4096 }))
-}));
 vi.mock("@/lib/github-service", () => ({
     cloneAuthHeader: vi.fn(),
     githubAppInstallationToken: vi.fn()
@@ -45,8 +42,11 @@ describe("a server run's log", () => {
         "::add-mask::FixtureRunToken",
         "\u00bb running Polaris v0.1.0...",
         "GET /repos/acme/widgets - 401",
-        "::error::run failed: Bad credentials - https://docs.github.com/rest"
-    ].join("\n");
+        "::error::run failed: Bad credentials - https://docs.github.com/rest",
+        "npm notice a later line"
+    ]
+        .map((line) => `2026-01-02T03:04:05.000000000Z ${line}`)
+        .join("\n");
 
     it("never shows what the runtime asked to mask, nor a GitHub token", () => {
         const shown = executor.redactRunLog(`${LOG}\ntoken ghp_FixturePersonalToken1234`);
@@ -60,6 +60,8 @@ describe("a server run's log", () => {
         expect(executor.lastErrorOf(LOG)).toBe(
             "run failed: Bad credentials - https://docs.github.com/rest"
         );
+        expect(executor.lastErrorOf("2026-01-02T03:04:05.000000000Z Killed\n")).toBe("Killed");
+        expect(executor.lastErrorOf("")).toBeNull();
     });
 
     // A review was posted and the run still showed as failed: nothing reports a
@@ -69,9 +71,11 @@ describe("a server run's log", () => {
         expect(executor.finishedCleanly(`::set-output name=result::ok\n${done}`)).toBe(true);
         expect(executor.finishedCleanly("\u001b[32m\u00bb Task complete.\u001b[0m")).toBe(true);
         expect(executor.finishedCleanly(LOG)).toBe(false);
-        expect(executor.finishedCleanly(`${done}\n::error::run failed: lost the result`)).toBe(
-            false
-        );
+        expect(
+            executor.finishedCleanly(
+                `${done}\n2026-01-02T03:04:06.000000000Z ::error::run failed: lost the result`
+            )
+        ).toBe(false);
         expect(executor.finishedCleanly("")).toBe(false);
     });
 
@@ -92,7 +96,7 @@ describe("a server run's log", () => {
         expect(done.length).toBeLessThanOrEqual(200_000);
         expect(executor.finishedCleanly(done)).toBe(true);
         const failed = await logOf(
-            `\u00bb Task complete.\n${noise}::error::run failed: lost the result\n`
+            `\u00bb Task complete.\n${noise}2026-01-02T03:04:06.000000000Z ::error::run failed: lost the result\n`
         );
         expect(executor.lastErrorOf(failed)).toBe("run failed: lost the result");
     });

@@ -182,6 +182,7 @@
         "containerDeleted": "El contenedor de esta sesión fue eliminado.",
         "startLost": "Esta sesión nunca tuvo máquina: Polaris se interrumpió al iniciarla. Envía un mensaje para iniciarla de nuevo.",
         "runStartTimedOut": "El contenedor de esta ejecución tardó más de {minutes} minutos en arrancar y Polaris dejó de esperar.",
+        "runOverran": "La ejecución superó su tiempo límite y Polaris la detuvo.",
         "startTimedOut": "La máquina de esta sesión tardó más de {minutes} minutos en arrancar y Polaris dejó de esperar. Envía un mensaje para reintentar.",
         "bootStalled": "El agente no arrancó en {minutes} minutos y Polaris detuvo la sesión. Envía un mensaje para reintentar.",
         "bootStalledStep": "El agente no arrancó en {minutes} minutos y Polaris detuvo la sesión. Envía un mensaje para reintentar. Último paso: {step}",

@@ -26,7 +26,6 @@ vi.mock("@polaris/db", () => ({
         }
     }
 }));
-vi.mock("@/lib/agents/agent-workflow", () => ({ TIMEOUT_MINUTES: 60 }));
 vi.mock("@/lib/api-key-auth", () => ({ authenticateApiKey: async () => null }));
 vi.mock("@/lib/agents/session-service", () => ({ nativeSessionForToken: async () => null }));
 vi.mock("@/lib/polar/access", () => ({ polarAccessFor: async () => ({ use: true }) }));
@@ -59,12 +58,8 @@ import { profileModel } from "@/lib/polar/gateway/call";
 import { isCompatError } from "@/lib/polar/compat/errors";
 import { instanceModelSlug } from "@/lib/agents/repo-model";
 import { mintScopedToken, readScopedToken } from "@/lib/agents/scoped-model-token";
-import {
-    runEndpointFor,
-    runForModelToken,
-    runKeyExpiry,
-    runModelToken
-} from "@/lib/agents/run-model-key";
+import { runKeyExpiry } from "@/lib/agents/run-deadline";
+import { runEndpointFor, runForModelToken, runModelToken } from "@/lib/agents/run-model-key";
 
 const SLUG = instanceModelSlug("chatgpt-plan", "fixture-astra")!;
 const NOW = new Date("2026-12-21T10:00:00Z");
