@@ -282,6 +282,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     /** Festive skin from the theme (see Festival); applied while it is active today. */
     private Festival festival = Festival.NONE;
     private boolean festive;
+    private SeasonSceneView season;
     /** The network pill's festive light: the diya, or the jack-o'-lantern for Halloween. */
     private FestiveLamp lamp;
     private BellDrawable bell;
@@ -545,6 +546,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         wallpaperPlayer = new WallpaperPlayer(this, root, cfg);
         sky = findViewById(R.id.sky);
         sky.setIntensity(cfg.skyIntensity);
+        season = findViewById(R.id.season);
+        // Snow falls only where there is memory and speed to spare; the scene stands still on the smallest TVs.
+        season.setSeason(festive ? festival.name : "", animations && !reducedMotion
+                && !((android.app.ActivityManager) getSystemService(ACTIVITY_SERVICE)).isLowRamDevice());
         glass = findViewById(R.id.glass);
         glass.setStyle(cfg.glassStyle);
         if (festive) glass.setAccent(festival.accentColor());
@@ -795,6 +800,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         grid.addOnScrollListener(new RecyclerView.OnScrollListener() {
             @Override
             public void onScrolled(@NonNull RecyclerView rv, int dx, int dy) {
+                placeSeason();
                 if (!glassShown) return;
                 glassTargetY -= dy;
                 glassScrollShift -= dy;
@@ -1194,6 +1200,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                     // The account's language changed: rebuild in it (an explicit choice on the TV still wins).
                     if (state.localeChanged && resumed && !isFinishing()) recreate();
                     else greetWith(greetingNameNow());
+                    Weather.show(findViewById(R.id.weather));
                 });
                 // An update asked for from Polaris starts the same flow as Update now, once per request.
                 if (state != null && state.updateRequestId != null) SelfUpdateRun.onRequest(this, state.updateRequestId);
@@ -1250,7 +1257,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         SelfUpdateRun.dailyCheck(this);
         watchPrivateDns();
         // A festival that started or ended while Home was in the background: rebuild with or without it.
-        if (festive != festival.active(LocalDate.now())) {
+        if (festive != festival.active(LocalDate.now()) || !festival.name.equals(Config.load(this).festival.name)) {
             recreate();
             return;
         }
@@ -1311,6 +1318,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (showStats) startStats();
         if (gameDay != null) gameDay.start();
         sky.update();
+        season.start();
+        Weather.show(findViewById(R.id.weather));
         wallpaperPlayer.start();
         handler.postDelayed(minuteTick, MINUTE_MS);
         if (festive && lamp != null) {
@@ -1490,6 +1499,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         root.removeCallbacks(showIdleClock);
         endReorder();   // Home or another app while reordering keeps the order so far
         wallpaperPlayer.stop();
+        season.stop();
         stopAmbientAnimation();
         hero.animate().cancel();
         ambient.animate().cancel();
@@ -2068,7 +2078,26 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     }
 
     /** Refits the glass to the focused holder once the grid layout and tile dimensions settle. */
+    /** Stands the season's scene on the dock wherever the dock is now, scrolled or resized. */
+    private void placeSeason() {
+        if (!festive || !dockRow || grid.getChildCount() == 0) return;
+        View tile = grid.getChildAt(0);
+        View card = tile.findViewById(R.id.card);
+        if (card == null) return;
+        int pad = (int) (14 * density);
+        float top = grid.getTop() + tile.getTop() + card.getTop() - pad;
+        for (View up = (View) grid.getParent(); up != root && up != null; up = (View) up.getParent()) top += up.getTop();
+        // Scrolled past the dock, the first tile on screen is another row's.
+        if (grid.getChildAdapterPosition(tile) >= COLUMNS) top = -pad * 100;
+        int[] at = new int[2];
+        btnPolaris.getLocationInWindow(at);
+        int buttons = at[1] + btnPolaris.getHeight();
+        root.getLocationInWindow(at);
+        season.standOn(top, 58 * density, root.getWidth() - 58 * density, buttons - at[1]);
+    }
+
     private void refitGlass() {
+        placeSeason();
         if (isDestroyed() || adapter.appCount() == 0 || libraryFocusPending) return;
         int pos = Math.max(0, Math.min(lastFocused, adapter.appCount() - 1));
         RecyclerView.ViewHolder vh = grid.findViewHolderForAdapterPosition(pos);
@@ -3036,7 +3065,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             else if (hour < 22) res = R.string.good_evening;
             else res = R.string.good_night;
         }
-        String festiveGreeting = festive ? festival.greetingText(getResources()) : "";
+        String festiveGreeting = festive && Season.greets(festival.name, LocalDate.now()) ? festival.greetingText(getResources()) : "";
         if (!festiveGreeting.isEmpty()) {
             greeting.setText(festiveGreeting);
             greeting.setTextColor(liftTowardsWhite(festival.accentColor(), 0.25f));
@@ -3345,9 +3374,27 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
      * Swaps the pill icons for the festival's: a bell for Inputs that swings when focused, a diya for the
      * network whose flame follows the connection, and a marigold for Settings that turns when focused. Halloween
      * has its own: a bat for Inputs that flaps, a jack-o'-lantern whose face glows while online, and a ghost for
-     * Settings that floats up.
+     * Settings that floats up. The winter skins (Christmas, New Year) have fairy lights for the network, the bell
+     * for Inputs, and a tree or a star for Settings.
      */
     private void applyFestiveSkin(TextView inputs, TextView settings) {
+        if (Festival.LUNAR_NEW_YEAR.equals(festival.name)) return;   // its lanterns hang over the dock
+        if (festival.isWinter()) {
+            bell = new BellDrawable(density);
+            FairyLightsDrawable lights = new FairyLightsDrawable(density, festival.isNewYear());
+            WinterIconDrawable icon = new WinterIconDrawable(density,
+                    festival.isNewYear() ? WinterIconDrawable.STAR : WinterIconDrawable.TREE);
+            bell.setReducedMotion(reducedMotion);
+            lights.setReducedMotion(reducedMotion);
+            icon.setReducedMotion(reducedMotion);
+            lamp = lights;
+            setFestiveIcon(inputs, bell);
+            setFestiveIcon(btnWifi, lights);
+            setFestiveIcon(settings, icon);
+            addFocusAction(inputs, bell::ring);
+            addFocusAction(settings, icon::nudge);
+            return;
+        }
         if (festival.isHalloween()) {
             SpookyIconDrawable bat = new SpookyIconDrawable(getResources(), density, SpookyIconDrawable.BAT);
             SpookyIconDrawable ghost = new SpookyIconDrawable(getResources(), density, SpookyIconDrawable.GHOST);
@@ -3399,6 +3446,14 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             root.addView(bats, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             bats.play(16, 2800, () -> root.removeView(bats));
+            return;
+        }
+        if (festival.isWinter()) {
+            boolean newYear = festival.isNewYear();
+            SnowfallView snow = new SnowfallView(this, newYear);
+            root.addView(snow, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            snow.play(newYear ? 80 : 70, newYear ? 2600 : 4200, () -> root.removeView(snow));
             return;
         }
         PetalShowerView shower = new PetalShowerView(this);

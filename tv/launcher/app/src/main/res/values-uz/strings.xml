@@ -114,4 +114,6 @@
     <string name="clock_format_system">Tizim</string>
     <string name="clock_format_12">12 soatlik</string>
     <string name="clock_format_24">24 soatlik</string>
+    <string name="festival_christmas_greeting">Rojdestvo muborak</string>
+    <string name="festival_new_year_greeting">Yangi yil muborak</string>
 </resources>

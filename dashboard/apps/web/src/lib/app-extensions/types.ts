@@ -11,6 +11,7 @@
  * about. Everything here is a type, so this module is shared by core and apps.
  */
 
+import type { SessionUser } from "@/lib/session";
 import type { GamePlayerJoinFrom } from "@/lib/chat/game-server-card";
 import type { ServerNode as AutomationServerNode } from "@/lib/automations/types";
 import type { McpTool } from "@/lib/mcp/protocol";
@@ -188,6 +189,12 @@ export interface CallActivityControls {
 export interface AppExtension {
     /** The catalog id of the app, the one its install row carries. */
     readonly id: string;
+
+    /**
+     * The weather outside this account's home, by the app's own rules of whose
+     * home is whose, or null when it knows none.
+     */
+    readonly outsideWeather?: (user: SessionUser) => Promise<OutsideWeather | null>;
 
     /** The scheduled jobs it runs. They only run while it is installed. */
     readonly jobs?: () => readonly AppJob[];
@@ -1024,6 +1031,27 @@ export interface AppExtension {
         readonly label: Readonly<Record<string, string>>;
         readonly description: Readonly<Record<string, string>>;
     };
+}
+
+/** How the sky is drawn: one drawing and one word each. */
+export type SkyGroup =
+    | "clear"
+    | "partly"
+    | "cloudy"
+    | "fog"
+    | "drizzle"
+    | "rain"
+    | "snow"
+    | "storm";
+
+/** The weather outside one account's home. Temperatures in Celsius. */
+export interface OutsideWeather {
+    /** What they call the place. */
+    readonly place: string;
+    readonly group: SkyGroup;
+    readonly temperature: number;
+    readonly high: number | null;
+    readonly low: number | null;
 }
 
 /** One route of an app's REST API, as the Polaris API reference lists it. */

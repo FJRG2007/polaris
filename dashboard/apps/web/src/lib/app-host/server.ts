@@ -40,6 +40,7 @@ import type {
     AppAutomationsFilter,
     AppDeckAction,
     AppExtension,
+    OutsideWeather,
     AppLanDevice,
     LanAddress,
     AppJob,
@@ -832,6 +833,7 @@ declare module "@polaris/app-host" {
         AppAutomationsFilter: AppAutomationsFilter;
         ApiKeyPrincipal: ApiKeyPrincipal;
         AppExtension: AppExtension;
+        OutsideWeather: OutsideWeather;
         AppLanDevice: AppLanDevice;
         LanAddress: LanAddress;
         AppDeckAction: AppDeckAction;

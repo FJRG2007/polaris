@@ -15,6 +15,7 @@ import { bundleClientUrl, withBundleSlot } from "@/lib/app-bundles/code";
 import { installedExtensions } from "./installed";
 import { findApp } from "@/lib/apps/catalog";
 import { appMayProvide, type BusyEvent, type Locale } from "@polaris/core";
+import type { SessionUser } from "@/lib/session";
 import { isAppInstalled } from "@/lib/apps/install-presence";
 import type { BackupSource } from "@/lib/backups/sources/types";
 import type { GamePortRow, GamePortsPage, GamePortsReading } from "@/lib/apps/port-advice";
@@ -26,6 +27,7 @@ import type {
     AppExtension,
     AppLanDevice,
     LanAddress,
+    OutsideWeather,
     TextTranslationOffer,
     AppFavorite,
     AppJob,
@@ -1131,4 +1133,16 @@ export async function appApiRoutes(): Promise<AppApiRoutes[]> {
         })
     );
     return lists.filter((entry): entry is AppApiRoutes => entry !== null);
+}
+
+/** The weather outside this account's home, from the first app that knows it. */
+export async function appOutsideWeather(user: SessionUser): Promise<OutsideWeather | null> {
+    for (const extension of await installedWith("outsideWeather")) {
+        const weather = await extension.outsideWeather!(user).catch((caught: unknown) => {
+            console.error(`polaris: ${extension.id} could not read the weather:`, caught);
+            return null;
+        });
+        if (weather) return weather;
+    }
+    return null;
 }

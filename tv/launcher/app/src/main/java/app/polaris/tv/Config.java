@@ -44,6 +44,8 @@ final class Config {
     static final String WALLPAPER_CHOICE_KEY = "wallpaper_choice";
     static final String DOCK_OPACITY_KEY = "dock_opacity";
     static final String CLOCK_FORMAT_KEY = "clock_format";
+    /** Minutes without a key on Home before the clock comes up; 0 is never. */
+    static final String IDLE_MINUTES_KEY = "idle_clock_minutes";
     /** Language picked in Launcher settings: a tag, or "" for the TV's. Unset, the theme's locale applies. A theme
      *  change keeps it, since it belongs to whoever watches, not to the look. */
     static final String LANGUAGE_KEY = "language_choice";
@@ -699,18 +701,21 @@ final class Config {
         // An on-TV wallpaper pick overrides the theme: a filename from the wallpapers/
         // collection, or "none". Unset means the theme decides (off by default).
         String wallpaperChoice = choices.getString(WALLPAPER_CHOICE_KEY, null);
-        List<File> chosen = WallpaperRotation.chosen(dir == null ? Collections.emptyList()
-                : WallpaperRotation.images(new File(dir, "wallpapers")), wallpaper, wallpaperChoice);
+        List<File> chosen = WallpaperRotation.chosen(OwnPictures.all(dir), wallpaper, wallpaperChoice);
         if (chosen != null) {
             wallpapers.clear();
             wallpapers.addAll(chosen);
             wallpaper = chosen.isEmpty() ? null : chosen.get(0);
             wallpaperEnabled = !chosen.isEmpty();
         }
-        // A festive skin comes only from a theme; config.xml has no festival. seasonal_skin names one the same way
+        idleClockMinutes = choices.getInt(IDLE_MINUTES_KEY, idleClockMinutes);
+        // A festive skin comes from a theme, or from the time of year; config.xml has no festival. seasonal_skin names one the same way
         // but launchers before it ignore the key, so a theme can carry it without older ones showing the diya skin.
         Festival festival = json == null ? Festival.NONE : Festival.parse(festivalName(json),
                 string(json, "festival_until", ""), string(json, "greeting", ""), string(json, "accent_color", ""));
+        // The theme's own festival wins while it is on; otherwise Home dresses for the season by itself.
+        java.time.LocalDate today = java.time.LocalDate.now();
+        if (!festival.active(today)) festival = Festival.seasonal(Season.now(ctx, today));
 
         return new Config(dock, fillDock, hidden, libraryApps, libraryExcludedApps, liveTv, liveTvAction, liveTvInputId, packageMap(launchActions), packageMap(appLabels),
                 packageMap(appBanners), panelService, panelAction, panelExtra, coocaaSources, inputAction, inputSources, inputUriScheme, Math.max(1, columns),

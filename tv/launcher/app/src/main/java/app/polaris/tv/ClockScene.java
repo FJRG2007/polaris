@@ -57,6 +57,9 @@ final class ClockScene {
     /** One number per decode request: a result whose number is no longer the current one is dropped. Main thread only. */
     private int wallpaperGeneration;
     /** clock_wallpaper with a collection: the pictures, how long each lasts, and how the next one is picked. */
+    /** What stands behind the clock: one of these, a picture's file name, or unset for the theme's. */
+    static final String PICTURE_KEY = "saver_picture", HOME = "home", GLOW = "glow", BLACK = "black";
+
     private List<File> rotation;
     private long rotationMs;
     private long shownMs;
@@ -68,6 +71,7 @@ final class ClockScene {
         @Override
         public void run() {
             moveClock();
+            Weather.show(content.findViewById(R.id.dreamWeather));
             shiftGlow();
             advanceWallpaper();
             handler.postDelayed(this, MOVE_MS);
@@ -89,6 +93,7 @@ final class ClockScene {
     }
 
     void start() {
+        Weather.show(content.findViewById(R.id.dreamWeather));
         content.setAlpha(0f);
         content.post(() -> {
             placeClock();
@@ -121,7 +126,22 @@ final class ClockScene {
         } catch (RuntimeException e) {
             return;
         }
-        if (!cfg.clockWallpaper) {
+        // The background picked in Launcher settings, or what the theme says.
+        String pick = ctx.getSharedPreferences(Config.SETTINGS_NAME, Context.MODE_PRIVATE).getString(PICTURE_KEY, "");
+        wallpaperShade = (cfg.clockWallpaperDim * 255 / 100) << 24;
+        wallpaperRes = ctx.getResources();
+        if (GLOW.equals(pick)) return;
+        if (BLACK.equals(pick)) {
+            wallpaperShown = true;   // also stops the glow's color cycle
+            ambient.setBackground(null);
+            return;
+        }
+        File own = pick.isEmpty() || HOME.equals(pick) ? null : WallpaperRotation.find(OwnPictures.all(Config.dir(ctx)), pick);
+        if (own != null) {
+            wallpaperFile = own;
+            return;
+        }
+        if (!cfg.clockWallpaper && !HOME.equals(pick)) {
             // clock_glow false: plain black behind the clock (OLED); the clock itself still moves every minute.
             if (!cfg.clockGlow) {
                 wallpaperShown = true;   // also stops the glow's colour cycle
@@ -149,8 +169,6 @@ final class ClockScene {
             latitude = moods.isEmpty() ? "" : ctx.getString(R.string.latitude);
             longitude = moods.isEmpty() ? "" : ctx.getString(R.string.longitude);
         }
-        wallpaperShade = (cfg.clockWallpaperDim * 255 / 100) << 24;
-        wallpaperRes = ctx.getResources();
     }
 
     private void loadWallpaper() {

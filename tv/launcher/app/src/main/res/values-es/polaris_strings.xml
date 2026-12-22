@@ -108,4 +108,37 @@
     <string name="catalog_why_refused">el tema tiene archivos que Polaris TV no lee.</string>
     <string name="catalog_why_unreachable">la descarga se detuvo. Vuelve a intentarlo.</string>
     <string name="language_account">El de tu cuenta (%1$s)</string>
+    <!-- Launcher settings: groups, the season and the screensaver. -->
+    <string name="weather_row">El tiempo fuera</string>
+    <string name="weather_note">En Inicio y en el salvapantallas, para la casa puesta en tu Polaris</string>
+    <string name="sky_clear">Despejado</string>
+    <string name="sky_partly">Algo nublado</string>
+    <string name="sky_cloudy">Nublado</string>
+    <string name="sky_fog">Niebla</string>
+    <string name="sky_drizzle">Llovizna</string>
+    <string name="sky_rain">Lluvia</string>
+    <string name="sky_snow">Nieve</string>
+    <string name="sky_storm">Tormenta</string>
+    <string name="settings_home">Pantalla de inicio</string>
+    <string name="settings_look">Aspecto</string>
+    <string name="settings_screensaver">Salvapantallas</string>
+    <string name="settings_people">Cuenta y perfiles</string>
+    <string name="settings_system">Sistema</string>
+    <string name="season_row">Look de temporada</string>
+    <string name="season_note">Nieve y muñecos de nieve en Navidad, calabazas en Halloween, cada uno en sus fechas</string>
+    <string name="festival_lunar_new_year_greeting">Feliz Año Nuevo Lunar</string>
+    <string name="saver_after">Empieza tras</string>
+    <string name="saver_never">Nunca</string>
+    <string name="saver_minutes">%1$d min</string>
+    <string name="saver_after_note">Cuando nadie toca el mando en Inicio</string>
+    <string name="saver_picture">Fondo</string>
+    <string name="saver_picture_home">El mismo que en Inicio</string>
+    <string name="saver_picture_glow">Brillo suave</string>
+    <string name="saver_picture_black">Negro</string>
+    <string name="saver_try">Verlo ahora</string>
+    <string name="saver_system">Usarlo también fuera de Inicio</string>
+    <string name="saver_system_note">Elige Reloj como salvapantallas de la TV</string>
+    <string name="picture_add">Añadir una imagen de esta TV</string>
+    <string name="picture_added">Imagen añadida</string>
+    <string name="picture_failed">No se pudo leer ese archivo como imagen.</string>
 </resources>

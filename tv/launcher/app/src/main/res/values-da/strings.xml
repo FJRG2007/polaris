@@ -17,6 +17,8 @@
     <string name="good_forenoon">God formiddag</string>
     <string name="good_night">God nat</string>
     <string name="festival_dussehra_greeting">Glædelig Dussehra</string>
+    <string name="festival_christmas_greeting">Glædelig jul</string>
+    <string name="festival_new_year_greeting">Godt nytår</string>
     <string name="festival_diwali_greeting">Glædelig Diwali</string>
     <string name="festival_halloween_greeting">Glædelig halloween</string>
     <string name="ethernet">Ethernet</string>
