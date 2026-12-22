@@ -79,7 +79,7 @@ function* sources(directory: string): Generator<string> {
         const path = join(directory, entry.name);
         if (entry.isDirectory()) {
             if (entry.name !== "node_modules") yield* sources(path);
-        } else if (/\.tsx?$/.test(entry.name)) yield path;
+        } else if (/\.tsx?$/.test(entry.name) && !/\.test\.tsx?$/.test(entry.name)) yield path;
     }
 }
 

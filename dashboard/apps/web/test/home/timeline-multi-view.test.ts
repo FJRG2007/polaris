@@ -8,6 +8,11 @@ import * as model from "@polaris-app/places/src/lib/timeline-model";
 import { parseAdjustments, NO_ADJUSTMENTS } from "@/components/view-adjustments";
 
 vi.mock("@polaris/db", () => ({ prisma: {} }));
+vi.mock("@polaris/app-host", () => ({
+    host: { appsInstallPresence: { isAppInstalled: async () => false } }
+}));
+vi.mock("@polaris-app/places/src/lib/events", () => ({ recordDetection: async () => null }));
+vi.mock("@polaris-app/places/src/lib/cameras", () => ({}));
 
 const { signatureOf } = await import("@polaris-app/places/src/lib/watcher");
 
