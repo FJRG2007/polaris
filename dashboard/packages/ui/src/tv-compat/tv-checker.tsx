@@ -12,6 +12,7 @@ import { Badge } from "../components/badge";
 import { Input } from "../components/input";
 import { publicDocHref } from "../lib/public-docs";
 import * as tv from "@polaris/core/tv-compat";
+import { searchItems, type SearchField } from "@polaris/core";
 import { Button } from "../components/button";
 import { Select } from "../components/select";
 import { useLocale, useTranslations } from "../i18n";
@@ -35,6 +36,15 @@ export const TV_GUIDE_SLUGS: Readonly<Record<TvGuide, string>> = {
 const PAGE = 24;
 /** Brand chips shown beside "All"; the search reaches every other brand. */
 const BRAND_CHIPS = 14;
+/** Connected TVs drawn before "Show more". */
+const OWN_SHOWN = 4;
+/** Other TVs of a brand offered when the model typed is not listed. */
+const NEAR_SHOWN = 6;
+
+const OWN_FIELDS: readonly SearchField<tv.OwnTv>[] = [
+    { text: (one) => one.name },
+    { text: (one) => [one.model, one.place], weight: 0.8 }
+];
 
 const TIER_GUIDE: Readonly<Record<tv.TvTier, TvGuide>> = {
     full: "setup",
@@ -56,9 +66,12 @@ function useDate() {
     }, [locale]);
 }
 
+/** Drawn beside a result or an answer; `own` is the connected TV it is for, when it is one. */
+export type TvAction = (tier: tv.TvTier, platform: tv.TvPlatform, own?: tv.OwnTv) => ReactNode;
+
 interface Links {
     readonly guideHref: (guide: TvGuide) => string;
-    readonly action?: (tier: tv.TvTier, platform: tv.TvPlatform) => ReactNode;
+    readonly action?: TvAction;
 }
 
 function GuideLink({ href, children }: { href: string; children: ReactNode }) {
@@ -173,6 +186,97 @@ function ModelRow({ model, links }: { model: tv.TvModel; links: Links }) {
     );
 }
 
+/** A TV already connected to this Polaris, with what it can take. */
+function OwnTvRow({ own, links }: { own: tv.OwnTv; links: Links }) {
+    const t = useTranslations("tvCompat");
+    const answer = tv.ownTvAnswer(tv.TV_MODELS, own);
+    const about = [own.model, own.place].filter(Boolean).join(" - ");
+    return (
+        <li className="flex min-w-0 flex-col gap-2 rounded-lg border border-border p-3">
+            <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
+                <a
+                    href={own.href}
+                    className="min-w-0 break-words font-medium underline-offset-2 hover:underline"
+                >
+                    {own.name}
+                </a>
+                {answer ? <TierBadge tier={answer.tier} /> : null}
+            </div>
+            {about ? (
+                <p className="min-w-0 break-words text-sm text-muted-foreground">{about}</p>
+            ) : null}
+            <p className="text-sm">
+                {answer ? t(`tiers.${answer.tier}.summary`) : t("own.unknown")}
+            </p>
+            {answer ? (
+                <>
+                    <Quirks ids={answer.quirks} />
+                    <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
+                        <GuideLink href={links.guideHref(TIER_GUIDE[answer.tier])}>
+                            {t(`guides.${TIER_GUIDE[answer.tier]}`)}
+                        </GuideLink>
+                        {links.action?.(answer.tier, answer.platform, own)}
+                    </div>
+                </>
+            ) : null}
+        </li>
+    );
+}
+
+function OwnTvs({
+    own,
+    query,
+    links
+}: {
+    own: readonly tv.OwnTv[];
+    query: string;
+    links: Links;
+}) {
+    const t = useTranslations("tvCompat");
+    const [all, setAll] = useState(false);
+    const found = useMemo(() => searchItems(own, query, OWN_FIELDS), [own, query]);
+    if (found.length === 0) return null;
+    const apps = [...new Set(found.map((one) => one.app))].join(", ");
+    return (
+        <section aria-labelledby="tv-own-title" className="flex min-w-0 flex-col gap-2">
+            <h3 id="tv-own-title" className="font-medium">
+                {t("own.title")}
+            </h3>
+            <p className="text-xs text-muted-foreground">{t("own.from", { app: apps })}</p>
+            <ul className="grid grid-cols-1 min-w-0 gap-2 lg:grid-cols-2">
+                {(all ? found : found.slice(0, OWN_SHOWN)).map((one) => (
+                    <OwnTvRow key={one.id} own={one} links={links} />
+                ))}
+            </ul>
+            {!all && found.length > OWN_SHOWN ? (
+                <Button variant="outline" className="self-start" onClick={() => setAll(true)}>
+                    {t("search.showMore")}
+                </Button>
+            ) : null}
+        </section>
+    );
+}
+
+/** What a search that found nothing shows instead of nothing. */
+function Unlisted({ query, links }: { query: string; links: Links }) {
+    const t = useTranslations("tvCompat");
+    const near = useMemo(() => tv.nearestTvs(tv.TV_MODELS, query), [query]);
+    return (
+        <>
+            <p className="min-w-0 break-words text-sm">
+                {near ? t(`unlisted.${near.by}`, { name: near.name }) : t("unlisted.none")}
+            </p>
+            {near ? (
+                <ul className="grid grid-cols-1 min-w-0 gap-2 lg:grid-cols-2">
+                    {near.models.slice(0, NEAR_SHOWN).map((model) => (
+                        <ModelRow key={model.id} model={model} links={links} />
+                    ))}
+                </ul>
+            ) : null}
+        </>
+    );
+}
+
 /** The answer for a TV that is not listed, from what its About screen says. */
 export function TvMissing({ links }: { links: Links }) {
     const t = useTranslations("tvCompat");
@@ -233,6 +337,7 @@ export function TvMissing({ links }: { links: Links }) {
 export function TvChecker({
     guideHref,
     action,
+    own = [],
     initialQuery = "",
     heading = true
 }: {
@@ -240,7 +345,9 @@ export function TvChecker({
     guideHref?: (guide: TvGuide) => string;
     /** Drawn beside a result or an answer, such as an install button for a tier that has one;
      *  `platform` is the TV's, so the install can name its own menus. */
-    action?: (tier: tv.TvTier, platform: tv.TvPlatform) => ReactNode;
+    action?: TvAction;
+    /** The TVs the reader already has connected, drawn above the search. */
+    own?: readonly tv.OwnTv[];
     initialQuery?: string;
     /** Whether the title and the tier cards are drawn above the search. */
     heading?: boolean;
@@ -272,6 +379,7 @@ export function TvChecker({
                     <TierCards />
                 </>
             ) : null}
+            <OwnTvs own={own} query={query} links={links} />
             <div className="flex min-w-0 flex-col gap-2">
                 <label htmlFor="tv-compat-search" className="text-sm font-medium">
                     {t("search.label")}
@@ -334,7 +442,9 @@ export function TvChecker({
                             <ModelRow key={model.id} model={model} links={links} />
                         ))}
                     </ul>
-                ) : null}
+                ) : (
+                    <Unlisted query={query} links={links} />
+                )}
                 {found.length > shown ? (
                     <div className="flex min-w-0 flex-wrap items-center gap-3">
                         <Button variant="outline" onClick={() => setShown(shown + PAGE)}>

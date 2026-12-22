@@ -8,7 +8,7 @@
 
 import type { ReactNode } from "react";
 import { I18nContext } from "../../src/i18n";
-import { TV_MODELS } from "@polaris/core/tv-compat";
+import { TV_MODELS, type OwnTv } from "@polaris/core/tv-compat";
 import { afterEach, describe, expect, it } from "vitest";
 import { TvChecker, TvPrivacyGuide } from "../../src/tv-compat/tv-checker";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
@@ -64,6 +64,59 @@ describe("TvChecker", () => {
         expect(within(missing).getByText(en.tiers.network.summary)).toBeTruthy();
         expect(within(missing).getByText(en.quirks["android-too-old"])).toBeTruthy();
         expect(within(missing).queryByRole("button", { name: "Install here" })).toBeNull();
+    });
+
+    it("offers the same series when only another size is listed", () => {
+        render(inLocale("en-US", <TvChecker action={install} />));
+        fireEvent.change(screen.getByLabelText(en.search.label), {
+            target: { value: " TCL 98RM7L" }
+        });
+        const results = screen.getByRole("region", { name: en.search.results });
+        expect(within(results).getByText(/The RM7L series is/)).toBeTruthy();
+        expect(within(results).getByText(/TCL 85RM7L/)).toBeTruthy();
+        expect(within(results).getByRole("button", { name: "Install here" })).toBeTruthy();
+    });
+
+    it("draws the connected TVs first, with what each can take", () => {
+        const one = (id: string, over: Partial<OwnTv>): OwnTv => ({
+            id,
+            name: `TV ${id}`,
+            model: null,
+            platform: null,
+            place: null,
+            address: null,
+            app: "Places",
+            href: `/places/devices?device=${id}`,
+            ...over
+        });
+        const own = [
+            one("a", { model: "98RM7L", platform: "android-tv", place: "Home" }),
+            one("b", { platform: "roku" }),
+            one("c", {})
+        ];
+        const asked: unknown[] = [];
+        render(
+            inLocale(
+                "en-US",
+                <TvChecker
+                    own={own}
+                    action={(tier, platform, picked) => {
+                        if (picked) asked.push([picked.id, tier, platform]);
+                        return install(tier);
+                    }}
+                />
+            )
+        );
+        const mine = screen.getByRole("region", { name: en.own.title });
+        expect(within(mine).getByText("Connected in Places")).toBeTruthy();
+        expect(within(mine).getByText("98RM7L - Home")).toBeTruthy();
+        expect(within(mine).getAllByRole("button", { name: "Install here" })).toHaveLength(1);
+        expect(within(mine).getByText(en.own.unknown)).toBeTruthy();
+        // The series on the list says which of the two systems it is.
+        expect(asked).toContainEqual(["a", "full", "google-tv"]);
+        expect(asked).toContainEqual(["b", "network", "roku"]);
+        fireEvent.change(screen.getByLabelText(en.search.label), { target: { value: "sony" } });
+        expect(screen.queryByRole("region", { name: en.own.title })).toBeNull();
     });
 
     it("narrows to a brand from its chip", () => {
