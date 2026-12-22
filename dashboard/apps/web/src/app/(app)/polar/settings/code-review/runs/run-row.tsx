@@ -230,10 +230,26 @@ export function RunRow({
                 </a>
                 <p className={cn(settingType.hint, "truncate")} title={run.repoFullName}>
                     {agentWord(t, "trigger", run.trigger)} · {run.repoFullName}
+                    {/* Where the model's own column does not fit. */}
+                    <span className="xl:hidden">
+                        {" · "}
+                        {run.accountName ? `${run.model}, ${run.accountName}` : run.model}
+                    </span>
                 </p>
                 {cause && !nested ? (
                     <p className={cn(settingType.small, "break-words text-danger")}>{cause}</p>
                 ) : null}
+                {/* A phone has no room for the columns, so what they say is here. */}
+                <div
+                    className={cn(
+                        settingType.hint,
+                        "mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-2 sm:hidden"
+                    )}
+                >
+                    <RunState state={run.state} />
+                    <RelativeTime iso={run.createdAt} />
+                    {cause && !nested ? <FixButton run={run} actions={actions} /> : null}
+                </div>
                 {open && details ? (
                     <div className="mt-2 flex min-w-0 flex-col gap-2">
                         <GateSteps steps={run.gateSteps} />
@@ -268,7 +284,7 @@ export function RunRow({
                     </span>
                 )}
             </Cell>
-            <td className="whitespace-nowrap px-3 py-2">
+            <td className="hidden whitespace-nowrap px-3 py-2 sm:table-cell">
                 <RunState state={run.state} />
             </td>
             <Cell className="hidden sm:table-cell">
@@ -292,7 +308,11 @@ export function RunRow({
             </Cell>
             <td className={cn(ACTIONS_CELL, "align-top")}>
                 <div className={ACTIONS_ROW}>
-                    {cause && !nested ? <FixButton run={run} actions={actions} /> : null}
+                    {cause && !nested ? (
+                        <span className="hidden sm:inline-flex">
+                            <FixButton run={run} actions={actions} />
+                        </span>
+                    ) : null}
                     {showAgain || (nested && again) ? (
                         <IconAction
                             label={t("runs.fix.retry")}

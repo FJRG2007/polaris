@@ -50,7 +50,7 @@ export function needsWorkflowFile(execution: AgentExecution): boolean {
 export const AGENT_EXECUTION_LABELS: Record<AgentExecution, string> = {
     actions: "GitHub Actions",
     runners: "Polaris runners",
-    server: "Polaris server"
+    server: "This server"
 };
 
 /** What each choice actually does, in the terms that decide between them. */

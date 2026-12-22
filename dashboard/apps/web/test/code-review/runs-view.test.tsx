@@ -88,6 +88,7 @@ describe("the runs", () => {
         expect(screen.getByText("This server")).toBeTruthy();
         expect(screen.getByText("3 min 12 sec")).toBeTruthy();
         expect(screen.getByText("Work key")).toBeTruthy();
+        expect(screen.getAllByText("Succeeded").length).toBeGreaterThan(0);
     });
 
     it("folds the same failure into one sentence with its fix, the message kept apart", async () => {

@@ -889,7 +889,7 @@
         "search": "Busca por título, número o repositorio",
         "searchRepos": "Buscar repositorios",
         "noRepo": "Ningún repositorio coincide",
-        "allRepos": "Todos",
+        "allRepos": "Todos los repos",
         "noMatch": "Nada coincide",
         "pull": "Pull request",
         "issue": "Issue",
@@ -905,7 +905,7 @@
             "actions": "Acciones"
         },
         "filter": {
-            "all": "Todas",
+            "all": "Todo estado",
             "active": "En curso",
             "succeeded": "Correctas",
             "failed": "Fallidas",

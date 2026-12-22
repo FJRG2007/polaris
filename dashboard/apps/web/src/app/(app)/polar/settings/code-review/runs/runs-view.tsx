@@ -183,7 +183,7 @@ export function RunsView({
     const columns = [
         { label: t("runs.column.run"), className: "w-full max-w-0" },
         { label: t("runs.ranOn"), className: "hidden whitespace-nowrap lg:table-cell" },
-        { label: t("runs.state"), className: "whitespace-nowrap" },
+        { label: t("runs.state"), className: "hidden whitespace-nowrap sm:table-cell" },
         { label: t("runs.column.when"), className: "hidden whitespace-nowrap sm:table-cell" },
         { label: t("runs.column.took"), className: "hidden whitespace-nowrap md:table-cell" },
         { label: t("runs.column.model"), className: "hidden whitespace-nowrap xl:table-cell" },
