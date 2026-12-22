@@ -103,16 +103,34 @@ export function wakeOnLan(address: string, ports: WakePorts = LAN): Promise<Woke
     return attempt;
 }
 
+/** `work`, or `otherwise` once `ms` have passed. */
+function within<T>(work: Promise<T>, ms: number, otherwise: T, late?: (value: T) => void) {
+    return new Promise<T>((resolve, reject) => {
+        let over = false;
+        const timer = setTimeout(() => {
+            over = true;
+            resolve(otherwise);
+        }, ms);
+        work.then((value) => {
+            clearTimeout(timer);
+            if (over) late?.(value);
+            else resolve(value);
+        }, reject);
+    });
+}
+
 async function wake(address: string, ports: WakePorts): Promise<Woken> {
-    const started = ports.now();
+    const deadline = ports.now() + WAKE_WINDOW_MS;
+    const left = () => Math.max(0, deadline - ports.now());
     const beacon = await ports.probe(address);
     let held: Knock | null = null;
     let gap = WAKE_POLL_MS;
     let awake = false;
     for (;;) {
-        held ??= await ports.knock(address);
-        awake = await ports.streaming(address);
-        if (awake || ports.now() - started + gap >= WAKE_WINDOW_MS) break;
+        // Every attempt is cut at the deadline, not only the pauses between them.
+        held ??= await within(ports.knock(address), left(), null, (late) => late?.close());
+        awake = await within(ports.streaming(address), left(), false);
+        if (awake || left() <= gap) break;
         await ports.pause(gap);
         gap = Math.min(gap * 2, WAKE_POLL_CAP_MS);
     }

@@ -126,6 +126,18 @@ describe("waking a camera", () => {
         expect(Math.max(...fake.pauses)).toBeLessThanOrEqual(4000);
     });
 
+    it("cuts an attempt that would run past the window", async () => {
+        vi.useFakeTimers();
+        const fake = fakePorts(Number.POSITIVE_INFINITY);
+        const woken = wakeOnLan("10.0.0.4", {
+            ...fake.ports,
+            now: Date.now,
+            knock: () => new Promise(() => undefined)
+        });
+        await vi.advanceTimersByTimeAsync(WAKE_WINDOW_MS);
+        await expect(woken).resolves.toMatchObject({ awake: false });
+    });
+
     it("wakes once for viewers opening it together", async () => {
         const fake = fakePorts(0);
         await Promise.all([

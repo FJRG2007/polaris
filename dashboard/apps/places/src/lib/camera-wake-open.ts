@@ -33,8 +33,10 @@ export async function wakeForViewing(installedAppId: string, camera: RoutedCamer
         const stored = canonicalMac(row.hardwareAddress);
         const seen = canonicalMac(beacon?.mac);
         if (seen && !stored) {
-            await prisma.camera.update({
-                where: { id: camera.id },
+            // Matched on the address too: one edited while the wake ran is
+            // another unit, and this MAC is not its own.
+            await prisma.camera.updateMany({
+                where: { id: camera.id, address: row.address, hardwareAddress: null },
                 data: { hardwareAddress: seen }
             });
             return;

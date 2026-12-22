@@ -31,7 +31,7 @@ export const UNEXPLAINED =
 /** What is said when a battery camera did not answer at all. Not an error: the
  *  camera sleeps between uses and its radio takes a few seconds to come back. */
 export const BATTERY_ASLEEP =
-    "The camera is asleep or out of reach and did not wake. Check its battery and Wi-Fi signal, and that the Tapo app shows the same address, then try again.";
+    "The camera is asleep or out of reach and did not wake. Check its battery and Wi-Fi signal, and that its address has not changed, then try again.";
 
 /** The relay failing to reach a camera at all, as opposed to the camera
  *  refusing it. */

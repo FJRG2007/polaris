@@ -375,7 +375,7 @@
         "tapo-battery": {
             "label": "TP-Link Tapo (batería, sin RTSP)",
             "method": "Protocolo propio de TP-Link",
-            "note": "Para las que llevan batería (C400, C410, C420, C425, D230), que no publican RTSP se configuren como se configuren. Pasan casi todo el tiempo dormidas y mientras tanto no responden a nada: se despiertan con su propio movimiento o cuando alguien las abre. Al abrirlas en Polaris se despiertan por tu red, sin hub, así que trátalas como cámaras que consultas de vez en cuando, no como cámaras que siempre están ahí."
+            "note": "Para las que llevan batería (C400, C410, C420, C425, D230), que no publican RTSP se configuren como se configuren. Pasan casi todo el tiempo dormidas y mientras tanto no responden a nada: se despiertan con su propio movimiento o cuando alguien las abre. Al abrirlas en Polaris se despiertan por tu red, sin hub, si este servidor llega a ellas directamente, así que trátalas como cámaras que consultas de vez en cuando, no como cámaras que siempre están ahí."
         },
         "tapo-cloud": {
             "label": "TP-Link Tapo (contraseña de Tapo)",
@@ -389,7 +389,7 @@
         }
     },
     "viewer": {
-        "asleep": "La cámara no se ha despertado. Comprueba la batería y la señal Wi-Fi, y que la app Tapo muestre la misma dirección, y vuelve a intentarlo.",
+        "asleep": "La cámara no se ha despertado. Comprueba la batería y la señal Wi-Fi, y que su dirección no haya cambiado, y vuelve a intentarlo.",
         "fullscreen": "Pantalla completa",
         "leaveFullscreen": "Salir de pantalla completa",
         "mute": "Silenciar",
