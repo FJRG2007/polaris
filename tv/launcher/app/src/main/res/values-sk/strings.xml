@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="festival_christmas_greeting">Veselé Vianoce</string>
+    <string name="festival_new_year_greeting">Šťastný nový rok</string>
     <string name="app_name">Domov</string>
     <string name="inputs">Vstupy</string>
     <string name="wifi">Wi-Fi</string>
@@ -30,7 +32,7 @@
     <string name="vpn">VPN</string>
     <string name="vpn_off">VPN vypnutá</string>
     <string name="home_settings">Vybrať predvolenú domovskú obrazovku</string>
-    <string name="home_settings_help">Vyberte pôvodnú domovskú obrazovku, ak už nechcete používať CleanYourTV ako Domov, alebo CleanYourTV, ak sa chcete vrátiť. Pôvodný spúšťač musí byť zapnutý a televízor musí ponúkať výber domovskej obrazovky; ak bol vypnutý, najprv spustite skript na obnovenie.</string>
+    <string name="home_settings_help">Vyberte pôvodnú domovskú obrazovku, ak už nechcete používať Polaris TV ako Domov, alebo Polaris TV, ak sa chcete vrátiť. Pôvodný spúšťač musí byť zapnutý a televízor musí ponúkať výber domovskej obrazovky; ak bol vypnutý, najprv spustite skript na obnovenie.</string>
     <string name="launcher_settings">Nastavenia spúšťača</string>
     <string name="native_settings">Systémové nastavenia</string>
     <string name="columns_label">Aplikácií v riadku</string>

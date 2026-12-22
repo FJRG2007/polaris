@@ -19,6 +19,8 @@
     <string name="festival_dussehra_greeting">Καλό Ντουσέρα</string>
     <string name="festival_diwali_greeting">Καλό Ντιβάλι</string>
     <string name="festival_halloween_greeting">Καλό Χάλογουιν</string>
+    <string name="festival_christmas_greeting">Καλά Χριστούγεννα</string>
+    <string name="festival_new_year_greeting">Καλή Χρονιά</string>
     <string name="ethernet">Ethernet</string>
     <string name="offline">Εκτός σύνδεσης</string>
     <string name="not_available">Δεν είναι διαθέσιμο σε αυτή την TV</string>
@@ -45,7 +47,7 @@
     <string name="vpn">VPN</string>
     <string name="vpn_off">VPN ανενεργό</string>
     <string name="home_settings">Επιλογή αρχικής οθόνης</string>
-    <string name="home_settings_help">Επιλέξτε την αρχική οθόνη της συσκευής για να σταματήσετε να χρησιμοποιείτε το CleanYourTV ή επιλέξτε το CleanYourTV για να επιστρέψετε. Η αρχική οθόνη της συσκευής πρέπει να είναι ενεργοποιημένη και η TV να διαθέτει επιλογή αρχικής οθόνης. Αν την απενεργοποιήσατε, εκτελέστε πρώτα το σενάριο επαναφοράς.</string>
+    <string name="home_settings_help">Επιλέξτε την αρχική οθόνη της συσκευής για να σταματήσετε να χρησιμοποιείτε το Polaris TV ή επιλέξτε το Polaris TV για να επιστρέψετε. Η αρχική οθόνη της συσκευής πρέπει να είναι ενεργοποιημένη και η TV να διαθέτει επιλογή αρχικής οθόνης. Αν την απενεργοποιήσατε, εκτελέστε πρώτα το σενάριο επαναφοράς.</string>
     <string name="launcher_settings">Ρυθμίσεις εκκίνησης</string>
     <string name="native_settings">Ρυθμίσεις συστήματος</string>
     <string name="columns_label">Εφαρμογές ανά σειρά</string>

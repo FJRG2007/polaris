@@ -112,7 +112,9 @@ describe("the state a TV reads", () => {
             unread: 4,
             alerts: 1,
             updateRequest: null,
-            desired: null
+            desired: null,
+            weather: SNOW,
+            season: { calendar: { winter: { enabled: true } } }
         });
         expect(counted).toContainEqual({ userId: "user-1", readAt: null });
     });
