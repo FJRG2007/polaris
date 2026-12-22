@@ -3,10 +3,11 @@
  * it is let back in without anyone doing anything. Pure.
  *
  * The router holds all of it. The drop's own key names the minute it ends, and a
- * one-shot scheduler on the router takes the drop away at that minute, so it ends
- * with Polaris down and nothing is kept that could disagree with the router. A
- * router that was off at that minute misses its scheduler; the policies' pass and
- * every later write take away a drop whose time has passed.
+ * scheduler on the router takes the drop and itself away at that minute, so it ends
+ * with Polaris down and nothing is kept that could disagree with the router. It
+ * repeats every minute until it has run: a router that was off at that minute ends it
+ * once it is back. The policies' pass and every later write also take away a drop
+ * whose time has passed.
  *
  * Times are the router's own clock, to the minute.
  */
@@ -72,7 +73,7 @@ export function timeoutRecords({ mac, end }: Timeout): OwnedRecord[] {
                 name,
                 "start-date": at.date,
                 "start-time": at.time,
-                interval: "0s",
+                interval: "1m",
                 "on-event": [
                     `/ip firewall raw remove [find where comment="polaris:${key}"]`,
                     `:do { /ipv6 firewall raw remove [find where comment="polaris:${twin}"] } on-error={}`,

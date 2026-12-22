@@ -16,7 +16,7 @@ import * as merge from "./merge";
 import * as rules from "./rules";
 import { timeoutsIn } from "./timeouts";
 import { timeoutSchema } from "./shapes";
-import { dropFromWifi, refuseOnWifi } from "./wifi-access";
+import { dropFromWifi, isControllerRefusal, refuseOnWifi } from "./wifi-access";
 import type { Transport } from "../transport";
 import { isHostOf } from "@/lib/vpn/networks";
 import { nativeView } from "../inform/service";
@@ -61,6 +61,9 @@ export const fixedSchema = target.extend({
 });
 
 export type ChangeOutcome = "unchanged" | "applied";
+
+/** `wifiMissed`: done on the router, but a Wi-Fi controller did not take its part. */
+export type BlockOutcome = ChangeOutcome | "wifiMissed";
 
 const LISTS_AT_ONCE = 8;
 
@@ -226,17 +229,19 @@ export async function changeRules(
 /**
  * Drops everything the device sends through the router and keeps it off the Wi-Fi of
  * every controller, or lets it through and join again. The router's rule is what a
- * block stands on: a controller that does not answer never stops one. Taking it off
- * asks the controllers first, so a device is never shown as free while a controller
- * still turns it away: it stays blocked, and trying again finishes it.
+ * block stands on: a controller that fails never stops one, and the outcome says so.
+ * Taking it off asks the controllers first, and one that does not answer leaves the
+ * device blocked, to finish by trying again. One that says no would say it every time,
+ * so the router's rule still goes and the outcome says the Wi-Fi did not follow.
  */
 export async function setBlocked(
     input: unknown,
     transport?: Transport,
     selfIp?: string | null
-): Promise<ChangeOutcome> {
+): Promise<BlockOutcome> {
     const parsed = blockSchema.parse(input);
     const stored = await findRouter(parsed.routerId);
+    let wifiMissed = false;
     if (parsed.blocked) {
         const client = await deviceOf(parsed.routerId, parsed.mac, transport);
         await refuseProtected(client, stored.host);
@@ -245,7 +250,8 @@ export async function setBlocked(
         try {
             await refuseOnWifi(parsed.mac, false, transport);
         } catch (error) {
-            throw refusalFrom(error);
+            if (!isControllerRefusal(error)) throw refusalFrom(error);
+            wifiMissed = true;
         }
     }
     const outcome = await changeRules(
@@ -256,8 +262,9 @@ export async function setBlocked(
     if (parsed.blocked)
         await refuseOnWifi(parsed.mac, true, transport).catch((error: unknown) => {
             console.error("polaris: a blocked device could not be kept off the Wi-Fi:", error);
+            wifiMissed = true;
         });
-    return outcome;
+    return wifiMissed ? "wifiMissed" : outcome;
 }
 
 /** Sends the device away for so many minutes, or lets it back in before its time. */

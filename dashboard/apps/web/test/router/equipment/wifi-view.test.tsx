@@ -92,6 +92,7 @@ vi.mock("@/app/(app)/router/equipment/actions", () => ({
         passwordsKept: readKept
     })),
     readWanPlanAction: vi.fn(async () => ({ wan: { lines: [] } })),
+    listApGroupsAction: vi.fn(async () => ({ groups: [] })),
     applyNetworkPlanAction: (input: unknown) => applied(input)
 }));
 
@@ -507,6 +508,56 @@ describe("the row menu", () => {
         const added = sentPlan(0).networks.at(-1)!;
         expect(added.wifi?.ssid).toBe("Home Wi-Fi 2");
         expect(JSON.stringify(applied.mock.calls[0]![0])).toContain("a long enough one");
+    });
+
+    const importing = async (text: string) => {
+        open();
+        const trigger = await screen.findByRole("button", { name: "Import and export" });
+        fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+        fireEvent.click(await screen.findByRole("menuitem", { name: "Import" }));
+        const dialog = await screen.findByRole("dialog");
+        fireEvent.change(dialog.querySelector('input[type="file"]')!, {
+            target: {
+                files: [Object.assign(new File([text], "wifi.json"), { text: async () => text })]
+            }
+        });
+        return dialog;
+    };
+
+    it("warns of a portal and access point groups that do not come in", async () => {
+        const guests = {
+            ...GUESTS,
+            portal: { mode: "codes" },
+            wifi: { ...GUESTS.wifi!, apGroups: ["floor1"] }
+        };
+        const dialog = await importing(wifiFileText([guests] as never));
+        expect(await within(dialog).findByText(/Its guest portal is not in the file/)).toBeTruthy();
+        expect(await within(dialog).findByText(/every access point will broadcast it/)).toBeTruthy();
+    });
+
+    it("draws only part of a file of hundreds of networks", async () => {
+        const many = Array.from({ length: 400 }, (_, index) => ({
+            ...HOME,
+            vlan: 100 + index,
+            cidr: `10.${100 + (index >> 8)}.${index % 256}.0/24`,
+            gateway: `10.${100 + (index >> 8)}.${index % 256}.1`,
+            wifi: { ...HOME.wifi!, ssid: `Room ${index}` }
+        }));
+        const dialog = await importing(wifiFileText(many as never));
+        expect(await within(dialog).findByText("Room 0")).toBeTruthy();
+        expect(within(dialog).getByRole("button", { name: "Import 400 networks" })).toBeTruthy();
+        expect(within(dialog).getAllByRole("listitem").length).toBeLessThan(60);
+    });
+
+    it("cannot export an imported network the router refused", async () => {
+        applied.mockImplementationOnce(async () => ({ error: "The router said no" }));
+        const open = { ...HOME, wifi: { ...HOME.wifi!, ssid: "Lobby", security: "open" } };
+        const dialog = await importing(wifiFileText([open] as never));
+        fireEvent.click(await within(dialog).findByRole("button", { name: "Import 1 network" }));
+        expect(await screen.findByText("The router said no")).toBeTruthy();
+        const item = within(await menuOf("Lobby")).getByRole("menuitem", { name: /Export/ });
+        expect(item.getAttribute("aria-disabled")).toBe("true");
+        expect(item.textContent).toContain("The router does not have it yet");
     });
 
     it("saves weekly hours through the apply", async () => {

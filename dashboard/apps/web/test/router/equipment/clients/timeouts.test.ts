@@ -40,7 +40,7 @@ const RAW6 = "/ipv6/firewall/raw";
 const SCHEDULER = "/system/scheduler";
 
 /** What the controller answers about the device, and every command it was given. */
-let station: "wifi" | "cabled" | "unknown" | "down" = "unknown";
+let station: "wifi" | "cabled" | "unknown" | "down" | "forbidden" = "unknown";
 const commands: string[] = [];
 let clock: Record<string, string> | null;
 
@@ -51,6 +51,11 @@ function network() {
         const url = new URL(request.url);
         if (url.hostname === "192.0.2.9") {
             if (station === "down") return { status: 503, body: "" };
+            if (station === "forbidden")
+                return {
+                    status: 403,
+                    body: { meta: { rc: "error", msg: "api.err.NoPermission" } }
+                };
             if (url.pathname.includes("/stat/sta/"))
                 return station === "unknown"
                     ? { status: 400, body: { meta: { rc: "error", msg: "api.err.UnknownStation" } } }
@@ -160,7 +165,8 @@ describe("sending a device away for a while", () => {
         expect(ending).toMatchObject({
             "start-date": "dec/22/2026",
             "start-time": "19:01:00",
-            interval: "0s"
+            // Repeats until it has run, so a router that was off at the end still ends it.
+            interval: "1m"
         });
         // The script names the very records that were written.
         for (const record of [...router.rows(RAW), ...router.rows(RAW6)])
@@ -292,12 +298,23 @@ describe("banning a device", () => {
         const router = network();
         station = "down";
         const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
-        await apply.setBlocked({ ...target, blocked: true }, router);
+        expect(await apply.setBlocked({ ...target, blocked: true }, router)).toBe("wifiMissed");
         expect(router.rows(RAW)).toHaveLength(1);
         await expect(
             apply.setBlocked({ ...target, blocked: false }, router)
         ).rejects.toMatchObject({ code: "unexpected" });
         errors.mockRestore();
         expect(router.rows(RAW)).toHaveLength(1);
+    });
+
+    it("says so when a controller refuses its part, and never traps the device", async () => {
+        const router = network();
+        station = "forbidden";
+        const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+        expect(await apply.setBlocked({ ...target, blocked: true }, router)).toBe("wifiMissed");
+        expect(router.rows(RAW)).toHaveLength(1);
+        expect(await apply.setBlocked({ ...target, blocked: false }, router)).toBe("wifiMissed");
+        errors.mockRestore();
+        expect(router.rows(RAW)).toEqual([]);
     });
 });

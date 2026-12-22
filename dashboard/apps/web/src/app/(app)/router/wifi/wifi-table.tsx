@@ -50,6 +50,7 @@ export function WifiTable({
     onAction,
     busy,
     kept,
+    saved,
     full
 }: {
     plan: NetworkPlan;
@@ -69,6 +70,8 @@ export function WifiTable({
     /** A change is being applied. */
     busy: boolean;
     kept: readonly string[];
+    /** The networks the router has, by id: only those can be exported. */
+    saved: ReadonlySet<string>;
     full: boolean;
 }) {
     const t = useTranslations("router");
@@ -89,6 +92,7 @@ export function WifiTable({
         first
     });
     const { filter } = table;
+    const exportable = everyone.some((one) => saved.has(one.id));
     const columns = [
         { label: t("wifiPage.columns.ssid") },
         { label: t("wifiPage.columns.network") },
@@ -190,11 +194,18 @@ export function WifiTable({
                                 {t("wifiPage.file.import")}
                             </ui.DropdownMenuItem>
                             <ui.DropdownMenuItem
-                                disabled={everyone.length === 0}
+                                disabled={!exportable}
                                 onSelect={onExport}
                             >
                                 <Download className="size-3.5" aria-hidden />
-                                {t("wifiPage.file.exportAll")}
+                                <span className="flex min-w-0 flex-col">
+                                    <span>{t("wifiPage.file.exportAll")}</span>
+                                    {everyone.length > 0 && !exportable ? (
+                                        <span className="text-xs text-muted-foreground">
+                                            {t("wifiPage.menu.reasons.unsaved")}
+                                        </span>
+                                    ) : null}
+                                </span>
                             </ui.DropdownMenuItem>
                         </ui.DropdownMenuContent>
                     </ui.DropdownMenu>
@@ -290,6 +301,7 @@ export function WifiTable({
                                 network={network}
                                 routerId={routerId}
                                 kept={kept.includes(network.id)}
+                                saved={saved.has(network.id)}
                                 busy={busy}
                                 full={full}
                                 onToggle={onToggle}
@@ -308,6 +320,7 @@ function RowEnd({
     network,
     routerId,
     kept,
+    saved,
     busy,
     full,
     onToggle,
@@ -316,6 +329,7 @@ function RowEnd({
     network: WifiNetwork;
     routerId: string;
     kept: boolean;
+    saved: boolean;
     busy: boolean;
     full: boolean;
     onToggle: (network: WifiNetwork, on: boolean) => void;
@@ -342,7 +356,7 @@ function RowEnd({
             <WifiRowMenu
                 network={network}
                 routerId={routerId}
-                context={{ kept, busy, full }}
+                context={{ kept, busy, full, saved }}
                 onAction={(id) => onAction(network, id)}
             />
         </span>

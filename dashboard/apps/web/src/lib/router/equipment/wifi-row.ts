@@ -32,7 +32,7 @@ export type RowItemId =
     | "delete";
 
 /** Why an item is offered but cannot be used now; the table says it in words. */
-export type RowReason = "noPassword" | "full" | "off" | "places" | "busy";
+export type RowReason = "noPassword" | "full" | "off" | "places" | "busy" | "unsaved";
 
 export interface RowItem {
     readonly id: RowItemId;
@@ -47,6 +47,8 @@ export interface RowContext {
     readonly busy: boolean;
     /** The router has the most networks it can take. */
     readonly full: boolean;
+    /** The router has this network: one only added here is not on it yet. */
+    readonly saved: boolean;
 }
 
 /**
@@ -73,7 +75,7 @@ export function wifiRowMenu(network: WifiNetwork, context: RowContext): RowItem[
     add(wifi.enabled ? "pause" : "resume", change());
     add("schedule", change());
     add("duplicate", context.full ? "full" : undefined);
-    add("export");
+    add("export", context.saved ? undefined : "unsaved");
     add("devices");
     add("disconnect", !wifi.enabled ? "off" : context.busy ? "busy" : undefined);
     if (!open) add("changePassword", context.busy ? "busy" : undefined);

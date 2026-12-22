@@ -60,7 +60,9 @@ export async function renameClientAction(input: unknown): Promise<Result> {
     }
 }
 
-export async function blockClientAction(input: unknown): Promise<Result> {
+export async function blockClientAction(
+    input: unknown
+): Promise<Failure | { error?: undefined; outcome: apply.BlockOutcome }> {
     await requireAdmin();
     try {
         const parsed = apply.blockSchema.parse(input);

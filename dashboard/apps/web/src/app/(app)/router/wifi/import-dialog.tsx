@@ -8,8 +8,10 @@
 
 import * as ui from "@polaris/ui";
 import { FileUp } from "lucide-react";
+import * as actions from "../equipment/actions";
 import { Field } from "../router-field";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useVirtualizer } from "@tanstack/react-virtual";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePasswordBreached } from "@/lib/use-password-safety";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import {
@@ -22,8 +24,12 @@ import {
     fitNetworks,
     MAX_WIFI_FILE_BYTES,
     readWifiFile,
-    type ImportedNetwork
+    type ImportedNetwork,
+    type WifiFile
 } from "@/lib/router/equipment/wifi-file";
+
+/** A row's height before it is measured, in pixels. */
+const ROW_GUESS = 150;
 
 export function WifiImportDialog({
     plan,
@@ -40,30 +46,86 @@ export function WifiImportDialog({
     const t = useTranslations("router");
     const picker = useRef<HTMLInputElement>(null);
     const [fileName, setFileName] = useState("");
-    const [read, setRead] = useState<readonly ImportedNetwork[]>([]);
+    const [incoming, setIncoming] = useState<WifiFile | null>(null);
+    /** The groups of access points the controllers have; null until they are read. */
+    const [groups, setGroups] = useState<ReadonlySet<string> | null>(null);
     const [problem, setProblem] = useState<string | null>(null);
-    const [left, setLeft] = useState<readonly string[]>([]);
+    const [left, setLeft] = useState<ReadonlySet<string>>(new Set());
     const [passwords, setPasswords] = useState<Record<string, string>>({});
     const [leaked, setLeaked] = useState<Record<string, boolean>>({});
 
+    useEffect(() => {
+        let live = true;
+        void actions
+            .listApGroupsAction()
+            .catch(() => null)
+            .then((answer) => {
+                const found = answer && "groups" in answer ? answer.groups : [];
+                if (live) setGroups(new Set(found.map((one) => one.id)));
+            });
+        return () => {
+            live = false;
+        };
+    }, []);
+
+    const read = useMemo(
+        () => (incoming ? fitNetworks(plan, incoming.networks, groups) : []),
+        [plan, incoming, groups]
+    );
     const chosen = useMemo(
-        () => read.filter((one) => !left.includes(one.network.id)),
+        () => read.filter((one) => !one.noRoom && !left.has(one.network.id)),
         [read, left]
     );
+    const checking = groups === null && chosen.some((one) => one.network.wifi.apGroups.length > 0);
     const full = plan.networks.length + chosen.length > MAX_NETWORKS;
     const ready =
         chosen.length > 0 &&
         !full &&
+        !checking &&
         chosen.every(
             ({ network }) =>
                 !needsWifiPassword(network.wifi) ||
                 (WIFI_PASSWORD.test(passwords[network.id] ?? "") && !leaked[network.id])
         );
 
+    const include = useCallback(
+        (id: string, on: boolean) =>
+            setLeft((current) => {
+                const next = new Set(current);
+                if (on) next.delete(id);
+                else next.add(id);
+                return next;
+            }),
+        []
+    );
+    const type = useCallback(
+        (id: string, value: string) => setPasswords((current) => ({ ...current, [id]: value })),
+        []
+    );
+    const tellLeaked = useCallback(
+        (id: string, value: boolean) =>
+            setLeaked((current) =>
+                (current[id] ?? false) === value ? current : { ...current, [id]: value }
+            ),
+        []
+    );
+
+    const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
+    const rows = useVirtualizer({
+        count: read.length,
+        getScrollElement: () => scroller,
+        estimateSize: () => ROW_GUESS,
+        getItemKey: (index) => read[index]?.network.id ?? index,
+        overscan: 4,
+        initialRect: { width: 480, height: ROW_GUESS * 4 }
+    });
+    const drawn = rows.getVirtualItems();
+    const last = drawn[drawn.length - 1];
+
     async function open(file: File) {
         setFileName(file.name);
-        setRead([]);
-        setLeft([]);
+        setIncoming(null);
+        setLeft(new Set());
         setPasswords({});
         setLeaked({});
         const found =
@@ -79,7 +141,7 @@ export function WifiImportDialog({
             return;
         }
         setProblem(null);
-        setRead(fitNetworks(plan, found.networks));
+        setIncoming(found);
     }
 
     function submit() {
@@ -145,35 +207,46 @@ export function WifiImportDialog({
                         </p>
                     ) : null}
                     {read.length > 0 ? (
-                        <ul className="flex max-h-[50vh] min-w-0 flex-col gap-3 overflow-y-auto">
-                            {read.map((one) => (
-                                <Incoming
-                                    key={one.network.id}
-                                    one={one}
-                                    included={!left.includes(one.network.id)}
-                                    password={passwords[one.network.id] ?? ""}
-                                    onIncluded={(on) =>
-                                        setLeft((current) =>
-                                            on
-                                                ? current.filter((id) => id !== one.network.id)
-                                                : [...current, one.network.id]
-                                        )
-                                    }
-                                    onPassword={(value) =>
-                                        setPasswords((current) => ({
-                                            ...current,
-                                            [one.network.id]: value
-                                        }))
-                                    }
-                                    onLeaked={(value) =>
-                                        setLeaked((current) => ({
-                                            ...current,
-                                            [one.network.id]: value
-                                        }))
-                                    }
-                                />
-                            ))}
-                        </ul>
+                        <div ref={setScroller} className="max-h-[50vh] min-w-0 overflow-y-auto">
+                            <ul
+                                className="min-w-0"
+                                style={{
+                                    paddingTop: drawn[0]?.start ?? 0,
+                                    paddingBottom: last ? rows.getTotalSize() - last.end : 0
+                                }}
+                            >
+                                {drawn.map((row) => {
+                                    const one = read[row.index];
+                                    if (!one) return null;
+                                    const { id } = one.network;
+                                    return (
+                                        <li
+                                            key={id}
+                                            ref={rows.measureElement}
+                                            data-index={row.index}
+                                            aria-posinset={row.index + 1}
+                                            aria-setsize={read.length}
+                                            className="min-w-0 pb-3"
+                                        >
+                                            <Incoming
+                                                one={one}
+                                                hadPortal={incoming?.portals.has(id) ?? false}
+                                                included={!one.noRoom && !left.has(id)}
+                                                password={passwords[id] ?? ""}
+                                                onIncluded={include}
+                                                onPassword={type}
+                                                onLeaked={tellLeaked}
+                                            />
+                                        </li>
+                                    );
+                                })}
+                            </ul>
+                        </div>
+                    ) : null}
+                    {checking ? (
+                        <p role="status" className="text-sm text-muted-foreground">
+                            {t("wifiPage.import.checking")}
+                        </p>
                     ) : null}
                     {full ? (
                         <p role="alert" className="text-sm text-danger">
@@ -195,8 +268,9 @@ export function WifiImportDialog({
 }
 
 /** One network of the file: whether it comes in, what changes to fit, and its password. */
-function Incoming({
+const Incoming = memo(function Incoming({
     one,
+    hadPortal,
     included,
     password,
     onIncluded,
@@ -204,22 +278,22 @@ function Incoming({
     onLeaked
 }: {
     one: ImportedNetwork;
+    /** It had a guest portal, which the file does not carry. */
+    hadPortal: boolean;
     included: boolean;
     password: string;
-    onIncluded: (on: boolean) => void;
-    onPassword: (value: string) => void;
-    onLeaked: (leaked: boolean) => void;
+    onIncluded: (id: string, on: boolean) => void;
+    onPassword: (id: string, value: string) => void;
+    onLeaked: (id: string, leaked: boolean) => void;
 }) {
     const t = useTranslations("router");
     const { network } = one;
     const bad = password !== "" && !WIFI_PASSWORD.test(password);
     const leaked = usePasswordBreached(bad ? "" : password, 8);
-    const tell = useRef(onLeaked);
-    tell.current = onLeaked;
-    useEffect(() => tell.current(leaked), [leaked]);
+    useEffect(() => onLeaked(network.id, leaked), [onLeaked, network.id, leaked]);
     const field = `import-password-${network.id}`;
     return (
-        <li className="flex min-w-0 flex-col gap-2 rounded-lg border border-border p-3">
+        <div className="flex min-w-0 flex-col gap-2 rounded-lg border border-border p-3">
             <div className="flex min-w-0 items-start gap-3">
                 <div className="flex min-w-0 flex-1 flex-col">
                     <span className="truncate text-sm font-medium" title={network.wifi.ssid}>
@@ -235,10 +309,24 @@ function Incoming({
                     {one.moved ? (
                         <span className="text-xs text-warning">{t("wifiPage.import.moved")}</span>
                     ) : null}
+                    {one.noRoom ? (
+                        <span className="text-xs text-danger">{t("wifiPage.import.noRoom")}</span>
+                    ) : null}
+                    {one.groupsLost ? (
+                        <span className="text-xs text-warning">
+                            {t(`wifiPage.import.groupsLost.${one.groupsLost}`)}
+                        </span>
+                    ) : null}
+                    {hadPortal ? (
+                        <span className="text-xs text-warning">
+                            {t("wifiPage.import.hadPortal")}
+                        </span>
+                    ) : null}
                 </div>
                 <ui.Switch
                     checked={included}
-                    onChange={onIncluded}
+                    disabled={one.noRoom}
+                    onChange={(on) => onIncluded(network.id, on)}
                     aria-label={t("wifiPage.import.include", { name: network.wifi.ssid })}
                 />
             </div>
@@ -260,13 +348,13 @@ function Incoming({
                         id={field}
                         type="password"
                         generate="wifi"
-                        onGenerate={onPassword}
+                        onGenerate={(value) => onPassword(network.id, value)}
                         autoComplete="new-password"
                         value={password}
-                        onChange={(event) => onPassword(event.target.value)}
+                        onChange={(event) => onPassword(network.id, event.target.value)}
                     />
                 </Field>
             ) : null}
-        </li>
+        </div>
     );
-}
+});

@@ -111,6 +111,7 @@ function WifiNetworks({
     );
     const saved = read.data?.plan ?? null;
     const kept = read.data?.passwordsKept ?? [];
+    const savedIds = useMemo(() => new Set(saved?.networks.map((one) => one.id)), [saved]);
     const [editing, setEditing] = useState<RouterNetwork | null>(null);
     const [sharing, setSharing] = useState<{ network: RouterNetwork; mode: ShareMode } | null>(
         null
@@ -362,6 +363,7 @@ function WifiNetworks({
                     onAction={onAction}
                     busy={applying || preview !== null}
                     kept={kept}
+                    saved={savedIds}
                     full={full}
                 />
             )}

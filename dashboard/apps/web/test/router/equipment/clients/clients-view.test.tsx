@@ -317,6 +317,17 @@ describe("a row's menu", () => {
         });
     });
 
+    it("says when the ban did not reach the Wi-Fi controller", async () => {
+        block.mockResolvedValueOnce({ outcome: "wifiMissed" });
+        await openListed();
+        const menu = await menuOf("Kitchen display");
+        fireEvent.click(within(menu).getByRole("menuitem", { name: "Ban device" }));
+        await screen.findByText("Ban this device?");
+        const confirmButtons = screen.getAllByRole("button", { name: "Ban device" });
+        await act(async () => fireEvent.click(confirmButtons.at(-1)!));
+        expect(await screen.findByText("The Wi-Fi controller did not apply it")).toBeTruthy();
+    });
+
     it("kicks once confirmed", async () => {
         await openListed();
         const menu = await menuOf("Kitchen display");

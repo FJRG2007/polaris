@@ -385,10 +385,10 @@
             "changed": "That device now reports from a different address than the one you confirmed. Check the list and try again.",
             "clientNoAddress": "This device has no address yet. Wait until it is connected and try again.",
             "clientNoNetwork": "Its address is not in a network with DHCP that Polaris manages. Add the network under Network equipment first.",
-            "clientProtected": "This is the router, an access point or the machine Polaris runs on. Blocking or slowing it would cut the network off.",
+            "clientProtected": "This is the router, an access point or the machine Polaris runs on. Banning or slowing it would cut the network off.",
             "clientAlreadyFixed": "This device already has a fixed address set on the router itself, which Polaris leaves as it is.",
             "clientRefused": "That fixed address is not valid for its network. Check the networks list.",
-            "clientTooMany": "There are too many blocked or limited devices already. Free one first.",
+            "clientTooMany": "There are too many banned or limited devices already. Free one first.",
             "clientSelf": "This is the device you are using. Confirm first to cut it off.",
             "policyMissing": "That policy no longer exists. Reload and try again.",
             "policyTooMany": "There are too many policies already. Delete one first.",
@@ -993,6 +993,7 @@
                 "export": "Export"
             },
             "reasons": {
+                "unsaved": "The router does not have it yet",
                 "noPassword": "Retype the password in Edit first",
                 "full": "The router has the most networks it can take",
                 "off": "The network is switched off",
@@ -1013,6 +1014,13 @@
             "include": "Import {name}",
             "renamed": "That name is taken here, so it comes in under this one.",
             "moved": "Its VLAN or subnet is taken here, so it gets free ones and loses its fixed addresses.",
+            "noRoom": "Its VLAN or subnet is taken here and no free one is left, so it cannot come in.",
+            "groupsLost": {
+                "some": "Some of its access point groups were not found here, so it leaves those out.",
+                "all": "Its access point groups were not found here, so every access point will broadcast it."
+            },
+            "hadPortal": "Its guest portal is not in the file. Anyone who joins skips it until you set it up again.",
+            "checking": "Checking access point groups",
             "confirm": "{count, plural, =0 {Import} one {Import # network} other {Import # networks}}",
             "problems": {
                 "notOurs": "This is not a Wi-Fi file exported from Polaris.",
@@ -1189,9 +1197,14 @@
             "iot": "Smart device",
             "unknown": "Unknown device"
         },
+        "wifiMissed": {
+            "title": "The Wi-Fi controller did not apply it",
+            "banned": "The router has banned the device, but it may still join the Wi-Fi. Once the controller works again, unban it and ban it again.",
+            "unbanned": "The router lets the device through, but the Wi-Fi may still turn it away. Once the controller works again, ban it and unban it again."
+        },
         "self": {
             "title": "This is the device you are using",
-            "blockBody": "Blocking it cuts you off from the network, and Polaris with it if it is reached through this router. Only continue if you can undo it from somewhere else.",
+            "blockBody": "Banning it cuts you off from the network, and Polaris with it if it is reached through this router. Only continue if you can undo it from somewhere else.",
             "restrictBody": "This restriction applies to the device you are using right now. You may lose your connection while it is active.",
             "confirm": "Apply anyway",
             "kickBody": "You will be disconnected for a moment, and Polaris with it if it is reached through this router."
@@ -1215,7 +1228,7 @@
             "scopeHints": {
                 "internet": "No internet. The local network still works.",
                 "destinations": "The addresses below cannot be reached. Everything else works.",
-                "everything": "Nothing is reached through the router, like a block that can follow a schedule."
+                "everything": "Nothing is reached through the router, like a ban that can follow a schedule."
             },
             "destinations": "Addresses to block",
             "destinationsHint": "IPv4 addresses or ranges, up to 8, one per line. Traffic over IPv6 is not matched.",

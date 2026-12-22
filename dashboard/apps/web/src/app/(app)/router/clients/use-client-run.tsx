@@ -131,29 +131,38 @@ export function useClientRun(routerId: string, onChanged: () => void) {
                   danger: true
               });
         if (!yes) return;
-        setTarget(client.mac);
-        await run(
-            "block",
-            { blocked: true, timeoutUntil: null },
-            () =>
-                actions.blockClientAction({
-                    routerId,
-                    mac: client.mac,
-                    blocked: true,
-                    confirmSelf: client.self
-                }),
-            t("devices.actions.blocked")
-        );
+        await setBlocked(client, true);
     }
 
-    async function unblock(client: Client) {
+    const unblock = (client: Client) => setBlocked(client, false);
+
+    /** Bans or unbans the device, and says when a Wi-Fi controller did not take its part. */
+    async function setBlocked(client: Client, blocked: boolean) {
         setTarget(client.mac);
+        let wifiMissed = false;
         await run(
             "block",
-            { blocked: false },
-            () => actions.blockClientAction({ routerId, mac: client.mac, blocked: false }),
-            t("devices.actions.unblocked")
+            blocked ? { blocked, timeoutUntil: null } : { blocked },
+            async () => {
+                const answer = await actions.blockClientAction({
+                    routerId,
+                    mac: client.mac,
+                    blocked,
+                    ...(blocked ? { confirmSelf: client.self } : {})
+                });
+                wifiMissed = answer.error === undefined && answer.outcome === "wifiMissed";
+                return answer;
+            },
+            t(blocked ? "devices.actions.blocked" : "devices.actions.unblocked")
         );
+        if (wifiMissed)
+            await confirm({
+                title: t("devices.wifiMissed.title"),
+                description: t(
+                    blocked ? "devices.wifiMissed.banned" : "devices.wifiMissed.unbanned"
+                ),
+                alert: true
+            });
     }
 
     async function fix(client: Client, fixed: boolean) {

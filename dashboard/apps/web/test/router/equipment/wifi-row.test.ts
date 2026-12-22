@@ -30,7 +30,7 @@ import {
 } from "@/lib/router/equipment/wifi-row";
 
 const HOURS = { days: ["mon", "tue", "wed", "thu", "fri"], from: "08:00", to: "22:00" } as const;
-const CONTEXT: RowContext = { kept: true, busy: false, full: false };
+const CONTEXT: RowContext = { kept: true, busy: false, full: false, saved: true };
 
 function network(patch: Partial<RouterNetwork> = {}, wifi: Partial<NonNullable<RouterNetwork["wifi"]>> = {}) {
     const base = blankNetwork(null, true);
@@ -72,6 +72,14 @@ describe("row menu", () => {
             "delete"
         ]);
         expect(wifiRowMenu(network(), CONTEXT).every((item) => item.state === "enabled")).toBe(true);
+    });
+
+    it("does not export a network the router does not have yet, and says why", () => {
+        expect(itemOf(network(), "export", { ...CONTEXT, saved: false })).toEqual({
+            id: "export",
+            state: "disabled",
+            reason: "unsaved"
+        });
     });
 
     it("has no item that moves the row: reordering is by dragging", () => {

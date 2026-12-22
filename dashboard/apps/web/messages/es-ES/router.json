@@ -385,10 +385,10 @@
             "changed": "Ese dispositivo informa ahora desde una dirección distinta de la que confirmaste. Revisa la lista y vuelve a intentarlo.",
             "clientNoAddress": "Este dispositivo aún no tiene dirección. Espera a que se conecte y vuelve a intentarlo.",
             "clientNoNetwork": "Su dirección no está en una red con DHCP que gestione Polaris. Añade antes la red en Equipos de red.",
-            "clientProtected": "Es el router, un punto de acceso o la máquina donde corre Polaris. Bloquearlo o frenarlo dejaría la red sin servicio.",
+            "clientProtected": "Es el router, un punto de acceso o la máquina donde corre Polaris. Banearlo o frenarlo dejaría la red sin servicio.",
             "clientAlreadyFixed": "Este dispositivo ya tiene una dirección fija puesta en el propio router, que Polaris no toca.",
             "clientRefused": "Esa dirección fija no es válida para su red. Revisa la lista de redes.",
-            "clientTooMany": "Ya hay demasiados dispositivos bloqueados o limitados. Libera alguno antes.",
+            "clientTooMany": "Ya hay demasiados dispositivos baneados o limitados. Libera alguno antes.",
             "clientSelf": "Es el dispositivo que usas. Confirma antes para dejarlo sin red.",
             "policyMissing": "Esa política ya no existe. Recarga e inténtalo de nuevo.",
             "policyTooMany": "Ya hay demasiadas políticas. Elimina una antes.",
@@ -993,6 +993,7 @@
                 "export": "Exportar"
             },
             "reasons": {
+                "unsaved": "El router aún no la tiene",
                 "noPassword": "Reescribe antes la contraseña en Editar",
                 "full": "El router tiene el máximo de redes",
                 "off": "La red está apagada",
@@ -1013,6 +1014,13 @@
             "include": "Importar {name}",
             "renamed": "Ese nombre ya existe aquí, así que entra con este.",
             "moved": "Su VLAN o subred ya se usa aquí: recibe otras libres y pierde sus direcciones fijas.",
+            "noRoom": "Su VLAN o subred ya se usa aquí y no queda otra libre: no puede entrar.",
+            "groupsLost": {
+                "some": "Aquí faltan algunos de sus grupos de puntos de acceso: entra sin ellos.",
+                "all": "Aquí no están sus grupos de puntos de acceso: la emitirán todos."
+            },
+            "hadPortal": "El archivo no lleva su portal de invitados. Quien se una se lo salta hasta que lo configures.",
+            "checking": "Comprobando los grupos",
             "confirm": "{count, plural, =0 {Importar} one {Importar # red} other {Importar # redes}}",
             "problems": {
                 "notOurs": "No es un archivo Wi-Fi exportado de Polaris.",
@@ -1189,9 +1197,14 @@
             "iot": "Equipo smart",
             "unknown": "Sin identificar"
         },
+        "wifiMissed": {
+            "title": "El controlador Wi-Fi no lo aplicó",
+            "banned": "El router ha baneado el equipo, pero aún podría entrar al Wi-Fi. Cuando el controlador funcione, quita el baneo y vuelve a ponerlo.",
+            "unbanned": "El router deja pasar el equipo, pero el Wi-Fi aún podría rechazarlo. Cuando el controlador funcione, banéalo y quita el baneo."
+        },
         "self": {
             "title": "Es el dispositivo que usas",
-            "blockBody": "Bloquearlo te deja sin red, y sin Polaris si lo abres a través de este router. Sigue solo si puedes deshacerlo desde otro sitio.",
+            "blockBody": "Banearlo te deja sin red, y sin Polaris si lo abres a través de este router. Sigue solo si puedes deshacerlo desde otro sitio.",
             "restrictBody": "Esta restricción afecta al dispositivo que usas ahora. Puedes perder la conexión mientras esté activa.",
             "confirm": "Aplicar igual",
             "kickBody": "Te desconectarás un momento, y Polaris contigo si lo abres a través de este router."
@@ -1215,7 +1228,7 @@
             "scopeHints": {
                 "internet": "Sin internet. La red local sigue funcionando.",
                 "destinations": "No llega a las direcciones de abajo. Todo lo demás funciona.",
-                "everything": "No alcanza nada a través del router, como un bloqueo que admite horario."
+                "everything": "No alcanza nada a través del router, como un baneo que admite horario."
             },
             "destinations": "Direcciones a bloquear",
             "destinationsHint": "Direcciones o rangos IPv4, hasta 8, una por línea. El tráfico IPv6 no coincide.",

@@ -5,7 +5,7 @@
  *
  * Every UniFi controller Polaris holds is asked, since nothing on the router says
  * which one a device is on. A device a controller has never seen is refused by it,
- * which is an answer ("not here"), not a failure.
+ * which is an answer ("not here"), not a failure. Any other refusal is one.
  *
  * Server-only.
  */
@@ -13,6 +13,16 @@
 import { UnifiError } from "../unifi";
 import type { Transport } from "../transport";
 import { controllerOf, storedEquipment } from "../service";
+
+/** What a controller answers about a device it has never seen. */
+const UNKNOWN_DEVICE: ReadonlySet<string> = new Set([
+    "api.err.UnknownStation",
+    "api.err.UnknownUser"
+]);
+
+/** Whether a controller answered and said no, rather than not answering. */
+export const isControllerRefusal = (error: unknown): boolean =>
+    error instanceof UnifiError && (error.code === "rejected" || error.code === "notFound");
 
 /** Runs `ask` on every controller; `unknown` when it does not have the device. */
 async function onControllers<T>(
@@ -26,11 +36,7 @@ async function onControllers<T>(
             try {
                 return await ask(controllerOf(one, transport));
             } catch (error) {
-                if (
-                    error instanceof UnifiError &&
-                    (error.code === "rejected" || error.code === "notFound")
-                )
-                    return unknown;
+                if (error instanceof UnifiError && UNKNOWN_DEVICE.has(error.detail)) return unknown;
                 throw error;
             }
         })
@@ -59,8 +65,9 @@ export async function dropFromWifi(mac: string, transport?: Transport): Promise<
 }
 
 /**
- * Refuses the device on every controller's Wi-Fi, or lets it join again. Throws the
- * first controller's failure: the caller decides whether that stops it.
+ * Refuses the device on every controller's Wi-Fi, or lets it join again. Throws a
+ * controller's failure, one that did not answer before one that said no: the caller
+ * decides whether that stops it.
  */
 export async function refuseOnWifi(
     mac: string,
@@ -74,6 +81,7 @@ export async function refuseOnWifi(
         undefined,
         transport
     );
-    const failed = answers.find((one) => one.status === "rejected");
-    if (failed) throw failed.reason;
+    const failures = answers.flatMap((one) => (one.status === "rejected" ? [one.reason] : []));
+    if (failures.length > 0)
+        throw failures.find((reason) => !isControllerRefusal(reason)) ?? failures[0];
 }
