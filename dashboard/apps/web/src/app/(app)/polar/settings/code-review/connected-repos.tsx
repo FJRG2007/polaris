@@ -10,13 +10,13 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { runAction } from "@/lib/run-action";
-import { GitBranch, Plus, Settings2 } from "lucide-react";
+import { GitBranch, Lock, Plus, Settings2 } from "lucide-react";
 import { agentWord } from "@/lib/agents/words";
 import { IntegrationLogo } from "@/components/logos";
 import { RelativeTime } from "@/components/relative-time";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { ConnectedRepo } from "@/lib/code-review/connected-repos";
-import { Badge, Button, EmptyState, Switch, cn, settingType } from "@polaris/ui";
+import { Button, EmptyState, Switch, cn, settingType } from "@polaris/ui";
 import {
     ACTIONS_CELL,
     ACTIONS_ROW,
@@ -165,9 +165,11 @@ export function ConnectedRepos({
                                         </a>
                                     )}
                                     {row.private ? (
-                                        <Badge variant="neutral" className="shrink-0">
-                                            {t("codeReview.repos.private")}
-                                        </Badge>
+                                        <Lock
+                                            role="img"
+                                            aria-label={t("codeReview.repos.private")}
+                                            className="size-3.5 shrink-0 text-muted-foreground"
+                                        />
                                     ) : null}
                                 </div>
                                 {problem ? (
