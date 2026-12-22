@@ -5,7 +5,8 @@ import { getGithubStatus } from "@/lib/github-service";
 import { providersFor } from "@/lib/agents/model-keys";
 import { listAgentRepos } from "@/lib/agents/agent-repo-service";
 import { polarShelfOrg } from "@/lib/polar/shelf";
-import { Button, Card, CardBody, PageHeader } from "@polaris/ui";
+import { Button, Card, CardBody } from "@polaris/ui";
+import { PageHead } from "../page-head";
 import { getTranslations } from "@/lib/i18n/request";
 import { aiProvidersHref } from "@/lib/connections/hub-href";
 import { polarAccessFor } from "@/lib/polar/access";
@@ -36,7 +37,7 @@ export default async function AgentSetupPage() {
 
     return (
         <>
-            <PageHeader title={t("overview.setUp")} description={t("setup.description")} />
+            <PageHead title={t("overview.setUp")} description={t("setup.description")} />
             <div className="flex flex-col gap-4">
                 <div className="space-y-3">
                     <Step
@@ -52,7 +53,7 @@ export default async function AgentSetupPage() {
                         body={t("setup.model.body")}
                         href={aiProvidersHref(
                             (await polarAccessFor(user.id)).use,
-                            "/automations/code-review/setup"
+                            "/polar/settings/code-review/setup"
                         )}
                         action={t("setup.model.action")}
                     />

@@ -14,7 +14,8 @@ const mocks = vi.hoisted(() => ({
     reviewSettingsFor: vi.fn(),
     reviewedPushes: vi.fn(),
     mentionsThisHour: vi.fn(),
-    pushedFiles: vi.fn()
+    pushedFiles: vi.fn(),
+    pullRequests: true
 }));
 
 vi.mock("@polaris/db", () => ({ prisma: {} }));
@@ -34,7 +35,7 @@ vi.mock("@/lib/agents/agent-defaults-service", () => ({
         privateRepos: true,
         publicRepos: true,
         issues: true,
-        pullRequests: true
+        pullRequests: mocks.pullRequests
     }))
 }));
 vi.mock("@/lib/agents/agent-repo-service", () => ({
@@ -122,6 +123,7 @@ const settings = (over: Partial<core.ResolvedReview> = {}) => ({ ...core.DEFAULT
 
 beforeEach(() => {
     vi.clearAllMocks();
+    mocks.pullRequests = true;
     mocks.dispatchRun.mockResolvedValue({ runId: "run-1" });
     mocks.reviewedPushes.mockResolvedValue(0);
     mocks.mentionsThisHour.mockResolvedValue(0);
@@ -223,6 +225,61 @@ describe("automatic reviews", () => {
         mocks.reviewSettingsFor.mockResolvedValue(settings({ ignoreAuthors: ["dana"] }));
         expect(await prEvent("review_requested", { draft: true })).toEqual(["run-1"]);
         expect(mocks.reviewSettingsFor).not.toHaveBeenCalled();
+    });
+});
+
+describe("the switch, not a rule", () => {
+    const withRules = (...automations: Record<string, unknown>[]) =>
+        mocks.agentRepoByFullName.mockResolvedValue({
+            id: "repo-1",
+            ownerId: "owner-1",
+            isPrivate: true,
+            repoFullName: "acme/app",
+            review: null,
+            automations
+        });
+    const reviewRule = { ...rule("pr.opened"), mode: "Review" };
+
+    // Also what a repository whose rule was moved to an automation that is gone
+    // looks like: `agentRepoByFullName` hands no moved rule over.
+    it("reviews with no rule at all, once", async () => {
+        withRules();
+        expect(await prEvent("opened")).toEqual(["run-1"]);
+        expect(mocks.dispatchRun).toHaveBeenCalledTimes(1);
+        expect(mocks.dispatchRun).toHaveBeenCalledWith(
+            expect.objectContaining({
+                trigger: "pr.opened",
+                mode: "Review",
+                prNumber: 7,
+                title: "Add the export button"
+            })
+        );
+    });
+
+    it("starts nothing with the switch off, whatever rules are left", async () => {
+        mocks.pullRequests = false;
+        withRules(reviewRule);
+        expect(await prEvent("opened")).toEqual([]);
+        expect(mocks.dispatchRun).not.toHaveBeenCalled();
+    });
+
+    it("starts one review where an old review rule is still there", async () => {
+        withRules(reviewRule, rule("pr.opened"));
+        expect(await prEvent("opened")).toEqual(["run-1"]);
+        expect(mocks.dispatchRun).toHaveBeenCalledTimes(1);
+    });
+
+    it("keeps the rules that ask for something else, beside the review", async () => {
+        withRules(
+            { ...rule("pr.opened"), mode: "Plan" },
+            { ...rule("pr.opened"), instructions: "Update the changelog." }
+        );
+        expect(await prEvent("opened")).toHaveLength(3);
+        expect(mocks.dispatchRun.mock.calls.map(([input]) => input.mode)).toEqual([
+            "Review",
+            "Plan",
+            null
+        ]);
     });
 });
 

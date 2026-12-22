@@ -28,6 +28,9 @@ import {
  *  a free runner well beyond that. */
 const RUN_STALE_MS = 6 * 60 * 60 * 1000;
 
+/** The most of a pull request's title kept on its run. */
+export const RUN_TITLE_MAX = 300;
+
 export interface AgentRunView {
     id: string;
     repoId: string;
@@ -98,30 +101,6 @@ function toView(row: RunRow): AgentRunView {
     };
 }
 
-export interface ListRunsInput {
-    repoFullName?: string | undefined;
-    state?: AgentRunState | undefined;
-    trigger?: AgentTrigger | undefined;
-    limit?: number | undefined;
-}
-
-export async function listAgentRuns(
-    ownerId: string,
-    input: ListRunsInput = {}
-): Promise<AgentRunView[]> {
-    const rows = await prisma.agentRun.findMany({
-        where: {
-            repo: { ownerId, ...(input.repoFullName ? { repoFullName: input.repoFullName } : {}) },
-            ...(input.state ? { state: input.state } : {}),
-            ...(input.trigger ? { trigger: input.trigger } : {})
-        },
-        orderBy: { createdAt: "desc" },
-        take: Math.min(input.limit ?? 50, 200),
-        include: { repo: { select: { repoFullName: true } } }
-    });
-    return rows.map(toView);
-}
-
 export async function getAgentRun(ownerId: string, runId: string): Promise<AgentRunView | null> {
     const row = await prisma.agentRun.findFirst({
         where: { id: runId, repo: { ownerId } },
@@ -142,6 +121,10 @@ export interface CreateRunInput {
     /** What the agent is being asked to do, kept so a retry on the next model in
      *  the fallback chain asks the same thing. */
     prompt?: string | null;
+    /** What the issue or pull request is called, for the list of runs. */
+    title?: string | null;
+    /** The name of the stored key or sign-in the model is reached with. */
+    accountName?: string | null;
     /** The operator's instructions from an automation step; null reads the
      *  repository's own rules. */
     instructions?: string | null;
@@ -172,6 +155,8 @@ export async function createAgentRun(
             prNumber: input.prNumber ?? null,
             startedById: input.startedById ?? null,
             prompt: input.prompt ?? null,
+            title: input.title?.trim().slice(0, RUN_TITLE_MAX) || null,
+            accountName: input.accountName ?? null,
             instructions: input.instructions ?? null,
             attempt: input.attempt ?? 1,
             parentRunId: input.parentRunId ?? null,

@@ -38,6 +38,7 @@ import { finishAgentRun, getAgentRun } from "@/lib/agents/agent-run-service";
 import { modelProviders, providerForModel } from "@/lib/agents/agent-providers";
 import { getTranslations } from "@/lib/i18n/request";
 import type { NamespaceKey } from "@/lib/i18n/types";
+import { reviewRunsPage, runsQuerySchema, type RunsPage } from "@/lib/code-review/runs";
 import { repoModelChoices, type RepoModelChoices } from "@/lib/agents/repo-model-service";
 import { agentText, knownAgentText } from "@/lib/agents/words";
 
@@ -94,10 +95,11 @@ import {
     type AgentPolicy,
     type ResolvedReview,
     type AgentRepoConfigInput,
+    type AgentTrigger,
     type ExecutionAdvice
 } from "@polaris/core";
 
-const AGENTS_PATH = "/automations/code-review";
+const AGENTS_PATH = "/polar/settings/code-review";
 
 /**
  * Every model a connected provider serves, for the picker.
@@ -505,6 +507,52 @@ export async function startRunAction(
         mode: parsed.data.mode,
         issueNumber: parsed.data.issueNumber,
         startedById: user.id
+    });
+    revalidatePath(`${AGENTS_PATH}/runs`);
+    return result.error
+        ? { runId: result.runId, error: agentText(await getTranslations("agents"), result.error) }
+        : { runId: result.runId };
+}
+
+/** One page of runs, newest first, narrowed by repository, state or a search. */
+export async function listReviewRunsAction(
+    input: unknown
+): Promise<RunsPage | { error: string }> {
+    const user = await requirePermission("agents.read");
+    const parsed = runsQuerySchema.safeParse(input);
+    if (!parsed.success) return { error: await say("errors.checkRequest") };
+    return reviewRunsPage(user.id, await polarShelfOrg(user), parsed.data);
+}
+
+/**
+ * Do a run that failed or was canceled again: the same work, on the model the
+ * repository is set to now. Pressed by somebody, so it starts while automatic
+ * runs are paused.
+ */
+export async function retryRunAction(input: unknown): Promise<{ runId?: string; error?: string }> {
+    const user = await requirePermission("agents.manage");
+    const parsed = z.object({ runId: z.string().uuid() }).safeParse(input);
+    if (!parsed.success) return { error: await say("errors.checkRequest") };
+    const run = await prisma.agentRun.findFirst({
+        where: { id: parsed.data.runId, repo: { ownerId: user.id } },
+        include: { repo: true }
+    });
+    if (!run) return { error: await say("errors.runNotFound") };
+    if (run.state !== "failed" && run.state !== "cancelled")
+        return { error: await say("errors.runNotOver") };
+    if (!run.repo.enabled) return { error: await say("errors.notEnabled") };
+    if (!run.prompt) return { error: await say("errors.runTooOld") };
+    const result = await dispatchRun({
+        repo: run.repo,
+        trigger: run.trigger as AgentTrigger,
+        prompt: run.prompt,
+        title: run.title,
+        mode: run.mode,
+        instructions: run.instructions,
+        issueNumber: run.issueNumber,
+        prNumber: run.prNumber,
+        startedById: user.id,
+        byHand: true
     });
     revalidatePath(`${AGENTS_PATH}/runs`);
     return result.error

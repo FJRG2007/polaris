@@ -267,7 +267,7 @@ function HandoffFields({ choices, busy }: { choices: HandoffChoices; busy: boole
 }
 
 /** Where the runs started from Tasks are watched when no single session is. */
-const RUNS_PAGE = "/automations/code-review/orchestration";
+const RUNS_PAGE = "/polar/settings/code-review/orchestration";
 
 /**
  * Giving a selection of tasks to agents: one coordinator that takes them as its

@@ -73,6 +73,7 @@ const RULES: ReadonlyArray<readonly [RegExp, NoticeTargetKind]> = [
     [/^\/chat\/c\/[^/?#]+/, "conversation"],
     [/^\/chat\/s\/[^/?#]+/, "space"],
     [/^\/chat(?:[/?#]|$)/, "chat"],
+    [/^\/polar\/settings\/code-review\/runs(?:\/[^/?#]+|\?(?:[^#]*&)?run=)/, "run"],
     [/^\/polar(?:[/?#]|$)/, "conversation"],
     [/^\/mail-server\/[^/?#]+/, "mailServer"],
     [/^\/mail(?:[/?#]|$)/, "mail"],

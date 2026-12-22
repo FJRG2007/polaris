@@ -1,11 +1,11 @@
 /**
- * Polar > Settings > Code review. Moved here from Automations; the runs, orchestration and detailed
- * review settings stay where they were and are linked from here.
+ * Polar > Settings > Code review: the repositories Polar reviews. Its runs, orchestration and
+ * defaults are the pages beside it.
  */
 
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
-import { SetupNotice } from "@/app/(app)/automations/code-review/setup-notice";
+import { SetupNotice } from "@/app/(app)/polar/settings/code-review/setup-notice";
 import { Messages } from "@/components/i18n/messages";
 import { providersFor } from "@/lib/agents/model-keys";
 import { requireUser, sessionCan } from "@/lib/session";

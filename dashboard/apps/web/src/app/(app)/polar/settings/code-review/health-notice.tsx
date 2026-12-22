@@ -163,7 +163,7 @@ export function CodeReviewHealth({
                                 <Row key={issue.kind}>
                                     {t.rich("codeReview.health.runsFailing", {
                                         count: issue.count,
-                                        ...link("/automations/code-review/runs")
+                                        ...link("/polar/settings/code-review/runs")
                                     })}
                                 </Row>
                             );

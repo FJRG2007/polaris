@@ -14,7 +14,7 @@ import { setCodeReviewRepoAction } from "../actions";
 import { ChevronRight, ExternalLink, Trash2 } from "lucide-react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { AgentRepoView } from "@/lib/agents/agent-repo-service";
-import { removeRepoAction } from "@/app/(app)/automations/code-review/actions";
+import { removeRepoAction } from "@/app/(app)/polar/settings/code-review/agent-actions";
 import { Button, Card, CardBody, ConfirmDeleteDialog, Switch, cn, settingType } from "@polaris/ui";
 
 export interface OverviewRow {
@@ -115,7 +115,7 @@ export function RepoOverview({
 
             <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
                 <Button asChild variant="ghost" size="sm">
-                    <Link href="/automations/code-review/runs">
+                    <Link href="/polar/settings/code-review/runs">
                         <ExternalLink className="size-4 shrink-0" aria-hidden />
                         {t("repoPage.seeRuns")}
                     </Link>

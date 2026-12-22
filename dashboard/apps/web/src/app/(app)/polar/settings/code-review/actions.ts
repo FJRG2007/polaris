@@ -18,7 +18,7 @@ import { polarShelfOrg } from "@/lib/polar/shelf";
 import { getTranslations } from "@/lib/i18n/request";
 import { AUTOMATIC_REPO_MODEL } from "@/lib/agents/repo-model";
 import { syncRepoWorkflow } from "@/lib/agents/agent-workflow";
-import { enableRepoAction } from "@/app/(app)/automations/code-review/actions";
+import { enableRepoAction } from "@/app/(app)/polar/settings/code-review/agent-actions";
 import { GitlabReviewError, setGitlabReview } from "@/lib/code-review/gitlab-review";
 import {
     defaultConfigFor,
@@ -81,7 +81,7 @@ export async function saveCodeReviewPreferencesAction(
         return { error: await say("saveFailed") };
     }
     revalidatePath(CODE_REVIEW_PATH);
-    revalidatePath("/automations/code-review/settings");
+    revalidatePath("/polar/settings/code-review/defaults");
     return { saved: parsed.data };
 }
 

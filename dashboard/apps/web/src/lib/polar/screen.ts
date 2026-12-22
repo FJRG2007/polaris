@@ -68,7 +68,7 @@ export const SCREEN_RECORDS: readonly ScreenRecord[] = [
     { route: "/admin/users/[id]", kind: "user", id: "id" },
     { route: "/announcements/[id]", kind: "announcement", id: "id" },
     {
-        route: "/automations/code-review/orchestration/compare/[groupId]",
+        route: "/polar/settings/code-review/orchestration/compare/[groupId]",
         kind: "agent comparison",
         id: "groupId"
     },

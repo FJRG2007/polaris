@@ -90,6 +90,7 @@ async function fallBack(runId: string): Promise<FallbackOutcome> {
             startedById: true,
             parentRunId: true,
             prompt: true,
+            title: true,
             instructions: true,
             repo: {
                 select: {
@@ -132,6 +133,7 @@ async function fallBack(runId: string): Promise<FallbackOutcome> {
         repo: { ...run.repo, model: next },
         trigger: run.trigger as AgentTrigger,
         prompt: run.prompt ?? "",
+        title: run.title,
         instructions: run.instructions,
         mode: run.mode,
         issueNumber: run.issueNumber,

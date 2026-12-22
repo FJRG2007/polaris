@@ -21,6 +21,7 @@ import { githubAppInstallationToken } from "@/lib/github-service";
 import { policyForRepo } from "@/lib/agents/agent-defaults-service";
 import { agentRepoByFullName } from "@/lib/agents/agent-repo-service";
 import { recordWebhookSeen } from "@/lib/code-review/webhook-seen";
+import { isReviewRule, isReviewTrigger, REVIEW_MODE } from "@/lib/code-review/review-rule";
 import { noticePullEvent } from "@/lib/agents/session-pull-notices";
 import {
     mentionsThisHour,
@@ -483,6 +484,7 @@ export async function handleAgentWebhook(params: {
             trigger: incident.trigger,
             prompt: describe(incident, repoFullName),
             mode: null,
+            title: incidentTitle(params.payload, incident),
             issueNumber: incident.issueNumber,
             prNumber: incident.prNumber
         });
@@ -492,11 +494,29 @@ export async function handleAgentWebhook(params: {
     }
 
     await announce();
-    const rules = repo.automations.filter((row) => row.trigger === incident.trigger);
-    const allowed = rules.filter((row) => matches(parseCondition(row.condition), incident));
-    if (allowed.length === 0) return [];
-
     const started: string[] = [];
+
+    // The review itself. The gates above already read the repository's switch and
+    // its review settings, so nothing else has to say yes: no rule, and no
+    // automation somebody could delete.
+    if (isReviewTrigger(incident.trigger) && incident.prNumber !== null) {
+        const review = await dispatchRun({
+            repo,
+            trigger: incident.trigger,
+            prompt: describe(incident, repoFullName),
+            mode: REVIEW_MODE,
+            title: incidentTitle(params.payload, incident),
+            issueNumber: incident.issueNumber,
+            prNumber: incident.prNumber
+        });
+        if (review.runId) started.push(review.runId);
+    }
+
+    // A rule from when reviewing was one asks for what was just started.
+    const rules = repo.automations.filter(
+        (row) => row.trigger === incident.trigger && !isReviewRule(row)
+    );
+    const allowed = rules.filter((row) => matches(parseCondition(row.condition), incident));
     for (const rule of allowed) {
         // A rule aimed at a session opens one somebody can watch and steer,
         // rather than a run that answers once and is gone.
@@ -520,6 +540,7 @@ export async function handleAgentWebhook(params: {
             // run-context.
             prompt: describe(incident, repoFullName),
             mode: rule.mode,
+            title: incidentTitle(params.payload, incident),
             issueNumber: incident.issueNumber,
             prNumber: incident.prNumber
         });

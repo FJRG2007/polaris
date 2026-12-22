@@ -1054,6 +1054,15 @@ export async function runSecretsFor(userId: string | null): Promise<Record<strin
     }
 }
 
+/** What the stored key or sign-in a run would spend for `provider` is called, picked
+ *  as `runSecretsFor` picks it. Null when none is stored or none can be read. */
+export async function runKeyNameFor(userId: string, provider: string): Promise<string | null> {
+    const picked =
+        firstUsable(await storedKeys(userId), provider) ??
+        firstUsable(await instanceKeysFor(userId), provider);
+    return picked?.row.name || null;
+}
+
 /**
  * The workspace an Anthropic key acts in, for the agent CLIs.
  *

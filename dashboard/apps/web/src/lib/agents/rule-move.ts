@@ -12,13 +12,16 @@
  * `movedToId` is set the webhook stops starting work for the rule
  * (`agentRepoByFullName` leaves it out) and the automation does instead.
  *
+ * A rule that only asked for a review stays where it is: the repository's own
+ * switch reviews its pull requests, and moving one would present that as an
+ * automation somebody could delete.
+ *
  * Server-only.
  */
 
 import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
-
-export const AGENT_RULE_PREFIX = "agent:";
+import { AGENT_RULE_PREFIX, isReviewRule } from "@/lib/code-review/review-rule";
 
 /** Rows per query; a pass keeps going until none are left. */
 const BATCH = 50;
@@ -219,7 +222,7 @@ export async function moveAgentRules(repoId?: string): Promise<number> {
             take: BATCH,
             select: MOVABLE
         });
-        for (const row of rows) if (await moveRule(row)) moved += 1;
+        for (const row of rows) if (!isReviewRule(row) && (await moveRule(row))) moved += 1;
         if (rows.length < BATCH) return moved;
         after = rows.at(-1)!.id;
     }

@@ -11,6 +11,7 @@
 
 import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
+import { AGENT_RULE_PREFIX, isReviewRule } from "@/lib/code-review/review-rule";
 import { StepError, StepRefusal, type ServerNode } from "../types";
 
 type AgentWorkConfig = ReturnType<(typeof core.CORE_NODE_CONFIGS)["core.agentWork"]["parse"]>;
@@ -100,10 +101,22 @@ export const agentWorkNode: ServerNode<AgentWorkConfig> = {
             if (!sessionId) throw new StepError("agentRefused");
             return { output: { runId: null, sessionId, repo: repo.repoFullName } };
         }
+        const trigger = about ? core.CODE_EVENT_TRIGGERS[about.name] : "manual";
+        // The rule that reviewed pull requests before the repository's own switch
+        // did became an automation. The switch has already started that review.
+        if (isReviewRule({ ...config, trigger })) {
+            const automation = await prisma.automation.findUnique({
+                where: { id: io.automationId },
+                select: { legacyRef: true }
+            });
+            if (automation?.legacyRef?.startsWith(AGENT_RULE_PREFIX))
+                return { output: { runId: null, sessionId: null, repo: repo.repoFullName } };
+        }
         const result = await dispatch.dispatchRun({
             repo,
-            trigger: about ? core.CODE_EVENT_TRIGGERS[about.name] : "manual",
+            trigger,
             prompt: described,
+            title: about?.title ?? null,
             mode: config.mode,
             instructions: config.instructions,
             issueNumber,

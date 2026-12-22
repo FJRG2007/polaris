@@ -27,8 +27,8 @@ import { RepoModelField } from "@/components/agents/repo-model-field";
 import { useAiProvidersHref } from "@/components/use-connections-href";
 import { isAutomaticRepoModel } from "@/lib/agents/repo-model";
 import { SectionForm, useRepoAdvice, useRepoModels } from "./section-shell";
-import { RepoRoleFields } from "@/app/(app)/automations/code-review/repo-role-fields";
-import { ExecutionPicker } from "@/app/(app)/automations/code-review/execution-picker";
+import { RepoRoleFields } from "@/app/(app)/polar/settings/code-review/repo-role-fields";
+import { ExecutionPicker } from "@/app/(app)/polar/settings/code-review/execution-picker";
 import { InheritedChoice, InheritedSwitch } from "@/components/agents/inherited-choice";
 
 interface SectionProps {

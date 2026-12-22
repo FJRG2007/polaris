@@ -17,6 +17,7 @@ import { githubAppInstallationToken } from "@/lib/github-service";
 import { withDeadline } from "@/lib/agents/session-start-deadline";
 import { startWaitingServerRuns } from "@/lib/agents/server-run-slots";
 import { createAgentRun, finishAgentRun } from "@/lib/agents/agent-run-service";
+import { runAccountName } from "@/lib/agents/run-account";
 import { resolveRepoModel } from "@/lib/agents/repo-model-resolve";
 import { isInstanceModel } from "@/lib/agents/repo-model";
 import { checkUsageLimits } from "@/lib/agents/agent-usage-limits";
@@ -47,6 +48,11 @@ export interface DispatchInput {
      *  operator's own words. */
     prompt: string;
     mode?: string | null;
+    /** What the issue or pull request is called, shown in the list of runs. */
+    title?: string | null;
+    /** Somebody pressed for this one, so a pause on automatic runs does not
+     *  stop it whatever first started it. */
+    byHand?: boolean;
     /** The operator's instructions, when an automation step gave them; absent
      *  reads the repository's own rules at run-context time. */
     instructions?: string | null;
@@ -79,7 +85,7 @@ export async function dispatchRun(input: DispatchInput): Promise<DispatchResult>
 
     // A paused account starts nothing on its own (`agent-pause.ts`); like a
     // ceiling, it is a run correctly prevented rather than one that failed.
-    if (pauseStops(input.trigger) && (await readAgentPause(input.repo.ownerId))) {
+    if (!input.byHand && pauseStops(input.trigger) && (await readAgentPause(input.repo.ownerId))) {
         // i18n-ignore stored with the run and said in the reader's words by lib/agents/words.ts
         return { error: "Automatic runs are paused." };
     }
@@ -116,6 +122,8 @@ export async function dispatchRun(input: DispatchInput): Promise<DispatchResult>
         model,
         mode: input.mode ?? null,
         prompt: input.prompt,
+        title: input.title ?? null,
+        accountName: await runAccountName(input.repo.ownerId, model),
         instructions: input.instructions ?? null,
         attempt: input.attempt ?? 1,
         parentRunId: input.parentRunId ?? null,

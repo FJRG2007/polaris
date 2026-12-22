@@ -38,7 +38,7 @@ const KNOWN: Record<string, { count: number; why: string }> = {
     "web/src/app/(app)/analytics/sites/new/add-site-flow.tsx": { count: 1, why: "a creation page of its own" },
     "web/src/app/(app)/apps/deploy/deploy-view.tsx": { count: 1, why: "the database form of the New service dialog, drawn in a component of its own" },
     "web/src/app/(app)/apps/deploy/variable-groups.tsx": { count: 1, why: "inside the variable groups dialog: New group swaps the form in for the list, one modal at a time" },
-    "web/src/app/(app)/automations/code-review/repo-schedules-section.tsx": { count: 1, why: "inside the repository dialog: the form swaps in for the list, one modal at a time" },
+    "web/src/app/(app)/polar/settings/code-review/repo-schedules-section.tsx": { count: 1, why: "inside the repository dialog: the form swaps in for the list, one modal at a time" },
     "web/src/app/(app)/automations/[id]/alert-fields.tsx": { count: 1, why: "one generated address inside an automation form" },
     "web/src/app/(app)/automations/[id]/flow-fields.tsx": { count: 1, why: "value rows inside an automation step form" },
     "web/src/app/(app)/automations/[id]/polar-fields.tsx": { count: 2, why: "outcome and field rows inside an automation step form" },
