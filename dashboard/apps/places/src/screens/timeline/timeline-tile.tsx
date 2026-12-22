@@ -65,6 +65,14 @@ export function TimelineTile({
         setHeld({ signal: seekSignal, clip });
     const offset = clip ? Math.max(0, (at - clip.start) / 1000) : 0;
 
+    // Whether somebody pressed this tile since it was last moved for them. A
+    // follower also seeks on its own - clamped by a file a little shorter than
+    // its row says - and that must not drag everybody back.
+    const handled = useRef(false);
+    const byHand = () => {
+        handled.current = true;
+    };
+
     // A follower is kept within reach of the leader; the leader only moves when
     // an instant was asked for.
     const offsetRef = useRef(offset);
@@ -72,8 +80,10 @@ export function TimelineTile({
     useEffect(() => {
         const media = element.current;
         if (!media || media.readyState < 1) return;
-        if (model.drifted(media.currentTime, offsetRef.current, speed))
+        if (model.drifted(media.currentTime, offsetRef.current, speed)) {
+            handled.current = false;
             media.currentTime = offsetRef.current;
+        }
     }, [seekSignal, leader ? 0 : offset]);
 
     useEffect(() => {
@@ -85,7 +95,12 @@ export function TimelineTile({
 
     const cause = clip ? model.causeOf(clip) : null;
     return (
-        <figure className="flex min-w-0 flex-col gap-1" data-timeline-tile={lane.cameraId}>
+        <figure
+            className="flex min-w-0 flex-col gap-1"
+            data-timeline-tile={lane.cameraId}
+            onPointerDownCapture={byHand}
+            onKeyDownCapture={byHand}
+        >
             {single ? null : (
                 <Select
                     value={lane.cameraId}
@@ -116,12 +131,15 @@ export function TimelineTile({
                             element.current = node;
                         }}
                         onTimeUpdate={(seconds) => {
-                            if (leader)
-                                onTime(Math.min(clip.end, clip.start + seconds * 1000));
+                            if (leader) onTime(Math.min(clip.end, clip.start + seconds * 1000));
                         }}
                         onSeeked={(seconds) => {
                             // A bar dragged on a follower moves everybody.
-                            if (!leader && model.drifted(seconds, offsetRef.current, speed * 2))
+                            if (
+                                !leader &&
+                                handled.current &&
+                                model.drifted(seconds, offsetRef.current, speed * 2)
+                            )
                                 onSeek(lane.cameraId, clip.start + seconds * 1000);
                         }}
                         onEnded={() => {
