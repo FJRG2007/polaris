@@ -41,6 +41,7 @@ import type {
     AppDeckAction,
     AppExtension,
     AppLanDevice,
+    AppTvs,
     LanAddress,
     AppJob,
     AppWidgetDefinition,
@@ -833,6 +834,7 @@ declare module "@polaris/app-host" {
         ApiKeyPrincipal: ApiKeyPrincipal;
         AppExtension: AppExtension;
         AppLanDevice: AppLanDevice;
+        AppTvs: AppTvs;
         LanAddress: LanAddress;
         AppDeckAction: AppDeckAction;
         AppJob: AppJob;

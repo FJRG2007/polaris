@@ -31,7 +31,7 @@ vi.mock("../../src/main/windows", () => ({
     kindOf: (sender: { kind: string; }) => sender.kind
 }));
 
-const { accessibilityEntries, alreadyLinked, apkNameOf, batteryWhitelisted, connectFailure, controlGrants, grantCommands, grantControl, homeControl, homeIsOurs, homeKeyCommands, homeKeyOn, installMode, installPackagesAllowed, lateFailure, listenerCommands, listenerEnabled, latestApk, LINK_STATE_READ, linkCommand, opened, pairingFailure, PRIVATE_DNS_READ, registerTvInstall, secureSettingsGranted, startSchema, tvRefusal, waitingFor } =
+const { accessibilityEntries, alreadyLinked, apkNameOf, batteryWhitelisted, connectFailure, controlGrants, grantCommands, grantControl, homeControl, homeIsOurs, homeKeyCommands, homeKeyOn, installMode, installPackagesAllowed, lateFailure, listenerCommands, listenerEnabled, latestApk, LINK_STATE_READ, linkCommand, opened, pairingFailure, PRIVATE_DNS_READ, registerTvInstall, secureSettingsGranted, startSchema, tvRefusal, waitingFor, onOwnNetwork, unreachableAcross } =
     await import(
     "../../src/main/tv-install"
 );
@@ -571,5 +571,28 @@ describe("full control of the TV", () => {
         expect(homeControl(true, "installed-home-key")).toEqual({ rung: "home", state: "got" });
         expect(homeControl(true, "installed-home-refused")).toEqual({ rung: "home", state: "refused" });
         expect(homeControl(true, "installed-home-key-off")).toEqual({ rung: "home", state: "refused" });
+    });
+});
+
+describe("a TV on another network", () => {
+    const interfaces = {
+        lan: [{ family: "IPv4" as const, internal: false, address: "192.168.1.10", netmask: "255.255.255.0", mac: "00:00:00:00:00:00", cidr: "192.168.1.10/24" }]
+    };
+
+    it("knows its own networks", () => {
+        expect(onOwnNetwork("192.168.1.50", interfaces)).toBe(true);
+        expect(onOwnNetwork("192.168.40.7", interfaces)).toBe(false);
+    });
+
+    it("is unreachable only when nothing answers on any port", async () => {
+        expect(await unreachableAcross("192.168.40.7", interfaces, async () => "silent")).toBe(true);
+        expect(await unreachableAcross("192.168.40.7", interfaces, async (_host, port) => (port === 6466 ? "open" : "silent"))).toBe(false);
+        expect(await unreachableAcross("192.168.40.7", interfaces, async (_host, port) => (port === 5555 ? "refused" : "silent"))).toBe(false);
+    });
+
+    it("waits for the TV on this computer's own network, as before", async () => {
+        const knock = vi.fn(async () => "silent" as const);
+        expect(await unreachableAcross("192.168.1.50", interfaces, knock)).toBe(false);
+        expect(knock).not.toHaveBeenCalled();
     });
 });
