@@ -186,6 +186,12 @@ and Philips TVs are listed but cannot be connected; the screen says why. A
 Matter device that needs Thread rather than Wi-Fi also needs a Thread border
 router already on your network; the screen names that if none answers.
 
+A Google TV, Android TV or Roku TV also needs the setting that keeps it on the
+network while off - usually called Network standby, Quick start or Wake on
+LAN, and Fast TV start on a Roku TV - for Places to switch it on once it has
+gone to sleep; without it, switching it on from Places needs the TV woken by
+hand first with its own remote.
+
 ## Linear and Jira
 
 Brings a tracker's issues onto your Tasks board as tasks, keeping their

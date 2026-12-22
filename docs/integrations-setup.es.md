@@ -194,6 +194,12 @@ conectar; la pantalla explica por qué. Un dispositivo Matter que necesita Threa
 en vez de Wi-Fi también necesita un border router de Thread ya en tu red; la
 pantalla lo dice por su nombre si ninguno responde.
 
+Una Google TV, Android TV o tele Roku también necesita la opción que la
+mantiene en la red mientras está apagada - suele llamarse Network standby,
+Quick start o Wake on LAN, y Fast TV start en una tele Roku - para que Places
+pueda encenderla una vez se haya dormido; sin ella, encenderla desde Places
+exige despertarla antes a mano con su propio mando.
+
 ## Linear y Jira
 
 Trae las incidencias de un gestor a tu tablero de Tareas como tareas, con su

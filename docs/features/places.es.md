@@ -133,6 +133,15 @@ volumen y canal, texto escrito en el campo que tenga enfocado la tele, y las
 apps que tiene abiertas - con vibración en cada pulsación y atajos de teclado
 cuando está abierto en un ordenador.
 
+Encender una tele que se ha dormido envía antes una señal de activación por la
+red, y luego reintenta encenderla durante un rato antes de rendirse. Si la
+tele sigue sin encenderse, Places dice qué opción hay que activar - suele
+llamarse Network standby, Quick start o Wake on LAN, y Fast TV start en una
+tele Roku - para encenderla una vez a mano y poder manejarla desde aquí a
+partir de entonces. Una tele que deja de responder, por ejemplo al perder la
+corriente, se muestra como apagada en vez de quedarse con lo último que
+informó.
+
 ## Red de casa
 
 **Red de casa** da a tus dispositivos de domótica su propia Wi-Fi, aparte de
