@@ -319,7 +319,10 @@ public final class LauncherSettingsActivity extends Activity {
         return null;
     }
 
-    /** Between the two sides: into the open group, and back to it - never to whichever group is level with the row. */
+    /**
+     * Between the two sides: into the open group, and back to it - never to whichever group is level with the row.
+     * Up and Down stay on their side: past a page's last row the nearest focusable is a group, which would open.
+     */
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
         int code = event.getKeyCode();
@@ -336,7 +339,18 @@ public final class LauncherSettingsActivity extends Activity {
                 if (next == null || next == focus || next.getParent() == nav) return findViewById(NAV[section]).requestFocus();
             }
         }
-        return super.dispatchKeyEvent(event);
+        if (super.dispatchKeyEvent(event)) return true;
+        return event.getAction() == KeyEvent.ACTION_DOWN
+                && (code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN)
+                && leavesPage(code == KeyEvent.KEYCODE_DPAD_UP ? View.FOCUS_UP : View.FOCUS_DOWN);
+    }
+
+    private boolean leavesPage(int direction) {
+        View focus = getWindow().getCurrentFocus();
+        ViewGroup nav = findViewById(R.id.settingsNav);
+        if (focus == null || focus.getParent() == nav) return false;
+        View next = focus.focusSearch(direction);
+        return next != null && next.getParent() == nav;
     }
 
     /** A string like "Animations: %1$s" as the row's name alone: the value has its own place at the row's end. */
@@ -425,11 +439,19 @@ public final class LauncherSettingsActivity extends Activity {
         }
     }
 
-    /** Adds the way to a picture of one's own, on a TV that has something to pick it with. */
+    /** Adds the way to a picture of one's own, on a TV that has something to pick it with, and to take one out. */
     private Panel offerOwnPicture(Panel panel, String key) {
+        File dir = Config.dir(this);
+        if (!OwnPictures.own(dir).isEmpty()) {
+            panel.setNegativeButton(R.string.picture_remove, (dialog, which) -> openRemovePicture());
+        }
         Intent chooser = OwnPictures.chooser(this);
         if (chooser == null) return panel;
         return panel.setPositiveButton(R.string.picture_add, (dialog, which) -> {
+            if (OwnPictures.full(dir)) {
+                say(getString(R.string.picture_full, WallpaperRotation.MOST));
+                return;
+            }
             pictureFor = key;
             try {
                 startActivityForResult(chooser, PICK_PICTURE);
@@ -437,6 +459,44 @@ public final class LauncherSettingsActivity extends Activity {
                 Toast.makeText(this, R.string.not_available, Toast.LENGTH_LONG).show();
             }
         });
+    }
+
+    private void openRemovePicture() {
+        List<File> own = OwnPictures.own(Config.dir(this));
+        String[] names = new String[own.size()];
+        for (int i = 0; i < names.length; i++) names[i] = OwnPictures.label(own.get(i).getName());
+        Panel panel = new Panel(this)
+                .setTitle(R.string.picture_remove)
+                .setItems(names, (dialog, which) -> confirmRemovePicture(own.get(which)))
+                .setNegativeButton(android.R.string.cancel, null);
+        for (int i = 0; i < names.length; i++) panel.picture(i, own.get(i));
+        panel.show();
+    }
+
+    private void confirmRemovePicture(File picture) {
+        new Panel(this)
+                .setTitle(OwnPictures.label(picture.getName()))
+                .setMessage(R.string.picture_remove_note)
+                .setPositiveButton(R.string.picture_remove_confirm, (dialog, which) -> removePicture(picture))
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    /** Takes the picture off the TV, and off Home and the screensaver where it was the one chosen. */
+    private void removePicture(File picture) {
+        if (!picture.delete() && picture.exists()) {
+            say(getString(R.string.picture_remove_failed));
+            return;
+        }
+        SharedPreferences.Editor edit = choices.edit();
+        for (String key : new String[]{Config.WALLPAPER_CHOICE_KEY, ClockScene.PICTURE_KEY}) {
+            if (picture.getName().equals(choices.getString(key, null))) edit.remove(key);
+        }
+        edit.apply();
+        changed();
+        Toast.makeText(this, R.string.picture_removed, Toast.LENGTH_SHORT).show();
+        previewWallpaper(Config.load(this));
+        refresh();
     }
 
     @Override
@@ -780,8 +840,8 @@ public final class LauncherSettingsActivity extends Activity {
 
     /** The languages the launcher is translated into, as tags; "" first for the TV's own. */
     static final String[] LANGUAGES = {"", "en", "es", "es-419", "ca", "ast", "pt", "pt-PT", "fr", "it", "de",
-            "nl", "da", "sv", "nb", "fi", "pl", "cs", "uk", "ru", "sr-Latn", "tr", "ar", "he", "bn", "th", "vi",
-            "id", "uz", "ko", "zh-CN", "zh-TW"};
+            "nl", "da", "sv", "nb", "fi", "pl", "cs", "sk", "hu", "el", "uk", "ru", "sr-Latn", "tr", "ar", "he", "bn", "th", "vi",
+            "id", "uz", "ja", "ko", "zh-CN", "zh-TW"};
 
     /** A language as its own speakers write it ("Español"), or "Same as the TV" for "". */
     private String languageLabel(String tag) {

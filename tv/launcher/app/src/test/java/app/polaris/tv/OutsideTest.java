@@ -1,6 +1,7 @@
 package app.polaris.tv;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
@@ -41,6 +42,36 @@ public class OutsideTest {
     public void picturesReadAsWords() {
         assertEquals("Winter lake 02", OwnPictures.label("winter-lake_02.jpg"));
         assertEquals("Foto", OwnPictures.label("foto"));
+        assertEquals("Winter lake 02", OwnPictures.label(OwnPictures.PREFIX + "winter-lake_02.jpg"));
+    }
+
+    @Test
+    public void aPictureKeptIsOneTheScreensAccept() {
+        int[][] photos = {{3648, 2736}, {7296, 5472}, {2736, 3648}, {3840, 2187}, {12000, 9000}, {20000, 400}};
+        for (int[] photo : photos) {
+            int sample = OwnPictures.sample(photo[0], photo[1]);
+            assertTrue(WallpaperSize.accepted((photo[0] + sample - 1) / sample, (photo[1] + sample - 1) / sample));
+        }
+        assertEquals(1, OwnPictures.sample(3840, 2160));
+        assertEquals(1, OwnPictures.sample(640, 480));
+        assertEquals(2, OwnPictures.sample(3648, 2736));
+    }
+
+    @Test
+    public void anOwnPictureNeverSharesAThemesName() {
+        String kept = OwnPictures.free(new java.io.File("nowhere"), OwnPictures.safeName("wallpaper.jpg")).getName();
+        assertEquals("own~wallpaper.jpg", kept);
+        assertFalse(ThemeFiles.collectionImage(kept));
+    }
+
+    @Test
+    public void snowKeepsFallingSmoothlyOnATvLeftOnForWeeks() {
+        double month = 30 * 24 * 3600;
+        for (int frame = 0; frame < 100; frame++) {
+            float before = SeasonSceneView.fallen(0.2f, 0.05f, month + frame * 0.05);
+            float after = SeasonSceneView.fallen(0.2f, 0.05f, month + (frame + 1) * 0.05);
+            assertEquals(0.0025f, (after - before + 1) % 1, 0.0001f);
+        }
     }
 
     @Test

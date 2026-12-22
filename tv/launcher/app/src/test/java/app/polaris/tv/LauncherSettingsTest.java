@@ -65,6 +65,65 @@ public class LauncherSettingsTest {
     }
 
     @Test
+    public void downPastTheLastRowStaysOnThePage() {
+        int[][] ends = {{R.id.navScreensaver, R.id.saverTryChoice}, {R.id.navPeople, R.id.profilesChoice}};
+        boolean groupIsNext = false;
+        for (int[] end : ends) {
+            screen.findViewById(end[0]).requestFocus();
+            layOut();
+            View row = screen.findViewById(end[1]);
+            row.requestFocus();
+            View next = row.focusSearch(View.FOCUS_DOWN);
+            boolean group = next != null && next.getParent() == screen.findViewById(R.id.settingsNav);
+            groupIsNext |= group;
+            assertEquals(group, screen.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)));
+            assertEquals(end[1], focused());
+        }
+        assertTrue(groupIsNext);
+        screen.findViewById(R.id.navHome).requestFocus();
+        assertFalse(screen.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)));
+    }
+
+    private void layOut() {
+        View root = screen.getWindow().getDecorView();
+        root.measure(View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY));
+        root.layout(0, 0, 1920, 1080);
+    }
+
+    @Test
+    public void anOwnPictureIsRemovedWithTheChoicesOfIt() throws Exception {
+        java.io.File folder = OwnPictures.folder(app.polaris.tv.Config.dir(screen));
+        assertTrue(folder.isDirectory() || folder.mkdirs());
+        java.io.File picture = new java.io.File(folder, OwnPictures.PREFIX + "lake.jpg");
+        java.nio.file.Files.write(picture.toPath(), new byte[]{1});
+        android.content.SharedPreferences kept = screen.getSharedPreferences(app.polaris.tv.Config.SETTINGS_NAME, 0);
+        kept.edit().putString(app.polaris.tv.Config.WALLPAPER_CHOICE_KEY, picture.getName())
+                .putString(ClockScene.PICTURE_KEY, ClockScene.BLACK).commit();
+        screen.findViewById(R.id.wallpaperChoice).performClick();
+        find(latestPanel(), screen.getString(R.string.picture_remove)).performClick();
+        find(latestPanel(), "Lake").performClick();
+        assertTrue(picture.exists());
+        find(latestPanel(), screen.getString(R.string.picture_remove_confirm)).performClick();
+        assertFalse(picture.exists());
+        assertFalse(kept.contains(app.polaris.tv.Config.WALLPAPER_CHOICE_KEY));
+        assertEquals(ClockScene.BLACK, kept.getString(ClockScene.PICTURE_KEY, null));
+    }
+
+    @Test
+    public void aPhotoIsTurnedTheWayItWasHeld() {
+        android.graphics.Bitmap wide = android.graphics.Bitmap.createBitmap(40, 20, android.graphics.Bitmap.Config.ARGB_8888);
+        android.graphics.Bitmap tall = OwnPictures.upright(wide, android.media.ExifInterface.ORIENTATION_ROTATE_90);
+        assertEquals(20, tall.getWidth());
+        assertEquals(40, tall.getHeight());
+        assertEquals(tall, OwnPictures.upright(tall, android.media.ExifInterface.ORIENTATION_NORMAL));
+    }
+
+    private static View latestPanel() {
+        return ShadowDialog.getLatestDialog().getWindow().getDecorView();
+    }
+
+    @Test
     public void aClickWithoutFocusOpensTheGroupClicked() {
         screen.findViewById(R.id.navSystem).performClick();
         assertEquals(View.VISIBLE, screen.findViewById(R.id.sectionSystem).getVisibility());

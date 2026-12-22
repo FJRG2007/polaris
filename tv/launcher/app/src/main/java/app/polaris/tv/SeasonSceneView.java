@@ -111,21 +111,26 @@ public final class SeasonSceneView extends View {
             if (paint.getAlpha() > 0) canvas.drawBitmap(standing, left, ground - standing.getHeight(), paint);
             if (snows() && ground - ceiling > 12 * density) snowBank(canvas, 7 * density);
         }
-        if (snows()) snow(canvas, moving ? SystemClock.uptimeMillis() / 1000f : 0f);
+        if (snows()) snow(canvas, moving ? SystemClock.uptimeMillis() / 1000.0 : 0);
         if (running && moving) postInvalidateDelayed(FRAME_MS);
     }
 
-    private void snow(Canvas canvas, float seconds) {
+    /** How far down a flake is, from 0 to 1. In double: a float loses whole frames once a TV has been on for days. */
+    static float fallen(float from, float speed, double seconds) {
+        return (float) ((from + speed * seconds) % 1);
+    }
+
+    private void snow(Canvas canvas, double seconds) {
         float w = getWidth(), h = getHeight();
         fill(0xFFFFFFFF);
         for (int i = 0; i < FLAKES; i++) {
-            float at = (y[i] + speed[i] * seconds) % 1f;
+            float at = fallen(y[i], speed[i], seconds);
             float sway = (float) Math.sin(seconds * 0.6 + phase[i]) * 12 * density;
             // Thins out on its way down, so it never sits on what somebody is reading.
             float fade = at < 0.55f ? 1f : Math.max(0f, 1f - (at - 0.55f) / 0.4f);
             paint.setAlpha((int) ((size[i] > 2.4f ? 190 : 130) * fade));
             float cx = x[i] * w + sway, cy = at * h;
-            if (size[i] > 2.4f) flake(canvas, cx, cy, size[i] * 2.1f * density, seconds * 0.3f + phase[i]);
+            if (size[i] > 2.4f) flake(canvas, cx, cy, size[i] * 2.1f * density, (float) ((seconds * 0.3 + phase[i]) % TAU));
             else canvas.drawCircle(cx, cy, size[i] * density, paint);
         }
     }

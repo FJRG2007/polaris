@@ -6,6 +6,8 @@ import android.content.Intent;
 import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Matrix;
+import android.media.ExifInterface;
 import android.net.Uri;
 import android.provider.OpenableColumns;
 
@@ -26,6 +28,8 @@ final class OwnPictures {
     static final String FOLDER = "pictures";
     /** Longest side kept: a 4K screen's, past which WallpaperSize refuses a picture anyway. */
     private static final int LONGEST = 3840;
+    /** Starts every name kept here. A theme's file name cannot hold "~" (ThemeFiles), so the two never collide. */
+    static final String PREFIX = "own~";
 
     private OwnPictures() {
     }
@@ -37,8 +41,18 @@ final class OwnPictures {
     /** The theme's collection with the person's own after it: what a picture can be picked from. */
     static List<File> all(File configDir) {
         List<File> all = new ArrayList<>(WallpaperRotation.images(configDir == null ? null : new File(configDir, "wallpapers")));
-        all.addAll(WallpaperRotation.images(folder(configDir)));
+        all.addAll(own(configDir));
         return all;
+    }
+
+    /** The person's own pictures alone: what can be removed. */
+    static List<File> own(File configDir) {
+        return WallpaperRotation.images(folder(configDir));
+    }
+
+    /** True when the folder holds as many pictures as the pickers list, so one more would never be offered. */
+    static boolean full(File configDir) {
+        return own(configDir).size() >= WallpaperRotation.MOST;
     }
 
     /** What opens this TV's own file or photo app, or null when it has none: many ship an empty stand-in for it. */
@@ -50,9 +64,10 @@ final class OwnPictures {
 
     /** A picture's file name as words: "winter-lake_02.jpg" is "Winter lake 02". */
     static String label(String fileName) {
-        int dot = fileName.lastIndexOf('.');
-        String words = (dot > 0 ? fileName.substring(0, dot) : fileName).replaceAll("[-_ ]+", " ").trim();
-        return words.isEmpty() ? fileName : words.substring(0, 1).toUpperCase(Locale.ROOT) + words.substring(1);
+        String name = fileName.startsWith(PREFIX) ? fileName.substring(PREFIX.length()) : fileName;
+        int dot = name.lastIndexOf('.');
+        String words = (dot > 0 ? name.substring(0, dot) : name).replaceAll("[-_ ]+", " ").trim();
+        return words.isEmpty() ? name : words.substring(0, 1).toUpperCase(Locale.ROOT) + words.substring(1);
     }
 
     /** Copies the picked picture in, scaled down to a screen's size. Blocks; returns the new file. */
@@ -66,14 +81,13 @@ final class OwnPictures {
         } catch (SecurityException refused) {
             throw new IOException(refused);
         }
-        int longest = Math.max(options.outWidth, options.outHeight);
         if (options.outWidth <= 0 || options.outHeight <= 0) throw new IOException("not a picture");
         options.inJustDecodeBounds = false;
-        options.inSampleSize = 1;
-        while (longest / options.inSampleSize > LONGEST) options.inSampleSize *= 2;
+        options.inSampleSize = sample(options.outWidth, options.outHeight);
+        int orientation = orientation(context, picked);
         Bitmap bitmap;
         try (InputStream in = context.getContentResolver().openInputStream(picked)) {
-            bitmap = BitmapFactory.decodeStream(in, null, options);
+            bitmap = upright(BitmapFactory.decodeStream(in, null, options), orientation);
         } catch (OutOfMemoryError tooBig) {
             throw new IOException(tooBig);
         }
@@ -82,6 +96,9 @@ final class OwnPictures {
         File partial = new File(folder, target.getName() + ".part");
         try (FileOutputStream out = new FileOutputStream(partial)) {
             if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 90, out)) throw new IOException("not written");
+        } catch (IOException unwritten) {
+            partial.delete();
+            throw unwritten;
         } finally {
             bitmap.recycle();
         }
@@ -90,6 +107,41 @@ final class OwnPictures {
             throw new IOException("not written");
         }
         return target;
+    }
+
+    /** How much smaller a picture is read: until it fits a 4K screen and WallpaperSize accepts what is left. */
+    static int sample(int width, int height) {
+        int sample = 1;
+        while (Math.max(width, height) / sample > LONGEST
+                || !WallpaperSize.accepted((width + sample - 1) / sample, (height + sample - 1) / sample)) sample *= 2;
+        return sample;
+    }
+
+    private static int orientation(Context context, Uri picked) {
+        try (InputStream in = context.getContentResolver().openInputStream(picked)) {
+            return new ExifInterface(in).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL);
+        } catch (IOException | RuntimeException untagged) {
+            return ExifInterface.ORIENTATION_NORMAL;
+        }
+    }
+
+    /** The picture turned the way its camera says it was held: a JPEG written from a bitmap no longer says it. */
+    static Bitmap upright(Bitmap bitmap, int orientation) {
+        if (bitmap == null) return null;
+        Matrix turn = new Matrix();
+        switch (orientation) {
+            case ExifInterface.ORIENTATION_FLIP_HORIZONTAL: turn.setScale(-1, 1); break;
+            case ExifInterface.ORIENTATION_ROTATE_180: turn.setRotate(180); break;
+            case ExifInterface.ORIENTATION_FLIP_VERTICAL: turn.setScale(1, -1); break;
+            case ExifInterface.ORIENTATION_TRANSPOSE: turn.setRotate(90); turn.postScale(-1, 1); break;
+            case ExifInterface.ORIENTATION_ROTATE_90: turn.setRotate(90); break;
+            case ExifInterface.ORIENTATION_TRANSVERSE: turn.setRotate(-90); turn.postScale(-1, 1); break;
+            case ExifInterface.ORIENTATION_ROTATE_270: turn.setRotate(-90); break;
+            default: return bitmap;
+        }
+        Bitmap turned = Bitmap.createBitmap(bitmap, 0, 0, bitmap.getWidth(), bitmap.getHeight(), turn, true);
+        if (turned != bitmap) bitmap.recycle();
+        return turned;
     }
 
     private static String name(Context context, Uri picked) {
@@ -112,9 +164,9 @@ final class OwnPictures {
         return base.isEmpty() ? "picture" : base;
     }
 
-    private static File free(File folder, String base) {
-        File file = new File(folder, base + ".jpg");
-        for (int i = 2; file.exists(); i++) file = new File(folder, base + "-" + i + ".jpg");
+    static File free(File folder, String base) {
+        File file = new File(folder, PREFIX + base + ".jpg");
+        for (int i = 2; file.exists(); i++) file = new File(folder, PREFIX + base + "-" + i + ".jpg");
         return file;
     }
 

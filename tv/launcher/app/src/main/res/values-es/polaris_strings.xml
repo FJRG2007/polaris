@@ -141,4 +141,10 @@
     <string name="picture_add">Añadir una imagen de esta TV</string>
     <string name="picture_added">Imagen añadida</string>
     <string name="picture_failed">No se pudo leer ese archivo como imagen.</string>
+    <string name="picture_full">Esta TV ya guarda %1$d imágenes tuyas. Quita una antes.</string>
+    <string name="picture_remove">Quitar una de tus imágenes</string>
+    <string name="picture_remove_note">Se borra de Polaris TV para todos los perfiles. La original se queda donde estaba.</string>
+    <string name="picture_remove_confirm">Quitar</string>
+    <string name="picture_removed">Imagen quitada</string>
+    <string name="picture_remove_failed">No se pudo quitar la imagen. Vuelve a intentarlo.</string>
 </resources>

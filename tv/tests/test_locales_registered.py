@@ -30,6 +30,7 @@ ROOT = Path(__file__).resolve().parents[1]
 RES = ROOT / "launcher/app/src/main/res"
 CONFIG = RES / "xml/locales_config.xml"
 MANIFEST = ROOT / "launcher/app/src/main/AndroidManifest.xml"
+PICKER = ROOT / "launcher/app/src/main/java/app/polaris/tv/LauncherSettingsActivity.java"
 FRONT = ROOT / "docs" / "launcher.md"  # the Languages list, linked from the README
 DEFAULT = "en"
 
@@ -105,6 +106,14 @@ def registered(config=CONFIG):
     return found
 
 
+def offered(source):
+    """The locales Launcher settings' own Language list offers, spelled as the resource folders are."""
+    found = re.search(r"String\[\] LANGUAGES = \{(.*?)\};", source, re.S)
+    tags = re.findall(r'"([^"]*)"', found.group(1)) if found else []
+    legacy = {"id": "in", "he": "iw"}
+    return {legacy.get(tag, tag) for tag in tags if tag}
+
+
 def unregistered(folders, locales):
     """The locales a folder ships that the config never lists."""
     return sorted(set(folders) - set(locales))
@@ -147,6 +156,15 @@ class LocaleConfigTest(unittest.TestCase):
                          "qualifier it spells differently: Android then offers a language the "
                          "launcher falls back to English for")
 
+    def test_the_launchers_own_picker_offers_the_same_languages(self):
+        # Before Android 13 this list is the only way to choose a language for the launcher alone.
+        self.assertEqual(set(translated()) | {DEFAULT}, offered(PICKER.read_text(encoding="utf-8")),
+                         "LauncherSettingsActivity.LANGUAGES and the values-* folders differ")
+
+    def test_the_readme_counts_every_language(self):
+        text = (ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn(f"**{len(translated()) + 1} languages**", text)
+
     def test_the_manifest_points_at_this_config(self):
         # Without this line the file is read by nobody and the picker offers nothing.
         text = MANIFEST.read_text(encoding="utf-8")
@@ -187,6 +205,11 @@ class ReaderTest(unittest.TestCase):
                             '    <locale android:name="iw" />\n'
                             '</locale-config>\n', encoding="utf-8")
             self.assertEqual({"en", "iw"}, registered(path))
+
+    def test_the_picker_is_read_in_the_folders_spelling(self):
+        self.assertEqual({"en", "in", "iw", "pt-PT"},
+                         offered('static final String[] LANGUAGES = {"", "en", "id",\n "he", "pt-PT"};'))
+        self.assertEqual(set(), offered("no list here"))
 
     def test_a_folder_the_config_skips_is_reported(self):
         self.assertEqual(["da"], unregistered({"da": "values-da", "de": "values-de"}, {"de", "en"}))

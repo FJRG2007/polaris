@@ -67,7 +67,8 @@ into a group and Left comes back to it.
 - **Wallpaper**: one image from the theme's collection (or its `wallpaper.jpg`), one of your own, **None**, or
   **Theme default**. A pick holds that image and stops the rotation until you choose Theme default, press
   Follow theme, or push the theme again. **Add an image from this TV** shows on a TV with a file or photo app;
-  your images stay when the theme changes.
+  your images stay when the theme changes. **Remove one of your images** deletes one, and
+  whatever showed it goes back to the theme.
 - **Seasonal look**, on by default: Home dresses up by itself on the dates your Polaris uses - pumpkins and bats
   from 7 October to 2 November, snow and snowmen from 15 November to 9 January, and lanterns for the lunar new
   year. A theme with its own festival keeps it, and a Polaris with seasons turned off keeps the TV plain too.

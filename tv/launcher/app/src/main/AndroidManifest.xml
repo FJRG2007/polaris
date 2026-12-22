@@ -64,6 +64,12 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="app.polaris.tv.category.DOCK_CARD" />
         </intent>
+        <!-- Launcher settings offers "Add an image from this TV" only where this resolves (OwnPictures.chooser). -->
+        <intent>
+            <action android:name="android.intent.action.GET_CONTENT" />
+            <category android:name="android.intent.category.OPENABLE" />
+            <data android:mimeType="image/*" />
+        </intent>
         <!-- stock_home_redirect: HomeKeyService looks up the stock launcher's HOME activity. -->
         <intent>
             <action android:name="android.intent.action.MAIN" />
