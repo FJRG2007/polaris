@@ -18,7 +18,9 @@ function minorOf(version: string): [number, number] {
 describe("react-konva", () => {
     it("is not ahead of the React the App Router runs", () => {
         const next = require("next/dist/compiled/react") as { version: string };
-        const slides = require.resolve("@polaris/genoffice-slides/package.json");
+        // The slides package does not export its package.json, so react-konva
+        // is resolved from its folder, where it is installed for it.
+        const slides = new URL("../../../../packages/genoffice-slides/package.json", import.meta.url);
         const konva = createRequire(slides)("react-konva/package.json") as { version: string };
         const [reactMajor, reactMinor] = minorOf(next.version);
         const [konvaMajor, konvaMinor] = minorOf(konva.version);
