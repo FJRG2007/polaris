@@ -156,8 +156,13 @@ describe("connected accounts table", () => {
         fireEvent.click(screen.getByRole("menuitem", { name: "Settings" }));
         expect(p.onAdjust).toHaveBeenCalledWith("b");
 
+        // Reconnect is offered on a healthy account too: a sign-in can need
+        // changing before the account reads as refused.
         await openMenu("Front door locks");
-        expect(screen.queryByRole("menuitem", { name: "Reconnect" })).toBeNull();
+        fireEvent.click(screen.getByRole("menuitem", { name: "Reconnect" }));
+        expect(p.onReconnect).toHaveBeenCalledWith(accounts[0]);
+
+        await openMenu("Front door locks");
         fireEvent.click(screen.getByRole("menuitem", { name: "Connect locally" }));
         expect(p.onLink).toHaveBeenCalledWith(accounts[0]);
 

@@ -301,6 +301,47 @@ export async function sweepStaleRuns(): Promise<number> {
     return closed;
 }
 
+/** How long a server run's container may have been up before a stopped one is
+ *  taken as dead rather than still starting. */
+const SERVER_RUN_GRACE_MS = 60 * 1000;
+
+/**
+ * Close out server runs whose container stopped without reporting.
+ *
+ * The runtime reports its own end; one that dies on the way up (a refused
+ * credential, a failed clone) never does, and its row said "running" for the
+ * six hours `sweepStaleRuns` waits. The container is the truth for those: once
+ * it has stopped, the run is over, and the last error it printed says why.
+ */
+export async function closeDeadServerRuns(): Promise<number> {
+    const started = await prisma.agentRun.findMany({
+        where: {
+            state: { in: ["queued", "running"] },
+            containerId: { not: null },
+            createdAt: { lt: new Date(Date.now() - SERVER_RUN_GRACE_MS) }
+        },
+        select: { id: true },
+        take: 100
+    });
+    if (started.length === 0) return 0;
+    const executor = await import("./agent-server-executor");
+    let closed = 0;
+    for (const run of started) {
+        if (!(await executor.serverRunStopped(run.id))) continue;
+        const cause = executor.lastErrorOf(await executor.serverRunLog(run.id));
+        // i18n-ignore stored with the run and said in the reader's words by lib/agents/words.ts
+        const reported = `The run stopped before it reported: ${cause}`;
+        // i18n-ignore stored with the run and said in the reader's words by lib/agents/words.ts
+        const unexplained = "The run stopped before it reported. Its log is on the run.";
+        const finished = await finishAgentRun(run.id, {
+            state: "failed",
+            error: cause ? reported : unexplained
+        });
+        if (finished) closed += 1;
+    }
+    return closed;
+}
+
 /** Whether this run can still be canceled. */
 export function isCancellable(state: AgentRunState): boolean {
     return !isTerminalRunState(state);

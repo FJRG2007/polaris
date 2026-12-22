@@ -33,3 +33,27 @@ describe("a server run's prompt", () => {
         expect(executor.BOOT).not.toContain("\n");
     });
 });
+
+describe("a server run's log", () => {
+    // Shaped like the real lines, with made-up values.
+    const LOG = [
+        "Cloning into '/workspace'...",
+        "::add-mask::ghs_FixtureInstallationToken0000",
+        "::add-mask::FixtureRunToken",
+        "\u00bb running Polaris v0.1.0...",
+        "GET /repos/acme/widgets - 401",
+        "::error::run failed: Bad credentials - https://docs.github.com/rest"
+    ].join("\n");
+
+    it("never shows what the runtime asked to mask, nor a GitHub token", () => {
+        const shown = executor.redactRunLog(`${LOG}\ntoken ghp_FixturePersonalToken1234`);
+        expect(shown).not.toContain("FixtureInstallationToken");
+        expect(shown).not.toContain("FixtureRunToken");
+        expect(shown).not.toContain("ghp_Fixture");
+        expect(shown).toContain("running Polaris");
+    });
+
+    it("names the last error a run printed before it died", () => {
+        expect(executor.lastErrorOf(LOG)).toBe("run failed: Bad credentials - https://docs.github.com/rest");
+    });
+});

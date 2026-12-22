@@ -25,6 +25,12 @@ const CODEX_MODELS_URL = "https://chatgpt.com/backend-api/codex/models";
  *  the plan's catalog does not hide a model newer than an old number. */
 const CLIENT_VERSION = "0.174.0";
 
+/** How much of the `/models` answer is read. Each model carries Codex's whole
+ *  set of instructions, so a plan's catalog is close to a megabyte (940 KB for
+ *  a Team plan with 13 models in December 2026); the 64 KB a sign-in answer is
+ *  read to cut it in the middle, which read as "no models" and hid every one. */
+export const PLAN_MODELS_MAX_BYTES = 8 * 1024 * 1024;
+
 const FOUND_TTL_MS = 5 * 60_000;
 /** A failure is looked at again soon: a reconnect or a blip should not hide
  *  the plan for minutes. */
@@ -133,6 +139,7 @@ export async function chatgptPlanListing(
         try {
             const response = await request(`${CODEX_MODELS_URL}?client_version=${CLIENT_VERSION}`, {
                 method: "GET",
+                maxBytes: PLAN_MODELS_MAX_BYTES,
                 headers: {
                     authorization: `Bearer ${credential.token}`,
                     accept: "application/json",

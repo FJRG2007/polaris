@@ -30,7 +30,7 @@ import {
 } from "@/lib/agents/review-gate";
 import { actionRun, isActionsComment, newlyTicked } from "@/lib/agents/review-actions";
 import { startIssueSession } from "@/lib/agents/issue-sessions";
-import { finishAgentRun, sweepStaleRuns } from "@/lib/agents/agent-run-service";
+import { closeDeadServerRuns, finishAgentRun, sweepStaleRuns } from "@/lib/agents/agent-run-service";
 import {
     AGENT_WORKFLOW_PATH,
     AGENT_TRIGGER_LABELS,
@@ -370,6 +370,7 @@ export async function handleAgentWebhook(params: {
     // scheduler of its own. Deliberately not awaited: it must never delay or fail
     // the webhook it is hitching on.
     void sweepStaleRuns().catch(() => undefined);
+    void closeDeadServerRuns().catch(() => undefined);
 
     const payload = params.payload as Payload;
     const repoFullName = payload.repository?.full_name;

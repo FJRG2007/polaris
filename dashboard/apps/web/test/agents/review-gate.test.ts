@@ -21,7 +21,8 @@ vi.mock("@polaris/db", () => ({ prisma: {} }));
 vi.mock("@/lib/automations/code-events", () => ({ announceRepoEvent: async () => false }));
 vi.mock("@/lib/agents/agent-run-service", () => ({
     finishAgentRun: vi.fn(),
-    sweepStaleRuns: vi.fn(async () => 0)
+    sweepStaleRuns: vi.fn(async () => 0),
+    closeDeadServerRuns: vi.fn(async () => 0)
 }));
 vi.mock("@/lib/agents/agent-dispatch", () => ({ dispatchRun: mocks.dispatchRun }));
 vi.mock("@/lib/agents/agent-fallback", () => ({ considerFallback: vi.fn(async () => undefined) }));

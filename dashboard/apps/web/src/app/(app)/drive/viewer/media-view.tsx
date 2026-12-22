@@ -71,13 +71,11 @@ export function MediaView({
                     // The viewer's toolbar sits above it.
                     maxVideoHeight="calc(100dvh - 9rem)"
                     className="p-4"
+                    // A Drive file is cast as the file, never as the address
+                    // the viewer plays it from; none at all when it may not be.
+                    cast={cast ?? null}
                 />
             </div>
-            {cast && (
-                <ClientMessages namespaces={["cast"]} fallback={null}>
-                    <CastButton {...cast} className="absolute start-3 top-3 z-10" />
-                </ClientMessages>
-            )}
             {/* Only once the wheel has been used: a button that says 1.0x says
                 nothing, and a control over a video that nobody has touched is
                 one more thing between somebody and the picture. */}

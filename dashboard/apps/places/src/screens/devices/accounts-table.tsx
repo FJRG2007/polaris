@@ -472,7 +472,10 @@ function AccountMenu({
                 <DropdownMenuItem onSelect={onToggle}>
                     {shown ? t("devicesView.showAllDevices") : t("devicesView.showDevices")}
                 </DropdownMenuItem>
-                {canManage && account.status === "unauthorized" && (
+                {/* Always offered: a sign-in can need changing while the account
+                    still reads as merely unreachable (a session the service
+                    ended, a password changed elsewhere). */}
+                {canManage && account.status !== "replaced" && (
                     <DropdownMenuItem onSelect={() => onReconnect(account)}>
                         {t("devicesView.reconnect")}
                     </DropdownMenuItem>

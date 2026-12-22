@@ -134,7 +134,10 @@ export class MideaCloudError extends Error {
 function cloudFailure(code: number, message: string): MideaCloudError {
     if (code === 3101 || code === 3102)
         return new MideaCloudError("MSmartHome refused that email or password.", "password", code);
-    if (code === 3106 || code === 3144)
+    // 40001/40002: the newer MSmartHome API's "user token not exist" - the
+    // session was ended on their side (another sign-in, an expiry), exactly
+    // what 3106 says on the older one. Signed in again, not reported.
+    if (code === 3106 || code === 3144 || code === 40001 || code === 40002)
         return new MideaCloudError(
             "MSmartHome ended the sign-in. Sign in again.",
             "password",
