@@ -1036,6 +1036,7 @@
             "badge": "Internet side"
         },
         "menu": {
+            "openIn": "Open in {app}",
             "for": "Actions for {name}",
             "details": "Open details",
             "rename": "Rename",
@@ -1118,6 +1119,7 @@
             "never": "-",
             "type": "Type",
             "basis": {
+                "app": "Known in {app}",
                 "class": "Guessed from what it announces to the router",
                 "name": "Guessed from its name",
                 "maker": "Guessed from its maker"
@@ -1137,6 +1139,18 @@
         "thisDevice": "This device",
         "restrictedBadge": "Restricted",
         "updated": "Updated",
+        "listedKind": {
+            "camera": "Camera",
+            "plug": "Plug",
+            "light": "Light",
+            "lock": "Lock",
+            "tv": "TV",
+            "climate": "Climate",
+            "sensor": "Sensor",
+            "appliance": "Appliance",
+            "speaker": "Speaker",
+            "device": "Smart device"
+        },
         "kind": {
             "computer": "Computer",
             "phone": "Phone",

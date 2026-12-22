@@ -20,7 +20,10 @@ const router = () => ({
 });
 
 // The screen reads the link's router and network from the address.
-vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams() }));
+vi.mock("next/navigation", () => ({
+    useRouter: () => ({ push: () => undefined }),
+    useSearchParams: () => new URLSearchParams()
+}));
 
 vi.mock("@/app/(app)/router/equipment/actions", () => ({
     listEquipmentAction: vi.fn(async () => ({ items: [router()] }))

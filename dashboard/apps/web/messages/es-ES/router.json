@@ -1036,6 +1036,7 @@
             "badge": "Lado de internet"
         },
         "menu": {
+            "openIn": "Abrir en {app}",
             "for": "Acciones de {name}",
             "details": "Abrir detalles",
             "rename": "Renombrar",
@@ -1118,6 +1119,7 @@
             "never": "-",
             "type": "Tipo",
             "basis": {
+                "app": "Registrado en {app}",
                 "class": "Deducido de lo que anuncia al router",
                 "name": "Deducido de su nombre",
                 "maker": "Deducido de su fabricante"
@@ -1137,6 +1139,18 @@
         "thisDevice": "Este equipo",
         "restrictedBadge": "Restringido",
         "updated": "Leído",
+        "listedKind": {
+            "camera": "Cámara",
+            "plug": "Enchufe",
+            "light": "Luz",
+            "lock": "Cierre",
+            "tv": "Tele",
+            "climate": "Clima",
+            "sensor": "Sensor",
+            "appliance": "Aparato",
+            "speaker": "Altavoz",
+            "device": "Equipo smart"
+        },
         "kind": {
             "computer": "Ordenador",
             "phone": "Teléfono",

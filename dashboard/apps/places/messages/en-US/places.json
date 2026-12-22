@@ -1,5 +1,6 @@
 {
     "network": {
+        "onNetwork": "On the network as {name}",
         "address": "IP address",
         "mac": "MAC address",
         "failed": "Could not read the network details.",

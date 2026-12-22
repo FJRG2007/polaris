@@ -8,10 +8,17 @@
 
 import type { NamespaceTranslator } from "@/lib/i18n/types";
 import type { LucideIcon } from "lucide-react";
+import type { ClientListing, ListedType } from "@/lib/router/equipment/clients/merge";
 import { SystemMark } from "@/components/client-marks";
 import type { DeviceGuess, DeviceKind } from "@/lib/router/equipment/clients/device-kind";
 import {
+    Activity,
     CircleHelp,
+    CookingPot,
+    Lightbulb,
+    Lock,
+    Plug,
+    Thermometer,
     Cctv,
     Cpu,
     Gamepad2,
@@ -40,25 +47,43 @@ const KIND_ICONS: Readonly<Record<DeviceKind, LucideIcon>> = {
     unknown: CircleHelp
 };
 
+/** The finer marks an app's own type gets. */
+const LISTED_ICONS: Readonly<Record<ListedType, LucideIcon>> = {
+    camera: Cctv,
+    plug: Plug,
+    light: Lightbulb,
+    lock: Lock,
+    tv: Tv,
+    climate: Thermometer,
+    sensor: Activity,
+    appliance: CookingPot,
+    speaker: Speaker,
+    device: Cpu
+};
+
 /** What a device's icon stands for, in words: its model where there is one, else its kind. */
 export function deviceKindText(
     t: NamespaceTranslator<"router">,
-    client: { device: DeviceGuess }
+    client: { device: DeviceGuess; listed?: ClientListing }
 ): string {
+    if (client.listed?.type) return t(`devices.listedKind.${client.listed.type}`);
     return client.device.model ?? t(`devices.kind.${client.device.kind}`);
 }
 
 export function DeviceIcon({
     guess,
     title,
-    className = "size-9"
+    className = "size-9",
+    listed
 }: {
     guess: DeviceGuess;
+    /** The finer type an installed app gave it. */
+    listed?: ListedType | null;
     /** What the icon stands for, said in words. */
     title: string;
     className?: string;
 }) {
-    const Icon = KIND_ICONS[guess.kind];
+    const Icon = listed ? LISTED_ICONS[listed] : KIND_ICONS[guess.kind];
     // Apple's own devices are told apart only by name; the maker's mark is still true.
     const os = guess.os ?? (guess.kind === "unknown" && guess.model === "Apple" ? "macOS" : null);
     return (

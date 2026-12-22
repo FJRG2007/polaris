@@ -1,5 +1,6 @@
 {
     "network": {
+        "onNetwork": "En la red como {name}",
         "address": "Dirección IP",
         "mac": "Dirección MAC",
         "failed": "No se pudieron leer los datos de red.",
