@@ -9,6 +9,7 @@
  * Server-only.
  */
 
+import { sendWake } from "./wake";
 import { ROKU_KEYS, ROKU_TV_ONLY, RokuRestricted, roku } from "./roku";
 import { isIPv4 } from "node:net";
 import { randomUUID } from "node:crypto";
@@ -122,13 +123,15 @@ async function session(id: string, target: TvTarget, listenMs: number): Promise<
     });
 }
 
+const warmId = (target: TvTarget): string => `${target.address}\n${target.cert ?? ""}`;
+
 /** Run `work` on the TV's warm connection, with an unreachable TV told as one. */
 async function visit<T>(
     target: TvTarget,
     listenMs: number,
     work: (link: RemoteLink) => T
 ): Promise<T> {
-    const id = `${target.address}\n${target.cert ?? ""}`;
+    const id = warmId(target);
     try {
         return work(await session(id, target, listenMs));
     } catch (error) {
@@ -246,6 +249,12 @@ export async function tvLaunch(target: TvTarget, app: string): Promise<void> {
     await visit(target, 600, (link) => link.appLink(found.link));
 }
 
+/** Ask a TV that stopped answering to wake, by its hardware address. */
+export async function tvWake(address: string, mac: string): Promise<boolean> {
+    if (address && !onLan(address)) return false;
+    return sendWake(mac, address);
+}
+
 /** Switch it on or off, pressing power only when it is not already so. */
 export async function tvPower(target: TvTarget, on: boolean): Promise<void> {
     guard(target);
@@ -255,6 +264,11 @@ export async function tvPower(target: TvTarget, on: boolean): Promise<void> {
             .catch((error: unknown) => rokuRefusal(error));
         return;
     }
+    // A connection held since before the TV slept can take a key and lose it:
+    // power is always asked over a new one.
+    const id = warmId(target);
+    const held = warm.get(id);
+    if (held) drop(id, held);
     await visit(target, 2500, (link) => {
         const now = link.status().on;
         // Power is one key that flips: pressed blind it could do the opposite.

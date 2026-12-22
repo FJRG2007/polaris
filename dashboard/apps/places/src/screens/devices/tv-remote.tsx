@@ -366,6 +366,12 @@ export function TvRemote({
                     </Button>
                 </div>
 
+                {!on && (
+                    <p className="text-center text-sm text-muted-foreground">
+                        {t("devicePanel.tv.offHint")}
+                    </p>
+                )}
+
                 {touch ? (
                     <div
                         role="application"

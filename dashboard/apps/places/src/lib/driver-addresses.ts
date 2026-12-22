@@ -37,6 +37,7 @@ import {
     type DeviceDriver,
     type DevicePairing
 } from "./drivers/contract";
+import type { WakeTarget } from "./drivers/contract";
 
 /** One address field given as a MAC, and where it was found for this call. */
 interface Located {
@@ -89,6 +90,20 @@ function followed(connection: string, credentials: Credentials): Followed[] {
             { key: field.key, ip: value, mac: canonicalMac(credentials[field.key + MAC_SUFFIX]) }
         ];
     });
+}
+
+/** The hardware addresses a connection's address fields are known by: typed as
+ *  one, or learned while the device answered at its IP. */
+function wakeTargets(connection: string, credentials: Credentials): WakeTarget[] {
+    const typed = macFields(connection, bare(credentials)).map(({ mac }) => ({
+        mac,
+        address: ""
+    }));
+    const known = followed(connection, credentials).flatMap((one) => {
+        const mac = one.mac ?? canonicalMac(learned.get(tag(connection, one.key, one.ip)));
+        return mac ? [{ mac, address: one.ip }] : [];
+    });
+    return [...typed, ...known];
 }
 
 /** The sentence for a MAC nothing answers as. Shaped in `refusal-text.ts`. */
@@ -246,12 +261,21 @@ export function withAddresses(driver: DeviceDriver): DeviceDriver {
         },
         list: async (credentials) =>
             (await run(id, credentials, own, (resolved) => driver.list(resolved))).value,
-        act: async (credentials, device, action, command) =>
-            (
-                await run(id, credentials, own, (resolved) =>
-                    driver.act(resolved, device, action, command)
-                )
-            ).value,
+        act: async (credentials, device, action, command) => {
+            const send = async () =>
+                (
+                    await run(id, credentials, own, (resolved) =>
+                        driver.act(resolved, device, action, command)
+                    )
+                ).value;
+            if (action !== "turn-on" || !driver.wake) return send();
+            try {
+                return await send();
+            } catch (caught) {
+                if (!(caught instanceof DriverError) || caught.kind !== "unreachable") throw caught;
+                await driver.wake(wakeTargets(id, credentials), async () => void (await send()));
+            }
+        },
         ...(driver.history
             ? {
                   history: async (credentials: Credentials, limit: number) =>

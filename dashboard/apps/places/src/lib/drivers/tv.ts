@@ -18,7 +18,13 @@
 import { host } from "@polaris/app-host";
 import type { DeviceAction } from "../device-kinds";
 import { tvCommandSchema, tvProfile, type TvReading } from "../tv-kinds";
-import { DriverError, type Credentials, type DeviceDriver, type DeviceSnapshot } from "./contract";
+import {
+    DriverError,
+    type Credentials,
+    type DeviceDriver,
+    type DeviceSnapshot,
+    type WakeTarget
+} from "./contract";
 
 export const ANDROID_TV = "androidtv";
 export const ROKU_TV = "roku";
@@ -86,6 +92,55 @@ function snapshotOf(read: Awaited<ReturnType<typeof host.tvControl.tvRead>>): De
     };
 }
 
+/** What is said when a TV could not be switched on. */
+export const TV_STAYED_OFF =
+    "The TV did not come on. On the TV, turn on the setting that keeps it on the network in standby (often called Network standby, Quick start or Wake on LAN; on a Roku TV, Fast TV start), then switch it on once with its own remote.";
+
+/** How long, and how often, a woken TV is given to answer. */
+const WAKE_FOR_MS = 25_000;
+const WAKE_EVERY_MS = 3_000;
+
+/** Send the wake packet and the switch-on again until the TV answers. */
+async function wake(targets: readonly WakeTarget[], retry: () => Promise<void>): Promise<void> {
+    const until = Date.now() + WAKE_FOR_MS;
+    while (Date.now() < until) {
+        let sent = false;
+        for (const target of targets) {
+            // Absent on a Polaris older than this app.
+            sent = (await host.tvControl.tvWake?.(target.address, target.mac)) === true || sent;
+        }
+        if (!sent) break;
+        await new Promise((resolve) => setTimeout(resolve, WAKE_EVERY_MS));
+        try {
+            await retry();
+            return;
+        } catch (error) {
+            if (!(error instanceof DriverError) || error.kind !== "unreachable") throw error;
+        }
+    }
+    throw new DriverError(TV_STAYED_OFF, "unreachable");
+}
+
+/** Each TV as it last answered, by protocol and address, so one that goes quiet
+ *  can be written as off. Bounded by the TVs of the install. */
+const lastRead = new Map<string, DeviceSnapshot>();
+
+async function list(protocol: Protocol, credentials: Credentials): Promise<DeviceSnapshot[]> {
+    const target = targetOf(protocol, credentials);
+    const key = `${protocol}|${target.address}`;
+    try {
+        const snapshot = snapshotOf(await guarded(() => host.tvControl.tvRead(target)));
+        lastRead.set(key, snapshot);
+        return [snapshot];
+    } catch (error) {
+        const last = lastRead.get(key);
+        if (!last || !(error instanceof DriverError) || error.kind !== "unreachable") throw error;
+        // A TV switched off stops answering. Left as "on", its power button
+        // would ask it to switch off.
+        throw new DriverError(error.message, "unreachable", [{ ...last, state: "off" }]);
+    }
+}
+
 async function discovered(protocol: Protocol) {
     return (await host.tvControl.tvFound())
         .filter((unit) => unit.protocol === protocol)
@@ -129,13 +184,8 @@ function driver(protocol: Protocol, extra: Partial<DeviceDriver> = {}): DeviceDr
             }
             await guarded(() => host.tvControl.tvRead(target));
         },
-        async list(credentials) {
-            return [
-                snapshotOf(
-                    await guarded(() => host.tvControl.tvRead(targetOf(protocol, credentials)))
-                )
-            ];
-        },
+        list: (credentials) => list(protocol, credentials),
+        wake,
         act: (credentials, _device, action, command) => act(protocol, credentials, action, command),
         discover: () => discovered(protocol),
         ...extra

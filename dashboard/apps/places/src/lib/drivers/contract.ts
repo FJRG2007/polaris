@@ -228,6 +228,12 @@ export interface DevicePairing {
     file?(path: string): Promise<Readonly<Record<string, string>>>;
 }
 
+/** A hardware address to wake, and the IP it was last at ("" when unknown). */
+export interface WakeTarget {
+    readonly mac: string;
+    readonly address: string;
+}
+
 /**
  * One way of reaching one make's devices.
  *
@@ -275,6 +281,13 @@ export interface DeviceDriver {
      * let a timer do this would flatten a door in a month.
      */
     probe?(credentials: Credentials, externalIds: readonly string[]): Promise<void>;
+    /**
+     * Switching on a device that did not answer, for one that can be woken over
+     * the network. `targets` are the hardware addresses it is known by; `retry`
+     * sends the switch-on again. Throws what the person should do when it stays
+     * off.
+     */
+    wake?(targets: readonly WakeTarget[], retry: () => Promise<void>): Promise<void>;
     act(
         credentials: Credentials,
         device: { readonly externalId: string; readonly kind: string },

@@ -601,6 +601,10 @@ const EXACT: ReadonlyMap<string, PlacesKey> = new Map<string, PlacesKey>([
     ["A TV is always on your own network.", "refusals.tvOwnNetwork"],
     ["The TV does not accept this connection any more. Pair it again.", "refusals.tvPairAgain"],
     ["The TV did not answer.", "refusals.tvNoAnswer"],
+    [
+        "The TV did not come on. On the TV, turn on the setting that keeps it on the network in standby (often called Network standby, Quick start or Wake on LAN; on a Roku TV, Fast TV start), then switch it on once with its own remote.",
+        "refusals.tvStayedOff"
+    ],
     ["That is not a Roku.", "refusals.tvNotRoku"],
     ["The TV did not say whether it is on.", "refusals.tvPowerUnknown"],
     ["This TV has no such key.", "refusals.tvNoKey"],
