@@ -105,8 +105,8 @@ export async function dispatchRun(input: DispatchInput): Promise<DispatchResult>
     // API, which a GitHub-hosted job can only do when it has a public address.
     // Refused here, in words, rather than as a job that starts and cannot connect.
     if (isInstanceModel(model) && execution === "actions" && !(await publicAppUrl())) {
-        // i18n-ignore stored with the run and said in the reader's words by lib/agents/words.ts
         return {
+            // i18n-ignore stored with the run and said in the reader's words by lib/agents/words.ts
             error: "This model runs through Polaris, and GitHub's runners cannot reach this Polaris from the internet. Pick a model from an API key, or run this repository on your own runners."
         };
     }

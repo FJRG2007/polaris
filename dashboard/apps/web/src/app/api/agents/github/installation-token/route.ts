@@ -60,9 +60,10 @@ export async function POST(request: Request): Promise<Response> {
     if (!body) return Response.json({ error: "not a valid token request" }, { status: 400 });
 
     const repo = await runTokens.runRepository(caller.repoId);
-    // i18n-ignore read by a machine, not shown to a person
-    if (!repo)
+    if (!repo) {
+        // i18n-ignore read by a machine, not shown to a person
         return Response.json({ error: "this repository is not set up here" }, { status: 404 });
+    }
 
     const allowed = scoping.runPermissions(repo.push);
     const permissions = body.permissions
