@@ -340,7 +340,7 @@ export const DeviceCard = memo(function DeviceCard(props: DeviceCardProps) {
                         )}
                     </span>
                     <span
-                        className="min-w-0 truncate text-[0.6875rem] text-foreground-subtle"
+                        className="min-w-0 truncate text-xs text-foreground-subtle"
                         title={details || undefined}
                     >
                         {details}
@@ -412,7 +412,7 @@ function Channel({
                     >
                         {label}
                     </span>
-                    <span className="text-[0.6875rem] text-muted-foreground">
+                    <span className="text-xs text-muted-foreground">
                         {t(on ? "devices.states.on" : "devices.states.off")}
                     </span>
                 </button>
@@ -512,7 +512,7 @@ export function HardwareCard({
                     </Badge>
                     {details && (
                         <span
-                            className="max-w-full truncate text-[0.6875rem] text-foreground-subtle"
+                            className="max-w-full truncate text-xs text-foreground-subtle"
                             title={details}
                         >
                             {details}

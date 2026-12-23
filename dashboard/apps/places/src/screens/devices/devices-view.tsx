@@ -1126,7 +1126,11 @@ function RoomTabs({
                 options={tabs.map((entry) => ({
                     value: entry.value,
                     title: entry.name,
-                    label: <span className="block max-w-48 truncate">{entry.name}</span>
+                    label: (
+                        <span className="block max-w-48 truncate" title={entry.name}>
+                            {entry.name}
+                        </span>
+                    )
                 }))}
             />
             {rooms.length > 0 && (
