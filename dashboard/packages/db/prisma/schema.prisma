@@ -10599,6 +10599,10 @@ model AgentRun {
     tokenHash   String?
     // Who asked, for a manual run. Null when a webhook did.
     startedById String?  @db.Uuid
+    // Null while a server run waits for a slot - that is the queue. Set when a
+    // slot is claimed, and set again when the run actually starts (its model
+    // key and staleness are timed from this, not createdAt, so a wait for a
+    // slot never counts against either). See docs/notes/server-run-slots.md.
     startedAt   DateTime?
     finishedAt  DateTime?
     // Token counts as reported by the run, for the usage the operator is paying
