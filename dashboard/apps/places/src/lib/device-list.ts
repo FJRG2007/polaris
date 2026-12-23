@@ -16,6 +16,8 @@ import type { AccountNetwork } from "./network-details";
 /** The hardware that is not a connected account's device. */
 export const HARDWARE_KINDS = ["camera", "ups", "nas"] as const;
 export type HardwareKind = (typeof HARDWARE_KINDS)[number];
+/** What a NAS is among the storage connections. */
+export const NAS_KIND = "unifi-unas";
 
 /** A camera, UPS or NAS at the place, as the list draws it. */
 export interface HardwareView {

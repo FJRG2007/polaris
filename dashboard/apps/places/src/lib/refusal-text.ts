@@ -254,6 +254,7 @@ const EXACT: ReadonlyMap<string, PlacesKey> = new Map<string, PlacesKey>([
     ["That camera is not shared with you", "refusals.cameraNotShared"],
     ["You cannot operate that from here", "refusals.cannotOperate"],
     ["That device is not shared with you", "refusals.deviceNotShared"],
+    ["You have too many favorites. Remove one first", "refusals.tooManyFavorites"],
     ["That server is not connected", "refusals.serverNotConnected"],
     ["That did not work. Nothing was changed.", "refusals.failed"],
     ["That device is no longer announcing itself on the broker", "refusals.deviceSilent"],

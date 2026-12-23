@@ -55,6 +55,11 @@ let listCalls = 0;
 let release: () => void = () => undefined;
 let gate: Promise<void> = Promise.resolve();
 let answer: (value: { device?: DeviceView; error?: string }) => void = () => undefined;
+/** Every unanswered press, in the order they were made. */
+let answers: (typeof answer)[] = [];
+let syncs = 0;
+let rooms: { id: string; placeId: string; name: string; floor: string }[] = [];
+let roomsGate: Promise<void> = Promise.resolve();
 
 vi.mock("next/navigation", async (original) => ({
     ...(await original<typeof import("next/navigation")>()),
@@ -62,7 +67,10 @@ vi.mock("next/navigation", async (original) => ({
 }));
 
 vi.mock("@polaris-app/places/src/screens/actions", () => ({
-    listRoomsAction: async () => ({ rooms: [] }),
+    listRoomsAction: async () => {
+        await roomsGate;
+        return { rooms };
+    },
     listFavoritesAction: async () => ({ keys: [] }),
     setFavoriteAction: async () => ({}),
     listPlaceHardwareAction: async () => ({ hardware: [] }),
@@ -75,12 +83,16 @@ vi.mock("@polaris-app/places/src/screens/actions", () => ({
         await gate;
         return { devices: listed, accounts: [account()] };
     },
-    syncDevicesAction: async () => ({}),
+    syncDevicesAction: async () => {
+        syncs += 1;
+        return {};
+    },
     deviceHistoryAction: async () => ({ events: [] }),
     deviceUsageAction: async () => ({ used: [] }),
     operateDeviceAction: () =>
         new Promise((resolve) => {
             answer = resolve;
+            answers.push(resolve);
         })
 }));
 
@@ -112,6 +124,10 @@ beforeEach(() => {
     FakeSource.opened = [];
     listCalls = 0;
     gate = Promise.resolve();
+    answers = [];
+    syncs = 0;
+    rooms = [];
+    roomsGate = Promise.resolve();
 });
 
 afterEach(() => {
@@ -226,6 +242,68 @@ describe("the devices screen, live", () => {
 
         await act(async () => answer({ device: device({ state: "on" }) }));
         expect(toggle.getAttribute("aria-checked")).toBe("true");
+    });
+
+    it("holds every gang of a master press until its own answer, and reads again once", async () => {
+        const gangs = ["Left", "Middle", "Right"].map((name, index) =>
+            device({ id: `gang-${index}`, name: `Hall ${name}`, kind: "switch", unit: "u1" })
+        );
+        listed = gangs;
+        draw();
+        const master = await screen.findByRole("switch", { name: "Turn all of Hall on or off" });
+        const states = () =>
+            gangs.map(({ name }) =>
+                screen
+                    .getByRole("switch", { name: `Turn ${name} on or off` })
+                    .getAttribute("aria-checked")
+            );
+        vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+        try {
+            fireEvent.click(master);
+            expect(answers).toHaveLength(3);
+            await act(async () => answers[0]!({ device: { ...gangs[0]!, state: "on" } }));
+            // The two still waiting: neither a push nor a full read moves them.
+            await act(async () =>
+                latest().send({ kind: "devices", devices: gangs.slice(1), removed: [], seen: null })
+            );
+            await act(async () => latest().send({ kind: "ready" }));
+            expect(states().slice(1)).toEqual(["true", "true"]);
+            await act(async () => vi.advanceTimersByTime(3000));
+            await act(async () => answers[1]!({ device: { ...gangs[1]!, state: "on" } }));
+            await act(async () => answers[2]!({ device: { ...gangs[2]!, state: "on" } }));
+            await act(async () => vi.advanceTimersByTime(3000));
+            expect(syncs).toBe(0);
+            await act(async () => vi.advanceTimersByTime(5000));
+            expect(syncs).toBe(1);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it("draws no card before the rooms are known, then opens on the tab at once", async () => {
+        const kitchen = { id: "room-1", placeId: "place-1", name: "Kitchen", floor: "" };
+        rooms = [kitchen];
+        listed = [device({ roomId: "room-1" }), device({ id: "device-2", name: "Fan" })];
+        let known: () => void = () => undefined;
+        roomsGate = new Promise((resolve) => {
+            known = resolve;
+        });
+        draw("tabs");
+        await act(async () => undefined);
+        expect(screen.queryByText("Desk lamp")).toBeNull();
+        await act(async () => known());
+        expect(await screen.findByText("Desk lamp")).toBeTruthy();
+        expect(screen.queryByText("Fan")).toBeNull();
+        fireEvent.click(screen.getByRole("radio", { name: "Unassigned" }));
+        expect(screen.getByText("Fan")).toBeTruthy();
+        cleanup();
+
+        // Opened again with the server silent: the same tab, the same cards.
+        gate = roomsGate = new Promise(() => undefined);
+        draw("tabs");
+        expect(screen.getByText("Fan")).toBeTruthy();
+        expect(screen.queryByText("Desk lamp")).toBeNull();
+        expect(screen.getByRole("radio", { name: "Kitchen" })).toBeTruthy();
     });
 
     it("does not let a read that began before a push put the older state back", async () => {

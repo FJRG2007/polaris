@@ -20,6 +20,7 @@ import { createHash } from "node:crypto";
 import * as live from "./device-live";
 import * as kinds from "./device-kinds";
 import { HomeError } from "./home-error";
+import { dropFavoritesOf } from "./favorites";
 import * as rooms from "./rooms";
 import * as labels from "./labels";
 import * as names from "./device-names";
@@ -1202,6 +1203,7 @@ export async function forgetDevice(installedAppId: string, id: string): Promise<
     // The shares are addressed by kind and id rather than by foreign key, so
     // nothing drops them on the device's behalf.
     await dropGrantsFor("place.device", row.id);
+    await dropFavoritesOf("device", row.id);
     await prisma.placeDevice.deleteMany({ where: { id: row.id, goneAt: { not: null } } });
     live.announceDevices(installedAppId, [], [row.id]);
 }

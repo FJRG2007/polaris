@@ -26,7 +26,13 @@ import { batteryLine, batteryLow } from "../../lib/automation-kinds";
 import type { HardwareView, ListEntry } from "../../lib/device-list";
 import { DeviceControls, DeviceIcon, stateClass } from "./device-panel";
 import type { DeviceAction, DeviceCommand, DeviceView } from "../../lib/device-kinds";
-import { DeviceSwitch, PowerButton, SwitchShownElsewhere, controlReason } from "./device-switch";
+import {
+    DeviceSwitch,
+    PowerButton,
+    SwitchShownElsewhere,
+    WithReason,
+    controlReason
+} from "./device-switch";
 import {
     BatteryCharging,
     BatteryLow,
@@ -72,11 +78,14 @@ const CARD_CLASS =
     "relative flex min-w-0 flex-col gap-3 rounded-2xl border border-border bg-card p-3";
 /** The name's own press area, stretched over the whole card. */
 const STRETCH = "after:absolute after:inset-0 after:rounded-2xl";
+/** What is read rather than pressed sits above that area, so its own `title`
+ *  answers a hover, and opens the card like the rest of it. */
+const ABOVE = "relative z-10 cursor-pointer";
 
 /** The screen while it is being read, in the shape of what arrives. */
 export function DeviceGridSkeleton() {
     return (
-        <div className={GRID_CLASS}>
+        <div className={GRID_CLASS} aria-busy="true">
             {Array.from({ length: 6 }, (_, index) => (
                 <Skeleton key={index} className="h-32 rounded-2xl" />
             ))}
@@ -147,10 +156,11 @@ export const DeviceCard = memo(function DeviceCard(props: DeviceCardProps) {
         opens:
             devices.length > 1
                 ? devices.map((item, index) => ({
+                      id: item.id,
                       label: `${t("devicesView.open")} ${channels[index]}`,
                       run: () => onOpen(item)
                   }))
-                : [{ label: t("devicesView.open"), run: () => onOpen(device) }],
+                : [{ id: device.id, label: t("devicesView.open"), run: () => onOpen(device) }],
         favorite,
         toggleFavorite: () =>
             onFavorite(
@@ -226,7 +236,9 @@ export const DeviceCard = memo(function DeviceCard(props: DeviceCardProps) {
         />
     ) : measures ? (
         <span
+            onClick={() => onOpen(device)}
             className={cn(
+                ABOVE,
                 "min-w-0 truncate text-end text-lg font-semibold tabular-nums",
                 dimmed && "text-muted-foreground"
             )}
@@ -298,10 +310,16 @@ export const DeviceCard = memo(function DeviceCard(props: DeviceCardProps) {
                 </div>
             )}
             <div className="mt-auto flex min-w-0 items-end gap-2">
-                <div className="flex min-w-0 flex-1 flex-col gap-1">
+                <div
+                    onClick={() => onOpen(device)}
+                    className={cn(ABOVE, "flex min-w-0 flex-1 flex-col gap-1")}
+                >
                     <span className="flex min-w-0 flex-wrap items-center gap-1">
                         {!multi && (!measures || !device.online) && (
-                            <Badge className={cn("max-w-full truncate", stateClass(device))}>
+                            <Badge
+                                className={cn("max-w-full truncate", stateClass(device))}
+                                title={kinds.badgeText(device, t)}
+                            >
                                 {kinds.badgeText(device, t)}
                             </Badge>
                         )}
@@ -324,7 +342,10 @@ export const DeviceCard = memo(function DeviceCard(props: DeviceCardProps) {
                             </Badge>
                         )}
                     </span>
-                    <span className="min-w-0 truncate text-[0.6875rem] text-foreground-subtle">
+                    <span
+                        className="min-w-0 truncate text-[0.6875rem] text-foreground-subtle"
+                        title={details || undefined}
+                    >
                         {details}
                         <DeviceFreshness
                             id={device.id}
@@ -369,25 +390,37 @@ function Channel({
 }) {
     const t = usePlacesT();
     return (
-        <button
-            type="button"
-            role="switch"
-            aria-checked={on}
-            aria-label={name}
-            disabled={reason !== ""}
-            title={reason || label}
-            onClick={() => onChange(!on)}
-            className="relative z-10 flex w-24 min-w-0 flex-col items-center gap-0.5 rounded-xl p-2 text-center transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
-        >
-            <Icon
-                className={cn("size-6 shrink-0", on ? "text-primary" : "text-muted-foreground")}
-                aria-hidden="true"
-            />
-            <span className="w-full truncate text-xs font-medium" title={label}>{label}</span>
-            <span className="text-[0.6875rem] text-muted-foreground">
-                {t(on ? "devices.states.on" : "devices.states.off")}
-            </span>
-        </button>
+        <WithReason reason={reason} className="relative z-10 w-24 min-w-0">
+            {(describedBy) => (
+                <button
+                    type="button"
+                    role="switch"
+                    aria-checked={on}
+                    aria-label={name}
+                    aria-describedby={describedBy}
+                    disabled={reason !== ""}
+                    onClick={() => onChange(!on)}
+                    className="flex w-full min-w-0 flex-col items-center gap-0.5 rounded-xl p-2 text-center transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                    <Icon
+                        className={cn(
+                            "size-6 shrink-0",
+                            on ? "text-primary" : "text-muted-foreground"
+                        )}
+                        aria-hidden="true"
+                    />
+                    <span
+                        className="w-full truncate text-xs font-medium"
+                        title={reason ? `${label} - ${reason}` : label}
+                    >
+                        {label}
+                    </span>
+                    <span className="text-[0.6875rem] text-muted-foreground">
+                        {t(on ? "devices.states.on" : "devices.states.off")}
+                    </span>
+                </button>
+            )}
+        </WithReason>
     );
 }
 
@@ -440,16 +473,13 @@ export function HardwareCard({
     const href = hardwareHref(hardware);
     const Icon = HARDWARE_ICONS[hardware.kind];
     const details = [hardware.model, roomName].filter(Boolean).join(" - ");
+    const open = () => {
+        if (href) router.push(href);
+    };
+    const kind = t(`devicesView.kinds.${hardware.kind}`);
     const actions: CardActions = {
         name: hardware.name,
-        opens: [
-            {
-                label: t("devicesView.open"),
-                run: () => {
-                    if (href) router.push(href);
-                }
-            }
-        ],
+        opens: [{ id: hardware.id, label: t("devicesView.open"), run: open }],
         favorite,
         toggleFavorite: () => onFavorite([entry.key], !favorite),
         rooms: hardware.canArrange ? (rooms ?? []) : null,
@@ -473,9 +503,15 @@ export function HardwareCard({
                 </span>
             )}
             <div className="mt-auto flex min-w-0 items-end gap-2">
-                <div className="flex min-w-0 flex-1 flex-col items-start gap-1">
-                    <Badge className="max-w-full truncate border-border bg-muted text-muted-foreground">
-                        {t(`devicesView.kinds.${hardware.kind}`)}
+                <div
+                    onClick={open}
+                    className={cn(href && ABOVE, "flex min-w-0 flex-1 flex-col items-start gap-1")}
+                >
+                    <Badge
+                        className="max-w-full truncate border-border bg-muted text-muted-foreground"
+                        title={kind}
+                    >
+                        {kind}
                     </Badge>
                     {details && (
                         <span
@@ -495,7 +531,7 @@ export function HardwareCard({
 /** What a card's menu offers, the same behind the three dots and a right-click. */
 interface CardActions {
     readonly name: string;
-    readonly opens: readonly { label: string; run: () => void }[];
+    readonly opens: readonly { id: string; label: string; run: () => void }[];
     readonly favorite: boolean;
     readonly toggleFavorite: () => void;
     /** The rooms it can be moved to; null where this reader may not move it. */
@@ -557,7 +593,7 @@ function CardMenuItems({ actions, parts }: { actions: CardActions; parts: MenuPa
     return (
         <>
             {actions.opens.map((open) => (
-                <Item key={open.label} onSelect={open.run}>
+                <Item key={open.id} onSelect={open.run}>
                     <Eye className="size-4 shrink-0" />
                     <span className="min-w-0 truncate" title={open.label}>{open.label}</span>
                 </Item>
@@ -602,7 +638,7 @@ function CardMenu({ actions }: { actions: CardActions }) {
                 <Button
                     variant="ghost"
                     size="icon"
-                    className="relative z-10 size-8 shrink-0"
+                    className="relative z-10 -mb-2 -me-2 size-11 shrink-0"
                     aria-label={label}
                     title={label}
                 >

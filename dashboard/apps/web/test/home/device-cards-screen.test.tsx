@@ -117,6 +117,37 @@ describe("the cards", () => {
         expect(pressed).toEqual([["b", "turn-off"]]);
     });
 
+    it("says why each toggle of a unit is off limits", async () => {
+        await drawn([
+            device({ id: "a", name: "Hall left", kind: "switch", unit: "u1", online: false }),
+            device({ id: "b", name: "Hall right", kind: "switch", unit: "u1" })
+        ]);
+        const left = screen.getByRole("switch", { name: "Turn Hall left on or off" });
+        expect(left.hasAttribute("disabled")).toBe(true);
+        const reason = document.getElementById(left.getAttribute("aria-describedby") ?? "");
+        expect(reason?.textContent).toBeTruthy();
+        const right = screen.getByRole("switch", { name: "Turn Hall right on or off" });
+        expect(right.hasAttribute("aria-describedby")).toBe(false);
+    });
+
+    it("lists two gangs of one name apart in the menu", async () => {
+        const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+        await drawn([
+            device({ id: "a", name: "Lamp", kind: "switch", unit: "u1" }),
+            device({ id: "b", name: "Lamp", kind: "switch", unit: "u1" })
+        ]);
+        fireEvent.contextMenu(screen.getByRole("listitem"));
+        expect(await screen.findAllByRole("menuitem", { name: "Open Lamp" })).toHaveLength(2);
+        expect(errors.mock.calls.filter(([said]) => String(said).includes("same key"))).toEqual([]);
+        errors.mockRestore();
+    });
+
+    it("opens the device from what the card reads, too", async () => {
+        await drawn([device({ model: "Plug S" })]);
+        fireEvent.click(screen.getByTitle("Plug S"));
+        expect(await screen.findByRole("dialog")).toBeTruthy();
+    });
+
     it("puts a favorite back when the server refuses it", async () => {
         await drawn([device({})]);
         fireEvent.contextMenu(screen.getByRole("listitem"));

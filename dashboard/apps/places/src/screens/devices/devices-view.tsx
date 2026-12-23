@@ -41,13 +41,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import * as registry from "../../lib/device-connections";
 import * as cards from "../../lib/device-cards";
 import { DeviceCard, DeviceGridSkeleton, GRID_CLASS, HardwareCard } from "./device-cards";
-import {
-    Link2,
-    ChevronDown,
-    DoorOpen,
-    Plus,
-    RefreshCw
-} from "lucide-react";
+import { DoorOpen, Link2, Plus, RefreshCw } from "lucide-react";
 import { useRouter } from "next/navigation";
 import * as list from "../../lib/device-list";
 import type { HardwareView, ListEntry } from "../../lib/device-list";
@@ -58,12 +52,9 @@ import { DevicePanel } from "./device-panel";
 import {
     Button,
     ConfirmDeleteDialog,
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuItem,
-    DropdownMenuTrigger,
     EmptyState,
     SegmentedControl,
+    Select,
     Skeleton,
     SearchField,
     cn
@@ -183,8 +174,10 @@ export function DevicesView({
     const known =
         picked === cards.FAVORITES_TAB || picked === cards.UNASSIGNED_TAB || roomIds.has(picked ?? "");
     const tab = picked && known ? picked : cards.defaultTab(entries, rooms ?? [], starred);
-    // With the rooms unread there are no tabs, and everything is shown.
-    const tabbed = rooms !== null && !searching;
+    const tabbed = !searching;
+    // What the tabs and the cards under them are made of. Until all of it is
+    // known the grid waits: a card drawn early would move from under the finger.
+    const settled = devices !== null && hardware !== null && rooms !== null && favorites !== null;
     const onScreen = useMemo(
         () => (tabbed ? cards.tabEntries(filtered, tab, starred, roomIds) : filtered),
         [tabbed, filtered, tab, starred, roomIds]
@@ -199,10 +192,8 @@ export function DevicesView({
     // A new search or tab starts from the top rather than deep in it.
     useEffect(() => setLimit(PAGE), [query, kindsShown, accountPicked, picked]);
 
-    useEffect(() => setPicked(readTab(cacheKey)), [cacheKey]);
     // The tab it opened on stays put: a first favorite must not move the screen
     // from under the finger that added it.
-    const settled = devices !== null && hardware !== null && rooms !== null && favorites !== null;
     useEffect(() => {
         if (settled) setPicked((current) => current ?? tab);
     }, [settled, tab]);
@@ -239,8 +230,9 @@ export function DevicesView({
             });
         move(favorite, keys);
         for (const key of keys) {
+            const [kind, id] = key.split(":");
             const result = await runAction(
-                () => actions.setFavoriteAction({ key, favorite }),
+                () => actions.setFavoriteAction({ kind, id, favorite }),
                 setError
             );
             if (!result || result.error) {
@@ -249,6 +241,18 @@ export function DevicesView({
             }
         }
     }, []);
+
+    /** Put a change into both lists a device can be in, so the row and the open
+     *  panel never disagree about what a door is doing. */
+    const update = useCallback((change: (entry: DeviceView) => DeviceView) => {
+        setDevices((current) => (current ?? []).map(change));
+        setOpened((current) => (current ? change(current) : current));
+    }, []);
+    const { pending, holds, act } = useDeviceAct({
+        update,
+        setError,
+        resync: () => void sync(true)
+    });
 
     /** When each device was last pushed, so a full read that began before a
      *  push cannot put the older state back. */
@@ -262,7 +266,8 @@ export function DevicesView({
         ) => {
             if (result.devices) {
                 const next = result.devices;
-                const newer = (id: string) => (pushedAt.current.get(id) ?? -1) >= startedAt;
+                const newer = (id: string) =>
+                    holds(id, startedAt) || (pushedAt.current.get(id) ?? -1) >= startedAt;
                 markRead(next.filter((entry) => !newer(entry.id)));
                 setDevices((current) => mergeDevices(current, next, newer));
                 setOpened((current) =>
@@ -276,7 +281,7 @@ export function DevicesView({
                 setAccounts((current) => (sameAccounts(current, next) ? current : next));
             }
         },
-        []
+        [holds]
     );
 
     /** The stored list, read again: no account is called. */
@@ -300,7 +305,10 @@ export function DevicesView({
         setDevices(cached ? cached.devices : null);
         if (cached) setAccounts(cached.accounts);
         setFavorites(cached?.favorites ? new Set(cached.favorites) : null);
-    }, [cacheKey]);
+        setRooms(cached?.rooms ?? null);
+        setHardware(cached?.hardware ?? null);
+        setPicked(readTab(cacheKey));
+    }, [cacheKey, setRooms]);
 
     useEffect(() => {
         let cancelled = false;
@@ -317,28 +325,31 @@ export function DevicesView({
         };
     }, [cacheKey, take]);
 
+    const shownKey = useRef(cacheKey);
+    shownKey.current = cacheKey;
     const loadHardware = useCallback(async () => {
         const result = await actions
             .listPlaceHardwareAction()
             .catch(() => ({ hardware: undefined, error: undefined }));
-        setHardware(result.hardware ?? []);
+        if (shownKey.current !== cacheKey) return;
+        // A read that failed keeps what this browser last saw.
+        setHardware((kept) => result.hardware ?? kept ?? []);
         if (result.error) setError(result.error);
-    }, []);
+    }, [cacheKey]);
 
-    useEffect(() => {
-        setHardware(null);
-        void loadHardware();
-    }, [cacheKey, loadHardware]);
+    useEffect(() => void loadHardware(), [loadHardware]);
 
     useEffect(() => {
         if (devices && listedFor.current === cacheKey) {
             writeCachedDevices(cacheKey, {
                 devices,
                 accounts,
-                favorites: favorites ? [...favorites] : undefined
+                favorites: favorites ? [...favorites] : undefined,
+                rooms: rooms ?? undefined,
+                hardware: hardware ?? undefined
             });
         }
-    }, [cacheKey, devices, accounts, favorites]);
+    }, [cacheKey, devices, accounts, favorites, rooms, hardware]);
 
     /**
      * Ask the account what it has now.
@@ -365,16 +376,9 @@ export function DevicesView({
         [take]
     );
 
-    /** Put a change into both lists a device can be in, so the row and the open
-     *  panel never disagree about what a door is doing. */
-    const update = useCallback((change: (entry: DeviceView) => DeviceView) => {
-        setDevices((current) => (current ?? []).map(change));
-        setOpened((current) => (current ? change(current) : current));
-    }, []);
     const settle = (device: DeviceView) =>
         update((entry) => (entry.id === device.id ? device : entry));
 
-    const { busy, act } = useDeviceAct({ update, setError, resync: () => void sync(true) });
 
     const connected = accounts.length > 0;
     const accountList = JSON.stringify(accounts.map(({ id, settings }) => [id, settings]));
@@ -404,15 +408,13 @@ export function DevicesView({
     // A device being pressed is left alone until its answer: a read that
     // started before the press would otherwise flip the switch back under the
     // finger. Its answer, and the push that follows it, settle it.
-    const pressing = useRef<string | null>(null);
-    pressing.current = busy?.id ?? null;
     const receive = useCallback(
         (pushed: DeviceChange) => {
             const seen = pushed.seen;
             if (seen) markSeen(seen.ids.map((id) => [id, seen.at] as const));
             const change = {
                 ...pushed,
-                devices: pushed.devices.filter((entry) => entry.id !== pressing.current)
+                devices: pushed.devices.filter((entry) => !holds(entry.id))
             };
             if (change.devices.length || change.removed.length) {
                 const now = Date.now();
@@ -434,7 +436,7 @@ export function DevicesView({
                 if (before.join() !== after.join()) void reread();
             }
         },
-        [reread]
+        [reread, holds]
     );
 
     // Every open - the first, a tab brought back, a dropped connection -
@@ -881,11 +883,16 @@ export function DevicesView({
                         </div>
                     )}
 
-                    {tabbed && entries.length > 0 && (
+                    {tabbed && !settled && (
+                        <Skeleton className="h-[3.25rem] w-64 max-w-full rounded-xl" />
+                    )}
+                    {tabbed && settled && entries.length > 0 && (
                         <RoomTabs tab={tab} rooms={rooms ?? []} onPick={pickTab} />
                     )}
 
-                    {entries.length === 0 && gone.length > 0 ? null : entries.length === 0 ? (
+                    {tabbed && !settled ? (
+                        <DeviceGridSkeleton />
+                    ) : entries.length === 0 && gone.length > 0 ? null : entries.length === 0 ? (
                         <EmptyState
                             title={t("devicesView.nothingTitle")}
                             description={t("devicesView.nothingBody")}
@@ -925,11 +932,11 @@ export function DevicesView({
                                                     starred.has(entry.key)
                                                 )}
                                                 busy={
-                                                    card.entries.some(
-                                                        (entry) => entry.device.id === busy?.id
-                                                    )
-                                                        ? (busy?.action ?? null)
-                                                        : null
+                                                    pending.find((press) =>
+                                                        card.entries.some(
+                                                            (entry) => entry.device.id === press.id
+                                                        )
+                                                    )?.action ?? null
                                                 }
                                                 onOpen={openDevice}
                                                 onAct={actOnRow}
@@ -1112,6 +1119,7 @@ function RoomTabs({
         <div className="flex min-w-0 items-center gap-2">
             <SegmentedControl
                 aria-label={t("deviceCards.tabs")}
+                size="lg"
                 value={tab}
                 onValueChange={onPick}
                 options={tabs.map((entry) => ({
@@ -1121,28 +1129,13 @@ function RoomTabs({
                 }))}
             />
             {rooms.length > 0 && (
-                <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                        <Button
-                            size="sm"
-                            variant="ghost"
-                            className="ms-auto shrink-0"
-                            aria-label={t("deviceCards.pick")}
-                            title={t("deviceCards.pick")}
-                        >
-                            <ChevronDown className="size-4" />
-                        </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                        {tabs.map((entry) => (
-                            <DropdownMenuItem key={entry.value} onSelect={() => onPick(entry.value)}>
-                                <span className="min-w-0 truncate" title={entry.name}>
-                                    {entry.name}
-                                </span>
-                            </DropdownMenuItem>
-                        ))}
-                    </DropdownMenuContent>
-                </DropdownMenu>
+                <Select
+                    aria-label={t("deviceCards.pick")}
+                    className="ms-auto h-11 w-28 shrink-0 sm:w-44"
+                    value={tab}
+                    onValueChange={onPick}
+                    options={tabs.map((entry) => ({ value: entry.value, label: entry.name }))}
+                />
             )}
         </div>
     );

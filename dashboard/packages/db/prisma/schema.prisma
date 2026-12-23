@@ -14381,12 +14381,6 @@ model PlaceDeviceLabel {
     @@index([labelId])
 }
 
-// A room at a place, which devices can be put in.
-//
-// The floor it is on is a `PlaceFloor`; `floor` keeps that floor's name beside
-// it, as every room carried before floors were rows of their own, so a build
-// that reads only the name still reads the right one. Deleting a room leaves
-// its devices at the place, in no room.
 // A device, camera, UPS or NAS somebody keeps at the front of their own
 // devices screen. Per account: one person's favorites are not the household's.
 model PlaceFavorite {
@@ -14406,6 +14400,12 @@ model PlaceFavorite {
     @@index([installedAppId])
 }
 
+// A room at a place, which devices can be put in.
+//
+// The floor it is on is a `PlaceFloor`; `floor` keeps that floor's name beside
+// it, as every room carried before floors were rows of their own, so a build
+// that reads only the name still reads the right one. Deleting a room leaves
+// its devices at the place, in no room.
 model PlaceRoom {
     id             String  @id @default(uuid(7)) @db.Uuid
     // The Home install this belongs to, per the InstalledApp precedent of not

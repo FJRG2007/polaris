@@ -34,7 +34,7 @@ import * as places from "../lib/places";
 import type { Coordinate, LanDetails } from "@polaris/core";
 import * as cameraFind from "../lib/camera-find";
 import { addressDetails, listAccountNetworks, type AccountNetwork } from "../lib/network-details";
-import { assignRoom, listPlaceHardware } from "../lib/place-hardware";
+import { assignRoom, listPlaceHardware, reachesListed } from "../lib/place-hardware";
 import { HARDWARE_KINDS, type HardwareView } from "../lib/device-list";
 import { NearbyRefusal, reportedLocation, type NearbyRefused } from "../lib/nearby";
 import { normalizePlaceLocation, placeLocationSchema } from "../lib/place-kinds";
@@ -1759,7 +1759,8 @@ export async function liveCamerasAction(): Promise<{ live?: string[]; error?: st
 // answerable from Polaris' own side too, and the door's history is the vendor's.
 
 const favoriteSchema = zod.object({
-    key: zod.string().regex(/^(device|camera|ups|nas):[0-9a-zA-Z-]{1,64}$/),
+    kind: zod.enum(["device", ...HARDWARE_KINDS]),
+    id: zod.string().uuid(),
     favorite: zod.boolean()
 });
 
@@ -1773,11 +1774,16 @@ export async function listFavoritesAction(): Promise<{ keys?: string[]; error?: 
 /** Keep, or stop keeping, something at the front of this person's own screen.
  *  Theirs alone, so a visitor may do it to what they were lent. */
 export async function setFavoriteAction(input: unknown): Promise<{ error?: string }> {
-    const { user, install } = await requireHomeShared();
+    const { user, install, reach } = await requireHomeShared();
     const parsed = favoriteSchema.safeParse(input);
     if (!parsed.success) return { error: await schemaSay(undefined, "actions.checkDetails") };
-    const { key, favorite } = parsed.data;
-    const result = await guard(() => favorites.setFavorite(user.id, install.id, key, favorite));
+    const { kind, id, favorite } = parsed.data;
+    const result = await guard(async () => {
+        // Taking one off needs no check: it may be of something no longer lent.
+        if (favorite && !(await reachesListed(install.id, user, reach, kind, id)))
+            throw new HomeError("You do not have access to that");
+        await favorites.setFavorite(user.id, install.id, `${kind}:${id}`, favorite);
+    });
     return result.error ? { error: result.error } : {};
 }
 

@@ -16,6 +16,8 @@
 
 import type { DeviceView } from "../../lib/device-kinds";
 import type { DeviceAccountView } from "../../lib/device-accounts";
+import type { HardwareView } from "../../lib/device-list";
+import type { RoomView } from "../../lib/room-kinds";
 
 const PREFIX = "polaris.places.devices.v1:";
 const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
@@ -25,6 +27,9 @@ export interface CachedDevices {
     readonly accounts: DeviceAccountView[];
     /** Absent from a copy kept before favorites. */
     readonly favorites?: string[];
+    /** Absent from a copy kept before the tabs. */
+    readonly rooms?: RoomView[];
+    readonly hardware?: HardwareView[];
 }
 
 function hasIds(value: unknown): value is { id: string }[] {
@@ -49,6 +54,8 @@ export function readCachedDevices(key: string): CachedDevices | null {
             devices?: unknown;
             accounts?: unknown;
             favorites?: unknown;
+            rooms?: unknown;
+            hardware?: unknown;
         };
         if (typeof parsed.at !== "number" || Date.now() - parsed.at > MAX_AGE_MS) return null;
         if (!hasIds(parsed.devices) || !hasIds(parsed.accounts)) return null;
@@ -57,6 +64,10 @@ export function readCachedDevices(key: string): CachedDevices | null {
             accounts: parsed.accounts as unknown as DeviceAccountView[],
             favorites: Array.isArray(parsed.favorites)
                 ? parsed.favorites.filter((key): key is string => typeof key === "string")
+                : undefined,
+            rooms: hasIds(parsed.rooms) ? (parsed.rooms as unknown as RoomView[]) : undefined,
+            hardware: hasIds(parsed.hardware)
+                ? (parsed.hardware as unknown as HardwareView[])
                 : undefined
         };
     } catch {

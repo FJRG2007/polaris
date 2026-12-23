@@ -11,7 +11,7 @@
 
 import { Power } from "lucide-react";
 import { Switch, cn } from "@polaris/ui";
-import { createContext, useContext, useId } from "react";
+import { createContext, useContext, useId, type ReactNode } from "react";
 import { usePlacesT } from "../use-places-t";
 import type { PlacesTranslator } from "../../lib/i18n";
 import type { DeviceAction, DeviceView } from "../../lib/device-kinds";
@@ -35,6 +35,33 @@ export function controlReason(
 export const SwitchShownElsewhere = createContext(false);
 
 /**
+ * A control that says why it cannot be used: on hover, and to a screen reader
+ * through the id the control names in its `aria-describedby`.
+ */
+export function WithReason({
+    reason,
+    className,
+    children
+}: {
+    /** Empty when the control can be used. */
+    reason: string;
+    className?: string;
+    children: (describedBy: string | undefined) => ReactNode;
+}) {
+    const reasonId = useId();
+    return (
+        <span className={cn("inline-flex", className)} title={reason || undefined}>
+            {children(reason ? reasonId : undefined)}
+            {reason && (
+                <span id={reasonId} className="sr-only">
+                    {reason}
+                </span>
+            )}
+        </span>
+    );
+}
+
+/**
  * The large round power button of a card. It is a switch to a screen reader:
  * one control, pressed to flip, saying where it is.
  */
@@ -52,30 +79,26 @@ export function PowerButton({
     onChange: (on: boolean) => void;
     className?: string;
 }) {
-    const reasonId = useId();
     return (
-        <span className={cn("inline-flex shrink-0", className)} title={reason || undefined}>
-            <button
-                type="button"
-                role="switch"
-                aria-checked={on}
-                aria-label={label}
-                aria-describedby={reason ? reasonId : undefined}
-                disabled={reason !== ""}
-                onClick={() => onChange(!on)}
-                className={cn(
-                    "inline-flex size-11 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50",
-                    on ? "bg-success text-success-foreground" : "bg-muted text-muted-foreground"
-                )}
-            >
-                <Power className="size-5" aria-hidden="true" />
-            </button>
-            {reason && (
-                <span id={reasonId} className="sr-only">
-                    {reason}
-                </span>
+        <WithReason reason={reason} className={cn("shrink-0", className)}>
+            {(describedBy) => (
+                <button
+                    type="button"
+                    role="switch"
+                    aria-checked={on}
+                    aria-label={label}
+                    aria-describedby={describedBy}
+                    disabled={reason !== ""}
+                    onClick={() => onChange(!on)}
+                    className={cn(
+                        "inline-flex size-11 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50",
+                        on ? "bg-success text-success-foreground" : "bg-muted text-muted-foreground"
+                    )}
+                >
+                    <Power className="size-5" aria-hidden="true" />
+                </button>
             )}
-        </span>
+        </WithReason>
     );
 }
 
@@ -107,7 +130,6 @@ export function DeviceSwitch({
 }) {
     const t = usePlacesT();
     const shownElsewhere = useContext(SwitchShownElsewhere);
-    const reasonId = useId();
     const reason = controlReason(device, canControl, t);
     const on = device.online && device.state === "on";
     const label = t("devicePanel.switchName", { name: device.name });
@@ -124,19 +146,16 @@ export function DeviceSwitch({
     }
     if (shownElsewhere) return null;
     return (
-        <span className={cn("inline-flex items-center", className)} title={reason || undefined}>
-            <Switch
-                checked={on}
-                disabled={reason !== ""}
-                onChange={(next) => onAct(next ? "turn-on" : "turn-off")}
-                aria-label={label}
-                aria-describedby={reason ? reasonId : undefined}
-            />
-            {reason && (
-                <span id={reasonId} className="sr-only">
-                    {reason}
-                </span>
+        <WithReason reason={reason} className={cn("items-center", className)}>
+            {(describedBy) => (
+                <Switch
+                    checked={on}
+                    disabled={reason !== ""}
+                    onChange={(next) => onAct(next ? "turn-on" : "turn-off")}
+                    aria-label={label}
+                    aria-describedby={describedBy}
+                />
             )}
-        </span>
+        </WithReason>
     );
 }
