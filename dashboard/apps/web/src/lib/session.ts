@@ -95,8 +95,11 @@ export async function requireUser(): Promise<SessionUser> {
 /** The sign-in screen, set to bring somebody back to the screen they asked for:
  *  a link opened signed out, an invitation above all, must survive signing in. */
 async function signInTarget(): Promise<string> {
-    const path = (await headers()).get("x-polaris-path");
-    return path && path !== "/" ? signInHref(path) : "/oauth/login";
+    const sent = await headers();
+    const path = sent.get("x-polaris-path");
+    // With its query: a sign-in code or an invitation's token is in it.
+    const back = path ? `${path}${sent.get("x-polaris-query") ?? ""}` : "/";
+    return back !== "/" ? signInHref(back) : "/oauth/login";
 }
 
 /**

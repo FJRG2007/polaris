@@ -127,7 +127,8 @@ vocabulary, `XWarpPointer`) carries over unchanged.
   (poll; hands the key over exactly once), `DELETE /api/terminal/session` (the
   terminal signs itself out), and the approval page `/account/terminal?code=...`.
   The key carries `polar.use` and `polar.spend`, each narrowed to what the
-  approving account holds.
+  approving account holds. An account with neither still links: Polar is what
+  answers 403 then, never the sign-in.
 - **Gap (terminal side):** replace the Firebase flow. `sign_in_url` becomes: POST
   `/api/terminal/authorize` with `deviceName` (hostname), `clientVersion`,
   `device.id` (the hashed machine id the CLI already computes), open

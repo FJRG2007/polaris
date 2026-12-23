@@ -242,10 +242,11 @@ describe("Polaris Terminal's request", () => {
         expect(await approved()).toMatchObject({ status: "approved", scopes: ["polar.use"] });
     });
 
-    it("hands over nothing to an account that cannot use Polar", async () => {
+    it("links an account that cannot use Polar, with a key that carries nothing", async () => {
         held = ["deploy.read", "deploy.manage"];
-        expect(await approved()).toEqual({ status: "denied" });
-        expect(minted).toHaveLength(0);
+        expect(await approved()).toMatchObject({ status: "approved", scopes: [] });
+        expect(minted[0]).toMatchObject({ userId: ADA, kind: "terminal" });
+        expect(minted[0]!.input).toMatchObject({ scopes: [] });
     });
 
     it("drops scopes that are not the terminal's, even if stored on the row", async () => {

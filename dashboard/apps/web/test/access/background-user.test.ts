@@ -101,6 +101,23 @@ describe("no session at all", () => {
         );
     });
 
+    it("keeps the query of that screen, which is where a sign-in code is", async () => {
+        getSession.mockResolvedValue(null);
+        sent = new Headers({
+            "x-polaris-path": "/account/terminal",
+            "x-polaris-query": "?code=BCDFGHJK"
+        });
+        await expect(requireUser()).rejects.toThrow(
+            "redirect:/oauth/login?redirect=%2Faccount%2Fterminal%3Fcode%3DBCDFGHJK"
+        );
+    });
+
+    it("never turns that address into another origin", async () => {
+        getSession.mockResolvedValue(null);
+        sent = new Headers({ "x-polaris-path": "//evil.example", "x-polaris-query": "?code=x" });
+        await expect(requireUser()).rejects.toThrow(/redirect:\/oauth\/login\?redirect=%2F$/);
+    });
+
     it("signs in plainly when there is no screen to come back to", async () => {
         getSession.mockResolvedValue(null);
         await expect(requireUser()).rejects.toThrow(/redirect:\/oauth\/login$/);
