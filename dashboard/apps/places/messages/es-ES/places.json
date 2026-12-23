@@ -2197,6 +2197,21 @@
             }
         }
     },
+    "deviceCards": {
+        "favorites": "Favoritos",
+        "unassigned": "Sin sala",
+        "addFavorite": "Añadir a favoritos",
+        "removeFavorite": "Quitar de favoritos",
+        "tabs": "Salas",
+        "pick": "Elegir sala",
+        "emptyFavorites": "Aún sin favoritos",
+        "emptyFavoritesBody": "Añade uno desde su menú.",
+        "emptyRoom": "Nada en esta sala",
+        "emptyRoomBody": "Mueve uno aquí desde su menú.",
+        "backlight": "Luz de fondo",
+        "allName": "Encender o apagar todo {name}",
+        "channelName": "Encender o apagar {channel} de {name}"
+    },
     "devicesView": {
         "accounts": "Cuentas",
         "noAccountsManage": "Conecta la cuenta de un fabricante, un puente o un hub para traer sus dispositivos.",
