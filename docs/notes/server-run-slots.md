@@ -37,6 +37,12 @@ queue, so a restart loses nothing - and starts when one ends.
 - **Canceling a server run** (`cancelServerRun`) stops its container, finishes
   it as `cancelled`, then stops the container once more - one that came up
   between the two was started while the run still read as open.
+- **A GitHub job's first OIDC call never claims a queued server run.**
+  `runForRepository` (`agent-auth.ts`) falls back to the oldest unclaimed run
+  on the repository when a job's `workflow_run` id has not been recorded yet;
+  a server run waiting for a slot has no `githubRunId` either, so without the
+  `execution: { not: "server" }` guard a real job would read that run's
+  context and mark it started out from under the slot queue.
 
 ## A container never takes the whole box
 
@@ -68,7 +74,9 @@ else falls back to `lastErrorOf` and closes it `failed`, same as before.
 A container still up past `runKeyExpiry` (the run's hour plus a five-minute
 grace) is hung: its model key no longer works. The same pass reads its log,
 stops it and closes the run by that log, so it cannot hold a slot until the
-six-hour sweep.
+six-hour sweep. Calls to `closeDeadServerRuns` that overlap share one pass
+(`coalescer`, `lib/coalesce.ts`), or a second call would find the container the
+first just removed and close the run with no log to read.
 
 ## Timed from when it started, not when it was created
 
@@ -89,3 +97,7 @@ memory and the load headroom for one more beside the ones already holding a
 slot; when it has not, the run stays queued in the database and a later pass
 starts it. The first run on an idle queue always goes through. A machine that is
 already drowning is relieved by `relieveHost`, which stops the newest run.
+The `agent-pressure` cron job (`lib/cron/jobs.ts`) calls it once a minute, leased
+for two so two processes never each stop a run for the same minute; the same
+check is also behind `POST /api/cron/agent-pressure`, for an operator who would
+rather drive the timing themselves.
