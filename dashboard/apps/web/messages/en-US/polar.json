@@ -4892,6 +4892,7 @@
                 "cancelled": "Canceled"
             },
             "errors": {
+                "notStarted": "The review could not be started. Try again in a moment.",
                 "request": "That request was not valid.",
                 "notConnected": "This repository is not reviewed.",
                 "unreachable": "GitHub did not answer. Try again.",

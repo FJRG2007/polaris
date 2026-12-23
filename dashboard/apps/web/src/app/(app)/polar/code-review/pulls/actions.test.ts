@@ -1,21 +1,22 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const dispatch = vi.fn(async (_input: unknown) => ({ runId: "run1" }));
-const openRun = vi.fn();
 const pull = vi.fn();
 const permission = vi.fn(async (_name: string) => ({ id: "owner", name: "Sam" }));
 
 vi.mock("@polaris/db", () => ({
     prisma: {
-        agentRepo: { findFirst: async () => ({ id: "r1", repoFullName: "acme/api" }) },
-        agentRun: { findFirst: openRun }
+        agentRepo: { findFirst: async () => ({ id: "r1", repoFullName: "acme/api" }) }
     }
 }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/session", () => ({ requirePermission: permission }));
 vi.mock("@/lib/polar/shelf", () => ({ polarShelfOrg: async () => null }));
 vi.mock("@/lib/i18n/request", () => ({ getTranslations: async () => (key: string) => key }));
-vi.mock("@/lib/agents/words", () => ({ agentText: (_t: unknown, text: string) => text }));
+vi.mock("@/lib/agents/words", () => ({
+    agentText: (_t: unknown, text: string) => text,
+    knownAgentText: () => null
+}));
 vi.mock("@/lib/agents/agent-dispatch", () => ({ dispatchRun: dispatch }));
 vi.mock("@/lib/code-review/preferences", () => ({ CODE_REVIEW_PATH: "/polar/code-review" }));
 vi.mock("@/lib/code-review/pull-requests", async () => {
@@ -26,6 +27,8 @@ vi.mock("@/lib/code-review/pull-requests", async () => {
         pullActionSchema: z.object({ repoId: z.string().uuid(), number: z.number() }),
         pullsQuerySchema: z.object({}),
         readReviewPull: pull,
+        readReviewStates: vi.fn(),
+        statesQuerySchema: z.object({}),
         resolveReviewThreads: vi.fn(),
         setPullPaused: vi.fn()
     };
@@ -37,7 +40,6 @@ const input = { repoId: "019283f0-0000-7000-8000-000000000001", number: 7 };
 
 beforeEach(() => {
     vi.clearAllMocks();
-    openRun.mockResolvedValue(null);
     pull.mockResolvedValue({ state: "open", fork: false, head: { sha: "abc1234" } });
 });
 
@@ -56,8 +58,14 @@ describe("reviewPullAction", () => {
     it("never runs a fork or a pull request with a run already open", async () => {
         pull.mockResolvedValueOnce({ state: "open", fork: true, head: { sha: "a" } });
         expect((await reviewPullAction({ ...input, full: true })).error).toContain("fork");
-        openRun.mockResolvedValueOnce({ id: "busy" });
-        expect((await reviewPullAction({ ...input, full: true })).error).toContain("running");
         expect(dispatch).not.toHaveBeenCalled();
+        dispatch.mockResolvedValueOnce({ busy: true } as never);
+        expect((await reviewPullAction({ ...input, full: true })).error).toContain("running");
+        expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({ onePerPull: true }));
+    });
+
+    it("never hands back a failure it has no words for", async () => {
+        dispatch.mockResolvedValueOnce({ runId: "run1", error: "socket hang up" } as never);
+        expect((await reviewPullAction({ ...input, full: true })).error).toContain("notStarted");
     });
 });

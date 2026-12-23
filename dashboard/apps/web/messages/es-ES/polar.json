@@ -4892,6 +4892,7 @@
                 "cancelled": "Cancelada"
             },
             "errors": {
+                "notStarted": "No se pudo iniciar la revisión. Inténtalo de nuevo en un momento.",
                 "request": "La solicitud no es válida.",
                 "notConnected": "Este repositorio no se revisa.",
                 "unreachable": "GitHub no respondió. Reintenta.",

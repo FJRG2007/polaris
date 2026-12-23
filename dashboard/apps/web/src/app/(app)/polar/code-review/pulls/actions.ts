@@ -6,7 +6,7 @@
 import { z } from "zod";
 import { prisma } from "@polaris/db";
 import { revalidatePath } from "next/cache";
-import { agentText } from "@/lib/agents/words";
+import { agentText, knownAgentText } from "@/lib/agents/words";
 import { polarShelfOrg } from "@/lib/polar/shelf";
 import { requirePermission } from "@/lib/session";
 import { getTranslations } from "@/lib/i18n/request";
@@ -18,9 +18,12 @@ import {
     pullActionSchema,
     pullsQuerySchema,
     readReviewPull,
+    readReviewStates,
     resolveReviewThreads,
     setPullPaused,
-    type ReviewPullsPage
+    statesQuerySchema,
+    type ReviewPullsPage,
+    type ReviewState
 } from "@/lib/code-review/pull-requests";
 
 type PullsError =
@@ -31,6 +34,7 @@ type PullsError =
     | "fork"
     | "running"
     | "resolve"
+    | "notStarted"
     | "failed";
 
 async function say(key: PullsError): Promise<string> {
@@ -60,6 +64,25 @@ export async function listReviewPullsAction(
     }
 }
 
+/** Where the reviews of the listed pull requests stand now, without asking
+ *  GitHub: what the page polls while one is queued or running. */
+export async function reviewStatesAction(
+    input: unknown
+): Promise<{ states: ReviewState[] } | { error: string }> {
+    const user = await requirePermission("agents.read");
+    const parsed = statesQuerySchema.safeParse(input);
+    if (!parsed.success) return { error: await say("request") };
+    const states = await readReviewStates(user.id, parsed.data.pulls);
+    const t = await getTranslations("agents");
+    return {
+        states: states.map((state) =>
+            state.run?.reason
+                ? { ...state, run: { ...state.run, reason: agentText(t, state.run.reason) } }
+                : state
+        )
+    };
+}
+
 export async function reviewPullAction(input: unknown): Promise<{ runId?: string; error?: string }> {
     const user = await requirePermission("agents.manage");
     const parsed = pullActionSchema.extend({ full: z.boolean() }).safeParse(input);
@@ -75,12 +98,6 @@ export async function reviewPullAction(input: unknown): Promise<{ runId?: string
     // The same refusal the webhook makes: a fork's code never runs with this
     // repository's credentials.
     if (isForkPull(pull, repo.repoFullName)) return { error: await say("fork") };
-    const open = await prisma.agentRun.findFirst({
-        where: { repoId, prNumber: number, state: { in: ["queued", "running"] } },
-        select: { id: true }
-    });
-    if (open) return { error: await say("running") };
-
     const result = await dispatchRun({
         repo,
         trigger: "manual",
@@ -90,12 +107,14 @@ export async function reviewPullAction(input: unknown): Promise<{ runId?: string
         issueNumber: number,
         prNumber: number,
         headSha: pull.head.sha,
-        startedById: user.id
+        startedById: user.id,
+        onePerPull: true
     });
+    if (result.busy) return { error: await say("running") };
     revalidatePath(`${CODE_REVIEW_PATH}/pulls`);
-    return result.error
-        ? { runId: result.runId, error: agentText(await getTranslations("agents"), result.error) }
-        : { runId: result.runId };
+    if (!result.error) return { runId: result.runId };
+    const known = knownAgentText(await getTranslations("agents"), result.error);
+    return { runId: result.runId, error: known ?? (await say("notStarted")) };
 }
 
 export async function resolveThreadsAction(
