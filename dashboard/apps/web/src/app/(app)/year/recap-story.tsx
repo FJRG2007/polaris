@@ -130,7 +130,12 @@ export function RecapStory({ year, canSend }: { year: number | null; canSend: bo
                 }}
             />
             {card ? (
-                <ShareDialog card={card} canSend={canSend} onClose={() => setCard(null)} />
+                <ShareDialog
+                    year={recap.year}
+                    card={card}
+                    canSend={canSend}
+                    onClose={() => setCard(null)}
+                />
             ) : null}
         </>
     );
