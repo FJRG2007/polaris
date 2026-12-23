@@ -291,3 +291,19 @@ describe("the instance's totals", () => {
         }
     });
 });
+
+describe("a shared recap's button", () => {
+    const later2028 = new Date("2028-03-01T00:00:00Z");
+
+    it("is there for the latest year, and for an older one only if it was computed", async () => {
+        expect(await service.recapOpenable(ME, 2027, later2028)).toBe(true);
+        expect(await service.recapOpenable(ME, 2026, later2028)).toBe(false);
+        rows.push({ userId: ME, year: 2026, claimedAt: null } as Row);
+        expect(await service.recapOpenable(ME, 2026, later2028)).toBe(true);
+    });
+
+    it("is not there for a year that has no recap yet", async () => {
+        expect(await service.recapOpenable(ME, 2026, new Date("2026-06-01T00:00:00Z"))).toBe(false);
+        expect(await service.recapOpenable(ME, 2028, later2028)).toBe(false);
+    });
+});

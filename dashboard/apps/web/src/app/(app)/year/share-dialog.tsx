@@ -3,7 +3,7 @@
 /**
  * A recap picture, to download or to send to somebody in Polaris. It is drawn
  * here on a canvas and sent the way any attached file is, so a conversation that
- * seals gets it sealed.
+ * seals gets it sealed. The words sent with it draw the recap card in Chat.
  */
 
 import * as ui from "@polaris/ui";
@@ -18,10 +18,12 @@ import { ChatPeoplePicker } from "@/app/(app)/chat/chat-people-picker";
 import { notUploadedSaid, sendWithFiles } from "@/app/(app)/chat/send-with-files";
 
 export function ShareDialog({
+    year,
     card,
     canSend,
     onClose
 }: {
+    year: number;
     card: CardContent;
     /** Without it the picture is only downloaded. */
     canSend: boolean;
@@ -62,7 +64,7 @@ export function ShareDialog({
         setError("");
         setSentTo("");
         try {
-            const prepared = await actions.prepareRecapSendAction(person.id);
+            const prepared = await actions.prepareRecapSendAction(person.id, year);
             if ("error" in prepared) {
                 setError(prepared.error ?? t("share.failed"));
                 return;
@@ -74,7 +76,7 @@ export function ShareDialog({
             }
             const answered = await sendWithFiles({
                 channelId: prepared.channelId,
-                body: "",
+                body: prepared.body,
                 files: [picture.file],
                 notUploaded: (sent, name) =>
                     notUploadedSaid(sent, {

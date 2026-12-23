@@ -2368,6 +2368,14 @@
         "tooSlow": "It took too long to start.",
         "silent": "It would not start, and said nothing about why."
     },
+    "yearRecapCard": {
+        "label": "My Polaris {year}",
+        "shared": "{name} shared their Polaris {year}",
+        "youShared": "You shared your Polaris {year}",
+        "forwarded": "A Polaris {year} recap",
+        "see": "See your {year}",
+        "unavailable": "Your {year} recap is not available."
+    },
     "inviteCard": {
         "youWereInvited": "You've been invited to join a server",
         "youSent": "You sent an invite to join a server",

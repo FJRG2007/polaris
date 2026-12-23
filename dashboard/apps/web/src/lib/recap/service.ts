@@ -134,6 +134,23 @@ export async function setRecapEnabled(userId: string, enabled: boolean): Promise
     await prisma.yearRecap.updateMany({ where: { userId }, data: { payload: {}, version: 0 } });
 }
 
+/** Whether /year has that year for this account, without computing it. A year
+ *  older than the latest is there only when it was computed at the time. */
+export async function recapOpenable(
+    userId: string,
+    year: number,
+    now = new Date()
+): Promise<boolean> {
+    const latest = core.latestRecapYear(now);
+    if (latest === null || year > latest || year < core.FIRST_RECAP_YEAR) return false;
+    if (year === latest) return true;
+    const row = await prisma.yearRecap.findUnique({
+        where: { userId_year: { userId, year } },
+        select: { year: true }
+    });
+    return row !== null;
+}
+
 /**
  * The year asked for, or the latest one. A year older than the latest is shown
  * only when it was computed at the time.
