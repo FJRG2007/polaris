@@ -52,6 +52,8 @@ export interface DispatchInput {
     instructions?: string | null;
     issueNumber?: number | null;
     prNumber?: number | null;
+    /** The pull request's head commit, kept so a screen can say what was reviewed. */
+    headSha?: string | null;
     startedById?: string | null;
     /** Which try this is on the fallback chain, and the run it followed. Absent
      *  on a first attempt, which is every run somebody asks for directly. */
@@ -121,6 +123,7 @@ export async function dispatchRun(input: DispatchInput): Promise<DispatchResult>
         parentRunId: input.parentRunId ?? null,
         issueNumber: input.issueNumber ?? null,
         prNumber: input.prNumber ?? null,
+        headSha: input.headSha ?? null,
         startedById: input.startedById ?? null
     });
 
