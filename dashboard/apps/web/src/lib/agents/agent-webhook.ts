@@ -777,6 +777,7 @@ async function closeOutWorkflowRun(payload: Payload): Promise<string[]> {
                   where: {
                       ...open,
                       githubRunId: null,
+                      heldUntil: null,
                       execution: { not: "server" },
                       repo: { repoFullName }
                   },

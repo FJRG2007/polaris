@@ -3386,6 +3386,8 @@
             "rotated": "{agent} llegó al límite y pasó a otra cuenta",
             "waiting": "{agent} llegó al límite y esperó una cuenta"
         },
+        "tryNow": "Probar ahora",
+        "tryNowFailed": "No se pudo probar esta sesión. Recarga la página para ver cómo está.",
         "resets": "Libre",
         "error": "No se pudo cargar el uso de Code. Recarga la página."
     },

@@ -138,7 +138,7 @@ export async function dispatchRun(input: DispatchInput): Promise<DispatchResult>
                 ).catch(() => null);
                 if (error) return { runId, error };
             }
-        } else {
+        } else if (!(await (await import("@/lib/agents/limit-hold")).holdNewWorkflowRun(runId))) {
             await dispatchWorkflow({ ...input, runId, execution });
             // An earlier dispatch's failure is over once one goes through.
             await prisma.agentRepo
@@ -153,6 +153,24 @@ export async function dispatchRun(input: DispatchInput): Promise<DispatchResult>
             .update({ where: { id: input.repo.id }, data: { error: message } })
             .catch(() => undefined);
         return { runId, error: message };
+    }
+}
+
+/** Dispatch a workflow run that waited for a plan limit, from its own row. */
+export async function redispatchRun(runId: string): Promise<void> {
+    const run = await prisma.agentRun.findUnique({ where: { id: runId }, include: { repo: true } });
+    if (!run) return;
+    try {
+        await dispatchWorkflow({
+            repo: run.repo,
+            trigger: run.trigger as AgentTrigger,
+            prompt: run.prompt ?? "",
+            runId,
+            execution: run.execution as AgentExecution
+        });
+    } catch (caught) {
+        const message = caught instanceof Error ? caught.message : "The run could not be started";
+        await finishAgentRun(runId, { state: "failed", error: message });
     }
 }
 

@@ -32,6 +32,7 @@ import type { PickerModel } from "@/components/model-picker";
 import { syncRepoWorkflow } from "@/lib/agents/agent-workflow";
 import { listCatalogModels } from "@/lib/agents/model-catalog";
 import { firstModelOf } from "@/lib/agents/model-default";
+import { tryRunNow } from "@/lib/agents/limit-hold";
 import { cancelServerRun } from "@/lib/agents/server-run-slots";
 import { pickerRepoList, pickerRepoSearch } from "@/lib/github-repo-picker";
 import { finishAgentRun, getAgentRun } from "@/lib/agents/agent-run-service";
@@ -519,6 +520,17 @@ export async function setAgentPauseAction(input: unknown): Promise<{ error?: str
     if (!parsed.success) return { error: await say("errors.checkRequest") };
     if (parsed.data.paused) await pauseAgentRuns(user.id, "manual");
     else await resumeAgentRuns(user.id);
+    revalidatePath(`${AGENTS_PATH}/runs`);
+    return {};
+}
+
+/** Start a run waiting for a plan limit now: the provider granted a reset. */
+export async function tryRunNowAction(input: unknown): Promise<{ error?: string }> {
+    const user = await requirePermission("agents.manage");
+    const parsed = z.object({ runId: z.string().uuid() }).safeParse(input);
+    if (!parsed.success) return { error: await say("errors.checkRequest") };
+    if (!(await getAgentRun(user.id, parsed.data.runId))) return { error: await say("errors.runNotFound") };
+    await tryRunNow(parsed.data.runId);
     revalidatePath(`${AGENTS_PATH}/runs`);
     return {};
 }

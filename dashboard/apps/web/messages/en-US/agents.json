@@ -869,6 +869,8 @@
         "startedBy": "Started by",
         "ranOn": "Ran on",
         "state": "State",
+        "waitingLimit": "Waiting for the plan limit - starts at {time}",
+        "tryNow": "Try now",
         "openJob": "Open the job that ran this",
         "stop": "Stop this run",
         "paused": {

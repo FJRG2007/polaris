@@ -124,6 +124,12 @@ vi.mock("@/lib/agents/agent-server-executor", () => ({
         state.containers.has(id) ? state.containers.get(id) : "gone"
 }));
 
+// Plan-limit holds have their own suite (`limit-hold.test.ts`).
+vi.mock("@/lib/agents/limit-hold", () => ({
+    applyServerHolds: async () => undefined,
+    holdRefusedRun: async () => false
+}));
+
 import { sweepStaleRuns } from "@/lib/agents/agent-run-service";
 import {
     cancelServerRun,
@@ -145,6 +151,7 @@ function add(id: string, patch: Partial<Run> = {}, repo: Partial<Repo> = {}): Ru
         state: "queued",
         containerId: null,
         startedAt: null,
+        heldUntil: null,
         createdAt: new Date(Date.UTC(2026, 0, 2) + state.runs.length),
         repo: { ownerId: "owner-1", enabled: true, repoFullName: "acme/widgets", ...repo },
         ...patch

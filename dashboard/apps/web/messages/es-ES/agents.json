@@ -869,6 +869,8 @@
         "startedBy": "Iniciada por",
         "ranOn": "Ejecutó en",
         "state": "Estado",
+        "waitingLimit": "Esperando el límite del plan - empieza el {time}",
+        "tryNow": "Probar ahora",
         "openJob": "Abrir el trabajo que lo ejecutó",
         "stop": "Detener ejecución",
         "paused": {

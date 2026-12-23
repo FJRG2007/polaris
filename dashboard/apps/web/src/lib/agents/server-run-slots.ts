@@ -109,6 +109,9 @@ async function pausedOwners(): Promise<string[]> {
  * disabled repository keeps its place and does not block anybody else's.
  */
 async function claimWaiting() {
+    await import("@/lib/agents/limit-hold").then((holds) => holds.applyServerHolds()).catch((error: unknown) => {
+        console.error("[agent-runs] could not check plan limits:", error);
+    });
     const paused = await pausedOwners();
     return prisma.$transaction(async (tx) => {
         await tx.$executeRawUnsafe(
@@ -123,6 +126,7 @@ async function claimWaiting() {
         const waiting = await tx.agentRun.findMany({
             where: {
                 ...WAITING,
+                heldUntil: null,
                 repo: { enabled: true },
                 OR: [
                     { trigger: { in: UNPAUSED_TRIGGERS } },
@@ -142,7 +146,7 @@ async function claimWaiting() {
         for (const run of waiting) {
             const { count } = await tx.agentRun.updateMany({
                 where: { ...WAITING, id: run.id },
-                data: { startedAt: new Date() }
+                data: { startedAt: new Date(), error: null }
             });
             if (count === 1) claimed.push(run);
         }

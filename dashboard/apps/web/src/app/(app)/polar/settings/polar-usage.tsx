@@ -13,7 +13,7 @@ import { useDisplayFormat } from "@/components/display-format";
 import { useEffect, useState } from "react";
 import { IntegrationLogo } from "@/components/logos";
 import { RelativeTime } from "@/components/relative-time";
-import { Badge, Skeleton, cn, settingType } from "@polaris/ui";
+import { Badge, Button, Skeleton, cn, settingType } from "@polaris/ui";
 import { modelLabel } from "@/components/polar/routing-editor";
 import { formatTokens, formatUsd } from "@/lib/polar/usage-format";
 import type { RoutingUsage } from "@/lib/polar/routing-screen";
@@ -22,7 +22,12 @@ import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
 import type { ModelSelectorProvider } from "@/components/polar/elements/model-selector";
 import Link from "next/link";
 import { UsageReportCard } from "./polar-usage-report";
-import { loadCodeUsageAction, loadRoutingUsageAction, type LabelledCodeUsage } from "./routing-actions";
+import {
+    loadCodeUsageAction,
+    loadRoutingUsageAction,
+    retryLimitedSessionAction,
+    type LabelledCodeUsage
+} from "./routing-actions";
 
 export function PolarUsageSettings() {
     const { answer } = useSettingsModels();
@@ -42,6 +47,24 @@ function CodeUsageCard() {
     const locale = useLocale();
     const [usage, setUsage] = useState<LabelledCodeUsage | null>(null);
     const [failed, setFailed] = useState(false);
+    const [trying, setTrying] = useState<string | null>(null);
+    const [retryError, setRetryError] = useState<string | null>(null);
+    const tryNow = (sessionId: string) => {
+        setTrying(sessionId);
+        setRetryError(null);
+        void retryLimitedSessionAction({ sessionId })
+            .then((result) => {
+                if (result.error) setRetryError(result.error);
+                else
+                    setUsage((current) =>
+                        current
+                            ? { ...current, waiting: current.waiting.filter((id) => id !== sessionId) }
+                            : current
+                    );
+            })
+            .catch(() => setRetryError(t("codeUsage.tryNowFailed")))
+            .finally(() => setTrying(null));
+    };
     useEffect(() => {
         let live = true;
         void loadCodeUsageAction()
@@ -89,7 +112,7 @@ function CodeUsageCard() {
                             </p>
                         ) : (
                             <ul className="flex flex-col divide-y divide-border rounded-md border border-border">
-                                {usage.limits.map((row) => (
+                                {usage.limits.map((row, index) => (
                                     <li key={row.id} className="flex min-w-0 flex-col gap-0.5 px-3 py-2">
                                         <Link
                                             href={`/polar?session=${encodeURIComponent(row.sessionId)}`}
@@ -106,10 +129,27 @@ function CodeUsageCard() {
                                                 </span>
                                             ) : null}
                                         </p>
+                                        {usage.waiting.includes(row.sessionId) &&
+                                        usage.limits.findIndex((other) => other.sessionId === row.sessionId) === index ? (
+                                            <Button
+                                                size="sm"
+                                                variant="outline"
+                                                className="self-start"
+                                                disabled={trying === row.sessionId}
+                                                onClick={() => tryNow(row.sessionId)}
+                                            >
+                                                {t("codeUsage.tryNow")}
+                                            </Button>
+                                        ) : null}
                                     </li>
                                 ))}
                             </ul>
                         )}
+                        {retryError ? (
+                            <p className={settingType.hint} role="alert">
+                                {retryError}
+                            </p>
+                        ) : null}
                     </div>
                 </>
             ) : failed ? (

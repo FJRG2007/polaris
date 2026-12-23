@@ -4,7 +4,7 @@ import { RunState } from "../run-state";
 import { useRouter } from "next/navigation";
 import { runAction } from "@/lib/run-action";
 import { useEffect, useState, useTransition } from "react";
-import { cancelRunAction, setAgentPauseAction, startRunAction } from "../actions";
+import { cancelRunAction, setAgentPauseAction, startRunAction, tryRunNowAction } from "../actions";
 import type { AgentPause } from "@/lib/agents/agent-pause";
 import type { GithubInstallGap } from "@/lib/github-app-reach";
 import { GithubAppGapNotice } from "@/components/github-app-gap";
@@ -13,6 +13,7 @@ import { Check, ExternalLink, Loader2, Pause, Play, Square, TriangleAlert } from
 import type { GateStepReport } from "@/lib/agents/agent-gate";
 import { isTerminalRunState } from "@polaris/core";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import { useDisplayFormat } from "@/components/display-format";
 import { agentText, agentWord } from "@/lib/agents/words";
 import {
     Button,
@@ -54,6 +55,8 @@ export function RunsView({
     canManage: boolean;
 }) {
     const t = useTranslations("agents");
+    const format = useDisplayFormat();
+    const [trying, setTrying] = useState<string | null>(null);
     // Drawn at once, put back if the server refuses.
     const [paused, setPaused] = useState(pause);
     useEffect(() => setPaused(pause), [pause]);
@@ -85,6 +88,15 @@ export function RunsView({
     const cancel = (run: AgentRunView) => {
         startTransition(() => {
             void runAction(() => cancelRunAction({ runId: run.id }), setError);
+        });
+    };
+
+    const tryNow = (run: AgentRunView) => {
+        setTrying(run.id);
+        void runAction(() => tryRunNowAction({ runId: run.id }), setError).then((result) => {
+            setTrying(null);
+            if (result?.error) setError(result.error);
+            else router.refresh();
         });
     };
 
@@ -180,7 +192,25 @@ export function RunsView({
                                                           : ""}
                                                 </a>
                                             </div>
-                                            {run.error ? (
+                                            {run.heldUntil ? (
+                                                <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                                                    <span>
+                                                        {t("runs.waitingLimit", {
+                                                            time: format.dateTime(new Date(run.heldUntil))
+                                                        })}
+                                                    </span>
+                                                    {canManage ? (
+                                                        <Button
+                                                            size="sm"
+                                                            variant="outline"
+                                                            disabled={trying === run.id}
+                                                            onClick={() => tryNow(run)}
+                                                        >
+                                                            {t("runs.tryNow")}
+                                                        </Button>
+                                                    ) : null}
+                                                </div>
+                                            ) : run.error ? (
                                                 <p className="mt-1 text-xs text-danger">
                                                     {agentText(t, run.error)}
                                                 </p>
