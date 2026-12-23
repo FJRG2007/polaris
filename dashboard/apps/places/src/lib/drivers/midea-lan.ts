@@ -172,6 +172,11 @@ const listings = new Map<string, { at: number; value: Promise<cloud.MideaApplian
  *  lockout is about five minutes, and every try inside it starts it again. */
 export const SIGN_IN_HOLD_MS = 5.5 * 60_000;
 
+/** How long a refused email or password is left alone. Every try counts toward
+ *  MSmartHome's lockout, so the same password is not offered again every few
+ *  minutes; typing a new one makes a new account key and is tried at once. */
+export const PASSWORD_HOLD_MS = 6 * 60 * 60_000;
+
 const HOLDS = Symbol.for("polaris.places.midea.sign-in-holds");
 
 /** The refusals being waited out, by email for a lockout (MSmartHome's is on
@@ -234,7 +239,7 @@ async function typedAddresses(credentials: Credentials): Promise<string[]> {
 export function mideaDriverError(caught: unknown): unknown {
     if (!(caught instanceof cloud.MideaCloudError)) return caught;
     const kind =
-        caught.reason === "password"
+        caught.reason === "password" || caught.reason === "ended"
             ? "unauthorized"
             : caught.reason === "unreachable"
               ? "unreachable"
@@ -289,8 +294,8 @@ function refuseWhileHeld(account: MideaAccount): void {
 function holdAfter(account: MideaAccount, caught: unknown): void {
     if (!(caught instanceof cloud.MideaCloudError)) return;
     const { reason } = caught;
-    if (reason !== "locked" && reason !== "crowded" && reason !== "password") return;
-    caught.retryAt = Date.now() + SIGN_IN_HOLD_MS;
+    if (reason !== "locked" && reason !== "crowded" && reason !== "password" && reason !== "ended") return;
+    caught.retryAt = Date.now() + (reason === "password" ? PASSWORD_HOLD_MS : SIGN_IN_HOLD_MS);
     signInHolds().set(reason === "locked" ? account.email : account.key, caught);
     console.warn(
         `places: MSmartHome refused a sign-in (${reason}), next try after ${new Date(caught.retryAt).toISOString()}`
@@ -321,7 +326,7 @@ async function onKeptSession<T>(
     try {
         return await call(session);
     } catch (caught) {
-        const ended = caught instanceof cloud.MideaCloudError && caught.reason === "password";
+        const ended = caught instanceof cloud.MideaCloudError && caught.reason === "ended";
         if (!held || !ended) throw caught;
         if (sessions.get(account.key) === held) sessions.delete(account.key);
         return call(await sessionOf(account));
