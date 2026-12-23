@@ -203,7 +203,15 @@
         "accountMoved": "Movida a {to} desde {from}.",
         "accountMovedFresh": "Movida a {to}.",
         "overloadedRetry": "El proveedor está saturado. Polaris vuelve a enviar el turno en {count} segundos.",
-        "resendYourself": "Vuelve a enviar tu último mensaje para seguir."
+        "resendYourself": "Vuelve a enviar tu último mensaje para seguir.",
+        "reviewRateLimited": "El proveedor del modelo rechazó la petición por límite de uso.",
+        "reviewKeyRefused": "El proveedor del modelo rechazó la clave o sesión de la revisión.",
+        "reviewOutOfCredit": "La cuenta del modelo no tiene crédito ni presupuesto.",
+        "reviewModelUnavailable": "El modelo elegido no está disponible para esta cuenta.",
+        "reviewNoKeys": "La revisión no tuvo acceso a las claves que necesita.",
+        "reviewTooLarge": "El cambio es demasiado grande para el modelo.",
+        "reviewHung": "El agente dejó de responder.",
+        "reviewProviderDown": "El proveedor del modelo no estaba disponible."
     },
     "errors": {
         "checkSettings": "Revisa los ajustes",

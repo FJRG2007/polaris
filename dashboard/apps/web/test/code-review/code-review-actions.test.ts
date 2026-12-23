@@ -68,7 +68,7 @@ vi.mock("@/lib/code-review/gitlab-review", () => ({
 import {
     saveCodeReviewPreferencesAction,
     setCodeReviewRepoAction
-} from "@/app/(app)/polar/settings/code-review/actions";
+} from "@/app/(app)/polar/code-review/actions";
 
 beforeEach(() => {
     vi.clearAllMocks();

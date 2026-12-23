@@ -22,8 +22,8 @@ vi.mock("next/link", () => ({
     default: ({ href, children }: { href: string; children: React.ReactNode }) => <a href={href}>{children}</a>
 }));
 
-import Loading from "@/app/(app)/polar/settings/code-review/[repoId]/loading";
-import RepoNotFound from "@/app/(app)/polar/settings/code-review/[repoId]/not-found";
+import Loading from "@/app/(app)/polar/code-review/repositories/[repoId]/loading";
+import RepoNotFound from "@/app/(app)/polar/code-review/repositories/[repoId]/not-found";
 
 afterEach(cleanup);
 
@@ -36,14 +36,14 @@ describe("repository page states", () => {
     it("says the repository is gone and leads back to the list", async () => {
         render(await RepoNotFound(), { wrapper: MessagesWrapper });
         const back = screen.getByRole("link");
-        expect(back.getAttribute("href")).toBe("/polar/settings/code-review");
+        expect(back.getAttribute("href")).toBe("/polar/code-review/repositories");
         expect(screen.getByText(webCatalogs.pick("en-US", ["agents"]).agents.repoPage.missing.title)).toBeTruthy();
     });
 });
 
 describe("the repository overview", () => {
     it("has a label and a line for every section a repository has, in both languages", async () => {
-        const { REPO_SECTIONS } = await import("@/app/(app)/polar/settings/code-review/[repoId]/sections");
+        const { REPO_SECTIONS } = await import("@/app/(app)/polar/code-review/repositories/[repoId]/sections");
         const camel = (id: string) => id.replace(/-(\w)/g, (_, c: string) => c.toUpperCase());
         for (const locale of ["en-US", "es-ES"] as const) {
             const page = (webCatalogs.pick(locale, ["agents"]).agents as { repoPage: { sections: Record<string, string>; intros: Record<string, string> } }).repoPage;

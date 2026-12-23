@@ -203,7 +203,15 @@
         "accountMoved": "Moved to {to} from {from}.",
         "accountMovedFresh": "Moved to {to}.",
         "overloadedRetry": "The provider is overloaded. Polaris sends the turn again in {count} seconds.",
-        "resendYourself": "Send your last message again to carry on."
+        "resendYourself": "Send your last message again to carry on.",
+        "reviewRateLimited": "The model provider refused the request because of a rate limit.",
+        "reviewKeyRefused": "The model provider refused the key or sign-in the review uses.",
+        "reviewOutOfCredit": "The model account has no credit or budget left.",
+        "reviewModelUnavailable": "The configured model is not available to this account.",
+        "reviewNoKeys": "The keys the review needs were not available to it.",
+        "reviewTooLarge": "The change is too large for the model to read.",
+        "reviewHung": "The agent stopped responding.",
+        "reviewProviderDown": "The model provider was unavailable."
     },
     "errors": {
         "checkSettings": "Check the settings",

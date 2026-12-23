@@ -512,9 +512,6 @@ export async function SettingsSectionPage({
         }
         case "data":
             return <DataSettings />;
-        case "code-review":
-            // A page of its own (`code-review/page.tsx`).
-            redirect(settingsSection("code-review"));
     }
 }
 
