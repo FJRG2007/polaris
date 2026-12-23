@@ -18,15 +18,21 @@ import { listUserPhones } from "@polaris/auth";
 import { PhoneStep } from "./phone-step";
 import { EnrollView } from "./enroll-view";
 import { resolveSession } from "@/lib/session";
+import { returnTarget, withReturn } from "@/lib/safe-redirect";
 import { getVault } from "@/lib/vault/account";
 import { Messages } from "@/components/i18n/messages";
 import { enrollmentOptions, owesPhone, owesSecondFactor } from "@/lib/instance-security";
 
 export const dynamic = "force-dynamic";
 
-export default async function EnrollPage() {
+export default async function EnrollPage({
+    searchParams
+}: {
+    searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+    const back = returnTarget((await searchParams).redirect);
     const session = await resolveSession();
-    if (!session) redirect("/oauth/login");
+    if (!session) redirect(withReturn("/oauth/login", back));
     // Nothing owed means nothing to do here, including for somebody who has just
     // finished: the redirect out is what ends the flow.
     if (await owesSecondFactor(session.id, session.sessionCreatedAt)) {
@@ -42,7 +48,7 @@ export default async function EnrollPage() {
             />
         );
     }
-    if (!(await owesPhone(session.id))) redirect("/");
+    if (!(await owesPhone(session.id))) redirect(back);
 
     // The phone card's own words live with the account screens it comes from.
     return (

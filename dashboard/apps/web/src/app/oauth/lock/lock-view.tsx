@@ -11,6 +11,7 @@ import { useRouter } from "next/navigation";
 import { Button, Card, CardBody, CardHeader, CardTitle, Input, PolarisMark } from "@polaris/ui";
 import { signOut } from "@/lib/auth-client";
 import { unlockSessionAction } from "./actions";
+import { postLoginTarget } from "../login/post-login-target";
 import { QuickPinInput, pinReady } from "@/components/quick-pin-input";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { SlowSubmitLabel } from "@/components/slow-submit-label";
@@ -66,7 +67,7 @@ export function LockView({
             }
             return;
         }
-        router.push("/");
+        router.push(postLoginTarget());
         router.refresh();
     }
 

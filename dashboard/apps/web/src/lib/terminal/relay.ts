@@ -61,6 +61,12 @@ export interface TerminalIdentity {
     readonly linkId?: string;
 }
 
+/** A terminal's key that is good but was issued without `terminal.control`: no
+ *  retry can change that, unlike a refusal over a network rule. */
+export interface TerminalRefusal {
+    readonly refused: true;
+}
+
 /** A viewer ticket's `containerRef` when it was minted for a link. */
 const LINK_REF = "link:";
 
@@ -103,10 +109,12 @@ export async function authenticateRelaySocket(input: {
     role: "instance" | "controller" | "viewer";
     ip?: string;
     userAgent?: string;
-}): Promise<TerminalIdentity | null> {
+}): Promise<TerminalIdentity | TerminalRefusal | null> {
     if (input.role === "viewer") return redeemViewerTicket(input.token);
     const principal = await authenticateKeyToken(input.token, input.ip, input.userAgent);
-    if (!principal || !principal.scopes.includes(TERMINAL_CONTROL_SCOPE)) return null;
+    if (!principal) return null;
+    if (!principal.scopes.includes(TERMINAL_CONTROL_SCOPE))
+        return input.role === "instance" ? { refused: true } : null;
     if (input.role === "controller") return { userId: principal.userId, keyId: principal.keyId };
     if (principal.kind !== "terminal") return null;
     const row = await prisma.terminalInstance.upsert({

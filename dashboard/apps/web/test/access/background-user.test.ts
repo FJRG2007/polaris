@@ -126,6 +126,40 @@ describe("no session at all", () => {
     });
 });
 
+describe("a gate in the way of the screen that was asked for", () => {
+    beforeEach(() => {
+        sent = new Headers({
+            "x-polaris-path": "/account/terminal",
+            "x-polaris-query": "?code=BCDFGHJK"
+        });
+    });
+
+    for (const [gate, to] of [
+        ["/oauth/lock", "/oauth/lock?redirect="],
+        ["/oauth/step-up", "/oauth/step-up?redirect="],
+        ["/oauth/pending", "/oauth/pending?redirect="],
+        ["/oauth/login?expired=1", "/oauth/login?expired=1&redirect="]
+    ] as const) {
+        it(`carries it through ${gate}`, async () => {
+            guardSession.mockResolvedValue({ ok: false, redirect: gate });
+            await expect(requireUser()).rejects.toThrow(
+                `redirect:${to}%2Faccount%2Fterminal%3Fcode%3DBCDFGHJK`
+            );
+        });
+    }
+
+    it("still lets a password gate prove the password", async () => {
+        guardSession.mockResolvedValue({ ok: false, redirect: "/oauth/lock" });
+        expect(await passwordGateSession()).toMatchObject({ id: "u1" });
+    });
+
+    it("adds nothing when the dashboard root was asked for", async () => {
+        sent = new Headers({ "x-polaris-path": "/" });
+        guardSession.mockResolvedValue({ ok: false, redirect: "/oauth/lock" });
+        await expect(requireUser()).rejects.toThrow(/redirect:\/oauth\/lock$/);
+    });
+});
+
 describe("the session a password gate's own proof start may use", () => {
     for (const redirect of ["/oauth/lock", "/oauth/enroll", "/oauth/security-key"]) {
         it(`is the real session at a gate that checks the password (${redirect})`, async () => {

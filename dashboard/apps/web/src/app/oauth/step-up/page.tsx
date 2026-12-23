@@ -12,22 +12,28 @@ import { maskPhone } from "@polaris/core";
 import { redirect } from "next/navigation";
 import { StepUpView } from "./step-up-view";
 import { resolveSession } from "@/lib/session";
+import { returnTarget, withReturn } from "@/lib/safe-redirect";
 import { getUserPhone, listSecurityQuestions } from "@polaris/auth";
 import { codeEmailAddress, describeTwoFactorMethods } from "@/lib/two-factor-delivery";
 import { emailHint, parseStepUp, stepUpProgress, stepUpRemaining } from "@/lib/two-factor-policy";
 
 export const dynamic = "force-dynamic";
 
-export default async function StepUpPage() {
+export default async function StepUpPage({
+    searchParams
+}: {
+    searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+    const back = returnTarget((await searchParams).redirect);
     const session = await resolveSession();
-    if (!session) redirect("/oauth/login");
+    if (!session) redirect(withReturn("/oauth/login", back));
 
     const row = await prisma.sessionState.findUnique({
         where: { sessionId: session.sessionId },
         select: { stepUp: true }
     });
     const state = parseStepUp(row?.stepUp);
-    if (!row?.stepUp || !state) redirect("/");
+    if (!row?.stepUp || !state) redirect(back);
 
     const left = stepUpRemaining(state);
     const [statuses, questions, phone, email] = await Promise.all([

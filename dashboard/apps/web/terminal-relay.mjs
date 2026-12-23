@@ -75,7 +75,9 @@ export const TERMINAL_CLOSE = Object.freeze({
     replaced: 4002,
     protocol: 4003,
     flood: 4004,
-    slow: 4005
+    slow: 4005,
+    /** The key is good but may never hold this socket; redialling cannot help. */
+    refused: 4006
 });
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -521,6 +523,10 @@ export function createTerminalRelay(deps) {
                     (role === "controller" ||
                         (role === "instance" && typeof identity.instanceId === "string") ||
                         (role === "viewer" && typeof identity.bound === "string"));
+                if (identity?.refused === true) {
+                    close(conn, TERMINAL_CLOSE.refused, "not allowed");
+                    return;
+                }
                 if (!valid) {
                     close(conn, TERMINAL_CLOSE.unauthorized, "unauthorized");
                     return;

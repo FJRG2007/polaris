@@ -114,7 +114,7 @@ export async function POST(request: Request): Promise<Response> {
                 ip: originIp(origin),
                 userAgent: originUserAgent(origin)
             });
-            if (identity?.instanceId) listenForTerminalCalls();
+            if (identity && "instanceId" in identity && identity.instanceId) listenForTerminalCalls();
             return Response.json(identity);
         }
         case "presence":

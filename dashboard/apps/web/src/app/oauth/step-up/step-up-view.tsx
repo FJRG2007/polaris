@@ -8,6 +8,8 @@
 
 import { useRouter } from "next/navigation";
 import { signOut } from "@/lib/auth-client";
+import { withReturn } from "@/lib/safe-redirect";
+import { postLoginTarget } from "../login/post-login-target";
 import { Mail, MessageSquare, Smartphone } from "lucide-react";
 import { WhatsAppLogo } from "../2fa/whatsapp-logo";
 import { TelegramLogo } from "../2fa/telegram-logo";
@@ -79,7 +81,7 @@ export function StepUpView({
         const result = await action().catch(() => ({ error: t("stepUp.failed") }) as StepUpResult);
         setPending(false);
         if (result.error) setError(result.error);
-        if (result.complete) router.replace("/");
+        if (result.complete) router.replace(postLoginTarget());
         return result;
     }
 
@@ -144,7 +146,7 @@ export function StepUpView({
     async function leave() {
         setPending(true);
         await signOut().catch(() => undefined);
-        router.replace("/oauth/login");
+        router.replace(withReturn("/oauth/login", postLoginTarget()));
     }
 
     // A backup code always gets a sign-in through on its own, but it is taken at

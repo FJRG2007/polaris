@@ -7,6 +7,7 @@
  */
 
 import { takeOverAction } from "./actions";
+import { postLoginTarget } from "../login/post-login-target";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { signOut } from "@/lib/auth-client";
@@ -43,7 +44,7 @@ export function DevicesInUseView({ cap, devices }: { cap: number; devices: SeatR
         const result = await takeOverAction().catch(() => ({ error: t("devicesInUse.failed") }));
         setBusy(false);
         if (result.error) setError(result.error);
-        else router.replace("/");
+        else router.replace(postLoginTarget());
     }
 
     async function onCancel() {

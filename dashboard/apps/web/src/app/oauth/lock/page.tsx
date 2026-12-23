@@ -12,19 +12,25 @@ import { redirect } from "next/navigation";
 import { getUserSecurity } from "@polaris/auth";
 import { prisma } from "@polaris/db";
 import { resolveSession } from "@/lib/session";
+import { returnTarget, withReturn } from "@/lib/safe-redirect";
 import { LockView } from "./lock-view";
 
 export const dynamic = "force-dynamic";
 
-export default async function LockPage() {
+export default async function LockPage({
+    searchParams
+}: {
+    searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+    const back = returnTarget((await searchParams).redirect);
     const session = await resolveSession();
-    if (!session) redirect("/oauth/login");
+    if (!session) redirect(withReturn("/oauth/login", back));
 
     const state = await prisma.sessionState.findUnique({
         where: { sessionId: session.sessionId },
         select: { lockedAt: true }
     });
-    if (!state?.lockedAt) redirect("/");
+    if (!state?.lockedAt) redirect(back);
 
     const settings = await getUserSecurity(session.id);
     return <LockView name={session.name} email={session.email} hasPin={settings.hasPin} pinLength={settings.pinLength} />;

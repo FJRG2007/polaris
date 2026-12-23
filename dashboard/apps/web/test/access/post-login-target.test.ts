@@ -13,6 +13,7 @@
  */
 
 import { describe, expect, it } from "vitest";
+import { returnTarget, withReturn } from "@/lib/safe-redirect";
 import { safeRedirect } from "@/app/oauth/login/post-login-target";
 import { signInHref } from "@/lib/safe-redirect";
 
@@ -70,5 +71,23 @@ describe("a public link that asks for an account", () => {
 
     it("never carries a destination off this origin", () => {
         expect(signInHref("//evil.example")).toBe("/oauth/login?redirect=%2F");
+    });
+});
+
+describe("the way back through a sign-in gate", () => {
+    it("joins an address with or without a query of its own", () => {
+        expect(withReturn("/oauth/lock", "/a?code=B")).toBe("/oauth/lock?redirect=%2Fa%3Fcode%3DB");
+        expect(withReturn("/oauth/login?expired=1", "/a")).toBe("/oauth/login?expired=1&redirect=%2Fa");
+    });
+
+    it("adds nothing for the root, no screen, or another origin", () => {
+        for (const back of ["/", null, "//evil.example", "https://evil.example"])
+            expect(withReturn("/oauth/lock", back)).toBe("/oauth/lock");
+    });
+
+    it("reads a page's own redirect by the same rule", () => {
+        expect(returnTarget("/a?code=B")).toBe("/a?code=B");
+        for (const value of [undefined, ["/a", "/b"], "//evil.example"])
+            expect(returnTarget(value)).toBe("/");
     });
 });

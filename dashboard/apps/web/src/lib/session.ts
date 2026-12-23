@@ -23,7 +23,7 @@ import {
     type SessionVerdict
 } from "@/lib/session-guard";
 import { appLockRedirect } from "@/lib/app-lock-service";
-import { signInHref } from "@/lib/safe-redirect";
+import { signInHref, withReturn } from "@/lib/safe-redirect";
 import { canAny, userHasPermission } from "@polaris/auth";
 import { isAppInstalled } from "@/lib/apps/install-presence";
 import { hasPermission, type GrantSubject, type Permission } from "@polaris/core";
@@ -128,7 +128,7 @@ const clearedSession = cache(async function clearedSession(
         sessionCreatedAt: resolved.sessionCreatedAt,
         touch
     });
-    if (!verdict.ok) return { redirect: verdict.redirect };
+    if (!verdict.ok) return { redirect: withReturn(verdict.redirect, await requestedScreen()) };
     // A PIN-locked app is checked on the screens and actions a person drives,
     // never on a background poll, which must not count as activity in it.
     if (touch) {

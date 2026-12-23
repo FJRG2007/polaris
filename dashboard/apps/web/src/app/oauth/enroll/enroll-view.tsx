@@ -48,6 +48,7 @@ import {
     sendEnrollmentCodeAction,
     startAuthenticatorAction
 } from "./actions";
+import { postLoginTarget } from "../login/post-login-target";
 import { SlowSubmitLabel } from "@/components/slow-submit-label";
 import { gatePasswordToSend } from "@/lib/password-proof-client";
 import { CodeInput, isWholeCode } from "@/components/code-input";
@@ -92,7 +93,7 @@ export function EnrollView({
      *  by a session that may be a day old. */
     password?: string;
     /** Where the flow goes once the backup codes have been acknowledged. Defaults
-     *  to the dashboard. */
+     *  to the screen that was asked for, or the dashboard. */
     onDone?: () => void;
 }) {
     const router = useRouter();
@@ -109,7 +110,7 @@ export function EnrollView({
             <BackupCodes
                 codes={backupCodes}
                 account={account}
-                onDone={onDone ?? (() => router.replace("/"))}
+                onDone={onDone ?? (() => router.replace(postLoginTarget()))}
             />
         );
     }

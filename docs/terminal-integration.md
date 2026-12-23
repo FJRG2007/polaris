@@ -266,7 +266,9 @@ vocabulary, `XWarpPointer`) carries over unchanged.
   - **Checks:** the key is verified with the same network, client and device
     rules as any API call; a controller's key and the instance's owner are
     checked on every request; a held terminal whose key is revoked, switched
-    off or expired, or whose owner is banned, is closed within a minute.
+    off or expired, or whose owner is banned, is closed within a minute. A
+    terminal key without `terminal.control` is closed with code 4006, and the
+    terminal stops dialling until the next sign-in.
   - **Scope:** `terminal.control`, a new permission (area Terminal) seeded into
     the built-in `member` role and carried once into existing installs'
     `member` role; it is in `TERMINAL_SCOPES` and on the approval screen.

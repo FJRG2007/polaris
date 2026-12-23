@@ -9,10 +9,11 @@ import { describe, expect, it, vi } from "vitest";
 const fakes = vi.hoisted(() => ({
     db: {} as Record<string, any>,
     granted: "" as string,
-    linkLive: false
+    linkLive: false,
+    principal: null as { userId: string; keyId: string; kind: string; scopes: string[] } | null
 }));
 vi.mock("@polaris/db", () => ({ prisma: fakes.db }));
-vi.mock("@/lib/api-key-auth", () => ({ authenticateKeyToken: async () => null }));
+vi.mock("@/lib/api-key-auth", () => ({ authenticateKeyToken: async () => fakes.principal }));
 vi.mock("@/lib/access/grants", () => ({
     grantedCapability: async () => fakes.granted,
     linkGrantStands: async () => fakes.linkLive
@@ -73,6 +74,16 @@ describe("terminal relay sockets", () => {
         const { relay } = setup();
         const { socket } = await connect(relay, "instance", "bad");
         expect(socket.closed?.code).toBe(TERMINAL_CLOSE.unauthorized);
+    });
+
+    it("tells a terminal whose key can never hold the socket apart from a refusal worth retrying", async () => {
+        const { relay, app } = setup();
+        app.mockImplementationOnce(async () => ({ refused: true }) as never);
+        expect((await connect(relay, "instance")).socket.closed?.code).toBe(TERMINAL_CLOSE.refused);
+        app.mockImplementationOnce(async () => {
+            throw new Error("the app is restarting");
+        });
+        expect((await connect(relay, "instance")).socket.closed?.code).toBe(TERMINAL_CLOSE.unauthorized);
     });
 
     it("refuses an unknown role without asking about the key", async () => {
@@ -474,6 +485,16 @@ describe("viewer tickets", () => {
         });
         expect(await authenticateRelaySocket({ token: linked, role: "viewer" })).toBeNull();
         expect(await authenticateRelaySocket({ token: own, role: "viewer" })).toEqual({ userId: USER, keyId: null, bound: INSTANCE });
+    });
+});
+
+describe("a key presented to the relay", () => {
+    it("is refused for good only when it lacks the scope, and to a terminal only", async () => {
+        fakes.principal = { userId: USER, keyId: KEY, kind: "terminal", scopes: [] };
+        expect(await authenticateRelaySocket({ token: "k", role: "instance" })).toEqual({ refused: true });
+        expect(await authenticateRelaySocket({ token: "k", role: "controller" })).toBeNull();
+        fakes.principal = null;
+        expect(await authenticateRelaySocket({ token: "k", role: "instance" })).toBeNull();
     });
 });
 
