@@ -223,7 +223,7 @@
     "helpers": {
         "count": "{count, plural, one {# auxiliar} other {# auxiliares}}",
         "parts": "{count, plural, one {# contenedor} other {# contenedores}}",
-        "main": "Contenedor principal",
+        "main": "Principal",
         "holder": "Mantiene la red",
         "forwarder": "Reenvío de puertos para {parent}",
         "tunnel": "Túnel para {parent}",

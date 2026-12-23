@@ -18,6 +18,7 @@ import Link from "next/link";
 import { formatBytes } from "@polaris/core";
 import { useRouter } from "next/navigation";
 import { carryForwardUsage } from "./usage";
+import { HelpersToggle } from "./helpers-toggle";
 import { formatAge, STALE_AFTER_MS } from "./freshness";
 import { useConfirm } from "@/components/confirm-dialog";
 import { PolarisFootprintCard } from "./polaris-footprint";
@@ -38,6 +39,7 @@ import {
     PAGE_SIZE,
     STATE_FILTERS,
     listSearchParams,
+    opensByItself,
     stateGroup,
     type ContainerListQuery,
     type OwnerFilter,
@@ -83,8 +85,6 @@ import type {
 } from "./types";
 import {
     Boxes,
-    ChevronDown,
-    ChevronRight,
     Cpu,
     FileText,
     House,
@@ -391,10 +391,12 @@ export function ContainersView({
         );
     }
 
-    /** A narrower question starts from the first page again. */
+    /** A narrower question starts from the first page again, with nothing held
+     *  open or closed from the one before. */
     function narrow(apply: () => void): void {
         apply();
         setLimit(PAGE_SIZE);
+        setOpened({});
     }
 
     function clearFilters(): void {
@@ -532,20 +534,11 @@ export function ContainersView({
                                 </Badge>
                             ) : null}
                             {toggle ? (
-                                <Button
-                                    size="sm"
-                                    variant="ghost"
-                                    className="h-6 shrink-0 gap-1 px-1.5 text-xs text-muted-foreground"
-                                    aria-expanded={toggle.open}
-                                    onClick={toggle.flip}
-                                >
-                                    {toggle.open ? (
-                                        <ChevronDown className="size-3.5 shrink-0" />
-                                    ) : (
-                                        <ChevronRight className="size-3.5 shrink-0 rtl:rotate-180" />
-                                    )}
-                                    {t("helpers.count", { count: toggle.count })}
-                                </Button>
+                                <HelpersToggle
+                                    open={toggle.open}
+                                    label={t("helpers.count", { count: toggle.count })}
+                                    onToggle={toggle.flip}
+                                />
                             ) : null}
                         </div>
                         {note ? (
@@ -929,21 +922,9 @@ export function ContainersView({
                                     ) : (
                                         groups.map((group) => {
                                             const { main, helpers, orphan } = group;
-                                            // Open by itself when a helper has
-                                            // something to say: it is not
-                                            // running, or it is what was
-                                            // searched for.
-                                            const needle = search.trim().toLowerCase();
                                             const open =
                                                 opened[main.id] ??
-                                                helpers.some(
-                                                    (helper) =>
-                                                        helper.state !== "running" ||
-                                                        (needle !== "" &&
-                                                            helper.name
-                                                                .toLowerCase()
-                                                                .includes(needle))
-                                                );
+                                                opensByItself(group, listQuery);
                                             const note = orphan
                                                 ? t(`helpers.orphan.${orphan}`)
                                                 : isNetworkHolder(group)

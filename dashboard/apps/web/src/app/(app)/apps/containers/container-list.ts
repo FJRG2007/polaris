@@ -13,7 +13,7 @@ import {
     type ConsumptionOrder,
     type SortDirection
 } from "@/lib/watch/card-order";
-import { groupContainers, type GroupableContainer } from "./container-groups";
+import { groupContainers, type ContainerGroup, type GroupableContainer } from "./container-groups";
 
 /** Whose containers: Polaris's own stack, everything else, or both. */
 export type OwnerFilter = "all" | "polaris" | "other";
@@ -80,6 +80,19 @@ export function matchesQuery(
     const needle = query.q.trim().toLowerCase();
     if (!needle) return true;
     return row.name.toLowerCase().includes(needle) || row.image.toLowerCase().includes(needle);
+}
+
+/**
+ * Whether a service's helpers are shown without being asked for: one of them is
+ * not running, was searched for, or is the only reason the service is listed.
+ */
+export function opensByItself<T extends ListedContainer>(
+    { main, helpers }: ContainerGroup<T>,
+    query: Pick<ContainerListQuery, "q" | "owner" | "state">
+): boolean {
+    if (helpers.some((helper) => helper.state !== "running")) return true;
+    if (!query.q.trim() && matchesQuery(main, query)) return false;
+    return helpers.some((helper) => matchesQuery(helper, query));
 }
 
 /**

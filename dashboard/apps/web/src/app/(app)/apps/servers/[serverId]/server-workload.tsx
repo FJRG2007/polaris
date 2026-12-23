@@ -20,7 +20,11 @@ import { Badge, Button, Skeleton, cn } from "@polaris/ui";
 import { useLiveResource } from "@/components/use-live-resource";
 import { formatAge, STALE_AFTER_MS } from "@/app/(app)/apps/containers/freshness";
 import type { ContainerRow, HostSnapshot } from "@/app/(app)/apps/containers/types";
-import { groupContainers } from "@/app/(app)/apps/containers/container-groups";
+import {
+    downPart,
+    groupContainers,
+    sumReadings
+} from "@/app/(app)/apps/containers/container-groups";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { containerStateLabel } from "@/app/(app)/apps/containers/container-words";
 
@@ -46,14 +50,18 @@ export function ServerWorkload({ connectionId }: { connectionId: string }) {
     // One line per service: its helpers' load is added to it, and they are listed
     // one by one in the Containers table.
     const containers = groupContainers(data?.containers ?? [])
-        .map(({ main, helpers }) => ({
-            ...main,
-            cpuPercent: total([main, ...helpers].map((row) => row.cpuPercent)),
-            memUsage: total([main, ...helpers].map((row) => row.memUsage)),
-            helpers: helpers.length
-        }))
+        .map((group) => {
+            const all = [group.main, ...group.helpers];
+            return {
+                ...group.main,
+                cpuPercent: sumReadings(all.map((row) => row.cpuPercent)),
+                memUsage: sumReadings(all.map((row) => row.memUsage)),
+                helpers: group.helpers.length,
+                down: downPart(group)
+            };
+        })
         .sort(byWeight);
-    const running = containers.filter((container) => container.state === "running");
+    const running = containers.filter((container) => container.down === null);
     const age = data?.statsAt ? Date.now() - data.statsAt : null;
 
     return (
@@ -123,12 +131,6 @@ export function ServerWorkload({ connectionId }: { connectionId: string }) {
     );
 }
 
-/** The readings added up, or null while none of them has arrived. */
-function total(values: (number | null)[]): number | null {
-    if (values.every((value) => value === null)) return null;
-    return Math.round(values.reduce<number>((sum, value) => sum + (value ?? 0), 0) * 100) / 100;
-}
-
 /** Heaviest first: CPU decides, memory breaks the tie, and anything not running
  *  sinks below everything that is - it is costing the machine nothing. */
 function byWeight(a: ContainerRow, b: ContainerRow): number {
@@ -142,7 +144,7 @@ function ContainerLine({
     connectionId,
     memTotal
 }: {
-    container: ContainerRow & { helpers: number };
+    container: ContainerRow & { helpers: number; down: ContainerRow | null };
     connectionId: string;
     /** What the machine has, so a container's memory reads as a share of it. */
     memTotal: number | null;
@@ -166,9 +168,11 @@ function ContainerLine({
                             : container.image}
                     </span>
                 </span>
-                {container.state === "running" ? null : (
-                    <Badge variant="neutral">{containerStateLabel(tc, container.state)}</Badge>
-                )}
+                {container.down ? (
+                    <Badge variant="neutral" title={container.down.name}>
+                        {containerStateLabel(tc, container.down.state)}
+                    </Badge>
+                ) : null}
                 <span className="w-14 shrink-0 text-end tabular-nums text-muted-foreground">
                     {container.cpuPercent === null ? "-" : `${container.cpuPercent}%`}
                 </span>

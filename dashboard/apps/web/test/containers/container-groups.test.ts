@@ -3,12 +3,15 @@
 import { describe, expect, it } from "vitest";
 import {
     DEFAULT_LIST_QUERY,
+    opensByItself,
     queryContainers
 } from "../../src/app/(app)/apps/containers/container-list";
 import {
+    downPart,
     groupContainers,
     helperKind,
-    isNetworkHolder
+    isNetworkHolder,
+    sumReadings
 } from "../../src/app/(app)/apps/containers/container-groups";
 
 function row(name: string, image: string, networkMode?: string, state = "running") {
@@ -62,6 +65,51 @@ describe("groupContainers", () => {
         expect(shape([row("old-p80", "alpine/socat", "container:feedfacefeed")])).toEqual([
             ["old-p80", [], "forwarder"]
         ]);
+    });
+});
+
+describe("a service as one line", () => {
+    it("names the part that is down, the main one first", () => {
+        const down = (main: string, helper: string) =>
+            downPart(
+                groupContainers([
+                    row("b", "app", undefined, main),
+                    row("b-p80", "alpine/socat", "container:b", helper)
+                ])[0]!
+            )?.name ?? null;
+        expect(down("running", "running")).toBeNull();
+        expect(down("running", "exited")).toBe("b-p80");
+        expect(down("exited", "exited")).toBe("b");
+    });
+
+    it("adds up what has been read, and says when nothing has", () => {
+        expect(sumReadings([0.1, null, 0.2])).toBe(0.3);
+        expect(sumReadings([null, null])).toBeNull();
+    });
+});
+
+describe("opensByItself", () => {
+    const service = (main = "running", helper = "running") =>
+        groupContainers([
+            row("plan", "app", undefined, main),
+            row("plan-p80", "alpine/socat", "container:plan", helper)
+        ])[0]!;
+    const all = { q: "", owner: "all", state: "all" } as const;
+
+    it("shows a helper found by its name or its image", () => {
+        expect(opensByItself(service(), { ...all, q: "p80" })).toBe(true);
+        expect(opensByItself(service(), { ...all, q: "socat" })).toBe(true);
+        expect(opensByItself(service(), { ...all, q: "app" })).toBe(false);
+    });
+
+    it("shows the helper a state filter listed the service for", () => {
+        expect(opensByItself(service("exited"), { ...all, state: "running" })).toBe(true);
+        expect(opensByItself(service(), { ...all, state: "running" })).toBe(false);
+    });
+
+    it("stays closed with nothing asked, unless a helper is down", () => {
+        expect(opensByItself(service(), all)).toBe(false);
+        expect(opensByItself(service("running", "exited"), all)).toBe(true);
     });
 });
 

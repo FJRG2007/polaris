@@ -97,6 +97,20 @@ export function groupContainers<T extends GroupableContainer>(
         }));
 }
 
+/** The first of a service's containers that is not running, its main one before
+ *  its helpers, or null while all of them are. */
+export function downPart<T extends GroupableContainer & { readonly state: string }>(
+    group: ContainerGroup<T>
+): T | null {
+    return [group.main, ...group.helpers].find((part) => part.state !== "running") ?? null;
+}
+
+/** Readings added up, or null while none of them has arrived. */
+export function sumReadings(values: readonly (number | null)[]): number | null {
+    if (values.every((value) => value === null)) return null;
+    return Math.round(values.reduce<number>((sum, value) => sum + (value ?? 0), 0) * 100) / 100;
+}
+
 /** Whether a container only holds a network open for the tunnels inside it. */
 export function isNetworkHolder<T extends GroupableContainer>(group: ContainerGroup<T>): boolean {
     return (

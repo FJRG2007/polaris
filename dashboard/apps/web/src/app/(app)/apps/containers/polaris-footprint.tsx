@@ -17,11 +17,18 @@
 
 import { Fragment, useCallback, useRef, useState } from "react";
 import { formatBytes } from "@polaris/core";
-import { ChevronDown, ChevronRight, RefreshCw, Sparkles } from "lucide-react";
+import { RefreshCw, Sparkles } from "lucide-react";
 import { useLiveRead } from "@/components/use-live-resource";
 import { partCatalogKey } from "@/lib/polaris-part-keys";
 import { containerStateLabel, helperLabel } from "./container-words";
-import { groupContainers, helperKind, type ContainerGroup } from "./container-groups";
+import { HelpersToggle } from "./helpers-toggle";
+import {
+    downPart,
+    groupContainers,
+    helperKind,
+    sumReadings,
+    type ContainerGroup
+} from "./container-groups";
 import { Button, Card, CardBody, Skeleton, cn } from "@polaris/ui";
 import { footprintDiskBytes, type FootprintPart, type PolarisFootprint } from "./types";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -220,20 +227,15 @@ function PartRowSkeleton() {
 /** What some containers cost together: a volume or an image two of them share
  *  is on disk once. */
 function partTotals(parts: readonly FootprintPart[]) {
-    const sum = (values: (number | null)[]): number | null =>
-        values.every((value) => value === null)
-            ? null
-            : values.reduce<number>((total, value) => total + (value ?? 0), 0);
     const volumes = new Map(
         parts.flatMap((part) => part.volumes).map((volume) => [volume.name, volume])
     );
     const images = new Map(parts.map((part) => [part.image, part.imageBytes]));
-    const cpu = sum(parts.map((part) => part.cpuPercent));
     return {
-        cpuPercent: cpu === null ? null : Math.round(cpu * 100) / 100,
-        memUsedBytes: sum(parts.map((part) => part.memUsedBytes)),
-        imageBytes: sum([...images.values()]),
-        writableBytes: sum(parts.map((part) => part.writableBytes)),
+        cpuPercent: sumReadings(parts.map((part) => part.cpuPercent)),
+        memUsedBytes: sumReadings(parts.map((part) => part.memUsedBytes)),
+        imageBytes: sumReadings([...images.values()]),
+        writableBytes: sumReadings(parts.map((part) => part.writableBytes)),
         volumes: [...volumes.values()]
     };
 }
@@ -248,7 +250,7 @@ function PartGroup({ group }: { group: ContainerGroup<FootprintPart> }) {
     const words = partWords(t, main);
     const all = [main, ...helpers];
     // Whichever of them is not running is the state worth naming.
-    const stopped = all.find((part) => part.state !== "running");
+    const stopped = downPart(group);
     return (
         <Fragment>
             <PartRow
@@ -259,20 +261,11 @@ function PartGroup({ group }: { group: ContainerGroup<FootprintPart> }) {
                 state={stopped ? containerStateLabel(tc, stopped.state) : null}
                 toggle={
                     helpers.length ? (
-                        <Button
-                            size="sm"
-                            variant="ghost"
-                            className="h-6 gap-1 px-1.5 text-xs text-muted-foreground"
-                            aria-expanded={open}
-                            onClick={() => setOpen((value) => !value)}
-                        >
-                            {open ? (
-                                <ChevronDown className="size-3.5 shrink-0" />
-                            ) : (
-                                <ChevronRight className="size-3.5 shrink-0 rtl:rotate-180" />
-                            )}
-                            {tc("helpers.parts", { count: all.length })}
-                        </Button>
+                        <HelpersToggle
+                            open={open}
+                            label={tc("helpers.parts", { count: all.length })}
+                            onToggle={() => setOpen((value) => !value)}
+                        />
                     ) : null
                 }
             />
