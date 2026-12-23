@@ -173,13 +173,17 @@ export async function resolveReviewThreads(
     }
 }
 
-async function githubRead(repoFullName: string, path: string): Promise<unknown | null> {
+export async function githubRead(
+    repoFullName: string,
+    path: string,
+    permission: "pull_requests" | "contents" = "pull_requests"
+): Promise<unknown | null> {
     const [owner, name] = repoFullName.split("/");
     if (!owner || !name) return null;
     try {
         const token = await githubAppInstallationToken(owner, {
             repositories: [name],
-            permissions: { pull_requests: "read" }
+            permissions: { [permission]: "read" }
         });
         if (!token) return null;
         const response = await fetch(

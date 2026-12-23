@@ -56,7 +56,7 @@ export async function setSecurityAnalysisAction(input: unknown): Promise<{ error
     if (!repo) return { error: await say("checkRequest") };
     const done = await setSecurityChoice(repo.id, user.id, parsed.data.choice);
     if ("error" in done)
-        return { error: await say(done.error === "tooMany" ? "tooManySchedules" : "noAgent") };
+        return { error: await say(done.error === "tooMany" ? "tooManySchedules" : "checkRequest") };
     revalidatePath(CODE_REVIEW_PATH);
     return {};
 }

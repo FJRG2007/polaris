@@ -4791,7 +4791,7 @@
         },
         "security": {
             "title": "Security analysis",
-            "intro": "Polar checks each repository for security problems on a schedule and keeps the findings in one GitHub issue.",
+            "intro": "Polar scans each repository for security problems on a schedule. The findings are under Security.",
             "empty": "Turn on review for a repository to schedule its analysis.",
             "off": "Off",
             "daily": "Every day",
@@ -4840,7 +4840,8 @@
             "pulls": "Pull requests",
             "repositories": "Repositories",
             "agent": "Agent",
-            "usage": "Usage"
+            "usage": "Usage",
+            "security": "Security"
         },
         "overview": {
             "repos": "Repositories reviewed",
@@ -4900,6 +4901,124 @@
                 "running": "A run is already in progress.",
                 "resolve": "GitHub could not resolve the threads.",
                 "failed": "Something went wrong. Try again."
+            }
+        },
+        "findings": {
+            "title": "Findings",
+            "empty": "No findings match.",
+            "more": "Show more",
+            "retry": "Try again",
+            "trend": "Last 30 days: {found} found, {fixed} fixed, {dismissed} dismissed.",
+            "filters": {
+                "repo": "Repository",
+                "status": "Status",
+                "severity": "Severity",
+                "category": "Category",
+                "reachability": "Reachability"
+            },
+            "severity": {
+                "critical": "Critical",
+                "high": "High",
+                "medium": "Medium",
+                "low": "Low"
+            },
+            "status": {
+                "open": "Open",
+                "fixed": "Fixed",
+                "dismissed": "Dismissed"
+            },
+            "category": {
+                "access-control": "Access control",
+                "authentication": "Authentication",
+                "injection": "Injection",
+                "xss": "Cross-site scripting",
+                "ssrf": "Server-side requests",
+                "path-traversal": "Path traversal",
+                "business-logic": "Business logic",
+                "info-disclosure": "Information leak",
+                "secrets": "Secrets",
+                "cryptography": "Cryptography",
+                "deserialization": "Deserialization",
+                "dependency": "Dependency",
+                "configuration": "Configuration",
+                "malicious-code": "Malicious code",
+                "other": "Other"
+            },
+            "reachability": {
+                "external": "Reachable from outside",
+                "internal": "Internal only",
+                "none": "Not reachable"
+            },
+            "exploitability": {
+                "easy": "Easy",
+                "difficult": "Difficult"
+            },
+            "risk": {
+                "low": "Low risk",
+                "moderate": "Moderate risk",
+                "high": "High risk"
+            },
+            "scans": {
+                "title": "Codebase scans",
+                "empty": "Add a repository to scan it.",
+                "now": "Run now",
+                "changes": "Scan changes",
+                "never": "Never scanned.",
+                "running": "Scanning, started",
+                "done": "Scanned",
+                "unfinished": "Scan did not finish"
+            },
+            "surface": {
+                "title": "Attack surface ({count})",
+                "public": "Public",
+                "authenticated": "Signed in",
+                "internal": "Internal"
+            },
+            "detail": {
+                "back": "All findings",
+                "exploitability": "Exploitability",
+                "explanation": "What is wrong",
+                "evidence": "Verification",
+                "blast": "Blast radius",
+                "noBlast": "Nothing else connects to it.",
+                "fix": "Suggested fix",
+                "prompt": "Prompt for agents",
+                "history": "History"
+            },
+            "blast": {
+                "dependencies": "Dependencies",
+                "consumers": "Used by",
+                "tests": "Tests",
+                "sensitive_paths": "Sensitive paths"
+            },
+            "history": {
+                "found": "Found",
+                "seen": "Seen again",
+                "fixed": "Fixed",
+                "reopened": "Reopened",
+                "dismissed": "Dismissed"
+            },
+            "dismiss": {
+                "title": "Dismiss finding",
+                "action": "Dismiss",
+                "reopen": "Reopen",
+                "cancel": "Cancel",
+                "reason": "Reason",
+                "note": "Note (optional)",
+                "false_positive": "False positive",
+                "accepted_risk": "Accepted risk",
+                "used_in_tests": "Only used in tests",
+                "wont_fix": "Will not fix"
+            },
+            "errors": {
+                "request": "Check the form and try again.",
+                "failed": "That did not work. Try again.",
+                "changed": "This finding changed. Reload the page.",
+                "running": "A scan is already running.",
+                "notFound": "Turn on review for this repository first.",
+                "noBase": "Run a full scan first.",
+                "unchanged": "Nothing changed since the last scan.",
+                "unreachable": "GitHub did not answer. Try again."
             }
         }
     }

@@ -5,11 +5,12 @@
  */
 
 import { prisma } from "@polaris/db";
+import { AGENT_CLIS } from "@polaris/core";
 import { agentChoicesFor } from "@/lib/agents/agent-readiness";
 import { saveSessionSchedule, setSessionScheduleEnabled } from "@/lib/agents/session-schedules";
 import {
     SECURITY_CRON,
-    SECURITY_ISSUE_TITLE,
+    SECURITY_SCHEDULE_NAME,
     SECURITY_MARKER,
     SECURITY_PROMPT,
     choiceOf,
@@ -68,7 +69,7 @@ export async function securityStates(
     return out;
 }
 
-export type SetSecurityResult = { ok: true } | { error: "noAgent" | "tooMany" };
+export type SetSecurityResult = { ok: true } | { error: "notSaved" | "tooMany" };
 
 /** Turn a repository's security analysis off, or on at a cadence. Idempotent. */
 export async function setSecurityChoice(
@@ -84,9 +85,10 @@ export async function setSecurityChoice(
     let cli = existing?.cli ?? null;
     if (!cli) {
         const choices = await agentChoicesFor(userId);
-        cli = choices.find((entry) => entry.readiness === "ready")?.id ?? null;
+        // A scan runs on the repository's own model; the column only needs an
+        // agent's name.
+        cli = choices.find((entry) => entry.readiness === "ready")?.id ?? AGENT_CLIS[0].id;
     }
-    if (!cli) return { error: "noAgent" };
     const saved = await saveSessionSchedule(
         {
             id: existing?.id,
@@ -100,13 +102,12 @@ export async function setSecurityChoice(
         userId
     );
     if (!("refusal" in saved)) {
-        // Named, so the completion notice says which task it is about, and
-        // notifying: its end raises a Polaris notification beside the issue.
+        // Named, so a notice says which task it is about.
         await prisma.agentSessionSchedule.update({
             where: { id: saved.view.id },
-            data: { name: SECURITY_ISSUE_TITLE, notify: true }
+            data: { name: SECURITY_SCHEDULE_NAME, notify: true }
         });
     }
-    if ("refusal" in saved) return { error: saved.refusal === "tooMany" ? "tooMany" : "noAgent" };
+    if ("refusal" in saved) return { error: saved.refusal === "tooMany" ? "tooMany" : "notSaved" };
     return { ok: true };
 }

@@ -9970,7 +9970,10 @@ model AgentRepo {
     // every row made before workspaces scoped them stays.
     orgId        String?       @db.Uuid
 
-    @@unique([ownerId, repoFullName])
+    securityScans    SecurityScan[]
+  securityFindings SecurityFinding[]
+
+  @@unique([ownerId, repoFullName])
     @@index([repoFullName])
     @@index([ownerId])
     @@index([poolId])
@@ -24200,4 +24203,98 @@ model ProtectedSite {
     share     PortShare? @relation(fields: [shareId], references: [id], onDelete: SetNull)
 
     @@index([ownerId, hostname])
+}
+
+// One security pass over a repository: a deep scan of the whole tree, a delta
+// scan of what changed since the last, or the security pass of a pull request
+// review. How it went is its run's to say.
+model SecurityScan {
+    id            String    @id @default(uuid(7)) @db.Uuid
+    repoId        String    @db.Uuid
+    // The AgentRun that carries it out. A soft pointer: runs are pruned.
+    runId         String    @unique @db.Uuid
+    // deep | delta | pull.
+    scope         String
+    prNumber      Int?
+    headSha       String?
+    // The commit a delta scan starts from.
+    baseSha       String?
+    // low | moderate | high, with the reason. Null until the run reports.
+    riskLevel     String?
+    riskReason    String?
+    // Entry points the scan mapped, bounded at the write.
+    attackSurface Json?
+    // Set by the run's last report; a scan without it never finished.
+    completedAt   DateTime?
+    createdAt     DateTime  @default(now())
+
+    repo AgentRepo @relation(fields: [repoId], references: [id], onDelete: Cascade)
+
+    @@index([repoId, scope, createdAt])
+    @@index([repoId, prNumber, createdAt])
+}
+
+model SecurityFinding {
+    id              String    @id @default(uuid(7)) @db.Uuid
+    repoId          String    @db.Uuid
+    // What identifies it from one scan to the next: category, CWE, file and the
+    // hash of the flawed code, so a moved line is the same finding.
+    fingerprint     String
+    title           String
+    explanation     String
+    category        String
+    // critical | high | medium | low, and its rank for sorting (4 to 1).
+    severity        String
+    severityRank    Int
+    // external | internal | none.
+    reachability    String
+    // easy | difficult.
+    exploitability  String
+    cwe             Int?
+    path            String
+    line            Int
+    attackPath      Json?
+    blastRadius     Json?
+    suggestedFix    String?
+    fixPrompt       String
+    // What the verifier found when it reopened the code.
+    evidence        String
+    // The commit the file and line refer to.
+    headSha         String?
+    // The pull request it was found in; null once the default branch has it.
+    prNumber        Int?
+    // open | fixed | dismissed.
+    status          String    @default("open")
+    // false_positive | accepted_risk | used_in_tests | wont_fix.
+    dismissReason   String?
+    dismissNote     String?
+    dismissedById   String?   @db.Uuid
+    statusChangedAt DateTime  @default(now())
+    firstSeenAt     DateTime  @default(now())
+    lastSeenAt      DateTime  @default(now())
+
+    repo   AgentRepo              @relation(fields: [repoId], references: [id], onDelete: Cascade)
+    events SecurityFindingEvent[]
+
+    @@unique([repoId, fingerprint])
+    @@index([repoId, status, severityRank, id])
+    @@index([repoId, category, status])
+    @@index([repoId, reachability, status])
+    @@index([status, severityRank, id])
+    @@index([repoId, firstSeenAt])
+    @@index([repoId, statusChangedAt])
+}
+
+model SecurityFindingEvent {
+    id        String   @id @default(uuid(7)) @db.Uuid
+    findingId String   @db.Uuid
+    // found | seen | fixed | reopened | dismissed.
+    kind      String
+    actorId   String?  @db.Uuid
+    detail    String?
+    createdAt DateTime @default(now())
+
+    finding SecurityFinding @relation(fields: [findingId], references: [id], onDelete: Cascade)
+
+    @@index([findingId, createdAt])
 }
