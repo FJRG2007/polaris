@@ -4834,6 +4834,73 @@
         "advanced": {
             "title": "Defaults and security",
             "body": "These apply to every repository unless it sets its own."
+        },
+        "pages": {
+            "overview": "Overview",
+            "pulls": "Pull requests",
+            "repositories": "Repositories",
+            "agent": "Agent",
+            "usage": "Usage"
+        },
+        "overview": {
+            "repos": "Repositories reviewed",
+            "runs": "Runs, last 30 days",
+            "posted": "Completed",
+            "failed": "Failed",
+            "openPulls": "See open pull requests",
+            "noRepos": "No repository is reviewed yet. <link>Add one</link>."
+        },
+        "agent": {
+            "perRepo": "Rules and what the agent has learned are set <link>per repository</link>."
+        },
+        "usage": {
+            "intro": "Pull request runs in the last {days} days.",
+            "empty": "No runs in this period",
+            "repository": "Repository",
+            "runs": "Runs",
+            "posted": "Completed",
+            "failed": "Failed",
+            "tokens": "Tokens"
+        },
+        "pulls": {
+            "repository": "Repository",
+            "allRepositories": "All repositories",
+            "empty": "No open pull requests",
+            "noRepos": "No repository is reviewed yet",
+            "unreachable": "GitHub did not list: {names}.",
+            "retry": "Try again",
+            "more": "Load more",
+            "openOnGithub": "Open on GitHub",
+            "openRun": "Open run",
+            "draft": "Draft",
+            "paused": "Paused",
+            "pause": "Pause",
+            "resume": "Resume",
+            "reviewNow": "Review now",
+            "reviewAgain": "Review again",
+            "fullReview": "Full review",
+            "resolve": "Resolve threads",
+            "resolved": "{count, plural, one {# thread resolved} other {# threads resolved}}",
+            "reviewedLatest": "Reviewed at {sha}, up to date",
+            "reviewedOlder": "Reviewed at {sha}, newer commits",
+            "states": {
+                "none": "Not reviewed",
+                "queued": "Queued",
+                "running": "Running",
+                "succeeded": "Completed",
+                "failed": "Failed",
+                "cancelled": "Canceled"
+            },
+            "errors": {
+                "request": "That request was not valid.",
+                "notConnected": "This repository is not reviewed.",
+                "unreachable": "GitHub did not answer. Try again.",
+                "closed": "This pull request is closed.",
+                "fork": "Forks are not run, for safety.",
+                "running": "A run is already in progress.",
+                "resolve": "GitHub could not resolve the threads.",
+                "failed": "Something went wrong. Try again."
+            }
         }
     }
 }

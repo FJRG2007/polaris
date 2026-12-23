@@ -6,7 +6,7 @@
 import { getTranslations } from "@/lib/i18n/request";
 import { Skeleton, settingType } from "@polaris/ui";
 import { ChevronLeft } from "lucide-react";
-import { SectionSkeleton } from "../../section-skeleton";
+import { SectionSkeleton } from "../../../settings/section-skeleton";
 
 export default async function Loading() {
     const t = await getTranslations("agents");

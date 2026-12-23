@@ -144,7 +144,7 @@ export function RepoOverview({
                             setRemoving(false);
                             return;
                         }
-                        router.push("/polar/settings/code-review");
+                        router.push("/polar/code-review/repositories");
                     }}
                 />
             ) : null}

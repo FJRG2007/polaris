@@ -24,7 +24,7 @@ import {
     PagedTableToolbar,
     usePagedTable
 } from "@/components/paged-list/paged-table";
-import { repoPath } from "./[repoId]/sections";
+import { repoPath } from "./repositories/[repoId]/sections";
 import { listConnectedReposAction, setCodeReviewRepoAction } from "./actions";
 
 const ROW_ESTIMATE = 53;

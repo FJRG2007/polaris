@@ -73,7 +73,7 @@ export async function saveRepoRulesAction(input: unknown): Promise<{ error?: str
     await writeStoredRules(repo.id, parsed.data.rules);
     // Open pull requests are held to the new list without waiting for a push.
     after(() => enforceOpenPulls(repo.repoFullName));
-    revalidatePath(`/polar/settings/code-review/${repo.id}/rules`);
+    revalidatePath(`/polar/code-review/repositories/${repo.id}/rules`);
     return {};
 }
 

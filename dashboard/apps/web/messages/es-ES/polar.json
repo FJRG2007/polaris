@@ -4834,6 +4834,73 @@
         "advanced": {
             "title": "Valores y seguridad",
             "body": "Se aplican a todos los repositorios salvo que uno tenga los suyos."
+        },
+        "pages": {
+            "overview": "Resumen",
+            "pulls": "Pull requests",
+            "repositories": "Repositorios",
+            "agent": "Agente",
+            "usage": "Uso"
+        },
+        "overview": {
+            "repos": "Repositorios revisados",
+            "runs": "Ejecuciones, 30 días",
+            "posted": "Completadas",
+            "failed": "Fallidas",
+            "openPulls": "Ver pull requests abiertas",
+            "noRepos": "Aún no se revisa ningún repositorio. <link>Añade uno</link>."
+        },
+        "agent": {
+            "perRepo": "Las reglas y lo aprendido por el agente van <link>por repositorio</link>."
+        },
+        "usage": {
+            "intro": "Ejecuciones en pull requests en {days} días.",
+            "empty": "Sin actividad aún",
+            "repository": "Repositorio",
+            "runs": "Usos",
+            "posted": "Completadas",
+            "failed": "Fallidas",
+            "tokens": "Tokens"
+        },
+        "pulls": {
+            "repository": "Repositorio",
+            "allRepositories": "Todos los repos",
+            "empty": "Nada que revisar",
+            "noRepos": "Aún no se revisa ningún repositorio",
+            "unreachable": "GitHub no listó: {names}.",
+            "retry": "Reintentar",
+            "more": "Cargar más",
+            "openOnGithub": "Abrir en GitHub",
+            "openRun": "Abrir",
+            "draft": "Borrador",
+            "paused": "En pausa",
+            "pause": "Pausar",
+            "resume": "Reanudar",
+            "reviewNow": "Revisar ya",
+            "reviewAgain": "Repetir",
+            "fullReview": "Revisión total",
+            "resolve": "Resolver hilos",
+            "resolved": "{count, plural, one {# hilo resuelto} other {# hilos resueltos}}",
+            "reviewedLatest": "Revisado en {sha}, al día",
+            "reviewedOlder": "Revisado en {sha}, hay cambios",
+            "states": {
+                "none": "Sin revisar",
+                "queued": "En cola",
+                "running": "En curso",
+                "succeeded": "Completada",
+                "failed": "Fallida",
+                "cancelled": "Cancelada"
+            },
+            "errors": {
+                "request": "La solicitud no es válida.",
+                "notConnected": "Este repositorio no se revisa.",
+                "unreachable": "GitHub no respondió. Reintenta.",
+                "closed": "Esta pull request está cerrada.",
+                "fork": "Los forks no se ejecutan, por seguridad.",
+                "running": "Ya hay una ejecución en curso.",
+                "resolve": "GitHub no pudo resolver los hilos.",
+                "failed": "Algo salió mal. Reintenta."
+            }
         }
     }
 }

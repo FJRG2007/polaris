@@ -18,7 +18,7 @@ export default async function RepoNotFound() {
             description={t("repoPage.missing.body")}
             action={
                 <Button asChild size="sm">
-                    <Link href="/polar/settings/code-review">{t("repoPage.back")}</Link>
+                    <Link href="/polar/code-review/repositories">{t("repoPage.back")}</Link>
                 </Button>
             }
         />
