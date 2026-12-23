@@ -43,6 +43,9 @@ export interface ContainerRow {
      *  rather than something deployed through it or started by hand. Optional: a
      *  snapshot a tab kept from before this field existed has none. */
     polaris?: boolean;
+    /** The engine's network mode, which names the container whose network this
+     *  one runs in. */
+    networkMode?: string | null;
 }
 
 /** What /api/containers answers with for one host. `canAttach` is whether this
@@ -121,6 +124,9 @@ export interface OverviewData {
     memTotal: number;
     aggregateCpuPercent: number;
     aggregateMemUsage: number;
+    /** How many services the containers make up, counting a container and its
+     *  helpers once. Only the listing knows. */
+    services?: number;
 }
 
 /** One volume a part of Polaris keeps its data in. */
@@ -140,6 +146,7 @@ export interface FootprintPart {
     readonly summary: string;
     readonly image: string;
     readonly state: string;
+    readonly networkMode?: string | null;
     /** Null for a part that is not running, which uses neither. */
     readonly cpuPercent: number | null;
     readonly memUsedBytes: number | null;

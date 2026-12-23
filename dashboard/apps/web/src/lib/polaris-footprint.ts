@@ -194,6 +194,7 @@ async function measure(driver: DockerDriver, force: boolean): Promise<PolarisFoo
             ...describePart(container, official),
             image: container.image,
             state: container.state,
+            networkMode: container.networkMode ?? null,
             cpuPercent: sample ? Math.round(sample.cpuPercent * 100) / 100 : null,
             memUsedBytes: sample?.memUsage ?? null,
             writableBytes: detail?.sizeRw ?? null,

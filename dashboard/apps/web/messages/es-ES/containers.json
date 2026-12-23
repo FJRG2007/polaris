@@ -82,7 +82,8 @@
         "memory": "Memoria (contenedores)",
         "of": "de {total}",
         "engine": "Motor",
-        "ofValue": "{used} de {total}"
+        "ofValue": "{used} de {total}",
+        "inServices": "{containers} contenedores en {services} servicios"
     },
     "connection": {
         "add": "Añadir host",
@@ -218,5 +219,19 @@
         "clear": "Quitar filtros",
         "badge": "Polaris",
         "menu": "Acciones de {name}"
+    },
+    "helpers": {
+        "count": "{count, plural, one {# auxiliar} other {# auxiliares}}",
+        "parts": "{count, plural, one {# contenedor} other {# contenedores}}",
+        "main": "Contenedor principal",
+        "holder": "Mantiene la red",
+        "forwarder": "Reenvío de puertos para {parent}",
+        "tunnel": "Túnel para {parent}",
+        "sidecar": "Comparte la red de {parent}",
+        "orphan": {
+            "forwarder": "Reenvío de puertos cuyo contenedor ya no existe",
+            "tunnel": "Túnel cuyo contenedor de red ya no existe",
+            "sidecar": "Usaba la red de un contenedor que ya no existe"
+        }
     }
 }

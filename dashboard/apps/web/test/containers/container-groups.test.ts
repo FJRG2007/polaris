@@ -1,0 +1,85 @@
+/** A container and what runs inside its network are one service, not two. */
+
+import { describe, expect, it } from "vitest";
+import {
+    DEFAULT_LIST_QUERY,
+    queryContainers
+} from "../../src/app/(app)/apps/containers/container-list";
+import {
+    groupContainers,
+    helperKind,
+    isNetworkHolder
+} from "../../src/app/(app)/apps/containers/container-groups";
+
+function row(name: string, image: string, networkMode?: string, state = "running") {
+    return { id: `${name}-0123456789abcdef`, name, image, networkMode, state, cpuPercent: 1, memUsage: 1 };
+}
+
+const shape = (rows: ReturnType<typeof row>[]) =>
+    groupContainers(rows).map((group) => [
+        group.main.name,
+        group.helpers.map((helper) => helper.name),
+        group.orphan
+    ]);
+
+describe("groupContainers", () => {
+    it("pairs by the namespace the engine reports, whatever the names say", () => {
+        const app = row("camera", "relay:1", "polaris-proxy");
+        const wg = row("wg-nat-ab12", "busybox:1.37.0", "bridge");
+        const rows = [
+            row("anything", "alpine/socat", `container:${app.id}`),
+            app,
+            wg,
+            row("tunnel", "ghcr.io/x/service-tunnel", `container:${wg.name}`)
+        ];
+        expect(shape(rows)).toEqual([
+            ["camera", ["anything"], null],
+            ["wg-nat-ab12", ["tunnel"], null]
+        ]);
+        const [camera, holder] = groupContainers(rows);
+        expect(helperKind(camera!.helpers[0]!)).toBe("forwarder");
+        expect(isNetworkHolder(camera!)).toBe(false);
+        expect(isNetworkHolder(holder!)).toBe(true);
+    });
+
+    it("reads the names only when there is no network mode", () => {
+        expect(
+            shape([
+                row("plan", "app"),
+                row("plan-p80", "alpine/socat"),
+                row("wg-nat-ab12", "busybox"),
+                row("wg-nat-ab12-wg", "tunnel")
+            ])
+        ).toEqual([
+            ["plan", ["plan-p80"], null],
+            ["wg-nat-ab12", ["wg-nat-ab12-wg"], null]
+        ]);
+        // A container with a network of its own is nobody's helper.
+        expect(shape([row("plan", "app"), row("plan-p80", "alpine/socat", "bridge")])).toHaveLength(2);
+    });
+
+    it("keeps a helper whose container is gone, and says so", () => {
+        expect(shape([row("old-p80", "alpine/socat", "container:feedfacefeed")])).toEqual([
+            ["old-p80", [], "forwarder"]
+        ]);
+    });
+});
+
+describe("queryContainers over services", () => {
+    const rows = [
+        row("b", "app"),
+        row("b-p80", "alpine/socat", "container:b", "exited"),
+        row("a", "app")
+    ];
+
+    it("counts and cuts by service, keeping helpers with theirs", () => {
+        const page = queryContainers(rows, { ...DEFAULT_LIST_QUERY, limit: 2 });
+        expect(page.matched).toBe(2);
+        expect(page.rows.map((one) => one.name)).toEqual(["a", "b", "b-p80"]);
+    });
+
+    it("lists a service when only its helper matches", () => {
+        const page = queryContainers(rows, { ...DEFAULT_LIST_QUERY, state: "stopped" });
+        expect(page.rows.map((one) => one.name)).toEqual(["b", "b-p80"]);
+    });
+});

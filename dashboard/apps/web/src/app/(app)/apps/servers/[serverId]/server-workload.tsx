@@ -20,6 +20,7 @@ import { Badge, Button, Skeleton, cn } from "@polaris/ui";
 import { useLiveResource } from "@/components/use-live-resource";
 import { formatAge, STALE_AFTER_MS } from "@/app/(app)/apps/containers/freshness";
 import type { ContainerRow, HostSnapshot } from "@/app/(app)/apps/containers/types";
+import { groupContainers } from "@/app/(app)/apps/containers/container-groups";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { containerStateLabel } from "@/app/(app)/apps/containers/container-words";
 
@@ -42,7 +43,16 @@ export function ServerWorkload({ connectionId }: { connectionId: string }) {
         select: (body) => body as HostSnapshot
     });
 
-    const containers = [...(data?.containers ?? [])].sort(byWeight);
+    // One line per service: its helpers' load is added to it, and they are listed
+    // one by one in the Containers table.
+    const containers = groupContainers(data?.containers ?? [])
+        .map(({ main, helpers }) => ({
+            ...main,
+            cpuPercent: total([main, ...helpers].map((row) => row.cpuPercent)),
+            memUsage: total([main, ...helpers].map((row) => row.memUsage)),
+            helpers: helpers.length
+        }))
+        .sort(byWeight);
     const running = containers.filter((container) => container.state === "running");
     const age = data?.statsAt ? Date.now() - data.statsAt : null;
 
@@ -113,6 +123,12 @@ export function ServerWorkload({ connectionId }: { connectionId: string }) {
     );
 }
 
+/** The readings added up, or null while none of them has arrived. */
+function total(values: (number | null)[]): number | null {
+    if (values.every((value) => value === null)) return null;
+    return Math.round(values.reduce<number>((sum, value) => sum + (value ?? 0), 0) * 100) / 100;
+}
+
 /** Heaviest first: CPU decides, memory breaks the tie, and anything not running
  *  sinks below everything that is - it is costing the machine nothing. */
 function byWeight(a: ContainerRow, b: ContainerRow): number {
@@ -126,7 +142,7 @@ function ContainerLine({
     connectionId,
     memTotal
 }: {
-    container: ContainerRow;
+    container: ContainerRow & { helpers: number };
     connectionId: string;
     /** What the machine has, so a container's memory reads as a share of it. */
     memTotal: number | null;
@@ -145,7 +161,9 @@ function ContainerLine({
                         {container.name}
                     </span>
                     <span className="truncate text-muted-foreground" title={container.image}>
-                        {container.image}
+                        {container.helpers
+                            ? `${container.image} - ${tc("helpers.count", { count: container.helpers })}`
+                            : container.image}
                     </span>
                 </span>
                 {container.state === "running" ? null : (

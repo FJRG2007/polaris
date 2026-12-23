@@ -29,6 +29,7 @@ import { isPolarisPart } from "@/lib/polaris-parts";
 import { officialAppProjectsOrNone } from "@/lib/official-app-projects";
 import { DEFAULT_DIRECTION } from "@/lib/watch/card-order";
 import { queryContainers } from "@/app/(app)/apps/containers/container-list";
+import { groupContainers } from "@/app/(app)/apps/containers/container-groups";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -88,7 +89,8 @@ export async function GET(request: Request): Promise<Response> {
                     Math.round(
                         containers.reduce((sum, row) => sum + (row.cpuPercent ?? 0), 0) * 100
                     ) / 100,
-                aggregateMemUsage: containers.reduce((sum, row) => sum + (row.memUsage ?? 0), 0)
+                aggregateMemUsage: containers.reduce((sum, row) => sum + (row.memUsage ?? 0), 0),
+                services: groupContainers(containers).length
             };
             // A console exists either way the engine is reached: over a hijacked
             // Docker connection, or through the daemon's own exec endpoint on the
