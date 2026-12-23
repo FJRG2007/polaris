@@ -2759,7 +2759,8 @@
         },
         "viewer": {
             "viewIntro": "Live output. You can watch, not type.",
-            "controlIntro": "Live output. Text you insert goes to the pane's input.",
+            "controlIntro": "Live output. Text you insert waits at the pane's prompt; press Enter on that computer to run it.",
+            "controlOff": "Typing from here is off on that computer. In Polaris Terminal, open Settings > Account and turn on Let Polaris control this terminal.",
             "pane": "Pane",
             "paneName": "Tab {tab}, pane {pane}",
             "noPanes": "This terminal has no pane open.",

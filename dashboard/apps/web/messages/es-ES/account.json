@@ -2759,7 +2759,8 @@
         },
         "viewer": {
             "viewIntro": "Salida en directo. Puedes verla, no escribir.",
-            "controlIntro": "Salida en directo. El texto que insertes va a la entrada del panel.",
+            "controlIntro": "Salida en vivo. El texto que insertas se queda en la línea del panel; pulsa Intro en ese equipo para ejecutarlo.",
+            "controlOff": "Escribir desde aquí está desactivado en ese equipo. En Polaris Terminal, abre Ajustes > Cuenta y activa la opción para que Polaris controle este terminal.",
             "pane": "Panel",
             "paneName": "Pestaña {tab}, panel {pane}",
             "noPanes": "Este terminal no tiene ningún panel abierto.",
