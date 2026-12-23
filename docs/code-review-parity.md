@@ -23,7 +23,7 @@ and are not used as facts.
 
 | Area | Feature | Polaris |
 | --- | --- | --- |
-| Status | One summary comment per PR, edited in place: queued, reviewing with a live checklist, posted, failed with the reason, limit reached with when the next review is available and a usage link | In progress: one status comment merged (#1825); live progress, limit block and details in work |
+| Status | One summary comment per PR, edited in place: queued, reviewing with a live checklist, posted, failed with the reason, limit reached with when the next review is available and a usage link | In progress: one status comment merged (#1825); live progress and a usage link in work; limit reached now waits for the reset and names it in the comment |
 | Status | Collapsed details: run configuration (repo, branch, model, plan, profile, run id), commits reviewed, files processed | In work |
 | Walkthrough | Summary, changes table by layer and files, sequence diagram, estimated review effort, change type and severity | In work, from what the run produces |
 | Risk | Merge risk with a short reason, security architecture review | Risk badge exists on the review; merge risk line in work |
