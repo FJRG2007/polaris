@@ -463,6 +463,7 @@ fn relay_refuses_typing_and_changes_until_control_is_allowed() {
     for action in [
         ActionKind::InputInsert,
         ActionKind::InputReplace,
+        ActionKind::InputKeys,
         ActionKind::PaneSplit,
         ActionKind::TabClose,
         ActionKind::SettingSet,

@@ -153,6 +153,8 @@
     "account.telegram.unlinked": "Unlinked Telegram",
     "account.terminal.revoked": "Revoked a terminal sign-in",
     "account.terminal.signedOut": "Signed out a terminal session",
+    "terminal.control.started": "Started controlling a terminal remotely",
+    "terminal.control.ended": "Stopped controlling a terminal remotely",
     "account.tv.addons.changed": "Changed the TV add-ons",
     "account.tv.blocking.changed": "Changed what the TV blocks",
     "account.tv.disconnected": "Disconnected a TV",

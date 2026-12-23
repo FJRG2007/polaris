@@ -4,13 +4,14 @@
  *
  * Loopback only, behind the internal key the sidecar already uses for its other
  * calls. Operations: check what a socket presented, record a terminal coming
- * online or leaving, say where a controller's request goes, carry a request or
+ * online or leaving, log remote control, say where a controller's request goes, carry a request or
  * its answer to another node, and name the held terminals whose key has ended.
  */
 
 import { z } from "zod";
 import { timingSafeEqual } from "node:crypto";
 import { originIp, originUserAgent } from "@polaris/core";
+import { recordAudit } from "@/lib/audit-service";
 import {
     TERMINAL_BODY_BYTES,
     authenticateRelaySocket,
@@ -52,6 +53,13 @@ const bodySchema = z.discriminatedUnion("op", [
         linkId: z.string().uuid().nullish(),
         instanceId: z.string().uuid(),
         need: z.enum(["view", "control"]).default("control")
+    }),
+    z.object({
+        op: z.literal("control"),
+        userId: z.string().uuid(),
+        keyId: z.string().uuid().nullable(),
+        instanceId: z.string().uuid(),
+        on: z.boolean()
     }),
     z.object({ op: z.literal("watch"), node, origin: node, instanceId: z.string().uuid(), pane: paneSchema, on: z.boolean() }),
     z.object({ op: z.literal("stream"), node, instanceId: z.string().uuid(), pane: paneSchema, frame: z.unknown() }),
@@ -124,6 +132,15 @@ export async function POST(request: Request): Promise<Response> {
         case "route":
             listenForTerminalCalls();
             return Response.json(await routeTerminalRequest(body));
+        case "control":
+            await recordAudit({
+                actorId: body.userId,
+                action: body.on ? "terminal.control.started" : "terminal.control.ended",
+                targetType: "terminalInstance",
+                targetId: body.instanceId,
+                metadata: { via: body.keyId ? "key" : "web" }
+            });
+            return Response.json({ ok: true });
         case "forward":
             return Response.json({
                 ok: await sendRemoteCall(body.node, {
