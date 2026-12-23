@@ -19,7 +19,6 @@ import type { AppDeckAction } from "@/lib/deck/types";
 import type { McpSearchHit, McpSearchProvider } from "@/lib/mcp/search";
 import type { BusyEvent, Locale, PendingAppLink } from "@polaris/core";
 import type { OwnTv } from "@polaris/core/tv-compat";
-import type { SessionUser } from "@/lib/session";
 import type { BackupSource } from "@/lib/backups/sources/types";
 import type { GamePortRow, GamePortsPage, GamePortsReading } from "@/lib/apps/port-advice";
 import type { GamePortsQuery } from "@/lib/apps/game-ports-query";
