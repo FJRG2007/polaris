@@ -14,7 +14,7 @@
 
 import { prisma } from "@polaris/db";
 import { isTerminalRunState, type AgentRunState } from "@polaris/core";
-import { TIMEOUT_MINUTES } from "@/lib/agents/agent-workflow";
+import { runKeyExpiry } from "@/lib/agents/run-deadline";
 import { compatModelOf } from "@/lib/agents/repo-model";
 import { mintScopedToken, readScopedToken, type TokenKind } from "@/lib/agents/scoped-model-token";
 import { polarCatalogue } from "@/lib/polar/models";
@@ -23,18 +23,11 @@ const KIND: TokenKind = { prefix: "rn.", label: "run-model" };
 
 /** The runtime's one routing slug for "an OpenAI-compatible endpoint, model from the environment". */
 export const RUN_ENDPOINT_MODEL = "openai-compatible/byok";
-/** After the job's own ceiling, so a run cut at the limit still closes out its calls. */
-const GRACE_MS = 5 * 60_000;
 /** What an endpoint that publishes no catalog is told a run may write at once. */
 const MAX_OUTPUT_TOKENS = 16_384;
 
-/** When a run's key stops working whatever the run says: its ceiling plus a grace. */
-export function runKeyExpiry(createdAt: Date): Date {
-    return new Date(createdAt.getTime() + TIMEOUT_MINUTES * 60_000 + GRACE_MS);
-}
-
-export function runModelToken(runId: string, createdAt: Date): string {
-    return mintScopedToken(KIND, runId, runKeyExpiry(createdAt));
+export function runModelToken(runId: string, startedAt: Date): string {
+    return mintScopedToken(KIND, runId, runKeyExpiry(startedAt));
 }
 
 /** Who a run key spends for, and the one `provider/model` it may call. */
@@ -45,7 +38,10 @@ export interface RunKeyHolder {
 }
 
 /** The run a key was made for, while it is live; else null. */
-export async function runForModelToken(token: string, now = Date.now()): Promise<RunKeyHolder | null> {
+export async function runForModelToken(
+    token: string,
+    now = Date.now()
+): Promise<RunKeyHolder | null> {
     const runId = readScopedToken(KIND, token, true, now);
     if (!runId) return null;
     const row = await prisma.agentRun.findUnique({
@@ -75,20 +71,23 @@ export async function runEndpointFor(input: {
     ownerId: string;
     storedModel: string;
     runId: string;
-    createdAt: Date;
+    startedAt: Date;
     apiUrl: string;
 }): Promise<RunEndpoint | null> {
     const compat = compatModelOf(input.storedModel);
     if (!compat) return null;
     const secrets: Record<string, string> = {
         OPENAI_COMPATIBLE_BASE_URL: `${input.apiUrl.replace(/\/+$/, "")}/api/v1`,
-        OPENAI_COMPATIBLE_API_KEY: runModelToken(input.runId, input.createdAt),
+        OPENAI_COMPATIBLE_API_KEY: runModelToken(input.runId, input.startedAt),
         OPENAI_COMPATIBLE_MODEL: compat,
         OPENAI_COMPATIBLE_MAX_OUTPUT: String(MAX_OUTPUT_TOKENS)
     };
     const [provider, ...rest] = compat.split("/");
-    const catalogue = await polarCatalogue(input.ownerId).catch(() => []);
-    const known = catalogue.find((entry) => entry.provider === provider)?.models.find((entry) => entry.model === rest.join("/"));
-    if (known?.contextTokens && known.contextTokens > 0) secrets.OPENAI_COMPATIBLE_CONTEXT = String(known.contextTokens);
+    const catalog = await polarCatalogue(input.ownerId).catch(() => []);
+    const known = catalog
+        .find((entry) => entry.provider === provider)
+        ?.models.find((entry) => entry.model === rest.join("/"));
+    if (known?.contextTokens && known.contextTokens > 0)
+        secrets.OPENAI_COMPATIBLE_CONTEXT = String(known.contextTokens);
     return { model: RUN_ENDPOINT_MODEL, secrets };
 }
