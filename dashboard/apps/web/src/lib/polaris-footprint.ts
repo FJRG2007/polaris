@@ -100,7 +100,8 @@ async function usageFor(
     const missing: ContainerSummary[] = [];
     for (const container of containers) {
         const sample = force ? undefined : held.get(container.id);
-        if (sample && Date.now() - sample.at < SAMPLE_REUSE_MS) usage.set(container.id, sample.stats);
+        if (sample && Date.now() - sample.at < SAMPLE_REUSE_MS)
+            usage.set(container.id, sample.stats);
         else missing.push(container);
     }
     if (missing.length === 0) return usage;
@@ -241,7 +242,9 @@ async function measure(driver: DockerDriver, force: boolean): Promise<PolarisFoo
     const restTotals: FootprintRest = {
         containers: rest.length,
         cpuPercent:
-            Math.round(sum(rest.map((container) => stats.get(container.id)?.cpuPercent ?? null)) * 100) / 100,
+            Math.round(
+                sum(rest.map((container) => stats.get(container.id)?.cpuPercent ?? null)) * 100
+            ) / 100,
         memUsedBytes: sum(rest.map((container) => stats.get(container.id)?.memUsage ?? null))
     };
 

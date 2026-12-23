@@ -9,7 +9,15 @@
 import type { HelperKind } from "./container-groups";
 import type { NamespaceKey, NamespaceTranslator } from "@/lib/i18n/types";
 
-const STATES = new Set(["running", "exited", "created", "paused", "restarting", "removing", "dead"]);
+const STATES = new Set([
+    "running",
+    "exited",
+    "created",
+    "paused",
+    "restarting",
+    "removing",
+    "dead"
+]);
 
 export function containerStateLabel(t: NamespaceTranslator<"containers">, state: string): string {
     return STATES.has(state) ? t(`states.${state}` as NamespaceKey<"containers">) : state;

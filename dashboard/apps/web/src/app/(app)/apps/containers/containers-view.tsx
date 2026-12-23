@@ -512,29 +512,19 @@ export function ContainersView({
     ) {
         const actions = rowActions(container);
         return (
-            <RowContextMenu
-                key={container.id}
-                title={container.name}
-                actions={actions}
-            >
+            <RowContextMenu key={container.id} title={container.name} actions={actions}>
                 <tr className="border-t border-border hover:bg-card-hover">
                     <td className={cn("max-w-0 px-3 py-2", nested && "ps-9")}>
                         <div className="flex min-w-0 items-center gap-2">
                             <Link
-                                href={containerHref(
-                                    container,
-                                    "details"
-                                )}
+                                href={containerHref(container, "details")}
                                 className="min-w-0 truncate text-start font-medium hover:underline"
                                 title={container.name}
                             >
                                 {container.name}
                             </Link>
                             {container.polaris ? (
-                                <Badge
-                                    variant="neutral"
-                                    className="shrink-0"
-                                >
+                                <Badge variant="neutral" className="shrink-0">
                                     {t("list.badge")}
                                 </Badge>
                             ) : null}
@@ -561,35 +551,19 @@ export function ContainersView({
                     <td className="px-3 py-2">
                         <Badge
                             variant={
-                                stateGroup(container.state) ===
-                                "running"
-                                    ? "success"
-                                    : "neutral"
+                                stateGroup(container.state) === "running" ? "success" : "neutral"
                             }
                         >
-                            {containerStateLabel(
-                                t,
-                                container.state
-                            )}
+                            {containerStateLabel(t, container.state)}
                         </Badge>
                     </td>
                     <UsageCell
                         running={container.state === "running"}
-                        value={
-                            container.cpuPercent === null
-                                ? null
-                                : `${container.cpuPercent}%`
-                        }
+                        value={container.cpuPercent === null ? null : `${container.cpuPercent}%`}
                     />
                     <UsageCell
                         running={container.state === "running"}
-                        value={
-                            container.memUsage === null
-                                ? null
-                                : formatBytes(
-                                      container.memUsage
-                                  )
-                        }
+                        value={container.memUsage === null ? null : formatBytes(container.memUsage)}
                     />
                     <td className="w-12 px-3 py-2 text-end">
                         <RowActionsMenu
@@ -928,8 +902,7 @@ export function ContainersView({
                                         groups.map((group) => {
                                             const { main, helpers, orphan } = group;
                                             const open =
-                                                opened[main.id] ??
-                                                opensByItself(group, listQuery);
+                                                opened[main.id] ?? opensByItself(group, listQuery);
                                             const note = orphan
                                                 ? t(`helpers.orphan.${orphan}`)
                                                 : isNetworkHolder(group)
@@ -970,9 +943,7 @@ export function ContainersView({
                         </div>
                         {snapshot && containers.length > 0 ? (
                             <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-                                <span>
-                                    {t("list.showing", { shown: groups.length, matched })}
-                                </span>
+                                <span>{t("list.showing", { shown: groups.length, matched })}</span>
                                 {matched > groups.length ? (
                                     <Button
                                         size="sm"

@@ -15,7 +15,15 @@ import {
 } from "../../src/app/(app)/apps/containers/container-groups";
 
 function row(name: string, image: string, networkMode?: string, state = "running") {
-    return { id: `${name}-0123456789abcdef`, name, image, networkMode, state, cpuPercent: 1, memUsage: 1 };
+    return {
+        id: `${name}-0123456789abcdef`,
+        name,
+        image,
+        networkMode,
+        state,
+        cpuPercent: 1,
+        memUsage: 1
+    };
 }
 
 const shape = (rows: ReturnType<typeof row>[]) =>
@@ -58,7 +66,9 @@ describe("groupContainers", () => {
             ["wg-nat-ab12", ["wg-nat-ab12-wg"], null]
         ]);
         // A container with a network of its own is nobody's helper.
-        expect(shape([row("plan", "app"), row("plan-p80", "alpine/socat", "bridge")])).toHaveLength(2);
+        expect(shape([row("plan", "app"), row("plan-p80", "alpine/socat", "bridge")])).toHaveLength(
+            2
+        );
     });
 
     it("keeps a helper whose container is gone, and says so", () => {

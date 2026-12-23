@@ -71,7 +71,10 @@ export function ServerWorkload({ connectionId }: { connectionId: string }) {
                     {t("workload.title")}
                     {data ? (
                         <span className="ms-1.5 text-muted-foreground">
-                            {t("workload.running", { running: running.length, total: containers.length })}
+                            {t("workload.running", {
+                                running: running.length,
+                                total: containers.length
+                            })}
                         </span>
                     ) : null}
                 </h2>
@@ -183,7 +186,12 @@ function ContainerLine({
                     {/* The bar is the only thing here that says "of the machine".
                         Without it a container using 400 MB reads the same on a
                         1 GB box and a 64 GB one. */}
-                    <span className={cn("h-1 w-full overflow-hidden rounded-full bg-border", share === null && "opacity-0")}>
+                    <span
+                        className={cn(
+                            "h-1 w-full overflow-hidden rounded-full bg-border",
+                            share === null && "opacity-0"
+                        )}
+                    >
                         <span
                             className="block h-full rounded-full bg-primary"
                             style={{ width: `${Math.min(100, Math.max(1, (share ?? 0) * 100))}%` }}

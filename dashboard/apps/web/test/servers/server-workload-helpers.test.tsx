@@ -12,7 +12,14 @@ vi.mock("@/components/use-live-resource", () => ({
             overview: { memTotal: 1000 },
             statsAt: null,
             containers: [
-                { id: "a1", name: "plan", image: "app", state: "running", cpuPercent: 1, memUsage: 1 },
+                {
+                    id: "a1",
+                    name: "plan",
+                    image: "app",
+                    state: "running",
+                    cpuPercent: 1,
+                    memUsage: 1
+                },
                 {
                     id: "b1",
                     name: "plan-p80",
@@ -30,9 +37,8 @@ vi.mock("@/components/use-live-resource", () => ({
     })
 }));
 
-const { ServerWorkload } = await import(
-    "../../src/app/(app)/apps/servers/[serverId]/server-workload"
-);
+const { ServerWorkload } =
+    await import("../../src/app/(app)/apps/servers/[serverId]/server-workload");
 
 function render(state: string): string {
     helperState = state;
