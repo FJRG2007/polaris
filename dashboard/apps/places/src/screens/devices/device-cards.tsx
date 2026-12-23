@@ -124,9 +124,7 @@ function sameCard(before: DeviceCardProps, after: DeviceCardProps): boolean {
     return keys.every((key) =>
         key === "entries"
             ? before.entries.length === after.entries.length &&
-              after.entries.every(
-                  (entry, index) => entry.device === before.entries[index]?.device
-              )
+              after.entries.every((entry, index) => entry.device === before.entries[index]?.device)
             : before[key] === after[key]
     );
 }
@@ -147,8 +145,7 @@ export const DeviceCard = memo(function DeviceCard(props: DeviceCardProps) {
     const power = !multi && cards.hasPowerButton(device);
     const measures = ["sensor", "remote"].includes(kinds.deviceKind(device.kind));
     const lit = devices.some((entry) => entry.online && entry.state === "on");
-    const dimmed =
-        devices.every((entry) => !entry.online) || ((power || multi) && !lit);
+    const dimmed = devices.every((entry) => !entry.online) || ((power || multi) && !lit);
     const entry = entries[0]!;
 
     const actions: CardActions = {
@@ -595,14 +592,14 @@ function CardMenuItems({ actions, parts }: { actions: CardActions; parts: MenuPa
             {actions.opens.map((open) => (
                 <Item key={open.id} onSelect={open.run}>
                     <Eye className="size-4 shrink-0" />
-                    <span className="min-w-0 truncate" title={open.label}>{open.label}</span>
+                    <span className="min-w-0 truncate" title={open.label}>
+                        {open.label}
+                    </span>
                 </Item>
             ))}
             <Item onSelect={actions.toggleFavorite}>
                 <Star className={cn("size-4 shrink-0", actions.favorite && "fill-current")} />
-                {actions.favorite
-                    ? t("deviceCards.removeFavorite")
-                    : t("deviceCards.addFavorite")}
+                {actions.favorite ? t("deviceCards.removeFavorite") : t("deviceCards.addFavorite")}
             </Item>
             {actions.rooms !== null || actions.automation !== null ? <Separator /> : null}
             {actions.rooms !== null && (

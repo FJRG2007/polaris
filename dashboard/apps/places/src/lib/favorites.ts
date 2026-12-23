@@ -38,9 +38,7 @@ async function existing(
         ids.camera.length > 0
             ? prisma.camera.findMany({ where: { installedAppId, id: { in: ids.camera } }, select })
             : [],
-        ids.ups.length > 0
-            ? prisma.ups.findMany({ where: { id: { in: ids.ups } }, select })
-            : [],
+        ids.ups.length > 0 ? prisma.ups.findMany({ where: { id: { in: ids.ups } }, select }) : [],
         ids.nas.length > 0
             ? prisma.storageConnection.findMany({
                   where: { kind: NAS_KIND, id: { in: ids.nas } },

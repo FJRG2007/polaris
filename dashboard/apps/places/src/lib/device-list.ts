@@ -44,7 +44,11 @@ export function listEntries(
     hardware: readonly HardwareView[]
 ): ListEntry[] {
     return [
-        ...devices.map((device) => ({ type: "device" as const, key: `device:${device.id}`, device })),
+        ...devices.map((device) => ({
+            type: "device" as const,
+            key: `device:${device.id}`,
+            device
+        })),
         ...hardware.map((item) => ({
             type: "hardware" as const,
             key: `${item.kind}:${item.id}`,
@@ -125,7 +129,9 @@ export function groupEntries(
         if (group) group.push(entry);
         else groups.set(label, [entry]);
     }
-    return [...groups].flatMap(([label, list]) => (list.length > 0 ? [{ label, entries: list }] : []));
+    return [...groups].flatMap(([label, list]) =>
+        list.length > 0 ? [{ label, entries: list }] : []
+    );
 }
 
 /** The headings present, for the type filter: offering one that would leave

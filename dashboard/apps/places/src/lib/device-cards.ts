@@ -93,7 +93,11 @@ export function channelNames(names: readonly string[]): { title: string; channel
     return {
         title,
         channels: words.map(
-            (parts) => parts.slice(shared).join(" ").replace(/^[\-:,/]\s*/, "") || parts.join(" ")
+            (parts) =>
+                parts
+                    .slice(shared)
+                    .join(" ")
+                    .replace(/^[\-:,/]\s*/, "") || parts.join(" ")
         )
     };
 }

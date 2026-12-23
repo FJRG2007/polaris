@@ -57,9 +57,18 @@ const REFERENCES = [
 /** The tables that hold a device's history, with the columns that make a row
  *  the same row (what a move must not collide with). */
 const HISTORY = [
-    ["PlaceDeviceEvent", `"externalId" IS NOT NULL AND e."externalId" = "PlaceDeviceEvent"."externalId"`],
-    ["PlaceDeviceReading", `e."measure" = "PlaceDeviceReading"."measure" AND e."at" = "PlaceDeviceReading"."at"`],
-    ["PlaceDeviceReadingHour", `e."measure" = "PlaceDeviceReadingHour"."measure" AND e."hour" = "PlaceDeviceReadingHour"."hour"`]
+    [
+        "PlaceDeviceEvent",
+        `"externalId" IS NOT NULL AND e."externalId" = "PlaceDeviceEvent"."externalId"`
+    ],
+    [
+        "PlaceDeviceReading",
+        `e."measure" = "PlaceDeviceReading"."measure" AND e."at" = "PlaceDeviceReading"."at"`
+    ],
+    [
+        "PlaceDeviceReadingHour",
+        `e."measure" = "PlaceDeviceReadingHour"."measure" AND e."hour" = "PlaceDeviceReadingHour"."hour"`
+    ]
 ] as const;
 
 /** Move a device's history onto another, additively: nothing is deleted here. */

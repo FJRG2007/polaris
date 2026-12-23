@@ -748,7 +748,13 @@ export function applyClimate(settings: ClimateSettings, command: ClimateCommand)
 /** One change to a device that takes a setting: an air conditioner's or a
  *  purifier's. The two share action words and differ in what they carry. */
 export type DeviceCommand =
-    ClimateCommand | AirCommand | LightCommand | LitterCommand | SwitchCommand | ProfileCommand | TvCommand;
+    | ClimateCommand
+    | AirCommand
+    | LightCommand
+    | LitterCommand
+    | SwitchCommand
+    | ProfileCommand
+    | TvCommand;
 
 /** The shape of a setting as it arrives from anywhere, either kind's. Which kind
  *  it has to be is the device's to decide: `commandIssue` checks it again
@@ -872,7 +878,8 @@ export function applyCommand(
     | null {
     const read = commandFor(device.kind, command);
     if (!read) return null;
-    if (read.kind === "tv") return device.profile ? { profile: applyTv(device.profile, read.command) } : null;
+    if (read.kind === "tv")
+        return device.profile ? { profile: applyTv(device.profile, read.command) } : null;
     if (read.kind === "profile")
         return device.profile ? { profile: applyProfile(device.profile, read.command) } : null;
     if (read.kind === "light")

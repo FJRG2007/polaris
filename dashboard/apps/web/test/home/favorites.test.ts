@@ -45,7 +45,8 @@ vi.mock("@polaris/db", () => ({
                 rows = rows.filter((row) => !matches(row, where));
             },
             createMany: async ({ data }: Row) => {
-                for (const row of data) if (!rows.some((held) => matches(held, row))) rows.push(row);
+                for (const row of data)
+                    if (!rows.some((held) => matches(held, row))) rows.push(row);
             }
         }
     }

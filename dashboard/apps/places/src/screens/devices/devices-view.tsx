@@ -172,7 +172,9 @@ export function DevicesView({
     const roomIds = useMemo(() => new Set((rooms ?? []).map((room) => room.id)), [rooms]);
     const starred = favorites ?? NO_FAVORITES;
     const known =
-        picked === cards.FAVORITES_TAB || picked === cards.UNASSIGNED_TAB || roomIds.has(picked ?? "");
+        picked === cards.FAVORITES_TAB ||
+        picked === cards.UNASSIGNED_TAB ||
+        roomIds.has(picked ?? "");
     const tab = picked && known ? picked : cards.defaultTab(entries, rooms ?? [], starred);
     const tabbed = !searching;
     // What the tabs and the cards under them are made of. Until all of it is
@@ -378,7 +380,6 @@ export function DevicesView({
 
     const settle = (device: DeviceView) =>
         update((entry) => (entry.id === device.id ? device : entry));
-
 
     const connected = accounts.length > 0;
     const accountList = JSON.stringify(accounts.map(({ id, settings }) => [id, settings]));

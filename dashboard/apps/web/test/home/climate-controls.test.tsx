@@ -231,10 +231,11 @@ describe("an air conditioner's row", () => {
         await drawn([unit({ climate: { ...CLIMATE, fans: [], modes: ["cool", "fan"] } })]);
         expect(screen.queryByRole("combobox", { name: "Fan speed of Bedroom AC" })).toBeNull();
         const modes = screen.getByRole("radiogroup", { name: "Mode of Bedroom AC" });
-        expect(within(modes).getAllByRole("radio").map((radio) => radio.textContent)).toEqual([
-            "Cool",
-            "Fan only"
-        ]);
+        expect(
+            within(modes)
+                .getAllByRole("radio")
+                .map((radio) => radio.textContent)
+        ).toEqual(["Cool", "Fan only"]);
     });
 
     it("speaks Spanish", async () => {
