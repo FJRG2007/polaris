@@ -7,7 +7,7 @@ import { useHoldSlide, useStorySound, type Slide } from "./story-player";
 import type { CardContent } from "./share-card";
 import { chatAvatarUrl } from "@/lib/avatar-url";
 import { CountUp, Emblem, Ranked, Totals, type RankedRow, type Total } from "./visuals";
-import { Bot, Gamepad2, Globe, MessagesSquare, Phone, Rocket, ShieldCheck, Users } from "lucide-react";
+import { Bot, CalendarDays, Gamepad2, Globe, MessagesSquare, Phone, Rocket, ShieldCheck, Users } from "lucide-react";
 import type { Recap } from "@/lib/recap/service";
 import { ARCHETYPE_COLORS, Mascot } from "./mascot";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
@@ -350,7 +350,7 @@ export function buildSlides(context: SlideContext): Slide[] {
             [t("work.tasks"), stats.tasksDone, { app: "tasks" }],
             [t("work.notes"), stats.notes, { app: "notes" }],
             [t("work.documents"), stats.documents, { app: "office" }],
-            [t("work.events"), stats.events, { app: "calendar" }],
+            [t("work.events"), stats.events, { icon: CalendarDays }],
             [t("work.mail"), stats.mailSent, { app: "mail" }]
         ]);
         if (work.length > 0)
