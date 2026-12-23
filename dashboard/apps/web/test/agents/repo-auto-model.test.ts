@@ -9,7 +9,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({ providers: ["anthropic"] as string[], created: [] as string[] }));
 
-vi.mock("@polaris/db", () => ({ prisma: { agentRepo: { update: vi.fn(async () => ({})) } } }));
+vi.mock("@polaris/db", () => ({ prisma: { agentRepo: { update: vi.fn(async () => ({})), updateMany: vi.fn(async () => ({ count: 0 })) } } }));
 vi.mock("@/lib/setting-store", () => ({
     getSetting: vi.fn(async () => null),
     setSetting: vi.fn()

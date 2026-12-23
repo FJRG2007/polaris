@@ -9,7 +9,8 @@ import { RepoOverview } from "./overview";
 import { agentWord } from "@/lib/agents/words";
 import { getTranslations } from "@/lib/i18n/request";
 import { repoPath, type RepoSection } from "./sections";
-import { catalogFacts } from "@/lib/agents/repo-model-service";
+import { repoModelNames } from "@/lib/code-review/model-names";
+import { failureSentence, repoFailure } from "@/lib/code-review/run-problem";
 import { isAutomaticRepoModel } from "@/lib/agents/repo-model";
 import { githubPullRequestsResolver } from "@/lib/code-review/repo-listing";
 
@@ -26,14 +27,15 @@ export default async function Page({ params }: { params: Promise<{ repoId: strin
         loadRepo(repoId),
         getTranslations("agents")
     ]);
-    const [pullRequestsOf, facts] = await Promise.all([
+    const [pullRequestsOf, names] = await Promise.all([
         githubPullRequestsResolver(user.id),
-        isAutomaticRepoModel(repo.model) ? { names: {} as Record<string, string> } : catalogFacts([repo.model])
+        repoModelNames(user.id, [repo.model])
     ]);
     const on = repo.enabled && pullRequestsOf(repo.repoFullName, repo.pullRequests);
     const model = isAutomaticRepoModel(repo.model)
         ? t("repoModel.automatic")
-        : (facts.names[repo.model] ?? repo.model);
+        : (names[repo.model] ?? repo.model);
+    const failure = repoFailure(repo, repo.latestRun);
     const row = (id: RepoSection, value: string) => ({
         id,
         label: t(`repoPage.sections.${id}`),
@@ -42,7 +44,8 @@ export default async function Page({ params }: { params: Promise<{ repoId: strin
     });
     return (
         <RepoOverview
-            repo={repo}
+            // Only the sentence reaches the browser, never the stored text.
+            repo={{ ...repo, latestRun: null, error: failure ? failureSentence(t, failure) : null }}
             canManage={canManage}
             on={on}
             rows={[

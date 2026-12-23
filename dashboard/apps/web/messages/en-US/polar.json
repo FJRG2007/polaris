@@ -4736,6 +4736,8 @@
         "noModel": "Connect an <link>AI provider</link> so Polar has a model to review with.",
         "readOnly": "You can see these settings but not change them: changing them needs permission to manage the code review agent.",
         "repos": {
+            "on": "On",
+            "off": "Off",
             "provider": "Code host",
             "search": "Search repositories",
             "noMatch": "No repositories match your search.",
@@ -4787,7 +4789,8 @@
             "silentSinceMember": "No events from GitHub since <time></time>. An administrator can check the App's webhook.",
             "silentEverMember": "No event from GitHub has arrived yet. An administrator can check the App's webhook.",
             "providerCredit": "The last reviews failed because {model} is out of credit. Add credit or pick another model in <link>AI providers</link>.",
-            "runsFailing": "The last {count} reviews failed. <link>See the runs</link> for the reason."
+            "runsFailing": "The last {count} reviews failed. <link>See the runs</link> for the reason.",
+            "runsFailingBecause": "The last {count} reviews failed. {reason} <link>See the runs</link>."
         },
         "security": {
             "title": "Security analysis",
