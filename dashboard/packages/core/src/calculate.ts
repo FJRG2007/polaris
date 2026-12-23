@@ -199,8 +199,16 @@ const LOOKS_LIKE_AN_ID = /^(?:\d[\d.]*(?:[-x][\d.]+)+|\d+(?:\/\d+){2,})$/i;
 const DECIMAL_DIFFERENCE = /^(?:\d+\.\d+|\d+)(?:-(?:\d+\.\d+|\d+))+$/;
 const HAS_DECIMAL_PART = /(?:^|-)\d+\.\d+(?=-|$)/;
 
+/** Two whole numbers and one dash - "67-48" - are a subtraction typed without
+ *  spaces too, unless the right part is as long as a phone number's ("555-1234")
+ *  or the pair reads as a year and a month ("2026-12"). */
+const TIGHT_DIFFERENCE = /^(\d+)-(\d{1,3})$/;
+const YEAR_MONTH = /^(?:19|20)\d\d$/;
+
 function looksLikeAnId(text: string): boolean {
     if (DECIMAL_DIFFERENCE.test(text) && HAS_DECIMAL_PART.test(text)) return false;
+    const pair = TIGHT_DIFFERENCE.exec(text);
+    if (pair && !(YEAR_MONTH.test(pair[1]) && pair[2].length <= 2 && Number(pair[2]) >= 1 && Number(pair[2]) <= 12)) return false;
     return LOOKS_LIKE_AN_ID.test(text);
 }
 
