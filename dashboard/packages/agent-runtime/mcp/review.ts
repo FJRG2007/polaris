@@ -585,6 +585,15 @@ export const CreatePullRequestReview = type({
     .array()
     .describe("Per-file summary of the change, shown as a collapsible table.")
     .optional(),
+  change_summary: type.string
+    .describe("One or two sentences on what this pull request changes, for its status comment.")
+    .optional(),
+  title_check: type({ passed: type.boolean, explanation: type.string })
+    .describe("Whether the pull request's title says what the change does. Omit if not judged.")
+    .optional(),
+  description_check: type({ passed: type.boolean, explanation: type.string })
+    .describe("Whether the pull request's description matches the change. Omit if not judged.")
+    .optional(),
   diagram: type.string
     .describe(
       "Mermaid source (no fences), e.g. a sequenceDiagram of the runtime flow the change alters. Only when it explains something prose does not."
@@ -669,6 +678,9 @@ export function CreatePullRequestReviewTool(ctx: ToolContext) {
         review_effort,
         walkthrough,
         diagram,
+        change_summary,
+        title_check,
+        description_check,
       }) => {
         if (approved && request_changes) {
           throw new Error(
@@ -1037,7 +1049,23 @@ export function CreatePullRequestReviewTool(ctx: ToolContext) {
           log.debug(`progress comment cleanup after review failed: ${err}`);
         });
 
-        if (!approved && body) {
+        if (process.env.POLARIS_STATUS_COMMENT === "1") {
+          // the boxes and the walkthrough live in the status comment.
+          await patchWorkflowRunFields(ctx, {
+            report: JSON.stringify({
+              review: {
+                reviewId,
+                hasFindings: (params.comments?.length ?? 0) > 0,
+                summary: change_summary,
+                walkthrough,
+                effort: review_effort,
+                risk,
+                titleCheck: title_check,
+                descriptionCheck: description_check,
+              },
+            }),
+          });
+        } else if (!approved && body) {
           await upsertActionsComment(ctx, {
             pullNumber: pull_number,
             reviewId,

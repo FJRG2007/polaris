@@ -11,12 +11,22 @@
  * worded for readers. A run's own error can carry a log line, a path or a
  * daemon's message, and none of that is published.
  *
+ * It is the one comment of a server review: what the run is doing, what its
+ * review found, the boxes that start more work, and a warning with when the next
+ * review is possible where a usage limit stopped it.
+ *
  * Server-only.
  */
 
 import { prisma } from "@polaris/db";
 import * as github from "@/lib/github-service";
+import { publicAppUrl } from "@/lib/domain-service";
 import { knownAgentText } from "@/lib/agents/words";
+import { getCatalogModel } from "@/lib/agents/model-catalog";
+import { PLAN_LIMIT_MESSAGE } from "@/lib/polar/provider-failure";
+import { detailsBlock, pullFacts } from "@/lib/agents/run-status-details";
+import { parseReport, progressBlock, reviewSections } from "@/lib/agents/run-report";
+import { actionBoxes, actionOfPrompt, ACTION_NAMES } from "@/lib/agents/review-actions";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
 import { upsertMarkedComment } from "@/lib/github-marked-comment";
 
@@ -66,65 +76,195 @@ export function publicRunReason(error: string | null, failureKind: string | null
 }
 
 interface StatusRun {
+    id: string;
     state: string;
+    trigger: string;
+    prompt: string | null;
     startedAt: Date | null;
+    createdAt: Date;
+    model: string;
     error: string | null;
     failureKind: string | null;
+    report: string | null;
 }
 
-function statusText(run: StatusRun): string {
-    if (run.state === "succeeded") return "Review posted.";
+/** Why Polaris started no run at all, so there is no row to read. */
+export type RunRefusal = { kind: "paused" } | { kind: "usage-limit"; resetsAt?: number };
+
+/** A GitHub warning block. */
+function warning(title: string, lines: readonly string[]): string {
+    return ["[!WARNING]", `**${title}**`, ...lines].map((line) => `> ${line}`).join("\n>\n");
+}
+
+function nextReview(resetsAt: number | undefined, now = Date.now()): string[] {
+    if (!resetsAt || !Number.isFinite(resetsAt)) return [];
+    const minutes = Math.ceil((resetsAt - now) / 60_000);
+    if (minutes <= 0) return ["**The limit has reset.**"];
+    const at = new Date(resetsAt).toISOString().slice(0, 16).replace("T", " ");
+    const wait = minutes === 1 ? "1 minute" : `${minutes} minutes`;
+    // The time too: the comment is not rewritten as the minutes pass.
+    return [`**Next review available in ${wait}** (at ${at} UTC).`];
+}
+
+/** The usage page is linked only where the reader could open it. */
+async function limitWarning(sentence: string, resetsAt?: number): Promise<string> {
+    const base = await publicAppUrl().catch(() => null);
+    const lines = [sentence, ...nextReview(resetsAt)];
+    if (base) lines.push(`[Review usage](${base}/polar/settings/usage)`);
+    return warning("Review limit reached", lines);
+}
+
+async function refusalText(refusal: RunRefusal): Promise<string> {
+    if (refusal.kind === "usage-limit")
+        return limitWarning(
+            "The usage limit set in Polaris for this review is used up, so it was not started.",
+            refusal.resetsAt
+        );
+    return warning("Reviews paused", [
+        "Automatic reviews are paused in Polaris, so this one was not started."
+    ]);
+}
+
+async function statusText(run: StatusRun): Promise<string> {
+    const action = actionOfPrompt(run.prompt);
+    const task = action && action !== "review" ? ACTION_NAMES[action] : null;
+    if (run.state === "succeeded") {
+        if (task) return `${task}: done.`;
+        const review =
+            action === "review" ||
+            run.trigger.startsWith("pr.") ||
+            parseReport(run.report).review !== undefined;
+        return review ? "Review posted." : "Run finished.";
+    }
+    if (run.state === "failed" && run.error?.startsWith(PLAN_LIMIT_MESSAGE)) {
+        const reset = Date.parse(/resets at (\S+?)\.?$/.exec(run.error)?.[1] ?? "");
+        return limitWarning(
+            "The ChatGPT plan the review runs on has used up its limit.",
+            Number.isNaN(reset) ? undefined : reset
+        );
+    }
     if (run.state === "failed" || run.state === "cancelled") {
-        const what = run.state === "failed" ? "The review failed." : "The review was cancelled.";
+        const ended = run.state === "failed" ? "failed" : "was cancelled";
+        const what = task ? `${task} ${ended}.` : `The review ${ended}.`;
         const why =
             publicRunReason(run.error, run.failureKind) ??
             (run.state === "failed" ? "The details are on the run in Polaris." : null);
+        if (run.state === "failed" && why === RATE_LIMITED) return limitWarning(why);
         return why ? `${what} ${why}` : what;
     }
     // Claimed for a slot counts as started: the container can take minutes.
-    return run.state === "running" || run.startedAt
-        ? "Review in progress."
-        : "Review queued. It starts when there is room for it.";
+    if (run.state === "running" || run.startedAt)
+        return task ? `${task}: in progress.` : "Review in progress.";
+    const queued = task ? `${task}: queued.` : "Review queued.";
+    return `${queued} It starts when there is room for it.`;
 }
 
 /** Writes to one pull request go one after another, or two could both find no
  *  comment and post one each. */
 const writing = new Map<string, Promise<void>>();
 
+/** The refusals newer than any run of their pull request, so an older run that
+ *  ends afterwards does not write over them. */
+const refused = new Map<string, { at: number; refusal: RunRefusal }>();
+const MAX_REFUSED = 500;
+
+async function modelName(slug: string): Promise<string> {
+    const found = await getCatalogModel(slug).catch(() => null);
+    return found?.name ?? slug;
+}
+
 async function write(fullName: string, number: number): Promise<void> {
-    const run = await prisma.agentRun.findFirst({
+    // Newest first; the older ones still hold the last review's findings.
+    const runs: StatusRun[] = await prisma.agentRun.findMany({
         where: { execution: "server", prNumber: number, repo: { repoFullName: fullName } },
         orderBy: { createdAt: "desc" },
-        select: { state: true, startedAt: true, error: true, failureKind: true }
+        take: 10,
+        select: {
+            id: true,
+            state: true,
+            trigger: true,
+            prompt: true,
+            startedAt: true,
+            createdAt: true,
+            model: true,
+            error: true,
+            failureKind: true,
+            report: true
+        }
     });
+    const run = runs[0];
+    const key = `${fullName}#${number}`;
+    let newer = refused.get(key);
+    if (newer && run && run.createdAt.getTime() > newer.at) {
+        refused.delete(key);
+        newer = undefined;
+    }
     const [owner, name] = fullName.split("/");
-    if (!run || !owner || !name) return;
+    if ((!run && !newer) || !owner || !name) return;
     const token = await github.githubAppInstallationToken(owner, {
         repositories: [name],
         permissions: { pull_requests: "write" }
     });
     if (!token) return;
     const base = `${API}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`;
+    const request = (path: string, init?: RequestInit) =>
+        fetch(`${base}${path}`, {
+            ...init,
+            headers: {
+                Authorization: `Bearer ${token}`,
+                Accept: "application/vnd.github+json",
+                "Content-Type": "application/json",
+                "User-Agent": "polaris",
+                "X-GitHub-Api-Version": "2022-11-28"
+            },
+            cache: "no-store",
+            signal: AbortSignal.timeout(TIMEOUT_MS)
+        });
+    const shown = newer ? null : run!;
+    const open = shown?.state === "queued" || shown?.state === "running";
+    const review = runs.map((one) => parseReport(one.report).review).find(Boolean);
+    const sections = [
+        shown ? await statusText(shown) : await refusalText(newer!.refusal),
+        shown ? progressBlock(parseReport(shown.report).progress, open) : null,
+        ...reviewSections(review),
+        actionBoxes({
+            reviewId: review?.reviewId ?? 0,
+            running: open ? actionOfPrompt(shown.prompt) : null
+        }),
+        detailsBlock({
+            fullName,
+            model: shown ? await modelName(shown.model) : null,
+            runId: shown?.id ?? null,
+            pull: await pullFacts(
+                request,
+                fullName,
+                number,
+                shown ? { id: shown.id, started: shown.startedAt !== null } : null
+            )
+        })
+    ];
     await upsertMarkedComment({
-        request: (path, init) =>
-            fetch(`${base}${path}`, {
-                ...init,
-                headers: {
-                    Authorization: `Bearer ${token}`,
-                    Accept: "application/vnd.github+json",
-                    "Content-Type": "application/json",
-                    "User-Agent": "polaris",
-                    "X-GitHub-Api-Version": "2022-11-28"
-                },
-                cache: "no-store",
-                signal: AbortSignal.timeout(TIMEOUT_MS)
-            }),
+        request,
         number,
         mark: RUN_STATUS_COMMENT_MARK,
-        text: `**Polaris review**\n\n${statusText(run)}`,
-        // A review that was posted speaks for itself where nothing was said yet.
-        create: run.state !== "succeeded"
+        text: ["**Polaris review**", ...sections.filter(Boolean)].join("\n\n"),
+        // A run that ended well where nothing was said, and left nothing to
+        // show, speaks for itself.
+        create: shown?.state !== "succeeded" || review !== undefined
     });
+}
+
+async function queueWrite(fullName: string, number: number): Promise<void> {
+    const key = `${fullName}#${number}`;
+    const next = (writing.get(key) ?? Promise.resolve())
+        .catch(() => undefined)
+        .then(() => write(fullName, number));
+    writing.set(key, next);
+    try {
+        await next;
+    } finally {
+        if (writing.get(key) === next) writing.delete(key);
+    }
 }
 
 /** Bring the pull request's status comment up to date after a change to a run.
@@ -136,18 +276,26 @@ export async function reportRunStatus(runId: string): Promise<void> {
             select: { execution: true, prNumber: true, repo: { select: { repoFullName: true } } }
         });
         if (run?.execution !== "server" || !run.prNumber) return;
-        const { prNumber, repo } = run;
-        const key = `${repo.repoFullName}#${prNumber}`;
-        const next = (writing.get(key) ?? Promise.resolve())
-            .catch(() => undefined)
-            .then(() => write(repo.repoFullName, prNumber));
-        writing.set(key, next);
-        try {
-            await next;
-        } finally {
-            if (writing.get(key) === next) writing.delete(key);
-        }
+        await queueWrite(run.repo.repoFullName, run.prNumber);
     } catch (error) {
         console.error(`[agent-runs] run ${runId}: could not write its status comment:`, error);
+    }
+}
+
+/** Say on the pull request that a server review was not started, and why.
+ *  Never throws. */
+export async function reportRunRefused(
+    fullName: string,
+    number: number,
+    refusal: RunRefusal
+): Promise<void> {
+    try {
+        const key = `${fullName}#${number}`;
+        refused.delete(key);
+        refused.set(key, { at: Date.now(), refusal });
+        if (refused.size > MAX_REFUSED) refused.delete(refused.keys().next().value!);
+        await queueWrite(fullName, number);
+    } catch (error) {
+        console.error(`[agent-runs] ${fullName}#${number}: could not write its status comment:`, error);
     }
 }

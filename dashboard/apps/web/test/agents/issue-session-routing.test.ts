@@ -9,10 +9,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
     dispatchRun: vi.fn(),
     startIssueSession: vi.fn(),
-    agentRepoByFullName: vi.fn()
+    agentRepoByFullName: vi.fn(),
+    earlierRun: vi.fn()
 }));
 
-vi.mock("@polaris/db", () => ({ prisma: {} }));
+vi.mock("@polaris/db", () => ({ prisma: { agentRun: { findFirst: mocks.earlierRun } } }));
 // No automation listens here, so the rules answer every event as before.
 vi.mock("@/lib/automations/code-events", () => ({ announceRepoEvent: async () => false }));
 vi.mock("@/lib/agents/agent-run-service", () => ({
@@ -72,6 +73,7 @@ function issueOpened(body = "It crashes") {
 beforeEach(() => {
     vi.clearAllMocks();
     mocks.dispatchRun.mockResolvedValue({ runId: "run-1" });
+    mocks.earlierRun.mockResolvedValue(null);
     mocks.startIssueSession.mockResolvedValue("session-1");
 });
 
@@ -128,11 +130,17 @@ describe("the review's action checkboxes", () => {
         });
     }
 
-    function permission(value: string) {
+    function permission(value: string, head = "acme/app") {
         vi.mocked(githubAppInstallationToken).mockResolvedValue("token");
         vi.stubGlobal(
             "fetch",
-            vi.fn(async () => new Response(JSON.stringify({ permission: value })))
+            vi.fn(async (url: string) =>
+                Response.json(
+                    url.includes("/pulls/")
+                        ? { head: { repo: { full_name: head } } }
+                        : { permission: value }
+                )
+            )
         );
     }
 
@@ -152,6 +160,31 @@ describe("the review's action checkboxes", () => {
         permission("read");
         expect(await edited({ login: "eve", type: "User" }, box(" "), box("x"))).toEqual([]);
         expect(mocks.dispatchRun).not.toHaveBeenCalled();
+    });
+
+    it("starts nothing for a pull request from a fork", async () => {
+        permission("write", "eve/app");
+        expect(await edited({ login: "dana", type: "User" }, box(" "), box("x"))).toEqual([]);
+        expect(mocks.dispatchRun).not.toHaveBeenCalled();
+    });
+
+    it("starts one run for an edit delivered twice", async () => {
+        permission("write");
+        const twice = () => edited({ login: "dana", type: "User" }, box(" "), box("x"));
+        await Promise.all([twice(), twice()]);
+        mocks.earlierRun.mockResolvedValue({ id: "run-1" });
+        await twice();
+        expect(mocks.dispatchRun).toHaveBeenCalledTimes(1);
+    });
+
+    it("reads the boxes of the status comment", async () => {
+        permission("write");
+        const status = (mark: string) =>
+            `<!-- polaris-run-status -->\n- [${mark}] <!-- polaris:action=tests-pr review=0 --> Open one`;
+        await edited({ login: "dana", type: "User" }, status(" "), status("x"));
+        expect(mocks.dispatchRun).toHaveBeenCalledWith(
+            expect.objectContaining({ mode: "Build", prNumber: 7 })
+        );
     });
 
     it("starts nothing when the app rewrites its own comment", async () => {

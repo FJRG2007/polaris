@@ -22,6 +22,7 @@
 import { z } from "zod";
 import { prisma } from "@polaris/db";
 import { authenticateRun } from "@/lib/agents/agent-auth";
+import { parseReport } from "@/lib/agents/run-report";
 import { PLAN_LIMIT_MESSAGE } from "@/lib/polar/provider-failure";
 
 export const runtime = "nodejs";
@@ -62,7 +63,10 @@ const patchSchema = z.object({
         .min(1)
         .max(200_000)
         .transform((body) => body.slice(0, FAILURE_MAX))
-        .optional()
+        .optional(),
+    // What the run is doing and what its review found, as JSON, for the pull
+    // request's status comment. Read by its own schema (`run-report.ts`).
+    report: z.string().max(100_000).optional()
 });
 
 export async function PATCH(
@@ -80,7 +84,7 @@ export async function PATCH(
     // the caller's own row, which would let a job report another's numbers.
     const row = await prisma.agentRun.findUnique({
         where: { id: caller.runId },
-        select: { githubRunId: true, error: true }
+        select: { githubRunId: true, error: true, report: true }
     });
     // i18n-ignore read by a machine, not shown to a person
     if (!row) return Response.json({ error: "not that run" }, { status: 404 });
@@ -94,7 +98,13 @@ export async function PATCH(
     // is a newer runtime sending a field this Polaris has no column for.
     if (!parsed.success) return Response.json({ ok: true });
 
+    // Progress and the review arrive apart, so each is laid over what is there.
+    const report = parsed.data.report
+        ? { ...parseReport(row.report), ...parseReport(parsed.data.report) }
+        : null;
+
     const data = {
+        ...(report ? { report: JSON.stringify(report) } : {}),
         ...(parsed.data.model ? { model: parsed.data.model } : {}),
         ...(parsed.data.inputTokens === undefined ? {} : { tokensIn: parsed.data.inputTokens }),
         ...(parsed.data.outputTokens === undefined ? {} : { tokensOut: parsed.data.outputTokens }),
@@ -108,6 +118,12 @@ export async function PATCH(
     // GitHub's id, which is not what this table is keyed on.
     if (Object.keys(data).length > 0) {
         await prisma.agentRun.updateMany({ where: { id: caller.runId }, data });
+    }
+    if (report) {
+        // Not awaited: the run does not wait on GitHub for its own report.
+        void import("@/lib/agents/run-status-comment")
+            .then((status) => status.reportRunStatus(caller.runId))
+            .catch(() => undefined);
     }
 
     return Response.json({ ok: true }, { headers: { "cache-control": "no-store" } });

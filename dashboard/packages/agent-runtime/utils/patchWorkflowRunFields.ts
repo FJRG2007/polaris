@@ -29,6 +29,9 @@ const STRING_KEYS = [
   // runner, and would have to read the prose for phrases to find out.
   "failure",
   "failureKind",
+  // Polaris-only, server runs: progress and review findings for the pull
+  // request's status comment, as JSON.
+  "report",
 ] as const;
 
 /**

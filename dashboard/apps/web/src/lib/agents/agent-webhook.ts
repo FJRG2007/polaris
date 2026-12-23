@@ -87,7 +87,7 @@ interface Payload {
         labels?: Array<{ name?: string }>;
         pull_request?: unknown;
     };
-    comment?: { body?: string; in_reply_to_id?: number; user?: { login?: string; type?: string } };
+    comment?: { updated_at?: string; body?: string; in_reply_to_id?: number; user?: { login?: string; type?: string } };
     changes?: { body?: { from?: string } };
     review?: { body?: string; state?: string };
     requested_reviewer?: { login?: string };
@@ -546,21 +546,67 @@ async function runTickedActions(
     const policy = await policyForRepo(repo.ownerId, repo);
     if (!policyAllowsVisibility(policy, repo.isPrivate)) return [];
     if (!(await canWriteToRepo(repo.repoFullName, actor))) return [];
+    // A box must not run an agent on a fork's code with this repository's
+    // credentials, as no other event does.
+    if (!(await ownBranch(repo.repoFullName, prNumber))) return [];
 
+    // A delivery can arrive twice: a run of the same request opened since this
+    // edit already answers it. One at a time, so two cannot both find none.
+    const edited = Date.parse(payload.comment?.updated_at ?? "");
+    // With room for this server's clock running behind GitHub's.
+    const since = new Date((Number.isNaN(edited) ? Date.now() : edited) - 30_000);
     const started: string[] = [];
     for (const one of ticked) {
         const run = actionRun(one, prNumber, repo.repoFullName, actor);
-        const result = await dispatchRun({
-            repo,
-            trigger: ALWAYS_ON_TRIGGER,
-            prompt: run.prompt,
-            mode: run.mode,
-            issueNumber: prNumber,
-            prNumber
-        });
-        if (result.runId) started.push(result.runId);
+        const key = `${repo.id}:${run.prompt}`;
+        if (asking.has(key)) continue;
+        asking.add(key);
+        try {
+            const done = await prisma.agentRun.findFirst({
+                where: { repoId: repo.id, prNumber, prompt: run.prompt, createdAt: { gte: since } },
+                select: { id: true }
+            });
+            if (done) continue;
+            const result = await dispatchRun({
+                repo,
+                trigger: ALWAYS_ON_TRIGGER,
+                prompt: run.prompt,
+                mode: run.mode,
+                issueNumber: prNumber,
+                prNumber
+            });
+            if (result.runId) started.push(result.runId);
+        } finally {
+            asking.delete(key);
+        }
     }
     return started;
+}
+
+/** Requests from a box being started right now. */
+const asking = new Set<string>();
+
+/** Whether the pull request's branch is this repository's own, not a fork's. */
+async function ownBranch(repoFullName: string, number: number): Promise<boolean> {
+    const [owner, repo] = repoFullName.split("/");
+    const token = await githubAppInstallationToken(owner).catch(() => null);
+    if (!token) return false;
+    try {
+        const response = await fetch(`https://api.github.com/repos/${owner}/${repo}/pulls/${number}`, {
+            headers: {
+                Authorization: `Bearer ${token}`,
+                Accept: "application/vnd.github+json",
+                "User-Agent": "polaris",
+                "X-GitHub-Api-Version": "2022-11-28"
+            },
+            cache: "no-store"
+        });
+        if (!response.ok) return false;
+        const body = (await response.json()) as { head?: { repo?: { full_name?: string } | null } };
+        return body.head?.repo?.full_name?.toLowerCase() === repoFullName.toLowerCase();
+    } catch {
+        return false;
+    }
 }
 
 /**

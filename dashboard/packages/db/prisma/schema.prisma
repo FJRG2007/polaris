@@ -10618,6 +10618,9 @@ model AgentRun {
     // on the run rather than in the log so the screen can show the pipeline
     // without reading a container's output.
     gateSteps   String?
+    // What a server run reported for its pull request's status comment: its
+    // checklist and its review's findings, as stringified JSON.
+    report      String?
     createdAt   DateTime @default(now())
     updatedAt   DateTime @updatedAt
 
