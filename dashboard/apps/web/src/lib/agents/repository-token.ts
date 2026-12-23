@@ -2,11 +2,15 @@ import * as scoping from "@/lib/github-installation-scope";
 import { githubAppInstallationToken, GitHubStatusError } from "@/lib/github-service";
 
 export class RepositoryTokenRefusal extends Error {
+    /** The sentence the run is told: written for the reader here, never an internal error. */
+    readonly sentence: string;
+
     constructor(
         message: string,
         readonly retryable: boolean
     ) {
         super(message);
+        this.sentence = message;
         this.name = "RepositoryTokenRefusal";
     }
 }
