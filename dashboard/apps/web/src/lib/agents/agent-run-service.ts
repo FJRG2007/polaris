@@ -180,6 +180,7 @@ export async function createAgentRun(
         },
         select: { id: true }
     });
+    if (input.execution === "server" && input.prNumber) void reportStatus(row.id);
     return { id: row.id, token };
 }
 
@@ -220,7 +221,7 @@ export async function markRunStarted(
     runId: string,
     where: { githubRunId?: string; containerId?: string }
 ): Promise<void> {
-    await prisma.agentRun.updateMany({
+    const { count } = await prisma.agentRun.updateMany({
         where: { id: runId, state: "queued" },
         data: {
             state: "running",
@@ -229,6 +230,7 @@ export async function markRunStarted(
             ...(where.containerId ? { containerId: where.containerId } : {})
         }
     });
+    if (count > 0) void reportStatus(runId);
 }
 
 export interface FinishRunInput {
@@ -278,6 +280,7 @@ export async function finishAgentRun(runId: string, input: FinishRunInput): Prom
     // The rules check is written again once the run that could write checks is
     // over, so what it left behind is Polaris's own verdict.
     if (count > 0) void recheckRules(runId);
+    if (count > 0) void reportStatus(runId);
     // A server run that ended frees its slot for the next one waiting. Loaded
     // here, not imported, because the slots close runs through this function.
     if (count > 0) {
@@ -286,6 +289,17 @@ export async function finishAgentRun(runId: string, input: FinishRunInput): Prom
             .catch(() => undefined);
     }
     return count > 0;
+}
+
+/** Say on the pull request where its server review stands. Loaded when needed,
+ *  so what only opens and closes rows does not load GitHub with it. */
+async function reportStatus(runId: string): Promise<void> {
+    try {
+        const { reportRunStatus } = await import("./run-status-comment");
+        await reportRunStatus(runId);
+    } catch (error) {
+        console.error(`[agent-runs] run ${runId}: could not report its status:`, error);
+    }
 }
 
 async function recheckRules(runId: string): Promise<void> {
@@ -347,6 +361,7 @@ export async function sweepStaleRuns(): Promise<number> {
         if (count === 0) continue;
         closed += 1;
         await noticeRunFinished(run.id, "failed");
+        void reportStatus(run.id);
     }
     return closed;
 }
