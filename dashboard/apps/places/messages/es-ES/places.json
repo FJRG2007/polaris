@@ -1,6 +1,5 @@
 {
     "network": {
-        "tooManyFavorites": "Tienes demasiados favoritos. Quita uno antes",
         "onNetwork": "En la red como {name}",
         "address": "Dirección IP",
         "mac": "Dirección MAC",

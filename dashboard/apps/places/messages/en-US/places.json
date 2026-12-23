@@ -1,6 +1,5 @@
 {
     "network": {
-        "tooManyFavorites": "You have too many favorites. Remove one first",
         "onNetwork": "On the network as {name}",
         "address": "IP address",
         "mac": "MAC address",
