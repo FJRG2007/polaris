@@ -4736,6 +4736,8 @@
         "noModel": "Conecta un <link>proveedor de IA</link> para que Polar tenga un modelo con el que revisar.",
         "readOnly": "Puedes ver estos ajustes, pero no cambiarlos: hace falta permiso para gestionar el agente de revisión de código.",
         "repos": {
+            "on": "Sí",
+            "off": "No",
             "provider": "Servicio",
             "search": "Buscar repositorios",
             "noMatch": "Ningún repositorio coincide con la búsqueda.",
@@ -4787,7 +4789,8 @@
             "silentSinceMember": "No llegan eventos de GitHub desde <time></time>. Un administrador puede revisar el webhook de la App.",
             "silentEverMember": "Todavía no ha llegado ningún evento de GitHub. Un administrador puede revisar el webhook de la App.",
             "providerCredit": "Las últimas revisiones fallaron porque {model} no tiene crédito. Añade crédito o elige otro modelo en <link>Proveedores de IA</link>.",
-            "runsFailing": "Las últimas {count} revisiones fallaron. <link>Mira las ejecuciones</link> para ver el motivo."
+            "runsFailing": "Las últimas {count} revisiones fallaron. <link>Mira las ejecuciones</link> para ver el motivo.",
+            "runsFailingBecause": "Las últimas {count} revisiones fallaron. {reason} <link>Ver ejecuciones</link>."
         },
         "security": {
             "title": "Análisis de seguridad",

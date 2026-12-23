@@ -109,6 +109,10 @@
         "description": "Pon un agente de código en tus repositorios. Revisa pull requests, responde issues, arregla checks que fallan y abre pull requests cuando se lo pides."
     },
     "text": {
+        "runFailed": "La última ejecución falló. Abre las ejecuciones para ver por qué.",
+        "setupFailed": "Polaris no pudo preparar este repositorio. Guarda sus ajustes para reintentarlo.",
+        "runUsageLimit": "Se alcanzó el límite de uso del proveedor del modelo.",
+        "runNoCredit": "La cuenta del proveedor del modelo no tiene saldo.",
         "acpBusy": "El agente sigue con el último mensaje. Detenlo o espera a que termine.",
         "acpNoMode": "Este agente no tiene ese modo en Chat.",
         "acpExited": "El agente se cerró nada más empezar.",
