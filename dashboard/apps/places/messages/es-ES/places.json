@@ -565,7 +565,6 @@
         "relayRefused": "El relé no aceptó esa cámara",
         "cameraNotShared": "Esa cámara no está compartida contigo",
         "cannotOperate": "No puedes manejar eso desde aquí",
-        "tooManyFavorites": "Tienes demasiados favoritos. Quita uno antes",
         "deviceNotShared": "Ese dispositivo no está compartido contigo",
         "serverNotConnected": "Ese servidor no está conectado",
         "failed": "No ha funcionado. No se ha cambiado nada.",

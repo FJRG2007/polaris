@@ -565,7 +565,6 @@
         "relayRefused": "The relay would not accept that camera",
         "cameraNotShared": "That camera is not shared with you",
         "cannotOperate": "You cannot operate that from here",
-        "tooManyFavorites": "You have too many favorites. Remove one first",
         "deviceNotShared": "That device is not shared with you",
         "serverNotConnected": "That server is not connected",
         "failed": "That did not work. Nothing was changed.",

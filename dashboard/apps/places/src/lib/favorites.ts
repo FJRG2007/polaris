@@ -5,13 +5,9 @@
  */
 
 import { prisma } from "@polaris/db";
-import { HomeError } from "./home-error";
 import { NAS_KIND, type HardwareKind } from "./device-list";
 
 type FavoriteKind = "device" | HardwareKind;
-
-/** The most one account keeps at one install. */
-export const MAX_FAVORITES = 500;
 
 const TARGET =
     /^(device|camera|ups|nas):([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
@@ -58,8 +54,7 @@ export async function listFavorites(userId: string, installedAppId: string): Pro
     const rows = await prisma.placeFavorite.findMany({
         where: { userId, installedAppId },
         orderBy: { createdAt: "asc" },
-        select: { target: true },
-        take: MAX_FAVORITES
+        select: { target: true }
     });
     const targets = rows.map((row) => row.target);
     const kept = await existing(installedAppId, targets);
@@ -83,11 +78,6 @@ export async function setFavorite(
         await prisma.placeFavorite.deleteMany({ where: { userId, installedAppId, target } });
         return;
     }
-    const others = await prisma.placeFavorite.count({
-        where: { userId, installedAppId, target: { not: target } }
-    });
-    if (others >= MAX_FAVORITES)
-        throw new HomeError("You have too many favorites. Remove one first");
     await prisma.placeFavorite.createMany({
         data: [{ userId, installedAppId, target }],
         skipDuplicates: true

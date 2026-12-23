@@ -103,15 +103,11 @@ describe("a favorite whose thing is gone", () => {
 });
 
 describe("how many one account keeps", () => {
-    it("refuses one past the limit, and still answers a repeat of one it has", async () => {
-        rows = Array.from({ length: favorites.MAX_FAVORITES }, (_, n) =>
-            starred(`device:${id(n + 100)}`)
-        );
-        await expect(favorites.setFavorite(ME, INSTALL, `device:${id(1)}`, true)).rejects.toThrow(
-            "too many favorites"
-        );
+    it("keeps as many as the account has things, and a repeat changes nothing", async () => {
+        rows = Array.from({ length: 600 }, (_, n) => starred(`device:${id(n + 100)}`));
+        await favorites.setFavorite(ME, INSTALL, `device:${id(1)}`, true);
         await favorites.setFavorite(ME, INSTALL, `device:${id(100)}`, true);
-        expect(rows).toHaveLength(favorites.MAX_FAVORITES);
+        expect(rows).toHaveLength(601);
     });
 });
 
