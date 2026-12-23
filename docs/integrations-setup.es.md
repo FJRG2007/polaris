@@ -111,8 +111,9 @@ empieza desactivado.
 
 ## Spotify
 
-Permite mostrar qué está escuchando cada persona y escuchar a la vez. Crea una
-app en el panel de desarrolladores de Spotify con los valores que lista la
+Permite mostrar qué está escuchando cada persona, escuchar a la vez, y leer
+sus canciones y artistas más escuchados en el resumen del año. Crea una app
+en el panel de desarrolladores de Spotify con los valores que lista la
 tarjeta y Web API marcada, añade en User Management a cada persona que vaya a
 vincular y pega el id y el secreto del cliente. Spotify exige una dirección
 https para Polaris, y escuchar a la vez requiere Premium.
