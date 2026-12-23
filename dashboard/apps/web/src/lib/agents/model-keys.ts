@@ -27,6 +27,7 @@
  * themselves appear in is the same list read from the top.
  */
 
+import { forgetKeyLimit } from "@/lib/polar/router/health";
 import { prisma } from "@polaris/db";
 import { loadEnv } from "@polaris/config";
 import { getSetting, setSetting } from "@/lib/setting-store";
@@ -621,6 +622,8 @@ export async function clearModelKeyCooling(owner: KeyOwner, id: string): Promise
         where: { id, ...ownerWhere(owner) },
         data: { coolingUntil: null, coolingReason: null }
     });
+    // The router holds a named limit in memory too.
+    if (result.count > 0) forgetKeyLimit(id);
     return result.count > 0;
 }
 

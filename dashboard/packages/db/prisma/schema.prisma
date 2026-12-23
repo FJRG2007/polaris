@@ -10593,6 +10593,11 @@ model AgentRun {
     // be describing the chain as breakage.
     attempt     Int      @default(1)
     parentRunId String?  @db.Uuid
+    // A plan limit's reset the run waits for (`lib/agents/limit-hold.ts`), how
+    // many times its refusal put it back, and whether somebody forced it.
+    heldUntil   DateTime?
+    limitHolds  Int      @default(0)
+    holdForced  Boolean  @default(false)
     // Which classification the failure landed on, as a value rather than as the
     // prose in `error` - what decides whether the next candidate is tried.
     failureKind String?
