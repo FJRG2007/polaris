@@ -54,15 +54,21 @@ export class DriverError extends Error {
     readonly kind: "unauthorized" | "lapsed" | "unreachable" | "refused";
     readonly reached: readonly DeviceSnapshot[] | null;
 
+    /** When the other side will take a sign-in again (epoch ms), where it said
+     *  to wait: the account is read again then, and not signed in to sooner. */
+    readonly retryAt: number | null;
+
     constructor(
         message: string,
         kind: DriverError["kind"],
-        reached: readonly DeviceSnapshot[] | null = null
+        reached: readonly DeviceSnapshot[] | null = null,
+        retryAt: number | null = null
     ) {
         super(message);
         this.name = "DriverError";
         this.kind = kind;
         this.reached = reached;
+        this.retryAt = retryAt;
     }
 }
 

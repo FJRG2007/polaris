@@ -408,3 +408,71 @@ describe("what the driver says when it cannot", () => {
         });
     });
 });
+
+describe("after MSmartHome locks the account", () => {
+    const signIns = () => fetched.filter((alias) => alias === "/mj/user/login").length;
+    const failure = () =>
+        driver.mideaLanDriver.list(CREDENTIALS).then(
+            () => null,
+            (caught: unknown) => caught as DriverError
+        );
+
+    beforeEach(() => {
+        vi.useFakeTimers({ now: 1_000_000, toFake: ["Date"] });
+        vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    });
+    afterEach(() => {
+        vi.useRealTimers();
+        vi.restoreAllMocks();
+    });
+
+    it("asks nothing until the lockout has passed, then reconnects", async () => {
+        const signedIn = answers["/mj/user/login"];
+        answers["/mj/user/login"] = { code: 7610 };
+        const first = await failure();
+        expect(first?.retryAt).toBe(1_000_000 + driver.SIGN_IN_HOLD_MS);
+        expect(driver.SIGN_IN_HOLD_MS).toBeGreaterThan(5 * 60_000);
+
+        const asked = fetched.length;
+        vi.setSystemTime(1_000_000 + driver.SIGN_IN_HOLD_MS - 1);
+        const held = await failure();
+        expect(held).toMatchObject({ message: first?.message, retryAt: first?.retryAt });
+        // Connecting it again does not try sooner either.
+        await expect(driver.mideaLanDriver.verify(CREDENTIALS)).rejects.toThrow(first?.message);
+        expect(fetched).toHaveLength(asked);
+
+        answers["/mj/user/login"] = signedIn;
+        vi.setSystemTime(1_000_000 + driver.SIGN_IN_HOLD_MS);
+        const [unit] = await driver.mideaLanDriver.list(CREDENTIALS);
+        expect(unit).toMatchObject({ online: true });
+    });
+
+    it("does not sign in on every read after a refused password", async () => {
+        answers["/mj/user/login"] = { code: 3101 };
+        await failure();
+        await failure();
+        expect(signIns()).toBe(1);
+        // Somebody connecting it is asked about at once.
+        await expect(driver.mideaLanDriver.verify(CREDENTIALS)).rejects.toThrow();
+        expect(signIns()).toBe(2);
+    });
+
+    it("leaves a refused password alone for hours, not minutes, so it cannot lock the account", async () => {
+        answers["/mj/user/login"] = { code: 3101 };
+        const first = await failure();
+        expect(first).toMatchObject({ kind: "unauthorized", retryAt: 1_000_000 + driver.PASSWORD_HOLD_MS });
+        vi.setSystemTime(1_000_000 + driver.SIGN_IN_HOLD_MS * 3);
+        await failure();
+        expect(signIns()).toBe(1);
+        vi.setSystemTime(1_000_000 + driver.PASSWORD_HOLD_MS);
+        await failure();
+        expect(signIns()).toBe(2);
+    });
+
+    it("tries a newly typed password at once", async () => {
+        answers["/mj/user/login"] = { code: 3101 };
+        await failure();
+        await driver.mideaLanDriver.list({ ...CREDENTIALS, password: "another" }).catch(() => null);
+        expect(signIns()).toBe(2);
+    });
+});

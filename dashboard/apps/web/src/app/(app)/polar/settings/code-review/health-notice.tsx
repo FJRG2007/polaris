@@ -161,10 +161,16 @@ export function CodeReviewHealth({
                         case "runs-failing":
                             return (
                                 <Row key={issue.kind}>
-                                    {t.rich("codeReview.health.runsFailing", {
-                                        count: issue.count,
-                                        ...link("/automations/code-review/runs")
-                                    })}
+                                    {t.rich(
+                                        issue.reason
+                                            ? "codeReview.health.runsFailingBecause"
+                                            : "codeReview.health.runsFailing",
+                                        {
+                                            count: issue.count,
+                                            reason: issue.reason ?? "",
+                                            ...link("/automations/code-review/runs")
+                                        }
+                                    )}
                                 </Row>
                             );
                     }

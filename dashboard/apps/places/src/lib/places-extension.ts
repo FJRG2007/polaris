@@ -165,6 +165,9 @@ export const placesExtension: AppExtension = {
     // to a door has an app to open.
     reaches: async (userId) => (await import("./sharing")).reachesPlaces(userId),
 
+    // The weather outside their home, for a connected TV's Home screen.
+    outsideWeather: async (user) => (await import("./outside-weather")).outsideWeather(user),
+
     // What a connected assistant may do in the house: see the devices, and -
     // on the scopes that say so - operate them and run its routines, by the
     // same rules as the screens.

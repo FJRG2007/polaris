@@ -12,7 +12,9 @@
 import { prisma } from "@polaris/db";
 import type { CodeReviewProvider } from "@polaris/core";
 import { polarScope, type PolarOrg } from "@/lib/polar/shelf";
-import { catalogFacts } from "@/lib/agents/repo-model-service";
+import { getTranslations } from "@/lib/i18n/request";
+import { repoModelNames } from "@/lib/code-review/model-names";
+import { failureSentence, repoFailure } from "@/lib/code-review/run-problem";
 import { isAutomaticRepoModel } from "@/lib/agents/repo-model";
 import { gitlabReviewOn } from "@/lib/code-review/gitlab-review";
 import { githubPullRequestsResolver } from "@/lib/code-review/repo-listing";
@@ -32,8 +34,8 @@ export interface ConnectedRepo {
     lastRunAt: string | null;
     /** Where it runs (GitHub only). */
     execution: string | null;
-    /** The model, in words: Automatic, or the catalog's name for it (GitHub only). */
-    model: { automatic: boolean; name: string | null } | null;
+    /** The model, in words: Automatic, or the catalog's name for it (GitHub only). `id` is the stored one. */
+    model: { automatic: boolean; name: string | null; id: string | null } | null;
     error: string | null;
 }
 
@@ -84,16 +86,23 @@ export async function connectedReposPage(
                       enabled: true,
                       pullRequests: true,
                       error: true,
-                      runs: { orderBy: { createdAt: "desc" }, take: 1, select: { createdAt: true } }
+                      runs: {
+                          orderBy: { createdAt: "desc" },
+                          take: 1,
+                          select: { createdAt: true, state: true, error: true, failureKind: true }
+                      }
                   }
               })
             : [];
         const page = rows.slice(0, size);
-        const [pullRequestsOf, facts] = await Promise.all([
+        const [pullRequestsOf, names, t] = await Promise.all([
             githubPullRequestsResolver(userId),
-            catalogFacts(page.map((row) => row.model).filter((model) => !isAutomaticRepoModel(model)))
+            repoModelNames(userId, page.map((row) => row.model)),
+            getTranslations("agents")
         ]);
-        for (const row of page)
+        for (const row of page) {
+            const failure = repoFailure(row, row.runs[0]);
+            const stored = isAutomaticRepoModel(row.model) ? null : row.model;
             items.push({
                 provider: "github",
                 fullName: row.repoFullName,
@@ -104,11 +113,13 @@ export async function connectedReposPage(
                 lastRunAt: row.runs[0]?.createdAt.toISOString() ?? null,
                 execution: row.execution,
                 model: {
-                    automatic: isAutomaticRepoModel(row.model),
-                    name: isAutomaticRepoModel(row.model) ? null : (facts.names[row.model] ?? row.model)
+                    automatic: stored === null,
+                    name: stored === null ? null : (names[stored] ?? stored),
+                    id: stored
                 },
-                error: row.error
+                error: failure ? failureSentence(t, failure) : null
             });
+        }
         if (rows.length > size) next = `github:${page[page.length - 1]?.repoFullName ?? ""}`;
         else if (items.length < size) return fillFromGitlab(userId, term, items, size);
         // Exactly full with no more GitHub rows: GitLab's start the next page.
