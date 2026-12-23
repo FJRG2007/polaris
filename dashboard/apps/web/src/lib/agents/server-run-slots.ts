@@ -162,6 +162,7 @@ async function startClaimed(run: ClaimedRun): Promise<string | null> {
         await startServerRun({
             runId: run.id,
             runToken,
+            repoId: run.repoId,
             repoFullName: run.repo.repoFullName,
             prompt: run.prompt ?? ""
         });

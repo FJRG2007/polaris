@@ -70,6 +70,12 @@ vi.mock("@/lib/github-service", () => ({
     cloneAuthHeader: vi.fn(() => "header"),
     githubAppInstallationToken: vi.fn(async () => "token")
 }));
+vi.mock("@/lib/agents/run-token", () => ({
+    runRepository: async () => ({ id: "repo-1", repoFullName: "acme/widgets", push: "enabled" }),
+    linkedRepositories: async () => [],
+    linkedReadToken: async () => null
+}));
+vi.mock("@/lib/agents/repository-token", () => ({ repositoryToken: async () => "ghs_test" }));
 vi.mock("@/lib/deploy/ports-hostd", () => ({
     HostdPorts: class {
         public constructor(signal?: AbortSignal) {
@@ -207,6 +213,7 @@ describe("a container that never comes up", () => {
         const started = startServerRun({
             runId: "run-1",
             runToken: "t",
+            repoId: "repo-1",
             repoFullName: "acme/widgets",
             prompt: ""
         });

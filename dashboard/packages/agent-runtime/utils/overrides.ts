@@ -23,6 +23,7 @@ import * as core from "@actions/core";
 export const DENIED_OVERRIDE_NAMES: ReadonlySet<string> = new Set([
   "GITHUB_TOKEN",
   "GH_TOKEN",
+  "POLARIS_LINKED_READ_TOKEN",
   "ACTIONS_RUNTIME_TOKEN",
   "ACTIONS_RUNTIME_URL",
   "ACTIONS_ID_TOKEN_REQUEST_URL",
