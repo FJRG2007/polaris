@@ -18,6 +18,8 @@ import type { McpTool } from "@/lib/mcp/protocol";
 import type { AppDeckAction } from "@/lib/deck/types";
 import type { McpSearchHit, McpSearchProvider } from "@/lib/mcp/search";
 import type { BusyEvent, Locale, PendingAppLink } from "@polaris/core";
+import type { OwnTv } from "@polaris/core/tv-compat";
+import type { SessionUser } from "@/lib/session";
 import type { BackupSource } from "@/lib/backups/sources/types";
 import type { GamePortRow, GamePortsPage, GamePortsReading } from "@/lib/apps/port-advice";
 import type { GamePortsQuery } from "@/lib/apps/game-ports-query";
@@ -555,6 +557,12 @@ export interface AppExtension {
     readonly tvsOnNetwork?: (viewer: import("@/lib/session").SessionUser) => Promise<AppTvs>;
 
     /**
+     * The televisions of this app the account can reach, by the app's own rules of
+     * who sees what, for the screen that says what each can install.
+     */
+    readonly televisions?: (user: SessionUser) => Promise<readonly AppTelevision[]>;
+
+    /**
      * The servers of this app one account played on lately, newest first and
      * one entry per server, by the same rule `playingNow` uses for which player
      * is which account. Visits that ended at or after `since`, at most `limit`.
@@ -1068,6 +1076,9 @@ export interface AppTvs {
     /** Whether the account may also see TVs found by searching the network. */
     readonly network: boolean;
 }
+
+/** One television an app has; the registry adds the app's name. */
+export type AppTelevision = Omit<OwnTv, "app">;
 
 /** One machine on the local network, as `lanDevices` is asked about it. */
 export interface LanAddress {

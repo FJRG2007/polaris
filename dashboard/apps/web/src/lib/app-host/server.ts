@@ -43,6 +43,7 @@ import type {
     OutsideWeather,
     AppLanDevice,
     AppTvs,
+    AppTelevision,
     LanAddress,
     AppJob,
     AppWidgetDefinition,
@@ -839,6 +840,7 @@ declare module "@polaris/app-host" {
         OutsideWeather: OutsideWeather;
         AppLanDevice: AppLanDevice;
         AppTvs: AppTvs;
+        AppTelevision: AppTelevision;
         LanAddress: LanAddress;
         AppDeckAction: AppDeckAction;
         AppJob: AppJob;

@@ -28,6 +28,8 @@ export const placesExtension: AppExtension = {
 
     tvsOnNetwork: async (viewer) => (await tvLookup()).tvsOnNetwork(viewer),
 
+    televisions: async (user) => (await import("./televisions")).televisions(user),
+
     jobs: () => [
         {
             key: "home-recording",
