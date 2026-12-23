@@ -40,9 +40,7 @@ export function activityAt(row: Pick<Row, "lastMessageAt" | "last">): string {
 
 /** Newest first. Ties broken by id so two rows never swap between renders. */
 export function byActivity(left: Row, right: Row): number {
-    return (
-        activityAt(right).localeCompare(activityAt(left)) || left.id.localeCompare(right.id)
-    );
+    return activityAt(right).localeCompare(activityAt(left)) || left.id.localeCompare(right.id);
 }
 
 /** Pinned first, then newest first - the order of the direct messages. */

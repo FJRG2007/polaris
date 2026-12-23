@@ -113,7 +113,9 @@ const PEER_CHANNEL = "chat-unread";
 /** Whether the server already said the delivery for this frame itself, so the
  *  device has nothing to acknowledge. Absent from a server before it. Pure. */
 export function deliveredByServer(frame: unknown): boolean {
-    return Boolean(frame && typeof frame === "object" && (frame as { delivered?: unknown }).delivered === true);
+    return Boolean(
+        frame && typeof frame === "object" && (frame as { delivered?: unknown }).delivered === true
+    );
 }
 
 export function ChatUnreadProvider({
@@ -221,7 +223,8 @@ export function ChatUnreadProvider({
             // ignores the sender's own messages and anything already marked.
             // A server that said the delivery itself (`delivered`) leaves the
             // device nothing to say.
-            if (owner && !deliveredByServer(frame)) for (const id of arrivedIn(frame)) landed.current.add(id);
+            if (owner && !deliveredByServer(frame))
+                for (const id of arrivedIn(frame)) landed.current.add(id);
             if (timer.current) clearTimeout(timer.current);
             timer.current = setTimeout(
                 () => {
