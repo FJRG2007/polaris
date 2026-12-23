@@ -1157,7 +1157,7 @@ body.support-bar {
     display: flex;
     align-items: center;
     gap: 8px;
-    height: 100vh;
+    height: 100vh; /* enigma:allow-viewport-height (desktop-only window) */
     padding: 0 10px;
     overflow: hidden;
     background: var(--surface);
