@@ -43,7 +43,10 @@ def quad(p0, p1, p2, steps=48):
 def star(cx, cy, size):
     # The mark's geometry from clients/desktop/src/renderer/mark.svg, on a 32 grid.
     k = size / 26.0
-    p = lambda x, y: (cx + (x - 16) * k, cy + (y - 16) * k)
+
+    def p(x, y):
+        return (cx + (x - 16) * k, cy + (y - 16) * k)
+
     pts = []
     pts += quad(p(16, 3), p(17.6, 12.6), p(29, 16))
     pts += quad(p(29, 16), p(17.6, 19.4), p(16, 29))
@@ -72,7 +75,9 @@ def css(color):
     return "#%02x%02x%02x" % color[:3]
 
 def glyph_svg():
-    points = lambda pts: " ".join(f"{x:.2f},{y:.2f}" for x, y in pts)
+    def points(pts):
+        return " ".join(f"{x:.2f},{y:.2f}" for x, y in pts)
+
     x0, y0, x1, y1 = CURSOR
     return "\n".join((
         f'<svg width="{S}" height="{S}" viewBox="0 0 {S} {S}" fill="none" xmlns="http://www.w3.org/2000/svg">',
