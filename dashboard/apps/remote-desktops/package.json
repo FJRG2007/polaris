@@ -212,7 +212,9 @@
             "auditTypes": [],
             "userSettingsAt": null,
             "settingsAt": null,
-            "apiRoutes": [],
+            "apiRoutes": [
+                "/api/apps"
+            ],
             "provides": {
                 "overviewCards": [],
                 "deckActions": [],
