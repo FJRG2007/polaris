@@ -30,6 +30,7 @@ vi.mock("@/lib/deploy/ports-hostd", () => ({
 vi.mock("@/lib/agents/agent-auth", () => ({ authenticateRun: mocks.authenticate }));
 vi.mock("@/lib/agents/agent-run-service", () => ({ markRunStarted: vi.fn() }));
 vi.mock("@/lib/agents/review-gate", () => ({ reviewSettingsFor: mocks.review }));
+vi.mock("@/lib/agents/leftover-containers", () => ({ reapLeftoverContainers: async () => 0 }));
 
 import { startServerRun } from "@/lib/agents/agent-server-executor";
 import { POST } from "@/app/api/agents/github/installation-token/route";
