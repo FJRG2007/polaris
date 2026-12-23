@@ -82,7 +82,8 @@ export function AppearanceCard({
     name,
     hasPhoto,
     hasBanner,
-    initial
+    initial,
+    unlocked = []
 }: {
     userId: string;
     name: string;
@@ -91,6 +92,8 @@ export function AppearanceCard({
     hasPhoto: boolean;
     hasBanner: boolean;
     initial: core.ProfileStyle;
+    /** Year-in-review decorations this account has taken. */
+    unlocked?: readonly string[];
 }) {
     const t = useTranslations("account");
     const tc = useTranslations("common");
@@ -355,7 +358,9 @@ export function AppearanceCard({
                                 status={false}
                             />
                         </Tile>
-                        {core.AVATAR_DECORATIONS.map((decoration) => (
+                        {core.AVATAR_DECORATIONS.filter(
+                            (decoration) => !decoration.earned || unlocked.includes(decoration.id)
+                        ).map((decoration) => (
                             <Tile
                                 key={decoration.id}
                                 chosen={style.decoration === decoration.id}

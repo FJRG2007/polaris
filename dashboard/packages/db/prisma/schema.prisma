@@ -532,6 +532,7 @@ model User {
 
     // The people directory reads accounts a page at a time, oldest first, and
     // resumes after the last one it showed - see `pagination/cursor`.
+    yearRecaps YearRecap[]
     @@index([createdAt, id])
 
     // The @ picker in a large room walks people in name order up to its limit.
@@ -6667,6 +6668,7 @@ model Deployment {
     @@index([deployableType, deployableId, createdAt])
     @@index([targetId])
     // The releases that went live lately, which security scans checks once each.
+    @@index([triggeredById, createdAt])
     @@index([status, createdAt])
 }
 
@@ -12489,6 +12491,7 @@ model ChatMessage {
     @@index([channelId, pinnedAt])
     @@index([authorId])
     // The disappearing-message sweep, oldest first.
+    @@index([authorId, createdAt])
     @@index([expiresAt])
     @@unique([channelId, publishedFromId])
 }
@@ -12818,6 +12821,7 @@ model ChatReaction {
     message ChatMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
 
     @@unique([messageId, userId, emoji])
+    @@index([userId, createdAt])
     @@index([messageId])
 }
 
@@ -13707,6 +13711,8 @@ model UserActivitySettings {
     // Games the desktop app has seen, newest first, so the hide list can name
     // them after they have been closed. Capped where it is written.
     seenGames   String   @default("[]")
+    /// Whether a year in review is made for this account (/year).
+    yearRecap   Boolean  @default(true)
     updatedAt   DateTime @updatedAt
 
     user User @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -24195,4 +24201,21 @@ model ProtectedSite {
     share     PortShare? @relation(fields: [shareId], references: [id], onDelete: SetNull)
 
     @@index([ownerId, hostname])
+}
+
+/// One person's year in review, computed once and kept (lib/recap).
+model YearRecap {
+    userId     String    @db.Uuid
+    year       Int
+    version    Int
+    /// Counts and names only - never anything read out of a message.
+    payload    Json
+    archetype  String
+    /// When they took the type's profile decoration.
+    claimedAt  DateTime?
+    computedAt DateTime  @default(now())
+
+    user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    @@id([userId, year])
 }

@@ -3,10 +3,11 @@
  * along with them.
  *
  * Ordinary OAuth on an application the operator registers in Spotify's developer
- * dashboard. Three scopes, all about playback and nothing else: reading what is
- * playing (`user-read-currently-playing`, `user-read-playback-state`) and
- * starting, seeking and pausing it for "Listen along" (`user-modify-playback-
- * state`). Nothing here reads a library, a playlist or an address.
+ * dashboard. Three scopes about playback: reading what is playing
+ * (`user-read-currently-playing`, `user-read-playback-state`) and starting,
+ * seeking and pausing it for "Listen along" (`user-modify-playback-state`). A
+ * fourth, `user-top-read`, is read only by the year in review and required of no
+ * link. Nothing here reads a library, a playlist or an address.
  *
  * The grant is kept, encrypted by the connection store, because both uses are
  * questions asked later: what is playing changes every few minutes. Spotify's
@@ -36,6 +37,9 @@ export const SPOTIFY_PROVIDER = "spotify";
 const AUTHORIZE = "https://accounts.spotify.com/authorize";
 const TOKEN = "https://accounts.spotify.com/api/token";
 const API = "https://api.spotify.com/v1";
+
+/** Asked for with the rest and required of nobody: only the year in review reads it, and an older link works without. */
+export const SPOTIFY_TOP_SCOPE = "user-top-read";
 
 const SCOPES = [
     "user-read-currently-playing",
@@ -122,7 +126,7 @@ export function spotifyAuthorizeUrl(
     url.searchParams.set("client_id", client.clientId);
     url.searchParams.set("response_type", "code");
     url.searchParams.set("redirect_uri", redirectUri);
-    url.searchParams.set("scope", SCOPES.join(" "));
+    url.searchParams.set("scope", [...SCOPES, SPOTIFY_TOP_SCOPE].join(" "));
     url.searchParams.set("state", state);
     url.searchParams.set("show_dialog", "true");
     return url.toString();

@@ -1664,6 +1664,12 @@
             "pixel": "Píxel"
         },
         "decorations": {
+            "recap-connector": "Constelación",
+            "recap-voice": "Resonancia",
+            "recap-builder": "Despegue",
+            "recap-finisher": "Laurel",
+            "recap-player": "Récord",
+            "recap-explorer": "Brújula",
             "aurora": "Aurora",
             "ember": "Brasa",
             "frost": "Escarcha",

@@ -266,14 +266,37 @@ export interface AvatarDecoration {
     readonly width: number;
     readonly layers: readonly DecorationLayer[];
     readonly glow?: string;
+    /** Worn only by somebody who unlocked it in a year in review; every other one is free. */
+    readonly earned?: boolean;
+}
+
+/** One type's decoration from the year in review: rings and points in its own colors. */
+function recapDecoration(
+    archetype: string,
+    label: string,
+    from: string,
+    to: string,
+    shape: "dot" | "star" | "petal"
+): AvatarDecoration {
+    return {
+        id: `recap-${archetype}`,
+        label,
+        width: 0.095,
+        glow: from,
+        earned: true,
+        layers: [
+            { kind: "ring", at: 0.45, thickness: 0.035, colors: [from, to], opacity: 0.7 },
+            { kind: "arc", at: 0.45, thickness: 0.045, colors: [to, from], sweep: 90, spin: 9 },
+            { kind: "orbit", shape, at: 0.455, size: 0.05, count: 4, colors: ["#ffffff", to], twinkle: 3 }
+        ]
+    };
 }
 
 /**
  * The gallery.
  *
- * Every one of them is free and every one is available to everybody. That is the
- * point of a catalog drawn from parameters: it costs nothing to give away, so
- * there is nothing here to buy, earn or unlock.
+ * Every one of them is free and available to everybody, except the `earned` ones
+ * a year in review unlocks: there is nothing here to buy.
  *
  * The seven ids at the top are the ones profiles already hold, so they keep
  * their names and are only drawn better. An id withdrawn from this list stops
@@ -988,7 +1011,13 @@ export const AVATAR_DECORATIONS: readonly AvatarDecoration[] = [
             }
         ],
         glow: "#e8c26a"
-    }
+    },
+    recapDecoration("connector", "Constellation", "#4f8cff", "#3fd0c9", "dot"),
+    recapDecoration("voice", "Resonance", "#ff6fae", "#a06bff", "dot"),
+    recapDecoration("builder", "Launch", "#ff9a3c", "#ffd166", "star"),
+    recapDecoration("finisher", "Laurel", "#4cc38a", "#c7f464", "petal"),
+    recapDecoration("player", "High score", "#8b5cf6", "#22d3ee", "star"),
+    recapDecoration("explorer", "Compass", "#f4b740", "#ff6b6b", "star")
 ];
 
 /**

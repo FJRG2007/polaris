@@ -19,6 +19,7 @@
 import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
 import { nicknamesFor } from "@/lib/contact-names";
+import { unlockedDecorations } from "@/lib/recap/unlocks";
 
 const COLUMNS = {
     banner: true,
@@ -185,6 +186,11 @@ export async function setProfileStyle(
         effect: input.effect,
         nameStyle: input.nameStyle
     };
+    // A year in review's decoration is worn only by somebody who unlocked it.
+    if (core.decorationOf(style.decoration)?.earned) {
+        const unlocked = await unlockedDecorations(userId);
+        if (!unlocked.includes(style.decoration!)) throw new Error("that decoration has not been unlocked");
+    }
     if (core.styleIsPlain(style)) {
         await prisma.userProfileStyle.deleteMany({ where: { userId } });
         return;
