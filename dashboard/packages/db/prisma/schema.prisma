@@ -9976,7 +9976,7 @@ model AgentRepo {
     codeSecurityScans    CodeSecurityScan[]
     codeSecurityFindings CodeSecurityFinding[]
 
-  @@unique([ownerId, repoFullName])
+    @@unique([ownerId, repoFullName])
     @@index([repoFullName])
     @@index([ownerId])
     @@index([poolId])
