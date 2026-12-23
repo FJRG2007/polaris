@@ -42,6 +42,9 @@ describe("relieveHost", () => {
         load = 56;
         expect(await relieveHost()).toBe(1);
         expect(stopServerRun).toHaveBeenCalledWith("newest");
-        expect(finishAgentRun).toHaveBeenCalledWith("newest", expect.objectContaining({ state: "failed" }));
+        expect(finishAgentRun).toHaveBeenCalledWith(
+            "newest",
+            expect.objectContaining({ state: "failed" })
+        );
     });
 });
