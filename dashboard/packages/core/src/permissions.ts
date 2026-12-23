@@ -292,8 +292,10 @@ export const PERMISSION_META: Readonly<Record<Permission, PermissionMeta>> = {
     "automations.use": { area: "Automations", label: "Make automations that act for you" },
     "automations.secrets": { area: "Automations", label: "Store secrets automations send" },
     // A topic is an address other systems post alerts to. An organization's
-    // topics also need an admin of that organization.
-    "alerts.topics": { area: "Alerts", label: "Receive alerts from other systems" },
+    // topics also need an admin of that organization. Filed under Automations,
+    // the app whose trigger receives them: an area of its own drew a second
+    // Automations group beside the first, with the same logo.
+    "alerts.topics": { area: "Automations", label: "Receive alerts from other systems" },
     // Status pages make Polaris dial addresses somebody typed, from inside the
     // network, and publish what it finds. Admin only, like adding a camera.
     "status.manage": {
