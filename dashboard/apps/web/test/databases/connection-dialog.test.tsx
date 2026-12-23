@@ -38,6 +38,7 @@ vi.mock("@tanstack/react-virtual", () => ({
 
 // The pickers read their servers a page at a time from this action.
 vi.mock("@/app/(app)/server-options-actions", () => ({
+    mayAddServerAction: async () => false,
     listServerOptionsAction: async () => ({
         items: tunnelServers.map((server) => ({
             ...server,

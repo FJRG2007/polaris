@@ -2727,7 +2727,8 @@
         "placeholder": "Choose a server",
         "placeholderMany": "Choose servers",
         "search": "Search by name or address",
-        "empty": "No server matches"
+        "empty": "No server matches",
+        "add": "Add a server"
     },
     "servicePicker": {
         "placeholder": "Choose a service",
