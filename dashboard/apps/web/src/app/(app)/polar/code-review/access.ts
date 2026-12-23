@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import { polarAccessFor } from "@/lib/polar/access";
 import { homePathForUser, requireUser, sessionCan } from "@/lib/session";
 
-export const codeReviewAccess = cache(async () => {
+export const requireCodeReviewAccess = cache(async () => {
     const user = await requireUser();
     if (!(await polarAccessFor(user.id)).use) redirect(await homePathForUser(user));
     const [canRead, canManage] = await Promise.all([

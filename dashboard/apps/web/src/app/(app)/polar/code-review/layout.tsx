@@ -4,7 +4,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import type { Metadata } from "next";
 import { SectionNav } from "./section-nav";
-import { codeReviewAccess } from "./access";
+import { requireCodeReviewAccess } from "./access";
 import { ChevronLeft } from "lucide-react";
 import { cn, settingType } from "@polaris/ui";
 import { getTranslations } from "@/lib/i18n/request";
@@ -18,7 +18,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function CodeReviewLayout({ children }: { children: ReactNode }) {
-    const [, t] = await Promise.all([codeReviewAccess(), getTranslations("polar")]);
+    const [, t] = await Promise.all([requireCodeReviewAccess(), getTranslations("polar")]);
     return (
         // The reviewer's cards are the repository bot's, in its words; the
         // model picker is Polar's and Deploy's.
