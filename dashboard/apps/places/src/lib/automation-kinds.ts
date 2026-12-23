@@ -1862,6 +1862,69 @@ export function autoOffDefinition(
     };
 }
 
+/** A temperature an auto-off can watch: a device and, for a purifier, which of
+ *  its figures. */
+export interface TemperatureSource {
+    readonly deviceId: string;
+    readonly name: string;
+    readonly measure?: "temperature";
+}
+
+/**
+ * The temperatures in reach, the device's own first: the room temperature an
+ * air conditioner reads, a purifier's, and a sensor whose reading is a
+ * temperature (its unit is degrees). Pure.
+ */
+export function temperatureSources(
+    device: Pick<DeviceView, "id" | "kind" | "name" | "reading">,
+    others: readonly Pick<DeviceView, "id" | "kind" | "name" | "reading">[]
+): TemperatureSource[] {
+    const found: TemperatureSource[] = [];
+    const seen = new Set<string>();
+    for (const one of [device, ...others]) {
+        if (seen.has(one.id)) continue;
+        seen.add(one.id);
+        const which = kinds.deviceKind(one.kind);
+        if (which === "climate") found.push({ deviceId: one.id, name: one.name });
+        else if (kinds.isAirKind(which)) found.push({ deviceId: one.id, name: one.name, measure: "temperature" });
+        else if (
+            which === "sensor" &&
+            /°|^\s*(c|f|celsius|fahrenheit)\s*$/i.test(one.reading?.unit ?? "") &&
+            /-?\d/.test(one.reading?.value ?? "")
+        )
+            found.push({ deviceId: one.id, name: one.name });
+    }
+    return found;
+}
+
+/** "Turn it off when the room reaches 22°": one threshold trigger on the
+ *  temperature, one step that turns the device off. A lock has no such plan. */
+export function temperatureOffDefinition(
+    device: Pick<DeviceView, "id" | "kind">,
+    source: { readonly deviceId: string; readonly measure?: "temperature" },
+    direction: "above" | "below",
+    value: number,
+    timeZone: string
+): AutomationDefinition | null {
+    const plan = autoOffPlan(device.kind);
+    if (!plan || plan.do !== "turn-off" || !Number.isFinite(value)) return null;
+    return {
+        timeZone,
+        triggers: [
+            {
+                id: nodeIdOf(),
+                kind: "threshold",
+                deviceId: source.deviceId,
+                direction,
+                value,
+                ...(source.measure ? { measure: source.measure } : {})
+            }
+        ],
+        conditions: { match: "all", groups: [] },
+        actions: [{ id: nodeIdOf(), kind: "device", deviceId: device.id, do: plan.do }]
+    };
+}
+
 /** "On at 07:00, off at 23:00": one time, on, a delay of the difference, off. The
  *  delay is stored, so the "off" still happens if Polaris restarts in between. */
 export function scheduleDefinition(

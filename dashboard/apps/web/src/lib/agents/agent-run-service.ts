@@ -10,9 +10,12 @@
  * caller that is about to hand it to the runtime. Only its hash is stored.
  */
 
+import { notedRunLimit } from "@/lib/polar/compat/run-records";
 import { prisma } from "@polaris/db";
+import { coalescer } from "@/lib/coalesce";
 import { generateToken, hashToken } from "@polaris/core/tokens";
 import { parseGateSteps, type GateStepReport } from "@/lib/agents/agent-gate";
+import { runKeyExpiry } from "@/lib/agents/run-deadline";
 import { noticeRunFinished } from "@/lib/agents/agent-notices";
 import {
     isTerminalRunState,
@@ -193,12 +196,24 @@ export async function createAgentRun(
  * Rotating on every context fetch is deliberate: a run only asks once, so a
  * second fetch means either a retry, in which case the previous value was never
  * used, or something replaying the assertion, in which case the old token stops
- * working.
+ * working. A run that has ended stores none, so its token opens nothing.
  */
 export async function issueRunToken(runId: string): Promise<string> {
     const token = generateToken();
-    await prisma.agentRun.update({ where: { id: runId }, data: { tokenHash: hashToken(token) } });
+    await prisma.agentRun.updateMany({
+        where: { id: runId, state: { in: ["queued", "running"] } },
+        data: { tokenHash: hashToken(token) }
+    });
     return token;
+}
+
+/** Whether a run has not ended yet. */
+export async function isRunOpen(runId: string): Promise<boolean> {
+    return (
+        (await prisma.agentRun.count({
+            where: { id: runId, state: { in: ["queued", "running"] } }
+        })) > 0
+    );
 }
 
 /** Note that the run actually started, and where. */
@@ -241,13 +256,16 @@ export interface FinishRunInput {
  * as the row exists.
  */
 export async function finishAgentRun(runId: string, input: FinishRunInput): Promise<boolean> {
+    // A run the gateway found no plan to spend keeps that reason: what closes
+    // it later only knows it went quiet.
+    const limited = input.state === "failed" && (await notedRunLimit(runId));
     const { count } = await prisma.agentRun.updateMany({
         where: { id: runId, state: { in: ["queued", "running"] } },
         data: {
             state: input.state,
             finishedAt: new Date(),
             tokenHash: null,
-            error: input.error ?? null,
+            ...(limited ? {} : { error: input.error ?? null }),
             result: input.result ?? null,
             // Left alone unless this call knows them: the runtime reports its
             // counts while it works, and the webhook that closes the run after
@@ -261,7 +279,31 @@ export async function finishAgentRun(runId: string, input: FinishRunInput): Prom
     // Only the call that actually closed it tells anybody, so the three that race
     // here are one notice. A cancel is not news: somebody pressed it.
     if (count > 0 && input.state !== "cancelled") await noticeRunFinished(runId, input.state);
+    // The rules check is written again once the run that could write checks is
+    // over, so what it left behind is Polaris's own verdict.
+    if (count > 0) void recheckRules(runId);
+    // A server run that ended frees its slot for the next one waiting. Loaded
+    // here, not imported, because the slots close runs through this function.
+    if (count > 0) {
+        void import("./server-run-slots")
+            .then((slots) => slots.startWaitingServerRuns())
+            .catch(() => undefined);
+    }
     return count > 0;
+}
+
+async function recheckRules(runId: string): Promise<void> {
+    try {
+        const run = await prisma.agentRun.findUnique({
+            where: { id: runId },
+            select: { prNumber: true, repo: { select: { repoFullName: true } } }
+        });
+        if (!run?.prNumber) return;
+        const { enforcePull } = await import("@/lib/rules/enforce");
+        await enforcePull(run.repo.repoFullName, run.prNumber);
+    } catch (error) {
+        console.error(`[rules] run ${runId}: could not check again:`, error);
+    }
 }
 
 /**
@@ -271,16 +313,28 @@ export async function finishAgentRun(runId: string, input: FinishRunInput): Prom
  * or whose container was killed with the box, leaves a row that says "running"
  * for ever. Left alone that is worse than a failure: the screen shows work in
  * progress that stopped hours ago, and the run's callback token stays live.
+ *
+ * A server run counts from its start: one waiting for a slot is not stale.
  */
 export async function sweepStaleRuns(): Promise<number> {
     const cutoff = new Date(Date.now() - RUN_STALE_MS);
     const stale = await prisma.agentRun.findMany({
-        where: { state: { in: ["queued", "running"] }, createdAt: { lt: cutoff } },
-        select: { id: true },
+        where: {
+            state: { in: ["queued", "running"] },
+            OR: [
+                { execution: { not: "server" }, createdAt: { lt: cutoff } },
+                { execution: "server", startedAt: { lt: cutoff } }
+            ]
+        },
+        select: { id: true, execution: true },
         take: 500
     });
     let closed = 0;
     for (const run of stale) {
+        if (run.execution === "server") {
+            const executor = await import("./agent-server-executor");
+            await executor.stopServerRun(run.id);
+        }
         // One at a time and still guarded on the state: a run that reported in
         // between the read and this write keeps its real outcome, and only the
         // write that closed it tells anybody.
@@ -305,34 +359,62 @@ export async function sweepStaleRuns(): Promise<number> {
  *  taken as dead rather than still starting. */
 const SERVER_RUN_GRACE_MS = 60 * 1000;
 
+const closing = coalescer<number>();
+
 /**
  * Close out server runs whose container stopped without reporting.
  *
  * The runtime reports its own end; one that dies on the way up (a refused
  * credential, a failed clone) never does, and its row said "running" for the
  * six hours `sweepStaleRuns` waits. The container is the truth for those: once
- * it has stopped, the run is over, and the last error it printed says why.
+ * it has stopped, the run is over - closed `succeeded` when its log shows it
+ * delivered a result (`finishedCleanly`), `failed` with the last error it
+ * printed otherwise.
+ *
+ * A container still up once the run's model key has expired is hung: it is
+ * stopped and closed the same way, so it cannot hold its slot. Calls that
+ * overlap share one pass, or a second would find the container the first just
+ * removed and close the run without its log.
  */
-export async function closeDeadServerRuns(): Promise<number> {
+export function closeDeadServerRuns(): Promise<number> {
+    return closing.run("server-runs", closeEndedRuns);
+}
+
+async function closeEndedRuns(): Promise<number> {
     const started = await prisma.agentRun.findMany({
         where: {
             state: { in: ["queued", "running"] },
             containerId: { not: null },
-            createdAt: { lt: new Date(Date.now() - SERVER_RUN_GRACE_MS) }
+            startedAt: { lt: new Date(Date.now() - SERVER_RUN_GRACE_MS) }
         },
-        select: { id: true },
+        select: { id: true, startedAt: true },
         take: 100
     });
     if (started.length === 0) return 0;
     const executor = await import("./agent-server-executor");
     let closed = 0;
     for (const run of started) {
-        if (!(await executor.serverRunStopped(run.id))) continue;
-        const cause = executor.lastErrorOf(await executor.serverRunLog(run.id));
+        const container = await executor.serverRunState(run.id);
+        if (container === null || !run.startedAt) continue;
+        const hung = container === "running";
+        if (hung && runKeyExpiry(run.startedAt).getTime() > Date.now()) continue;
+        const log = await executor.serverRunLog(run.id);
+        if (hung) await executor.stopServerRun(run.id);
+        // Nothing reports a server run's end but its container: a GitHub job
+        // has its workflow_run, this has only the log. A run that delivered
+        // its result said so there, and closing it as failed put "Agent run
+        // failed" on the bell under a review that was posted.
+        if (executor.finishedCleanly(log)) {
+            if (await finishAgentRun(run.id, { state: "succeeded" })) closed += 1;
+            continue;
+        }
+        const cause = hung ? executor.markedErrorOf(log) : executor.lastErrorOf(log);
         // i18n-ignore stored with the run and said in the reader's words by lib/agents/words.ts
         const reported = `The run stopped before it reported: ${cause}`;
         // i18n-ignore stored with the run and said in the reader's words by lib/agents/words.ts
-        const unexplained = "The run stopped before it reported. Its log is on the run.";
+        const unexplained = hung
+            ? "The run was still going past its time limit, so Polaris stopped it."
+            : "The run stopped before it reported. Its log is on the run.";
         const finished = await finishAgentRun(run.id, {
             state: "failed",
             error: cause ? reported : unexplained

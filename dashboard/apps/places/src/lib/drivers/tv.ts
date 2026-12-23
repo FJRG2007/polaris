@@ -18,7 +18,13 @@
 import { host } from "@polaris/app-host";
 import type { DeviceAction } from "../device-kinds";
 import { tvCommandSchema, tvProfile, type TvReading } from "../tv-kinds";
-import { DriverError, type Credentials, type DeviceDriver, type DeviceSnapshot } from "./contract";
+import {
+    DriverError,
+    type Credentials,
+    type DeviceDriver,
+    type DeviceSnapshot,
+    type WakeTarget
+} from "./contract";
 
 export const ANDROID_TV = "androidtv";
 export const ROKU_TV = "roku";
@@ -67,7 +73,9 @@ function snapshotOf(read: Awaited<ReturnType<typeof host.tvControl.tvRead>>): De
         muted: read.muted,
         apps: read.apps,
         app: read.app,
-        playing: read.playing
+        playing: read.playing,
+        keys: read.keys,
+        text: read.text
     };
     return {
         externalId: EXTERNAL_ID,
@@ -82,6 +90,40 @@ function snapshotOf(read: Awaited<ReturnType<typeof host.tvControl.tvRead>>): De
         online: true,
         profile: tvProfile(reading)
     };
+}
+
+/** What is said when a TV could not be switched on. */
+export const TV_STAYED_OFF =
+    "The TV did not come on. On the TV, turn on the setting that keeps it on the network in standby (often called Network standby, Quick start or Wake on LAN; on a Roku TV, Fast TV start), then switch it on once with its own remote.";
+
+/** How long, and how often, a woken TV is given to answer. */
+const WAKE_FOR_MS = 25_000;
+const WAKE_EVERY_MS = 3_000;
+
+/** Send the wake packet and the switch-on again until the TV answers. */
+async function wake(targets: readonly WakeTarget[], retry: () => Promise<void>): Promise<void> {
+    const until = Date.now() + WAKE_FOR_MS;
+    while (Date.now() < until) {
+        let sent = false;
+        for (const target of targets) {
+            // Absent on a Polaris older than this app.
+            sent = (await host.tvControl.tvWake?.(target.address, target.mac)) === true || sent;
+        }
+        if (!sent) break;
+        await new Promise((resolve) => setTimeout(resolve, WAKE_EVERY_MS));
+        try {
+            await retry();
+            return;
+        } catch (error) {
+            if (!(error instanceof DriverError) || error.kind !== "unreachable") throw error;
+        }
+    }
+    throw new DriverError(TV_STAYED_OFF, "unreachable");
+}
+
+async function list(protocol: Protocol, credentials: Credentials): Promise<DeviceSnapshot[]> {
+    const target = targetOf(protocol, credentials);
+    return [snapshotOf(await guarded(() => host.tvControl.tvRead(target)))];
 }
 
 async function discovered(protocol: Protocol) {
@@ -104,9 +146,13 @@ async function act(
         }
         if (action === "press" || action === "launch") {
             const parsed = tvCommandSchema.safeParse(command);
-            if (!parsed.success) throw new DriverError("Say which key to press or which app to open.", "refused");
-            if (parsed.data.action === "press") await host.tvControl.tvPress(target, parsed.data.key);
-            else await host.tvControl.tvLaunch(target, parsed.data.app);
+            if (!parsed.success)
+                throw new DriverError("Say which key to press or which app to open.", "refused");
+            if (parsed.data.action === "launch")
+                await host.tvControl.tvLaunch(target, parsed.data.app);
+            else if ("key" in parsed.data) await host.tvControl.tvPress(target, parsed.data.key);
+            else if (host.tvControl.tvText) await host.tvControl.tvText(target, parsed.data.text);
+            else throw new DriverError("Update Polaris to type on a TV.", "refused");
             return;
         }
         throw new DriverError("A TV cannot be told to do that.", "refused");
@@ -123,9 +169,9 @@ function driver(protocol: Protocol, extra: Partial<DeviceDriver> = {}): DeviceDr
             }
             await guarded(() => host.tvControl.tvRead(target));
         },
-        async list(credentials) {
-            return [snapshotOf(await guarded(() => host.tvControl.tvRead(targetOf(protocol, credentials))))];
-        },
+        list: (credentials) => list(protocol, credentials),
+        silentWhenOff: true,
+        wake,
         act: (credentials, _device, action, command) => act(protocol, credentials, action, command),
         discover: () => discovered(protocol),
         ...extra
@@ -147,7 +193,11 @@ export const androidTvDriver: DeviceDriver = driver(ANDROID_TV, {
             const paired = await guarded(() => host.tvControl.tvPairEnd(state.id!, code));
             return {
                 done: true,
-                credentials: { host: targetOf(ANDROID_TV, fields).address, cert: paired.cert, key: paired.key }
+                credentials: {
+                    host: targetOf(ANDROID_TV, fields).address,
+                    cert: paired.cert,
+                    key: paired.key
+                }
             };
         }
     }

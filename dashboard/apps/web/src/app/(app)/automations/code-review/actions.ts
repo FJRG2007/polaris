@@ -32,7 +32,7 @@ import type { PickerModel } from "@/components/model-picker";
 import { syncRepoWorkflow } from "@/lib/agents/agent-workflow";
 import { listCatalogModels } from "@/lib/agents/model-catalog";
 import { firstModelOf } from "@/lib/agents/model-default";
-import { stopServerRun } from "@/lib/agents/agent-server-executor";
+import { cancelServerRun } from "@/lib/agents/server-run-slots";
 import { pickerRepoList, pickerRepoSearch } from "@/lib/github-repo-picker";
 import { finishAgentRun, getAgentRun } from "@/lib/agents/agent-run-service";
 import { modelProviders, providerForModel } from "@/lib/agents/agent-providers";
@@ -110,9 +110,9 @@ const AGENTS_PATH = "/automations/code-review";
 export async function agentModelChoices(): Promise<PickerModel[]> {
     const user = await requirePermission("agents.manage");
     const providers = await providersFor(user.id);
-    const prefixes = modelProviders().filter((provider) => providers.includes(provider.slug)).map(
-        (provider) => provider.modelPrefix
-    );
+    const prefixes = modelProviders()
+        .filter((provider) => providers.includes(provider.slug))
+        .map((provider) => provider.modelPrefix);
     if (prefixes.length === 0) return [];
     const models = await listCatalogModels(prefixes);
     return models.map((model) => ({
@@ -338,7 +338,10 @@ export async function updateRepoConfigAction(
             // Optional so a caller that predates it changes nothing.
             setup: z
                 .object({
-                    script: z.string().max(REPO_SETUP_MAX).transform((value) => value.trim()),
+                    script: z
+                        .string()
+                        .max(REPO_SETUP_MAX)
+                        .transform((value) => value.trim()),
                     required: z.boolean()
                 })
                 .optional(),
@@ -531,9 +534,10 @@ export async function cancelRunAction(input: unknown): Promise<{ error?: string 
 
     // Only the container is ours to stop. A GitHub-scheduled job is canceled at
     // GitHub, and saying so is better than a button that appears to work.
-    if (run.execution === "server") await stopServerRun(run.id);
     // i18n-ignore stored on the run, and said in the reader's words by lib/agents/words
-    await finishAgentRun(run.id, { state: "cancelled", error: "Canceled from Polaris." });
+    const reason = "Canceled from Polaris.";
+    if (run.execution === "server") await cancelServerRun(run.id, reason);
+    else await finishAgentRun(run.id, { state: "cancelled", error: reason });
     revalidatePath(`${AGENTS_PATH}/runs`);
     return {};
 }

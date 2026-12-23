@@ -22,6 +22,7 @@
 import { z } from "zod";
 import { prisma } from "@polaris/db";
 import { authenticateRun } from "@/lib/agents/agent-auth";
+import { PLAN_LIMIT_MESSAGE } from "@/lib/polar/provider-failure";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -79,7 +80,7 @@ export async function PATCH(
     // the caller's own row, which would let a job report another's numbers.
     const row = await prisma.agentRun.findUnique({
         where: { id: caller.runId },
-        select: { githubRunId: true }
+        select: { githubRunId: true, error: true }
     });
     // i18n-ignore read by a machine, not shown to a person
     if (!row) return Response.json({ error: "not that run" }, { status: 404 });
@@ -97,7 +98,10 @@ export async function PATCH(
         ...(parsed.data.model ? { model: parsed.data.model } : {}),
         ...(parsed.data.inputTokens === undefined ? {} : { tokensIn: parsed.data.inputTokens }),
         ...(parsed.data.outputTokens === undefined ? {} : { tokensOut: parsed.data.outputTokens }),
-        ...(parsed.data.failure ? { error: parsed.data.failure } : {}),
+        // The gateway's plan-limit reason says more than the run's own account.
+        ...(parsed.data.failure && !row.error?.startsWith(PLAN_LIMIT_MESSAGE)
+            ? { error: parsed.data.failure }
+            : {}),
         ...(parsed.data.failureKind ? { failureKind: parsed.data.failureKind } : {})
     };
     // The caller's own row, never the path's: the path may legitimately carry

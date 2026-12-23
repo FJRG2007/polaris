@@ -12,7 +12,7 @@ import { joinWithCodeAction } from "./actions";
 import { PublicShell } from "@/components/public-shell";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { JOIN_CODE_LENGTH, normalizeJoinCode } from "@/lib/chat/meeting-invites";
-import { Button, Card, CardBody, CardHeader, CardTitle, Input } from "@polaris/ui";
+import { Button, Card, CardBody, CardHeader, CardTitle, CodeInput } from "@polaris/ui";
 
 export function JoinCodeForm({ signedIn }: { signedIn: boolean }) {
     const t = useTranslations("chat");
@@ -61,19 +61,16 @@ export function JoinCodeForm({ signedIn }: { signedIn: boolean }) {
                                 {t("meetingCode.label")}
                                 <span className="text-danger"> *</span>
                             </span>
-                            <Input
-                                autoFocus
+                            <CodeInput
+                                autoSubmit
+                                length={JOIN_CODE_LENGTH}
+                                alphabet="alphanumeric"
+                                group={3}
                                 value={code}
-                                autoComplete="off"
-                                autoCapitalize="characters"
-                                spellCheck={false}
-                                // Room for the dashes people copy along with it.
-                                maxLength={JOIN_CODE_LENGTH + 4}
-                                placeholder="ABC-DEF-GHJ" // i18n-ignore: the shape of a code
-                                className="font-mono uppercase tracking-wider"
+                                aria-label={t("meetingCode.label")}
                                 aria-invalid={error ? true : undefined}
-                                onChange={(event) => {
-                                    setCode(event.target.value);
+                                onValueChange={(next) => {
+                                    setCode(next);
                                     setError("");
                                 }}
                             />

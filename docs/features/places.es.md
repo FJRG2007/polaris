@@ -125,6 +125,23 @@ automatizaciones; un dispositivo que necesita Thread en vez de Wi-Fi necesita
 un border router de Thread ya en tu red, y la pantalla lo dice por su nombre
 si ninguno responde.
 
+**Abrir mando** en una tele abre su propio mando a pantalla completa, pensado
+para un móvil o una tableta y que se puede guardar en marcadores o añadir a
+una pantalla de inicio. Solo muestra los botones que admite el protocolo de
+esa tele - un pad direccional, un panel táctil, números, teclas de color,
+volumen y canal, texto escrito en el campo que tenga enfocado la tele, y las
+apps que tiene abiertas - con vibración en cada pulsación y atajos de teclado
+cuando está abierto en un ordenador.
+
+Encender una tele que se ha dormido envía antes una señal de activación por la
+red, y luego reintenta encenderla durante un rato antes de rendirse. Si la
+tele sigue sin encenderse, Places dice qué opción hay que activar - suele
+llamarse Network standby, Quick start o Wake on LAN, y Fast TV start en una
+tele Roku - para encenderla una vez a mano y poder manejarla desde aquí a
+partir de entonces. Una tele que deja de responder, por ejemplo al perder la
+corriente, se muestra como apagada en vez de quedarse con lo último que
+informó.
+
 ## Red de casa
 
 **Red de casa** da a tus dispositivos de domótica su propia Wi-Fi, aparte de

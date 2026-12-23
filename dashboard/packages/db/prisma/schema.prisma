@@ -9913,6 +9913,10 @@ model AgentRepo {
     // Which pull requests are reviewed on their own, as stringified JSON in the
     // shape of ReviewSettings. Null, and any null inside it, inherits.
     review        String?
+    // The rules every pull request is held to, as stringified JSON in the
+    // shape of `rulesSchema`. Null is none ever written; `[]` is written and
+    // emptied, which still posts a passing check.
+    rules         String?
     // The tool that reviews every new head of a Code session's pull request
     // in this repository, read-only, in a container of its own: a catalog id
     // from AGENT_CLIS with a headless mode, or null for no reviewer (the
@@ -10595,6 +10599,10 @@ model AgentRun {
     tokenHash   String?
     // Who asked, for a manual run. Null when a webhook did.
     startedById String?  @db.Uuid
+    // Null while a server run waits for a slot - that is the queue. Set when a
+    // slot is claimed, and set again when the run actually starts (its model
+    // key and staleness are timed from this, not createdAt, so a wait for a
+    // slot never counts against either). See docs/notes/server-run-slots.md.
     startedAt   DateTime?
     finishedAt  DateTime?
     // Token counts as reported by the run, for the usage the operator is paying

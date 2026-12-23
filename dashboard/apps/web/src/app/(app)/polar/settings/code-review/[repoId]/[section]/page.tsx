@@ -8,6 +8,8 @@ import type { Metadata } from "next";
 import { loadRepo } from "../repo-data";
 import { notFound } from "next/navigation";
 import { isRepoSection } from "../sections";
+import { RulesSection } from "../sections-rules";
+import { readStoredRules } from "@/lib/rules/store";
 import { getTranslations } from "@/lib/i18n/request";
 import { ModelSection, PermissionsSection, RunsOnSection } from "../sections-run";
 import { KnowledgeSection, ReviewPartSection, ReviewsSection, ScheduleSection } from "../sections-review";
@@ -55,6 +57,8 @@ export default async function Page({
                     intro={t("repoPage.intros.checks")}
                 />
             );
+        case "rules":
+            return <RulesSection {...props} stored={await readStoredRules(repo.id)} />;
         case "knowledge":
             return <KnowledgeSection {...props} />;
         case "schedule":

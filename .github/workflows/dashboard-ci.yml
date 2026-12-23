@@ -301,10 +301,23 @@ jobs:
           CHAT_PATHS: '^(dashboard/apps/web/src/lib/chat/|dashboard/apps/web/src/app/\(app\)/chat/|dashboard/packages/chat-crypto/|dashboard/packages/core-rs/src/mls-store\.ts$|dashboard/packages/auth/src/|dashboard/apps/web/test/e2e/chat-e2ee/|dashboard/apps/web/src/components/device-key-handover\.tsx$|dashboard/apps/web/src/app/\(app\)/account/security/device-trust-card\.tsx$|\.github/workflows/chat-e2ee-e2e\.yml$)'
         run: |
           selection="$RUNNER_TEMP/affected-tests.json"
+          # A pull request is measured from its own base when the last recorded
+          # pass is older than that: everything merged to the base since was
+          # tested where it landed, and counting it as this branch's ran the
+          # whole suite on every open pull request each time main changed a file
+          # every test loads (this workflow, a root config). A recorded pass newer
+          # than the base - this branch's own last push - is the closer one and
+          # wins. A base this checkout does not hold fails the ancestry check and
+          # keeps the record (or, with none, fails the selection, which runs all);
+          # never fetched lazily, which on this partial clone waits on the network.
+          from=$BASE
+          if [ -n "$PR_BASE" ]; then
+            if [ -z "$from" ] || GIT_NO_LAZY_FETCH=1 git merge-base --is-ancestor "$from" "$PR_BASE" 2>/dev/null; then from=$PR_BASE; fi
+          fi
           if [ "$RUN_WEB" != true ]; then
             echo '{"mode":"none","reason":"","tests":[],"total":0}' > "$selection"
-          elif [ -n "$BASE" ]; then
-            node .github/scripts/affected-tests.mjs select "$BASE" HEAD > "$selection"
+          elif [ -n "$from" ]; then
+            node .github/scripts/affected-tests.mjs select "$from" HEAD > "$selection"
           else
             echo '{"mode":"full","reason":"no commit before this one has a recorded pass of the web suite","tests":[],"total":0}' > "$selection"
           fi

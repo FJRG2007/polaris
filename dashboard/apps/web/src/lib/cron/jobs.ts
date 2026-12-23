@@ -85,6 +85,8 @@ import { sweepCodexTurnEnds } from "@/lib/agents/codex-turn-failures";
 import { advanceActiveRuns } from "@/lib/agents/orchestration-service";
 import { syncTaskItems } from "@/lib/agents/task-items";
 import { reapLeftoverContainers, reapPoolLeftovers } from "@/lib/agents/leftover-containers";
+import { closeDeadServerRuns } from "@/lib/agents/agent-run-service";
+import { startWaitingServerRuns } from "@/lib/agents/server-run-slots";
 import { sweepSpares } from "@/lib/agents/session-spares";
 import { pollPullFacts } from "@/lib/agents/session-pr-facts";
 import { sweepReviews } from "@/lib/agents/session-reviewer-service";
@@ -1192,6 +1194,13 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         run: evaluateAlarms
     },
     {
+        key: "agent-pressure",
+        everyMs: MINUTE,
+        // Leased so two processes do not each stop a run for the same minute.
+        leaseMs: 2 * MINUTE,
+        run: async () => (await import("@/lib/agents/run-admission")).relieveHost()
+    },
+    {
         key: "private-networks",
         // Ten minutes. An update recreates the edge without its attachments to the
         // private networks, and until this runs a service with its port closed in
@@ -1433,6 +1442,11 @@ async function sweepAgentLeftovers(): Promise<void> {
     // Sessions that never came up, ended with the reason (BUG-0279).
     await sweepStalledStarts().catch(() => 0);
     await sweepExpiredSignins().catch(() => 0);
+    // Server runs whose container stopped, closed with what their log says,
+    // then the waiting ones started into the slots that freed - also when no
+    // webhook arrives to do it.
+    await closeDeadServerRuns().catch(() => 0);
+    await startWaitingServerRuns().catch(() => 0);
     // After both: what they ended in this pass is inside its grace and waits for
     // the next one; what an earlier pass or a Stop failed to take down goes now.
     await reapLeftoverContainers().catch(() => 0);

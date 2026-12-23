@@ -71,7 +71,9 @@ function decodeSegment(segment: string): unknown {
  * 401 either way, and distinguishing "bad signature" from "expired" for an
  * unauthenticated caller only tells an attacker which half to fix.
  */
-export async function verifyGithubOidc(token: string): Promise<{ repository: string; runId: string | null } | null> {
+export async function verifyGithubOidc(
+    token: string
+): Promise<{ repository: string; runId: string | null } | null> {
     const parts = token.split(".");
     if (parts.length !== 3) return null;
     const [headerPart, payloadPart, signaturePart] = parts as [string, string, string];
@@ -100,7 +102,8 @@ export async function verifyGithubOidc(token: string): Promise<{ repository: str
     // A key that is not in the cached set may be one GitHub has just rotated in,
     // so a miss re-reads the set once before giving up.
     let jwk = (await fetchJwks()).find((key) => (key as { kid?: string }).kid === header.kid);
-    if (!jwk) jwk = (await fetchJwks(true)).find((key) => (key as { kid?: string }).kid === header.kid);
+    if (!jwk)
+        jwk = (await fetchJwks(true)).find((key) => (key as { kid?: string }).kid === header.kid);
     if (!jwk) return null;
 
     let verified = false;
@@ -114,7 +117,10 @@ export async function verifyGithubOidc(token: string): Promise<{ repository: str
     }
     if (!verified) return null;
 
-    return { repository: claims.repository, runId: typeof claims.run_id === "string" ? claims.run_id : null };
+    return {
+        repository: claims.repository,
+        runId: typeof claims.run_id === "string" ? claims.run_id : null
+    };
 }
 
 /** The run a caller turned out to be, with everything a route needs about it. */
@@ -145,7 +151,10 @@ export interface AuthenticatedRun {
  * workflow in a repository somebody else enabled from reading a run of ours.
  */
 export async function authenticateRun(headers: Headers): Promise<AuthenticatedRun | null> {
-    const bearer = headers.get("authorization")?.replace(/^Bearer\s+/i, "").trim();
+    const bearer = headers
+        .get("authorization")
+        ?.replace(/^Bearer\s+/i, "")
+        .trim();
 
     // The runtime presents its credential two ways depending on the call: the run
     // token on most of them, and the OIDC assertion directly as the bearer when it
@@ -209,7 +218,10 @@ async function runByToken(token: string): Promise<AuthenticatedRun | null> {
  * so it gets nothing - and then fails saying this repository is not enabled,
  * rather than being handed a context and the operator's provider keys.
  */
-async function runForRepository(repoFullName: string, githubRunId: string | null): Promise<AuthenticatedRun | null> {
+async function runForRepository(
+    repoFullName: string,
+    githubRunId: string | null
+): Promise<AuthenticatedRun | null> {
     const open = { repo: { repoFullName, enabled: true }, state: { in: ["queued", "running"] } };
     const select = {
         id: true,
@@ -225,7 +237,7 @@ async function runForRepository(repoFullName: string, githubRunId: string | null
     const row =
         claimed ??
         (await prisma.agentRun.findFirst({
-            where: { ...open, githubRunId: null },
+            where: { ...open, githubRunId: null, execution: { not: "server" } },
             orderBy: { createdAt: "asc" },
             select
         }));

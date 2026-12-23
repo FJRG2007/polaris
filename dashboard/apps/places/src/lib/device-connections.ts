@@ -156,6 +156,9 @@ export interface ConnectionPairing {
      * typed rides in the state of the one `poll` that answers it.
      */
     readonly kind: "qr" | "press" | "code";
+    /** For a `code` pairing whose code has a known shape, shown by the device
+     *  on its own screen rather than emailed: drawn as one box a character. */
+    readonly screenCode?: { readonly length: number; readonly alphabet: "digits" | "hex" };
     /** How often the dialog asks whether it has happened. */
     readonly pollMs: number;
     /** How long one attempt is waited on before the dialog stops asking and
@@ -773,7 +776,15 @@ export const DEVICE_CONNECTIONS: readonly DeviceConnection[] = [
         brand: "Google TV",
         recommended: true,
         logo: "googletv",
-        soldAs: ["Android TV", "TCL", "Sony Bravia", "Philips TV", "Xiaomi TV", "Hisense", "Nvidia Shield"],
+        soldAs: [
+            "Android TV",
+            "TCL",
+            "Sony Bravia",
+            "Philips TV",
+            "Xiaomi TV",
+            "Hisense",
+            "Nvidia Shield"
+        ],
         apps: ["Android TV Remote"],
         label: en("connections.androidtv.label"),
         reach: "same-network",
@@ -792,10 +803,24 @@ export const DEVICE_CONNECTIONS: readonly DeviceConnection[] = [
         ],
         // The code is on the TV's screen from the moment the attempt starts and
         // is typed once; nothing is polled before it is.
-        pairing: { kind: "code", pollMs: 3_000, lifetimeMs: 300_000 },
+        pairing: {
+            kind: "code",
+            screenCode: { length: 6, alphabet: "hex" },
+            pollMs: 3_000,
+            lifetimeMs: 300_000
+        },
         kinds: ["tv"],
         discovery: true,
-        search: ["tv", "television", "tcl", "google tv", "android tv", "remote", "smart tv", "chromecast"]
+        search: [
+            "tv",
+            "television",
+            "tcl",
+            "google tv",
+            "android tv",
+            "remote",
+            "smart tv",
+            "chromecast"
+        ]
     },
     {
         id: "roku",

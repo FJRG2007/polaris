@@ -14,19 +14,19 @@ import { effectiveExecution } from "@/lib/agents/actions-queue";
 import { prisma } from "@polaris/db";
 import { appBaseUrl, publicAppUrl } from "@/lib/domain-service";
 import { githubAppInstallationToken } from "@/lib/github-service";
-import { startServerRun } from "@/lib/agents/agent-server-executor";
+import { withDeadline } from "@/lib/agents/session-start-deadline";
+import { startWaitingServerRuns } from "@/lib/agents/server-run-slots";
 import { createAgentRun, finishAgentRun } from "@/lib/agents/agent-run-service";
 import { resolveRepoModel } from "@/lib/agents/repo-model-resolve";
 import { isInstanceModel } from "@/lib/agents/repo-model";
 import { checkUsageLimits } from "@/lib/agents/agent-usage-limits";
 import { pauseStops, readAgentPause } from "@/lib/agents/agent-pause";
 import { AGENT_WORKFLOW_PATH, type AgentExecution, type AgentTrigger } from "@polaris/core";
-import {
-    installWorkflow,
-    renderWorkflow,
-    resolveRunsOn,
-    TIMEOUT_MINUTES
-} from "@/lib/agents/agent-workflow";
+import { TIMEOUT_MINUTES } from "@/lib/agents/run-deadline";
+import { installWorkflow, renderWorkflow, resolveRunsOn } from "@/lib/agents/agent-workflow";
+
+/** How long somebody starting a run by hand waits to hear that it could not. */
+const START_ANSWER_MS = 5 * 1000;
 
 export interface DispatchInput {
     /** The enabled repository row. */
@@ -105,9 +105,11 @@ export async function dispatchRun(input: DispatchInput): Promise<DispatchResult>
     // Refused here, in words, rather than as a job that starts and cannot connect.
     if (isInstanceModel(model) && execution === "actions" && !(await publicAppUrl())) {
         // i18n-ignore stored with the run and said in the reader's words by lib/agents/words.ts
-        return { error: "This model runs through Polaris, and GitHub's runners cannot reach this Polaris from the internet. Pick a model from an API key, or run this repository on your own runners." };
+        const error =
+            "This model runs through Polaris, and GitHub's runners cannot reach this Polaris from the internet. Pick a model from an API key, or run this repository on your own runners.";
+        return { error };
     }
-    const { id: runId, token } = await createAgentRun({
+    const { id: runId } = await createAgentRun({
         repoId: input.repo.id,
         trigger: input.trigger,
         execution,
@@ -124,12 +126,18 @@ export async function dispatchRun(input: DispatchInput): Promise<DispatchResult>
 
     try {
         if (execution === "server") {
-            await startServerRun({
-                runId,
-                runToken: token,
-                repoFullName: input.repo.repoFullName,
-                prompt: input.prompt
-            });
+            // Queued until a slot is free; it may start now, or when one ends.
+            // A start that failed closes the run with its reason, which somebody
+            // starting one by hand is told when it comes quickly.
+            const start = (await startWaitingServerRuns()).get(runId);
+            if (start && input.trigger === "manual") {
+                const error = await withDeadline(
+                    start,
+                    START_ANSWER_MS,
+                    () => new Error("Still starting")
+                ).catch(() => null);
+                if (error) return { runId, error };
+            }
         } else {
             await dispatchWorkflow({ ...input, runId, execution });
         }

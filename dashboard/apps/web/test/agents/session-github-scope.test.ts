@@ -131,3 +131,37 @@ describe("the boot script and GitHub", () => {
         expect(commands.SESSION_SETUP).toContain("POLARIS_GIT_CREDENTIAL ");
     });
 });
+
+describe("what a run's token may reach", () => {
+    it("names the run's one repository, and its check and workflow writes", () => {
+        expect(scoping.repositoryScope("Acme/site", scoping.AGENT_RUN_PERMISSIONS)).toEqual({
+            owner: "Acme",
+            scope: {
+                repositories: ["site"],
+                permissions: {
+                    contents: "write",
+                    issues: "write",
+                    pull_requests: "write",
+                    actions: "read",
+                    checks: "write",
+                    workflows: "write"
+                }
+            }
+        });
+    });
+
+    it("asks only for what the installation was granted, so GitHub does not refuse the token", () => {
+        const granted = { contents: "write", issues: "read", checks: "write", metadata: "read" };
+        expect(scoping.withinGrant(scoping.AGENT_RUN_PERMISSIONS, granted)).toEqual({
+            contents: "write",
+            issues: "read",
+            checks: "write"
+        });
+    });
+
+    it("never turns a narrowed request into an empty one, which GitHub reads as everything", () => {
+        expect(scoping.withinGrant({ contents: "read" }, { metadata: "read" })).toEqual({ contents: "read" });
+        expect(scoping.withinGrant({ contents: "read" }, {})).toEqual({ contents: "read" });
+        expect(scoping.withinGrant({ contents: "read" }, undefined)).toEqual({ contents: "read" });
+    });
+});

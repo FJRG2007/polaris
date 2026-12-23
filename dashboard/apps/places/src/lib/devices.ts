@@ -548,6 +548,10 @@ export async function actOnDevice(
         throw new HomeError(caught.message);
     }
 
+    // A remote's key changes nothing that is stored, and a history row per
+    // arrow would bury everything that did happen to the TV.
+    if (action === "press") return toView(device);
+
     // Where the make keeps a log of its own, the entry comes from there on the
     // next sync - which is better, because it says what the device did rather
     // than what it was told. Where it does not, this is the only record there
@@ -603,7 +607,12 @@ export async function actOnDevice(
     await tellAutomations(installedAppId, [row, ...unit]);
     const acted = toView(row);
     live.announceDevices(installedAppId, [acted, ...unit.map(toView)]);
-    await followUp(installedAppId, accountId, device.id, action === "unlatch" || action === "unlock");
+    await followUp(
+        installedAppId,
+        accountId,
+        device.id,
+        action === "unlatch" || action === "unlock"
+    );
     if (options.mirror !== false) await mirrorLight(installedAppId, toView(device), acted);
     return acted;
 }
@@ -681,7 +690,9 @@ function mirrorSynced(
     before: ReadonlyMap<string, Pick<DeviceRow, "state" | "light">>,
     read: readonly DeviceRow[]
 ): void {
-    const changed = read.filter((row) => before.has(row.id) && kinds.deviceKind(row.kind) === "light");
+    const changed = read.filter(
+        (row) => before.has(row.id) && kinds.deviceKind(row.kind) === "light"
+    );
     if (changed.length === 0) return;
     void (async () => {
         for (const row of changed) {
@@ -794,9 +805,52 @@ export function overtaken(stateAt: Date | null, listedFrom: Date): boolean {
 }
 
 /** A reading with what a command sets left out, so the newer state stands. */
-export function withoutState<T extends Record<string, unknown>>(reading: T): Omit<T, "state" | "light" | "climate" | "air" | "appliance" | "doorState" | "stateAt"> {
-    const { state: _state, light: _light, climate: _climate, air: _air, appliance: _appliance, doorState: _door, stateAt: _at, ...rest } = reading;
+export function withoutState<T extends Record<string, unknown>>(
+    reading: T
+): Omit<T, "state" | "light" | "climate" | "air" | "appliance" | "doorState" | "stateAt"> {
+    const {
+        state: _state,
+        light: _light,
+        climate: _climate,
+        air: _air,
+        appliance: _appliance,
+        doorState: _door,
+        stateAt: _at,
+        ...rest
+    } = reading;
     return rest;
+}
+
+/** How long a device has to have been silent before it is written as off. */
+const SILENT_FOR_MS = 15_000;
+
+/**
+ * The devices of an account that stop answering when they are switched off,
+ * written as off. Called from the second missed read in a row, which the
+ * account's stored status tells, so one dropped read runs no automation and a
+ * restart forgets nothing. A device read or commanded moments ago is left alone.
+ */
+async function writeSilentAsOff(installedAppId: string, accountId: string): Promise<void> {
+    const silent = {
+        accountId,
+        goneAt: null,
+        state: { not: "off" },
+        OR: [{ stateAt: null }, { stateAt: { lt: new Date(Date.now() - SILENT_FOR_MS) } }]
+    };
+    const held = await prisma.placeDevice.findMany({ where: silent, select: { id: true } });
+    if (held.length === 0) return;
+    const ids = held.map((row) => row.id);
+    const stateAt = new Date();
+    await prisma.placeDevice.updateMany({
+        where: { ...silent, id: { in: ids } },
+        data: { state: "off", stateAt }
+    });
+    const rows = await prisma.placeDevice.findMany({
+        where: { id: { in: ids }, state: "off", stateAt },
+        select: DEVICE_FIELDS
+    });
+    live.announceDevices(installedAppId, rows.map(toView), []);
+    await tellAutomations(installedAppId, rows);
 }
 
 async function syncAccount(
@@ -994,6 +1048,12 @@ async function syncAccount(
         return snapshots.length;
     } catch (caught) {
         if (caught instanceof DriverError) {
+            if (
+                driver.silentWhenOff &&
+                caught.kind === "unreachable" &&
+                view.status === "unreachable"
+            )
+                await writeSilentAsOff(installedAppId, accountId);
             await accounts.accountFailed(accountId, caught);
             throw new HomeError(caught.message);
         }

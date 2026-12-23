@@ -168,6 +168,7 @@ export * from "./enigma.js";
 export * from "./subagent-models.js";
 export * from "./review.js";
 export * from "./code-review-prefs.js";
+export * from "./review-rules.js";
 export * from "./trackers.js";
 export * from "./waf-rules.js";
 export * from "./account-access-rules.js";
