@@ -146,7 +146,7 @@ function Receipt({ context, months }: { context: SlideContext; months: readonly 
                             className="w-full rounded-t bg-white/80"
                             style={{ height: `${(count / top) * 100}%` }}
                         />
-                        <span aria-hidden className="text-[10px] text-white/60">
+                        <span aria-hidden className="max-w-full truncate text-xs text-white/60">
                             {month.format(date)}
                         </span>
                         <span className="sr-only">{label}</span>

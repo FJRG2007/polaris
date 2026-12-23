@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { Button } from "@polaris/ui";
-import { Sparkles, X } from "lucide-react";
+import { CalendarHeart, X } from "lucide-react";
 import { useEffect, useState } from "react";
 
 export function YearBannerStrip({
@@ -29,7 +29,7 @@ export function YearBannerStrip({
     if (!shown) return null;
     return (
         <div className="flex min-w-0 flex-wrap items-center gap-3 rounded-lg border border-border bg-background px-4 py-2.5">
-            <Sparkles className="size-4 shrink-0" aria-hidden />
+            <CalendarHeart className="size-4 shrink-0" aria-hidden />
             <p className="min-w-0 flex-1 basis-40 truncate text-sm font-medium" title={title}>
                 {title}
             </p>

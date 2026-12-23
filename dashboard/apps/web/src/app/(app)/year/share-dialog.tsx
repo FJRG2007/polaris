@@ -99,7 +99,7 @@ export function ShareDialog({ card, onClose }: { card: CardContent; onClose: () 
                 </ui.DialogHeader>
                 <div className="flex min-w-0 flex-col gap-4">
                     {picture ? (
-                        <img
+                        <img // enigma:allow-raw-img - a canvas-drawn File behind an object URL, which the image component cannot load
                             src={picture.url}
                             alt={t("share.alt")}
                             className="mx-auto max-h-[40vh] rounded-lg"
