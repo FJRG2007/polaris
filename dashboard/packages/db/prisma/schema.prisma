@@ -33,6 +33,7 @@ datasource db {
 
 model User {
     pushSubscriptions PushSubscription[]
+    placeFavorites    PlaceFavorite[]
     protectedSites    ProtectedSite[]
     modelMarketPicks  ModelMarketPick[]
     remoteNetworkPaths RemoteNetworkPath[]
@@ -14386,6 +14387,25 @@ model PlaceDeviceLabel {
 // it, as every room carried before floors were rows of their own, so a build
 // that reads only the name still reads the right one. Deleting a room leaves
 // its devices at the place, in no room.
+// A device, camera, UPS or NAS somebody keeps at the front of their own
+// devices screen. Per account: one person's favorites are not the household's.
+model PlaceFavorite {
+    userId         String @db.Uuid
+    // The Home install this belongs to, per the InstalledApp precedent of not
+    // linking installs by foreign key.
+    installedAppId String @db.Uuid
+    /// `<kind>:<id>` - device, camera, ups or nas. Not a foreign key, since it
+    /// names one of several tables.
+    target         String
+
+    createdAt DateTime @default(now())
+
+    user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    @@id([userId, installedAppId, target])
+    @@index([installedAppId])
+}
+
 model PlaceRoom {
     id             String  @id @default(uuid(7)) @db.Uuid
     // The Home install this belongs to, per the InstalledApp precedent of not

@@ -150,6 +150,14 @@ export async function replaceDevice(
             data: { subjectId: next.id }
         });
         await moveHistory(tx, old.id, next.id);
+        // Whoever kept the old one at the front keeps the new one there; whoever
+        // had both ends up with one.
+        const [from, to] = [`device:${old.id}`, `device:${next.id}`];
+        await tx.placeFavorite.updateMany({
+            where: { target: from, user: { placeFavorites: { none: { target: to } } } },
+            data: { target: to }
+        });
+        await tx.placeFavorite.deleteMany({ where: { target: from } });
         await tx.placeDevice.delete({ where: { id: old.id } });
     });
     // Nothing is left pointing at the old one, but a grant made while this ran

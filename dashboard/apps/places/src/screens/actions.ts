@@ -110,6 +110,7 @@ import type {
 } from "../lib/drivers/contract";
 import { placesRefusalText } from "../lib/refusal-text";
 import { guard } from "../lib/action-guard";
+import * as favorites from "../lib/favorites";
 import { connectionWords } from "../lib/device-connections";
 
 const { requireUser } = host.session;
@@ -1756,6 +1757,29 @@ export async function liveCamerasAction(): Promise<{ live?: string[]; error?: st
 // is `home.manage`. Every operation is written to the audit log as well as to the
 // door's own history, because "who opened the office at 03:00" has to be
 // answerable from Polaris' own side too, and the door's history is the vendor's.
+
+const favoriteSchema = zod.object({
+    key: zod.string().regex(/^(device|camera|ups|nas):[0-9a-zA-Z-]{1,64}$/),
+    favorite: zod.boolean()
+});
+
+/** This person's own favorites on the devices screen. */
+export async function listFavoritesAction(): Promise<{ keys?: string[]; error?: string }> {
+    const { user, install } = await requireHomeShared();
+    const result = await guard(() => favorites.listFavorites(user.id, install.id));
+    return result.error ? { error: result.error } : { keys: result.value };
+}
+
+/** Keep, or stop keeping, something at the front of this person's own screen.
+ *  Theirs alone, so a visitor may do it to what they were lent. */
+export async function setFavoriteAction(input: unknown): Promise<{ error?: string }> {
+    const { user, install } = await requireHomeShared();
+    const parsed = favoriteSchema.safeParse(input);
+    if (!parsed.success) return { error: await schemaSay(undefined, "actions.checkDetails") };
+    const { key, favorite } = parsed.data;
+    const result = await guard(() => favorites.setFavorite(user.id, install.id, key, favorite));
+    return result.error ? { error: result.error } : {};
+}
 
 /** The devices at this place, and how the accounts they are on are doing. */
 export async function listDevicesAction(): Promise<{

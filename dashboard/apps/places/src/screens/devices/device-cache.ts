@@ -23,6 +23,8 @@ const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 export interface CachedDevices {
     readonly devices: DeviceView[];
     readonly accounts: DeviceAccountView[];
+    /** Absent from a copy kept before favorites. */
+    readonly favorites?: string[];
 }
 
 function hasIds(value: unknown): value is { id: string }[] {
@@ -42,12 +44,20 @@ export function readCachedDevices(key: string): CachedDevices | null {
     try {
         const raw = window.localStorage.getItem(PREFIX + key);
         if (!raw) return null;
-        const parsed = JSON.parse(raw) as { at?: unknown; devices?: unknown; accounts?: unknown };
+        const parsed = JSON.parse(raw) as {
+            at?: unknown;
+            devices?: unknown;
+            accounts?: unknown;
+            favorites?: unknown;
+        };
         if (typeof parsed.at !== "number" || Date.now() - parsed.at > MAX_AGE_MS) return null;
         if (!hasIds(parsed.devices) || !hasIds(parsed.accounts)) return null;
         return {
             devices: parsed.devices as unknown as DeviceView[],
-            accounts: parsed.accounts as unknown as DeviceAccountView[]
+            accounts: parsed.accounts as unknown as DeviceAccountView[],
+            favorites: Array.isArray(parsed.favorites)
+                ? parsed.favorites.filter((key): key is string => typeof key === "string")
+                : undefined
         };
     } catch {
         return null;

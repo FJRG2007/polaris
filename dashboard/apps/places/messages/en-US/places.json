@@ -2197,6 +2197,21 @@
             }
         }
     },
+    "deviceCards": {
+        "favorites": "Favorites",
+        "unassigned": "Unassigned",
+        "addFavorite": "Add to favorites",
+        "removeFavorite": "Remove from favorites",
+        "tabs": "Rooms",
+        "pick": "Pick a room",
+        "emptyFavorites": "No favorites yet",
+        "emptyFavoritesBody": "Add a device from its menu.",
+        "emptyRoom": "Nothing in this room",
+        "emptyRoomBody": "Move a device here from its menu.",
+        "backlight": "Backlight",
+        "allName": "Turn all of {name} on or off",
+        "channelName": "Turn {channel} of {name} on or off"
+    },
     "devicesView": {
         "accounts": "Accounts",
         "noAccountsManage": "Connect a maker's account, a bridge or a hub to bring its devices in.",

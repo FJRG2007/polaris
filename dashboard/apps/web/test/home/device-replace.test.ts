@@ -55,6 +55,10 @@ const tx = {
             createdLabels.push(...data);
         }
     },
+    placeFavorite: {
+        updateMany: async () => undefined,
+        deleteMany: async () => undefined
+    },
     accessGrant: {
         updateMany: async ({ where, data }: Row) => {
             for (const grant of grants)
