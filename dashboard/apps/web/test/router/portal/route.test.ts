@@ -14,6 +14,7 @@ const state = vi.hoisted(() => ({
     refusal: null as string | null,
     view: true,
     access: "anyone",
+    remembered: null as string | null,
     account: "in" as "in" | "code"
 }));
 
@@ -34,6 +35,7 @@ vi.mock("@/lib/router/portal/service", () => {
     return {
         PortalRefusal,
         sweepPortals: async () => undefined,
+        rememberedEntry: async () => state.remembered,
         portalView: async () =>
             state.view
                 ? {
@@ -92,6 +94,7 @@ beforeEach(() => {
     state.view = true;
     state.access = "anyone";
     state.account = "in";
+    state.remembered = null;
 });
 
 describe("who may reach the page", () => {
@@ -126,6 +129,29 @@ describe("who may reach the page", () => {
         expect((await get(`r=${ROUTER}&n=../x`)).status).toBe(404);
         state.view = false;
         expect((await get(`r=${ROUTER}&n=guest1`)).status).toBe(404);
+    });
+});
+
+describe("a device that signed in before", () => {
+    const get = (extra = "") =>
+        route.GET(
+            new Request(`http://x/guest-portal?r=${ROUTER}&n=guest1&mac=aa:bb:cc:00:11:22${extra}`, {
+                headers: headers()
+            })
+        );
+
+    it("is sent to the router's login with no page", async () => {
+        state.remembered = "http://10.99.20.1/login?username=g-1&password=x";
+        const answer = await get();
+        expect(answer.status).toBe(303);
+        expect(answer.headers.get("location")).toBe(state.remembered);
+    });
+
+    it("gets the page when the router came back with an error, so they never loop", async () => {
+        state.remembered = "http://10.99.20.1/login?username=g-1&password=x";
+        const answer = await get("&e=1");
+        expect(answer.status).toBe(200);
+        expect(answer.headers.get("location")).toBeNull();
     });
 });
 

@@ -22,6 +22,7 @@ import {
     portalView,
     redeemVoucher,
     registerGuest,
+    rememberedEntry,
     sweepPortals
 } from "@/lib/router/portal/service";
 import { attemptLimits } from "@/lib/router/portal/vouchers";
@@ -47,22 +48,29 @@ function guestSource(headers: Headers): string | null {
 const notFound = () => new NextResponse(null, { status: 404, headers: { "cache-control": "no-store" } });
 
 export async function GET(request: Request): Promise<Response> {
-    if (!guestSource(request.headers)) return notFound();
+    const source = guestSource(request.headers);
+    if (!source) return notFound();
     const query = new URL(request.url).searchParams;
     const ref = refSchema.safeParse({ r: query.get("r"), n: query.get("n") });
     if (!ref.success) return notFound();
     const view = await portalView(ref.data.r, ref.data.n);
     if (!view) return notFound();
     void sweepPortals().catch(() => undefined);
+    const mac = normalizeMac(query.get("mac") ?? "");
+    const dst = normalizeDestination(query.get("dst") ?? "");
+    // The router came back with an error: show the page, or the two would loop.
+    const failed = query.get("e") === "1";
+    const to = failed ? null : await rememberedEntry(ref.data, { mac, address: source, dst });
+    if (to) return new NextResponse(null, { status: 303, headers: { ...HEADERS, location: to } });
     return new NextResponse(
         renderPortalPage({
             language: portalLanguage(request.headers.get("accept-language")),
             name: view.name,
             config: view.config,
             ref: ref.data,
-            mac: normalizeMac(query.get("mac") ?? ""),
-            dst: normalizeDestination(query.get("dst") ?? ""),
-            problem: query.get("e") === "1" ? "refused" : null
+            mac,
+            dst,
+            problem: failed ? "refused" : null
         }),
         { headers: HEADERS }
     );

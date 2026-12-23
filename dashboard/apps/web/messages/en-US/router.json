@@ -1339,8 +1339,8 @@
             "accounts": "Only accounts of this Polaris"
         },
         "accessHints": {
-            "anyone": "Guests give a name and an email or phone.",
-            "accounts": "Guests sign in with their account email and password, and a code when their account asks for one. Passkeys do not work on the portal page."
+            "anyone": "Guests give a name and email or phone, or sign in with their account.",
+            "accounts": "Everyone signs in with their account: email, password, and a code if asked. Passkeys do not work there. A device already signed in gets back on unasked."
         },
         "sessionNoEnd": "No end: whoever registers stays online until you remove them.",
         "custom": {

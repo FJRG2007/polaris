@@ -26,8 +26,30 @@ describe("anyone", () => {
         expect(html).toContain('name="action" value="register"');
         expect(html).toContain('name="name"');
         expect(html).toContain('name="contact"');
-        expect(html).not.toContain('type="password"');
         expect(html).toContain("Have an access code?");
+    });
+
+    it("offers the account sign-in as the other way in", () => {
+        const html = renderPortalPage(base({ terms: "Be kind" }));
+        expect(html).toContain('name="action" value="register"');
+        expect(html).toContain('name="action" value="account"');
+        expect(html).toContain("Sign in with your Polaris account");
+        expect(html.split('<p class="or">or</p>')).toHaveLength(3);
+        // The terms are read once; each form has its own box to accept them.
+        expect(html.split('class="terms"')).toHaveLength(2);
+        expect(html.split('name="accept"')).toHaveLength(3);
+        expect(html).not.toContain("No account yet?");
+    });
+
+    it("leaves only the second step once an account's password was right", () => {
+        const html = renderPortalPage(base({}, { challenge: "u1.123.abc" }));
+        expect(html).toContain('value="account-code"');
+        expect(html).not.toContain('value="register"');
+        expect(html).not.toContain('value="voucher"');
+    });
+
+    it("has no account sign-in on a code-only network", () => {
+        expect(renderPortalPage(base({ mode: "voucher" }))).not.toContain('type="password"');
     });
 
     it("is what a setting made before the choice existed renders", () => {

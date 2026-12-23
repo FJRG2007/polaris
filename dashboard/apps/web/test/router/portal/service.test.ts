@@ -25,6 +25,7 @@ const db = vi.hoisted(() => ({
 const hotspot = vi.hoisted(() => ({
     users: [] as Record<string, string>[],
     active: [] as Record<string, string>[],
+    hosts: [] as Record<string, string>[],
     removed: [] as string[]
 }));
 
@@ -44,8 +45,12 @@ function table(rows: () => Row[], set: (next: Row[]) => void) {
             return have === want;
         });
     return {
-        findFirst: async ({ where }: { where: Record<string, unknown> }) =>
-            rows().find((row) => matches(row, where)) ?? null,
+        findFirst: async ({ where, orderBy }: { where: Record<string, unknown>; orderBy?: object }) => {
+            const found = rows().filter((row) => matches(row, where));
+            // The only order asked of it is newest first.
+            if (orderBy) found.sort((a, b) => Number(b.createdAt) - Number(a.createdAt));
+            return found[0] ?? null;
+        },
         findUnique: async ({ where }: { where: Record<string, unknown> }) =>
             rows().find((row) => matches(row, where)) ?? null,
         findMany: async ({ where }: { where?: Record<string, unknown> } = {}) =>
@@ -103,7 +108,12 @@ vi.mock("@/lib/router/equipment/service", () => ({
                 ? hotspot.users
                 : menu === "/ip/hotspot/active"
                   ? hotspot.active
-                  : [],
+                  : menu === "/ip/hotspot/host"
+                    ? hotspot.hosts
+                    : [],
+        set: async (_menu: string, id: string, fields: Record<string, string>) => {
+            Object.assign(hotspot.users.find((one) => one[".id"] === id)!, fields);
+        },
         add: async (menu: string, fields: Record<string, string>) => {
             if (menu === "/ip/hotspot/user")
                 hotspot.users.push({ ".id": `*${hotspot.users.length + 1}`, ...fields });
@@ -167,6 +177,7 @@ beforeEach(() => {
     hotspot.users.length = 0;
     hotspot.active.length = 0;
     hotspot.removed.length = 0;
+    hotspot.hosts.length = 0;
     setPlan({ mode: "both", terms: "Rules", sessionMinutes: 60, retentionDays: 30 });
 });
 
@@ -488,9 +499,91 @@ describe("accounts only", () => {
         expect(hotspot.users).toHaveLength(0);
     });
 
-    it("turns an account away from a network that lets anyone in", async () => {
+    it("lets an account in on a network that lets anyone in", async () => {
         setPlan({ mode: "both", terms: "" });
+        expect((await enter()).kind).toBe("redirect");
+        expect(db.guests[0]).toMatchObject({ userId: "u1" });
+    });
+
+    it("has no account sign-in on a code-only network", async () => {
+        setPlan({ mode: "voucher", access: "accounts", terms: "" });
         await expect(enter()).rejects.toMatchObject({ code: "mode" });
+    });
+
+    describe("a device that signed in before", () => {
+        const mac = "AA:BB:CC:00:11:22";
+        const address = "10.99.20.50";
+        const later = new Date(NOW.getTime() + 20 * 60_000);
+        const remembered = (via = deps(), now = later, device: object = {}) =>
+            service.rememberedEntry(
+                { r: ROUTER, n: "guest1" },
+                { mac, address, dst: "", ...device },
+                via,
+                now
+            );
+
+        beforeEach(async () => {
+            await enter({ mac });
+            hotspot.hosts.push({ "mac-address": mac, address });
+        });
+
+        it("is let in with the user it has, on a password that stays the same", async () => {
+            const first = new URL((await remembered())!);
+            const again = new URL((await remembered())!);
+            expect(first.origin).toBe("http://10.99.20.1");
+            expect(first.searchParams.get("username")).toBe(hotspot.users[0]!.name);
+            expect(first.searchParams.get("password")).toBe(hotspot.users[0]!.password);
+            expect(again.href).toBe(first.href);
+            expect(hotspot.users).toHaveLength(1);
+            expect(db.guests).toHaveLength(1);
+        });
+
+        it("gets its user back with only the time left", async () => {
+            hotspot.users.length = 0;
+            expect(await remembered()).toContain("/login?");
+            expect(hotspot.users[0]).toMatchObject({
+                "limit-uptime": "40m",
+                comment: `polaris-portal:g:${db.guests[0]!.id}`
+            });
+        });
+
+        it("is asked again once its access was ended or ran out", async () => {
+            expect(await remembered(deps(), new Date(NOW.getTime() + 3_600_000))).toBeNull();
+            await service.revokeGuest(db.guests[0]!.id as string, false, NOW);
+            expect(await remembered()).toBeNull();
+            expect(hotspot.users).toHaveLength(0);
+        });
+
+        it("is asked again when the account is gone, banned or shut down", async () => {
+            const banned = async () => ({ ...account, bannedAt: NOW, twoFactorEnabled: false });
+            expect(await remembered(deps({ byId: async () => null }))).toBeNull();
+            expect(await remembered(deps({ byId: banned }))).toBeNull();
+            expect(await remembered(deps({ closed: async () => true }))).toBeNull();
+        });
+
+        it("does not take a MAC the router sees at another address, or an unknown one", async () => {
+            expect(await remembered(deps(), later, { address: "10.99.20.77" })).toBeNull();
+            expect(await remembered(deps(), later, { mac: "AA:BB:CC:00:11:33" })).toBeNull();
+            expect(await remembered(deps(), later, { mac: "" })).toBeNull();
+        });
+
+        it("is asked again on new terms, past the rate limit, and on a code-only network", async () => {
+            expect(await remembered(deps({ allow: async () => false }))).toBeNull();
+            setPlan({ mode: "both", terms: "New rules", sessionMinutes: 60 });
+            expect(await remembered()).toBeNull();
+            setPlan({ mode: "voucher", terms: "" });
+            expect(await remembered()).toBeNull();
+        });
+
+        it("is asked again when a later access of the device was not an account's", async () => {
+            db.guests.push({
+                ...db.guests[0]!,
+                id: "other",
+                userId: null,
+                createdAt: new Date(NOW.getTime() + 60_000)
+            });
+            expect(await remembered()).toBeNull();
+        });
     });
 
     it("refuses with one answer and makes nothing on the router", async () => {

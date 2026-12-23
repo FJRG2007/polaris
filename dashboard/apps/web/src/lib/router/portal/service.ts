@@ -14,11 +14,12 @@ import { prisma } from "@polaris/db";
 import { legAddress } from "../equipment/legs";
 import { storedPlan } from "../equipment/network-service";
 import type { RouterNetwork } from "../equipment/networks";
-import { createHash, randomInt, randomUUID } from "node:crypto";
+import { createHash, createHmac, randomInt, randomUUID } from "node:crypto";
 import type { RouterOs, RosRecord } from "../equipment/routeros";
 import { findEquipment, routerOf, storedEquipment } from "../equipment/service";
 import {
     CODE_ALPHABET,
+    normalizeMac,
     takesAccounts,
     takesRegistration,
     takesVouchers,
@@ -244,9 +245,9 @@ export type AccountEntry =
     | { readonly kind: "code"; readonly challenge: string };
 
 /**
- * The portal of a network that lets in accounts only: an account of this
- * Polaris proves itself, then gets the same Hotspot login a registration gets,
- * tied to the account. `deps` is replaced in tests; nothing here opens a
+ * Signing in at a portal with an account of this Polaris, whether the network
+ * asks for one or only offers it: the account proves itself, then gets the same
+ * Hotspot login a registration gets, tied to the account. `deps` is replaced in tests; nothing here opens a
  * dashboard session.
  */
 export async function enterWithAccount(
@@ -256,8 +257,7 @@ export async function enterWithAccount(
 ): Promise<AccountEntry> {
     const target = await portalTarget(input.r, input.n);
     if (!target) throw new PortalRefusal("gone");
-    if (!takesRegistration(target.config) || !takesAccounts(target.config))
-        throw new PortalRefusal("mode");
+    if (!takesRegistration(target.config)) throw new PortalRefusal("mode");
     if (target.config.terms !== "" && input.accept !== "on") throw new PortalRefusal("terms");
     const real = deps ?? (await import("./account-deps")).realAccountDeps();
     const outcome = await signInAccount(input, { r: input.r, n: input.n }, real);
@@ -278,6 +278,85 @@ export async function enterWithAccount(
         now
     );
     return { kind: "redirect", to };
+}
+
+const REMEMBERED_ATTEMPTS = { limit: 6, windowMs: 600_000 } as const;
+
+/**
+ * Whether the router itself sees this device at this address. The MAC is a query
+ * parameter anybody can type; the address is the one the request came from.
+ */
+async function routerSees(target: PortalTarget, mac: string, address: string): Promise<boolean> {
+    const hosts = await target.router.list("/ip/hotspot/host");
+    return hosts.some(
+        (host) =>
+            normalizeMac(host["mac-address"] ?? "") === mac &&
+            (host.address === address || host["to-address"] === address)
+    );
+}
+
+/**
+ * Lets a device that already signed in with an account straight back in: the
+ * login redirect, or null when the page has to ask. The portal is plain HTTP, so
+ * no session cookie reaches it; what is remembered is the device's last access on
+ * this network, while it is still good and its account still may sign in.
+ */
+export async function rememberedEntry(
+    ref: { readonly r: string; readonly n: string },
+    device: { readonly mac: string; readonly address: string; readonly dst: string },
+    deps?: AccountDeps,
+    now: Date = new Date()
+): Promise<string | null> {
+    if (!device.mac) return null;
+    try {
+        const target = await portalTarget(ref.r, ref.n);
+        if (!target || !takesRegistration(target.config)) return null;
+        // The latest access of the device, whoever made it: an ended one is not skipped over.
+        const row = await prisma.routerPortalGuest.findFirst({
+            where: { routerId: ref.r, networkId: ref.n, mac: device.mac },
+            orderBy: { createdAt: "desc" }
+        });
+        if (!row?.userId || userIsDead(row, now)) return null;
+        // New terms have to be read and accepted again.
+        if (target.config.terms !== "" && row.termsHash !== termsHash(target.config.terms))
+            return null;
+        const real = deps ?? (await import("./account-deps")).realAccountDeps();
+        const account = await real.byId(row.userId);
+        if (!account || account.bannedAt !== null || (await real.closed(account.id))) return null;
+        const { limit, windowMs } = REMEMBERED_ATTEMPTS;
+        if (!(await real.allow(`portal:remembered:ip:${device.address}`, limit, windowMs)))
+            return null;
+        if (!(await routerSees(target, device.mac, device.address))) return null;
+
+        const name = `g-${row.id.slice(0, 8)}`;
+        // Derived, not random: a phone that asks twice at once gets one password.
+        const derived = createHmac("sha256", real.secret())
+            .update(`polaris-portal-remembered\n${row.id}`)
+            .digest("base64url")
+            .slice(0, PASSWORD_LENGTH);
+        const users = await target.router.list("/ip/hotspot/user");
+        const id = users.find((one) => one.name === name)?.[".id"];
+        // An existing user keeps the time it has used; a new one gets what is left.
+        if (id) await target.router.set("/ip/hotspot/user", id, { password: derived });
+        else
+            await addUser(
+                target.router,
+                hotspotUser({
+                    name,
+                    password: derived,
+                    server: target.server,
+                    limitMinutes: row.expiresAt
+                        ? Math.ceil((row.expiresAt.getTime() - now.getTime()) / 60_000)
+                        : null,
+                    limitMegabytes: null,
+                    comment: `${USER_COMMENT}g:${row.id}`
+                })
+            );
+        return loginRedirect(target.network.gateway, { name, password: derived }, device.dst);
+    } catch (error) {
+        console.error("polaris: a remembered captive portal device could not be let in:", error);
+        return null;
+    }
 }
 
 /* ------------------------------------------------------------------ staff */

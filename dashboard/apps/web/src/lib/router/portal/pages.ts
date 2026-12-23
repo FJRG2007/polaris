@@ -186,11 +186,16 @@ export function renderPortalPage(input: PortalPageInput): string {
         code: words.wrongCode
     };
     const instance = input.instance ?? "Polaris";
+    const accept = config.terms
+        ? `<label class="check"><input type="checkbox" name="accept" value="on" required><span>${words.accept}</span></label>`
+        : "";
     const terms = config.terms
         ? `<div class="field"><label>${words.terms}</label><div class="terms">${escapeHtml(config.terms)}</div></div>
-<label class="check"><input type="checkbox" name="accept" value="on" required><span>${words.accept}</span></label>`
+${accept}`
         : "";
-    const second = takesAccounts(config) && takesRegistration(config) && input.challenge;
+    // Where anyone may register, an account is the other way in, below the form.
+    const optional = !takesAccounts(config);
+    const second = takesRegistration(config) && input.challenge;
     const voucher = takesVouchers(config) && !second
         ? `<form method="post" action="${PORTAL_PATH}">${hidden("voucher")}
 <h2>${words.voucherTitle}</h2>
@@ -199,7 +204,7 @@ export function renderPortalPage(input: PortalPageInput): string {
 <p class="hint">${words.codeHint}</p></div>
 <button type="submit">${words.connect}</button></form>`
         : "";
-    const account = !takesRegistration(config) || !takesAccounts(config)
+    const account = !takesRegistration(config)
         ? ""
         : second
           ? `<form method="post" action="${PORTAL_PATH}">${hidden("account-code")}
@@ -215,11 +220,15 @@ ${config.terms ? '<input type="hidden" name="accept" value="on">' : ""}
 <input id="account-email" name="email" type="email" inputmode="email" autocomplete="username" maxlength="254" required value="${escapeHtml(input.typed?.email ?? "")}"></div>
 <div class="field"><label for="account-password">${words.password}</label>
 <input id="account-password" name="password" type="password" autocomplete="current-password" maxlength="256" required></div>
-${terms}
-<button type="submit">${words.connect}</button>
+${optional ? accept : terms}
+<button type="submit">${words.connect}</button>${
+                  optional
+                      ? ""
+                      : `
 <p class="hint">${words.noAccount}</p>
-<p class="hint">${words.privacy.replace("{days}", String(config.retentionDays))}</p></form>`;
-    const register = takesRegistration(config) && !takesAccounts(config)
+<p class="hint">${words.privacy.replace("{days}", String(config.retentionDays))}</p>`
+              }</form>`;
+    const register = takesRegistration(config) && optional && !second
         ? `<form method="post" action="${PORTAL_PATH}">${hidden("register")}
 <div><h2>${words.registerTitle}</h2><p class="hint">${words.registerLead}</p></div>
 <div class="field"><label for="guest-name">${words.name}</label>
@@ -230,7 +239,7 @@ ${terms}
 <button type="submit">${words.connect}</button>
 <p class="hint">${words.privacy.replace("{days}", String(config.retentionDays))}</p></form>`
         : "";
-    const both = voucher && (register || account) ? `<p class="or">${words.or}</p>` : "";
+    const forms = [voucher, register, account].filter(Boolean).join(`<p class="or">${words.or}</p>`);
     const error = input.problem ? `<div class="error" role="alert">${problem[input.problem]}</div>` : "";
-    return `<!DOCTYPE html><html lang="${input.language === "es-ES" ? "es" : "en"}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>${escapeHtml(`Polaris - ${input.name}`)}</title><style>${STYLE}</style></head><body><main class="card"><header class="head"><span class="mark">${STAR}Polaris</span><h1>${words.title}</h1><p class="lead">${escapeHtml(words.lead.replace("{name}", input.name))}</p></header><div class="body">${error}${voucher}${both}${register}${account}</div></main></body></html>`;
+    return `<!DOCTYPE html><html lang="${input.language === "es-ES" ? "es" : "en"}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>${escapeHtml(`Polaris - ${input.name}`)}</title><style>${STYLE}</style></head><body><main class="card"><header class="head"><span class="mark">${STAR}Polaris</span><h1>${words.title}</h1><p class="lead">${escapeHtml(words.lead.replace("{name}", input.name))}</p></header><div class="body">${error}${forms}</div></main></body></html>`;
 }

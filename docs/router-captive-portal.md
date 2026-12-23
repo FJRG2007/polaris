@@ -34,6 +34,21 @@ and the files and records are written by the same apply flow as the rest of the 
    `limit-bytes-total`, and answers `303` to `http://<router address>/login?username=..&password=..`.
    The router logs the browser in and redirects to where it was going.
 
+## Polaris accounts
+
+"Who can get in" is per network. With "Anyone" the page shows the registration form and, under
+it, the sign-in with an account of this Polaris. With "Only accounts of this Polaris" the
+registration form is gone. A code-only network offers neither. An account access is a guest
+record with `userId`.
+
+A device that signed in is let in again with no page. The dashboard's session cookie never
+reaches this plain HTTP address, so the device is recognized by its MAC address: the latest
+record for that MAC on the network must be an account's, not ended and not expired, the terms
+unchanged, the account still allowed to sign in, and the router must list that MAC at the
+address the request came from (`/ip/hotspot/host`). A device that uses a new MAC signs in
+again. "Log out" on the router's status page leads back to the portal, which lets a remembered
+device in again; ending the access from Guests is what stops it.
+
 The router holds only users in use. Vouchers and guests live in Polaris
 (`RouterPortalVoucher`, `RouterPortalGuest`).
 

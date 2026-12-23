@@ -1339,8 +1339,8 @@
             "accounts": "Solo cuentas de este Polaris"
         },
         "accessHints": {
-            "anyone": "El invitado da un nombre y un correo o teléfono.",
-            "accounts": "El invitado entra con el correo y la contraseña de su cuenta, y un código si su cuenta lo pide. Las llaves de acceso no funcionan en la página del portal."
+            "anyone": "El invitado da nombre y correo o teléfono, o entra con su cuenta.",
+            "accounts": "Todos entran con su cuenta: correo, contraseña y código si se pide. Las llaves de acceso no sirven ahí. Un equipo que ya entró vuelve sin preguntar."
         },
         "sessionNoEnd": "Sin final: quien se registra sigue conectado hasta que lo quites.",
         "custom": {
