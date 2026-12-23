@@ -9917,6 +9917,9 @@ model AgentRepo {
     // shape of `rulesSchema`. Null is none ever written; `[]` is written and
     // emptied, which still posts a passing check.
     rules         String?
+    // Pull request numbers nothing reviews on its own, paused from the Pull
+    // requests page. A mention or a review started by hand still runs.
+    skippedPrs    Int[]    @default([])
     // The tool that reviews every new head of a Code session's pull request
     // in this repository, read-only, in a container of its own: a catalog id
     // from AGENT_CLIS with a headless mode, or null for no reviewer (the
@@ -10569,6 +10572,8 @@ model AgentRun {
     // What the run was pointed at, when it was pointed at anything.
     issueNumber Int?
     prNumber    Int?
+    // The pull request's head commit at dispatch, when the trigger knew it.
+    headSha     String?
     // GitHub's workflow run id, for the two executions GitHub schedules. Null on
     // `server` runs and until the dispatch is acknowledged.
     githubRunId String?

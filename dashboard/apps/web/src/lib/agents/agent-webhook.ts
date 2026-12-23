@@ -484,7 +484,8 @@ export async function handleAgentWebhook(params: {
             prompt: describe(incident, repoFullName),
             mode: null,
             issueNumber: incident.issueNumber,
-            prNumber: incident.prNumber
+            prNumber: incident.prNumber,
+            headSha: payload.pull_request?.head?.sha ?? null
         });
         // A run a usage ceiling refused opened no row, so there is nothing for the
         // caller to report or follow.
@@ -521,7 +522,8 @@ export async function handleAgentWebhook(params: {
             prompt: describe(incident, repoFullName),
             mode: rule.mode,
             issueNumber: incident.issueNumber,
-            prNumber: incident.prNumber
+            prNumber: incident.prNumber,
+            headSha: payload.pull_request?.head?.sha ?? null
         });
         if (result.runId) started.push(result.runId);
     }
@@ -569,11 +571,20 @@ async function runTickedActions(
  * pushes are reviewed and how many times. Anything else passes untouched.
  */
 async function reviewWanted(
-    repo: { id: string; ownerId: string; repoFullName: string; review: string | null },
+    repo: {
+        id: string;
+        ownerId: string;
+        repoFullName: string;
+        review: string | null;
+        skippedPrs: number[];
+    },
     incident: Incident,
     payload: Payload
 ): Promise<boolean> {
     if (incident.trigger !== "pr.opened" && incident.trigger !== "pr.updated") return true;
+    // Paused from the Pull requests page. A mention or a hand-started review
+    // still runs: that is somebody asking.
+    if (incident.prNumber !== null && repo.skippedPrs.includes(incident.prNumber)) return false;
     if (!incident.pr) return true;
     const settings = await reviewSettingsFor(repo, {
         defaultBranch: payload.repository?.default_branch ?? null,

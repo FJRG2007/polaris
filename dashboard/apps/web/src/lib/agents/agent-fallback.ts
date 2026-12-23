@@ -136,6 +136,7 @@ async function fallBack(runId: string): Promise<FallbackOutcome> {
         mode: run.mode,
         issueNumber: run.issueNumber,
         prNumber: run.prNumber,
+        headSha: run.headSha,
         startedById: run.startedById,
         // Counted from the candidate actually used, not from the last attempt
         // plus one: a candidate skipped for having no key never ran, and

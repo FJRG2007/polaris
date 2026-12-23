@@ -139,6 +139,8 @@ export interface CreateRunInput {
     mode?: string | null;
     issueNumber?: number | null;
     prNumber?: number | null;
+    /** The pull request's head commit at dispatch, when the caller knows it. */
+    headSha?: string | null;
     startedById?: string | null;
     /** What the agent is being asked to do, kept so a retry on the next model in
      *  the fallback chain asks the same thing. */
@@ -171,6 +173,7 @@ export async function createAgentRun(
             mode: input.mode ?? null,
             issueNumber: input.issueNumber ?? null,
             prNumber: input.prNumber ?? null,
+            headSha: input.headSha ?? null,
             startedById: input.startedById ?? null,
             prompt: input.prompt ?? null,
             instructions: input.instructions ?? null,
