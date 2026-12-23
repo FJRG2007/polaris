@@ -9,14 +9,7 @@ import Link from "next/link";
 import { ExternalLink } from "lucide-react";
 import { reviewStates } from "./pulls-poll";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import {
-    useCallback,
-    useEffect,
-    useLayoutEffect,
-    useRef,
-    useState,
-    type ReactNode
-} from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { ReviewPull } from "@/lib/code-review/pull-requests";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import {
@@ -389,7 +382,10 @@ function PullRow({
                     target="_blank"
                     rel="noreferrer"
                     title={row.title}
-                    className={cn("flex min-w-0 items-center gap-1 hover:underline", settingType.body)}
+                    className={cn(
+                        "flex min-w-0 items-center gap-1 hover:underline",
+                        settingType.body
+                    )}
                 >
                     <span className="min-w-0 truncate font-medium">{row.title}</span>
                     <ExternalLink className="size-3.5 shrink-0" aria-hidden />
@@ -407,13 +403,13 @@ function PullRow({
                           )}`
                         : ""}
                 </p>
-                {row.run?.reason ? (
-                    <p className={settingType.error}>{row.run.reason}</p>
-                ) : null}
+                {row.run?.reason ? <p className={settingType.error}>{row.run.reason}</p> : null}
             </div>
             <div className="flex flex-wrap items-center gap-2">
                 {row.draft ? <Badge variant="neutral">{t("codeReview.pulls.draft")}</Badge> : null}
-                {row.paused ? <Badge variant="neutral">{t("codeReview.pulls.paused")}</Badge> : null}
+                {row.paused ? (
+                    <Badge variant="neutral">{t("codeReview.pulls.paused")}</Badge>
+                ) : null}
                 <Badge variant={BADGES[state]}>{t(`codeReview.pulls.states.${state}`)}</Badge>
                 {row.run ? (
                     <Link
@@ -452,7 +448,12 @@ function PullRow({
                                 >
                                     {t("codeReview.pulls.fullReview")}
                                 </Button>
-                                <Button size="sm" variant="ghost" disabled={busy} onClick={onResolve}>
+                                <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    disabled={busy}
+                                    onClick={onResolve}
+                                >
                                     {t("codeReview.pulls.resolve")}
                                 </Button>
                             </>

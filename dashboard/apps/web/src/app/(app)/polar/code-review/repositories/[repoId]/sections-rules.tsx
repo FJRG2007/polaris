@@ -11,7 +11,14 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { AgentRepoView } from "@/lib/agents/agent-repo-service";
 import { ArrowDown, ArrowUp, Pencil, Plus, Trash2 } from "lucide-react";
 import { rulesRequirementAction, saveRepoRulesAction } from "./rules-actions";
-import { RULE_KIND_ACTIONS, RULE_KINDS, ruleSchema, type Rule, type RuleAction, type RuleKind } from "@polaris/core";
+import {
+    RULE_KIND_ACTIONS,
+    RULE_KINDS,
+    ruleSchema,
+    type Rule,
+    type RuleAction,
+    type RuleKind
+} from "@polaris/core";
 import {
     Button,
     cn,
@@ -110,7 +117,10 @@ export function RulesSection({
         setRules(next);
         setSaving(true);
         setError(null);
-        const result = await runAction(() => saveRepoRulesAction({ repoId: repo.id, rules: next }), setError);
+        const result = await runAction(
+            () => saveRepoRulesAction({ repoId: repo.id, rules: next }),
+            setError
+        );
         setSaving(false);
         if (result && !result.error) return;
         setRules(before);
@@ -128,7 +138,9 @@ export function RulesSection({
     return (
         <div className="flex min-w-0 flex-col gap-4">
             <div className="flex min-w-0 flex-col gap-1">
-                <h2 className={cn(settingType.title, "font-semibold")}>{t("repoPage.sections.rules")}</h2>
+                <h2 className={cn(settingType.title, "font-semibold")}>
+                    {t("repoPage.sections.rules")}
+                </h2>
                 <p className={settingType.hint}>{t("repoPage.intros.rules")}</p>
                 <p className={settingType.hint}>{t("guardrails.sessionNote")}</p>
             </div>
@@ -143,14 +155,24 @@ export function RulesSection({
             ) : (
                 <ol className="m-0 flex list-none flex-col divide-y divide-border rounded-lg border border-border p-0">
                     {rules.map((rule, index) => (
-                        <li key={rule.id} className="flex min-w-0 flex-wrap items-center gap-2 px-3 py-2">
+                        <li
+                            key={rule.id}
+                            className="flex min-w-0 flex-wrap items-center gap-2 px-3 py-2"
+                        >
                             <span className={settingType.hint}>{index + 1}</span>
                             <div className="flex min-w-0 flex-[1_1_12rem] flex-col">
-                                <span className={cn("truncate", settingType.title)} title={rule.name}>
+                                <span
+                                    className={cn("truncate", settingType.title)}
+                                    title={rule.name}
+                                >
                                     {rule.name}
                                 </span>
-                                <span className={`truncate ${settingType.hint}`} title={rule.message}>
-                                    {t(`guardrails.actions.${rule.action}`)} · {t(`guardrails.kinds.${rule.kind}`)}
+                                <span
+                                    className={`truncate ${settingType.hint}`}
+                                    title={rule.message}
+                                >
+                                    {t(`guardrails.actions.${rule.action}`)} ·{" "}
+                                    {t(`guardrails.kinds.${rule.kind}`)}
                                 </span>
                             </div>
                             {canManage ? (
@@ -187,7 +209,9 @@ export function RulesSection({
                                         size="icon"
                                         aria-label={t("guardrails.delete")}
                                         disabled={locked}
-                                        onClick={() => void save(rules.filter((one) => one.id !== rule.id))}
+                                        onClick={() =>
+                                            void save(rules.filter((one) => one.id !== rule.id))
+                                        }
                                     >
                                         <Trash2 className="size-4 shrink-0" />
                                     </Button>
@@ -246,7 +270,11 @@ function Requirement({ repoId }: { repoId: string }) {
         setBusy(true);
         setError(null);
         const result = await runAction(
-            () => rulesRequirementAction({ repoId, ...(want === undefined ? {} : { required: want }) }),
+            () =>
+                rulesRequirementAction({
+                    repoId,
+                    ...(want === undefined ? {} : { required: want })
+                }),
             setError
         );
         setBusy(false);
@@ -258,13 +286,14 @@ function Requirement({ repoId }: { repoId: string }) {
     useEffect(() => {
         void ask();
         // Asked once for this repository.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [repoId]);
 
     return (
         <div className="flex min-w-0 flex-col gap-1 border-t border-border pt-3">
             <label className="flex items-center justify-between gap-3">
-                <span className={cn("min-w-0 flex-1", settingType.title)}>{t("guardrails.require")}</span>
+                <span className={cn("min-w-0 flex-1", settingType.title)}>
+                    {t("guardrails.require")}
+                </span>
                 <Switch
                     aria-label={t("guardrails.require")}
                     checked={required === true}
@@ -308,7 +337,11 @@ function RuleDialog({
     const area = (key: "paths" | "others" | "names", label: string, hint?: string) => (
         <label className={cn("flex min-w-0 flex-col gap-1", settingType.body)}>
             {label}
-            <Textarea rows={3} value={draft[key]} onChange={(event) => set({ [key]: event.target.value })} />
+            <Textarea
+                rows={3}
+                value={draft[key]}
+                onChange={(event) => set({ [key]: event.target.value })}
+            />
             {hint ? <span className={settingType.hint}>{hint}</span> : null}
         </label>
     );
@@ -317,7 +350,9 @@ function RuleDialog({
         <Dialog open onOpenChange={(open) => !open && onClose()}>
             <DialogContent>
                 <DialogHeader>
-                    <DialogTitle>{t(editing ? "guardrails.editTitle" : "guardrails.add")}</DialogTitle>
+                    <DialogTitle>
+                        {t(editing ? "guardrails.editTitle" : "guardrails.add")}
+                    </DialogTitle>
                 </DialogHeader>
                 <form
                     className="flex min-w-0 flex-col gap-3"
@@ -328,7 +363,11 @@ function RuleDialog({
                 >
                     <label className={cn("flex min-w-0 flex-col gap-1", settingType.body)}>
                         {t("guardrails.name")} *
-                        <Input value={draft.name} maxLength={100} onChange={(event) => set({ name: event.target.value })} />
+                        <Input
+                            value={draft.name}
+                            maxLength={100}
+                            onChange={(event) => set({ name: event.target.value })}
+                        />
                     </label>
                     <div className={cn("flex min-w-0 flex-col gap-1", settingType.body)}>
                         {t("guardrails.kind")}
@@ -338,7 +377,10 @@ function RuleDialog({
                                 const kind = next as RuleKind;
                                 set({ kind, action: RULE_KIND_ACTIONS[kind][0]! });
                             }}
-                            options={RULE_KINDS.map((value) => ({ value, label: t(`guardrails.kinds.${value}`) }))}
+                            options={RULE_KINDS.map((value) => ({
+                                value,
+                                label: t(`guardrails.kinds.${value}`)
+                            }))}
                         />
                     </div>
                     {RULE_KIND_ACTIONS[draft.kind].length > 1 ? (
@@ -363,7 +405,11 @@ function RuleDialog({
                                 aria-invalid={badPattern}
                                 onChange={(event) => set({ pattern: event.target.value })}
                             />
-                            {badPattern ? <span className={settingType.error}>{t("guardrails.errors.pattern")}</span> : null}
+                            {badPattern ? (
+                                <span className={settingType.error}>
+                                    {t("guardrails.errors.pattern")}
+                                </span>
+                            ) : null}
                         </label>
                     ) : null}
                     {draft.kind === "size" ? (
@@ -380,17 +426,19 @@ function RuleDialog({
                     {draft.kind === "command"
                         ? null
                         : draft.kind === "tool"
-                        ? area("names", `${t("guardrails.tools")} *`, t("guardrails.namesHint"))
-                        : draft.kind === "dependency"
-                        ? area("names", `${t("guardrails.names")} *`, t("guardrails.namesHint"))
-                        : area(
-                              "paths",
-                              draft.kind === "pattern" || draft.kind === "size"
-                                  ? t("guardrails.onlyIn")
-                                  : `${t("guardrails.paths")} *`,
-                              t("guardrails.pathsHint")
-                          )}
-                    {draft.kind === "together" ? area("others", `${t("guardrails.others")} *`) : null}
+                          ? area("names", `${t("guardrails.tools")} *`, t("guardrails.namesHint"))
+                          : draft.kind === "dependency"
+                            ? area("names", `${t("guardrails.names")} *`, t("guardrails.namesHint"))
+                            : area(
+                                  "paths",
+                                  draft.kind === "pattern" || draft.kind === "size"
+                                      ? t("guardrails.onlyIn")
+                                      : `${t("guardrails.paths")} *`,
+                                  t("guardrails.pathsHint")
+                              )}
+                    {draft.kind === "together"
+                        ? area("others", `${t("guardrails.others")} *`)
+                        : null}
                     <label className={cn("flex min-w-0 flex-col gap-1", settingType.body)}>
                         {t("guardrails.message")} *
                         <Input

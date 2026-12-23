@@ -66,7 +66,6 @@ export function ConnectedRepos({
     // A repository added from the dialog shows up without a reload.
     useEffect(() => {
         if (version > 0) void refresh();
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [version]);
 
     const toggle = async (row: ConnectedRepo, enabled: boolean) => {
@@ -171,7 +170,10 @@ export function ConnectedRepos({
                                     ) : null}
                                 </div>
                                 {problem ? (
-                                    <p role="alert" className={cn(settingType.error, "break-words")}>
+                                    <p
+                                        role="alert"
+                                        className={cn(settingType.error, "break-words")}
+                                    >
                                         {problem}
                                     </p>
                                 ) : null}
@@ -184,8 +186,12 @@ export function ConnectedRepos({
                                         onChange={(next: boolean) => void toggle(row, next)}
                                         aria-label={
                                             on
-                                                ? t("codeReview.repos.turnOff", { name: row.fullName })
-                                                : t("codeReview.repos.turnOn", { name: row.fullName })
+                                                ? t("codeReview.repos.turnOff", {
+                                                      name: row.fullName
+                                                  })
+                                                : t("codeReview.repos.turnOn", {
+                                                      name: row.fullName
+                                                  })
                                         }
                                     />
                                     <span className={cn(settingType.hint, "whitespace-nowrap")}>
@@ -213,7 +219,12 @@ export function ConnectedRepos({
                             >
                                 {row.execution ? agentWord(ta, "execution", row.execution) : "-"}
                             </td>
-                            <td className={cn(settingType.hint, "hidden max-w-[12rem] px-3 py-2 lg:table-cell")}>
+                            <td
+                                className={cn(
+                                    settingType.hint,
+                                    "hidden max-w-[12rem] px-3 py-2 lg:table-cell"
+                                )}
+                            >
                                 {row.model ? (
                                     <span
                                         className="block truncate"

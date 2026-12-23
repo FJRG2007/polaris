@@ -35,7 +35,9 @@ export default async function CodeReviewLayout({ children }: { children: ReactNo
                         <ChevronLeft className="size-3.5 shrink-0" aria-hidden />
                         {t("page.title")}
                     </Link>
-                    <h1 className="text-base font-semibold tracking-tight">{t("codeReview.title")}</h1>
+                    <h1 className="text-base font-semibold tracking-tight">
+                        {t("codeReview.title")}
+                    </h1>
                     <p className={settingType.hint}>{t("codeReview.intro")}</p>
                 </div>
                 <SectionNav />

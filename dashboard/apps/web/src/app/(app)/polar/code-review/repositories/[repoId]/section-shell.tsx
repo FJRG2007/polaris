@@ -71,7 +71,10 @@ export function saveRepo(repo: AgentRepoView, patch: RepoPatch) {
             ...own,
             // Sent only when this section edited the notes, so a save never puts
             // back notes a run rewrote while the page was open.
-            learnings: own.learnings !== undefined && own.learnings.trim() !== repo.learnings.trim() ? own.learnings : null
+            learnings:
+                own.learnings !== undefined && own.learnings.trim() !== repo.learnings.trim()
+                    ? own.learnings
+                    : null
         },
         ...(patch.setup ? { setup: patch.setup } : {}),
         ...(patch.cues !== undefined ? { cues: patch.cues } : {}),
@@ -136,7 +139,10 @@ export function SectionForm({
                 {intro ? <p className={settingType.hint}>{intro}</p> : null}
             </div>
             {!canManage ? <p className={settingType.hint}>{t("repoPage.readOnly")}</p> : null}
-            <fieldset disabled={!canManage} className="m-0 flex min-w-0 flex-col gap-5 border-0 p-0">
+            <fieldset
+                disabled={!canManage}
+                className="m-0 flex min-w-0 flex-col gap-5 border-0 p-0"
+            >
                 {children}
             </fieldset>
             {error ? (
@@ -192,7 +198,10 @@ export function useRepoAdvice(repo: Pick<AgentRepoView, "repoFullName" | "isPriv
     useEffect(() => {
         const controller = new AbortController();
         void polls
-            .repoAdvice({ repoFullName: repo.repoFullName, isPrivate: repo.isPrivate }, controller.signal)
+            .repoAdvice(
+                { repoFullName: repo.repoFullName, isPrivate: repo.isPrivate },
+                controller.signal
+            )
             .then((result) => {
                 if (controller.signal.aborted) return;
                 setState({

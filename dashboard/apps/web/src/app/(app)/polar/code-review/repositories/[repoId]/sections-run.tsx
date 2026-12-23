@@ -47,9 +47,14 @@ export function RunsOnSection({ repo, canManage }: SectionProps) {
             canManage={canManage}
             title={t("repoPage.sections.runs-on")}
             intro={t("repoPage.intros.runsOn")}
-            dirty={isDirty({ execution: repo.execution, poolId: repo.poolId }, { execution, poolId })}
+            dirty={isDirty(
+                { execution: repo.execution, poolId: repo.poolId },
+                { execution, poolId }
+            )}
             valid={execution !== "runners" || poolId !== null}
-            patch={() => ({ config: { execution, poolId: execution === "runners" ? poolId : null } })}
+            patch={() => ({
+                config: { execution, poolId: execution === "runners" ? poolId : null }
+            })}
         >
             <ExecutionPicker
                 value={execution}
@@ -85,7 +90,11 @@ export function ModelSection({ repo, canManage }: SectionProps) {
         const wanted = choices?.efforts[next];
         // A step the new model does not have lands on the closest one it does.
         if (wanted && wanted.length > 0 && !wanted.includes(effort))
-            setEffort(wanted.includes("medium") ? "medium" : (wanted[Math.floor(wanted.length / 2)] ?? effort));
+            setEffort(
+                wanted.includes("medium")
+                    ? "medium"
+                    : (wanted[Math.floor(wanted.length / 2)] ?? effort)
+            );
     };
     // Held to the same name whether stored empty or as the word.
     const stored = isAutomaticRepoModel(repo.model) ? "auto" : repo.model;
@@ -95,12 +104,20 @@ export function ModelSection({ repo, canManage }: SectionProps) {
             canManage={canManage}
             title={t("repoPage.sections.model")}
             intro={t("repoPage.intros.model")}
-            dirty={isDirty({ model: stored, effort: repo.effort, roles: repo.roleAgents }, { model, effort, roles })}
+            dirty={isDirty(
+                { model: stored, effort: repo.effort, roles: repo.roleAgents },
+                { model, effort, roles }
+            )}
             patch={() => ({ config: { model, effort }, roles })}
         >
             <div className="flex min-w-0 flex-col gap-1">
                 <label className={cn(settingType.body, "font-medium")}>{t("repos.model")}</label>
-                <RepoModelField value={model} onChange={chooseModel} choices={choices} execution={repo.execution} />
+                <RepoModelField
+                    value={model}
+                    onChange={chooseModel}
+                    choices={choices}
+                    execution={repo.execution}
+                />
                 {failed ? (
                     <p role="alert" className={settingType.error}>
                         {t("repoModel.failed")}
@@ -124,7 +141,9 @@ export function ModelSection({ repo, canManage }: SectionProps) {
 
             {steps.length > 0 ? (
                 <div className="flex min-w-0 flex-col gap-1">
-                    <label className={cn(settingType.body, "font-medium")}>{t("repoDialog.effort")}</label>
+                    <label className={cn(settingType.body, "font-medium")}>
+                        {t("repoDialog.effort")}
+                    </label>
                     <Select
                         value={effort}
                         onValueChange={setEffort}
@@ -172,7 +191,9 @@ export function PermissionsSection({ repo, canManage }: SectionProps) {
                 <p className={settingType.hint}>{agentWord(t, "pushPolicyNote", push)}</p>
             </div>
             <div className="flex min-w-0 flex-col gap-1">
-                <label className={cn(settingType.body, "font-medium")}>{t("repoDialog.shell")}</label>
+                <label className={cn(settingType.body, "font-medium")}>
+                    {t("repoDialog.shell")}
+                </label>
                 <Select
                     value={shell}
                     onValueChange={(next) => setShell(next as AgentShellPolicy)}
@@ -183,7 +204,9 @@ export function PermissionsSection({ repo, canManage }: SectionProps) {
                 />
                 <p className={settingType.hint}>{agentWord(t, "shellPolicyNote", shell)}</p>
                 {!repo.isPrivate && shell === "enabled" ? (
-                    <p className={cn(settingType.small, "text-warning")}>{t("repoDialog.publicShell")}</p>
+                    <p className={cn(settingType.small, "text-warning")}>
+                        {t("repoDialog.publicShell")}
+                    </p>
                 ) : null}
             </div>
             <InheritedSwitch
@@ -198,7 +221,10 @@ export function PermissionsSection({ repo, canManage }: SectionProps) {
                 hint={agentWord(t, "gateModeNote", gate ?? resolved.gate)}
                 value={gate}
                 inherited={agentWord(t, "gateMode", resolved.gate)}
-                options={AGENT_GATE_MODES.map((value) => ({ value, label: agentWord(t, "gateMode", value) }))}
+                options={AGENT_GATE_MODES.map((value) => ({
+                    value,
+                    label: agentWord(t, "gateMode", value)
+                }))}
                 onChange={setGate}
             />
         </SectionForm>

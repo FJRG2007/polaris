@@ -12,7 +12,12 @@ import { RulesSection } from "../sections-rules";
 import { readStoredRules } from "@/lib/rules/store";
 import { getTranslations } from "@/lib/i18n/request";
 import { ModelSection, PermissionsSection, RunsOnSection } from "../sections-run";
-import { KnowledgeSection, ReviewPartSection, ReviewsSection, ScheduleSection } from "../sections-review";
+import {
+    KnowledgeSection,
+    ReviewPartSection,
+    ReviewsSection,
+    ScheduleSection
+} from "../sections-review";
 
 export const dynamic = "force-dynamic";
 
@@ -28,7 +33,10 @@ export default async function Page({
 }) {
     const { repoId, section } = await params;
     if (!isRepoSection(section)) notFound();
-    const [{ repo, canManage }, t] = await Promise.all([loadRepo(repoId), getTranslations("agents")]);
+    const [{ repo, canManage }, t] = await Promise.all([
+        loadRepo(repoId),
+        getTranslations("agents")
+    ]);
     const props = { repo, canManage };
     switch (section) {
         case "runs-on":

@@ -159,15 +159,27 @@ export async function resolveReviewThreads(
         };
         const listed = threadsSchema.parse(
             await graphql(
-                `query($owner: String!, $name: String!, $number: Int!) {
-                    repository(owner: $owner, name: $name) {
-                        pullRequest(number: $number) {
-                            reviewThreads(last: 100) {
-                                nodes { id isResolved comments(first: 1) { nodes { author { login } } } }
+                `
+                    query ($owner: String!, $name: String!, $number: Int!) {
+                        repository(owner: $owner, name: $name) {
+                            pullRequest(number: $number) {
+                                reviewThreads(last: 100) {
+                                    nodes {
+                                        id
+                                        isResolved
+                                        comments(first: 1) {
+                                            nodes {
+                                                author {
+                                                    login
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
-                }`,
+                `,
                 { owner, name, number }
             )
         );
@@ -175,7 +187,8 @@ export async function resolveReviewThreads(
         const ours = listed.data.repository.pullRequest.reviewThreads.nodes.filter(
             (thread) =>
                 !thread.isResolved &&
-                thread.comments.nodes[0]?.author?.login.toLowerCase().replace("[bot]", "") === handle
+                thread.comments.nodes[0]?.author?.login.toLowerCase().replace("[bot]", "") ===
+                    handle
         );
         let resolved = 0;
         for (let start = 0; start < ours.length; start += THREADS_PER_REQUEST) {

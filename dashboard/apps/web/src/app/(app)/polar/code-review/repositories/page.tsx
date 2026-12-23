@@ -23,7 +23,9 @@ export default async function Page({
     ]);
     // An address naming a repository (`?repo=owner/name`) lands on its page.
     const wanted = typeof named === "string" ? named.trim().toLowerCase() : "";
-    const target = wanted ? repos.find((row) => row.repoFullName.toLowerCase() === wanted) : undefined;
+    const target = wanted
+        ? repos.find((row) => row.repoFullName.toLowerCase() === wanted)
+        : undefined;
     if (target) redirect(repoPath(target.id));
     const enabled = repos.filter((repo) => repo.enabled);
     const states = await securityStates(enabled.map((repo) => repo.id));

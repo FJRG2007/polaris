@@ -30,7 +30,8 @@ export function RepoNav({ repoId }: { repoId: string }) {
                                 href={entry.href}
                                 aria-current={active ? "page" : undefined}
                                 className={cn(
-                                    "-mb-px block whitespace-nowrap border-b-2 px-3 py-2 transition-colors", settingType.body,
+                                    "-mb-px block whitespace-nowrap border-b-2 px-3 py-2 transition-colors",
+                                    settingType.body,
                                     active
                                         ? "border-primary font-medium text-foreground"
                                         : "border-transparent text-muted-foreground hover:text-foreground"

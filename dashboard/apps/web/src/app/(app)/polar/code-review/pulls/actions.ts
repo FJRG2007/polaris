@@ -85,7 +85,9 @@ export async function reviewStatesAction(
     };
 }
 
-export async function reviewPullAction(input: unknown): Promise<{ runId?: string; error?: string }> {
+export async function reviewPullAction(
+    input: unknown
+): Promise<{ runId?: string; error?: string }> {
     const user = await requirePermission("agents.manage");
     const parsed = pullActionSchema.extend({ full: z.boolean() }).safeParse(input);
     if (!parsed.success) return { error: await say("request") };

@@ -48,7 +48,8 @@ async function holdsOnGithub(
         if (!response?.ok) continue;
         const repo = githubRepoSchema.safeParse(await response.json().catch(() => null));
         const permissions = repo.success ? repo.data.permissions : undefined;
-        const held = level === "admin" ? permissions?.admin : permissions?.push || permissions?.admin;
+        const held =
+            level === "admin" ? permissions?.admin : permissions?.push || permissions?.admin;
         if (held) return true;
     }
     return false;
@@ -80,7 +81,9 @@ export async function saveRepoRulesAction(input: unknown): Promise<{ error?: str
 /** With `required` absent, only asks. */
 export async function rulesRequirementAction(input: unknown): Promise<RequiredState> {
     const t = await getTranslations("agents");
-    const parsed = z.object({ repoId: z.string().uuid(), required: z.boolean().optional() }).safeParse(input);
+    const parsed = z
+        .object({ repoId: z.string().uuid(), required: z.boolean().optional() })
+        .safeParse(input);
     if (!parsed.success) return { error: t("guardrails.errors.invalid") };
     const owned = await ownRepo(parsed.data.repoId);
     if (!owned) return { error: t("guardrails.errors.notFound") };

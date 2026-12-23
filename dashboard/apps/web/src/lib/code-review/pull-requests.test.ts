@@ -42,9 +42,19 @@ describe("listReviewPulls", () => {
     it("joins each pull request with its latest run and last reviewed commit", async () => {
         repos.mockResolvedValue([{ id: "r1", repoFullName: "acme/api", skippedPrs: [2] }]);
         runs.mockResolvedValueOnce([
-            { id: "run1", repoId: "r1", prNumber: 1, state: "failed", error: "x", failureKind: "hang" }
+            {
+                id: "run1",
+                repoId: "r1",
+                prNumber: 1,
+                state: "failed",
+                error: "x",
+                failureKind: "hang"
+            }
         ]).mockResolvedValueOnce([{ repoId: "r1", prNumber: 1, headSha: "old0000" }]);
-        vi.stubGlobal("fetch", vi.fn(async () => json([pull(1), pull(2, "stranger/api")])));
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(async () => json([pull(1), pull(2, "stranger/api")]))
+        );
 
         const page = await lib.listReviewPulls("owner", null, { repoId: null, cursor: null });
 
@@ -119,11 +129,7 @@ describe("resolveReviewThreads", () => {
     it("resolves only the app's own open threads", async () => {
         const asked: string[] = [];
         answering(
-            [
-                thread("a", "polaris-bot"),
-                thread("b", "octocat"),
-                thread("c", "polaris-bot", true)
-            ],
+            [thread("a", "polaris-bot"), thread("b", "octocat"), thread("c", "polaris-bot", true)],
             (ids) => {
                 asked.push(...ids);
                 return all(ids);

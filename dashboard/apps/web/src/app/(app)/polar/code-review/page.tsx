@@ -60,7 +60,10 @@ async function Summary({ userId, isAdmin }: { userId: string; isAdmin: boolean }
                 <p className={cn(settingType.body, "text-muted-foreground")}>
                     {t.rich("codeReview.noModel", {
                         link: (chunks) => (
-                            <Link href="/polar/settings/providers" className="text-primary underline">
+                            <Link
+                                href="/polar/settings/providers"
+                                className="text-primary underline"
+                            >
                                 {chunks}
                             </Link>
                         )

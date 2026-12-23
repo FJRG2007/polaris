@@ -30,13 +30,19 @@ export default async function RepoLayout({
                 <div className="flex min-w-0 flex-col gap-1">
                     <Link
                         href="/polar/code-review/repositories"
-                        className={cn("inline-flex w-fit items-center gap-1 text-muted-foreground hover:text-foreground", settingType.small)}
+                        className={cn(
+                            "inline-flex w-fit items-center gap-1 text-muted-foreground hover:text-foreground",
+                            settingType.small
+                        )}
                     >
                         <ChevronLeft className="size-3.5 shrink-0" aria-hidden />
                         {t("repoPage.back")}
                     </Link>
                     <div className="flex min-w-0 items-center gap-2">
-                        <h2 className="min-w-0 truncate text-base font-semibold tracking-tight" title={repo.repoFullName}>
+                        <h2
+                            className="min-w-0 truncate text-base font-semibold tracking-tight"
+                            title={repo.repoFullName}
+                        >
                             {repo.repoFullName}
                         </h2>
                         {repo.isPrivate ? (

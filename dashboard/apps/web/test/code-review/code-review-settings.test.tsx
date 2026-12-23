@@ -63,10 +63,7 @@ const row = (fullName: string, over: Record<string, unknown> = {}) => ({
 });
 
 function draw(canManage = true) {
-    return render(
-        <RepositoriesView canManage={canManage} />,
-        { wrapper: MessagesWrapper }
-    );
+    return render(<RepositoriesView canManage={canManage} />, { wrapper: MessagesWrapper });
 }
 
 beforeEach(() => {
@@ -90,7 +87,9 @@ describe("the Code review page, first visit", () => {
     it("says in one line that nothing is connected and offers Add repository", async () => {
         draw();
         expect(await screen.findByText("No repositories yet")).toBeTruthy();
-        expect(screen.getByText("Add a repository and Polar reviews its pull requests.")).toBeTruthy();
+        expect(
+            screen.getByText("Add a repository and Polar reviews its pull requests.")
+        ).toBeTruthy();
         // No model, option or settings field sits on the page itself.
         expect(screen.queryByRole("combobox", { name: /model/i })).toBeNull();
         expect(screen.getAllByRole("button", { name: "Add repository" }).length).toBeGreaterThan(0);
