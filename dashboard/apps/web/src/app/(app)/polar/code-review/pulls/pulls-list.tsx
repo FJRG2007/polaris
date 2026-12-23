@@ -14,7 +14,8 @@ import {
     listReviewPullsAction,
     pausePullAction,
     resolveThreadsAction,
-    reviewPullAction
+    reviewPullAction,
+    reviewStatesAction
 } from "./actions";
 import {
     Badge,
@@ -28,6 +29,8 @@ import {
 } from "@polaris/ui";
 
 const ALL = "all";
+/** How often a running review is asked after. */
+const POLL_MS = 10_000;
 
 type RunState = "none" | "queued" | "running" | "succeeded" | "failed" | "cancelled";
 
@@ -63,6 +66,8 @@ export function PullsList({
     const [error, setError] = useState<string | null>(null);
     const [busy, setBusy] = useState<string | null>(null);
     const [notice, setNotice] = useState<string | null>(null);
+    /** Pull requests whose pause or resume has not been answered yet. */
+    const [pausing, setPausing] = useState<ReadonlySet<string>>(new Set());
     /** Which request the screen is waiting for, so an older answer is dropped. */
     const latest = useRef(0);
 
@@ -94,6 +99,45 @@ export function PullsList({
         setNext(null);
         void load(repoId, null);
     }, [repoId, load]);
+
+    // While a review is queued or running, ask where it stands until none is.
+    const active = JSON.stringify(
+        rows
+            .filter((row) => ["queued", "running"].includes(stateOf(row)))
+            .slice(0, 100)
+            .map((row) => ({ repoId: row.repoId, number: row.number }))
+    );
+    useEffect(() => {
+        const pulls = JSON.parse(active) as Array<{ repoId: string; number: number }>;
+        if (pulls.length === 0) return;
+        let stopped = false;
+        let timer: number | undefined;
+        const poll = async () => {
+            if (!document.hidden) {
+                const answer = await reviewStatesAction({ pulls }).catch(() => null);
+                if (stopped) return;
+                if (answer && "states" in answer) {
+                    const byKey = new Map(
+                        answer.states.map((state) => [`${state.repoId}#${state.number}`, state])
+                    );
+                    setRows((current) =>
+                        current.map((row) => {
+                            const state = byKey.get(keyOf(row));
+                            return state
+                                ? { ...row, run: state.run, reviewedSha: state.reviewedSha }
+                                : row;
+                        })
+                    );
+                }
+            }
+            timer = window.setTimeout(() => void poll(), POLL_MS);
+        };
+        timer = window.setTimeout(() => void poll(), POLL_MS);
+        return () => {
+            stopped = true;
+            window.clearTimeout(timer);
+        };
+    }, [active]);
 
     const patch = (key: string, change: (row: ReviewPull) => ReviewPull) =>
         setRows((current) => current.map((row) => (keyOf(row) === key ? change(row) : row)));
@@ -137,12 +181,14 @@ export function PullsList({
         const key = keyOf(row);
         const paused = !row.paused;
         patch(key, (current) => ({ ...current, paused }));
+        setPausing((current) => new Set(current).add(key));
         setError(null);
         const answer = await pausePullAction({
             repoId: row.repoId,
             number: row.number,
             paused
         }).catch(() => ({ error: t("codeReview.pulls.errors.failed") }));
+        setPausing((current) => new Set([...current].filter((other) => other !== key)));
         if (!answer.error) return;
         patch(key, (current) => ({ ...current, paused: !paused }));
         setError(answer.error);
@@ -198,6 +244,7 @@ export function PullsList({
                             row={row}
                             canManage={canManage}
                             busy={busy === keyOf(row)}
+                            pausing={pausing.has(keyOf(row))}
                             onReview={(full) => void review(row, full)}
                             onResolve={() => void resolve(row)}
                             onPause={() => void pause(row)}
@@ -233,6 +280,7 @@ function PullRow({
     row,
     canManage,
     busy,
+    pausing,
     onReview,
     onResolve,
     onPause
@@ -240,6 +288,7 @@ function PullRow({
     row: ReviewPull;
     canManage: boolean;
     busy: boolean;
+    pausing: boolean;
     onReview: (full: boolean) => void;
     onResolve: () => void;
     onPause: () => void;
@@ -293,7 +342,7 @@ function PullRow({
                 ) : null}
                 {canManage ? (
                     <>
-                        <Button size="sm" variant="ghost" onClick={onPause}>
+                        <Button size="sm" variant="ghost" disabled={pausing} onClick={onPause}>
                             {t(row.paused ? "codeReview.pulls.resume" : "codeReview.pulls.pause")}
                         </Button>
                         <Button

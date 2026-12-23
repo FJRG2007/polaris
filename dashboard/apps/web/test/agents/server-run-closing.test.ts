@@ -49,6 +49,7 @@ vi.mock("@polaris/db", () => {
     return {
         prisma: {
             agentRun: {
+                findUnique: async () => null,
                 findMany: async ({ where }: { where: Where }) => found(where),
                 updateMany: async ({ where, data }: { where: Where; data: Partial<Row> }) => {
                     const rows = found(where);

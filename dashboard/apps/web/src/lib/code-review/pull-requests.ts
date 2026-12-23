@@ -79,6 +79,15 @@ export const pullsQuerySchema = z
     })
     .strict();
 
+export const statesQuerySchema = z
+    .object({
+        pulls: z
+            .array(z.object({ repoId: z.string().uuid(), number: z.number().int().positive() }))
+            .min(1)
+            .max(100)
+    })
+    .strict();
+
 export const pullActionSchema = z
     .object({ repoId: z.string().uuid(), number: z.number().int().positive() })
     .strict();
@@ -283,6 +292,34 @@ export async function listReviewPulls(
     const where = {
         OR: found.map(({ repo, pull }) => ({ repoId: repo.id, prNumber: pull.number }))
     };
+    const states = await runStates(where);
+
+    const rows = found.map(({ repo, pull }): ReviewPull => {
+        const state = states(repo.id, pull.number);
+        return {
+            repoId: repo.id,
+            repoFullName: repo.repoFullName,
+            number: pull.number,
+            title: pull.title,
+            author: pull.user?.login ?? null,
+            draft: pull.draft,
+            fromFork: isForkPull(pull, repo.repoFullName),
+            updatedAt: pull.updated_at,
+            headSha: pull.head.sha,
+            ...state,
+            paused: repo.skippedPrs.includes(pull.number)
+        };
+    });
+    return { rows, next, unreachable };
+}
+
+/** How a run reads on the page. */
+type RunStates = (repoId: string, number: number) => Pick<ReviewPull, "run" | "reviewedSha">;
+
+/** The latest run, and the last commit reviewed, of each pull request in `where`. */
+async function runStates(where: {
+    OR: Array<{ repoId: string; prNumber: number }>;
+}): Promise<RunStates> {
     const select = {
         id: true,
         repoId: true,
@@ -300,7 +337,14 @@ export async function listReviewPulls(
             distinct: ["repoId", "prNumber"]
         }),
         prisma.agentRun.findMany({
-            where: { ...where, state: "succeeded", headSha: { not: null } },
+            // Only a review reviews a commit: a Task or Build run on the pull
+            // request succeeds without having looked at it.
+            where: {
+                ...where,
+                state: "succeeded",
+                mode: { in: ["Review", "IncrementalReview"] },
+                headSha: { not: null }
+            },
             select,
             orderBy: [{ repoId: "asc" }, { prNumber: "asc" }, { createdAt: "desc" }],
             distinct: ["repoId", "prNumber"]
@@ -309,19 +353,9 @@ export async function listReviewPulls(
     const key = (repoId: string, number: number | null) => `${repoId}#${number}`;
     const latestBy = new Map(latest.map((run) => [key(run.repoId, run.prNumber), run]));
     const reviewedBy = new Map(reviewed.map((run) => [key(run.repoId, run.prNumber), run]));
-
-    const rows = found.map(({ repo, pull }): ReviewPull => {
-        const run = latestBy.get(key(repo.id, pull.number));
+    return (repoId, number) => {
+        const run = latestBy.get(key(repoId, number));
         return {
-            repoId: repo.id,
-            repoFullName: repo.repoFullName,
-            number: pull.number,
-            title: pull.title,
-            author: pull.user?.login ?? null,
-            draft: pull.draft,
-            fromFork: isForkPull(pull, repo.repoFullName),
-            updatedAt: pull.updated_at,
-            headSha: pull.head.sha,
             run: run
                 ? {
                       id: run.id,
@@ -332,31 +366,43 @@ export async function listReviewPulls(
                               : null
                   }
                 : null,
-            reviewedSha: reviewedBy.get(key(repo.id, pull.number))?.headSha ?? null,
-            paused: repo.skippedPrs.includes(pull.number)
+            reviewedSha: reviewedBy.get(key(repoId, number))?.headSha ?? null
         };
+    };
+}
+
+export type ReviewState = Pick<ReviewPull, "repoId" | "number" | "run" | "reviewedSha">;
+
+/** Where the reviews of these pull requests stand. Database only; a repository
+ *  that is not this person's is left out. */
+export async function readReviewStates(
+    ownerId: string,
+    pulls: Array<{ repoId: string; number: number }>
+): Promise<ReviewState[]> {
+    const owned = await prisma.agentRepo.findMany({
+        where: { ownerId, id: { in: [...new Set(pulls.map((pull) => pull.repoId))] } },
+        select: { id: true }
     });
-    return { rows, next, unreachable };
+    const mine = new Set(owned.map((repo) => repo.id));
+    const asked = pulls.filter((pull) => mine.has(pull.repoId));
+    if (asked.length === 0) return [];
+    const states = await runStates({
+        OR: asked.map((pull) => ({ repoId: pull.repoId, prNumber: pull.number }))
+    });
+    return asked.map(({ repoId, number }) => ({ repoId, number, ...states(repoId, number) }));
 }
 
 /** Pause or resume automatic reviews of one pull request. False when the
- *  repository is not this person's. */
+ *  repository is not this person's. One statement, so two pauses at once cannot
+ *  overwrite each other; the oldest drop off past `SKIPPED_MOST`. */
 export async function setPullPaused(
     ownerId: string,
     repoId: string,
     number: number,
     paused: boolean
 ): Promise<boolean> {
-    const repo = await prisma.agentRepo.findFirst({
-        where: { id: repoId, ownerId },
-        select: { skippedPrs: true }
-    });
-    if (!repo) return false;
-    if (repo.skippedPrs.includes(number) === paused) return true;
-    const rest = repo.skippedPrs.filter((other) => other !== number);
-    await prisma.agentRepo.update({
-        where: { id: repoId },
-        data: { skippedPrs: paused ? [...rest, number].slice(-SKIPPED_MOST) : rest }
-    });
-    return true;
+    const changed = paused
+        ? await prisma.$executeRaw`UPDATE "AgentRepo" SET "skippedPrs" = (array_append(array_remove("skippedPrs", ${number}::int), ${number}::int))[GREATEST(cardinality(array_remove("skippedPrs", ${number}::int)) + 2 - ${SKIPPED_MOST}::int, 1):] WHERE "id" = ${repoId}::uuid AND "ownerId" = ${ownerId}::uuid`
+        : await prisma.$executeRaw`UPDATE "AgentRepo" SET "skippedPrs" = array_remove("skippedPrs", ${number}::int) WHERE "id" = ${repoId}::uuid AND "ownerId" = ${ownerId}::uuid`;
+    return changed > 0;
 }

@@ -2,7 +2,7 @@
  *  an administrator sets on them. */
 
 import { agentText } from "@/lib/agents/words";
-import { codeReviewAccess } from "../access";
+import { requireCodeReviewAccess } from "../access";
 import { polarShelfOrg } from "@/lib/polar/shelf";
 import { getTranslations } from "@/lib/i18n/request";
 import { reviewUsage, USAGE_DAYS } from "@/lib/code-review/usage";
@@ -13,7 +13,7 @@ import { UsageLimitsCard } from "@/app/(app)/admin/apps/[appId]/settings/_polar/
 export const dynamic = "force-dynamic";
 
 export default async function Page() {
-    const { user } = await codeReviewAccess();
+    const { user } = await requireCodeReviewAccess();
     const [t, rows, limits] = await Promise.all([
         getTranslations("polar"),
         polarShelfOrg(user).then((org) => reviewUsage(user.id, org)),

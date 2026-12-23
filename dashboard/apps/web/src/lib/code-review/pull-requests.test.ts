@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const repos = vi.fn();
-const repo = vi.fn();
-const update = vi.fn();
+const execute = vi.fn();
 const runs = vi.fn();
 
 vi.mock("@polaris/db", () => ({
     prisma: {
-        agentRepo: { findMany: repos, findFirst: repo, update },
+        agentRepo: { findMany: repos },
+        $executeRaw: execute,
         agentRun: { findMany: runs }
     }
 }));
@@ -80,18 +80,12 @@ describe("listReviewPulls", () => {
 });
 
 describe("setPullPaused", () => {
-    it("adds and removes a pull request, and refuses another person's repository", async () => {
-        repo.mockResolvedValueOnce({ skippedPrs: [1] });
-        await lib.setPullPaused("owner", "r1", 2, true);
-        expect(update).toHaveBeenLastCalledWith({
-            where: { id: "r1" },
-            data: { skippedPrs: [1, 2] }
-        });
-        repo.mockResolvedValueOnce({ skippedPrs: [1, 2] });
-        await lib.setPullPaused("owner", "r1", 1, false);
-        expect(update).toHaveBeenLastCalledWith({ where: { id: "r1" }, data: { skippedPrs: [2] } });
-        repo.mockResolvedValueOnce(null);
-        expect(await lib.setPullPaused("owner", "r1", 1, true)).toBe(false);
+    it("changes the list in one statement, and refuses another person's repository", async () => {
+        execute.mockResolvedValueOnce(1).mockResolvedValueOnce(0);
+        expect(await lib.setPullPaused("owner", "r1", 2, true)).toBe(true);
+        expect(execute.mock.calls[0]![0].join("?")).toContain("array_append");
+        expect(await lib.setPullPaused("owner", "r1", 2, false)).toBe(false);
+        expect(execute.mock.calls[1]![0].join("?")).toContain('"ownerId" = ?');
     });
 });
 

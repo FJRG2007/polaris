@@ -6,7 +6,7 @@ import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
 import { codeReviewPagePath } from "../pages";
 import { settingType } from "@polaris/ui";
-import { codeReviewAccess } from "../access";
+import { requireCodeReviewAccess } from "../access";
 import { ReviewSetup } from "../review-setup";
 import { getCapabilities } from "@polaris/config";
 import { appBaseUrl } from "@/lib/domain-service";
@@ -25,7 +25,7 @@ export const dynamic = "force-dynamic";
 
 export default async function Page() {
     const [{ user, canManage }, t] = await Promise.all([
-        codeReviewAccess(),
+        requireCodeReviewAccess(),
         getTranslations("polar")
     ]);
     const [preferences, providers, tiers, platform, pools, base] = await Promise.all([
