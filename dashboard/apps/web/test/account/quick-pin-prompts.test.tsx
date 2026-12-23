@@ -11,7 +11,11 @@ import type { ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
-const calls = vi.hoisted(() => ({ pins: [] as string[], pushed: [] as string[], answer: {} as { error?: string } }));
+const calls = vi.hoisted(() => ({
+    pins: [] as string[],
+    pushed: [] as string[],
+    answer: {} as { error?: string }
+}));
 function check(pin: string) {
     calls.pins.push(pin);
     return Promise.resolve(calls.answer);
@@ -31,7 +35,11 @@ vi.mock("@/components/i18n/i18n-provider", () => ({
 }));
 vi.mock("@/components/i18n/use-nav-label", () => ({ useNavLabel: () => (label: string) => label }));
 vi.mock("next/navigation", () => ({
-    useRouter: () => ({ push: (to: string) => void calls.pushed.push(to), replace: () => undefined, refresh: () => undefined })
+    useRouter: () => ({
+        push: (to: string) => void calls.pushed.push(to),
+        replace: () => undefined,
+        refresh: () => undefined
+    })
 }));
 vi.mock("next/link", () => ({ default: ({ children }: { children: unknown }) => children }));
 vi.mock("@/components/relative-time", () => ({ RelativeTime: () => null }));
@@ -186,7 +194,10 @@ describe("unlocking the session", () => {
     afterEach(() => window.history.replaceState(null, "", "/"));
 
     it.each([
-        ["/oauth/lock?redirect=%2Faccount%2Fterminal%3Fcode%3DBCDFGHJK", "/account/terminal?code=BCDFGHJK"],
+        [
+            "/oauth/lock?redirect=%2Faccount%2Fterminal%3Fcode%3DBCDFGHJK",
+            "/account/terminal?code=BCDFGHJK"
+        ],
         ["/oauth/lock?redirect=%2F%2Fevil.example", "/"],
         ["/oauth/lock", "/"]
     ])("from %s goes on to %s", async (at, to) => {

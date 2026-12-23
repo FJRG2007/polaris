@@ -67,7 +67,8 @@ export async function appLockRedirect(
         select: { appUnlocks: true }
     });
     const unlocks = locks.readUnlocks(state?.appUnlocks);
-    if (!locks.unlockFresh(unlocks, appId, now)) return locks.appLockHref(appId, safeRedirect(back));
+    if (!locks.unlockFresh(unlocks, appId, now))
+        return locks.appLockHref(appId, safeRedirect(back));
     if (now - unlocks[appId]! >= locks.APP_UNLOCK_TOUCH_MS) {
         await prisma.sessionState.updateMany({
             where: { sessionId },
@@ -78,7 +79,11 @@ export async function appLockRedirect(
 }
 
 /** Record that this session unlocked an app now. */
-export async function recordAppUnlock(sessionId: string, appId: string, now = Date.now()): Promise<void> {
+export async function recordAppUnlock(
+    sessionId: string,
+    appId: string,
+    now = Date.now()
+): Promise<void> {
     const state = await prisma.sessionState.findUnique({
         where: { sessionId },
         select: { appUnlocks: true }

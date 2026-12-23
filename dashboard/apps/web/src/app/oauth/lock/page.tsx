@@ -33,5 +33,12 @@ export default async function LockPage({
     if (!state?.lockedAt) redirect(back);
 
     const settings = await getUserSecurity(session.id);
-    return <LockView name={session.name} email={session.email} hasPin={settings.hasPin} pinLength={settings.pinLength} />;
+    return (
+        <LockView
+            name={session.name}
+            email={session.email}
+            hasPin={settings.hasPin}
+            pinLength={settings.pinLength}
+        />
+    );
 }

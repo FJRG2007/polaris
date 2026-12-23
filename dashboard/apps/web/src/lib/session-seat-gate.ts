@@ -49,7 +49,8 @@ export async function heldAt(
         touch
     });
     if (verdict.ok) return { held: false, redirect: back };
-    if (verdict.redirect !== gate) return { held: false, redirect: withReturn(verdict.redirect, back) };
+    if (verdict.redirect !== gate)
+        return { held: false, redirect: withReturn(verdict.redirect, back) };
     return { held: true, session };
 }
 

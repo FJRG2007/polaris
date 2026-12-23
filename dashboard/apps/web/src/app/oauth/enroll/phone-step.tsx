@@ -36,7 +36,9 @@ export function PhoneStep({ name, phones }: { name: string; phones: UserPhoneVie
         <main className="mx-auto flex min-h-dvh w-full max-w-lg flex-col justify-center gap-6 safe-p-6">
             <header className="flex flex-col gap-3">
                 <PolarisMark />
-                <h1 className="text-[1.0625rem] font-semibold tracking-tight">{t("enroll.phone.title")}</h1>
+                <h1 className="text-[1.0625rem] font-semibold tracking-tight">
+                    {t("enroll.phone.title")}
+                </h1>
                 <p className="text-sm text-muted-foreground">{t("enroll.phone.intro", { name })}</p>
             </header>
             <PhoneCard

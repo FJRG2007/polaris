@@ -447,7 +447,9 @@ describe("a sign-in that reports its device", () => {
     });
 
     it("does not reach another account's block", async () => {
-        blocked = [{ userId: "22222222-2222-4222-8222-222222222222", deviceKey: deviceKeyFor(ADA, DEVICE) }];
+        blocked = [
+            { userId: "22222222-2222-4222-8222-222222222222", deviceKey: deviceKeyFor(ADA, DEVICE) }
+        ];
         const opened = await openCliSignIn(withDevice, fixedRandom);
         await answerCliSignIn({ userId: ADA, userCode: opened!.userCode, approve: true });
         expect(await claimCliSignIn(opened!.deviceCode)).toMatchObject({ status: "approved" });

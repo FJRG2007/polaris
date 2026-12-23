@@ -41,7 +41,8 @@ export function LockView({
 
     async function onSubmit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
-        const secret = method === "pin" ? pin : String(new FormData(event.currentTarget).get("secret") ?? "");
+        const secret =
+            method === "pin" ? pin : String(new FormData(event.currentTarget).get("secret") ?? "");
         if (checking.current) return;
         // aria-disabled, never `disabled`: a disabled default button makes the
         // browser drop Enter without a word.
@@ -55,7 +56,8 @@ export function LockView({
         setProtecting(false);
         setError(null);
         // The password goes as an OPAQUE proof when the account has one; the PIN as typed.
-        const sent = method === "pin" ? secret : await gatePasswordToSend(secret, () => setProtecting(true));
+        const sent =
+            method === "pin" ? secret : await gatePasswordToSend(secret, () => setProtecting(true));
         const result = await unlockSessionAction(sent, method);
         setPending(false);
         checking.current = false;
@@ -112,14 +114,21 @@ export function LockView({
                                 />
                             )}
                         </label>
-                        {error ? <p role="alert" className="text-sm text-danger">{error}</p> : null}
+                        {error ? (
+                            <p role="alert" className="text-sm text-danger">
+                                {error}
+                            </p>
+                        ) : null}
                         <Button
                             type="submit"
                             disabled={pending}
                             aria-disabled={method === "pin" && !pinReady(pin, pinLength)}
                         >
                             {pending ? (
-                                <SlowSubmitLabel busyLabel={t("lock.unlocking")} protecting={protecting} />
+                                <SlowSubmitLabel
+                                    busyLabel={t("lock.unlocking")}
+                                    protecting={protecting}
+                                />
                             ) : (
                                 t("lock.unlock")
                             )}

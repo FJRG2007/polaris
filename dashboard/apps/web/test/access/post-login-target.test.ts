@@ -77,7 +77,9 @@ describe("a public link that asks for an account", () => {
 describe("the way back through a sign-in gate", () => {
     it("joins an address with or without a query of its own", () => {
         expect(withReturn("/oauth/lock", "/a?code=B")).toBe("/oauth/lock?redirect=%2Fa%3Fcode%3DB");
-        expect(withReturn("/oauth/login?expired=1", "/a")).toBe("/oauth/login?expired=1&redirect=%2Fa");
+        expect(withReturn("/oauth/login?expired=1", "/a")).toBe(
+            "/oauth/login?expired=1&redirect=%2Fa"
+        );
     });
 
     it("adds nothing for the root, no screen, or another origin", () => {

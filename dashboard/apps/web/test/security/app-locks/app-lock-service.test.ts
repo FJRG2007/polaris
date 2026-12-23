@@ -19,7 +19,10 @@ vi.mock("@polaris/db", () => ({
             findUnique: async () => db.security,
             upsert: async (args: { update: { lockedApps: string[] } }) => {
                 db.upserts.push(args);
-                db.security = { pinHash: db.security?.pinHash ?? null, lockedApps: args.update.lockedApps };
+                db.security = {
+                    pinHash: db.security?.pinHash ?? null,
+                    lockedApps: args.update.lockedApps
+                };
             }
         },
         sessionState: {
@@ -86,7 +89,9 @@ describe("app-locks rules", () => {
         expect(locks.safeReturnPath("/chat/c/1", "/chat")).toBe("/chat/c/1");
         expect(locks.safeReturnPath("//evil.example", "/chat")).toBe("/chat");
         expect(locks.safeReturnPath("https://evil.example", "/chat")).toBe("/chat");
-        expect(locks.safeReturnPath("/" + String.fromCharCode(92) + "evil.example", "/chat")).toBe("/chat");
+        expect(locks.safeReturnPath("/" + String.fromCharCode(92) + "evil.example", "/chat")).toBe(
+            "/chat"
+        );
     });
 
     it("reads a malformed unlock column as no unlock", () => {

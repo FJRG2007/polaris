@@ -81,7 +81,11 @@ export function ChangePasswordForm({ account, name }: { account: string; name: s
                             onChange={(event) => setPassword(event.target.value)}
                             aria-invalid={unsafe ? true : undefined}
                         />
-                        {unsafe ? <p role="alert" className="text-sm text-danger">{unsafe}</p> : null}
+                        {unsafe ? (
+                            <p role="alert" className="text-sm text-danger">
+                                {unsafe}
+                            </p>
+                        ) : null}
                         {/* enigma:allow-identity-password - the refusal is usePasswordSafety above,
                             fed the account's email, its local part and name; the server refuses
                             the same in unacceptablePassword. */}
@@ -95,9 +99,15 @@ export function ChangePasswordForm({ account, name }: { account: string; name: s
                             aria-invalid={mismatch ? true : undefined}
                         />
                         {mismatch ? (
-                            <p role="alert" className="text-sm text-danger">{t("changePassword.mismatch")}</p>
+                            <p role="alert" className="text-sm text-danger">
+                                {t("changePassword.mismatch")}
+                            </p>
                         ) : null}
-                        {error ? <p role="alert" className="text-sm text-danger">{error}</p> : null}
+                        {error ? (
+                            <p role="alert" className="text-sm text-danger">
+                                {error}
+                            </p>
+                        ) : null}
                         <Button type="submit" disabled={pending} aria-disabled={!ready}>
                             {pending ? t("changePassword.saving") : t("changePassword.save")}
                         </Button>

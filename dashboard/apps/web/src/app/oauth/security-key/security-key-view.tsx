@@ -130,7 +130,9 @@ export function SecurityKeyView({
                         {t("securityKey.intro", { name, account })}
                     </p>
                     {supported === false ? (
-                        <p role="alert" className="text-sm text-danger">{t("securityKey.unsupported")}</p>
+                        <p role="alert" className="text-sm text-danger">
+                            {t("securityKey.unsupported")}
+                        </p>
                     ) : hasKey ? (
                         <>
                             {added ? (
@@ -188,7 +190,11 @@ export function SecurityKeyView({
                             </Button>
                         </form>
                     )}
-                    {error ? <p role="alert" className="text-sm text-danger">{error}</p> : null}
+                    {error ? (
+                        <p role="alert" className="text-sm text-danger">
+                            {error}
+                        </p>
+                    ) : null}
                     <PasskeyElsewhere host={place} />
                     <button
                         type="button"

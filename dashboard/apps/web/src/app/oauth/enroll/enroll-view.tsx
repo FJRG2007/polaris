@@ -279,7 +279,10 @@ export function EmailFactor({
                     <div className="flex flex-wrap items-center gap-2">
                         <Button type="submit" disabled={busy} aria-disabled={!isWholeCode(code)}>
                             {busy ? (
-                                <SlowSubmitLabel busyLabel={t("enroll.turningOn")} protecting={protecting} />
+                                <SlowSubmitLabel
+                                    busyLabel={t("enroll.turningOn")}
+                                    protecting={protecting}
+                                />
                             ) : (
                                 t("enroll.turnOn")
                             )}
@@ -301,7 +304,11 @@ export function EmailFactor({
                     </div>
                 </form>
 
-                {shownError ? <p role="alert" className="text-xs text-danger">{shownError}</p> : null}
+                {shownError ? (
+                    <p role="alert" className="text-xs text-danger">
+                        {shownError}
+                    </p>
+                ) : null}
                 {onBack ? (
                     <button
                         type="button"
@@ -484,8 +491,12 @@ function AuthenticatorFactor({
                                 openApp: t("enroll.authenticator.guide.openApp"),
                                 openAppNote: t("enroll.authenticator.guide.openAppNote"),
                                 aegisNote: t("enroll.authenticator.guide.aegisNote"),
-                                twofasDesktopNote: t("enroll.authenticator.guide.twofasDesktopNote"),
-                                protonDesktopNote: t("enroll.authenticator.guide.protonDesktopNote"),
+                                twofasDesktopNote: t(
+                                    "enroll.authenticator.guide.twofasDesktopNote"
+                                ),
+                                protonDesktopNote: t(
+                                    "enroll.authenticator.guide.protonDesktopNote"
+                                ),
                                 vaultName: t("enroll.authenticator.guide.vaultName"),
                                 vaultCopy: t("enroll.authenticator.guide.vaultCopy"),
                                 vaultCopied: t("enroll.authenticator.guide.vaultCopied"),
@@ -509,7 +520,11 @@ function AuthenticatorFactor({
                     </form>
                 )}
 
-                {error ? <p role="alert" className="text-xs text-danger">{error}</p> : null}
+                {error ? (
+                    <p role="alert" className="text-xs text-danger">
+                        {error}
+                    </p>
+                ) : null}
                 {onBack ? (
                     <button
                         type="button"
@@ -565,10 +580,7 @@ function BackupCodes({
                         ))}
                     </ul>
                     <div className="flex flex-wrap gap-2">
-                        <Button
-                            variant="outline"
-                            onClick={() => void writeClipboardText(text)}
-                        >
+                        <Button variant="outline" onClick={() => void writeClipboardText(text)}>
                             {t("enroll.backup.copy")}
                         </Button>
                         <Button
