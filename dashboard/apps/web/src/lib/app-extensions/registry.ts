@@ -633,6 +633,21 @@ export async function appTvs(viewer: import("@/lib/session").SessionUser): Promi
     return { tvs: found.flatMap((one) => one.tvs), network: found.some((one) => one.network) };
 }
 
+/** Switch on a TV `appTvs` listed. Null when no installed app can. */
+export async function powerOnAppTv(
+    viewer: import("@/lib/session").SessionUser,
+    id: string
+): Promise<{ readonly error?: string } | null> {
+    for (const extension of await installedWith("powerOnTv")) {
+        const answer = await extension.powerOnTv!(viewer, id).catch((caught: unknown) => {
+            console.error(`polaris: ${extension.id} could not switch a TV on:`, caught);
+            return null;
+        });
+        if (answer) return answer;
+    }
+    return null;
+}
+
 /** What the installed apps know these machines on the network as. */
 export async function appLanDevices(
     addresses: readonly LanAddress[]

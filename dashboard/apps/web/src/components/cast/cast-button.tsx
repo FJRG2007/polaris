@@ -22,8 +22,9 @@ interface Device {
     id: string;
     name: string;
     model: string;
-    transport: "cast" | "dlna";
+    transport: "cast" | "dlna" | null;
     network: string | null;
+    asleep?: boolean;
 }
 
 interface Session {
@@ -45,11 +46,11 @@ function clock(seconds: number): string {
     return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`;
 }
 
-async function send<T>(url: string, body?: unknown): Promise<{ ok: true; data: T } | { ok: false; error: string }> {
+async function send<T>(url: string, body?: unknown): Promise<{ ok: true; data: T } | { ok: false; error: string; code?: string }> {
     try {
         const response = await fetch(url, body === undefined ? undefined : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-        const data = (await response.json().catch(() => ({}))) as T & { error?: string };
-        return response.ok ? { ok: true, data } : { ok: false, error: data.error ?? "" };
+        const data = (await response.json().catch(() => ({}))) as T & { error?: string; code?: string };
+        return response.ok ? { ok: true, data } : { ok: false, error: data.error ?? "", code: data.code };
     } catch {
         return { ok: false, error: "" };
     }
@@ -111,7 +112,8 @@ export function CastButton({ source, title, className }: { source: CastSource; t
         if (result.ok) {
             setSession(result.data.session);
             setChoosing(false);
-        } else setError(result.error || t("devices.failed"));
+        } else if (result.code === "cannotReceive" || result.code === "cannotTurnOn") setError(t(`errors.${result.code}`));
+        else setError(result.error || t("devices.failed"));
     };
 
     const control = async (body: Record<string, unknown>): Promise<void> => {
@@ -175,6 +177,13 @@ function DeviceList({
     onScan: () => void;
 }) {
     const t = useTranslations("cast");
+    const subtitle = (device: Device, busy: boolean): string => {
+        if (busy) return t(device.asleep ? "devices.turningOn" : "devices.starting", { device: device.name });
+        if (device.asleep) return t("devices.asleep");
+        const via = device.transport === "cast" ? t("devices.castVia") : device.transport === "dlna" ? t("devices.dlnaVia") : null;
+        // A no-break space keeps the row's height when there is nothing to say.
+        return [via, device.network].filter(Boolean).join(" - ") || "\u00a0";
+    };
     return (
         <>
             <div className="flex items-center justify-between gap-2">
@@ -203,9 +212,9 @@ function DeviceList({
                             >
                                 {starting === device.id ? <Loader2 className="size-4 shrink-0 animate-spin" /> : <Cast className="size-4 shrink-0 text-muted-foreground" />}
                                 <span className="min-w-0 flex-1">
-                                    <span className="block truncate" title={device.name}>{device.name}</span>
+                                    <span className="block break-words">{device.name}</span>
                                     <span className="block truncate text-xs text-muted-foreground">
-                                        {starting === device.id ? t("devices.starting", { device: device.name }) : [device.transport === "cast" ? t("devices.castVia") : t("devices.dlnaVia"), device.network].filter(Boolean).join(" - ")}
+                                        {subtitle(device, starting === device.id)}
                                     </span>
                                 </span>
                             </button>
