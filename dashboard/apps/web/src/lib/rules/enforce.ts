@@ -14,6 +14,7 @@ import { z } from "zod";
 import { prisma } from "@polaris/db";
 import * as github from "@/lib/github-service";
 import { createGate } from "@/lib/concurrency-gate";
+import { upsertMarkedComment } from "@/lib/github-marked-comment";
 import { parseRules, RULES_CHECK_NAME, SESSION_ONLY_KINDS, type Rule } from "@polaris/core";
 import { failedVerdict, RULES_COMMENT_MARK, verdictOf, type Verdict } from "@/lib/rules/report";
 import { evaluateRules, needsContent, type ChangedFile, type Manifest, type Violation } from "@/lib/rules/evaluate";
@@ -190,34 +191,13 @@ async function publish(repo: Repo, sha: string, verdict: Verdict | null): Promis
 /** Keep one comment on the pull request saying what is broken. A passing pull
  *  request that never had one gets none. */
 async function comment(repo: Repo, number: number, verdict: Verdict): Promise<void> {
-    const handle = await github.githubAppHandle();
-    let existing: number | null = null;
-    for (let page = 1; page <= 10 && existing === null; page++) {
-        const batch = z
-            .array(
-                z.object({
-                    id: z.number(),
-                    body: z.string().nullish(),
-                    user: z.object({ login: z.string(), type: z.string() }).nullish()
-                })
-            )
-            .parse(await read(repo, `/issues/${number}/comments?per_page=100&page=${page}`));
-        existing =
-            batch.find(
-                (row) =>
-                    row.user?.type === "Bot" &&
-                    (!handle || row.user.login.startsWith(handle)) &&
-                    row.body?.startsWith(RULES_COMMENT_MARK)
-            )?.id ?? null;
-        if (batch.length < 100) break;
-    }
-    if (existing === null && verdict.passed) return;
-    const body = JSON.stringify({ body: `${RULES_COMMENT_MARK}\n### Polaris rules\n\n${verdict.body}` });
-    const response =
-        existing === null
-            ? await request(repo, `/issues/${number}/comments`, { method: "POST", body })
-            : await request(repo, `/issues/comments/${existing}`, { method: "PATCH", body });
-    if (!response.ok) throw new Error(`GitHub returned ${response.status} writing the comment`);
+    await upsertMarkedComment({
+        request: (path, init) => request(repo, path, init),
+        number,
+        mark: RULES_COMMENT_MARK,
+        text: `### Polaris rules\n\n${verdict.body}`,
+        create: !verdict.passed
+    });
 }
 
 async function enforce(fullName: string, number: number): Promise<void> {
