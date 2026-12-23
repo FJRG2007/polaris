@@ -32,7 +32,7 @@ export function YearRecapCard({
     return (
         // As wide as the picture, not the column: the heading wraps inside it
         // instead of stretching the card past the image.
-        <div className="mt-1 flex w-fit min-w-0 max-w-full flex-col gap-2 rounded-md border border-border bg-card p-3 sm:max-w-md">
+        <div className="mt-1 flex w-fit min-w-[min(100%,14rem)] max-w-full flex-col gap-2 rounded-md border border-border bg-card p-3 sm:max-w-md">
             <p className="flex min-w-0 items-start gap-2 text-sm font-medium [contain:inline-size]">
                 <Sparkles className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
                 <span className="min-w-0 break-words">
