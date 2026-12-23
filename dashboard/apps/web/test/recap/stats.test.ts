@@ -194,8 +194,8 @@ describe("the places and people", () => {
             ids.map((id, index) => ({ id, count: 100 - index }))
         );
         expect(places.topChannels).toEqual([
-            { name: "general", count: 100, kind: "text" },
-            { name: "Family", count: 99, kind: "group" }
+            { id: "general", name: "general", count: 100, kind: "text" },
+            { id: "family", name: "Family", count: 99, kind: "group" }
         ]);
         expect(places.topPeople).toEqual([{ id: "u-ana", name: "Ana", count: 96 }]);
         const asked = reads.find((read) => read.name === "chatChannelMember.findMany")!.args;

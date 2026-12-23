@@ -10,6 +10,9 @@ const labels = {
     previous: "Previous",
     pause: "Pause",
     play: "Play",
+    mute: "Mute",
+    unmute: "Sound on",
+    soundBlocked: "Tap for sound",
     progress: (current: number, total: number) => `${current}/${total}`
 };
 const slides = ["one", "two", "three"].map((id) => ({
@@ -92,7 +95,7 @@ describe("the story", () => {
 
     it("keeps hold of a press that leaves the story, and ignores any other button", () => {
         render(<StoryPlayer slides={slides} labels={labels} onClose={() => {}} />);
-        const stage = screen.getByText("one").parentElement!.parentElement!;
+        const stage = screen.getByText("one").closest(".cursor-pointer")!;
         fireEvent.pointerDown(stage, { clientX: 200, pointerId: 7, button: 2 });
         expect(capture).not.toHaveBeenCalled();
         fireEvent.pointerDown(stage, { clientX: 200, pointerId: 7 });

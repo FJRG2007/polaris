@@ -3126,7 +3126,7 @@
         "web/src/app/(app)/year/share-dialog.tsx",
         "web/src/app/(app)/year/slides.tsx",
         "web/src/app/(app)/year/story-player.tsx",
-        "web/src/components/year-recap/year-banner-strip.tsx",
+        "web/src/components/year-recap/year-chip.tsx",
         "web/src/components/year-recap/year-banner.tsx",
         "web/src/components/year-recap/year-card.tsx",
         "web/src/lib/connections/spotify.ts",

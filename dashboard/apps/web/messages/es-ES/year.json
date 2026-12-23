@@ -8,6 +8,7 @@
     "play": "Ver",
     "mute": "Mudo",
     "unmute": "Sonido",
+    "soundBlocked": "Toca para oír",
     "progress": "Pantalla {current} de {total}",
     "loadFailed": "No se cargó tu resumen.",
     "retry": "Reintentar",
@@ -132,9 +133,12 @@
         "calls": "Horas en llamada",
         "games": "Horas jugando"
     },
+    "notice": {
+        "title": "Tu Polaris {year} está listo",
+        "body": "Ya puedes ver tu resumen del año."
+    },
     "banner": {
         "title": "Tu Polaris {year} está listo",
-        "open": "Verlo",
         "dismiss": "Descartar"
     },
     "card": {

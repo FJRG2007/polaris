@@ -10,12 +10,17 @@
  * and a screen reader stay on the story.
  */
 
+import { Stage } from "./stage";
 import * as ui from "@polaris/ui";
-import { ChevronLeft, ChevronRight, Pause, Play, X } from "lucide-react";
+import { sectionFor } from "./sequence";
+import { useSoundtrack } from "./use-soundtrack";
+import { ChevronLeft, ChevronRight, Pause, Play, Volume2, VolumeX, X } from "lucide-react";
 import {
     createContext,
+    useCallback,
     useContext,
     useEffect,
+    useMemo,
     useRef,
     useState,
     type PointerEvent,
@@ -45,6 +50,24 @@ export function useHoldSlide(reading: boolean): void {
     }, [reading, hold]);
 }
 
+interface StorySound {
+    readonly muted: boolean;
+    readonly paused: boolean;
+    /** Lower the soundtrack while something else is heard. */
+    readonly duck: (on: boolean) => void;
+}
+
+const SoundContext = createContext<StorySound>({
+    muted: false,
+    paused: false,
+    duck: () => undefined
+});
+
+/** For a slide with a sound of its own: it follows the story's mute and pauses. */
+export function useStorySound(): StorySound {
+    return useContext(SoundContext);
+}
+
 export interface PlayerLabels {
     readonly story: string;
     readonly close: string;
@@ -52,6 +75,10 @@ export interface PlayerLabels {
     readonly previous: string;
     readonly pause: string;
     readonly play: string;
+    readonly mute: string;
+    readonly unmute: string;
+    /** Shown on the toggle when the browser has not let the sound start. */
+    readonly soundBlocked: string;
     readonly progress: (current: number, total: number) => string;
 }
 
@@ -71,8 +98,22 @@ const CSS = `
 .recap-in > *:nth-child(4) { animation-delay: .36s }
 .recap-in > *:nth-child(n+5) { animation-delay: .48s }
 .recap-float { animation: recap-float 4s ease-in-out infinite }
+@keyframes recap-turn-next { from { opacity: 0; transform: translate3d(40%, 0, -220px) rotateY(-48deg) rotateX(6deg) } to { opacity: 1; transform: none } }
+@keyframes recap-turn-previous { from { opacity: 0; transform: translate3d(-40%, 0, -220px) rotateY(48deg) rotateX(6deg) } to { opacity: 1; transform: none } }
+@keyframes recap-flip { from { opacity: 0; transform: perspective(700px) rotateX(-85deg) scale(.8) } to { opacity: 1; transform: none } }
+@keyframes recap-row { from { opacity: 0; transform: perspective(700px) translate3d(0, 24px, 0) rotateX(-35deg) } to { opacity: 1; transform: none } }
+@keyframes recap-drift { 0%, 100% { transform: translate3d(0, 0, 0) rotate(0) } 50% { transform: translate3d(10px, -22px, 0) rotate(24deg) } }
+/* A spring: past its place, then back. */
+.recap-turn-next { animation: recap-turn-next .75s cubic-bezier(.2,1.25,.35,1) both }
+.recap-turn-previous { animation: recap-turn-previous .75s cubic-bezier(.2,1.25,.35,1) both }
+.recap-flip { animation: recap-flip .8s cubic-bezier(.2,1.5,.4,1) .15s both }
+.recap-row { animation: recap-row .6s cubic-bezier(.2,1.25,.35,1) both }
+.recap-drift { animation: recap-drift ease-in-out infinite }
+.recap-layer { transition: transform .7s cubic-bezier(.2,.8,.2,1) }
+.recap-tilt { transform: perspective(1100px) rotateY(calc(var(--px, 0) * 5deg)) rotateX(calc(var(--py, 0) * -5deg)); transition: transform .3s ease-out }
 @media (prefers-reduced-motion: reduce) {
-    .recap-in > *, .recap-float { animation: none }
+    .recap-in > *, .recap-float, .recap-turn-next, .recap-turn-previous, .recap-flip, .recap-row, .recap-drift { animation: none }
+    .recap-layer, .recap-tilt { transition: none }
 }
 `;
 
@@ -108,8 +149,46 @@ export function StoryPlayer({
     const index = Math.min(at, slides.length - 1);
     const slide = slides[index];
 
-    const next = () => setAt((value) => Math.min(value + 1, slides.length - 1));
-    const previous = () => setAt((value) => Math.max(Math.min(value, slides.length - 1) - 1, 0));
+    const [direction, setDirection] = useState<"next" | "previous">("next");
+    const [heldLong, setHeldLong] = useState(false);
+    // A tap holds for an instant; only a real hold stops the music.
+    useEffect(() => {
+        if (!held) return setHeldLong(false);
+        const timer = window.setTimeout(() => setHeldLong(true), HOLD_MS);
+        return () => window.clearTimeout(timer);
+    }, [held]);
+    const silenced = heldLong || stopped || locked;
+    const sound = useSoundtrack(sectionFor(slide?.id ?? ""), slide?.id ?? "", silenced);
+    const storySound = useMemo(
+        () => ({ muted: sound.muted || sound.blocked, paused: silenced, duck: sound.duck }),
+        [sound.muted, sound.blocked, silenced, sound.duck]
+    );
+
+    /** Where the pointer or the tilt is, -1 to 1 each way, as variables the stage reads. */
+    const lean = useCallback((x: number, y: number): void => {
+        const element = stage.current;
+        if (!element || reducedMotion()) return;
+        element.style.setProperty("--px", Math.max(-1, Math.min(1, x)).toFixed(3));
+        element.style.setProperty("--py", Math.max(-1, Math.min(1, y)).toFixed(3));
+    }, []);
+    useEffect(() => {
+        // Devices that ask permission for this simply send nothing.
+        const tilt = (event: DeviceOrientationEvent): void => {
+            if (event.gamma === null || event.beta === null) return;
+            lean(event.gamma / 30, (event.beta - 45) / 30);
+        };
+        window.addEventListener("deviceorientation", tilt);
+        return () => window.removeEventListener("deviceorientation", tilt);
+    }, [lean]);
+
+    const next = () => {
+        setDirection("next");
+        setAt((value) => Math.min(value + 1, slides.length - 1));
+    };
+    const previous = () => {
+        setDirection("previous");
+        setAt((value) => Math.max(Math.min(value, slides.length - 1) - 1, 0));
+    };
 
     useEffect(() => setStill(reducedMotion()), []);
 
@@ -171,7 +250,15 @@ export function StoryPlayer({
             >
                 <ui.DialogTitle className="sr-only">{labels.story}</ui.DialogTitle>
                 <style>{CSS}</style>
-                <div className="relative flex h-full w-full max-w-md flex-col pb-[var(--safe-bottom)] pt-[var(--safe-top)]">
+                <Stage turn={index} />
+                <div className="relative flex h-full w-full max-w-md flex-col pb-[var(--safe-bottom)] pt-[var(--safe-top)]"
+                    onPointerMove={(event) =>
+                        lean(
+                            (event.clientX / window.innerWidth) * 2 - 1,
+                            (event.clientY / window.innerHeight) * 2 - 1
+                        )
+                    }
+                >
                     <div
                         className="flex gap-1 px-4 pt-3"
                         role="img"
@@ -199,6 +286,29 @@ export function StoryPlayer({
                         ))}
                     </div>
                     <div className="flex flex-wrap justify-end gap-2 px-4 pt-3">
+                        <button
+                            type="button"
+                            data-sound-toggle
+                            className={ui.cn(
+                                control,
+                                sound.blocked && !sound.muted && "w-auto gap-2 px-4 text-sm"
+                            )}
+                            aria-label={
+                                sound.blocked && !sound.muted
+                                    ? labels.soundBlocked
+                                    : sound.muted
+                                      ? labels.unmute
+                                      : labels.mute
+                            }
+                            onClick={sound.toggle}
+                        >
+                            {sound.muted || sound.blocked ? (
+                                <VolumeX className="size-4" aria-hidden />
+                            ) : (
+                                <Volume2 className="size-4" aria-hidden />
+                            )}
+                            {sound.blocked && !sound.muted ? labels.soundBlocked : null}
+                        </button>
                         {still || slide.stays || reading ? null : (
                             <button
                                 type="button"
@@ -231,17 +341,22 @@ export function StoryPlayer({
                             setHeld(false);
                         }}
                     >
-                        <div
-                            key={slide.id}
-                            aria-live="polite"
-                            className={ui.cn(
-                                "my-auto flex min-w-0 flex-col items-center gap-4 text-center",
-                                slide.reveals && "recap-in"
-                            )}
-                        >
-                            <HoldContext.Provider value={setReading}>
-                                {slide.node}
-                            </HoldContext.Provider>
+                        <div className="recap-tilt my-auto min-w-0 [perspective:1200px]">
+                            <div
+                                key={slide.id}
+                                aria-live="polite"
+                                className={ui.cn(
+                                    "flex min-w-0 flex-col items-center gap-4 text-center",
+                                    `recap-turn-${direction}`,
+                                    slide.reveals && "recap-in"
+                                )}
+                            >
+                                <HoldContext.Provider value={setReading}>
+                                    <SoundContext.Provider value={storySound}>
+                                        {slide.node}
+                                    </SoundContext.Provider>
+                                </HoldContext.Provider>
+                            </div>
                         </div>
                     </div>
                     {notice ? (
