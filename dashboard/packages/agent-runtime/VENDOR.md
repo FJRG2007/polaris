@@ -34,7 +34,7 @@ mapping below is enough to reapply it.
 
 | Upstream                                         | Here                                             |
 | ------------------------------------------------ | ------------------------------------------------ |
-| the mascot-flavoured reviewer name               | `reviewer`                                       |
+| the mascot-flavored reviewer name                | `reviewer`                                       |
 | `<up>-approval`                                  | `polaris-agent-approval`                         |
 | `RUN_STATUS_CHECK_NAME = "<up>"`                 | `"polaris-agent"`                                |
 | `<up>.yml` / `.yaml`                             | `polaris-agent.yml` / `.yaml`                    |

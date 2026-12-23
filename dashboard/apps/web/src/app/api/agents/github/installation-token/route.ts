@@ -86,6 +86,7 @@ export async function POST(request: Request): Promise<Response> {
         return Response.json({ token }, { headers: { "cache-control": "no-store" } });
     } catch (error) {
         if (!(error instanceof RepositoryTokenRefusal)) throw error;
+        // enigma: a RepositoryTokenRefusal's message is a sentence written for the reader in repository-token.ts, never a caught internal error
         return Response.json({ error: error.message }, { status: error.retryable ? 503 : 403 });
     }
 }
