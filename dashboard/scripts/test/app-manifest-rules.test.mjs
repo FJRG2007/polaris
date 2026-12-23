@@ -199,6 +199,7 @@ test("a notification channel the host would refuse fails the build", () => {
         channel({ id: "ring-calls" }),
         channel({ rows: [] }),
         channel({ rows: ["deploy.failed"] }),
+        channel({ default: ["chat.room"] }),
         channel({ label: { "en-US": "Calls" } })
     ]) {
         assert.ok(problems([bad]).length >= 1);

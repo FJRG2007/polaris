@@ -306,7 +306,10 @@ export function manifestProblems(pkg, dir) {
                     isText(channel.description) &&
                     isList(channel.rows) &&
                     channel.rows.length > 0 &&
-                    channel.rows.every((row) => MESSAGE_ROWS.includes(row));
+                    channel.rows.every((row) => MESSAGE_ROWS.includes(row)) &&
+                    (channel.default === undefined ||
+                        (isList(channel.default) &&
+                            channel.default.every((row) => MESSAGE_ROWS.includes(row))));
                 if (!sound) {
                     problems.push(
                         `${who}: polaris.catalog.notificationChannels[${index}] needs an id (letters and digits, starting in lowercase, 2 to 40), a label and description in en-US and es-ES, and rows out of ${MESSAGE_ROWS.join(", ")}. See ${where}`

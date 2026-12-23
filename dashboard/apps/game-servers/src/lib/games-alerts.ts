@@ -12,6 +12,7 @@
 
 import { prisma } from "@polaris/db";
 import { host } from "@polaris/app-host";
+import { withTimeout } from "@polaris/core";
 import * as world from "./minecraft/world";
 import { ownerLocale, ownerWords } from "./owner-words";
 
@@ -55,6 +56,9 @@ export const DEPLOY_TOLD_KEY = "deployTold";
 export const DISK_FULL_AT = 90;
 const DISK_CLEAR_AT = 85;
 const DISK_EVERY_MS = 60 * 60 * 1000;
+/** How long one server may take to say how full it is: a machine reached over
+ *  SSH puts no limit on a command of its own. */
+const DISK_ANSWER_MS = 30 * 1000;
 export const DISK_KEY = "diskWatch";
 
 interface Watched {
@@ -97,7 +101,7 @@ async function tellDeploy(ownerId: string, install: Watched, now: Date): Promise
 /** Look at the room left where a running Minecraft server keeps its world, at
  *  most hourly, and say so once each time it fills up. */
 async function watchDisk(ownerId: string, install: Watched, now: Date): Promise<void> {
-    if (install.catalogId !== "minecraft") return;
+    if (install.catalogId !== "minecraft" && install.catalogId !== "minecraft-bedrock") return;
     const { patchInstallConfig, readInstallConfig } = host.appsInstallConfig;
     const held = readInstallConfig(install.config)[DISK_KEY] as
         | { at?: string; told?: boolean }
@@ -110,10 +114,14 @@ async function watchDisk(ownerId: string, install: Watched, now: Date): Promise<
     });
     if (app?.desiredState !== "running") return;
     const { withServerContainer } = await import("./minecraft/service");
-    const used = await withServerContainer(ownerId, install.id, async (server) => {
-        const answer = await server.run(["df", "-Pk", world.DATA_DIR]);
-        return answer.code === 0 ? world.parseDiskUse(answer.output) : null;
-    }).catch(() => null);
+    const used = await withTimeout(
+        withServerContainer(ownerId, install.id, async (server) => {
+            const answer = await server.run(["df", "-Pk", world.DATA_DIR]);
+            return answer.code === 0 ? world.parseDiskUse(answer.output) : null;
+        }),
+        DISK_ANSWER_MS,
+        "the disk reading took too long"
+    ).catch(() => null);
     // A reading that could not be taken changes nothing that was said.
     const told = held?.told === true && (used === null || used >= DISK_CLEAR_AT);
     const tell = !told && used !== null && used >= DISK_FULL_AT;

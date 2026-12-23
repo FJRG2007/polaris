@@ -120,7 +120,8 @@ export function EventGroups({
     hold,
     appHolds = [],
     channels = [],
-    onToggleChannel
+    onToggleChannel,
+    savingChannels
 }: {
     state: Map<string, core.NotificationRule>;
     destinations: DestinationView[];
@@ -131,6 +132,8 @@ export function EventGroups({
     /** The ways of delivery apps add to the Chat message rows. */
     channels?: readonly AppNotificationChannel[];
     onToggleChannel?: (channel: AppNotificationChannel, row: MessageRow) => void;
+    /** The channels (`<app>:<id>`) whose last press is still being saved. */
+    savingChannels?: ReadonlySet<string>;
 }) {
     // Folded until this browser says otherwise. Read after mount, so the
     // server's markup and the first client render agree.
@@ -179,8 +182,22 @@ export function EventGroups({
                     hold={hold}
                     channels={group === "chat" ? channels : []}
                     onToggleChannel={onToggleChannel}
+                    savingChannels={savingChannels}
                 />
             ))}
+            {/* An account without Chat's alerts may still be offered a channel:
+                somebody it already reaches needs a way to turn it off. */}
+            {channels.length > 0 && onToggleChannel && !groups.includes("chat") ? (
+                <Card>
+                    <ul className="divide-y divide-border">
+                        <MessageRows
+                            channels={channels}
+                            onToggle={onToggleChannel}
+                            saving={savingChannels}
+                        />
+                    </ul>
+                </Card>
+            ) : null}
             {appHolds
                 .filter((app) => !folded.has(app))
                 .map((app) => (
@@ -229,7 +246,8 @@ export function EventGroup({
     onChange,
     hold,
     channels = [],
-    onToggleChannel
+    onToggleChannel,
+    savingChannels
 }: {
     group: core.NotificationGroup;
     /** The app muted as a whole that this group belongs to: its mute is the
@@ -243,6 +261,7 @@ export function EventGroup({
     hold: HoldControls;
     channels?: readonly AppNotificationChannel[];
     onToggleChannel?: (channel: AppNotificationChannel, row: MessageRow) => void;
+    savingChannels?: ReadonlySet<string>;
 }) {
     const t = useTranslations("accountNotifications");
     const events = core.notificationEvents().filter((entry) => entry.group === group);
@@ -312,7 +331,11 @@ export function EventGroup({
                         </li>
                     ) : null}
                     {channels.length > 0 && onToggleChannel ? (
-                        <MessageRows channels={channels} onToggle={onToggleChannel} />
+                        <MessageRows
+                            channels={channels}
+                            onToggle={onToggleChannel}
+                            saving={savingChannels}
+                        />
                     ) : null}
                     {events.map((entry) => {
                         const rule = state.get(entry.id);
@@ -375,10 +398,12 @@ export function EventGroup({
  */
 function MessageRows({
     channels,
-    onToggle
+    onToggle,
+    saving
 }: {
     channels: readonly AppNotificationChannel[];
     onToggle: (channel: AppNotificationChannel, row: MessageRow) => void;
+    saving?: ReadonlySet<string>;
 }) {
     const t = useTranslations("accountNotifications");
     const connectionsLink = useConnectionsHref();
@@ -412,6 +437,7 @@ function MessageRows({
                                         label={channel.label}
                                         title={channel.description}
                                         on={channel.on.includes(row)}
+                                        disabled={saving?.has(`${channel.appId}:${channel.id}`)}
                                         onClick={() => onToggle(channel, row)}
                                     />
                                 ))}

@@ -308,7 +308,8 @@ async function writeRoster(
 }
 
 /** Who among those arriving has never had a visit on this server, by the
- *  game's id where it gives one and by name otherwise. */
+ *  game's id where both have one and by name otherwise: two players with two
+ *  ids are two players, whatever they are called. */
 async function firstTimers(
     installedAppId: string,
     arrived: readonly RosterPlayer[]
@@ -326,10 +327,13 @@ async function firstTimers(
         select: { name: true, playerId: true },
         distinct: ["name", "playerId"]
     });
-    const names = new Set(seen.map((row) => row.name.toLowerCase()));
-    const known = new Set(seen.map((row) => row.playerId));
     return arrived.filter(
-        (player) => !names.has(player.name.toLowerCase()) && !(player.id && known.has(player.id))
+        (player) =>
+            !seen.some((row) =>
+                player.id && row.playerId
+                    ? row.playerId === player.id
+                    : row.name.toLowerCase() === player.name.toLowerCase()
+            )
     );
 }
 

@@ -97,6 +97,9 @@ import {
     type NotificationSchedule
 } from "@polaris/core";
 
+/** One app's channel, among every app's. */
+const channelKey = (channel: { appId: string; id: string }) => `${channel.appId}:${channel.id}`;
+
 export function NotificationSettingsView({
     rules,
     destinations,
@@ -149,20 +152,24 @@ export function NotificationSettingsView({
         });
     }
 
-    const [channels, setChannels] = useState(initialChannels);
+    // Only what was pressed here is kept: the rest is read from the page, so a
+    // refresh (another language, a player linked) is drawn.
+    const [pressed, setPressed] = useState<ReadonlyMap<string, readonly MessageRow[]>>(new Map());
+    const [savingChannels, setSavingChannels] = useState<ReadonlySet<string>>(new Set());
+    const channels = initialChannels.map((channel) => {
+        const on = pressed.get(channelKey(channel));
+        return on ? { ...channel, on } : channel;
+    });
 
-    /** Switch one app channel for one kind of message: shown at once, put back if refused. */
+    /** Switch one app channel for one kind of message: shown at once, put back if
+     *  refused. One save at a time per channel, since each sends every row. */
     function toggleChannel(channel: AppNotificationChannel, row: MessageRow) {
+        const key = channelKey(channel);
         const next = channel.on.includes(row)
             ? channel.on.filter((one) => one !== row)
             : [...channel.on, row];
-        const put = (on: readonly MessageRow[]) =>
-            setChannels((current) =>
-                current.map((one) =>
-                    one.appId === channel.appId && one.id === channel.id ? { ...one, on } : one
-                )
-            );
-        put(next);
+        setPressed((current) => new Map(current).set(key, next));
+        setSavingChannels((current) => new Set(current).add(key));
         setError(null);
         startSaving(async () => {
             const result = await setAppNotificationChannelAction(
@@ -171,9 +178,10 @@ export function NotificationSettingsView({
                 next
             ).catch(() => ({ error: t("errors.notSavedTryAgain") }));
             if (result.error) {
-                put(channel.on);
+                setPressed((current) => new Map(current).set(key, channel.on));
                 setError(result.error);
             }
+            setSavingChannels((current) => new Set([...current].filter((one) => one !== key)));
         });
     }
 
@@ -260,6 +268,7 @@ export function NotificationSettingsView({
                 appHolds={appHolds}
                 channels={channels}
                 onToggleChannel={toggleChannel}
+                savingChannels={savingChannels}
             />
 
             <DestinationsCard
