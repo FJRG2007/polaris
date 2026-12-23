@@ -1237,6 +1237,8 @@
         "max": "Máxima"
     },
     "guardrails": {
+        "tools": "Herramientas",
+        "sessionNote": "Los comandos y herramientas se rechazan en sesiones de Claude Code. Las reglas de archivos frenan también sus ediciones.",
         "broken": "No se han podido leer las reglas guardadas, así que todas las comprobaciones fallan. Guárdalas de nuevo.",
         "empty": "Todavía no hay reglas.",
         "add": "Añadir",
@@ -1268,6 +1270,8 @@
             "require": "Exigir"
         },
         "kinds": {
+            "command": "Comandos",
+            "tool": "Herramientas",
             "path": "Archivos",
             "pattern": "Líneas nuevas",
             "together": "Archivos que cambian juntos",
