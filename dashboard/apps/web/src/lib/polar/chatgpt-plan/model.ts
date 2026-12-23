@@ -17,6 +17,7 @@
  */
 
 import type { LanguageModel } from "ai";
+import { createHash } from "node:crypto";
 import { createOpenAI } from "@ai-sdk/openai";
 import { planAccess } from "@/lib/agents/chatgpt-plan-credential";
 import type { NativeModel } from "@/lib/agents/native-models";
@@ -84,6 +85,14 @@ const textOf = (content: unknown): string =>
  * (the backend requires it, and does not read a system item in `input`),
  * nothing is stored, the answer streams, reasoning travels encrypted, and the
  * fields it refuses are dropped. Pure.
+ *
+ * Every turn of one conversation carries the same `prompt_cache_key`, as Codex
+ * sends its conversation id there. Without it the backend routes each turn
+ * anywhere and reads none of it from cache: a review that re-sends ninety
+ * thousand tokens a turn then spends the plan's whole window in a few runs.
+ * The key is the caller's own when it sent one, else a hash of what does not
+ * change between the turns of a conversation - its instructions and its first
+ * item.
  */
 export function codexRequestBody(raw: string): string {
     let body: Record<string, unknown>;
@@ -102,14 +111,39 @@ export function codexRequestBody(raw: string): string {
     });
     for (const field of REFUSED_FIELDS) delete body[field];
     const include = Array.isArray(body.include) ? (body.include as string[]) : [];
+    const instructions = system.join("\n\n") || "You are a helpful assistant.";
     return JSON.stringify({
         ...body,
         input: rest,
-        instructions: system.join("\n\n") || "You are a helpful assistant.",
+        instructions,
+        prompt_cache_key: conversationKey(body.prompt_cache_key, instructions, rest[0]),
         store: false,
         stream: true,
         include: include.includes("reasoning.encrypted_content") ? include : [...include, "reasoning.encrypted_content"]
     });
+}
+
+/** The cache key of a conversation: the one given, else one derived from its
+ *  instructions and first item, which every later turn repeats as they were. */
+export function conversationKey(given: unknown, instructions: string, first: unknown): string {
+    if (typeof given === "string" && given.trim()) return given.trim().slice(0, 64);
+    return createHash("sha256")
+        .update(instructions)
+        .update("\0")
+        .update(JSON.stringify(first ?? null))
+        .digest("hex")
+        .slice(0, 32);
+}
+
+/** The cache key a request body carries, for the session headers Codex sends with it. */
+function cacheKeyOf(body: unknown): string | null {
+    if (typeof body !== "string") return null;
+    try {
+        const key = (JSON.parse(body) as { prompt_cache_key?: unknown }).prompt_cache_key;
+        return typeof key === "string" && key ? key : null;
+    } catch {
+        return null;
+    }
 }
 
 const refused = (status: number, message: string): Response =>
@@ -133,6 +167,8 @@ export function chatgptPlanFetch(userId: string, account?: string): typeof fetch
         headers.set("accept", "text/event-stream");
         if (credential.accountId) headers.set("chatgpt-account-id", credential.accountId);
         const body = typeof init?.body === "string" ? codexRequestBody(init.body) : init?.body;
+        const key = cacheKeyOf(body);
+        if (key && !headers.has("session_id")) headers.set("session_id", key);
         return guarded(input, { ...init, headers, body });
     }) as typeof fetch;
 }
