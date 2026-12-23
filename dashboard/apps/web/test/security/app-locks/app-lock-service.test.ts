@@ -102,6 +102,12 @@ describe("appLockRedirect", () => {
         );
     });
 
+    it("brings the query back with the screen", async () => {
+        expect(await appLockRedirect("user-1", "session-1", "/chat?invite=abc", NOW)).toBe(
+            "/app-lock?app=chat&next=%2Fchat%3Finvite%3Dabc"
+        );
+    });
+
     it("lets a fresh unlock through and keeps it fresh", async () => {
         db.unlocks = { chat: NOW - 5 * 60_000 };
         expect(await appLockRedirect("user-1", "session-1", "/chat", NOW)).toBeNull();

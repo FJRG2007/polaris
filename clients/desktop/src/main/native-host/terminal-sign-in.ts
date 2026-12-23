@@ -28,6 +28,20 @@ export const pendingSchema = z.object({
 });
 export type PendingTerminal = z.infer<typeof pendingSchema>;
 
+/** What a terminal's scopes let it do, in the words the approval page uses. */
+const SCOPE_WORDS: Record<string, string> = {
+    "polar.use": "Talk to Polar",
+    "polar.spend": "Use this Polaris's AI keys",
+    "terminal.control": "Be reached and controlled from your other devices"
+};
+
+/** The part of the confirmation saying what the terminal gets. An account may
+ *  hold none of the scopes, and the terminal is then only linked to it. */
+export function abilityLines(scopes: readonly string[]): string[] {
+    if (scopes.length === 0) return ["It links this terminal to your account, with no extra access."];
+    return ["It will be able to:", ...scopes.map((scope) => `- ${SCOPE_WORDS[scope] ?? scope}`)];
+}
+
 export interface TerminalSignInDeps {
     /** The origins this app is showing: its server and, while failed over, the local address in use. */
     readonly servers: () => readonly string[];

@@ -95,11 +95,16 @@ export async function requireUser(): Promise<SessionUser> {
 /** The sign-in screen, set to bring somebody back to the screen they asked for:
  *  a link opened signed out, an invitation above all, must survive signing in. */
 async function signInTarget(): Promise<string> {
+    const back = await requestedScreen();
+    return back && back !== "/" ? signInHref(back) : "/oauth/login";
+}
+
+/** The screen this request asked for, with its query: a sign-in code or an
+ *  invitation's token is in it, and whoever sends the reader away brings it back. */
+async function requestedScreen(): Promise<string | null> {
     const sent = await headers();
     const path = sent.get("x-polaris-path");
-    // With its query: a sign-in code or an invitation's token is in it.
-    const back = path ? `${path}${sent.get("x-polaris-query") ?? ""}` : "/";
-    return back !== "/" ? signInHref(back) : "/oauth/login";
+    return path ? `${path}${sent.get("x-polaris-query") ?? ""}` : null;
 }
 
 /**
@@ -127,8 +132,8 @@ const clearedSession = cache(async function clearedSession(
     // A PIN-locked app is checked on the screens and actions a person drives,
     // never on a background poll, which must not count as activity in it.
     if (touch) {
-        const path = (await headers()).get("x-polaris-path");
-        const locked = path ? await appLockRedirect(resolved.id, resolved.sessionId, path) : null;
+        const back = await requestedScreen();
+        const locked = back ? await appLockRedirect(resolved.id, resolved.sessionId, back) : null;
         if (locked) return { redirect: locked };
     }
     return { user: await identityFor(resolved, verdict.view) };
