@@ -10,7 +10,14 @@ vi.mock("@polaris/db", () => ({
     }
 }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
-vi.mock("@/lib/session", () => ({ requirePermission: permission }));
+const background = vi.fn(async (): Promise<{ id: string } | null> => ({ id: "owner" }));
+const can = vi.fn(async (_user: unknown, _name: string) => true);
+const states = vi.fn(async (_userId: string, _pulls: unknown) => []);
+vi.mock("@/lib/session", () => ({
+    requirePermission: permission,
+    backgroundUser: background,
+    sessionCan: can
+}));
 vi.mock("@/lib/polar/shelf", () => ({ polarShelfOrg: async () => null }));
 vi.mock("@/lib/i18n/request", () => ({ getTranslations: async () => (key: string) => key }));
 vi.mock("@/lib/agents/words", () => ({
@@ -27,14 +34,14 @@ vi.mock("@/lib/code-review/pull-requests", async () => {
         pullActionSchema: z.object({ repoId: z.string().uuid(), number: z.number() }),
         pullsQuerySchema: z.object({}),
         readReviewPull: pull,
-        readReviewStates: vi.fn(),
+        readReviewStates: states,
         statesQuerySchema: z.object({}),
         resolveReviewThreads: vi.fn(),
         setPullPaused: vi.fn()
     };
 });
 
-const { reviewPullAction } = await import("./actions");
+const { reviewPullAction, reviewStatesAction } = await import("./actions");
 
 const input = { repoId: "019283f0-0000-7000-8000-000000000001", number: 7 };
 
@@ -67,5 +74,22 @@ describe("reviewPullAction", () => {
     it("never hands back a failure it has no words for", async () => {
         dispatch.mockResolvedValueOnce({ runId: "run1", error: "socket hang up" } as never);
         expect((await reviewPullAction({ ...input, full: true })).error).toContain("notStarted");
+    });
+});
+
+describe("reviewStatesAction", () => {
+    it("reads the caller's own reviews without counting as activity", async () => {
+        expect(await reviewStatesAction({})).toEqual({ states: [] });
+        expect(permission).not.toHaveBeenCalled();
+        expect(can).toHaveBeenCalledWith({ id: "owner" }, "agents.read");
+        expect(states).toHaveBeenCalledWith("owner", undefined);
+    });
+
+    it("reads nothing for a locked session or one without the permission", async () => {
+        background.mockResolvedValueOnce(null);
+        expect(await reviewStatesAction({})).toHaveProperty("error");
+        can.mockResolvedValueOnce(false);
+        expect(await reviewStatesAction({})).toHaveProperty("error");
+        expect(states).not.toHaveBeenCalled();
     });
 });

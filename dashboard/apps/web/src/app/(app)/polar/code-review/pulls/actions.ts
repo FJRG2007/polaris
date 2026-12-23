@@ -8,7 +8,7 @@ import { prisma } from "@polaris/db";
 import { revalidatePath } from "next/cache";
 import { agentText, knownAgentText } from "@/lib/agents/words";
 import { polarShelfOrg } from "@/lib/polar/shelf";
-import { requirePermission } from "@/lib/session";
+import { backgroundUser, requirePermission, sessionCan } from "@/lib/session";
 import { getTranslations } from "@/lib/i18n/request";
 import { dispatchRun } from "@/lib/agents/agent-dispatch";
 import { CODE_REVIEW_PATH } from "@/lib/code-review/preferences";
@@ -65,11 +65,13 @@ export async function listReviewPullsAction(
 }
 
 /** Where the reviews of the listed pull requests stand now, without asking
- *  GitHub: what the page polls while one is queued or running. */
+ *  GitHub: what the page polls while one is queued or running. Read as a
+ *  background caller, so an unattended tab still reaches the inactivity lock. */
 export async function reviewStatesAction(
     input: unknown
 ): Promise<{ states: ReviewState[] } | { error: string }> {
-    const user = await requirePermission("agents.read");
+    const user = await backgroundUser();
+    if (!user || !(await sessionCan(user, "agents.read"))) return { error: await say("failed") };
     const parsed = statesQuerySchema.safeParse(input);
     if (!parsed.success) return { error: await say("request") };
     const states = await readReviewStates(user.id, parsed.data.pulls);
