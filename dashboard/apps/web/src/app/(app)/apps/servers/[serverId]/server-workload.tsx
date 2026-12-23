@@ -11,6 +11,11 @@
  *
  * Every row is a link, because the next thing anybody wants after "this one is
  * eating the machine" is that container's logs.
+ *
+ * A service's helpers (`container-groups.ts`) are rolled into its row rather
+ * than listed beside it: their load is added to its own, and a helper that is
+ * down is named under the row instead of hiding behind a healthy-looking main
+ * container.
  */
 
 import Link from "next/link";
