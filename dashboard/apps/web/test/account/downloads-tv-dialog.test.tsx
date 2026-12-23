@@ -7,6 +7,7 @@
  * ends the wait, and the names TVs announced beside their addresses.
  */
 
+import type { OwnTv } from "@polaris/core/tv-compat";
 import userEvent from "@testing-library/user-event";
 import type { DesktopTvState } from "@/lib/desktop-bridge";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -39,6 +40,13 @@ const GOOGLE_TV_ES: TvMenus = {
 
 // The dialog reads platform menus through core's debuggingFor() and debuggingById(); the checker is not under test here.
 vi.mock("@polaris/core/tv-compat", () => ({
+    TV_MODELS: [],
+    ownTvAnswer: (_models: unknown, one: { platform: string | null }) =>
+        one.platform && {
+            tier: one.platform === "roku" ? "network" : "full",
+            platform: one.platform,
+            quirks: []
+        },
     debuggingFor: (platform: string) => (platform === "fire-os" ? FIRE_TV : undefined),
     debuggingById: (id: string, locale?: string) =>
         id === "google-tv" ? (locale?.startsWith("es") ? GOOGLE_TV_ES : GOOGLE_TV) : undefined
@@ -125,10 +133,10 @@ describe("TvWaitingNote", () => {
 });
 
 describe("the install dialog", () => {
-    async function openDialog() {
+    async function openDialog(own: Promise<readonly OwnTv[]> = Promise.resolve([])) {
         window.history.replaceState(null, "", "/account/downloads?tv=install");
         const { TvOffer } = await import("@/app/(app)/account/downloads/tv-offer");
-        render(<TvOffer download={null} released={Promise.resolve(true)} />, {
+        render(<TvOffer download={null} own={own} released={Promise.resolve(true)} />, {
             wrapper: MessagesWrapper
         });
         await screen.findByText("Polaris TV", { exact: false });
@@ -152,7 +160,16 @@ describe("the install dialog", () => {
     it("reads the menus the app named in the account's language", async () => {
         window.history.replaceState(null, "", "/account/downloads?tv=install");
         const { TvOffer } = await import("@/app/(app)/account/downloads/tv-offer");
-        render(withMessages(<TvOffer download={null} released={Promise.resolve(true)} />, "es-ES"));
+        render(
+            withMessages(
+                <TvOffer
+                    download={null}
+                    own={Promise.resolve([])}
+                    released={Promise.resolve(true)}
+                />,
+                "es-ES"
+            )
+        );
         await screen.findByText("Polaris TV", { exact: false });
         act(() =>
             listener?.({
@@ -300,5 +317,66 @@ describe("the install dialog", () => {
         ).toBeTruthy();
         expect(screen.getByRole("button", { name: "10.47.83.51 on 10.47.83.0/24" })).toBeTruthy();
         expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
+    });
+
+    it("offers the reader's own TVs by name, once each, and leaves out one that cannot take it", async () => {
+        const one = (id: string, over: Partial<OwnTv>): OwnTv => ({
+            id,
+            name: id,
+            model: null,
+            platform: "fire-os",
+            place: null,
+            address: null,
+            app: "Places",
+            href: "/places/devices",
+            ...over
+        });
+        await openDialog(
+            Promise.resolve([
+                one("Bedroom", { address: "192.0.2.7" }),
+                one("Roku", { address: "192.0.2.8", platform: "roku" }),
+                one("Lent", {})
+            ])
+        );
+        const mine = await screen.findByRole("button", {
+            name: "Bedroom - 192.0.2.7 on 192.0.2.0/24"
+        });
+        act(() => listener?.({ ...BASE, found: ["192.0.2.7", "192.0.2.9"] }));
+        expect(
+            await screen.findByRole("button", { name: "192.0.2.9 on 192.0.2.0/24" })
+        ).toBeTruthy();
+        expect(screen.getAllByRole("button", { name: /192\.0\.2\.7/ })).toHaveLength(1);
+        expect(screen.queryByRole("button", { name: /Roku|Lent/ })).toBeNull();
+        // Its own menus, from the system its connection proves.
+        await userEvent.click(mine);
+        expect(screen.getByText(/open Settings > My Fire TV > About/)).toBeTruthy();
+    });
+
+    it("offers many TVs in a searchable list instead of a button each", async () => {
+        await openDialog(
+            Promise.resolve(
+                Array.from({ length: 40 }, (_, at) => ({
+                    id: `tv-${at}`,
+                    name: `Room ${at + 100}`,
+                    model: null,
+                    platform: "fire-os" as const,
+                    place: null,
+                    address: `192.168.1.${at + 100}`,
+                    app: "Places",
+                    href: "/places/devices"
+                }))
+            )
+        );
+        const picker = await screen.findByRole("button", { name: "Choose a TV" });
+        expect(screen.queryByRole("button", { name: /^Room/ })).toBeNull();
+        await userEvent.click(picker);
+        await userEvent.type(await screen.findByRole("textbox"), "Room 117");
+        await userEvent.click(await screen.findByRole("menuitem", { name: /Room 117/ }));
+        expect(screen.getByLabelText<HTMLInputElement>("TV address").value).toBe("192.168.1.117");
+    });
+
+    it("keeps working when the TVs cannot be read", async () => {
+        await openDialog(Promise.reject(new Error("no")));
+        expect(await screen.findByRole("button", { name: "Install" })).toBeTruthy();
     });
 });

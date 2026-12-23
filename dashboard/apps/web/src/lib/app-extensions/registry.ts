@@ -15,6 +15,8 @@ import { bundleClientUrl, withBundleSlot } from "@/lib/app-bundles/code";
 import { installedExtensions } from "./installed";
 import { findApp } from "@/lib/apps/catalog";
 import { appMayProvide, type BusyEvent, type Locale } from "@polaris/core";
+import type { OwnTv } from "@polaris/core/tv-compat";
+import type { SessionUser } from "@/lib/session";
 import { isAppInstalled } from "@/lib/apps/install-presence";
 import type { BackupSource } from "@/lib/backups/sources/types";
 import type { GamePortRow, GamePortsPage, GamePortsReading } from "@/lib/apps/port-advice";
@@ -642,6 +644,22 @@ export async function appLanDevices(
                     `polaris: ${extension.id} could not say what is on its network:`,
                     caught
                 );
+                return [];
+            });
+            const app = findApp(extension.id)?.name ?? extension.id;
+            // A link somebody else's code made: only a path of this dashboard is followed.
+            return own.filter((one) => /^\/(?!\/)/.test(one.href)).map((one) => ({ ...one, app }));
+        })
+    );
+    return found.flat();
+}
+
+/** The televisions this account has in the installed apps. */
+export async function appTelevisions(user: SessionUser): Promise<OwnTv[]> {
+    const found = await Promise.all(
+        (await installedWith("televisions")).map(async (extension) => {
+            const own = await extension.televisions!(user).catch((caught: unknown) => {
+                console.error(`polaris: ${extension.id} could not list its televisions:`, caught);
                 return [];
             });
             const app = findApp(extension.id)?.name ?? extension.id;
