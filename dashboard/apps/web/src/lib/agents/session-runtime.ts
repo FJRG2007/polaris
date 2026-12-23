@@ -996,7 +996,7 @@ async function cloneToken(repoFullName: string): Promise<string> {
     try {
         return await repositoryToken(repoFullName, scoping.CLONE_PERMISSIONS);
     } catch (error) {
-        if (error instanceof RepositoryTokenRefusal) throw new SessionRefusal(error.message);
+        if (error instanceof RepositoryTokenRefusal) throw new SessionRefusal(error.sentence);
         throw error;
     }
 }
