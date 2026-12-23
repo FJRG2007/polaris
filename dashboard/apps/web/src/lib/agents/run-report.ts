@@ -21,6 +21,11 @@ const level = z.number().int().min(1).max(5);
 
 const reviewSchema = z.object({
     reviewId: z.number().int().nonnegative(),
+    /** The head the review read, so it is not shown as about a later one. */
+    commit: z
+        .string()
+        .regex(/^[0-9a-f]{7,64}$/)
+        .optional(),
     hasFindings: z.boolean(),
     summary: clip(1500).optional(),
     walkthrough: z

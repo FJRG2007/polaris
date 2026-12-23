@@ -31,8 +31,8 @@ export interface PullFacts {
     files: readonly string[] | null;
 }
 
-/** By head commit, so a pull request's files are read once per push. */
-const filesByHead = new Map<string, readonly string[]>();
+/** By base and head commit, so a pull request's files are read once per push. */
+const filesByRange = new Map<string, readonly string[]>();
 /** By run, from the moment it started: a later push must not change which
  *  commits a finished review says it read. A restart forgets it. */
 const factsByRun = new Map<string, PullFacts>();
@@ -57,13 +57,13 @@ export async function pullFacts(
         const response = await request(`/pulls/${number}`);
         if (!response.ok) return null;
         const pull = pullSchema.parse(await response.json());
-        const key = `${fullName}@${pull.head.sha}`;
-        let files = filesByHead.get(key) ?? null;
+        const key = `${fullName}@${pull.base.sha}...${pull.head.sha}`;
+        let files = filesByRange.get(key) ?? null;
         if (!files) {
             const listed = await request(`/pulls/${number}/files?per_page=${MAX_LISTED_FILES}`);
             if (listed.ok) {
                 files = filesSchema.parse(await listed.json()).map((file) => file.filename);
-                remember(filesByHead, key, files);
+                remember(filesByRange, key, files);
             }
         }
         const facts = {

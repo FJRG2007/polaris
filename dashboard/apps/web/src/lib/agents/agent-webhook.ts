@@ -87,7 +87,7 @@ interface Payload {
         labels?: Array<{ name?: string }>;
         pull_request?: unknown;
     };
-    comment?: { updated_at?: string; body?: string; in_reply_to_id?: number; user?: { login?: string; type?: string } };
+    comment?: { id?: number; updated_at?: string; body?: string; in_reply_to_id?: number; user?: { login?: string; type?: string } };
     changes?: { body?: { from?: string } };
     review?: { body?: string; state?: string };
     requested_reviewer?: { login?: string };
@@ -119,7 +119,10 @@ function classify(event: string, payload: Payload, appHandle: string): Incident 
     const labels = (payload.issue?.labels ?? payload.pull_request?.labels ?? [])
         .map((row) => row?.name ?? "")
         .filter(Boolean);
-    const prNumber = payload.pull_request?.number ?? null;
+    // A comment on a pull request's conversation arrives as an issue's.
+    const prNumber =
+        payload.pull_request?.number ??
+        (payload.issue?.pull_request ? (payload.issue.number ?? null) : null);
     const issueNumber = payload.issue?.number ?? prNumber;
     const branch = payload.pull_request?.base?.ref ?? null;
     const headRepo = payload.pull_request?.head?.repo?.full_name ?? null;
@@ -408,7 +411,7 @@ export async function handleAgentWebhook(params: {
         payload.comment.user.login?.startsWith(params.appHandle) &&
         isActionsComment(payload.comment.body ?? "")
     )
-        return runTickedActions(repo, payload);
+        return runTickedActions(repo, payload, params.delivery ?? null);
 
     const incident = classify(params.event, payload, params.appHandle);
     if (!incident) return [];
@@ -535,7 +538,8 @@ export async function handleAgentWebhook(params: {
  */
 async function runTickedActions(
     repo: NonNullable<Awaited<ReturnType<typeof agentRepoByFullName>>>,
-    payload: Payload
+    payload: Payload,
+    delivery: string | null
 ): Promise<string[]> {
     const actor = payload.sender?.login ?? "";
     const prNumber = payload.issue?.pull_request ? payload.issue.number : undefined;
@@ -550,41 +554,25 @@ async function runTickedActions(
     // credentials, as no other event does.
     if (!(await ownBranch(repo.repoFullName, prNumber))) return [];
 
-    // A delivery can arrive twice: a run of the same request opened since this
-    // edit already answers it. One at a time, so two cannot both find none.
-    const edited = Date.parse(payload.comment?.updated_at ?? "");
-    // With room for this server's clock running behind GitHub's.
-    const since = new Date((Number.isNaN(edited) ? Date.now() : edited) - 30_000);
+    // A delivery can arrive twice, at two processes: each box it ticked is
+    // claimed with the run's row. Another edit is another request.
+    const edit = delivery ?? `${payload.comment?.id}@${payload.comment?.updated_at}`;
     const started: string[] = [];
     for (const one of ticked) {
         const run = actionRun(one, prNumber, repo.repoFullName, actor);
-        const key = `${repo.id}:${run.prompt}`;
-        if (asking.has(key)) continue;
-        asking.add(key);
-        try {
-            const done = await prisma.agentRun.findFirst({
-                where: { repoId: repo.id, prNumber, prompt: run.prompt, createdAt: { gte: since } },
-                select: { id: true }
-            });
-            if (done) continue;
-            const result = await dispatchRun({
-                repo,
-                trigger: ALWAYS_ON_TRIGGER,
-                prompt: run.prompt,
-                mode: run.mode,
-                issueNumber: prNumber,
-                prNumber
-            });
-            if (result.runId) started.push(result.runId);
-        } finally {
-            asking.delete(key);
-        }
+        const result = await dispatchRun({
+            repo,
+            trigger: ALWAYS_ON_TRIGGER,
+            prompt: run.prompt,
+            mode: run.mode,
+            issueNumber: prNumber,
+            prNumber,
+            dispatchKey: `${repo.id}:${edit}:${one.action}`
+        });
+        if (result.runId) started.push(result.runId);
     }
     return started;
 }
-
-/** Requests from a box being started right now. */
-const asking = new Set<string>();
 
 /** Whether the pull request's branch is this repository's own, not a fork's. */
 async function ownBranch(repoFullName: string, number: number): Promise<boolean> {

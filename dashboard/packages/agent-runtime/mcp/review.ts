@@ -1055,6 +1055,7 @@ export function CreatePullRequestReviewTool(ctx: ToolContext) {
             report: JSON.stringify({
               review: {
                 reviewId,
+                commit: actuallyReviewedSha,
                 hasFindings: (params.comments?.length ?? 0) > 0,
                 summary: change_summary,
                 walkthrough,

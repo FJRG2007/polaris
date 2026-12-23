@@ -53,6 +53,8 @@ export interface DispatchInput {
     issueNumber?: number | null;
     prNumber?: number | null;
     startedById?: string | null;
+    /** Names the request, so it opens one run however often it arrives. */
+    dispatchKey?: string;
     /** Which try this is on the fallback chain, and the run it followed. Absent
      *  on a first attempt, which is every run somebody asks for directly. */
     attempt?: number;
@@ -113,7 +115,7 @@ export async function dispatchRun(input: DispatchInput): Promise<DispatchResult>
             "This model runs through Polaris, and GitHub's runners cannot reach this Polaris from the internet. Pick a model from an API key, or run this repository on your own runners.";
         return { error };
     }
-    const { id: runId } = await createAgentRun({
+    const opened = await createAgentRun({
         repoId: input.repo.id,
         trigger: input.trigger,
         execution,
@@ -125,8 +127,15 @@ export async function dispatchRun(input: DispatchInput): Promise<DispatchResult>
         parentRunId: input.parentRunId ?? null,
         issueNumber: input.issueNumber ?? null,
         prNumber: input.prNumber ?? null,
-        startedById: input.startedById ?? null
+        startedById: input.startedById ?? null,
+        dispatchKey: input.dispatchKey ?? null
+    }).catch((error: { code?: string }) => {
+        if (input.dispatchKey && error.code === "P2002") return null;
+        throw error;
     });
+    // Somebody else already opened the run for this request.
+    if (!opened) return {};
+    const runId = opened.id;
 
     try {
         if (execution === "server") {

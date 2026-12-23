@@ -24,7 +24,7 @@ import { publicAppUrl } from "@/lib/domain-service";
 import { knownAgentText } from "@/lib/agents/words";
 import { getCatalogModel } from "@/lib/agents/model-catalog";
 import { PLAN_LIMIT_MESSAGE } from "@/lib/polar/provider-failure";
-import { detailsBlock, pullFacts } from "@/lib/agents/run-status-details";
+import { code, detailsBlock, pullFacts } from "@/lib/agents/run-status-details";
 import { parseReport, progressBlock, reviewSections } from "@/lib/agents/run-report";
 import { actionBoxes, actionOfPrompt, ACTION_NAMES } from "@/lib/agents/review-actions";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
@@ -128,6 +128,8 @@ async function refusalText(refusal: RunRefusal): Promise<string> {
 async function statusText(run: StatusRun): Promise<string> {
     const action = actionOfPrompt(run.prompt);
     const task = action && action !== "review" ? ACTION_NAMES[action] : null;
+    // A mention may ask for anything, so it is not called a review.
+    const asked = !action && run.trigger === "mention";
     if (run.state === "succeeded") {
         if (task) return `${task}: done.`;
         const review =
@@ -145,7 +147,9 @@ async function statusText(run: StatusRun): Promise<string> {
     }
     if (run.state === "failed" || run.state === "cancelled") {
         const ended = run.state === "failed" ? "failed" : "was cancelled";
-        const what = task ? `${task} ${ended}.` : `The review ${ended}.`;
+        const what = task
+            ? `${task} ${ended}.`
+            : `The ${asked ? "request" : "review"} ${ended}.`;
         const why =
             publicRunReason(run.error, run.failureKind) ??
             (run.state === "failed" ? "The details are on the run in Polaris." : null);
@@ -154,8 +158,8 @@ async function statusText(run: StatusRun): Promise<string> {
     }
     // Claimed for a slot counts as started: the container can take minutes.
     if (run.state === "running" || run.startedAt)
-        return task ? `${task}: in progress.` : "Review in progress.";
-    const queued = task ? `${task}: queued.` : "Review queued.";
+        return task ? `${task}: in progress.` : `${asked ? "Request" : "Review"} in progress.`;
+    const queued = task ? `${task}: queued.` : `${asked ? "Request" : "Review"} queued.`;
     return `${queued} It starts when there is room for it.`;
 }
 
@@ -222,10 +226,26 @@ async function write(fullName: string, number: number): Promise<void> {
         });
     const shown = newer ? null : run!;
     const open = shown?.state === "queued" || shown?.state === "running";
-    const review = runs.map((one) => parseReport(one.report).review).find(Boolean);
+    const pull = await pullFacts(
+        request,
+        fullName,
+        number,
+        shown ? { id: shown.id, started: shown.startedAt !== null } : null
+    );
+    // The newest findings. Another run's are current only for the same head, are
+    // named with their own commit otherwise, and are left out when it is unknown.
+    const found = runs.find((one) => parseReport(one.report).review !== undefined);
+    const latest = found && parseReport(found.report).review;
+    const current =
+        latest !== undefined &&
+        (found!.id === shown?.id || (latest.commit !== undefined && latest.commit === pull?.head));
+    const review = current || latest?.commit ? latest : undefined;
     const sections = [
         shown ? await statusText(shown) : await refusalText(newer!.refusal),
         shown ? progressBlock(parseReport(shown.report).progress, open) : null,
+        review && !current
+            ? `**Earlier review of ${code(review.commit!.slice(0, 7))}**, not of the current revision:`
+            : null,
         ...reviewSections(review),
         actionBoxes({
             reviewId: review?.reviewId ?? 0,
@@ -235,12 +255,7 @@ async function write(fullName: string, number: number): Promise<void> {
             fullName,
             model: shown ? await modelName(shown.model) : null,
             runId: shown?.id ?? null,
-            pull: await pullFacts(
-                request,
-                fullName,
-                number,
-                shown ? { id: shown.id, started: shown.startedAt !== null } : null
-            )
+            pull
         })
     ];
     await upsertMarkedComment({

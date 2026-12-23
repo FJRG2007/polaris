@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
     run: {} as Record<string, unknown>,
+    older: null as Record<string, unknown> | null,
     comments: [] as { id: number; body: string; user: { login: string; type: string } }[],
     status: 200,
     writes: [] as string[],
@@ -19,7 +20,7 @@ vi.mock("@polaris/db", () => ({
     prisma: {
         agentRun: {
             findUnique: async () => mocks.run,
-            findMany: async () => [mocks.run]
+            findMany: async () => [mocks.run, ...(mocks.older ? [mocks.older] : [])]
         }
     }
 }));
@@ -35,6 +36,7 @@ import {
     reportRunStatus,
     RUN_STATUS_COMMENT_MARK
 } from "@/lib/agents/run-status-comment";
+import { pullFacts } from "@/lib/agents/run-status-details";
 
 const BASE = "a".repeat(40);
 let head = 0;
@@ -57,6 +59,7 @@ beforeEach(() => {
         error: null,
         failureKind: null
     };
+    mocks.older = null;
     mocks.comments = [];
     mocks.status = 200;
     mocks.writes = [];
@@ -210,6 +213,38 @@ describe("the status comment of a server review", () => {
         expect(body()).toContain("**Estimated code review effort:** 3/5 (Moderate)");
         expect(body()).toContain("Pre-merge checks: 1 passed, 1 warning<");
         expect(body()).toContain("polaris:action=autofix review=42");
+    });
+
+    it("names an earlier review's commit, and drops one it cannot place", async () => {
+        const review = { reviewId: 42, hasFindings: true, risk: 2 };
+        const older: Record<string, unknown> = { ...mocks.run, id: "older", state: "succeeded" };
+        Object.assign(mocks.run, { state: "failed", id: `newer-${head}` });
+        mocks.older = older;
+        older.report = JSON.stringify({ review: { ...review, commit: "c".repeat(40) } });
+        await reportRunStatus("r");
+        expect(body()).toContain("**Earlier review of <code>ccccccc</code>**");
+        older.report = JSON.stringify({ review });
+        await reportRunStatus("r");
+        expect(body()).not.toContain("Merge risk");
+        expect(body()).toContain("polaris:action=autofix review=0");
+        older.report = JSON.stringify({
+            review: { ...review, commit: head.toString(16).padStart(40, "0") }
+        });
+        await reportRunStatus("r");
+        expect(body()).toContain("Merge risk");
+        expect(body()).not.toContain("Earlier review");
+    });
+
+    it("reads the files again for the same head against another base", async () => {
+        const request = (base: string, file: string) => async (path: string) =>
+            Response.json(
+                path.includes("/files?")
+                    ? [{ filename: file }]
+                    : { head: { sha: "d".repeat(40), ref: "x" }, base: { sha: base }, changed_files: 1 }
+            );
+        const one = await pullFacts(request(BASE, "one.ts"), "acme/app", 1, null);
+        const two = await pullFacts(request("e".repeat(40), "two.ts"), "acme/app", 2, null);
+        expect([one?.files, two?.files]).toEqual([["one.ts"], ["two.ts"]]);
     });
 
     it("writes model text and names from GitHub as text, never as markup", async () => {

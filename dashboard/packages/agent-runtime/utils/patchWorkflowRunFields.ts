@@ -56,7 +56,9 @@ export async function patchWorkflowRunFields(
   ctx: ToolContext,
   fields: WorkflowRunPatch
 ): Promise<void> {
-  if (ctx.runId === undefined || !ctx.apiToken) return;
+  // a server run has no GitHub run id; Polaris knows it by its own.
+  const runId = ctx.runId ?? process.env.POLARIS_RUN_ID;
+  if (!runId || !ctx.apiToken) return;
   const body: Record<string, string | number> = {};
   for (const key of STRING_KEYS) {
     const value = fields[key];
@@ -75,7 +77,7 @@ export async function patchWorkflowRunFields(
     await yes.op(
       async () => {
         const response = await apiFetch({
-          path: `/api/workflow-run/${ctx.runId}`,
+          path: `/api/workflow-run/${runId}`,
           method: "PATCH",
           headers: {
             authorization: `Bearer ${ctx.apiToken}`,

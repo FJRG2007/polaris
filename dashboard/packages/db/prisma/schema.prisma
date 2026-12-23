@@ -10621,6 +10621,9 @@ model AgentRun {
     // What a server run reported for its pull request's status comment: its
     // checklist and its review's findings, as stringified JSON.
     report      String?
+    // The request this run answers, for one that may arrive twice (a webhook
+    // delivery), so only one run is opened for it.
+    dispatchKey String?  @unique
     createdAt   DateTime @default(now())
     updatedAt   DateTime @updatedAt
 
