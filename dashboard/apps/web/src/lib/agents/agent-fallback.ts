@@ -87,6 +87,7 @@ async function fallBack(runId: string): Promise<FallbackOutcome> {
             mode: true,
             issueNumber: true,
             prNumber: true,
+            headSha: true,
             startedById: true,
             parentRunId: true,
             prompt: true,

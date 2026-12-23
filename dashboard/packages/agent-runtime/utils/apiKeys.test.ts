@@ -335,7 +335,7 @@ describe("formatApiKeyErrorSummary", () => {
         expect(msg).toContain("no API key found");
         expect(msg).toContain("https://github.com/acme/repo/settings/secrets/actions");
         expect(msg).toContain(
-            "https://polaris.example/polar/settings/code-review?repo=acme%2Frepo"
+            "https://polaris.example/polar/code-review/repositories?repo=acme%2Frepo"
         );
     });
 

@@ -155,7 +155,12 @@ export interface CreateRunInput {
     /** Which try this is on that chain, and the run it followed. */
     attempt?: number;
     parentRunId?: string | null;
+    /** Refuse with `RunOpenError` while this pull request has a run not yet ended. */
+    onePerPull?: boolean;
 }
+
+/** The pull request already has a run queued or running. */
+export class RunOpenError extends Error {}
 
 /**
  * Open a run and mint the token it will authenticate its callbacks with.
@@ -168,7 +173,7 @@ export async function createAgentRun(
     input: CreateRunInput
 ): Promise<{ id: string; token: string }> {
     const token = generateToken();
-    const row = await prisma.agentRun.create({
+    const create = {
         data: {
             repoId: input.repoId,
             trigger: input.trigger,
@@ -187,7 +192,22 @@ export async function createAgentRun(
             state: "queued"
         },
         select: { id: true }
-    });
+    } as const;
+    const { repoId, prNumber } = input;
+    const row =
+        input.onePerPull && prNumber
+            ? // The repository row is the lock: two requests for one pull request
+              // take turns, and the second sees the first one's run.
+              await prisma.$transaction(async (tx) => {
+                  await tx.$queryRaw`SELECT "id" FROM "AgentRepo" WHERE "id" = ${repoId}::uuid FOR UPDATE`;
+                  const open = await tx.agentRun.findFirst({
+                      where: { repoId, prNumber, state: { in: ["queued", "running"] } },
+                      select: { id: true }
+                  });
+                  if (open) throw new RunOpenError();
+                  return tx.agentRun.create(create);
+              })
+            : await prisma.agentRun.create(create);
     if (input.execution === "server" && input.prNumber) void reportStatus(row.id);
     return { id: row.id, token };
 }
