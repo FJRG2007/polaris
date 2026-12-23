@@ -771,6 +771,7 @@ export function NewServerDialog({ onClose }: { onClose: () => void }) {
                             read={gameMachineOptionsAction}
                             scope={{}}
                             cache="games:machines"
+                            addServer
                             value={serverId}
                             onValueChange={(id) => setServerId(id)}
                             itemLabel={(entry) => machineLabel(t, entry)}

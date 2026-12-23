@@ -11,13 +11,13 @@
  */
 
 import { Plus } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { QuickEnroll } from "./quick-enroll";
 import { createHostAction } from "./actions";
 import { dropServerOptions } from "@/components/server-picker";
 import type { ServerRow } from "./types";
 import { findListed } from "@/lib/list-entry";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { AlreadyListed, listedRowId, useRevealListed } from "@/components/already-listed";
 import { ENVIRONMENT_CHOICES, environmentWords } from "./environment-meta";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -71,6 +71,17 @@ export function HostDialog({ servers }: { servers: readonly ServerRow[] }) {
     ];
     const router = useRouter();
     const [open, setOpen] = useState(false);
+    // Arriving from a picker's "Add a server" opens the form at once; the address
+    // is put back so a reload or a step back does not open it again.
+    const query = useSearchParams();
+    const arriving = query.get("add") === "server";
+    useEffect(() => {
+        if (!arriving) return;
+        const url = new URL(window.location.href);
+        url.searchParams.delete("add");
+        window.history.replaceState(null, "", url);
+        setOpen(true);
+    }, [arriving]);
     const [mode, setMode] = useState<AddMode>("quick");
     const [authMethod, setAuthMethod] = useState<SshAuthMethod>("password");
     const [environment, setEnvironment] = useState<ServerEnvironment>("unknown");

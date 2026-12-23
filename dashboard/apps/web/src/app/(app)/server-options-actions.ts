@@ -86,3 +86,9 @@ export async function listServerOptionsAction(
         return { error: t("asyncSelect.failed") };
     }
 }
+
+/** Whether the signed-in person may add a server - what a picker's "Add a server"
+ *  entry is shown under, the same grant the Servers page itself requires. */
+export async function mayAddServerAction(): Promise<boolean> {
+    return sessionCan(await requireUser(), "system.manage");
+}
