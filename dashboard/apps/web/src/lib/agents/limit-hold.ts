@@ -182,7 +182,11 @@ function reportHeld(runId: string): void {
  * passed comes first, so a long queue never keeps one from being lifted.
  */
 export async function applyServerHolds(now = Date.now()): Promise<void> {
-    const startable = await startableRuns({ execution: "server", state: "queued", startedAt: null });
+    const startable = await startableRuns({
+        execution: "server",
+        state: "queued",
+        startedAt: null
+    });
     const at = new Date(now);
     const [due, ahead] = await Promise.all([
         prisma.agentRun.findMany({
@@ -204,7 +208,10 @@ export async function applyServerHolds(now = Date.now()): Promise<void> {
 /** Whether a run just opened for GitHub to execute must wait, writing the hold. */
 export async function holdNewWorkflowRun(runId: string, now = Date.now()): Promise<boolean> {
     try {
-        const run = await prisma.agentRun.findUnique({ where: { id: runId }, select: WAITING_SELECT });
+        const run = await prisma.agentRun.findUnique({
+            where: { id: runId },
+            select: WAITING_SELECT
+        });
         if (!run) return false;
         return (await applyHolds([run], now)).length === 0;
     } catch (error) {

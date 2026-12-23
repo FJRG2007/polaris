@@ -94,9 +94,11 @@ async function recoverLostClaims(): Promise<void> {
  * disabled repository keeps its place and does not block anybody else's.
  */
 async function claimWaiting() {
-    await import("@/lib/agents/limit-hold").then((holds) => holds.applyServerHolds()).catch((error: unknown) => {
-        console.error("[agent-runs] could not check plan limits:", error);
-    });
+    await import("@/lib/agents/limit-hold")
+        .then((holds) => holds.applyServerHolds())
+        .catch((error: unknown) => {
+            console.error("[agent-runs] could not check plan limits:", error);
+        });
     const startable = await startableRuns({ ...WAITING, heldUntil: null });
     return prisma.$transaction(async (tx) => {
         await tx.$executeRawUnsafe(

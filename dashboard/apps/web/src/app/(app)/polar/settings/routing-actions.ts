@@ -78,12 +78,18 @@ export type LabelledCodeUsage = CodeUsage & {
 };
 
 /** What this person's Code sessions spent this month and the limits they hit. */
-export async function loadCodeUsageAction(): Promise<{ usage?: LabelledCodeUsage; error?: string }> {
+export async function loadCodeUsageAction(): Promise<{
+    usage?: LabelledCodeUsage;
+    error?: string;
+}> {
     const found = await caller();
     if (!found) return { error: (await getTranslations("polar"))("routing.errors.noAccess") };
     const usage = await codeUsageFor(found.user.id);
     const labels: Record<string, string> = {};
-    for (const cli of new Set([...usage.byAgent.map((row) => row.cli), ...usage.limits.map((row) => row.cli)]))
+    for (const cli of new Set([
+        ...usage.byAgent.map((row) => row.cli),
+        ...usage.limits.map((row) => row.cli)
+    ]))
         labels[cli] = core.agentCliById(cli)?.label ?? cli;
     const held = await prisma.agentSession.findMany({
         where: { startedById: found.user.id, limitWaitUntil: { gt: new Date() } },
@@ -129,12 +135,18 @@ const ROUTING_WRITES_PER_MINUTE = 60;
  * becomes their own - checked whole, and stored. Answers the routing as
  * stored, so the screen shows exactly what was kept.
  */
-export async function applyProfileOpAction(input: unknown): Promise<{ routing?: PolarRouting; error?: string }> {
+export async function applyProfileOpAction(
+    input: unknown
+): Promise<{ routing?: PolarRouting; error?: string }> {
     const t = await getTranslations("polar");
     const found = await caller();
     if (!found) return { error: t("routing.errors.noAccess") };
     if (found.user.viewingAs) return { error: t("routing.errors.viewingAs") };
-    const limited = await rateLimit(`polar-routing:${found.user.id}`, ROUTING_WRITES_PER_MINUTE, 60_000);
+    const limited = await rateLimit(
+        `polar-routing:${found.user.id}`,
+        ROUTING_WRITES_PER_MINUTE,
+        60_000
+    );
     if (!limited.ok) return { error: t("gatewayRouting.errors.tooFast") };
     const op = profileOpSchema.safeParse(input);
     if (!op.success) return { error: t("routing.errors.invalid") };
@@ -153,7 +165,9 @@ export async function loadRouteScoresAction(): Promise<{ rows?: RouteScoreRow[];
     const found = await caller();
     if (!found) return { error: (await getTranslations("polar"))("routing.errors.noAccess") };
     const screen = await routingScreenFor(found.user.id, found.access);
-    return { rows: await routeScoresFor(found.user.id, screen.own ?? screen.deployment, found.access) };
+    return {
+        rows: await routeScoresFor(found.user.id, screen.own ?? screen.deployment, found.access)
+    };
 }
 
 /** Go back to the deployment's routing. */

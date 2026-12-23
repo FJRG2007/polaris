@@ -119,7 +119,12 @@ export function RunsView({
                         </p>
                     </div>
                     {canManage ? (
-                        <Button className="ms-auto" size="sm" disabled={toggling} onClick={togglePause}>
+                        <Button
+                            className="ms-auto"
+                            size="sm"
+                            disabled={toggling}
+                            onClick={togglePause}
+                        >
                             <Play className="size-4 shrink-0" />
                             {t("runs.paused.resume")}
                         </Button>
@@ -197,7 +202,9 @@ export function RunsView({
                                                     <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                                                         <span>
                                                             {t("runs.waitingLimit", {
-                                                                time: format.dateTime(new Date(run.heldUntil))
+                                                                time: format.dateTime(
+                                                                    new Date(run.heldUntil)
+                                                                )
                                                             })}
                                                         </span>
                                                         {canManage ? (
