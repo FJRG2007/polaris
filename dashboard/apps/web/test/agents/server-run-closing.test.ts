@@ -75,6 +75,8 @@ vi.mock("@/lib/agents/leftover-containers", () => ({
 vi.mock("@/lib/agents/server-run-slots", () => ({
     startWaitingServerRuns: vi.fn(async () => new Map())
 }));
+// Plan-limit holds have their own suite (`limit-hold.test.ts`).
+vi.mock("@/lib/agents/limit-hold", () => ({ holdRefusedRun: async () => false }));
 vi.mock("@/lib/domain-service", () => ({
     appBaseUrl: vi.fn(async () => "https://polaris.example")
 }));

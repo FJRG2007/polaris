@@ -15,6 +15,7 @@
 import { prisma } from "@polaris/db";
 import { compatModelOf } from "@/lib/agents/repo-model";
 import { limitOf } from "@/lib/agents/account-rotation";
+import { startableRuns } from "@/lib/agents/run-startable";
 import { isPlanProvider } from "@/lib/polar/chatgpt-plan/accounts";
 import { forgetKeyLimit, limitedUntil } from "@/lib/polar/router/health";
 
@@ -23,6 +24,9 @@ export const HOLDS_MOST = 3;
 
 /** As many held workflow runs as one sweep starts. */
 const RELEASE_BATCH = 20;
+
+/** As many waiting server runs as one pass brings up to date. */
+const HOLD_BATCH = 100;
 
 /** The gateway's wording (`polar/compat/errors.ts`). */
 const NAMED_RESET = /limit (?:is )?reached, resets at (\d{4}-\d{2}-\d{2}T[\d:.]+Z)/i;
@@ -151,29 +155,50 @@ async function applyHolds<T extends WaitingRun>(runs: readonly T[], now: number)
             where: { id: run.id, state: "queued", heldUntil: run.heldUntil },
             data: { heldUntil: until === null ? null : new Date(until) }
         });
-        if (count > 0) await reportHeld(run.id);
+        if (count > 0) reportHeld(run.id);
     }
     return free;
 }
 
-async function reportHeld(runId: string): Promise<void> {
-    try {
-        const { reportRunStatus } = await import("@/lib/agents/run-status-comment");
-        await reportRunStatus(runId);
-    } catch (error) {
-        console.error(`[agent-runs] run ${runId}: could not report its status:`, error);
-    }
+let reporting: Promise<void> = Promise.resolve();
+
+/** Say on the pull request that the hold changed. Nobody waits for it: the slot
+ *  pass must not stand still for GitHub. One at a time, since a plan's limit can
+ *  move a whole queue at once. */
+function reportHeld(runId: string): void {
+    reporting = reporting
+        .then(async () => {
+            const { reportRunStatus } = await import("@/lib/agents/run-status-comment");
+            await reportRunStatus(runId);
+        })
+        .catch((error: unknown) => {
+            console.error(`[agent-runs] run ${runId}: could not report its status:`, error);
+        });
 }
 
-/** Hold or release the server runs waiting for a slot, before any is claimed. */
+/**
+ * Hold or release the server runs waiting for a slot, before any is claimed.
+ * The ones still held are read apart from the rest, and a hold whose time has
+ * passed comes first, so a long queue never keeps one from being lifted.
+ */
 export async function applyServerHolds(now = Date.now()): Promise<void> {
-    const runs = await prisma.agentRun.findMany({
-        where: { execution: "server", state: "queued", startedAt: null },
-        orderBy: { createdAt: "asc" },
-        take: 100,
-        select: WAITING_SELECT
-    });
-    await applyHolds(runs, now);
+    const startable = await startableRuns({ execution: "server", state: "queued", startedAt: null });
+    const at = new Date(now);
+    const [due, ahead] = await Promise.all([
+        prisma.agentRun.findMany({
+            where: { AND: [startable, { OR: [{ heldUntil: null }, { heldUntil: { lte: at } }] }] },
+            orderBy: [{ heldUntil: { sort: "asc", nulls: "last" } }, { createdAt: "asc" }],
+            take: HOLD_BATCH,
+            select: WAITING_SELECT
+        }),
+        prisma.agentRun.findMany({
+            where: { AND: [startable, { heldUntil: { gt: at } }] },
+            orderBy: { heldUntil: "asc" },
+            take: HOLD_BATCH,
+            select: WAITING_SELECT
+        })
+    ]);
+    await applyHolds([...due, ...ahead], now);
 }
 
 /** Whether a run just opened for GitHub to execute must wait, writing the hold. */
@@ -188,35 +213,42 @@ export async function holdNewWorkflowRun(runId: string, now = Date.now()): Promi
     }
 }
 
+/** Claim a held workflow run and dispatch it. False when it was no longer
+ *  waiting. `startedAt` marks it dispatched, so the stale sweep counts from here
+ *  rather than from when it was opened. */
+async function dispatchHeld(runId: string, now: number, forced = false): Promise<boolean> {
+    const { count } = await prisma.agentRun.updateMany({
+        where: { id: runId, state: "queued", startedAt: null },
+        data: {
+            startedAt: new Date(now),
+            heldUntil: null,
+            error: null,
+            ...(forced ? { holdForced: true } : {})
+        }
+    });
+    if (count === 0) return false;
+    const { redispatchRun } = await import("@/lib/agents/agent-dispatch");
+    await redispatchRun(runId);
+    return true;
+}
+
 /** Dispatch the held workflow runs that may start now. */
 export async function releaseHeldWorkflowRuns(now = Date.now()): Promise<number> {
     const held = await prisma.agentRun.findMany({
-        where: {
+        where: await startableRuns({
             execution: { not: "server" },
             state: "queued",
-            heldUntil: { not: null },
-            repo: { enabled: true }
-        },
+            startedAt: null,
+            heldUntil: { not: null }
+        }),
         orderBy: { heldUntil: "asc" },
         take: RELEASE_BATCH,
-        select: { ...WAITING_SELECT, trigger: true }
+        select: WAITING_SELECT
     });
-    if (held.length === 0) return 0;
-    const { pauseStops, readAgentPause } = await import("@/lib/agents/agent-pause");
-    const { redispatchRun } = await import("@/lib/agents/agent-dispatch");
     let started = 0;
     for (const run of held) {
-        if (pauseStops(run.trigger as never) && (await readAgentPause(run.repo.ownerId))) continue;
         if ((await applyHolds([run], now)).length === 0) continue;
-        // The claim. `startedAt` marks it dispatched, so the stale sweep counts
-        // from here rather than from when it was opened.
-        const { count } = await prisma.agentRun.updateMany({
-            where: { id: run.id, state: "queued", startedAt: null },
-            data: { startedAt: new Date(now), heldUntil: null, error: null }
-        });
-        if (count === 0) continue;
-        await redispatchRun(run.id);
-        started += 1;
+        if (await dispatchHeld(run.id, now)) started += 1;
     }
     return started;
 }
@@ -253,12 +285,11 @@ export async function holdRefusedRun(
         const { stopServerRun } = await import("@/lib/agents/agent-server-executor");
         await stopServerRun(runId);
     } else {
-        // A workflow run with another model left in its fallback list takes that one.
+        // A workflow run with a usable model left in its fallback list takes that one.
         const { failureIsWorthRetrying } = await import("@polaris/core");
         if (failureIsWorthRetrying(failure.failureKind ?? null)) {
-            const { modelChainFor } = await import("@/lib/agents/agent-fallback");
-            const { ownerId, repoFullName, model } = row.repo;
-            if ((await modelChainFor(ownerId, repoFullName, model)).length > row.attempt) return false;
+            const { nextFallback } = await import("@/lib/agents/agent-fallback");
+            if ((await nextFallback(row.repo, row.attempt)).next) return false;
         }
     }
     const { count } = await prisma.agentRun.updateMany({
@@ -277,7 +308,7 @@ export async function holdRefusedRun(
             error: noted !== null ? row.error : (failure.error ?? null)
         }
     });
-    if (count > 0) await reportHeld(runId);
+    if (count > 0) reportHeld(runId);
     return true;
 }
 
@@ -292,26 +323,28 @@ export async function liftPlanLimit(keyIds: readonly string[]): Promise<void> {
     });
 }
 
-/** Start a waiting run now, ignoring its hold once. False when it is not waiting. */
-export async function tryRunNow(runId: string): Promise<boolean> {
+/** What pressing Try now came to: "gone" when the run is no longer waiting. */
+export type TryNowOutcome = "started" | "gone" | "disabled";
+
+/** Start a waiting run now, ignoring its hold once and its owner's pause:
+ *  somebody asked for this one. */
+export async function tryRunNow(runId: string): Promise<TryNowOutcome> {
     const run = await prisma.agentRun.findFirst({
         where: { id: runId, state: "queued", heldUntil: { not: null } },
-        select: { execution: true, model: true, repo: { select: { ownerId: true } } }
+        select: { execution: true, model: true, repo: { select: { ownerId: true, enabled: true } } }
     });
-    if (!run) return false;
+    if (!run) return "gone";
+    if (!run.repo.enabled) return "disabled";
     const steps = await runSteps(run.repo.ownerId, run.model).catch(() => null);
     await liftPlanLimit((steps ?? []).flatMap((step) => (step.keyId ? [step.keyId] : [])));
-    const server = run.execution === "server";
-    await prisma.agentRun.updateMany({
-        where: { id: runId, state: "queued" },
-        // A workflow run keeps a past hold: that is what the release looks for.
-        data: { holdForced: true, heldUntil: server ? null : new Date(0) }
+    if (run.execution !== "server")
+        return (await dispatchHeld(runId, Date.now(), true)) ? "started" : "gone";
+    const { count } = await prisma.agentRun.updateMany({
+        where: { id: runId, state: "queued", startedAt: null },
+        data: { holdForced: true, heldUntil: null }
     });
-    if (server) {
-        const { startWaitingServerRuns } = await import("@/lib/agents/server-run-slots");
-        await startWaitingServerRuns();
-    } else {
-        await releaseHeldWorkflowRuns();
-    }
-    return true;
+    if (count === 0) return "gone";
+    const { startWaitingServerRuns } = await import("@/lib/agents/server-run-slots");
+    await startWaitingServerRuns();
+    return "started";
 }

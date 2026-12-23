@@ -25,6 +25,8 @@ interface Run {
     state: string;
     containerId: string | null;
     startedAt: Date | null;
+    heldUntil: Date | null;
+    holdForced: boolean;
     createdAt: Date;
     repo: Repo;
 }
@@ -45,24 +47,8 @@ const state = vi.hoisted(() => ({
     issue: vi.fn(async (_runId: string) => "fresh-token")
 }));
 
-/** The subset of Prisma's filters these queries use. */
-function matches(row: Record<string, unknown>, where: Record<string, unknown>): boolean {
-    return Object.entries(where).every(([key, want]) => {
-        if (key === "OR")
-            return (want as Record<string, unknown>[]).some((part) => matches(row, part));
-        const have = row[key];
-        if (want instanceof Date) return have instanceof Date && have.getTime() === want.getTime();
-        if (want === null || typeof want !== "object") return have === want;
-        const rule = want as { in?: unknown[]; notIn?: unknown[]; not?: unknown; lt?: Date };
-        if (rule.in) return rule.in.includes(have);
-        if (rule.notIn) return !rule.notIn.includes(have);
-        if ("not" in rule) return have !== rule.not;
-        if (rule.lt) return have instanceof Date && have < rule.lt;
-        return matches(have as Record<string, unknown>, want as Record<string, unknown>);
-    });
-}
-
-vi.mock("@polaris/db", () => {
+vi.mock("@polaris/db", async () => {
+    const { matches } = await import("./run-rows");
     type Query = { where: Record<string, unknown>; take?: number; data?: Record<string, unknown> };
     const found = (where: Record<string, unknown>) =>
         (state.runs as Record<string, unknown>[]).filter((run) => matches(run, where));
@@ -152,6 +138,7 @@ function add(id: string, patch: Partial<Run> = {}, repo: Partial<Repo> = {}): Ru
         containerId: null,
         startedAt: null,
         heldUntil: null,
+        holdForced: false,
         createdAt: new Date(Date.UTC(2026, 0, 2) + state.runs.length),
         repo: { ownerId: "owner-1", enabled: true, repoFullName: "acme/widgets", ...repo },
         ...patch
@@ -293,6 +280,14 @@ describe("a run held back in the queue", () => {
         await startWaitingServerRuns();
         expect(startedIds()).toEqual(["manual", "other"]);
         expect(held).toMatchObject({ state: "queued", startedAt: null });
+    });
+
+    it("starts through a pause when somebody pressed Try now on it", async () => {
+        state.paused.add("owner-1");
+        add("held");
+        add("forced", { holdForced: true });
+        await startWaitingServerRuns();
+        expect(startedIds()).toEqual(["forced"]);
     });
 
     it("starts once the pause is lifted", async () => {

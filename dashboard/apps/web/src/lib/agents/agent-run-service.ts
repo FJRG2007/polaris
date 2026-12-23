@@ -269,7 +269,10 @@ export async function finishAgentRun(runId: string, input: FinishRunInput): Prom
             console.error(`[agent-runs] run ${runId}: could not hold it for the limit:`, error);
             return false;
         });
-        if (held) return false;
+        if (held) {
+            startNextServerRun();
+            return false;
+        }
     }
     // A run the gateway found no plan to spend keeps that reason: what closes
     // it later only knows it went quiet.
@@ -298,14 +301,17 @@ export async function finishAgentRun(runId: string, input: FinishRunInput): Prom
     // over, so what it left behind is Polaris's own verdict.
     if (count > 0) void recheckRules(runId);
     if (count > 0) void reportStatus(runId);
-    // A server run that ended frees its slot for the next one waiting. Loaded
-    // here, not imported, because the slots close runs through this function.
-    if (count > 0) {
-        void import("./server-run-slots")
-            .then((slots) => slots.startWaitingServerRuns())
-            .catch(() => undefined);
-    }
+    if (count > 0) startNextServerRun();
     return count > 0;
+}
+
+/** A server run that ended, or went back to waiting, frees its slot for the next
+ *  one. Loaded here, not imported, because the slots close runs through
+ *  `finishAgentRun`. */
+function startNextServerRun(): void {
+    void import("./server-run-slots")
+        .then((slots) => slots.startWaitingServerRuns())
+        .catch(() => undefined);
 }
 
 /** Say on the pull request where its server review stands. Loaded when needed,

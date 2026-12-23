@@ -530,8 +530,10 @@ export async function tryRunNowAction(input: unknown): Promise<{ error?: string 
     const parsed = z.object({ runId: z.string().uuid() }).safeParse(input);
     if (!parsed.success) return { error: await say("errors.checkRequest") };
     if (!(await getAgentRun(user.id, parsed.data.runId))) return { error: await say("errors.runNotFound") };
-    await tryRunNow(parsed.data.runId);
+    const outcome = await tryRunNow(parsed.data.runId);
     revalidatePath(`${AGENTS_PATH}/runs`);
+    if (outcome === "disabled") return { error: await say("errors.notEnabled") };
+    if (outcome === "gone") return { error: await say("errors.runNotWaiting") };
     return {};
 }
 
