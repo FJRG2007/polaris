@@ -17,6 +17,7 @@
 import { prisma } from "@polaris/db";
 import * as github from "@/lib/github-service";
 import { knownAgentText } from "@/lib/agents/words";
+import type { NamespaceTranslator } from "@/lib/i18n/types";
 import { upsertMarkedComment } from "@/lib/github-marked-comment";
 
 export const RUN_STATUS_COMMENT_MARK = "<!-- polaris-run-status -->";
@@ -58,7 +59,9 @@ export function publicRunReason(error: string | null, failureKind: string | null
     if (!error) return null;
     // Carries the last line of a log after the colon, which only BY_TEXT reads.
     const fromLog = error.startsWith("The run stopped before it reported:");
-    if (!fromLog && knownAgentText((key) => key, error) !== null) return error;
+    // Only whether the sentence is one of the known ones matters, not its wording.
+    const asIs = ((key: string) => key) as unknown as NamespaceTranslator<"agents">;
+    if (!fromLog && knownAgentText(asIs, error) !== null) return error;
     return BY_TEXT.find(([pattern]) => pattern.test(error))?.[1] ?? null;
 }
 
