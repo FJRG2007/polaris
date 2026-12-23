@@ -1,0 +1,145 @@
+{
+    "title": "Polaris {year}",
+    "story": "Tu resumen del año",
+    "close": "Cerrar",
+    "next": "Más",
+    "previous": "Anterior",
+    "pause": "Pausar",
+    "play": "Ver",
+    "mute": "Mudo",
+    "unmute": "Sonido",
+    "progress": "Pantalla {current} de {total}",
+    "loadFailed": "No se cargó tu resumen.",
+    "retry": "Reintentar",
+    "nothing": "Aún no hay resumen que ver.",
+    "back": "Volver a Polaris",
+    "optedOut": "Tu resumen está apagado.",
+    "optIn": "Crear mi resumen",
+    "optOut": "No crear mi resumen",
+    "optOutFailed": "No se ha guardado.",
+    "intro": {
+        "title": "Tu {year}",
+        "body": "Lo que hiciste este año en Polaris.",
+        "privacy": "Solo lo ves tú. Cuenta lo ocurrido y nunca lee tus mensajes.",
+        "hint": "Toca y sigue",
+        "quiet": "Aún hay poco tuyo: aquí va el año de todos."
+    },
+    "music": {
+        "tracks": "Tus canciones top",
+        "artists": "Tus artistas top",
+        "spotify": "De Spotify, del último año aprox.",
+        "lastfm": "De Last.fm, últimos 12 meses",
+        "reconnect": "Reconecta Spotify para ver tu música"
+    },
+    "messages": {
+        "label": "{count, plural, one {mensaje enviado} other {mensajes enviados}}",
+        "days": "{count, plural, one {en # día} other {en # días}}",
+        "receipt": "Ver mes a mes",
+        "month": "{month}: {count}"
+    },
+    "busiest": {
+        "title": "Tu día más activo",
+        "count": "{count, plural, one {# mensaje} other {# mensajes}}",
+        "hour": "Sueles escribir sobre las {hour}"
+    },
+    "people": {
+        "title": "Con quién más hablaste"
+    },
+    "channels": {
+        "title": "Tus sitios"
+    },
+    "reactions": {
+        "title": "Tus reacciones de siempre"
+    },
+    "calls": {
+        "title": "En llamadas",
+        "count": "{count, plural, one {# llamada} other {# llamadas}}",
+        "longest": "La más larga: {time}"
+    },
+    "games": {
+        "title": "Tiempo jugando",
+        "arcade": "{count, plural, one {# partida arcade} other {# partidas arcade}}"
+    },
+    "work": {
+        "title": "Lo que cerraste",
+        "tasks": "Tareas completadas",
+        "busiestMonth": "Tu mejor mes fue {month}",
+        "notes": "Notas escritas",
+        "documents": "Documentos creados",
+        "events": "Citas",
+        "mail": "Correos"
+    },
+    "build": {
+        "title": "Lo que pusiste en marcha",
+        "deploys": "Despliegues hechos",
+        "ai": "Usos de IA",
+        "agents": "Agentes",
+        "automations": "Automatizaciones"
+    },
+    "instance": {
+        "title": "Todo este Polaris",
+        "people": "Personas",
+        "messages": "Mensajes",
+        "calls": "Min. llamada",
+        "deploys": "Deploys",
+        "blocked": "Anuncios bloqueados"
+    },
+    "type": {
+        "title": "Tu tipo Polaris",
+        "wear": "Usar su decoración",
+        "worn": "Ya está en tu perfil",
+        "wearFailed": "No se guardó la decoración.",
+        "names": {
+            "connector": "El Conector",
+            "voice": "La Voz",
+            "builder": "El Constructor",
+            "finisher": "El Rematador",
+            "player": "El Jugador",
+            "explorer": "El Explorador"
+        },
+        "blurbs": {
+            "connector": "Donde estás, hay conversación.",
+            "voice": "Prefieres decirlo en voz alta.",
+            "builder": "Publicas cosas y las pones a andar.",
+            "finisher": "Las listas te temen. Todo se hace.",
+            "player": "El descanso era parte del plan.",
+            "explorer": "Un poco de todo, y bien hecho."
+        },
+        "items": {
+            "aura": "Aura: muchos días activos",
+            "headset": "Cascos: horas en llamada",
+            "glasses": "Gafas: trabajo hecho",
+            "cap": "Gorra: tiempo jugando",
+            "antenna": "Antena: máquinas a tu orden"
+        }
+    },
+    "end": {
+        "title": "Ese fue tu {year}",
+        "shareStats": "Compartir mis cifras",
+        "shareType": "Compartir mi tipo",
+        "replay": "Ver otra vez"
+    },
+    "share": {
+        "title": "Comparte tu resumen",
+        "body": "La imagen solo tiene totales, sin nombres.",
+        "download": "Descargar",
+        "person": "Enviar a",
+        "send": "Enviar al chat",
+        "sent": "Enviado a {name}",
+        "failed": "No se ha enviado.",
+        "drawFailed": "No se ha podido crear la imagen.",
+        "alt": "Imagen de tu resumen",
+        "calls": "Horas en llamada",
+        "games": "Horas jugando"
+    },
+    "banner": {
+        "title": "Tu Polaris {year} está listo",
+        "open": "Verlo",
+        "dismiss": "Descartar"
+    },
+    "card": {
+        "title": "Resumen del año",
+        "body": "Tu año en Polaris, sin leer tus mensajes.",
+        "open": "Abrir {year}"
+    }
+}

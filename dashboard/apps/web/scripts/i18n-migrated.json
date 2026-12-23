@@ -3116,6 +3116,24 @@
         "places/src/screens/devices/tv-controls.tsx",
         "places/src/screens/devices/remote-requests.ts",
         "places/src/screens/matter-code-input.tsx",
-        "places/src/routes/api/home/devices/[id]/remote/route.ts"
+        "places/src/routes/api/home/devices/[id]/remote/route.ts",
+        "web/src/app/(app)/year/actions.ts",
+        "web/src/app/(app)/year/mascot.tsx",
+        "web/src/app/(app)/year/page.tsx",
+        "web/src/app/(app)/year/recap-story.tsx",
+        "web/src/app/(app)/year/share-card.ts",
+        "web/src/app/(app)/year/share-dialog.tsx",
+        "web/src/app/(app)/year/slides.tsx",
+        "web/src/app/(app)/year/story-player.tsx",
+        "web/src/components/year-recap/year-banner-strip.tsx",
+        "web/src/components/year-recap/year-banner.tsx",
+        "web/src/components/year-recap/year-card.tsx",
+        "web/src/lib/connections/spotify.ts",
+        "web/src/lib/presence-activity/service.ts",
+        "web/src/lib/profile-style-service.ts",
+        "web/src/lib/recap/music.ts",
+        "web/src/lib/recap/service.ts",
+        "web/src/lib/recap/stats.ts",
+        "web/src/lib/recap/unlocks.ts"
     ]
 }
