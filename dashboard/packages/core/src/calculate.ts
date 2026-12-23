@@ -207,8 +207,8 @@ const YEAR_MONTH = /^(?:19|20)\d\d$/;
 
 function looksLikeAnId(text: string): boolean {
     if (DECIMAL_DIFFERENCE.test(text) && HAS_DECIMAL_PART.test(text)) return false;
-    const pair = TIGHT_DIFFERENCE.exec(text);
-    if (pair && !(YEAR_MONTH.test(pair[1]) && pair[2].length <= 2 && Number(pair[2]) >= 1 && Number(pair[2]) <= 12)) return false;
+    const [, left = "", right = ""] = TIGHT_DIFFERENCE.exec(text) ?? [];
+    if (right && !(YEAR_MONTH.test(left) && right.length <= 2 && Number(right) >= 1 && Number(right) <= 12)) return false;
     return LOOKS_LIKE_AN_ID.test(text);
 }
 
