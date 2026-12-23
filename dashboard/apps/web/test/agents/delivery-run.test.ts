@@ -5,7 +5,10 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ rows: new Set<string>(), startServerRun: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+    rows: new Set<string>(),
+    startWaitingServerRuns: vi.fn(async () => new Map())
+}));
 
 vi.mock("@polaris/db", () => ({
     prisma: {
@@ -22,7 +25,9 @@ vi.mock("@polaris/db", () => ({
 vi.mock("@/lib/agents/actions-queue", () => ({ effectiveExecution: async () => "server" }));
 vi.mock("@/lib/domain-service", () => ({ appBaseUrl: vi.fn(), publicAppUrl: vi.fn() }));
 vi.mock("@/lib/github-service", () => ({ githubAppInstallationToken: vi.fn() }));
-vi.mock("@/lib/agents/agent-server-executor", () => ({ startServerRun: mocks.startServerRun }));
+vi.mock("@/lib/agents/server-run-slots", () => ({
+    startWaitingServerRuns: mocks.startWaitingServerRuns
+}));
 vi.mock("@/lib/agents/run-account", () => ({ runAccountName: async () => null }));
 vi.mock("@/lib/agents/repo-model-resolve", () => ({
     resolveRepoModel: async () => "fixture/model"
@@ -57,7 +62,7 @@ const input = (id: string | null): DispatchInput => ({
 
 beforeEach(() => {
     mocks.rows.clear();
-    mocks.startServerRun.mockReset();
+    mocks.startWaitingServerRuns.mockClear();
 });
 
 describe("a delivery sent twice", () => {
@@ -66,13 +71,13 @@ describe("a delivery sent twice", () => {
         const results = await Promise.all([dispatchRun(input(id)), dispatchRun(input(id))]);
         expect(results).toEqual([{ runId: id }, {}]);
         expect(await dispatchRun(input(id))).toEqual({});
-        expect(mocks.startServerRun).toHaveBeenCalledTimes(1);
+        expect(mocks.startWaitingServerRuns).toHaveBeenCalledTimes(1);
     });
 
     it("starts every run nothing claims", async () => {
         expect(deliveryRunId(null, "repo-1", "review")).toBeNull();
         await dispatchRun(input(null));
         await dispatchRun(input(null));
-        expect(mocks.startServerRun).toHaveBeenCalledTimes(2);
+        expect(mocks.startWaitingServerRuns).toHaveBeenCalledTimes(2);
     });
 });

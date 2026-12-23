@@ -93,15 +93,18 @@ async function recoverLostClaims(): Promise<void> {
     }
 }
 
-/** The owners with runs waiting whose automatic runs are paused. */
-async function pausedOwners(): Promise<string[]> {
+/** The owners with runs waiting whose automatic runs are paused, and since when. */
+async function pausedOwners(): Promise<{ ownerId: string; since: Date }[]> {
     const owners = await prisma.agentRepo.findMany({
         where: { enabled: true, runs: { some: WAITING } },
         distinct: ["ownerId"],
         select: { ownerId: true }
     });
     const pauses = await Promise.all(owners.map((owner) => readAgentPause(owner.ownerId)));
-    return owners.filter((_, index) => pauses[index]).map((owner) => owner.ownerId);
+    return owners.flatMap(({ ownerId }, index) => {
+        const pause = pauses[index];
+        return pause ? [{ ownerId, since: new Date(pause.since) }] : [];
+    });
 }
 
 /**
@@ -126,7 +129,12 @@ async function claimWaiting() {
                 repo: { enabled: true },
                 OR: [
                     { trigger: { in: UNPAUSED_TRIGGERS } },
-                    { repo: { ownerId: { notIn: paused } } }
+                    { repo: { ownerId: { notIn: paused.map((owner) => owner.ownerId) } } },
+                    // Only a run somebody pressed for is opened during a pause.
+                    ...paused.map(({ ownerId, since }) => ({
+                        repo: { ownerId },
+                        createdAt: { gte: since }
+                    }))
                 ]
             },
             orderBy: { createdAt: "asc" },

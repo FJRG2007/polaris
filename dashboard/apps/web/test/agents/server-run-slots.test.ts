@@ -53,11 +53,18 @@ function matches(row: Record<string, unknown>, where: Record<string, unknown>): 
         const have = row[key];
         if (want instanceof Date) return have instanceof Date && have.getTime() === want.getTime();
         if (want === null || typeof want !== "object") return have === want;
-        const rule = want as { in?: unknown[]; notIn?: unknown[]; not?: unknown; lt?: Date };
+        const rule = want as {
+            in?: unknown[];
+            notIn?: unknown[];
+            not?: unknown;
+            lt?: Date;
+            gte?: Date;
+        };
         if (rule.in) return rule.in.includes(have);
         if (rule.notIn) return !rule.notIn.includes(have);
         if ("not" in rule) return have !== rule.not;
         if (rule.lt) return have instanceof Date && have < rule.lt;
+        if (rule.gte) return have instanceof Date && have >= rule.gte;
         return matches(have as Record<string, unknown>, want as Record<string, unknown>);
     });
 }
@@ -286,6 +293,14 @@ describe("a run held back in the queue", () => {
         await startWaitingServerRuns();
         expect(startedIds()).toEqual(["manual", "other"]);
         expect(held).toMatchObject({ state: "queued", startedAt: null });
+    });
+
+    it("starts a run done again by hand during the pause", async () => {
+        state.paused.add("owner-1");
+        add("before");
+        add("retried", { createdAt: new Date("2026-01-02T03:05:00.000Z") });
+        await startWaitingServerRuns();
+        expect(startedIds()).toEqual(["retried"]);
     });
 
     it("starts once the pause is lifted", async () => {
