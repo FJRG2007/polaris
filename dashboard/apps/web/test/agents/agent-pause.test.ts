@@ -15,7 +15,7 @@ vi.mock("@/lib/setting-store", () => ({
 }));
 
 const created: string[] = [];
-vi.mock("@polaris/db", () => ({ prisma: { agentRepo: { update: vi.fn(async () => ({})) } } }));
+vi.mock("@polaris/db", () => ({ prisma: { agentRepo: { update: vi.fn(async () => ({})), updateMany: vi.fn(async () => ({ count: 0 })) } } }));
 vi.mock("@/lib/domain-service", () => ({
     appBaseUrl: vi.fn(async () => "https://polaris.example")
 }));

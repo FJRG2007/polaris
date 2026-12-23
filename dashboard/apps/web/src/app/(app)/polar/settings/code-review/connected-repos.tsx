@@ -177,16 +177,21 @@ export function ConnectedRepos({
                                 ) : null}
                             </td>
                             <td className="px-3 py-2">
-                                <Switch
-                                    checked={on}
-                                    disabled={!canManage}
-                                    onChange={(next: boolean) => void toggle(row, next)}
-                                    aria-label={
-                                        on
-                                            ? t("codeReview.repos.turnOff", { name: row.fullName })
-                                            : t("codeReview.repos.turnOn", { name: row.fullName })
-                                    }
-                                />
+                                <div className="flex items-center gap-2">
+                                    <Switch
+                                        checked={on}
+                                        disabled={!canManage}
+                                        onChange={(next: boolean) => void toggle(row, next)}
+                                        aria-label={
+                                            on
+                                                ? t("codeReview.repos.turnOff", { name: row.fullName })
+                                                : t("codeReview.repos.turnOn", { name: row.fullName })
+                                        }
+                                    />
+                                    <span className={cn(settingType.hint, "whitespace-nowrap")}>
+                                        {on ? t("codeReview.repos.on") : t("codeReview.repos.off")}
+                                    </span>
+                                </div>
                             </td>
                             <td
                                 className={cn(
@@ -212,7 +217,7 @@ export function ConnectedRepos({
                                 {row.model ? (
                                     <span
                                         className="block truncate"
-                                        title={row.model.name ?? ta("repoModel.automatic")}
+                                        title={row.model.id ?? ta("repoModel.automatic")}
                                     >
                                         {row.model.automatic
                                             ? ta("repoModel.automatic")
