@@ -5,6 +5,10 @@
  * containers sends the browser the page somebody is looking at rather than the
  * whole listing. Pure and client-safe: the view reuses the same words for its
  * controls and the same parameters for the request it makes.
+ *
+ * Paged by service, not by row: a container and the helpers grouped under it
+ * (see `container-groups.ts`) count once against the page, so the rows an
+ * answer carries can run past that count once their helpers are added back in.
  */
 
 import {
@@ -26,9 +30,9 @@ export const OWNER_FILTERS: readonly OwnerFilter[] = ["all", "polaris", "other"]
 export const STATE_FILTERS: readonly StateFilter[] = ["all", "running", "stopped", "paused"];
 export const LIST_ORDERS: readonly ConsumptionOrder[] = ["name", "state", "cpu", "memory"];
 
-/** Rows per page, and how many more each "Show more" asks for. */
+/** Services per page, and how many more each "Show more" asks for. */
 export const PAGE_SIZE = 50;
-/** The most rows one answer carries, whatever a caller asks for. */
+/** The most services one answer carries, whatever a caller asks for. */
 export const MAX_LIMIT = 1000;
 
 export interface ContainerListQuery {

@@ -12,6 +12,11 @@
  * the moment they were sampled, so a reading that has aged says so instead of
  * passing for this instant's. Actions call the server actions, which re-check
  * permission before touching Docker.
+ *
+ * A container running inside another's network - a port forwarder, a tunnel -
+ * is grouped under the container it serves (`container-groups.ts`) instead of
+ * listed as a second row beside it, collapsed by default unless the search
+ * matched a helper or one of the service's containers is down.
  */
 
 import Link from "next/link";
