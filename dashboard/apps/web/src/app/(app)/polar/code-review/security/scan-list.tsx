@@ -79,7 +79,7 @@ export function ScanList({
                 {repos.length === 0 ? (
                     <EmptyState bare title={t("codeReview.findings.scans.empty")} />
                 ) : (
-                    <ul className="flex max-h-96 min-w-0 flex-col gap-3 overflow-y-auto">
+                    <ul className="flex max-h-96 min-w-0 flex-col gap-3 overflow-y-auto overscroll-contain">
                         {repos.map((repo) => {
                             const scan = byRepo.get(repo.id);
                             return (
@@ -140,7 +140,7 @@ export function ScanList({
                                                     count: scan.surface.length
                                                 })}
                                             </summary>
-                                            <ul className="mt-1 flex max-h-64 min-w-0 flex-col gap-1 overflow-y-auto">
+                                            <ul className="mt-1 flex max-h-64 min-w-0 flex-col gap-1 overflow-y-auto overscroll-contain">
                                                 {scan.surface.map((entry, index) => (
                                                     <li
                                                         key={index}

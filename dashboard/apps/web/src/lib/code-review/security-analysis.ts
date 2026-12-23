@@ -87,7 +87,7 @@ export async function setSecurityChoice(
         const choices = await agentChoicesFor(userId);
         // A scan runs on the repository's own model; the column only needs an
         // agent's name.
-        cli = choices.find((entry) => entry.readiness === "ready")?.id ?? AGENT_CLIS[0].id;
+        cli = choices.find((entry) => entry.readiness === "ready")?.id ?? AGENT_CLIS[0]!.id;
     }
     const saved = await saveSessionSchedule(
         {

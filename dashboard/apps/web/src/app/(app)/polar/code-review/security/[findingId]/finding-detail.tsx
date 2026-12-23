@@ -4,7 +4,7 @@
  *  history, and the choice to dismiss or reopen it. */
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { RelativeTime } from "@/components/relative-time";
 import { cweUrl, fileUrl, severityVariant } from "../words";
@@ -83,6 +83,14 @@ export function FindingDetail({
     const [note, setNote] = useState("");
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
+
+    // The dismiss dialog opens empty.
+    useEffect(() => {
+        if (!open) return;
+        setReason("false_positive");
+        setNote("");
+        setError(null);
+    }, [open]);
 
     const act = async (run: () => Promise<{ error?: string }>) => {
         setBusy(true);
@@ -215,7 +223,7 @@ export function FindingDetail({
                 <>
                     {prose(finding.explanation)}
                     {finding.attackPath.length > 0 ? (
-                        <ol className={`list-decimal pl-5 ${settingType.small}`}>
+                        <ol className={`list-decimal ps-5 ${settingType.small}`}>
                             {finding.attackPath.map((step, index) => (
                                 <li key={index} className="break-words">
                                     {link(step.path, step.line)}
@@ -237,7 +245,7 @@ export function FindingDetail({
                             <h4 className={settingType.hint}>
                                 {t(`codeReview.findings.blast.${key}`)}
                             </h4>
-                            <ul className={`list-disc pl-5 ${settingType.small}`}>
+                            <ul className={`list-disc ps-5 ${settingType.small}`}>
                                 {finding.blast[key].map((name, index) => (
                                     <li key={index} className="break-all">
                                         {name}
@@ -297,7 +305,7 @@ export function FindingDetail({
                                 {error}
                             </p>
                         ) : null}
-                        <div className="flex justify-end gap-2">
+                        <div className="flex flex-wrap justify-end gap-2">
                             <Button variant="ghost" onClick={() => setOpen(false)}>
                                 {t("codeReview.findings.dismiss.cancel")}
                             </Button>
