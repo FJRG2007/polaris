@@ -3,7 +3,7 @@
 import { createSupportApi } from "../../src/main/support/api";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { helpLinkIn, readHelpInput, type HelpView, type StreamEvent } from "../../src/shared/support";
-import { CONSENT_MS, SupportSession, type SupportApi, type SupportDeps } from "../../src/main/support/session";
+import { CONSENT_MS, END_MS, SupportSession, type SupportApi, type SupportDeps } from "../../src/main/support/session";
 
 const ORIGIN = "https://polaris.example";
 const ID = "11111111-1111-4111-8111-111111111111";
@@ -21,7 +21,7 @@ function harness(overrides: { server?: string | null; indicatorShows?: boolean; 
     const indicator = {
         show: vi.fn((_helper: string, gone: () => void) => {
             lost = gone;
-            return overrides.indicatorShows ?? true;
+            return Promise.resolve(overrides.indicatorShows ?? true);
         }),
         pause: vi.fn(),
         hide: vi.fn()
@@ -94,6 +94,7 @@ describe("the code", () => {
         expect(h.session.view().phase).toBe("waiting");
         await vi.advanceTimersByTimeAsync(1_001);
         expect(h.session.view().phase).toBe("ended");
+        await vi.advanceTimersByTimeAsync(END_MS);
         expect(h.api.end).toHaveBeenCalledWith(ID);
     });
 
@@ -102,6 +103,7 @@ describe("the code", () => {
         const starting = h.session.offer();
         h.session.stop();
         await starting;
+        await vi.advanceTimersByTimeAsync(END_MS);
         expect(h.stream.start).not.toHaveBeenCalled();
         expect(h.api.end).toHaveBeenCalledWith(ID);
     });
@@ -123,7 +125,7 @@ describe("consent", () => {
     it("cannot be allowed before anybody has proven the code", async () => {
         const h = harness();
         await h.session.offer();
-        h.session.allow();
+        await h.session.allow();
         expect(h.session.mayCapture).toBe(false);
         expect(h.stream.consent).not.toHaveBeenCalled();
     });
@@ -131,7 +133,7 @@ describe("consent", () => {
     it("shows the indicator, then captures, on Allow", async () => {
         const h = harness();
         await asked(h);
-        h.session.allow();
+        await h.session.allow();
         expect(h.indicator.show.mock.invocationCallOrder[0]).toBeLessThan(h.stream.capture.mock.invocationCallOrder[0]!);
         expect(h.stream.consent).toHaveBeenCalledWith("allow");
         expect(h.session.mayCapture).toBe(true);
@@ -140,7 +142,7 @@ describe("consent", () => {
     it("shares nothing when the indicator cannot be shown", async () => {
         const h = harness({ indicatorShows: false });
         await asked(h);
-        h.session.allow();
+        await h.session.allow();
         expect(h.session.view().phase).toBe("ended");
         expect(h.stream.capture).not.toHaveBeenCalled();
         expect(h.stream.consent).not.toHaveBeenCalled();
@@ -176,7 +178,7 @@ describe("a helper who leaves while being looked up", () => {
         await vi.advanceTimersByTimeAsync(0);
         expect(h.session.view().phase).toBe("waiting");
         expect(h.deps.ask).not.toHaveBeenCalled();
-        await vi.advanceTimersByTimeAsync(600_001);
+        await vi.advanceTimersByTimeAsync(600_001 + END_MS);
         expect(h.session.view().phase).toBe("ended");
     });
 
@@ -194,11 +196,28 @@ describe("a helper who leaves while being looked up", () => {
     });
 });
 
+describe("before the indicator is up", () => {
+    it("captures nothing, and a Stop in between wins", async () => {
+        const h = harness();
+        await asked(h);
+        let drawn: (shown: boolean) => void = () => undefined;
+        h.indicator.show.mockImplementationOnce(() => new Promise<boolean>((resolve) => (drawn = resolve)));
+        const allowing = h.session.allow();
+        expect(h.session.mayCapture).toBe(false);
+        expect(h.stream.consent).not.toHaveBeenCalled();
+        h.session.stop();
+        drawn(true);
+        await allowing;
+        expect(h.stream.capture).not.toHaveBeenCalled();
+        expect(h.session.view().phase).toBe("ended");
+    });
+});
+
 describe("while sharing", () => {
     async function sharing() {
         const h = harness();
         await asked(h);
-        h.session.allow();
+        await h.session.allow();
         return h;
     }
 
@@ -220,6 +239,7 @@ describe("while sharing", () => {
     ])("ends on %s: no indicator, no capture, the server told", async (_name, end) => {
         const h = await sharing();
         end(h);
+        await vi.advanceTimersByTimeAsync(END_MS);
         expect(h.session.view().phase).toBe("ended");
         expect(h.session.mayCapture).toBe(false);
         expect(h.indicator.hide).toHaveBeenCalled();

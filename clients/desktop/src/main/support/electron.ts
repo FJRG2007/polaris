@@ -41,6 +41,8 @@ export interface SupportHost {
 
 const PARTITION = "polaris-support";
 const WATCH_MS = 2_000;
+/** A bar that has not drawn by now is not going to. */
+const BAR_MS = 5_000;
 /** At the default text size; it grows with the account's. */
 const BAR = { width: 380, height: 44 };
 
@@ -97,9 +99,20 @@ const onLock = () => ended("The session ended because this computer was locked."
 const onSleep = () => ended("The session ended because this computer went to sleep.");
 const onDisplays = () => {
     if (!help?.mayCapture) return;
-    if (!fitBars()) return ended("Polaris could not keep the sharing indicator on screen, so the session ended.");
-    command({ type: "displays", displays: displays() });
+    const unplugged = !screen.getAllDisplays().some((each) => String(each.id) === displayId);
+    void fitBars().then((shown) => {
+        if (!help?.mayCapture) return;
+        if (!shown) return ended("Polaris could not keep the sharing indicator on screen, so the session ended.");
+        command({ type: "displays", displays: displays() });
+        if (unplugged) capturePrimary();
+    });
 };
+
+/** The display being sent is gone: carry on with the main one. */
+function capturePrimary(): void {
+    displayId = String(screen.getPrimaryDisplay().id);
+    void capture().catch(() => stream?.heard({ type: "capture-failed" }));
+}
 
 /** Signing out of the dashboard takes the session with it, at once. */
 const onCookie = (_event: unknown, cookie: Electron.Cookie, cause: string, removed: boolean) => {
@@ -147,15 +160,25 @@ function barBounds({ workArea }: Electron.Display): Electron.Rectangle {
     return { x: workArea.x + Math.round((workArea.width - width) / 2), y: workArea.y + 8, width, height: Math.round(BAR.height * scale) };
 }
 
-/** Keep one bar on every display: moved where the displays are the same, opened again where they are not. */
-function fitBars(): boolean {
-    const shown = screen.getAllDisplays();
-    if (!shown.length || shown.length !== bars.size || !shown.every(({ id }) => bars.has(id))) return showBars();
+/** Keep one bar on every display: those that stay are moved, never taken down, and new ones are opened. */
+function fitBars(): Promise<boolean> {
     try {
-        for (const display of shown) bars.get(display.id)?.setBounds(barBounds(display));
-        return true;
+        const shown = screen.getAllDisplays();
+        for (const [id, bar] of bars) {
+            if (shown.some((display) => display.id === id)) continue;
+            bars.delete(id);
+            if (!bar.isDestroyed()) bar.destroy();
+        }
+        const opening: Promise<boolean>[] = [];
+        for (const display of shown) {
+            const bar = bars.get(display.id);
+            if (bar) bar.setBounds(barBounds(display));
+            else opening.push(openBar(display));
+        }
+        return Promise.all(opening).then((drawn) => bars.size > 0 && drawn.every(Boolean));
     } catch {
-        return showBars();
+        closeBars();
+        return Promise.resolve(false);
     }
 }
 
@@ -164,31 +187,36 @@ export function followSupportTextSize(): void {
     if (help?.mayCapture) onDisplays();
 }
 
-function showBars(): boolean {
-    closeBars();
-    try {
-        for (const display of screen.getAllDisplays()) {
-            const bar = openSupportBar(barBounds(display));
-            bars.set(display.id, bar);
-            const gone = () => {
-                if (bars.get(display.id) !== bar) return;
-                closeBars();
-                barLost?.();
-            };
-            bar.on("closed", gone);
-            bar.webContents.on("render-process-gone", gone);
-            bar.webContents.on("did-fail-load", gone);
-        }
-    } catch {
-        closeBars();
-    }
-    return bars.size > 0;
+/** One bar on one display; resolves once it has drawn. */
+function openBar(display: Electron.Display): Promise<boolean> {
+    const bar = openSupportBar(barBounds(display));
+    bars.set(display.id, bar);
+    return new Promise((resolve) => {
+        const gone = () => {
+            resolve(false);
+            if (bars.get(display.id) !== bar) return;
+            closeBars();
+            barLost?.();
+        };
+        const late = setTimeout(gone, BAR_MS);
+        bar.once("ready-to-show", () => {
+            clearTimeout(late);
+            resolve(true);
+        });
+        bar.on("closed", () => {
+            clearTimeout(late);
+            gone();
+        });
+        bar.webContents.on("render-process-gone", gone);
+        bar.webContents.on("did-fail-load", gone);
+    });
 }
 
 const indicator: SupportIndicator = {
     show(_helper, lost) {
         barLost = lost;
-        return showBars();
+        closeBars();
+        return fitBars();
     },
     pause() {
         // The bars follow the view (`changed`).
@@ -345,8 +373,9 @@ export function startSupport(given: SupportHost): void {
         if (typeof value === "string") void session.enter(value);
     });
     on(SUPPORT_IPC.allow, ["support"], (session) => {
-        session.allow();
-        if (session.mayCapture) helpWindow?.minimize();
+        void session.allow().then(() => {
+            if (session.mayCapture) helpWindow?.minimize();
+        });
     });
     on(SUPPORT_IPC.deny, ["support"], (session) => session.deny());
     on(SUPPORT_IPC.pause, ["support", "support-bar"], (session, value) => session.pause(value === true));
@@ -361,6 +390,8 @@ export function startSupport(given: SupportHost): void {
             void capture().catch(() => stream?.heard({ type: "capture-failed" }));
             return;
         }
+        // A screen that was unplugged ends its track: that is a switch, not a failure.
+        if (heard?.type === "capture-failed" && help?.mayCapture && !screen.getAllDisplays().some((each) => String(each.id) === displayId)) return capturePrimary();
         stream.heard(heard);
     });
     // Before the windows close: the indicator cannot be closed by a quit on its own.

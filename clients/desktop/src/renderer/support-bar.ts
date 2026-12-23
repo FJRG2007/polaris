@@ -10,7 +10,6 @@ function draw(view: HelpView): void {
     const name = view.helper?.name ?? "Someone";
     const who = byId("who");
     who.textContent = paused ? `Paused - ${name}` : `${name} is viewing`;
-    who.title = who.textContent;
     byId("pause").textContent = paused ? "Resume" : "Pause";
 }
 

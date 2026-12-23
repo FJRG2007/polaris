@@ -15,6 +15,8 @@
 import { SUPPORT_CODE_LIMITS, formatSupportCode, newSupportSecret, type SupportEndReason } from "@polaris/core/support-protocol";
 import { endedWords, helpActive, readHelpInput, type HelpPhase, type HelpView, type StreamConfig, type StreamEvent } from "@/shared/support";
 
+/** How long the relay is given to report why a session ended before the server is told directly. */
+export const END_MS = 3_000;
 /** How long an unanswered prompt waits before it counts as Deny. */
 export const CONSENT_MS = 60_000;
 
@@ -39,8 +41,8 @@ export interface SupportStream {
 }
 
 export interface SupportIndicator {
-    /** False when it could not be put on screen; `lost` is called if it goes away on its own. */
-    show(helper: string, lost: () => void): boolean;
+    /** Resolves once it is on screen; false when it could not be put there. `lost` is called if it goes away on its own. */
+    show(helper: string, lost: () => void): Promise<boolean>;
     pause(paused: boolean): void;
     hide(): void;
 }
@@ -82,6 +84,8 @@ export class SupportSession {
     #prefill: string | null = null;
     #live: Live | null = null;
     #timer: ReturnType<typeof setTimeout> | null = null;
+    /** Set while Allow waits for the indicator. */
+    #allowing = false;
     /** Bumped on every start and end, so an answer for an old session is dropped. */
     #turn = 0;
     /** Bumped when the other end leaves, so a prompt is never about somebody already gone. */
@@ -158,12 +162,18 @@ export class SupportSession {
         });
     }
 
-    allow(): void {
+    async allow(): Promise<void> {
         const live = this.#live;
-        if (this.#phase !== "asking" || !live) return;
+        if (this.#phase !== "asking" || !live || this.#allowing) return;
         this.#clearTimer();
         // The indicator first: no frame may leave this computer without it on screen.
-        if (!this.deps.indicator.show(this.#helper?.name ?? "Someone", () => this.stop("stopped"))) {
+        const turn = this.#turn;
+        this.#allowing = true;
+        const shown = await this.deps.indicator.show(this.#helper?.name ?? "Someone", () => this.stop("stopped"));
+        this.#allowing = false;
+        // Denied, stopped or left while it was coming up.
+        if (turn !== this.#turn) return;
+        if (!shown) {
             this.stop("stopped", "Polaris could not show the sharing indicator, so nothing was shared.");
             return;
         }
@@ -309,7 +319,8 @@ export class SupportSession {
         this.deps.indicator.hide();
         if (live) {
             live.stream.stop(reason);
-            void live.api.end(live.id).catch(() => undefined);
+            // The relay hears the goodbye and records the real reason; this is for when it could not.
+            setTimeout(() => void live.api.end(live.id).catch(() => undefined), END_MS);
         }
         this.#changed();
     }

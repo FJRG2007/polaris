@@ -85,6 +85,7 @@ vi.mock("../../src/main/windows", () => ({
         if (fake.barsFail) throw new Error("no window");
         const bar = new FakeWindow("support-bar", bounds);
         fake.bars.push(bar);
+        queueMicrotask(() => bar.emit("ready-to-show"));
         return bar;
     }
 }));
@@ -122,6 +123,7 @@ describe("the indicator", () => {
     async function sharing() {
         const support = await asking();
         say(help(), SUPPORT_IPC.allow);
+        await vi.waitFor(() => expect(help().minimize).toHaveBeenCalled());
         expect(live()).toHaveLength(1);
         return support;
     }
@@ -155,7 +157,21 @@ describe("the indicator", () => {
         const support = await sharing();
         change();
         (fake.screen as EventEmitter).emit("display-removed");
-        expect(support.supportActive()).toBe(false);
+        await vi.waitFor(() => expect(support.supportActive()).toBe(false));
         expect(live()).toHaveLength(0);
+    });
+
+    it("carries on with the main display when the one being sent is unplugged", async () => {
+        fake.displays = [display(1), display(2)];
+        const support = await asking();
+        say(help(), SUPPORT_IPC.allow);
+        await vi.waitFor(() => expect(help().minimize).toHaveBeenCalled());
+        const page = fake.stream as FakeWindow;
+        say(page, SUPPORT_IPC.event, { type: "display", id: "2" });
+        fake.displays = [display(1)];
+        say(page, SUPPORT_IPC.event, { type: "capture-failed" });
+        expect(page.webContents.executeJavaScript).toHaveBeenLastCalledWith('window.startCapture("1")', true);
+        expect(support.supportActive()).toBe(true);
+        support.stopSupport();
     });
 });
