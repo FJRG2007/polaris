@@ -16,19 +16,24 @@ export function YearRecapCard({
     year,
     sharer,
     mine,
+    status,
     children
 }: {
     year: number;
     /** Null on a copy passed on: whoever forwarded it did not make the recap. */
     sharer: string | null;
     mine: boolean;
+    /** The message's ticks, drawn at the end of the button's row. */
+    status?: ReactNode;
     children?: ReactNode;
 }) {
     const t = useTranslations("chat");
     const openable = useOpenable(year);
     return (
-        <div className="mt-1 flex w-full min-w-0 max-w-md flex-col gap-2 rounded-md border border-border bg-card p-3">
-            <p className="flex min-w-0 items-start gap-2 text-sm font-medium">
+        // As wide as the picture, not the column: the heading wraps inside it
+        // instead of stretching the card past the image.
+        <div className="mt-1 flex w-fit min-w-0 max-w-full flex-col gap-2 rounded-md border border-border bg-card p-3 sm:max-w-md">
+            <p className="flex min-w-0 items-start gap-2 text-sm font-medium [contain:inline-size]">
                 <Sparkles className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
                 <span className="min-w-0 break-words">
                     {sharer === null
@@ -39,22 +44,21 @@ export function YearRecapCard({
                 </span>
             </p>
             {children}
-            {openable === false ? (
-                <p className="text-xs text-muted-foreground">
-                    {t("yearRecapCard.unavailable", { year })}
-                </p>
-            ) : (
-                // Holds the button's height while the answer is on its way.
-                <div className="flex min-h-8 flex-wrap items-center">
-                    {openable ? (
-                        <Button size="sm" asChild>
-                            <Link href={`/year?year=${year}`} prefetch={false}>
-                                {t("yearRecapCard.see", { year })}
-                            </Link>
-                        </Button>
-                    ) : null}
-                </div>
-            )}
+            {/* Holds the button's height while the answer is on its way. */}
+            <div className="flex min-h-8 min-w-0 flex-wrap items-center gap-2">
+                {openable === false ? (
+                    <p className="min-w-0 text-xs grow text-muted-foreground [contain:inline-size]">
+                        {t("yearRecapCard.unavailable", { year })}
+                    </p>
+                ) : openable ? (
+                    <Button size="sm" asChild>
+                        <Link href={`/year?year=${year}`} prefetch={false}>
+                            {t("yearRecapCard.see", { year })}
+                        </Link>
+                    </Button>
+                ) : null}
+                <span className="ms-auto inline-flex items-center empty:hidden">{status}</span>
+            </div>
         </div>
     );
 }

@@ -1859,13 +1859,17 @@ const Message = memo(function Message({
                                         : message.authorName
                                 }
                                 mine={mine}
+                                // The ticks and the clock of one still going, which the words would have carried.
+                                status={
+                                    <>
+                                        {message.receipt && !continued && (
+                                            <Ticks receipt={message.receipt} onOpen={() => onExplain(message)} />
+                                        )}
+                                        {(message.id.startsWith("outbox:") || message.changeWaiting) && waitingMark}
+                                    </>
+                                }
                             >
                                 {attached}
-                                {/* The ticks and the clock of one still going, which the words would have carried. */}
-                                {message.receipt && !continued && (
-                                    <Ticks receipt={message.receipt} onOpen={() => onExplain(message)} />
-                                )}
-                                {(message.id.startsWith("outbox:") || message.changeWaiting) && waitingMark}
                             </YearRecapCard>
                         ) : (
                             attached
