@@ -10,5 +10,5 @@ export async function GET(request: Request): Promise<Response> {
     const user = await apiUser();
     if (user instanceof Response) return user;
     const fresh = new URL(request.url).searchParams.get("fresh") === "1";
-    return NextResponse.json({ devices: await castDevices(fresh) });
+    return NextResponse.json({ devices: await castDevices(user, fresh) });
 }
