@@ -7,7 +7,7 @@
     "polaris": {
         "id": "game-servers",
         "locales": "manifest/locales",
-        "hostApi": "1.18",
+        "hostApi": "1.25",
         "extension": "src/lib/games-extension.ts#gameServersExtension",
         "slot": "src/screens/extension-slot.tsx#GameServersSlot",
         "integrations": {

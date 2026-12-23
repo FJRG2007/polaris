@@ -13,7 +13,8 @@
 import * as ui from "@polaris/ui";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { listServerOptionsAction, mayAddServerAction } from "@/app/(app)/server-options-actions";
+import { listServerOptionsAction } from "@/app/(app)/server-options-actions";
+import { openAddServer, pickedServer, useAddServerEntry } from "@/components/add-server";
 import type { ServerFilter, ServerOption, ServerPurpose } from "@/lib/server-options-schema";
 
 /**
@@ -100,35 +101,6 @@ function useServerLoad({ filter, includeLocal, environmentId, purpose }: ServerS
     return { load, resolve, cacheKey: `${SERVER_OPTIONS_CACHE}${key}` };
 }
 
-/** The value of a picker's "Add a server" entry, never a server's id. */
-const NEW_SERVER = "new-server";
-
-/** Where the entry leads: the Servers page, its add dialog already open. */
-export const ADD_SERVER_HREF = "/apps/servers?add=server";
-
-/** Asked once per page load: every picker on it shares the answer. */
-let mayAdd: Promise<boolean> | null = null;
-
-/** Whether to offer "Add a server" - only to whoever the Servers page lets in. */
-function useMayAddServer(enabled: boolean): boolean {
-    const [may, setMay] = useState(false);
-    useEffect(() => {
-        if (!enabled) return;
-        let cancelled = false;
-        mayAdd ??= mayAddServerAction().catch(() => {
-            mayAdd = null;
-            return false;
-        });
-        void mayAdd.then((answer) => {
-            if (!cancelled) setMay(answer);
-        });
-        return () => {
-            cancelled = true;
-        };
-    }, [enabled]);
-    return may;
-}
-
 const itemValue = (server: ServerOption) => server.id;
 const itemLabel = (server: ServerOption) => server.name;
 const itemDetail = (server: ServerOption) => server.address;
@@ -158,19 +130,13 @@ export function ServerPicker({
         purpose
     });
     // A project's servers are its owner's; one added here would be the reader's own.
-    const mayAddServer = useMayAddServer(!environmentId);
+    const create = useAddServerEntry(!environmentId);
     return (
         <ui.AsyncSelect<ServerOption>
             {...rest}
             value={value}
-            onValueChange={(id, server) =>
-                id === NEW_SERVER
-                    ? window.location.assign(ADD_SERVER_HREF)
-                    : onValueChange(id, server)
-            }
-            create={
-                mayAddServer ? { value: NEW_SERVER, label: t("serverPicker.add") } : undefined
-            }
+            onValueChange={pickedServer(onValueChange)}
+            create={create}
             selectedLabel={selectedLabel}
             load={load}
             cacheKey={cacheKey}
@@ -207,9 +173,12 @@ export function ServerMultiPicker({
         environmentId,
         purpose
     });
+    const create = useAddServerEntry(!environmentId);
     return (
         <ui.AsyncMultiSelect<ServerOption>
             {...rest}
+            create={create}
+            onCreate={openAddServer}
             values={values}
             onValuesChange={onValuesChange}
             selectedLabels={selectedLabels}

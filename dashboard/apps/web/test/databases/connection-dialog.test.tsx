@@ -22,6 +22,7 @@ const FIXTURE_PUBLIC_LINE =
     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFixturePublicKeyFixturePublicKeyFix";
 const NODE_0 = { id: "22222222-2222-4222-8222-222222222222", name: "node-0", address: "10.0.0.2" };
 let tunnelServers: (typeof NODE_0)[] = [NODE_0];
+let mayAddServer = false;
 
 // A menu has no height in jsdom, so the virtualized list draws every row.
 vi.mock("@tanstack/react-virtual", () => ({
@@ -34,6 +35,11 @@ vi.mock("@tanstack/react-virtual", () => ({
             })),
         getTotalSize: () => count * estimateSize()
     })
+}));
+
+vi.mock("@/components/add-server", async (original) => ({
+    ...(await original<typeof import("@/components/add-server")>()),
+    useMayAddServer: () => mayAddServer
 }));
 
 // The pickers read their servers a page at a time from this action.
@@ -97,6 +103,7 @@ afterEach(() => {
     cleanup();
     saved.length = 0;
     tunnelServers = [NODE_0];
+    mayAddServer = false;
 });
 
 function open() {
@@ -339,6 +346,17 @@ describe("the connection form", () => {
         expect(screen.getByText("SSH password")).toBeTruthy();
         // The way in is a choice with a visible name, not an unlabeled toggle.
         expect(screen.getByRole("radiogroup", { name: "Sign in with" })).toBeTruthy();
+    });
+
+    it("still offers the server picker with no servers to whoever may add one", async () => {
+        tunnelServers = [];
+        mayAddServer = true;
+        open();
+        await userEvent.click(screen.getByRole("switch", { name: "Reach it over SSH" }));
+        expect(await screen.findByPlaceholderText("ssh.example.com")).toBeTruthy();
+        await userEvent.click(screen.getByRole("radio", { name: "A server in Polaris" }));
+        expect(screen.getByRole("button", { name: "Server to tunnel through" })).toBeTruthy();
+        expect(screen.getByText(/No servers are connected yet/)).toBeTruthy();
     });
 
     it("puts the SSH tunnel before the encryption, where it is seen", () => {

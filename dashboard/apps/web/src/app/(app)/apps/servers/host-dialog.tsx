@@ -79,7 +79,7 @@ export function HostDialog({ servers }: { servers: readonly ServerRow[] }) {
         if (!arriving) return;
         const url = new URL(window.location.href);
         url.searchParams.delete("add");
-        window.history.replaceState(window.history.state, "", url);
+        window.history.replaceState(null, "", url);
         setOpen(true);
     }, [arriving]);
     const [mode, setMode] = useState<AddMode>("quick");
