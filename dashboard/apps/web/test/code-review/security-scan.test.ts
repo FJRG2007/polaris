@@ -3,8 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const db = {
     agentRepo: { findFirst: vi.fn(), findUnique: vi.fn() },
     agentRun: { findFirst: vi.fn(), findMany: vi.fn() },
-    securityScan: { findFirst: vi.fn(), create: vi.fn(), findMany: vi.fn() },
-    securityFinding: { findMany: vi.fn() }
+    codeSecurityScan: { findFirst: vi.fn(), create: vi.fn(), findMany: vi.fn() },
+    codeSecurityFinding: { findMany: vi.fn() }
 };
 vi.mock("@polaris/db", () => ({ prisma: db }));
 const dispatchRun = vi.fn();
@@ -23,7 +23,7 @@ beforeEach(() => {
     vi.clearAllMocks();
     db.agentRepo.findFirst.mockResolvedValue({ id: "r1", ownerId: "u1", repoFullName: "acme/api" });
     db.agentRun.findFirst.mockResolvedValue(null);
-    db.securityFinding.findMany.mockResolvedValue([
+    db.codeSecurityFinding.findMany.mockResolvedValue([
         { id: "f1", path: "a.ts", line: 3, title: "Open\nredirect" }
     ]);
     dispatchRun.mockResolvedValue({ runId: "run1" });
@@ -37,7 +37,7 @@ describe("startSecurityScan", () => {
         const sent = dispatchRun.mock.calls[0]![0];
         expect(sent.mode).toBe("SecurityAudit");
         expect(sent.prompt).toContain("- f1 a.ts:3 Open redirect");
-        expect(db.securityScan.create.mock.calls[0]![0].data).toMatchObject({
+        expect(db.codeSecurityScan.create.mock.calls[0]![0].data).toMatchObject({
             runId: "run1",
             scope: "deep"
         });
@@ -56,14 +56,14 @@ describe("startSecurityScan", () => {
     });
 
     it("lists the files changed since the last finished scan for a delta", async () => {
-        db.securityScan.findFirst.mockResolvedValue({ headSha: "d".repeat(40) });
+        db.codeSecurityScan.findFirst.mockResolvedValue({ headSha: "d".repeat(40) });
         githubRead
             .mockResolvedValueOnce({ default_branch: "main" })
             .mockResolvedValueOnce({ sha: SHA })
             .mockResolvedValueOnce({ files: [{ filename: "src/login.ts" }] });
         await scan.startSecurityScan({ ...input, scope: "delta" });
         expect(dispatchRun.mock.calls[0]![0].prompt).toContain("- src/login.ts");
-        expect(db.securityScan.create.mock.calls[0]![0].data).toMatchObject({
+        expect(db.codeSecurityScan.create.mock.calls[0]![0].data).toMatchObject({
             scope: "delta",
             baseSha: "d".repeat(40),
             headSha: SHA
@@ -71,11 +71,11 @@ describe("startSecurityScan", () => {
     });
 
     it("needs a finished scan for a delta and says when nothing changed", async () => {
-        db.securityScan.findFirst.mockResolvedValueOnce(null);
+        db.codeSecurityScan.findFirst.mockResolvedValueOnce(null);
         expect(await scan.startSecurityScan({ ...input, scope: "delta" })).toEqual({
             error: "noBase"
         });
-        db.securityScan.findFirst.mockResolvedValueOnce({ headSha: SHA });
+        db.codeSecurityScan.findFirst.mockResolvedValueOnce({ headSha: SHA });
         githubRead
             .mockResolvedValueOnce({ default_branch: "main" })
             .mockResolvedValueOnce({ sha: SHA })

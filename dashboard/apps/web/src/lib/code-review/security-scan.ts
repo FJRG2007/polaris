@@ -106,7 +106,7 @@ export async function startSecurityScan(input: {
     let head: string | undefined;
     let files: string[] | undefined;
     if (scope === "delta") {
-        const last = await prisma.securityScan.findFirst({
+        const last = await prisma.codeSecurityScan.findFirst({
             where: {
                 repoId: repo.id,
                 scope: { in: ["deep", "delta"] },
@@ -129,7 +129,7 @@ export async function startSecurityScan(input: {
         }
     }
 
-    const known = await prisma.securityFinding.findMany({
+    const known = await prisma.codeSecurityFinding.findMany({
         where: {
             repoId: repo.id,
             status: "open",
@@ -148,7 +148,7 @@ export async function startSecurityScan(input: {
         startedById: input.startedById
     });
     if (!result.runId) return { failed: result.error ?? "" };
-    await prisma.securityScan.create({
+    await prisma.codeSecurityScan.create({
         data: {
             repoId: repo.id,
             runId: result.runId,
@@ -188,7 +188,7 @@ const surfaceSchema = z
 /** The latest codebase scan of each of these repositories, one query each. */
 export async function latestScans(repoIds: readonly string[]): Promise<RepoScanState[]> {
     if (repoIds.length === 0) return [];
-    const scans = await prisma.securityScan.findMany({
+    const scans = await prisma.codeSecurityScan.findMany({
         where: { repoId: { in: [...repoIds] }, scope: { in: ["deep", "delta"] } },
         orderBy: [{ repoId: "asc" }, { createdAt: "desc" }],
         distinct: ["repoId"]

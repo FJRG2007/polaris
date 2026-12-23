@@ -530,6 +530,8 @@ model User {
     remoteSavedLogins        RemoteSavedLogin[]
     remoteSessionPreferences RemoteSessionPreference[]
 
+    yearRecaps YearRecap[]
+
     // The people directory reads accounts a page at a time, oldest first, and
     // resumes after the last one it showed - see `pagination/cursor`.
     @@index([createdAt, id])
@@ -6666,6 +6668,7 @@ model Deployment {
     @@index([deployableType, deployableId, status])
     @@index([deployableType, deployableId, createdAt])
     @@index([targetId])
+    @@index([triggeredById, createdAt])
     // The releases that went live lately, which security scans checks once each.
     @@index([status, createdAt])
 }
@@ -9970,8 +9973,8 @@ model AgentRepo {
     // every row made before workspaces scoped them stays.
     orgId        String?       @db.Uuid
 
-    securityScans    SecurityScan[]
-  securityFindings SecurityFinding[]
+    codeSecurityScans    CodeSecurityScan[]
+    codeSecurityFindings CodeSecurityFinding[]
 
   @@unique([ownerId, repoFullName])
     @@index([repoFullName])
@@ -10639,6 +10642,7 @@ model AgentRun {
     @@index([state])
     @@index([githubRunId])
     @@index([parentRunId])
+    @@index([startedById, createdAt])
 }
 
 // A Code session a repository starts on its own, on a cron schedule
@@ -12495,7 +12499,7 @@ model ChatMessage {
     @@index([replyToId])
     // The pins of one conversation, newest first, without reading its messages.
     @@index([channelId, pinnedAt])
-    @@index([authorId])
+    @@index([authorId, createdAt])
     // The disappearing-message sweep, oldest first.
     @@index([expiresAt])
     @@unique([channelId, publishedFromId])
@@ -12826,6 +12830,7 @@ model ChatReaction {
     message ChatMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
 
     @@unique([messageId, userId, emoji])
+    @@index([userId, createdAt])
     @@index([messageId])
 }
 
@@ -13715,6 +13720,8 @@ model UserActivitySettings {
     // Games the desktop app has seen, newest first, so the hide list can name
     // them after they have been closed. Capped where it is written.
     seenGames   String   @default("[]")
+    /// Whether a year in review is made for this account (/year).
+    yearRecap   Boolean  @default(true)
     updatedAt   DateTime @updatedAt
 
     user User @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -13734,6 +13741,9 @@ model UserGameTime {
     name         String
     seconds      Int      @default(0)
     lastReportAt DateTime
+    // What `seconds` stood at when each year ended, by year, written by the
+    // first report of a later one: the year in review tells years apart by it.
+    closings     Json     @default("{}")
     createdAt    DateTime @default(now())
 
     user User @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -24208,7 +24218,7 @@ model ProtectedSite {
 // One security pass over a repository: a deep scan of the whole tree, a delta
 // scan of what changed since the last, or the security pass of a pull request
 // review. How it went is its run's to say.
-model SecurityScan {
+model CodeSecurityScan {
     id            String    @id @default(uuid(7)) @db.Uuid
     repoId        String    @db.Uuid
     // The AgentRun that carries it out. A soft pointer: runs are pruned.
@@ -24234,7 +24244,7 @@ model SecurityScan {
     @@index([repoId, prNumber, createdAt])
 }
 
-model SecurityFinding {
+model CodeSecurityFinding {
     id              String    @id @default(uuid(7)) @db.Uuid
     repoId          String    @db.Uuid
     // What identifies it from one scan to the next: category, CWE, file and the
@@ -24274,7 +24284,7 @@ model SecurityFinding {
     lastSeenAt      DateTime  @default(now())
 
     repo   AgentRepo              @relation(fields: [repoId], references: [id], onDelete: Cascade)
-    events SecurityFindingEvent[]
+    events CodeSecurityFindingEvent[]
 
     @@unique([repoId, fingerprint])
     @@index([repoId, status, severityRank, id])
@@ -24285,7 +24295,7 @@ model SecurityFinding {
     @@index([repoId, statusChangedAt])
 }
 
-model SecurityFindingEvent {
+model CodeSecurityFindingEvent {
     id        String   @id @default(uuid(7)) @db.Uuid
     findingId String   @db.Uuid
     // found | seen | fixed | reopened | dismissed.
@@ -24294,7 +24304,24 @@ model SecurityFindingEvent {
     detail    String?
     createdAt DateTime @default(now())
 
-    finding SecurityFinding @relation(fields: [findingId], references: [id], onDelete: Cascade)
+    finding CodeSecurityFinding @relation(fields: [findingId], references: [id], onDelete: Cascade)
 
     @@index([findingId, createdAt])
+}
+
+/// One person's year in review, computed once and kept (lib/recap).
+model YearRecap {
+    userId     String    @db.Uuid
+    year       Int
+    version    Int
+    /// Counts and names only - never anything read out of a message.
+    payload    Json
+    archetype  String
+    /// When they took the type's profile decoration.
+    claimedAt  DateTime?
+    computedAt DateTime  @default(now())
+
+    user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    @@id([userId, year])
 }

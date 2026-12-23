@@ -1,5 +1,5 @@
 -- Security findings of code review: scans, findings and their history.
-CREATE TABLE "SecurityScan" (
+CREATE TABLE "CodeSecurityScan" (
     "id" UUID NOT NULL,
     "repoId" UUID NOT NULL,
     "runId" UUID NOT NULL,
@@ -13,10 +13,10 @@ CREATE TABLE "SecurityScan" (
     "completedAt" TIMESTAMP(3),
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
-    CONSTRAINT "SecurityScan_pkey" PRIMARY KEY ("id")
+    CONSTRAINT "CodeSecurityScan_pkey" PRIMARY KEY ("id")
 );
 
-CREATE TABLE "SecurityFinding" (
+CREATE TABLE "CodeSecurityFinding" (
     "id" UUID NOT NULL,
     "repoId" UUID NOT NULL,
     "fingerprint" TEXT NOT NULL,
@@ -45,10 +45,10 @@ CREATE TABLE "SecurityFinding" (
     "firstSeenAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "lastSeenAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
-    CONSTRAINT "SecurityFinding_pkey" PRIMARY KEY ("id")
+    CONSTRAINT "CodeSecurityFinding_pkey" PRIMARY KEY ("id")
 );
 
-CREATE TABLE "SecurityFindingEvent" (
+CREATE TABLE "CodeSecurityFindingEvent" (
     "id" UUID NOT NULL,
     "findingId" UUID NOT NULL,
     "kind" TEXT NOT NULL,
@@ -56,21 +56,21 @@ CREATE TABLE "SecurityFindingEvent" (
     "detail" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
-    CONSTRAINT "SecurityFindingEvent_pkey" PRIMARY KEY ("id")
+    CONSTRAINT "CodeSecurityFindingEvent_pkey" PRIMARY KEY ("id")
 );
 
-CREATE UNIQUE INDEX "SecurityScan_runId_key" ON "SecurityScan"("runId");
-CREATE INDEX "SecurityScan_repoId_scope_createdAt_idx" ON "SecurityScan"("repoId", "scope", "createdAt");
-CREATE INDEX "SecurityScan_repoId_prNumber_createdAt_idx" ON "SecurityScan"("repoId", "prNumber", "createdAt");
-CREATE UNIQUE INDEX "SecurityFinding_repoId_fingerprint_key" ON "SecurityFinding"("repoId", "fingerprint");
-CREATE INDEX "SecurityFinding_repoId_status_severityRank_id_idx" ON "SecurityFinding"("repoId", "status", "severityRank", "id");
-CREATE INDEX "SecurityFinding_repoId_category_status_idx" ON "SecurityFinding"("repoId", "category", "status");
-CREATE INDEX "SecurityFinding_repoId_reachability_status_idx" ON "SecurityFinding"("repoId", "reachability", "status");
-CREATE INDEX "SecurityFinding_status_severityRank_id_idx" ON "SecurityFinding"("status", "severityRank", "id");
-CREATE INDEX "SecurityFinding_repoId_firstSeenAt_idx" ON "SecurityFinding"("repoId", "firstSeenAt");
-CREATE INDEX "SecurityFinding_repoId_statusChangedAt_idx" ON "SecurityFinding"("repoId", "statusChangedAt");
-CREATE INDEX "SecurityFindingEvent_findingId_createdAt_idx" ON "SecurityFindingEvent"("findingId", "createdAt");
+CREATE UNIQUE INDEX "CodeSecurityScan_runId_key" ON "CodeSecurityScan"("runId");
+CREATE INDEX "CodeSecurityScan_repoId_scope_createdAt_idx" ON "CodeSecurityScan"("repoId", "scope", "createdAt");
+CREATE INDEX "CodeSecurityScan_repoId_prNumber_createdAt_idx" ON "CodeSecurityScan"("repoId", "prNumber", "createdAt");
+CREATE UNIQUE INDEX "CodeSecurityFinding_repoId_fingerprint_key" ON "CodeSecurityFinding"("repoId", "fingerprint");
+CREATE INDEX "CodeSecurityFinding_repoId_status_severityRank_id_idx" ON "CodeSecurityFinding"("repoId", "status", "severityRank", "id");
+CREATE INDEX "CodeSecurityFinding_repoId_category_status_idx" ON "CodeSecurityFinding"("repoId", "category", "status");
+CREATE INDEX "CodeSecurityFinding_repoId_reachability_status_idx" ON "CodeSecurityFinding"("repoId", "reachability", "status");
+CREATE INDEX "CodeSecurityFinding_status_severityRank_id_idx" ON "CodeSecurityFinding"("status", "severityRank", "id");
+CREATE INDEX "CodeSecurityFinding_repoId_firstSeenAt_idx" ON "CodeSecurityFinding"("repoId", "firstSeenAt");
+CREATE INDEX "CodeSecurityFinding_repoId_statusChangedAt_idx" ON "CodeSecurityFinding"("repoId", "statusChangedAt");
+CREATE INDEX "CodeSecurityFindingEvent_findingId_createdAt_idx" ON "CodeSecurityFindingEvent"("findingId", "createdAt");
 
-ALTER TABLE "SecurityScan" ADD CONSTRAINT "SecurityScan_repoId_fkey" FOREIGN KEY ("repoId") REFERENCES "AgentRepo"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-ALTER TABLE "SecurityFinding" ADD CONSTRAINT "SecurityFinding_repoId_fkey" FOREIGN KEY ("repoId") REFERENCES "AgentRepo"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-ALTER TABLE "SecurityFindingEvent" ADD CONSTRAINT "SecurityFindingEvent_findingId_fkey" FOREIGN KEY ("findingId") REFERENCES "SecurityFinding"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "CodeSecurityScan" ADD CONSTRAINT "CodeSecurityScan_repoId_fkey" FOREIGN KEY ("repoId") REFERENCES "AgentRepo"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "CodeSecurityFinding" ADD CONSTRAINT "CodeSecurityFinding_repoId_fkey" FOREIGN KEY ("repoId") REFERENCES "AgentRepo"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "CodeSecurityFindingEvent" ADD CONSTRAINT "CodeSecurityFindingEvent_findingId_fkey" FOREIGN KEY ("findingId") REFERENCES "CodeSecurityFinding"("id") ON DELETE CASCADE ON UPDATE CASCADE;

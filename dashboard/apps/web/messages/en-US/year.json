@@ -1,0 +1,145 @@
+{
+    "title": "Polaris {year}",
+    "story": "Your year in review",
+    "close": "Close",
+    "next": "Next",
+    "previous": "Previous",
+    "pause": "Pause",
+    "play": "Play",
+    "mute": "Mute",
+    "unmute": "Sound on",
+    "progress": "Slide {current} of {total}",
+    "loadFailed": "Your year did not load.",
+    "retry": "Try again",
+    "nothing": "There is no recap to show yet.",
+    "back": "Back to Polaris",
+    "optedOut": "Your recap is turned off.",
+    "optIn": "Make my recap",
+    "optOut": "Do not make my recap",
+    "optOutFailed": "That was not saved.",
+    "intro": {
+        "title": "Your {year}",
+        "body": "What you did in Polaris this year.",
+        "privacy": "Only you see it. It counts what happened and never reads your messages.",
+        "hint": "Tap to go on",
+        "quiet": "Not enough of your own yet, so here is everyone's year."
+    },
+    "music": {
+        "tracks": "Your top songs",
+        "artists": "Your top artists",
+        "spotify": "From Spotify, about the last year",
+        "lastfm": "From Last.fm, last 12 months",
+        "reconnect": "Reconnect Spotify to add your music"
+    },
+    "messages": {
+        "label": "{count, plural, one {message sent} other {messages sent}}",
+        "days": "{count, plural, one {on # day} other {across # days}}",
+        "receipt": "See month by month",
+        "month": "{month}: {count}"
+    },
+    "busiest": {
+        "title": "Your loudest day",
+        "count": "{count, plural, one {# message} other {# messages}}",
+        "hour": "You write most around {hour}"
+    },
+    "people": {
+        "title": "Who you talked to most"
+    },
+    "channels": {
+        "title": "Your places"
+    },
+    "reactions": {
+        "title": "Your go-to reactions"
+    },
+    "calls": {
+        "title": "Time in calls",
+        "count": "{count, plural, one {# call} other {# calls}}",
+        "longest": "Longest: {time}"
+    },
+    "games": {
+        "title": "Time playing",
+        "arcade": "{count, plural, one {# arcade game} other {# arcade games}}"
+    },
+    "work": {
+        "title": "What you got done",
+        "tasks": "Tasks completed",
+        "busiestMonth": "Your best month was {month}",
+        "notes": "Notes written",
+        "documents": "Documents started",
+        "events": "Calendar events",
+        "mail": "Emails sent"
+    },
+    "build": {
+        "title": "What you set in motion",
+        "deploys": "Deploys shipped",
+        "ai": "AI requests",
+        "agents": "Agent runs",
+        "automations": "Automation runs"
+    },
+    "instance": {
+        "title": "All of this Polaris",
+        "people": "People",
+        "messages": "Messages",
+        "calls": "Call minutes",
+        "deploys": "Deploys",
+        "blocked": "Ads and trackers blocked"
+    },
+    "type": {
+        "title": "Your Polaris type",
+        "wear": "Wear its decoration",
+        "worn": "It is on your profile",
+        "wearFailed": "The decoration was not saved.",
+        "names": {
+            "connector": "The Connector",
+            "voice": "The Voice",
+            "builder": "The Builder",
+            "finisher": "The Finisher",
+            "player": "The Player",
+            "explorer": "The Explorer"
+        },
+        "blurbs": {
+            "connector": "Conversations start where you are.",
+            "voice": "You would rather say it out loud.",
+            "builder": "You ship things and set them running.",
+            "finisher": "Lists fear you. Things get done.",
+            "player": "The break was part of the plan.",
+            "explorer": "A bit of everything, and well."
+        },
+        "items": {
+            "aura": "Aura: many active days",
+            "headset": "Headset: hours in calls",
+            "glasses": "Glasses: things done",
+            "cap": "Cap: time playing",
+            "antenna": "Antenna: machines at work"
+        }
+    },
+    "end": {
+        "title": "That was your {year}",
+        "shareStats": "Share my numbers",
+        "shareType": "Share my type",
+        "replay": "Watch again"
+    },
+    "share": {
+        "title": "Share your recap",
+        "body": "The image holds totals only, no names of people.",
+        "download": "Download",
+        "person": "Send to",
+        "send": "Send in chat",
+        "sent": "Sent to {name}",
+        "failed": "It was not sent.",
+        "drawFailed": "The image could not be made.",
+        "alt": "Image of your recap",
+        "calls": "Hours in calls",
+        "games": "Hours playing"
+    },
+    "banner": {
+        "title": "Your Polaris {year} is ready",
+        "open": "See it",
+        "dismiss": "Dismiss"
+    },
+    "card": {
+        "title": "Year in review",
+        "body": "Your year in Polaris, counted without reading your messages.",
+        "open": "Open {year}"
+    }
+}

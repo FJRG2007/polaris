@@ -47,17 +47,17 @@ export function fingerprintOf(finding: ReportedFinding): string {
 }
 
 async function note(findingId: string, kind: EventKind, detail: string | null, actorId?: string) {
-    await prisma.securityFindingEvent.create({
+    await prisma.codeSecurityFindingEvent.create({
         data: { findingId, kind, detail, actorId: actorId ?? null }
     });
-    const stale = await prisma.securityFindingEvent.findMany({
+    const stale = await prisma.codeSecurityFindingEvent.findMany({
         where: { findingId },
         orderBy: { createdAt: "desc" },
         skip: EVENTS_KEPT,
         select: { id: true }
     });
     if (stale.length > 0)
-        await prisma.securityFindingEvent.deleteMany({
+        await prisma.codeSecurityFindingEvent.deleteMany({
             where: { id: { in: stale.map((event) => event.id) } }
         });
 }
@@ -77,7 +77,7 @@ export async function recordSecurityReport(
     report: SecurityReport,
     now = new Date()
 ): Promise<{ recorded: number; resolved: number } | null> {
-    let scan = await prisma.securityScan.findUnique({
+    let scan = await prisma.codeSecurityScan.findUnique({
         where: { runId: caller.runId },
         select: { id: true, scope: true, prNumber: true, headSha: true }
     });
@@ -87,7 +87,7 @@ export async function recordSecurityReport(
             select: { prNumber: true, headSha: true }
         });
         if (!run?.prNumber) return null;
-        scan = await prisma.securityScan.create({
+        scan = await prisma.codeSecurityScan.create({
             data: {
                 repoId: caller.repoId,
                 runId: caller.runId,
@@ -127,19 +127,19 @@ export async function recordSecurityReport(
             headSha,
             lastSeenAt: now
         };
-        const held = await prisma.securityFinding.findUnique({
+        const held = await prisma.codeSecurityFinding.findUnique({
             where: { repoId_fingerprint: { repoId: caller.repoId, fingerprint } },
             select: { id: true, status: true, prNumber: true }
         });
         if (!held) {
-            const made = await prisma.securityFinding.create({
+            const made = await prisma.codeSecurityFinding.create({
                 data: { ...fields, repoId: caller.repoId, fingerprint, prNumber, firstSeenAt: now },
                 select: { id: true }
             });
             await note(made.id, "found", null);
         } else {
             const reopened = held.status === "fixed";
-            await prisma.securityFinding.update({
+            await prisma.codeSecurityFinding.update({
                 where: { id: held.id },
                 data: {
                     ...fields,
@@ -156,7 +156,7 @@ export async function recordSecurityReport(
 
     let resolved = 0;
     for (const gone of report.resolved) {
-        const changed = await prisma.securityFinding.updateMany({
+        const changed = await prisma.codeSecurityFinding.updateMany({
             where: {
                 id: gone.id,
                 repoId: caller.repoId,
@@ -171,7 +171,7 @@ export async function recordSecurityReport(
         resolved += 1;
     }
 
-    await prisma.securityScan.update({
+    await prisma.codeSecurityScan.update({
         where: { id: scan.id },
         data: {
             headSha,
@@ -233,7 +233,7 @@ export async function listFindings(
     const scope = filters.repoId ? repoIds.filter((id) => id === filters.repoId) : repoIds;
     if (scope.length === 0) return { rows: [], next: null };
     const [rank, after] = filters.cursor ? filters.cursor.split(":") : [null, null];
-    const rows = await prisma.securityFinding.findMany({
+    const rows = await prisma.codeSecurityFinding.findMany({
         where: {
             repoId: { in: [...scope] },
             ...(filters.status ? { status: filters.status } : {}),
@@ -287,13 +287,13 @@ export async function findingTotals(
     const inScope = { repoId: { in: [...repoIds] } };
     const since = new Date(now.getTime() - RECENT_DAYS * 24 * 60 * 60 * 1000);
     const [open, found, closed] = await Promise.all([
-        prisma.securityFinding.groupBy({
+        prisma.codeSecurityFinding.groupBy({
             by: ["severity"],
             where: { ...inScope, status: "open" },
             _count: { _all: true }
         }),
-        prisma.securityFinding.count({ where: { ...inScope, firstSeenAt: { gte: since } } }),
-        prisma.securityFinding.groupBy({
+        prisma.codeSecurityFinding.count({ where: { ...inScope, firstSeenAt: { gte: since } } }),
+        prisma.codeSecurityFinding.groupBy({
             by: ["status"],
             where: {
                 ...inScope,
@@ -316,7 +316,7 @@ export async function findingTotals(
 }
 
 export async function readFinding(repoIds: readonly string[], findingId: string) {
-    return prisma.securityFinding.findFirst({
+    return prisma.codeSecurityFinding.findFirst({
         where: { id: findingId, repoId: { in: [...repoIds] } },
         include: {
             repo: { select: { repoFullName: true } },
@@ -334,7 +334,7 @@ export async function dismissFinding(
     reason: DismissReason,
     text: string
 ): Promise<boolean> {
-    const changed = await prisma.securityFinding.updateMany({
+    const changed = await prisma.codeSecurityFinding.updateMany({
         where: { id: findingId, repoId: { in: [...repoIds] }, status: "open" },
         data: {
             status: "dismissed",
@@ -354,7 +354,7 @@ export async function reopenFinding(
     userId: string,
     findingId: string
 ): Promise<boolean> {
-    const changed = await prisma.securityFinding.updateMany({
+    const changed = await prisma.codeSecurityFinding.updateMany({
         where: { id: findingId, repoId: { in: [...repoIds] }, status: { not: "open" } },
         data: {
             status: "open",
@@ -375,13 +375,13 @@ export async function reopenFinding(
  * the findings themselves stay in Polaris and in the review.
  */
 export async function securityRiskLine(repoId: string, prNumber: number): Promise<string | null> {
-    const scan = await prisma.securityScan.findFirst({
+    const scan = await prisma.codeSecurityScan.findFirst({
         where: { repoId, prNumber, riskLevel: { not: null } },
         orderBy: { createdAt: "desc" },
         select: { riskLevel: true, riskReason: true }
     });
     if (!scan?.riskLevel) return null;
-    const open = await prisma.securityFinding.count({
+    const open = await prisma.codeSecurityFinding.count({
         where: { repoId, prNumber, status: "open" }
     });
     const level = scan.riskLevel.charAt(0).toUpperCase() + scan.riskLevel.slice(1);

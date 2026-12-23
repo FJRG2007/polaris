@@ -2,8 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as runtime from "../../../../packages/agent-runtime/utils/securityFindings";
 
 const db = {
-    securityScan: { findUnique: vi.fn(), create: vi.fn(), update: vi.fn(), findFirst: vi.fn() },
-    securityFinding: {
+    codeSecurityScan: { findUnique: vi.fn(), create: vi.fn(), update: vi.fn(), findFirst: vi.fn() },
+    codeSecurityFinding: {
         findUnique: vi.fn(),
         create: vi.fn(),
         update: vi.fn(),
@@ -11,7 +11,7 @@ const db = {
         findMany: vi.fn(),
         count: vi.fn()
     },
-    securityFindingEvent: { create: vi.fn(), findMany: vi.fn(), deleteMany: vi.fn() },
+    codeSecurityFindingEvent: { create: vi.fn(), findMany: vi.fn(), deleteMany: vi.fn() },
     agentRun: { findUnique: vi.fn() }
 };
 vi.mock("@polaris/db", () => ({ prisma: db }));
@@ -53,15 +53,15 @@ const caller = { runId: "run1", repoId: REPO };
 
 beforeEach(() => {
     vi.clearAllMocks();
-    db.securityScan.findUnique.mockResolvedValue({
+    db.codeSecurityScan.findUnique.mockResolvedValue({
         id: "scan1",
         scope: "deep",
         prNumber: null,
         headSha: null
     });
-    db.securityFinding.findUnique.mockResolvedValue(null);
-    db.securityFinding.create.mockResolvedValue({ id: "f1" });
-    db.securityFindingEvent.findMany.mockResolvedValue([]);
+    db.codeSecurityFinding.findUnique.mockResolvedValue(null);
+    db.codeSecurityFinding.create.mockResolvedValue({ id: "f1" });
+    db.codeSecurityFindingEvent.findMany.mockResolvedValue([]);
 });
 
 describe("the report schema", () => {
@@ -89,14 +89,14 @@ describe("recordSecurityReport", () => {
     it("stores a new finding with its history and the scan's risk", async () => {
         const done = await lib.recordSecurityReport(caller, report({ complete: true }));
         expect(done).toEqual({ recorded: 1, resolved: 0 });
-        expect(db.securityFinding.create.mock.calls[0]![0].data).toMatchObject({
+        expect(db.codeSecurityFinding.create.mock.calls[0]![0].data).toMatchObject({
             repoId: REPO,
             severity: "high",
             severityRank: 3,
             prNumber: null
         });
-        expect(db.securityFindingEvent.create.mock.calls[0]![0].data.kind).toBe("found");
-        expect(db.securityScan.update.mock.calls[0]![0].data).toMatchObject({
+        expect(db.codeSecurityFindingEvent.create.mock.calls[0]![0].data.kind).toBe("found");
+        expect(db.codeSecurityScan.update.mock.calls[0]![0].data).toMatchObject({
             riskLevel: "high",
             completedAt: expect.any(Date)
         });
@@ -107,27 +107,27 @@ describe("recordSecurityReport", () => {
             caller,
             report({ findings: [finding({ severity: "critical", reachability: "none" })] })
         );
-        expect(db.securityFinding.create.mock.calls[0]![0].data.severity).toBe("low");
+        expect(db.codeSecurityFinding.create.mock.calls[0]![0].data.severity).toBe("low");
     });
 
     it("keeps a dismissal and reopens a fixed finding", async () => {
-        db.securityFinding.findUnique.mockResolvedValueOnce({ id: "f1", status: "dismissed" });
+        db.codeSecurityFinding.findUnique.mockResolvedValueOnce({ id: "f1", status: "dismissed" });
         await lib.recordSecurityReport(caller, report());
-        expect(db.securityFinding.update.mock.calls[0]![0].data.status).toBeUndefined();
+        expect(db.codeSecurityFinding.update.mock.calls[0]![0].data.status).toBeUndefined();
 
-        db.securityFinding.findUnique.mockResolvedValueOnce({ id: "f1", status: "fixed" });
+        db.codeSecurityFinding.findUnique.mockResolvedValueOnce({ id: "f1", status: "fixed" });
         await lib.recordSecurityReport(caller, report());
-        expect(db.securityFinding.update.mock.calls[1]![0].data.status).toBe("open");
+        expect(db.codeSecurityFinding.update.mock.calls[1]![0].data.status).toBe("open");
     });
 
     it("marks resolved findings fixed only within the run's repository", async () => {
-        db.securityFinding.updateMany.mockResolvedValue({ count: 1 });
+        db.codeSecurityFinding.updateMany.mockResolvedValue({ count: 1 });
         const done = await lib.recordSecurityReport(
             caller,
             report({ findings: [], resolved: [{ id: ID, evidence: "The route is gone." }] })
         );
         expect(done?.resolved).toBe(1);
-        expect(db.securityFinding.updateMany.mock.calls[0]![0].where).toEqual({
+        expect(db.codeSecurityFinding.updateMany.mock.calls[0]![0].where).toEqual({
             id: ID,
             repoId: REPO,
             status: "open"
@@ -135,16 +135,16 @@ describe("recordSecurityReport", () => {
     });
 
     it("makes a pull request scan from the run, and records nothing for a plain run", async () => {
-        db.securityScan.findUnique.mockResolvedValue(null);
+        db.codeSecurityScan.findUnique.mockResolvedValue(null);
         db.agentRun.findUnique.mockResolvedValueOnce({ prNumber: 7, headSha: "b".repeat(40) });
-        db.securityScan.create.mockResolvedValue({
+        db.codeSecurityScan.create.mockResolvedValue({
             id: "scan2",
             scope: "pull",
             prNumber: 7,
             headSha: null
         });
         await lib.recordSecurityReport(caller, report());
-        expect(db.securityFinding.create.mock.calls[0]![0].data.prNumber).toBe(7);
+        expect(db.codeSecurityFinding.create.mock.calls[0]![0].data.prNumber).toBe(7);
 
         db.agentRun.findUnique.mockResolvedValueOnce({ prNumber: null, headSha: null });
         expect(await lib.recordSecurityReport(caller, report())).toBeNull();
@@ -179,13 +179,13 @@ describe("listFindings", () => {
             lastSeenAt: new Date(0),
             repo: { repoFullName: "acme/api" }
         }));
-        db.securityFinding.findMany.mockResolvedValue(rows);
+        db.codeSecurityFinding.findMany.mockResolvedValue(rows);
         const page = await lib.listFindings([REPO], filters);
         expect(page.rows).toHaveLength(lib.FINDINGS_PAGE_SIZE);
         expect(page.next).toBe(`3:id${lib.FINDINGS_PAGE_SIZE - 1}`);
 
         await lib.listFindings([REPO], { ...filters, cursor: `3:${ID}`, severity: "high" });
-        expect(db.securityFinding.findMany.mock.calls[1]![0].where).toMatchObject({
+        expect(db.codeSecurityFinding.findMany.mock.calls[1]![0].where).toMatchObject({
             repoId: { in: [REPO] },
             severity: "high",
             OR: [{ severityRank: { lt: 3 } }, { severityRank: 3, id: { lt: ID } }]
@@ -195,21 +195,21 @@ describe("listFindings", () => {
     it("reads nothing for a repository that is not the caller's", async () => {
         const page = await lib.listFindings([REPO], { ...filters, repoId: ID });
         expect(page.rows).toEqual([]);
-        expect(db.securityFinding.findMany).not.toHaveBeenCalled();
+        expect(db.codeSecurityFinding.findMany).not.toHaveBeenCalled();
     });
 });
 
 describe("securityRiskLine", () => {
     it("says the level, a plain reason and the open count", async () => {
-        db.securityScan.findFirst.mockResolvedValue({
+        db.codeSecurityScan.findFirst.mockResolvedValue({
             riskLevel: "moderate",
             riskReason: "Touches @octocat <b>login</b> see https://x.test/a"
         });
-        db.securityFinding.count.mockResolvedValue(2);
+        db.codeSecurityFinding.count.mockResolvedValue(2);
         expect(await lib.securityRiskLine(REPO, 7)).toBe(
             "**Security risk: Moderate.** Touches octocat blogin/b see. 2 open security findings."
         );
-        db.securityScan.findFirst.mockResolvedValue(null);
+        db.codeSecurityScan.findFirst.mockResolvedValue(null);
         expect(await lib.securityRiskLine(REPO, 7)).toBeNull();
     });
 });
@@ -229,13 +229,13 @@ describe("POST /api/agents/security-findings", () => {
         expect((await post(valid)).status).toBe(401);
         authenticateRun.mockResolvedValueOnce(caller);
         expect((await post({ findings: "no" })).status).toBe(400);
-        expect(db.securityScan.update).not.toHaveBeenCalled();
+        expect(db.codeSecurityScan.update).not.toHaveBeenCalled();
     });
 
     it("records under the run's own repository", async () => {
         authenticateRun.mockResolvedValue(caller);
         const answer = await post({ ...valid, findings: [finding()], repoId: ID });
         expect(answer.status).toBe(200);
-        expect(db.securityFinding.create.mock.calls[0]![0].data.repoId).toBe(REPO);
+        expect(db.codeSecurityFinding.create.mock.calls[0]![0].data.repoId).toBe(REPO);
     });
 });

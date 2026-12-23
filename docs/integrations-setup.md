@@ -105,11 +105,12 @@ separate switch on the card, and starts off.
 
 ## Spotify
 
-Lets people show what they are listening to and listen along. Create an app in
-Spotify's developer dashboard with the values the card lists and Web API
-ticked, add each person who will link under User Management, and paste the
-client id and secret. Spotify needs an https address for Polaris, and Listen
-along needs Premium.
+Lets people show what they are listening to, listen along, and have their top
+tracks and artists read into their year in review. Create an app in Spotify's
+developer dashboard with the values the card lists and Web API ticked, add
+each person who will link under User Management, and paste the client id and
+secret. Spotify needs an https address for Polaris, and Listen along needs
+Premium.
 
 ## Tenor and GIPHY
 
