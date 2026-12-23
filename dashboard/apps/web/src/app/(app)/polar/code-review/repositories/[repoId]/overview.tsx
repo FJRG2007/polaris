@@ -10,7 +10,7 @@ import { useState } from "react";
 import { REPO_SECTIONS } from "./sections";
 import { useRouter } from "next/navigation";
 import { runAction } from "@/lib/run-action";
-import { setCodeReviewRepoAction } from "../actions";
+import { setCodeReviewRepoAction } from "@/app/(app)/polar/code-review/actions";
 import { ChevronRight, ExternalLink, Trash2 } from "lucide-react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { AgentRepoView } from "@/lib/agents/agent-repo-service";

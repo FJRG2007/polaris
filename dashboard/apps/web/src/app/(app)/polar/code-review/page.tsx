@@ -3,7 +3,7 @@
 
 import Link from "next/link";
 import { Suspense } from "react";
-import { codeReviewAccess } from "./access";
+import { requireCodeReviewAccess } from "./access";
 import { codeReviewPagePath } from "./pages";
 import { HealthSection } from "./health-section";
 import { polarShelfOrg } from "@/lib/polar/shelf";
@@ -17,7 +17,7 @@ import { SetupNotice } from "@/app/(app)/automations/code-review/setup-notice";
 export const dynamic = "force-dynamic";
 
 export default async function Page() {
-    const [{ user }, t] = await Promise.all([codeReviewAccess(), getTranslations("polar")]);
+    const [{ user }, t] = await Promise.all([requireCodeReviewAccess(), getTranslations("polar")]);
     return (
         <div className="flex min-w-0 flex-col gap-4">
             <Suspense fallback={null}>

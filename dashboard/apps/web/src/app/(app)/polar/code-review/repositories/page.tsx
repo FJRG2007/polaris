@@ -2,7 +2,7 @@
  *  analysis over them. */
 
 import { redirect } from "next/navigation";
-import { codeReviewAccess } from "../access";
+import { requireCodeReviewAccess } from "../access";
 import { repoPath } from "./[repoId]/sections";
 import { polarShelfOrg } from "@/lib/polar/shelf";
 import { RepositoriesView } from "../repositories-view";
@@ -16,7 +16,7 @@ export default async function Page({
 }: {
     searchParams: Promise<{ repo?: string | string[] }>;
 }) {
-    const { user, canManage } = await codeReviewAccess();
+    const { user, canManage } = await requireCodeReviewAccess();
     const [{ repo: named }, repos] = await Promise.all([
         searchParams,
         polarShelfOrg(user).then((org) => listAgentRepos(user.id, org))
