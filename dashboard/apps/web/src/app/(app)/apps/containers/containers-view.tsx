@@ -28,7 +28,7 @@ import { formatAge, STALE_AFTER_MS } from "./freshness";
 import { useConfirm } from "@/components/confirm-dialog";
 import { PolarisFootprintCard } from "./polaris-footprint";
 import { containerStateLabel, helperLabel } from "./container-words";
-import { groupContainers, helperKind, isNetworkHolder } from "./container-groups";
+import { groupContainers, helperKind, isNetworkHolder, reopenFailed } from "./container-groups";
 import { containerMachineId, machineHref } from "@/lib/machines/machine-links";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useLiveResource } from "@/components/use-live-resource";
@@ -384,7 +384,13 @@ export function ContainersView({
     const listed = useMemo(() => groupContainers(snapshot?.containers ?? []).length, [snapshot]);
     const matched = Math.max(groups.length, (snapshot?.matched ?? listed) - listed + groups.length);
     // Which services the reader has opened or closed by hand.
-    const [opened, setOpened] = useState<Record<string, boolean>>({});
+    const [opened, setOpened] = useState<Readonly<Record<string, boolean>>>({});
+    const wasDown = useRef<ReadonlySet<string>>(new Set());
+    useEffect(() => {
+        const before = wasDown.current;
+        wasDown.current = reopenFailed({}, groups, before).down;
+        setOpened((held) => reopenFailed(held, groups, before).opened);
+    }, [groups]);
     const filtered = search.trim() !== "" || owner !== "all" || stateFilter !== "all";
 
     /** Sort by this column, or turn it round when it is the one already sorted. */

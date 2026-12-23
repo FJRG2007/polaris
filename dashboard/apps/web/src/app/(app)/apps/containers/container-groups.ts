@@ -58,17 +58,19 @@ function parentRef(row: GroupableContainer): string | null {
 export function groupContainers<T extends GroupableContainer>(
     rows: readonly T[]
 ): ContainerGroup<T>[] {
-    const byRef = new Map<string, T>();
+    // Apart, so a container named like another's id cannot take its place.
+    const byId = new Map<string, T>();
+    const byName = new Map<string, T>();
     for (const row of rows) {
-        byRef.set(row.name, row);
+        byName.set(row.name, row);
         if (row.id) {
-            byRef.set(row.id, row);
-            byRef.set(row.id.slice(0, SHORT_ID), row);
+            byId.set(row.id, row);
+            byId.set(row.id.slice(0, SHORT_ID), row);
         }
     }
     const parentOf = (row: T): T | null => {
         const ref = parentRef(row);
-        return ref === null ? null : (byRef.get(ref) ?? null);
+        return ref === null ? null : (byId.get(ref) ?? byName.get(ref) ?? null);
     };
     /** The container at the top of a chain, stopping if it loops back. */
     const rootOf = (row: T): T => {
@@ -109,6 +111,43 @@ export function downPart<T extends GroupableContainer & { readonly state: string
 export function sumReadings(values: readonly (number | null)[]): number | null {
     if (values.every((value) => value === null)) return null;
     return Math.round(values.reduce<number>((sum, value) => sum + (value ?? 0), 0) * 100) / 100;
+}
+
+/** A service's reading, or null while one of its running containers has none:
+ *  the rest added up would read as the whole. A stopped one costs nothing. */
+export function sumRunning<T extends { readonly state: string }>(
+    parts: readonly T[],
+    read: (part: T) => number | null
+): number | null {
+    if (parts.some((part) => part.state === "running" && read(part) === null)) return null;
+    return sumReadings(parts.map(read));
+}
+
+/**
+ * The reader's open and closed choices, less any service closed by hand whose
+ * helper has stopped since: that one opens by itself again. `down` is what to
+ * pass as `wasDown` next time.
+ */
+export function reopenFailed<
+    T extends GroupableContainer & { readonly id: string; readonly state: string }
+>(
+    opened: Readonly<Record<string, boolean>>,
+    groups: readonly ContainerGroup<T>[],
+    wasDown: ReadonlySet<string>
+): { opened: Readonly<Record<string, boolean>>; down: Set<string> } {
+    const down = new Set<string>();
+    const next = { ...opened };
+    let changed = false;
+    for (const { main, helpers } of groups) {
+        for (const helper of helpers) {
+            if (helper.state === "running") continue;
+            down.add(helper.id);
+            if (wasDown.has(helper.id) || next[main.id] !== false) continue;
+            delete next[main.id];
+            changed = true;
+        }
+    }
+    return { opened: changed ? next : opened, down };
 }
 
 /** Whether a container only holds a network open for the tunnels inside it. */

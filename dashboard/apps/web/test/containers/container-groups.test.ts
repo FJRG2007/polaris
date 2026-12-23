@@ -11,7 +11,9 @@ import {
     groupContainers,
     helperKind,
     isNetworkHolder,
-    sumReadings
+    sumReadings,
+    reopenFailed,
+    sumRunning
 } from "../../src/app/(app)/apps/containers/container-groups";
 
 function row(name: string, image: string, networkMode?: string, state = "running") {
@@ -139,5 +141,41 @@ describe("queryContainers over services", () => {
     it("lists a service when only its helper matches", () => {
         const page = queryContainers(rows, { ...DEFAULT_LIST_QUERY, state: "stopped" });
         expect(page.rows.map((one) => one.name)).toEqual(["b", "b-p80"]);
+    });
+});
+
+describe("a service's readings and choices", () => {
+    const rows = [
+        { id: "aaaaaaaaaaaa1", name: "web", image: "app", state: "running" },
+        {
+            id: "bbbbbbbbbbbb1",
+            name: "web-p80",
+            image: "alpine/socat",
+            networkMode: "container:aaaaaaaaaaaa1",
+            state: "exited"
+        }
+    ];
+
+    it("finds the parent by id before a container named like it", () => {
+        const impostor = { id: "c1", name: "aaaaaaaaaaaa1", image: "app", state: "running" };
+        const [first] = groupContainers([...rows, impostor]);
+        expect(first?.helpers.map((row) => row.name)).toEqual(["web-p80"]);
+    });
+
+    it("has no total while a running part has no reading", () => {
+        const read = (part: { cpu: number | null }) => part.cpu;
+        const parts = [
+            { state: "running", cpu: 4 },
+            { state: "running", cpu: null }
+        ];
+        expect(sumRunning(parts, read)).toBeNull();
+        expect(sumRunning([parts[0]!, { state: "exited", cpu: null }], read)).toBe(4);
+    });
+
+    it("reopens a closed service only when a helper newly stops", () => {
+        const closed = { aaaaaaaaaaaa1: false };
+        const first = reopenFailed(closed, groupContainers(rows), new Set());
+        expect(first.opened).toEqual({});
+        expect(reopenFailed(closed, groupContainers(rows), first.down).opened).toBe(closed);
     });
 });

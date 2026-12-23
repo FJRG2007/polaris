@@ -23,7 +23,7 @@ import { partCatalogKey } from "@/lib/polaris-part-keys";
 import { containerStateLabel, helperLabel } from "./container-words";
 import { HelpersToggle } from "./helpers-toggle";
 import {
-    downPart,
+    sumRunning,
     groupContainers,
     helperKind,
     sumReadings,
@@ -230,10 +230,14 @@ function partTotals(parts: readonly FootprintPart[]) {
     const volumes = new Map(
         parts.flatMap((part) => part.volumes).map((volume) => [volume.name, volume])
     );
-    const images = new Map(parts.map((part) => [part.image, part.imageBytes]));
+    // An unread size never replaces one already measured for the same image.
+    const images = new Map<string, number | null>();
+    for (const part of parts) {
+        images.set(part.image, part.imageBytes ?? images.get(part.image) ?? null);
+    }
     return {
-        cpuPercent: sumReadings(parts.map((part) => part.cpuPercent)),
-        memUsedBytes: sumReadings(parts.map((part) => part.memUsedBytes)),
+        cpuPercent: sumRunning(parts, (part) => part.cpuPercent),
+        memUsedBytes: sumRunning(parts, (part) => part.memUsedBytes),
         imageBytes: sumReadings([...images.values()]),
         writableBytes: sumReadings(parts.map((part) => part.writableBytes)),
         volumes: [...volumes.values()]
@@ -249,8 +253,8 @@ function PartGroup({ group }: { group: ContainerGroup<FootprintPart> }) {
     const { main, helpers, orphan } = group;
     const words = partWords(t, main);
     const all = [main, ...helpers];
-    // Whichever of them is not running is the state worth naming.
-    const stopped = downPart(group);
+    // The closed row names every helper that is down, so none passes for the main one.
+    const stopped = helpers.filter((helper) => helper.state !== "running");
     return (
         <Fragment>
             <PartRow
@@ -258,7 +262,10 @@ function PartGroup({ group }: { group: ContainerGroup<FootprintPart> }) {
                 label={words.label}
                 summary={orphan ? tc(`helpers.orphan.${orphan}`) : words.summary}
                 totals={partTotals(all)}
-                state={stopped ? containerStateLabel(tc, stopped.state) : null}
+                state={main.state === "running" ? null : containerStateLabel(tc, main.state)}
+                down={stopped.map(
+                    (helper) => `${helper.name}: ${containerStateLabel(tc, helper.state)}`
+                )}
                 toggle={
                     helpers.length ? (
                         <HelpersToggle
@@ -298,6 +305,7 @@ function PartRow({
     summary,
     totals,
     state,
+    down = [],
     toggle = null,
     nested = false
 }: {
@@ -306,6 +314,7 @@ function PartRow({
     summary: string;
     totals: ReturnType<typeof partTotals>;
     state: string | null;
+    down?: readonly string[];
     toggle?: React.ReactNode;
     nested?: boolean;
 }) {
@@ -321,6 +330,11 @@ function PartRow({
                     {part.name}
                     {state ? ` - ${state}` : ""}
                 </div>
+                {down.map((line) => (
+                    <div key={line} className="break-all text-xs text-muted-foreground/80">
+                        {line}
+                    </div>
+                ))}
                 {toggle}
             </td>
             <td className="py-2 pe-3 text-muted-foreground">

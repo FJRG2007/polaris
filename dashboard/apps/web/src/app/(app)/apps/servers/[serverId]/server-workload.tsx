@@ -23,7 +23,8 @@ import type { ContainerRow, HostSnapshot } from "@/app/(app)/apps/containers/typ
 import {
     downPart,
     groupContainers,
-    sumReadings
+    sumReadings,
+    sumRunning
 } from "@/app/(app)/apps/containers/container-groups";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { containerStateLabel } from "@/app/(app)/apps/containers/container-words";
@@ -54,13 +55,19 @@ export function ServerWorkload({ connectionId }: { connectionId: string }) {
             const all = [group.main, ...group.helpers];
             return {
                 ...group.main,
-                cpuPercent: sumReadings(all.map((row) => row.cpuPercent)),
-                memUsage: sumReadings(all.map((row) => row.memUsage)),
+                cpuPercent: sumRunning(all, (row) => row.cpuPercent),
+                memUsage: sumRunning(all, (row) => row.memUsage),
+                // What is known still places a service with a reading missing.
+                weight: {
+                    ...group.main,
+                    cpuPercent: sumReadings(all.map((row) => row.cpuPercent)),
+                    memUsage: sumReadings(all.map((row) => row.memUsage))
+                },
                 helpers: group.helpers.length,
                 down: downPart(group)
             };
         })
-        .sort(byWeight);
+        .sort((a, b) => byWeight(a.weight, b.weight));
     const running = containers.filter((container) => container.down === null);
     const age = data?.statsAt ? Date.now() - data.statsAt : null;
 
@@ -172,7 +179,13 @@ function ContainerLine({
                     </span>
                 </span>
                 {container.down ? (
-                    <Badge variant="neutral" title={container.down.name}>
+                    <Badge variant="neutral">
+                        {container.down.id !== container.id ? (
+                            <>
+                                <span className="max-w-28 truncate">{container.down.name}</span>
+                                {": "}
+                            </>
+                        ) : null}
                         {containerStateLabel(tc, container.down.state)}
                     </Badge>
                 ) : null}

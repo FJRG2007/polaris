@@ -37,8 +37,9 @@ vi.mock("@/components/use-live-resource", () => ({
     })
 }));
 
-const { ServerWorkload } =
-    await import("../../src/app/(app)/apps/servers/[serverId]/server-workload");
+const { ServerWorkload } = await import(
+    "../../src/app/(app)/apps/servers/[serverId]/server-workload"
+);
 
 function render(state: string): string {
     helperState = state;
@@ -48,13 +49,13 @@ function render(state: string): string {
 describe("a server's workload", () => {
     it("shows the state of a helper that is down, and which one it is", () => {
         const markup = render("exited");
-        expect(markup).toContain('title="plan-p80"');
+        expect(markup).toContain(">plan-p80</span>");
         expect(markup).toMatch(/\b0 of 1\b/);
     });
 
     it("says nothing while every part runs", () => {
         const markup = render("running");
-        expect(markup).not.toContain('title="plan-p80"');
+        expect(markup).not.toContain(">plan-p80</span>");
         expect(markup).toMatch(/\b1 of 1\b/);
     });
 });
