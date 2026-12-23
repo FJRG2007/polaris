@@ -10,6 +10,7 @@
  * caller that is about to hand it to the runtime. Only its hash is stored.
  */
 
+import { notedRunLimit } from "@/lib/polar/compat/run-records";
 import { prisma } from "@polaris/db";
 import { coalescer } from "@/lib/coalesce";
 import { generateToken, hashToken } from "@polaris/core/tokens";
@@ -257,13 +258,16 @@ export interface FinishRunInput {
  * as the row exists.
  */
 export async function finishAgentRun(runId: string, input: FinishRunInput): Promise<boolean> {
+    // A run the gateway found no plan to spend keeps that reason: what closes
+    // it later only knows it went quiet.
+    const limited = input.state === "failed" && (await notedRunLimit(runId));
     const { count } = await prisma.agentRun.updateMany({
         where: { id: runId, state: { in: ["queued", "running"] } },
         data: {
             state: input.state,
             finishedAt: new Date(),
             tokenHash: null,
-            error: input.error ?? null,
+            ...(limited ? {} : { error: input.error ?? null }),
             result: input.result ?? null,
             // Left alone unless this call knows them: the runtime reports its
             // counts while it works, and the webhook that closes the run after
