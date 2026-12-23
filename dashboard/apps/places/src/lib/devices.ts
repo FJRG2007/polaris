@@ -26,6 +26,7 @@ import * as accounts from "./device-accounts";
 import * as handover from "./device-handover";
 import * as litterAlerts from "./litter-alerts";
 import * as absence from "./device-absence";
+import { accountHolds } from "./account-holds";
 import { DriverError, type DeviceHistoryEntry, type DeviceSnapshot } from "./drivers/contract";
 import { parsePressWord } from "./matter-devices";
 import { host } from "@polaris/app-host";
@@ -1044,6 +1045,7 @@ async function syncAccount(
             ? await ingestHistory(accountId, await driver.history(credentials, HISTORY_PAGE))
             : [];
         await accounts.markSynced(accountId);
+        accountHolds().delete(accountId);
         await tellAutomations(installedAppId, read, presses);
         return snapshots.length;
     } catch (caught) {
@@ -1054,6 +1056,7 @@ async function syncAccount(
                 view.status === "unreachable"
             )
                 await writeSilentAsOff(installedAppId, accountId);
+            if (caught.retryAt !== null) accountHolds().set(accountId, caught.retryAt);
             await accounts.accountFailed(accountId, caught);
             throw new HomeError(caught.message);
         }

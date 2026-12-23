@@ -168,8 +168,26 @@ const sessions = new Map<string, Promise<cloud.MideaSession>>();
 /** Each account's appliances as last listed. */
 const listings = new Map<string, { at: number; value: Promise<cloud.MideaAppliance[]> }>();
 
+/** How long nothing is asked of MSmartHome after it refused a sign-in: its
+ *  lockout is about five minutes, and every try inside it starts it again. */
+export const SIGN_IN_HOLD_MS = 5.5 * 60_000;
+
+const HOLDS = Symbol.for("polaris.places.midea.sign-in-holds");
+
+/** The refusals being waited out, by email for a lockout (MSmartHome's is on
+ *  the whole account) and by account key for the rest. Shared by every copy of
+ *  this module in the process: one that did not know would sign in too soon. */
+function signInHolds(): Map<string, cloud.MideaCloudError> {
+    const holder = globalThis as unknown as Record<
+        symbol,
+        Map<string, cloud.MideaCloudError> | undefined
+    >;
+    return (holder[HOLDS] ??= new Map());
+}
+
 /** Forget what was learned; for tests. */
 export function forgetMideaUnits(): void {
+    signInHolds().clear();
     workingKeys.clear();
     addresses.clear();
     missedAt.clear();
@@ -215,9 +233,13 @@ async function typedAddresses(credentials: Credentials): Promise<string[]> {
 /** A cloud failure as the screen has to say it. */
 export function mideaDriverError(caught: unknown): unknown {
     if (!(caught instanceof cloud.MideaCloudError)) return caught;
-    if (caught.reason === "password") return new DriverError(caught.message, "unauthorized");
-    if (caught.reason === "unreachable") return new DriverError(caught.message, "unreachable");
-    return new DriverError(caught.message, "refused");
+    const kind =
+        caught.reason === "password"
+            ? "unauthorized"
+            : caught.reason === "unreachable"
+              ? "unreachable"
+              : "refused";
+    return new DriverError(caught.message, kind, null, caught.retryAt);
 }
 
 async function speaking<T>(call: () => Promise<T>): Promise<T> {
@@ -251,9 +273,46 @@ function sessionOf(account: MideaAccount): Promise<cloud.MideaSession> {
     return fresh;
 }
 
-/** A cloud call on the account's session; a kept session MSmartHome has ended
- *  is signed in again once. */
+/** Throw the refusal still being waited out, without asking MSmartHome. */
+function refuseWhileHeld(account: MideaAccount): void {
+    const holds = signInHolds();
+    for (const key of [account.email, account.key]) {
+        const refusal = holds.get(key);
+        if (!refusal) continue;
+        if (Date.now() < (refusal.retryAt ?? 0)) throw refusal;
+        holds.delete(key);
+    }
+}
+
+/** Start waiting where trying again soon would get the account locked, or keep
+ *  it locked. */
+function holdAfter(account: MideaAccount, caught: unknown): void {
+    if (!(caught instanceof cloud.MideaCloudError)) return;
+    const { reason } = caught;
+    if (reason !== "locked" && reason !== "crowded" && reason !== "password") return;
+    caught.retryAt = Date.now() + SIGN_IN_HOLD_MS;
+    signInHolds().set(reason === "locked" ? account.email : account.key, caught);
+    console.warn(
+        `places: MSmartHome refused a sign-in (${reason}), next try after ${new Date(caught.retryAt).toISOString()}`
+    );
+}
+
+/** A cloud call on the account's session, unless a refusal is being waited out. */
 async function onSession<T>(
+    account: MideaAccount,
+    call: (session: cloud.MideaSession) => Promise<T>
+): Promise<T> {
+    refuseWhileHeld(account);
+    try {
+        return await onKeptSession(account, call);
+    } catch (caught) {
+        holdAfter(account, caught);
+        throw caught;
+    }
+}
+
+/** A kept session MSmartHome has ended is signed in again once. */
+async function onKeptSession<T>(
     account: MideaAccount,
     call: (session: cloud.MideaSession) => Promise<T>
 ): Promise<T> {
@@ -554,6 +613,8 @@ export const mideaLanDriver: DeviceDriver = {
      *  address typed is one a unit can be at. */
     async verify(credentials) {
         await typedAddresses(credentials);
+        // Somebody asking, having changed something: only a lockout still waits.
+        signInHolds().delete(accountOf(credentials).key);
         const units = await dehumidifiers(credentials, true);
         if (units.length === 0) {
             throw new DriverError(

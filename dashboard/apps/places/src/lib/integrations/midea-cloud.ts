@@ -122,6 +122,8 @@ export function decryptWithSession(keys: SessionKeys, hex: string): string {
 export class MideaCloudError extends Error {
     readonly reason: "password" | "locked" | "crowded" | "unreachable" | "refused";
     readonly code: number | null;
+    /** When Polaris will sign in again (epoch ms), where it is waiting. */
+    retryAt: number | null = null;
 
     constructor(message: string, reason: MideaCloudError["reason"], code: number | null = null) {
         super(message);
@@ -145,7 +147,7 @@ function cloudFailure(code: number, message: string): MideaCloudError {
         );
     if (code === 7610)
         return new MideaCloudError(
-            "MSmartHome locked the account for about five minutes after too many tries. Try again then.",
+            "MSmartHome locked the account for about five minutes after too many tries. Polaris waits that out before it signs in again.",
             "locked",
             code
         );

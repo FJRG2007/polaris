@@ -52,6 +52,7 @@ import { devicesReadBy } from "./automation-kinds";
 import { prismaAutomationStore } from "./automation-store";
 import * as accounts from "./device-accounts";
 import * as handover from "./device-handover";
+import { accountHolds } from "./account-holds";
 import { deviceConnection } from "./device-connections";
 
 const SECOND = 1000;
@@ -126,7 +127,8 @@ export function backoff(interval: number, failures: number): number {
  * anything last read the account, `failures` is the coordinator's own count.
  * `followUps` is when each account is next to be read again after a command:
  * that read is due at its time however recently the account was read, and is
- * held back only by a failing account's backoff.
+ * held back only by a failing account's backoff. `holds` is when an account
+ * whose maker said to wait is read again, in place of all of those until then.
  */
 export function dueAccounts(
     list: readonly Pick<accounts.DeviceAccountView, "id" | "connection" | "lastSyncedAt">[],
@@ -138,6 +140,7 @@ export function dueAccounts(
         /** Accounts read at the watched pace whether or not a screen is open:
          *  the ones an automation is waiting on. */
         eager?: ReadonlySet<string> | "all";
+        holds?: ReadonlyMap<string, number>;
     } = {}
 ): { due: string[]; nextInMs: number } {
     const anyWatched = options.watched ?? true;
@@ -159,6 +162,9 @@ export function dueAccounts(
             const held = failed ? backoff(interval, failed.count) - (now - failed.at) : 0;
             wait = Math.min(wait, Math.max(followUp - now, held));
         }
+        // Over once anything has read the account since it ran out.
+        const hold = options.holds?.get(account.id);
+        if (hold !== undefined && last < hold) wait = hold - now;
         if (wait <= 0) {
             due.push(account.id);
             nextInMs = Math.min(nextInMs, interval);
@@ -403,7 +409,12 @@ async function tick(installedAppId: string, watch: Watch): Promise<void> {
         const known = new Set(list.map((account) => account.id));
         for (const id of watch.followUps.keys()) if (!known.has(id)) watch.followUps.delete(id);
         const eager = await automationAccounts(installedAppId);
-        const options = { watched: watch.viewers > 0, followUps: nextFollowUps(watch), eager };
+        const options = {
+            watched: watch.viewers > 0,
+            followUps: nextFollowUps(watch),
+            eager,
+            holds: accountHolds()
+        };
         const plan = dueAccounts(list, watch.failures, Date.now(), options);
         if (plan.due.length > 0) {
             const since = new Map(
@@ -431,7 +442,8 @@ async function tick(installedAppId: string, watch: Watch): Promise<void> {
             nextInMs = dueAccounts(after, watch.failures, Date.now(), {
                 watched: watch.viewers > 0,
                 followUps: nextFollowUps(watch),
-                eager
+                eager,
+                holds: accountHolds()
             }).nextInMs;
         } else {
             nextInMs = plan.nextInMs;
