@@ -2,7 +2,10 @@ import * as recap from "./year-recap.js";
 import { describe, expect, it } from "vitest";
 import { decorationOf } from "./profile-style.js";
 
-const stats = (over: Partial<recap.RecapStats>): recap.RecapStats => ({ ...recap.EMPTY_RECAP_STATS, ...over });
+const stats = (over: Partial<recap.RecapStats>): recap.RecapStats => ({
+    ...recap.EMPTY_RECAP_STATS,
+    ...over
+});
 const day = (iso: string): Date => new Date(`${iso}T12:00:00Z`);
 
 describe("the window", () => {
@@ -26,9 +29,16 @@ describe("the window", () => {
     });
 
     it("follows the reader's own midnight, on either side of UTC", () => {
-        const range = (zone: string) => Object.values(recap.recapRange(2026, zone)).map((at) => at.toISOString());
-        expect(range("America/New_York")).toEqual(["2026-01-01T05:00:00.000Z", "2027-01-01T05:00:00.000Z"]);
-        expect(range("Pacific/Kiritimati")).toEqual(["2025-12-31T10:00:00.000Z", "2026-12-31T10:00:00.000Z"]);
+        const range = (zone: string) =>
+            Object.values(recap.recapRange(2026, zone)).map((at) => at.toISOString());
+        expect(range("America/New_York")).toEqual([
+            "2026-01-01T05:00:00.000Z",
+            "2027-01-01T05:00:00.000Z"
+        ]);
+        expect(range("Pacific/Kiritimati")).toEqual([
+            "2025-12-31T10:00:00.000Z",
+            "2026-12-31T10:00:00.000Z"
+        ]);
     });
 
     it("falls back to UTC for a time zone that is not one", () => {
@@ -50,7 +60,15 @@ describe("the type", () => {
 
     it("is an explorer for an empty year or a thin, wide one", () => {
         expect(recap.recapArchetype(recap.EMPTY_RECAP_STATS)).toBe("explorer");
-        const wide = stats({ messages: 20, calls: 1, tasksDone: 2, notes: 3, mailSent: 4, events: 5, deploys: 1 });
+        const wide = stats({
+            messages: 20,
+            calls: 1,
+            tasksDone: 2,
+            notes: 3,
+            mailSent: 4,
+            events: 5,
+            deploys: 1
+        });
         expect(recap.recapArchetype(wide)).toBe("explorer");
     });
 
@@ -69,6 +87,9 @@ describe("eligibility and accessories", () => {
 
     it("wears only what was earned", () => {
         expect(recap.recapAccessories(recap.EMPTY_RECAP_STATS)).toEqual([]);
-        expect(recap.recapAccessories(stats({ activeDays: 60, callSeconds: 36000 }))).toEqual(["aura", "headset"]);
+        expect(recap.recapAccessories(stats({ activeDays: 60, callSeconds: 36000 }))).toEqual([
+            "aura",
+            "headset"
+        ]);
     });
 });

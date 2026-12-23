@@ -18,7 +18,10 @@ import { chatE2eeState, type ChatE2eeState } from "@/lib/chat/e2ee/flag";
 import { getProfileStyle, setProfileStyle } from "@/lib/profile-style-service";
 
 const yearSchema = z.number().int().min(core.FIRST_RECAP_YEAR).max(9999);
-const loadSchema = z.object({ year: yearSchema.optional(), timeZone: z.string().max(64).optional() });
+const loadSchema = z.object({
+    year: yearSchema.optional(),
+    timeZone: z.string().max(64).optional()
+});
 
 export async function loadRecapAction(input: unknown): Promise<service.RecapAnswer> {
     const user = await requireUser();
@@ -27,7 +30,9 @@ export async function loadRecapAction(input: unknown): Promise<service.RecapAnsw
     return service.recapFor(user.id, parsed.data);
 }
 
-export async function loadInstanceRecapAction(input: unknown): Promise<core.RecapInstanceStats | null> {
+export async function loadInstanceRecapAction(
+    input: unknown
+): Promise<core.RecapInstanceStats | null> {
     await requireUser();
     const year = yearSchema.safeParse(input);
     const latest = core.latestRecapYear(new Date());
@@ -66,7 +71,8 @@ export async function prepareRecapSendAction(input: unknown): Promise<RecapSendA
     const user = await requireUser();
     const recipient = z.string().uuid().safeParse(input);
     if (!recipient.success || user.viewingAs) return { error: null };
-    if (!(await can(user.id, "chat.use")) || !(await can(user.id, "chat.attach"))) return { error: null };
+    if (!(await can(user.id, "chat.use")) || !(await can(user.id, "chat.attach")))
+        return { error: null };
     try {
         const channelId = await openDirect({ id: user.id }, [recipient.data]);
         return { channelId, userId: user.id, e2ee: await chatE2eeState() };

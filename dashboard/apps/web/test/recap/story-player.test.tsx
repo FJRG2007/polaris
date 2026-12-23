@@ -12,7 +12,11 @@ const labels = {
     play: "Play",
     progress: (current: number, total: number) => `${current}/${total}`
 };
-const slides = ["one", "two", "three"].map((id) => ({ id, colors: ["#000000", "#111111"] as const, node: <p>{id}</p> }));
+const slides = ["one", "two", "three"].map((id) => ({
+    id,
+    colors: ["#000000", "#111111"] as const,
+    node: <p>{id}</p>
+}));
 
 afterEach(cleanup);
 
@@ -65,7 +69,10 @@ describe("the story", () => {
     });
 
     it("moves on with a tap, but not one on something to read", () => {
-        const reading = [{ ...slides[0]!, node: <p data-interactive>chart</p> }, ...slides.slice(1)];
+        const reading = [
+            { ...slides[0]!, node: <p data-interactive>chart</p> },
+            ...slides.slice(1)
+        ];
         render(<StoryPlayer slides={reading} labels={labels} onClose={() => {}} />);
         const tap = (element: Element) => {
             fireEvent.pointerDown(element, { clientX: 10 });

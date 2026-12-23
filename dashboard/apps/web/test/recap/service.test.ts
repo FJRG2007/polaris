@@ -21,7 +21,9 @@ const rows = db.rows as Row[];
 /** An object in a filter is only ever `claimedAt: { not: null }` here. */
 const matches = (row: Row, where: object) =>
     Object.entries(where).every(([key, value]) =>
-        value !== null && typeof value === "object" ? row.claimedAt !== null : row[key as keyof Row] === value
+        value !== null && typeof value === "object"
+            ? row.claimedAt !== null
+            : row[key as keyof Row] === value
     );
 
 vi.mock("@polaris/db", () => ({
@@ -36,14 +38,26 @@ vi.mock("@polaris/db", () => ({
         yearRecap: {
             findUnique: async ({ where }: { where: { userId_year: object } }) =>
                 rows.find((row) => matches(row, where.userId_year)) ?? null,
-            findMany: async ({ where }: { where: object }) => rows.filter((row) => matches(row, where)),
+            findMany: async ({ where }: { where: object }) =>
+                rows.filter((row) => matches(row, where)),
             upsert: async ({ create, update }: { create: Row; update: Partial<Row> }) => {
-                const held = rows.find((row) => row.userId === create.userId && row.year === create.year);
+                const held = rows.find(
+                    (row) => row.userId === create.userId && row.year === create.year
+                );
                 if (held) Object.assign(held, update);
                 else rows.push({ ...create, claimedAt: null });
             },
-            update: async ({ where, data }: { where: { userId_year: object }; data: Partial<Row> }) =>
-                Object.assign(rows.find((row) => matches(row, where.userId_year))!, data),
+            update: async ({
+                where,
+                data
+            }: {
+                where: { userId_year: object };
+                data: Partial<Row>;
+            }) =>
+                Object.assign(
+                    rows.find((row) => matches(row, where.userId_year))!,
+                    data
+                ),
             updateMany: async ({ where, data }: { where: object; data: Partial<Row> }) => {
                 for (const row of rows) if (matches(row, where)) Object.assign(row, data);
             },
@@ -77,7 +91,11 @@ const DECEMBER = new Date("2026-12-10T12:00:00Z");
 const JANUARY = new Date("2027-01-05T12:00:00Z");
 const later = (from: Date, ms: number) => new Date(from.getTime() + ms);
 const song = (name: string): MusicAnswer => ({
-    music: { source: "spotify", tracks: [{ name, artists: "Someone", imageUrl: null, previewUrl: null }], artists: [] },
+    music: {
+        source: "spotify",
+        tracks: [{ name, artists: "Someone", imageUrl: null, previewUrl: null }],
+        artists: []
+    },
     reconnect: false,
     outcome: "found"
 });
@@ -205,29 +223,46 @@ describe("the decoration", () => {
 
     it("is not given for a year too quiet, or one never made", async () => {
         expect(await service.claimRecapDecoration(ME, 2026)).toBeNull();
-        stats.collectRecapStats.mockResolvedValue({ stats: core.EMPTY_RECAP_STATS, conversations: [] });
+        stats.collectRecapStats.mockResolvedValue({
+            stats: core.EMPTY_RECAP_STATS,
+            conversations: []
+        });
         await open(DECEMBER);
         expect(await service.claimRecapDecoration(ME, 2026)).toBeNull();
     });
 });
 
 describe("the instance's totals", () => {
-    const totals = (messages: number) => ({ people: 1, messages, callMinutes: 0, deploys: 0, blocked: 0 });
+    const totals = (messages: number) => ({
+        people: 1,
+        messages,
+        callMinutes: 0,
+        deploys: 0,
+        blocked: 0
+    });
 
     it("are counted once for everybody who asks at the same time", async () => {
         stats.collectInstanceStats.mockResolvedValue(totals(1));
-        const answers = await Promise.all([1, 2, 3].map(() => service.instanceRecap(2026, DECEMBER)));
+        const answers = await Promise.all(
+            [1, 2, 3].map(() => service.instanceRecap(2026, DECEMBER))
+        );
         expect(answers).toEqual([totals(1), totals(1), totals(1)]);
         expect(stats.collectInstanceStats).toHaveBeenCalledTimes(1);
     });
 
     it("answer the last ones while new ones are counted", async () => {
-        const stored = { computedAt: new Date("2028-12-01T00:00:00Z"), version: core.RECAP_VERSION, stats: totals(1) };
+        const stored = {
+            computedAt: new Date("2028-12-01T00:00:00Z"),
+            version: core.RECAP_VERSION,
+            stats: totals(1)
+        };
         db.settings.set("year.recap.instance.2028", JSON.stringify(stored));
         stats.collectInstanceStats.mockResolvedValue(totals(2));
         const now = new Date("2028-12-05T00:00:00Z");
         expect(await service.instanceRecap(2028, now)).toEqual(totals(1));
-        await vi.waitFor(async () => expect(await service.instanceRecap(2028, now)).toEqual(totals(2)));
+        await vi.waitFor(async () =>
+            expect(await service.instanceRecap(2028, now)).toEqual(totals(2))
+        );
         expect(stats.collectInstanceStats).toHaveBeenCalledTimes(1);
     });
 

@@ -38,13 +38,17 @@ function newYear(year: number, timeZone: string): Date {
 }
 
 /** The calendar year as `timeZone` lives it. */
-export function recapRange(year: number, timeZone = "UTC"): { readonly start: Date; readonly end: Date } {
+export function recapRange(
+    year: number,
+    timeZone = "UTC"
+): { readonly start: Date; readonly end: Date } {
     return { start: newYear(year, timeZone), end: newYear(year + 1, timeZone) };
 }
 
 /** A time zone the database can group by, falling back to UTC. */
 export function recapTimeZone(value: unknown): string {
-    if (typeof value !== "string" || value.length > 64 || !/^[A-Za-z0-9_+\-/]+$/.test(value)) return "UTC";
+    if (typeof value !== "string" || value.length > 64 || !/^[A-Za-z0-9_+\-/]+$/.test(value))
+        return "UTC";
     try {
         return new Intl.DateTimeFormat("en-US", { timeZone: value }).resolvedOptions().timeZone;
     } catch {
@@ -153,7 +157,14 @@ export function recapEligible(stats: RecapStats): boolean {
     return total >= RECAP_MIN_ACTIVITY;
 }
 
-export const RECAP_ARCHETYPES = ["connector", "voice", "builder", "finisher", "player", "explorer"] as const;
+export const RECAP_ARCHETYPES = [
+    "connector",
+    "voice",
+    "builder",
+    "finisher",
+    "player",
+    "explorer"
+] as const;
 export type RecapArchetype = (typeof RECAP_ARCHETYPES)[number];
 
 /** How many of these areas a year has to touch to be an explorer's. */

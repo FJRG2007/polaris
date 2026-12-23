@@ -11,5 +11,7 @@ export async function unlockedDecorations(userId: string): Promise<string[]> {
         where: { userId, claimedAt: { not: null } },
         select: { archetype: true }
     });
-    return [...new Set(rows.map((row) => core.recapDecorationId(row.archetype as core.RecapArchetype)))];
+    return [
+        ...new Set(rows.map((row) => core.recapDecorationId(row.archetype as core.RecapArchetype)))
+    ];
 }

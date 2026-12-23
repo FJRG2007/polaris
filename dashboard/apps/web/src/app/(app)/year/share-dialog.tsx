@@ -44,7 +44,6 @@ export function ShareDialog({ card, onClose }: { card: CardContent; onClose: () 
             if (url) URL.revokeObjectURL(url);
         };
         // Drawn for the card the dialog was opened with, and again only when asked to.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [attempt]);
 
     async function send() {
@@ -100,14 +99,21 @@ export function ShareDialog({ card, onClose }: { card: CardContent; onClose: () 
                 </ui.DialogHeader>
                 <div className="flex min-w-0 flex-col gap-4">
                     {picture ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img src={picture.url} alt={t("share.alt")} className="mx-auto max-h-[40vh] rounded-lg" />
+                        <img
+                            src={picture.url}
+                            alt={t("share.alt")}
+                            className="mx-auto max-h-[40vh] rounded-lg"
+                        />
                     ) : undrawn ? (
                         <div className="flex flex-col items-center gap-3 rounded-lg border border-border p-6 text-center">
                             <p role="alert" className="text-sm text-danger">
                                 {t("share.drawFailed")}
                             </p>
-                            <ui.Button size="sm" variant="secondary" onClick={() => setAttempt((value) => value + 1)}>
+                            <ui.Button
+                                size="sm"
+                                variant="secondary"
+                                onClick={() => setAttempt((value) => value + 1)}
+                            >
                                 {t("retry")}
                             </ui.Button>
                         </div>
@@ -136,11 +142,16 @@ export function ShareDialog({ card, onClose }: { card: CardContent; onClose: () 
                             aria-disabled={sending || !picture || recipient.length === 0}
                             onClick={() => void send()}
                         >
-                            {sending ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
+                            {sending ? (
+                                <Loader2 className="size-4 animate-spin" aria-hidden />
+                            ) : null}
                             {t("share.send")}
                         </ui.Button>
                         {sentTo ? (
-                            <p role="status" className="min-w-0 truncate text-sm text-muted-foreground">
+                            <p
+                                role="status"
+                                className="min-w-0 truncate text-sm text-muted-foreground"
+                            >
                                 {t("share.sent", { name: sentTo })}
                             </p>
                         ) : null}

@@ -653,8 +653,16 @@ export async function AppChrome({ user, children }: { user: SessionUser; childre
                                                                                                             <DeniedNotice />
                                                                                                             <PublicIpDomainBanner />
                                                                                                             {user.viewingAs ? null : (
-                                                                                                                <Suspense fallback={null}>
-                                                                                                                    <YearBanner userId={user.id} />
+                                                                                                                <Suspense
+                                                                                                                    fallback={
+                                                                                                                        null
+                                                                                                                    }
+                                                                                                                >
+                                                                                                                    <YearBanner
+                                                                                                                        userId={
+                                                                                                                            user.id
+                                                                                                                        }
+                                                                                                                    />
                                                                                                                 </Suspense>
                                                                                                             )}
                                                                                                             <AnnouncementBanners

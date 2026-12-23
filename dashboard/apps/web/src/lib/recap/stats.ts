@@ -34,7 +34,10 @@ export interface CollectedRecap {
     readonly conversations: readonly RecapConversation[];
 }
 
-export async function collectRecapStats(userId: string, { year, timeZone }: RecapOptions): Promise<CollectedRecap> {
+export async function collectRecapStats(
+    userId: string,
+    { year, timeZone }: RecapOptions
+): Promise<CollectedRecap> {
     const { start, end } = core.recapRange(year, timeZone);
     const inYear = { gte: start, lt: end };
     const [{ conversations, ...chat }, calls, games, tasks, reactions, counts] = await Promise.all([
@@ -45,13 +48,24 @@ export async function collectRecapStats(userId: string, { year, timeZone }: Reca
         reactionStats(userId, start, end),
         Promise.all([
             prisma.note.count({ where: { userId, createdAt: inYear } }),
-            prisma.officeDocument.count({ where: { ownerId: userId, createdById: userId, createdAt: inYear } }),
+            prisma.officeDocument.count({
+                where: { ownerId: userId, createdById: userId, createdAt: inYear }
+            }),
             prisma.mailMessage.count({
-                where: { account: { userId }, folder: { role: "sent" }, draft: false, sentAt: inYear }
+                where: {
+                    account: { userId },
+                    folder: { role: "sent" },
+                    draft: false,
+                    sentAt: inYear
+                }
             }),
             prisma.calendarObject.count({
                 where: {
-                    calendar: { ownerId: userId, kind: { in: ["local", "remote"] }, trashedAt: null },
+                    calendar: {
+                        ownerId: userId,
+                        kind: { in: ["local", "remote"] },
+                        trashedAt: null
+                    },
                     component: "VEVENT",
                     deletedAt: null,
                     startsAt: inYear
@@ -62,11 +76,25 @@ export async function collectRecapStats(userId: string, { year, timeZone }: Reca
             }),
             prisma.polarUsage.count({ where: { userId, createdAt: inYear } }),
             prisma.agentRun.count({ where: { startedById: userId, createdAt: inYear } }),
-            prisma.automationRun.count({ where: { automation: { userId }, test: false, queuedAt: inYear } }),
-            prisma.placeAutomationRun.count({ where: { automation: { ownerId: userId }, startedAt: inYear } })
+            prisma.automationRun.count({
+                where: { automation: { userId }, test: false, queuedAt: inYear }
+            }),
+            prisma.placeAutomationRun.count({
+                where: { automation: { ownerId: userId }, startedAt: inYear }
+            })
         ])
     ]);
-    const [notes, documents, mailSent, events, deploys, aiAnswers, agentRuns, automations, placeRuns] = counts;
+    const [
+        notes,
+        documents,
+        mailSent,
+        events,
+        deploys,
+        aiAnswers,
+        agentRuns,
+        automations,
+        placeRuns
+    ] = counts;
     const stats = {
         ...chat,
         ...(await recapPlaces(userId, conversations)),
@@ -96,10 +124,19 @@ function local(column: Prisma.Sql, timeZone: string): Prisma.Sql {
 async function chatStats(userId: string, start: Date, end: Date, timeZone: string) {
     const mine = Prisma.sql`"authorId" = ${userId}::uuid AND "createdAt" >= ${start} AND "createdAt" < ${end} AND "kind" = 'text' AND "deletedAt" IS NULL`;
     const at = local(Prisma.sql`"createdAt"`, timeZone);
-    const where = { authorId: userId, createdAt: { gte: start, lt: end }, kind: "text", deletedAt: null };
+    const where = {
+        authorId: userId,
+        createdAt: { gte: start, lt: end },
+        kind: "text",
+        deletedAt: null
+    };
     const [days, hours, channels] = await Promise.all([
-        prisma.$queryRaw<Counted[]>`SELECT to_char(${at}, 'YYYY-MM-DD') AS "bucket", COUNT(*)::int AS "count" FROM "ChatMessage" WHERE ${mine} GROUP BY 1`,
-        prisma.$queryRaw<Counted[]>`SELECT EXTRACT(HOUR FROM ${at})::int::text AS "bucket", COUNT(*)::int AS "count" FROM "ChatMessage" WHERE ${mine} GROUP BY 1`,
+        prisma.$queryRaw<
+            Counted[]
+        >`SELECT to_char(${at}, 'YYYY-MM-DD') AS "bucket", COUNT(*)::int AS "count" FROM "ChatMessage" WHERE ${mine} GROUP BY 1`,
+        prisma.$queryRaw<
+            Counted[]
+        >`SELECT EXTRACT(HOUR FROM ${at})::int::text AS "bucket", COUNT(*)::int AS "count" FROM "ChatMessage" WHERE ${mine} GROUP BY 1`,
         prisma.chatMessage.groupBy({
             by: ["channelId"],
             where,
@@ -114,8 +151,12 @@ async function chatStats(userId: string, start: Date, end: Date, timeZone: strin
         const month = Number(day.bucket.slice(5, 7)) - 1;
         if (month >= 0 && month < 12) messagesByMonth[month]! += day.count;
     }
-    const busiest = [...days].sort((a, b) => b.count - a.count || a.bucket.localeCompare(b.bucket))[0];
-    const hour = [...hours].sort((a, b) => b.count - a.count || Number(a.bucket) - Number(b.bucket))[0];
+    const busiest = [...days].sort(
+        (a, b) => b.count - a.count || a.bucket.localeCompare(b.bucket)
+    )[0];
+    const hour = [...hours].sort(
+        (a, b) => b.count - a.count || Number(a.bucket) - Number(b.bucket)
+    )[0];
     return {
         messages: days.reduce((sum, day) => sum + day.count, 0),
         messagesByMonth,
@@ -151,7 +192,9 @@ export async function recapPlaces(
         reachableChannels({ id: userId }, ids)
     ]);
     const byId = new Map(rows.filter((row) => reachable.has(row.id)).map((row) => [row.id, row]));
-    const direct = ranked.filter((row) => byId.get(row.id)?.kind === "dm" && !byId.get(row.id)!.members[0]?.locked);
+    const direct = ranked.filter(
+        (row) => byId.get(row.id)?.kind === "dm" && !byId.get(row.id)!.members[0]?.locked
+    );
     const others = direct.length
         ? await prisma.chatChannelMember.findMany({
               where: { channelId: { in: direct.map((row) => row.id) }, userId: { not: userId } },
@@ -169,7 +212,10 @@ export async function recapPlaces(
             topChannels.push({ name: channel.name, count: row.count, kind: channel.kind });
         }
     }
-    const blocked = await blockedBy(userId, people.map((person) => person.id));
+    const blocked = await blockedBy(
+        userId,
+        people.map((person) => person.id)
+    );
     const kept = people.filter((person) => !blocked.has(person.id)).slice(0, TOP);
     const users = kept.length
         ? await prisma.user.findMany({
@@ -192,7 +238,11 @@ async function callStats(userId: string, start: Date, end: Date) {
                COALESCE(MAX(GREATEST(EXTRACT(EPOCH FROM (COALESCE("leftAt", "lastSeenAt") - "joinedAt")), 0)), 0)::int AS "longest"
         FROM "MeetingParticipant"
         WHERE "userId" = ${userId}::uuid AND "admission" = 'admitted' AND "joinedAt" >= ${start} AND "joinedAt" < ${end}`;
-    return { calls: row?.calls ?? 0, callSeconds: row?.seconds ?? 0, longestCallSeconds: row?.longest ?? 0 };
+    return {
+        calls: row?.calls ?? 0,
+        callSeconds: row?.seconds ?? 0,
+        longestCallSeconds: row?.longest ?? 0
+    };
 }
 
 /**
@@ -232,7 +282,10 @@ async function gameStats(userId: string, year: number, played: { gte: Date; lt: 
         .filter((row) => !hidden.has(row.key.toLowerCase()) && !hidden.has(row.name.toLowerCase()))
         .map((row) => ({
             name: row.name,
-            seconds: row.lastReportAt >= end && row.closedYear === year ? (row.closedSeconds ?? 0) : row.seconds
+            seconds:
+                row.lastReportAt >= end && row.closedYear === year
+                    ? (row.closedSeconds ?? 0)
+                    : row.seconds
         }))
         .filter((row) => row.seconds > 0)
         .sort((a, b) => b.seconds - a.seconds);
@@ -250,7 +303,9 @@ function hiddenNames(stored: string | undefined): string[] {
         if (!Array.isArray(list)) return [];
         return list
             .flatMap((entry: unknown) =>
-                typeof entry === "string" ? [entry] : Object.values((entry ?? {}) as Record<string, unknown>)
+                typeof entry === "string"
+                    ? [entry]
+                    : Object.values((entry ?? {}) as Record<string, unknown>)
             )
             .filter((value): value is string => typeof value === "string")
             .map((value) => value.toLowerCase());
@@ -265,7 +320,9 @@ async function taskStats(userId: string, start: Date, end: Date, timeZone: strin
         FROM "TaskAssignee" a JOIN "Task" t ON t."id" = a."taskId"
         WHERE a."userId" = ${userId}::uuid AND t."completedAt" >= ${start} AND t."completedAt" < ${end}
         GROUP BY 1`;
-    const top = [...months].sort((a, b) => b.count - a.count || Number(a.bucket) - Number(b.bucket))[0];
+    const top = [...months].sort(
+        (a, b) => b.count - a.count || Number(a.bucket) - Number(b.bucket)
+    )[0];
     return {
         tasksDone: months.reduce((sum, month) => sum + month.count, 0),
         busiestTaskMonth: top ? Number(top.bucket) - 1 : null

@@ -189,7 +189,8 @@ export async function setProfileStyle(
     // A year in review's decoration is worn only by somebody who unlocked it.
     if (core.decorationOf(style.decoration)?.earned) {
         const unlocked = await unlockedDecorations(userId);
-        if (!unlocked.includes(style.decoration!)) throw new Error("that decoration has not been unlocked");
+        if (!unlocked.includes(style.decoration!))
+            throw new Error("that decoration has not been unlocked");
     }
     if (core.styleIsPlain(style)) {
         await prisma.userProfileStyle.deleteMany({ where: { userId } });

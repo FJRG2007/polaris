@@ -24,7 +24,14 @@ const recap: Recap = {
     },
     music: {
         source: "spotify",
-        tracks: [{ name: "A song", artists: "One, Two, Three, Four, Five", imageUrl: null, previewUrl: null }],
+        tracks: [
+            {
+                name: "A song",
+                artists: "One, Two, Three, Four, Five",
+                imageUrl: null,
+                previewUrl: null
+            }
+        ],
         artists: ["One"]
     },
     reconnectSpotify: false,
@@ -89,7 +96,9 @@ describe("the slides of a year", () => {
             play: "Play",
             progress: (current: number, total: number) => `${current}/${total}`
         };
-        const slides = slidesOf().filter((slide) => slide.id === "messages" || slide.id === "people");
+        const slides = slidesOf().filter(
+            (slide) => slide.id === "messages" || slide.id === "people"
+        );
         render(<StoryPlayer slides={slides} onClose={() => {}} labels={labels} />);
         expect(screen.getByRole("button", { name: "Pause" })).toBeTruthy();
         fireEvent.click(screen.getByRole("button", { name: "See month by month" }));

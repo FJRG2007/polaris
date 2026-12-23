@@ -45,7 +45,11 @@ function Heading({ children }: { children: ReactNode }) {
 }
 
 function Big({ children }: { children: ReactNode }) {
-    return <p className="max-w-full break-words text-6xl font-extrabold leading-none tracking-tight sm:text-7xl">{children}</p>;
+    return (
+        <p className="max-w-full break-words text-6xl font-extrabold leading-none tracking-tight sm:text-7xl">
+            {children}
+        </p>
+    );
 }
 
 function Note({ children }: { children: ReactNode }) {
@@ -65,11 +69,19 @@ function Ranked({ rows }: { rows: readonly RankedRow[] }) {
     return (
         <ol className="flex w-full min-w-0 flex-col gap-2 text-start">
             {rows.map((row, index) => (
-                <li key={`${index}-${row.name}`} className="flex min-w-0 items-center gap-3 rounded-2xl bg-white/10 px-4 py-3">
-                    <span className="w-6 shrink-0 text-2xl font-extrabold text-white/60">{index + 1}</span>
+                <li
+                    key={`${index}-${row.name}`}
+                    className="flex min-w-0 items-center gap-3 rounded-2xl bg-white/10 px-4 py-3"
+                >
+                    <span className="w-6 shrink-0 text-2xl font-extrabold text-white/60">
+                        {index + 1}
+                    </span>
                     {row.art ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img src={row.art} alt="" className="size-11 shrink-0 rounded-md object-cover" />
+                        <img
+                            src={row.art}
+                            alt=""
+                            className="size-11 shrink-0 rounded-md object-cover"
+                        />
                     ) : null}
                     <span className="flex min-w-0 flex-1 flex-col">
                         <span className="truncate text-lg font-semibold" title={row.name}>
@@ -81,7 +93,9 @@ function Ranked({ rows }: { rows: readonly RankedRow[] }) {
                             </span>
                         ) : null}
                     </span>
-                    {row.value ? <span className="shrink-0 text-sm text-white/70">{row.value}</span> : null}
+                    {row.value ? (
+                        <span className="shrink-0 text-sm text-white/70">{row.value}</span>
+                    ) : null}
                 </li>
             ))}
         </ol>
@@ -92,7 +106,10 @@ function Totals({ rows }: { rows: readonly { label: string; value: string }[] })
     return (
         <dl className="grid w-full grid-cols-2 gap-2">
             {rows.map((row) => (
-                <div key={row.label} className="flex min-w-0 flex-col-reverse rounded-2xl bg-white/10 px-3 py-4 last:odd:col-span-2">
+                <div
+                    key={row.label}
+                    className="flex min-w-0 flex-col-reverse rounded-2xl bg-white/10 px-3 py-4 last:odd:col-span-2"
+                >
                     <dt className="text-xs text-white/70">{row.label}</dt>
                     <dd className="break-words text-3xl font-extrabold">{row.value}</dd>
                 </div>
@@ -120,8 +137,15 @@ function Receipt({ context, months }: { context: SlideContext; months: readonly 
                 const date = new Date(Date.UTC(context.year, index, 1));
                 const label = context.t("messages.month", { month: long.format(date), count });
                 return (
-                    <li key={index} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1" title={label}>
-                        <span className="w-full rounded-t bg-white/80" style={{ height: `${(count / top) * 100}%` }} />
+                    <li
+                        key={index}
+                        className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1"
+                        title={label}
+                    >
+                        <span
+                            className="w-full rounded-t bg-white/80"
+                            style={{ height: `${(count / top) * 100}%` }}
+                        />
                         <span aria-hidden className="text-[10px] text-white/60">
                             {month.format(date)}
                         </span>
@@ -161,7 +185,11 @@ function Soundtrack({ src, t }: { src: string; t: SlideContext["t"] }) {
                 }}
             >
                 <span className="flex items-center gap-2">
-                    {on ? <VolumeX className="size-4" aria-hidden /> : <Volume2 className="size-4" aria-hidden />}
+                    {on ? (
+                        <VolumeX className="size-4" aria-hidden />
+                    ) : (
+                        <Volume2 className="size-4" aria-hidden />
+                    )}
                     {on ? t("mute") : t("unmute")}
                 </span>
             </button>
@@ -183,12 +211,18 @@ export function buildSlides(context: SlideContext): Slide[] {
         }).format(hours >= 1 ? hours : Math.max(1, seconds / 60));
     };
     const monthName = (index: number): string =>
-        new Intl.DateTimeFormat(locale, { month: "long", timeZone: "UTC" }).format(new Date(Date.UTC(year, index, 1)));
+        new Intl.DateTimeFormat(locale, { month: "long", timeZone: "UTC" }).format(
+            new Date(Date.UTC(year, index, 1))
+        );
     const nonZero = (rows: readonly (readonly [string, number])[]) =>
         rows.filter(([, value]) => value > 0).map(([label, value]) => ({ label, value: n(value) }));
 
     const slides: Slide[] = [];
-    const add = (id: string, node: ReactNode, options?: Partial<Pick<Slide, "stays" | "reveals" | "colors">>) =>
+    const add = (
+        id: string,
+        node: ReactNode,
+        options?: Partial<Pick<Slide, "stays" | "reveals" | "colors">>
+    ) =>
         slides.push({
             id,
             node,
@@ -221,7 +255,13 @@ export function buildSlides(context: SlideContext): Slide[] {
                 "tracks",
                 <>
                     <Heading>{t("music.tracks")}</Heading>
-                    <Ranked rows={music.tracks.map((track) => ({ name: track.name, detail: track.artists, art: track.imageUrl }))} />
+                    <Ranked
+                        rows={music.tracks.map((track) => ({
+                            name: track.name,
+                            detail: track.artists,
+                            art: track.imageUrl
+                        }))}
+                    />
                     <Note>{source}</Note>
                     {preview ? <Soundtrack src={preview} t={t} /> : null}
                 </>
@@ -247,9 +287,11 @@ export function buildSlides(context: SlideContext): Slide[] {
                 </>
             );
         if (stats.busiestDay) {
-            const day = new Intl.DateTimeFormat(locale, { day: "numeric", month: "long", timeZone: "UTC" }).format(
-                new Date(`${stats.busiestDay.date}T00:00:00Z`)
-            );
+            const day = new Intl.DateTimeFormat(locale, {
+                day: "numeric",
+                month: "long",
+                timeZone: "UTC"
+            }).format(new Date(`${stats.busiestDay.date}T00:00:00Z`));
             const hour =
                 stats.busiestHour === null
                     ? null
@@ -261,7 +303,9 @@ export function buildSlides(context: SlideContext): Slide[] {
                 <>
                     <Heading>{t("busiest.title")}</Heading>
                     <Big>{day}</Big>
-                    <p className="text-lg">{t("busiest.count", { count: stats.busiestDay.count })}</p>
+                    <p className="text-lg">
+                        {t("busiest.count", { count: stats.busiestDay.count })}
+                    </p>
                     {hour ? <Note>{t("busiest.hour", { hour })}</Note> : null}
                 </>
             );
@@ -280,7 +324,10 @@ export function buildSlides(context: SlideContext): Slide[] {
         ranked(
             "channels",
             t("channels.title"),
-            stats.topChannels.map((row) => ({ ...row, name: row.kind === "group" ? row.name : `#${row.name}` }))
+            stats.topChannels.map((row) => ({
+                ...row,
+                name: row.kind === "group" ? row.name : `#${row.name}`
+            }))
         );
         ranked("reactions", t("reactions.title"), stats.topReactions);
         if (stats.callSeconds > 0)
@@ -299,8 +346,15 @@ export function buildSlides(context: SlideContext): Slide[] {
                 <>
                     <Heading>{t("games.title")}</Heading>
                     {stats.gameSeconds > 0 ? <Big>{duration(stats.gameSeconds)}</Big> : null}
-                    <Ranked rows={stats.topGames.map((game) => ({ name: game.name, value: duration(game.count) }))} />
-                    {stats.arcadeGames > 0 ? <Note>{t("games.arcade", { count: stats.arcadeGames })}</Note> : null}
+                    <Ranked
+                        rows={stats.topGames.map((game) => ({
+                            name: game.name,
+                            value: duration(game.count)
+                        }))}
+                    />
+                    {stats.arcadeGames > 0 ? (
+                        <Note>{t("games.arcade", { count: stats.arcadeGames })}</Note>
+                    ) : null}
                 </>
             );
         const work = nonZero([
@@ -317,7 +371,9 @@ export function buildSlides(context: SlideContext): Slide[] {
                     <Heading>{t("work.title")}</Heading>
                     <Totals rows={work} />
                     {stats.busiestTaskMonth === null ? null : (
-                        <Note>{t("work.busiestMonth", { month: monthName(stats.busiestTaskMonth) })}</Note>
+                        <Note>
+                            {t("work.busiestMonth", { month: monthName(stats.busiestTaskMonth) })}
+                        </Note>
                     )}
                 </>
             );
@@ -431,7 +487,9 @@ export function buildSlides(context: SlideContext): Slide[] {
                         colors,
                         rows: [],
                         // The hidden drawing below, as markup the canvas can load.
-                        art: new XMLSerializer().serializeToString(document.querySelector("[data-recap-art] svg")!),
+                        art: new XMLSerializer().serializeToString(
+                            document.querySelector("[data-recap-art] svg")!
+                        ),
                         headline: name,
                         caption: t(`type.blurbs.${type}`)
                     })

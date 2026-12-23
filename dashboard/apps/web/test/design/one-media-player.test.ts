@@ -40,7 +40,10 @@ const ALLOWED: Readonly<Record<string, readonly [number, string]>> = {
     "apps/web/src/app/(app)/chat/call-room.tsx": [1, "a call's live tile"],
     "apps/web/src/app/(app)/chat/call-audio.tsx": [1, "a call's sound"],
     "apps/web/src/lib/polar/realtime-link.ts": [1, "a live voice conversation's sound"],
-    "apps/web/src/app/(app)/year/slides.tsx": [1, "a music preview behind the year in review slide, a sound with no player"],
+    "apps/web/src/app/(app)/year/slides.tsx": [
+        1,
+        "a music preview behind the year in review slide, a sound with no player"
+    ],
     "apps/web/src/app/(app)/chat/voice-note.tsx": [
         1,
         "behind the voice message's own waveform player"
@@ -111,7 +114,10 @@ describe("raw media elements", () => {
     });
 
     it("hands the dashboard's player to every picture viewer that shows a video", () => {
-        const wrapper = readFileSync(join(ROOT, "apps/web/src/components/image-viewer.tsx"), "utf8");
+        const wrapper = readFileSync(
+            join(ROOT, "apps/web/src/components/image-viewer.tsx"),
+            "utf8"
+        );
         expect(wrapper).toContain("videoPlayer={");
     });
 });

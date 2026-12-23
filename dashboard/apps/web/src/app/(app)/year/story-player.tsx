@@ -12,7 +12,15 @@
 
 import * as ui from "@polaris/ui";
 import { ChevronLeft, ChevronRight, Pause, Play, X } from "lucide-react";
-import { createContext, useContext, useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
+import {
+    createContext,
+    useContext,
+    useEffect,
+    useRef,
+    useState,
+    type PointerEvent,
+    type ReactNode
+} from "react";
 
 export interface Slide {
     readonly id: string;
@@ -69,7 +77,10 @@ const CSS = `
 `;
 
 function reducedMotion(): boolean {
-    return typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
+    return (
+        typeof window !== "undefined" &&
+        window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true
+    );
 }
 
 export function StoryPlayer({
@@ -148,7 +159,9 @@ export function StoryPlayer({
                 showClose={false}
                 aria-describedby={undefined}
                 className="inset-0 flex h-dvh max-h-none w-full max-w-none translate-x-0 translate-y-0 touch-pan-y select-none justify-center overflow-hidden rounded-none border-0 p-0 text-white shadow-none outline-none transition-[background] duration-700"
-                style={{ background: `linear-gradient(160deg, ${slide.colors[0]}, ${slide.colors[1]})` }}
+                style={{
+                    background: `linear-gradient(160deg, ${slide.colors[0]}, ${slide.colors[1]})`
+                }}
                 // On the story itself rather than its first button, so space moves on.
                 onOpenAutoFocus={(event) => {
                     event.preventDefault();
@@ -158,9 +171,16 @@ export function StoryPlayer({
                 <ui.DialogTitle className="sr-only">{labels.story}</ui.DialogTitle>
                 <style>{CSS}</style>
                 <div className="relative flex h-full w-full max-w-md flex-col pb-[var(--safe-bottom)] pt-[var(--safe-top)]">
-                    <div className="flex gap-1 px-4 pt-3" role="img" aria-label={labels.progress(index + 1, slides.length)}>
+                    <div
+                        className="flex gap-1 px-4 pt-3"
+                        role="img"
+                        aria-label={labels.progress(index + 1, slides.length)}
+                    >
                         {slides.map((one, position) => (
-                            <span key={one.id} className="h-1 min-w-0 flex-1 overflow-hidden rounded-full bg-white/25">
+                            <span
+                                key={one.id}
+                                className="h-1 min-w-0 flex-1 overflow-hidden rounded-full bg-white/25"
+                            >
                                 <span
                                     key={position === index ? `on-${index}` : "off"}
                                     className="block h-full origin-left bg-white"
@@ -185,10 +205,19 @@ export function StoryPlayer({
                                 aria-label={stopped ? labels.play : labels.pause}
                                 onClick={() => setStopped((value) => !value)}
                             >
-                                {stopped ? <Play className="size-4" aria-hidden /> : <Pause className="size-4" aria-hidden />}
+                                {stopped ? (
+                                    <Play className="size-4" aria-hidden />
+                                ) : (
+                                    <Pause className="size-4" aria-hidden />
+                                )}
                             </button>
                         )}
-                        <button type="button" className={control} aria-label={labels.close} onClick={onClose}>
+                        <button
+                            type="button"
+                            className={control}
+                            aria-label={labels.close}
+                            onClick={onClose}
+                        >
                             <X className="size-5" aria-hidden />
                         </button>
                     </div>
@@ -209,16 +238,27 @@ export function StoryPlayer({
                                 slide.reveals && "recap-in"
                             )}
                         >
-                            <HoldContext.Provider value={setReading}>{slide.node}</HoldContext.Provider>
+                            <HoldContext.Provider value={setReading}>
+                                {slide.node}
+                            </HoldContext.Provider>
                         </div>
                     </div>
                     {notice ? (
-                        <p role="alert" className="mx-4 mb-2 rounded-lg bg-background p-3 text-center text-sm text-danger">
+                        <p
+                            role="alert"
+                            className="mx-4 mb-2 rounded-lg bg-background p-3 text-center text-sm text-danger"
+                        >
                             {notice}
                         </p>
                     ) : null}
                     <div className="flex justify-between px-4 pb-3">
-                        <button type="button" className={control} aria-label={labels.previous} disabled={index === 0} onClick={previous}>
+                        <button
+                            type="button"
+                            className={control}
+                            aria-label={labels.previous}
+                            disabled={index === 0}
+                            onClick={previous}
+                        >
                             <ChevronLeft className="size-5" aria-hidden />
                         </button>
                         <button

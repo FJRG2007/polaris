@@ -9,7 +9,11 @@ import { Messages } from "@/components/i18n/messages";
 
 export const dynamic = "force-dynamic";
 
-export default async function YearPage({ searchParams }: { searchParams: Promise<{ year?: string }> }) {
+export default async function YearPage({
+    searchParams
+}: {
+    searchParams: Promise<{ year?: string }>;
+}) {
     await requireUser();
     const asked = Number((await searchParams).year);
     return (

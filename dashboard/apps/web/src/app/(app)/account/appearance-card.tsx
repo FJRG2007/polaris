@@ -369,7 +369,11 @@ export function AppearanceCard({
                                 // Said out loud rather than left to be discovered
                                 // one press at a time, for somebody choosing
                                 // between them who does not want movement.
-                                note={core.decorationMoves(decoration) ? t("appearance.decoration.moves") : undefined}
+                                note={
+                                    core.decorationMoves(decoration)
+                                        ? t("appearance.decoration.moves")
+                                        : undefined
+                                }
                             >
                                 <Avatar
                                     person={{ id: userId, name }}
@@ -429,10 +433,7 @@ export function AppearanceCard({
                     inside the color controls the face could only be chosen by
                     first choosing paint. */}
                 <section className="flex flex-col gap-2">
-                    <Field
-                        label={t("appearance.font.label")}
-                        hint={t("appearance.font.hint")}
-                    />
+                    <Field label={t("appearance.font.label")} hint={t("appearance.font.hint")} />
                     <NameFontPicker
                         value={style.nameStyle}
                         onChange={(next) => set({ nameStyle: next })}
@@ -476,7 +477,11 @@ export function AppearanceCard({
                     {error || pictureError ? (
                         <p className={settingType.error}>{error || pictureError}</p>
                     ) : null}
-                    {done && !error ? <p className={cn(settingType.body, "text-success")}>{t("appearance.saved")}</p> : null}
+                    {done && !error ? (
+                        <p className={cn(settingType.body, "text-success")}>
+                            {t("appearance.saved")}
+                        </p>
+                    ) : null}
                     <div className="ms-auto flex items-center gap-2">
                         <Button
                             type="button"

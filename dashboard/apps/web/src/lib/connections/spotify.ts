@@ -476,18 +476,25 @@ const searchSchema = z.object({
     tracks: z
         .object({
             items: z
-                .array(z.object({ album: z.object({ images: z.array(imageSchema).default([]) }).optional() }))
+                .array(
+                    z.object({
+                        album: z.object({ images: z.array(imageSchema).default([]) }).optional()
+                    })
+                )
                 .default([])
         })
         .optional()
 });
 
-const appTokenSchema = z.object({ access_token: z.string().min(1), expires_in: z.number().optional() });
+const appTokenSchema = z.object({
+    access_token: z.string().min(1),
+    expires_in: z.number().optional()
+});
 
 /** The deployment app's own token, for lookups that belong to no person. */
-let appToken: { value: string; until: number; } | null = null;
+let appToken: { value: string; until: number } | null = null;
 /** Covers already looked up, `null` for a song Spotify did not know. */
-const coverCache = new Map<string, { url: string | null; until: number; }>();
+const coverCache = new Map<string, { url: string | null; until: number }>();
 const COVER_CACHE_MAX = 500;
 const COVER_HIT_MS = 24 * 60 * 60_000;
 const COVER_MISS_MS = 10 * 60_000;
@@ -555,8 +562,11 @@ export async function findSpotifyCover(
         if (response.status === 401) appToken = null;
         if (!response.ok) return null;
         const parsed = searchSchema.safeParse(await response.json().catch(() => null));
-        const url = parsed.success ? cover(parsed.data.tracks?.items[0]?.album?.images ?? []) : null;
-        if (coverCache.size >= COVER_CACHE_MAX) coverCache.delete(coverCache.keys().next().value as string);
+        const url = parsed.success
+            ? cover(parsed.data.tracks?.items[0]?.album?.images ?? [])
+            : null;
+        if (coverCache.size >= COVER_CACHE_MAX)
+            coverCache.delete(coverCache.keys().next().value as string);
         coverCache.set(key, { url, until: now + (url ? COVER_HIT_MS : COVER_MISS_MS) });
         return url;
     } catch {

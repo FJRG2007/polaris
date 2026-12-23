@@ -15,7 +15,12 @@ import { coalescer } from "@/lib/coalesce";
 import { Prisma, prisma } from "@polaris/db";
 import { recapMusic, type MusicAnswer } from "./music";
 import { getSetting, setSetting } from "@/lib/setting-store";
-import { collectInstanceStats, collectRecapStats, recapPlaces, type RecapConversation } from "./stats";
+import {
+    collectInstanceStats,
+    collectRecapStats,
+    recapPlaces,
+    type RecapConversation
+} from "./stats";
 
 const FRESH_MS = 24 * 60 * 60_000;
 /** The last time zone on Earth ends its year this long after UTC does. */
@@ -79,7 +84,10 @@ async function musicNow(
 /** With no provider to ask, asking again costs nothing, so a new link counts at once. */
 function musicDue(kept: Kept, now: Date): boolean {
     if (kept.music) return false;
-    return kept.musicOutcome === "unasked" || now.getTime() - Date.parse(kept.musicAt) >= MUSIC_RETRY_MS;
+    return (
+        kept.musicOutcome === "unasked" ||
+        now.getTime() - Date.parse(kept.musicAt) >= MUSIC_RETRY_MS
+    );
 }
 
 function fresh(computedAt: Date, year: number, now: Date): boolean {
@@ -88,7 +96,10 @@ function fresh(computedAt: Date, year: number, now: Date): boolean {
 }
 
 export async function recapEnabled(userId: string): Promise<boolean> {
-    const row = await prisma.userActivitySettings.findUnique({ where: { userId }, select: { yearRecap: true } });
+    const row = await prisma.userActivitySettings.findUnique({
+        where: { userId },
+        select: { yearRecap: true }
+    });
     return row?.yearRecap ?? true;
 }
 
@@ -159,10 +170,16 @@ export async function recapFor(
     ]);
     const claimed = Boolean(row?.claimedAt);
     // A claimed type is kept, or the decoration it unlocked would be taken back.
-    const archetype = claimed ? (row!.archetype as core.RecapArchetype) : core.recapArchetype(stats);
+    const archetype = claimed
+        ? (row!.archetype as core.RecapArchetype)
+        : core.recapArchetype(stats);
     const data = {
         version: core.RECAP_VERSION,
-        payload: asJson({ stats: { ...stats, topChannels: [], topPeople: [] }, conversations, ...music }),
+        payload: asJson({
+            stats: { ...stats, topChannels: [], topPeople: [] },
+            conversations,
+            ...music
+        }),
         archetype,
         computedAt: now
     };
@@ -173,7 +190,14 @@ export async function recapFor(
     });
     return {
         state: "ready",
-        recap: { year, stats, music: music.music, reconnectSpotify: music.reconnectSpotify, archetype, claimed }
+        recap: {
+            year,
+            stats,
+            music: music.music,
+            reconnectSpotify: music.reconnectSpotify,
+            archetype,
+            claimed
+        }
     };
 }
 
@@ -209,17 +233,25 @@ async function keptInstance(key: string): Promise<z.infer<typeof instanceSchema>
  * and is not waited for: the last totals are answered meanwhile, or null when
  * there are none yet and the first count is slow.
  */
-export async function instanceRecap(year: number, now = new Date()): Promise<core.RecapInstanceStats | null> {
+export async function instanceRecap(
+    year: number,
+    now = new Date()
+): Promise<core.RecapInstanceStats | null> {
     const key = `year.recap.instance.${year}`;
     const kept = await keptInstance(key);
     if (kept && fresh(kept.computedAt, year, now)) return kept.stats;
     const counting = instanceCounts.run(key, async () => {
         const stats = await collectInstanceStats(year);
-        await setSetting(key, JSON.stringify({ computedAt: now, version: core.RECAP_VERSION, stats }));
+        await setSetting(
+            key,
+            JSON.stringify({ computedAt: now, version: core.RECAP_VERSION, stats })
+        );
         return stats;
     });
     if (kept) {
-        counting.catch((caught: unknown) => console.warn("polaris: the year's totals were not counted:", caught));
+        counting.catch((caught: unknown) =>
+            console.warn("polaris: the year's totals were not counted:", caught)
+        );
         return kept.stats;
     }
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -240,7 +272,10 @@ export async function claimRecapDecoration(userId: string, year: number): Promis
     const { stats } = row.payload as unknown as Partial<Kept>;
     if (!row.claimedAt && !(stats && core.recapEligible(stats))) return null;
     if (!row.claimedAt)
-        await prisma.yearRecap.update({ where: { userId_year: { userId, year } }, data: { claimedAt: new Date() } });
+        await prisma.yearRecap.update({
+            where: { userId_year: { userId, year } },
+            data: { claimedAt: new Date() }
+        });
     return core.recapDecorationId(row.archetype as core.RecapArchetype);
 }
 

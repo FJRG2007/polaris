@@ -14,7 +14,12 @@ import * as core from "@polaris/core";
 import { prisma } from "@polaris/db";
 import { lastfmApiKey } from "@/lib/presence-activity/lastfm-poll";
 import { listConnections, readCredential, updateCredential } from "@/lib/connections/store";
-import { SPOTIFY_PROVIDER, SPOTIFY_TOP_SCOPE, spotifyAccessToken, spotifyClientFor } from "@/lib/connections/spotify";
+import {
+    SPOTIFY_PROVIDER,
+    SPOTIFY_TOP_SCOPE,
+    spotifyAccessToken,
+    spotifyClientFor
+} from "@/lib/connections/spotify";
 
 const LASTFM_PROVIDER = "lastfm";
 const TIMEOUT_MS = 8_000;
@@ -37,17 +42,27 @@ const spotifyTracks = z.object({
             name: z.string(),
             preview_url: z.string().nullish(),
             artists: z.array(z.object({ name: z.string() })),
-            album: z.object({ images: z.array(z.object({ url: z.string() })).optional() }).optional()
+            album: z
+                .object({ images: z.array(z.object({ url: z.string() })).optional() })
+                .optional()
         })
     )
 });
 const spotifyArtists = z.object({ items: z.array(z.object({ name: z.string() })) });
 const lastfmTracks = z.object({
-    toptracks: z.object({ track: z.array(z.object({ name: z.string(), artist: z.object({ name: z.string() }) })) })
+    toptracks: z.object({
+        track: z.array(z.object({ name: z.string(), artist: z.object({ name: z.string() }) }))
+    })
 });
-const lastfmArtists = z.object({ topartists: z.object({ artist: z.array(z.object({ name: z.string() })) }) });
+const lastfmArtists = z.object({
+    topartists: z.object({ artist: z.array(z.object({ name: z.string() })) })
+});
 
-async function json<T>(url: string, schema: z.ZodType<T>, headers?: Record<string, string>): Promise<T> {
+async function json<T>(
+    url: string,
+    schema: z.ZodType<T>,
+    headers?: Record<string, string>
+): Promise<T> {
     const response = await fetch(url, { headers, signal: AbortSignal.timeout(TIMEOUT_MS) });
     if (!response.ok) throw new Error(`the music provider answered ${response.status}`);
     return schema.parse(await response.json());
@@ -109,7 +124,10 @@ async function fromLastfm(username: string): Promise<core.RecapMusic | null> {
 
 /** Spotify first, then Last.fm. A provider that fails is no music, never no recap. */
 export async function recapMusic(userId: string): Promise<MusicAnswer> {
-    const settings = await prisma.userActivitySettings.findUnique({ where: { userId }, select: { spotify: true } });
+    const settings = await prisma.userActivitySettings.findUnique({
+        where: { userId },
+        select: { spotify: true }
+    });
     if (settings && !settings.spotify) return { music: null, reconnect: false, outcome: "unasked" };
     const [spotify, lastfm] = await Promise.all([
         listConnections(userId, SPOTIFY_PROVIDER),
@@ -123,11 +141,15 @@ export async function recapMusic(userId: string): Promise<MusicAnswer> {
     for (const attempt of attempts) {
         try {
             const music = await attempt();
-            if (music && music.tracks.length > 0) return { music, reconnect: false, outcome: "found" };
+            if (music && music.tracks.length > 0)
+                return { music, reconnect: false, outcome: "found" };
             if (!music) outcome = "failed";
         } catch (caught) {
             outcome = "failed";
-            console.warn("polaris: the year's music was not read:", caught instanceof Error ? caught.message : caught);
+            console.warn(
+                "polaris: the year's music was not read:",
+                caught instanceof Error ? caught.message : caught
+            );
         }
     }
     return { music: null, reconnect: spotify.length > 0 && !linked, outcome };

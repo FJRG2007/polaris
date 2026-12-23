@@ -21,7 +21,12 @@ vi.mock("@/lib/contact-names", () => ({ nicknamesFor: async () => new Map() }));
 vi.mock("@polaris/db", () => ({
     prisma: {
         yearRecap: { findMany: async () => db.claimed },
-        userProfileStyle: { findUnique: async () => null, findMany: async () => [], upsert: db.upsert, deleteMany: vi.fn() }
+        userProfileStyle: {
+            findUnique: async () => null,
+            findMany: async () => [],
+            upsert: db.upsert,
+            deleteMany: vi.fn()
+        }
     }
 }));
 
@@ -66,7 +71,9 @@ describe("the year's actions", () => {
     it("cannot be gone around: an unearned decoration is refused where a profile is saved", async () => {
         db.claimed = [{ archetype: "voice" }];
         const style = await getProfileStyle("me");
-        await expect(setProfileStyle("me", { ...style, decoration: "recap-builder" })).rejects.toThrow();
+        await expect(
+            setProfileStyle("me", { ...style, decoration: "recap-builder" })
+        ).rejects.toThrow();
         expect(db.upsert).not.toHaveBeenCalled();
     });
 });

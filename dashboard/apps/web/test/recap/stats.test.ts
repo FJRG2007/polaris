@@ -37,7 +37,10 @@ vi.mock("@polaris/db", () => {
             get: (_target, name: string) =>
                 name === "$queryRaw"
                     ? async (strings: TemplateStringsArray, ...values: unknown[]) => {
-                          reads.push({ name: "$queryRaw", args: { sql: strings.join("?"), values } });
+                          reads.push({
+                              name: "$queryRaw",
+                              args: { sql: strings.join("?"), values }
+                          });
                           const sql = strings.join("?") + JSON.stringify(values);
                           for (const [piece, rows] of filled) if (sql.includes(piece)) return rows;
                           return [];
@@ -45,7 +48,10 @@ vi.mock("@polaris/db", () => {
                     : model(name)
         }
     );
-    const sql = (strings: TemplateStringsArray, ...values: unknown[]) => ({ sql: strings.join("?"), values });
+    const sql = (strings: TemplateStringsArray, ...values: unknown[]) => ({
+        sql: strings.join("?"),
+        values
+    });
     return { prisma, Prisma: { sql } };
 });
 
@@ -59,19 +65,33 @@ beforeEach(() => {
 
 describe("one person's year", () => {
     it("is all zeros for somebody who did nothing", async () => {
-        const { stats } = await collectRecapStats("00000000-0000-0000-0000-000000000001", { year: 2026, timeZone: "UTC" });
+        const { stats } = await collectRecapStats("00000000-0000-0000-0000-000000000001", {
+            year: 2026,
+            timeZone: "UTC"
+        });
         expect(stats).toEqual({ ...core.EMPTY_RECAP_STATS, messagesByMonth: Array(12).fill(0) });
         expect(core.recapEligible(stats)).toBe(false);
     });
 
     it("is bounded to the calendar year", async () => {
-        await collectRecapStats("00000000-0000-0000-0000-000000000001", { year: 2026, timeZone: "UTC" });
-        const note = reads.find((read) => read.name === "note.count")!.args as { where: { createdAt: unknown } };
-        expect(note.where.createdAt).toEqual({ gte: new Date("2026-01-01T00:00:00Z"), lt: new Date("2027-01-01T00:00:00Z") });
+        await collectRecapStats("00000000-0000-0000-0000-000000000001", {
+            year: 2026,
+            timeZone: "UTC"
+        });
+        const note = reads.find((read) => read.name === "note.count")!.args as {
+            where: { createdAt: unknown };
+        };
+        expect(note.where.createdAt).toEqual({
+            gte: new Date("2026-01-01T00:00:00Z"),
+            lt: new Date("2027-01-01T00:00:00Z")
+        });
     });
 
     it("never reads what a message says, nor a sealed reaction", async () => {
-        await collectRecapStats("00000000-0000-0000-0000-000000000001", { year: 2026, timeZone: "UTC" });
+        await collectRecapStats("00000000-0000-0000-0000-000000000001", {
+            year: 2026,
+            timeZone: "UTC"
+        });
         await collectInstanceStats(2026);
         const everything = JSON.stringify(reads);
         expect(everything).not.toMatch(/\bbody\b|ciphertext|e2ee|snippet|subject/i);
@@ -86,7 +106,9 @@ const collect = (timeZone = "UTC") => collectRecapStats(ME, { year: 2026, timeZo
 describe("a year with something in it", () => {
     it("begins and ends at the reader's own midnight", async () => {
         await collect("America/New_York");
-        const note = reads.find((read) => read.name === "note.count")!.args as { where: { createdAt: unknown } };
+        const note = reads.find((read) => read.name === "note.count")!.args as {
+            where: { createdAt: unknown };
+        };
         expect(note.where.createdAt).toEqual({
             gte: new Date("2026-01-01T05:00:00Z"),
             lt: new Date("2027-01-01T05:00:00Z")
@@ -117,7 +139,13 @@ describe("a year with something in it", () => {
                 closedYear: 2026,
                 closedSeconds: 7200
             },
-            { ...open, key: "c", name: "Never closed", seconds: 50, lastReportAt: new Date("2027-01-02") },
+            {
+                ...open,
+                key: "c",
+                name: "Never closed",
+                seconds: 50,
+                lastReportAt: new Date("2027-01-02")
+            },
             { ...open, key: "a", name: "Ended", seconds: 100, lastReportAt: new Date("2026-06-01") }
         ]);
         const { stats } = await collect();
@@ -176,7 +204,9 @@ describe("the places and people", () => {
 describe("the instance's year", () => {
     it("counts only people let into a call", async () => {
         await collectInstanceStats(2026);
-        const call = reads.find((read) => JSON.stringify(read.args).includes("MeetingParticipant"))!;
+        const call = reads.find((read) =>
+            JSON.stringify(read.args).includes("MeetingParticipant")
+        )!;
         expect((call.args as { sql: string }).sql).toContain(`"admission" = 'admitted'`);
     });
 });

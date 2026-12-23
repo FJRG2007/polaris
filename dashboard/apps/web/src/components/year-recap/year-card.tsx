@@ -16,7 +16,9 @@ export async function YearCard({ userId }: { userId: string }) {
         <section className="flex min-w-0 flex-col gap-3 rounded-lg border border-border p-4">
             <div className="flex min-w-0 flex-col gap-1">
                 <h2 className="text-sm font-medium">{t("card.title")}</h2>
-                <p className="text-xs text-muted-foreground">{enabled ? t("card.body") : t("optedOut")}</p>
+                <p className="text-xs text-muted-foreground">
+                    {enabled ? t("card.body") : t("optedOut")}
+                </p>
             </div>
             <div className="flex flex-wrap gap-2">
                 {years.map((year) => (
