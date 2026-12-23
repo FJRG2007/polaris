@@ -5,6 +5,7 @@
 
 import { RecapStory } from "./recap-story";
 import { requireUser } from "@/lib/session";
+import { canSendRecap } from "@/lib/recap/sending";
 import { Messages } from "@/components/i18n/messages";
 
 export const dynamic = "force-dynamic";
@@ -14,11 +15,15 @@ export default async function YearPage({
 }: {
     searchParams: Promise<{ year?: string }>;
 }) {
-    await requireUser();
+    const user = await requireUser();
+    const canSend = await canSendRecap(user);
     const asked = Number((await searchParams).year);
     return (
         <Messages namespaces={["year", "chat"]}>
-            <RecapStory year={Number.isInteger(asked) && asked > 0 ? asked : null} />
+            <RecapStory
+                year={Number.isInteger(asked) && asked > 0 ? asked : null}
+                canSend={canSend}
+            />
         </Messages>
     );
 }

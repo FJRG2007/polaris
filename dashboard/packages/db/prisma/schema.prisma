@@ -13733,10 +13733,9 @@ model UserGameTime {
     name         String
     seconds      Int      @default(0)
     lastReportAt DateTime
-    // What `seconds` stood at when the first report of a new year arrived, and
-    // the year that ended there: the year in review reads it after New Year.
-    closedYear    Int?
-    closedSeconds Int?
+    // What `seconds` stood at when each year ended, by year, written by the
+    // first report of a later one: the year in review tells years apart by it.
+    closings     Json     @default("{}")
     createdAt    DateTime @default(now())
 
     user User @relation(fields: [userId], references: [id], onDelete: Cascade)

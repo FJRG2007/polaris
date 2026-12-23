@@ -15,6 +15,7 @@ import { coalescer } from "@/lib/coalesce";
 import { Prisma, prisma } from "@polaris/db";
 import { recapMusic, type MusicAnswer } from "./music";
 import { getSetting, setSetting } from "@/lib/setting-store";
+import { getProfileStyle } from "@/lib/profile-style-service";
 import {
     collectInstanceStats,
     collectRecapStats,
@@ -36,7 +37,8 @@ export interface Recap {
     readonly music: core.RecapMusic | null;
     readonly reconnectSpotify: boolean;
     readonly archetype: core.RecapArchetype;
-    readonly claimed: boolean;
+    /** The type's decoration is on their profile now, not only taken once. */
+    readonly worn: boolean;
 }
 
 export type RecapAnswer =
@@ -95,6 +97,11 @@ function fresh(computedAt: Date, year: number, now: Date): boolean {
     return computedAt.getTime() >= settled || now.getTime() - computedAt.getTime() < FRESH_MS;
 }
 
+async function wears(userId: string, archetype: core.RecapArchetype): Promise<boolean> {
+    const { decoration } = await getProfileStyle(userId);
+    return decoration === core.recapDecorationId(archetype);
+}
+
 export async function recapEnabled(userId: string): Promise<boolean> {
     const row = await prisma.userActivitySettings.findUnique({
         where: { userId },
@@ -149,6 +156,7 @@ export async function recapFor(
                 data: { payload: asJson(kept) }
             });
         }
+        const archetype = row.archetype as core.RecapArchetype;
         return {
             state: "ready",
             recap: {
@@ -156,8 +164,8 @@ export async function recapFor(
                 stats: { ...kept.stats, ...places },
                 music: kept.music,
                 reconnectSpotify: announced && kept.reconnectSpotify,
-                archetype: row.archetype as core.RecapArchetype,
-                claimed: row.claimedAt !== null
+                archetype,
+                worn: await wears(userId, archetype)
             }
         };
     }
@@ -168,10 +176,9 @@ export async function recapFor(
         collectRecapStats(userId, { year, timeZone: core.recapTimeZone(input.timeZone) }),
         musicNow(userId, before, announced, now)
     ]);
-    const claimed = Boolean(row?.claimedAt);
     // A claimed type is kept, or the decoration it unlocked would be taken back.
-    const archetype = claimed
-        ? (row!.archetype as core.RecapArchetype)
+    const archetype = row?.claimedAt
+        ? (row.archetype as core.RecapArchetype)
         : core.recapArchetype(stats);
     const data = {
         version: core.RECAP_VERSION,
@@ -196,7 +203,7 @@ export async function recapFor(
             music: music.music,
             reconnectSpotify: music.reconnectSpotify,
             archetype,
-            claimed
+            worn: await wears(userId, archetype)
         }
     };
 }

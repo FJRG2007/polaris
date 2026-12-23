@@ -10,11 +10,13 @@ const service = {
 const db = { claimed: [] as { archetype: string }[], upsert: vi.fn() };
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
-vi.mock("@polaris/auth", () => ({ can: vi.fn() }));
+const can = vi.fn();
+vi.mock("@polaris/auth", () => ({ can }));
 vi.mock("@/lib/session", () => ({ requireUser: async () => user }));
 vi.mock("@/lib/recap/service", () => service);
 vi.mock("@/lib/chat/access", () => ({ ChatAccessError: class extends Error {} }));
-vi.mock("@/lib/chat/chat-service", () => ({ openDirect: vi.fn() }));
+const openDirect = vi.fn();
+vi.mock("@/lib/chat/chat-service", () => ({ openDirect }));
 vi.mock("@/lib/chat/e2ee/flag", () => ({ chatE2eeState: vi.fn() }));
 vi.mock("@/lib/i18n/locale-service", () => ({ getUserLocale: vi.fn() }));
 vi.mock("@/lib/contact-names", () => ({ nicknamesFor: async () => new Map() }));
@@ -31,6 +33,7 @@ vi.mock("@polaris/db", () => ({
 }));
 
 const actions = await import("@/app/(app)/year/actions");
+const { canSendRecap } = await import("@/lib/recap/sending");
 const { getProfileStyle, setProfileStyle } = await import("@/lib/profile-style-service");
 
 beforeEach(() => {
@@ -56,6 +59,20 @@ describe("the year's actions", () => {
         expect(service.recapFor).not.toHaveBeenCalled();
         expect(service.setRecapEnabled).not.toHaveBeenCalled();
         expect(service.claimRecapDecoration).not.toHaveBeenCalled();
+    });
+
+    it("offer to send a picture exactly to those the send lets through", async () => {
+        const person = "00000000-0000-4000-8000-000000000002";
+        openDirect.mockResolvedValue("dm");
+        can.mockImplementation(async (_id: string, held: string) => held === "chat.use");
+        expect(await canSendRecap(user)).toBe(false);
+        expect(await actions.prepareRecapSendAction(person)).toEqual({ error: null });
+        expect(openDirect).not.toHaveBeenCalled();
+        can.mockResolvedValue(true);
+        expect(await canSendRecap(user)).toBe(true);
+        expect(await actions.prepareRecapSendAction(person)).toMatchObject({ channelId: "dm" });
+        user.viewingAs = { id: "admin" };
+        expect(await canSendRecap(user)).toBe(false);
     });
 
     it("wear a decoration that was unlocked", async () => {

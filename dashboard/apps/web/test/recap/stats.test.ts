@@ -128,33 +128,35 @@ describe("a year with something in it", () => {
         expect(stats.busiestDay).toEqual({ date: "2026-12-31", count: 9 });
     });
 
-    it("keeps a game played again after New Year, at its total when the year closed", async () => {
-        const open = { closedYear: null, closedSeconds: null };
+    it("gives each year the time a game was played in it", async () => {
+        const row = (name: string, seconds: number, from: string, to: string, closings = {}) => ({
+            key: name,
+            name,
+            seconds,
+            createdAt: new Date(from),
+            lastReportAt: new Date(to),
+            closings
+        });
         filled.set("userGameTime.findMany", [
-            {
-                key: "b",
-                name: "Still on",
-                seconds: 9000,
-                lastReportAt: new Date("2027-01-10"),
-                closedYear: 2026,
-                closedSeconds: 7200
-            },
-            {
-                ...open,
-                key: "c",
-                name: "Never closed",
-                seconds: 50,
-                lastReportAt: new Date("2027-01-02")
-            },
-            { ...open, key: "a", name: "Ended", seconds: 100, lastReportAt: new Date("2026-06-01") }
+            row("Always", 9000, "2025-03-01", "2028-01-10", { 2025: 1000, 2026: 7200, 2027: 8000 }),
+            row("Never closed", 50, "2026-05-01", "2027-01-02"),
+            row("Ended", 100, "2026-02-01", "2026-06-01"),
+            row("Began later", 70, "2027-02-01", "2027-03-01"),
+            row("Skipped 2027", 500, "2026-02-01", "2028-02-01", { 2026: 300 })
         ]);
         const { stats } = await collect();
         expect(stats.topGames).toEqual([
-            { name: "Still on", count: 7200 },
+            { name: "Always", count: 6200 },
+            { name: "Skipped 2027", count: 300 },
             { name: "Ended", count: 100 },
             { name: "Never closed", count: 50 }
         ]);
-        expect(stats.gameSeconds).toBe(7350);
+        expect(stats.gameSeconds).toBe(6650);
+        const next = await collectRecapStats(ME, { year: 2027, timeZone: "UTC" });
+        expect(next.stats.topGames).toEqual([
+            { name: "Always", count: 800 },
+            { name: "Began later", count: 70 }
+        ]);
     });
 });
 

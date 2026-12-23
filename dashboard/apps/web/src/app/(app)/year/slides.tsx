@@ -161,18 +161,24 @@ function Receipt({ context, months }: { context: SlideContext; months: readonly 
 function Soundtrack({ src, t }: { src: string; t: SlideContext["t"] }) {
     const audio = useRef<HTMLAudioElement>(null);
     const [on, setOn] = useState(false);
+    const [broken, setBroken] = useState(false);
     useEffect(() => {
         const element = audio.current;
         // A browser may refuse to start sound by itself; the button then does it.
-        element?.play()?.then(
-            () => setOn(true),
-            () => setOn(false)
-        );
+        element?.play()?.catch(() => undefined);
         return () => element?.pause();
     }, []);
+    if (broken) return null;
     return (
         <>
-            <audio ref={audio} src={src} loop />
+            <audio
+                ref={audio}
+                src={src}
+                loop
+                onPlaying={() => setOn(true)}
+                onPause={() => setOn(false)}
+                onError={() => setBroken(true)}
+            />
             <button
                 type="button"
                 className={QUIET}
@@ -181,7 +187,6 @@ function Soundtrack({ src, t }: { src: string; t: SlideContext["t"] }) {
                     if (!element) return;
                     if (on) element.pause();
                     else void element.play()?.catch(() => undefined);
-                    setOn(!on);
                 }}
             >
                 <span className="flex items-center gap-2">

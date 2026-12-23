@@ -78,6 +78,8 @@ const NAMES = {
     topChannels: [{ name: "general", count: 5, kind: "text" }],
     topPeople: [{ id: "a", name: "Ana", count: 3 }]
 };
+const style = { decoration: null as string | null };
+vi.mock("@/lib/profile-style-service", () => ({ getProfileStyle: async () => style }));
 const stats = { collectRecapStats: vi.fn(), recapPlaces: vi.fn(), collectInstanceStats: vi.fn() };
 vi.mock("@/lib/recap/stats", () => stats);
 const recapMusic = vi.fn<(userId: string) => Promise<MusicAnswer>>();
@@ -114,6 +116,7 @@ async function open(now: Date) {
 beforeEach(() => {
     rows.length = 0;
     db.enabled = true;
+    style.decoration = null;
     db.settings.clear();
     stats.collectRecapStats.mockReset().mockResolvedValue({
         stats: { ...core.EMPTY_RECAP_STATS, messages: 9000, ...NAMES },
@@ -218,7 +221,17 @@ describe("the decoration", () => {
         });
         const recap = await open(JANUARY);
         expect(recap.archetype).toBe("connector");
-        expect(recap.claimed).toBe(true);
+    });
+
+    it("is worn only while it is the one on the profile, however it was taken", async () => {
+        await open(DECEMBER);
+        await service.claimRecapDecoration(ME, 2026);
+        expect((await open(DECEMBER)).worn).toBe(false);
+        style.decoration = "recap-connector";
+        expect((await open(DECEMBER)).worn).toBe(true);
+        expect((await open(JANUARY)).worn).toBe(true);
+        style.decoration = "recap-voice";
+        expect((await open(JANUARY)).worn).toBe(false);
     });
 
     it("is not given for a year too quiet, or one never made", async () => {

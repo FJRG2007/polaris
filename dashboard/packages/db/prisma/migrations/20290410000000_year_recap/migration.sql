@@ -18,8 +18,7 @@ ALTER TABLE "YearRecap" ADD CONSTRAINT "YearRecap_userId_fkey"
 
 ALTER TABLE "UserActivitySettings" ADD COLUMN IF NOT EXISTS "yearRecap" BOOLEAN NOT NULL DEFAULT true;
 
-ALTER TABLE "UserGameTime" ADD COLUMN IF NOT EXISTS "closedYear" INTEGER;
-ALTER TABLE "UserGameTime" ADD COLUMN IF NOT EXISTS "closedSeconds" INTEGER;
+ALTER TABLE "UserGameTime" ADD COLUMN IF NOT EXISTS "closings" JSONB NOT NULL DEFAULT '{}';
 
 CREATE INDEX IF NOT EXISTS "ChatMessage_authorId_createdAt_idx" ON "ChatMessage"("authorId", "createdAt");
 DROP INDEX IF EXISTS "ChatMessage_authorId_idx";

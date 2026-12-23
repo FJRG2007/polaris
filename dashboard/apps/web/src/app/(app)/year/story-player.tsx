@@ -131,7 +131,8 @@ export function StoryPlayer({
     if (!slide) return null;
 
     const down = (event: PointerEvent): void => {
-        if ((event.target as Element).closest(INTERACTIVE)) return;
+        if (event.button !== 0 || (event.target as Element).closest(INTERACTIVE)) return;
+        event.currentTarget.setPointerCapture(event.pointerId);
         press.current = { x: event.clientX, time: Date.now() };
         setHeld(true);
     };

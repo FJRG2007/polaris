@@ -17,7 +17,16 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import { ChatPeoplePicker } from "@/app/(app)/chat/chat-people-picker";
 import { notUploadedSaid, sendWithFiles } from "@/app/(app)/chat/send-with-files";
 
-export function ShareDialog({ card, onClose }: { card: CardContent; onClose: () => void }) {
+export function ShareDialog({
+    card,
+    canSend,
+    onClose
+}: {
+    card: CardContent;
+    /** Without it the picture is only downloaded. */
+    canSend: boolean;
+    onClose: () => void;
+}) {
     const t = useTranslations("year");
     const chat = useTranslations("chat");
     const [picture, setPicture] = useState<{ file: File; url: string } | null>(null);
@@ -127,35 +136,39 @@ export function ShareDialog({ card, onClose }: { card: CardContent; onClose: () 
                             </a>
                         </ui.Button>
                     ) : null}
-                    <ChatPeoplePicker
-                        forGroup={false}
-                        picked={recipient}
-                        onChange={(next) => {
-                            setRecipient(next.slice(-1));
-                            setSentTo("");
-                        }}
-                        label={t("share.person")}
-                    />
-                    <div className="flex min-w-0 flex-wrap items-center gap-3">
-                        <ui.Button
-                            size="sm"
-                            aria-disabled={sending || !picture || recipient.length === 0}
-                            onClick={() => void send()}
-                        >
-                            {sending ? (
-                                <Loader2 className="size-4 animate-spin" aria-hidden />
-                            ) : null}
-                            {t("share.send")}
-                        </ui.Button>
-                        {sentTo ? (
-                            <p
-                                role="status"
-                                className="min-w-0 truncate text-sm text-muted-foreground"
-                            >
-                                {t("share.sent", { name: sentTo })}
-                            </p>
-                        ) : null}
-                    </div>
+                    {canSend ? (
+                        <>
+                            <ChatPeoplePicker
+                                forGroup={false}
+                                picked={recipient}
+                                onChange={(next) => {
+                                    setRecipient(next.slice(-1));
+                                    setSentTo("");
+                                }}
+                                label={t("share.person")}
+                            />
+                            <div className="flex min-w-0 flex-wrap items-center gap-3">
+                                <ui.Button
+                                    size="sm"
+                                    aria-disabled={sending || !picture || recipient.length === 0}
+                                    onClick={() => void send()}
+                                >
+                                    {sending ? (
+                                        <Loader2 className="size-4 animate-spin" aria-hidden />
+                                    ) : null}
+                                    {t("share.send")}
+                                </ui.Button>
+                                {sentTo ? (
+                                    <p
+                                        role="status"
+                                        className="min-w-0 truncate text-sm text-muted-foreground"
+                                    >
+                                        {t("share.sent", { name: sentTo })}
+                                    </p>
+                                ) : null}
+                            </div>
+                        </>
+                    ) : null}
                     {error ? (
                         <p role="alert" className="text-sm text-danger">
                             {error}

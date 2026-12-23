@@ -7,6 +7,7 @@ import { StoryPlayer } from "@/app/(app)/year/story-player";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 
+Element.prototype.setPointerCapture = vi.fn();
 afterEach(cleanup);
 
 const recap: Recap = {
@@ -36,7 +37,7 @@ const recap: Recap = {
     },
     reconnectSpotify: false,
     archetype: "connector",
-    claimed: false
+    worn: false
 };
 
 function slidesOf(over: Partial<Parameters<typeof buildSlides>[0]> = {}) {
@@ -78,6 +79,30 @@ describe("the slides of a year", () => {
         expect(artists.className).toContain("truncate");
         expect(artists.className).not.toContain("shrink-0");
         expect(artists.parentElement!.contains(screen.getByText("A song"))).toBe(true);
+    });
+
+    it("say the preview is on only while it is heard, and drop it when it cannot play", () => {
+        vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => undefined);
+        const play = vi
+            .spyOn(HTMLMediaElement.prototype, "play")
+            .mockRejectedValue(new Error("refused"));
+        const track = { ...recap.music!.tracks[0]!, previewUrl: "https://example.test/a.mp3" };
+        const slides = slidesOf({
+            recap: { ...recap, music: { ...recap.music!, tracks: [track] } }
+        });
+        const { container } = render(<>{slides.find((slide) => slide.id === "tracks")!.node}</>);
+        const t = translatorFor("en-US", "year");
+        const audio = container.querySelector("audio")!;
+        fireEvent.click(screen.getByRole("button", { name: t("unmute") }));
+        expect(play).toHaveBeenCalledTimes(2);
+        expect(screen.queryByRole("button", { name: t("mute") })).toBeNull();
+        fireEvent.playing(audio);
+        expect(screen.getByRole("button", { name: t("mute") })).toBeTruthy();
+        fireEvent.pause(audio);
+        expect(screen.getByRole("button", { name: t("unmute") })).toBeTruthy();
+        fireEvent.error(audio);
+        expect(screen.queryByRole("button")).toBeNull();
+        vi.restoreAllMocks();
     });
 
     it("mark a channel with #, and leave a group its own name", () => {

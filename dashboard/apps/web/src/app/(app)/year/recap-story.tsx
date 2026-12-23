@@ -14,7 +14,7 @@ import type { RecapAnswer } from "@/lib/recap/service";
 import { useCallback, useEffect, useState } from "react";
 import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
 
-export function RecapStory({ year }: { year: number | null }) {
+export function RecapStory({ year, canSend }: { year: number | null; canSend: boolean }) {
     const t = useTranslations("year");
     const locale = useLocale();
     const router = useRouter();
@@ -95,7 +95,7 @@ export function RecapStory({ year }: { year: number | null }) {
         recap: core.recapEligible(recap.stats) ? recap : null,
         instance,
         year: recap.year,
-        worn: worn || recap.claimed,
+        worn: worn || recap.worn,
         onOptOut: () => void setEnabled(false),
         onWear: () => {
             setError("");
@@ -126,7 +126,9 @@ export function RecapStory({ year }: { year: number | null }) {
                     progress: (current, total) => t("progress", { current, total })
                 }}
             />
-            {card ? <ShareDialog card={card} onClose={() => setCard(null)} /> : null}
+            {card ? (
+                <ShareDialog card={card} canSend={canSend} onClose={() => setCard(null)} />
+            ) : null}
         </>
     );
 }

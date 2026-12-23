@@ -7,10 +7,10 @@
 
 import { z } from "zod";
 import * as core from "@polaris/core";
-import { can } from "@polaris/auth";
 import { requireUser } from "@/lib/session";
 import { revalidatePath } from "next/cache";
 import { getUserLocale } from "@/lib/i18n/locale-service";
+import { canSendRecap } from "@/lib/recap/sending";
 import { openDirect } from "@/lib/chat/chat-service";
 import { ChatAccessError } from "@/lib/chat/access";
 import * as service from "@/lib/recap/service";
@@ -70,9 +70,7 @@ export type RecapSendAnswer =
 export async function prepareRecapSendAction(input: unknown): Promise<RecapSendAnswer> {
     const user = await requireUser();
     const recipient = z.string().uuid().safeParse(input);
-    if (!recipient.success || user.viewingAs) return { error: null };
-    if (!(await can(user.id, "chat.use")) || !(await can(user.id, "chat.attach")))
-        return { error: null };
+    if (!recipient.success || !(await canSendRecap(user))) return { error: null };
     try {
         const channelId = await openDirect({ id: user.id }, [recipient.data]);
         return { channelId, userId: user.id, e2ee: await chatE2eeState() };

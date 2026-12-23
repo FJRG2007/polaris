@@ -18,7 +18,12 @@ const slides = ["one", "two", "three"].map((id) => ({
     node: <p>{id}</p>
 }));
 
-afterEach(cleanup);
+const capture = vi.fn();
+Element.prototype.setPointerCapture = capture;
+afterEach(() => {
+    cleanup();
+    capture.mockClear();
+});
 
 const key = (name: string) => fireEvent.keyDown(document.body, { key: name });
 const at = () => screen.getByRole("img").getAttribute("aria-label");
@@ -82,6 +87,18 @@ describe("the story", () => {
         tap(chart);
         expect(at()).toBe("1/3");
         tap(chart.parentElement!);
+        expect(at()).toBe("2/3");
+    });
+
+    it("keeps hold of a press that leaves the story, and ignores any other button", () => {
+        render(<StoryPlayer slides={slides} labels={labels} onClose={() => {}} />);
+        const stage = screen.getByText("one").parentElement!.parentElement!;
+        fireEvent.pointerDown(stage, { clientX: 200, pointerId: 7, button: 2 });
+        expect(capture).not.toHaveBeenCalled();
+        fireEvent.pointerDown(stage, { clientX: 200, pointerId: 7 });
+        expect(capture).toHaveBeenCalledWith(7);
+        expect(capture.mock.contexts[0]).toBe(stage);
+        fireEvent.pointerUp(stage, { clientX: -300, pointerId: 7 });
         expect(at()).toBe("2/3");
     });
 

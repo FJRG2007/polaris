@@ -458,7 +458,7 @@ export async function purgeGenericGames(): Promise<{ activities: number }> {
  * session only starts the clock. A clock that went backwards adds nothing either.
  *
  * The first report of a new year also notes what the total was when the old one
- * ended, which the year in review reads once January has begun.
+ * ended, by which the year in review tells years apart (`playtime-years.ts`).
  */
 export async function addPlaytime(
     userId: string,
@@ -477,15 +477,10 @@ export async function addPlaytime(
                 THEN FLOOR(EXTRACT(EPOCH FROM (EXCLUDED."lastReportAt" - "UserGameTime"."lastReportAt")))::int
                 ELSE 0
             END,
-            "closedYear" = CASE
+            "closings" = "UserGameTime"."closings" || CASE
                 WHEN EXTRACT(YEAR FROM EXCLUDED."lastReportAt") > EXTRACT(YEAR FROM "UserGameTime"."lastReportAt")
-                THEN EXTRACT(YEAR FROM "UserGameTime"."lastReportAt")::int
-                ELSE "UserGameTime"."closedYear"
-            END,
-            "closedSeconds" = CASE
-                WHEN EXTRACT(YEAR FROM EXCLUDED."lastReportAt") > EXTRACT(YEAR FROM "UserGameTime"."lastReportAt")
-                THEN "UserGameTime"."seconds"
-                ELSE "UserGameTime"."closedSeconds"
+                THEN jsonb_build_object(EXTRACT(YEAR FROM "UserGameTime"."lastReportAt")::int::text, "UserGameTime"."seconds")
+                ELSE '{}'::jsonb
             END,
             "lastReportAt" = GREATEST(EXCLUDED."lastReportAt", "UserGameTime"."lastReportAt"),
             "name" = EXCLUDED."name"`;

@@ -10,6 +10,7 @@ import * as core from "@polaris/core";
 import { blockedBy } from "@/lib/blocks";
 import { Prisma, prisma } from "@polaris/db";
 import { reachableChannels } from "@/lib/chat/access";
+import { secondsInYear } from "@/lib/presence-activity/playtime-years";
 
 /** How many conversations are looked at to find the top places and people. */
 const CHANNELS_READ = 60;
@@ -246,12 +247,11 @@ async function callStats(userId: string, start: Date, end: Date) {
 }
 
 /**
- * Game time is kept as one running total per game, so only a game first seen
- * this year can be said to have been played this year. One played again after New
- * Year counts what its total was when the year closed (`addPlaytime`, in UTC).
+ * Game time is kept as one running total per game, so a game counts what its
+ * total grew by between the closing totals of last year and this one.
  */
 async function gameStats(userId: string, year: number, played: { gte: Date; lt: Date }) {
-    const { start, end } = core.recapRange(year);
+    const { start } = core.recapRange(year);
     const settings = await prisma.userActivitySettings.findUnique({
         where: { userId },
         select: { games: true, hiddenGames: true }
@@ -260,18 +260,14 @@ async function gameStats(userId: string, year: number, played: { gte: Date; lt: 
     const hidden = new Set(hiddenNames(settings?.hiddenGames));
     const [rows, arcadeGames] = await Promise.all([
         prisma.userGameTime.findMany({
-            where: {
-                userId,
-                createdAt: { gte: start, lt: end },
-                OR: [{ lastReportAt: { lt: end } }, { closedYear: null }, { closedYear: year }]
-            },
+            where: { userId, lastReportAt: { gte: start } },
             select: {
                 key: true,
                 name: true,
                 seconds: true,
                 lastReportAt: true,
-                closedYear: true,
-                closedSeconds: true
+                createdAt: true,
+                closings: true
             },
             orderBy: { seconds: "desc" },
             take: 500
@@ -280,13 +276,7 @@ async function gameStats(userId: string, year: number, played: { gte: Date; lt: 
     ]);
     const shown = rows
         .filter((row) => !hidden.has(row.key.toLowerCase()) && !hidden.has(row.name.toLowerCase()))
-        .map((row) => ({
-            name: row.name,
-            seconds:
-                row.lastReportAt >= end && row.closedYear === year
-                    ? (row.closedSeconds ?? 0)
-                    : row.seconds
-        }))
+        .map((row) => ({ name: row.name, seconds: secondsInYear(row, year) }))
         .filter((row) => row.seconds > 0)
         .sort((a, b) => b.seconds - a.seconds);
     return {
