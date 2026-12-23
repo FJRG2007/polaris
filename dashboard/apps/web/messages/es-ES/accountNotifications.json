@@ -116,6 +116,16 @@
             }
         }
     },
+    "messageRows": {
+        "direct": {
+            "title": "Mensajes directos",
+            "hint": "Mensajes para ti y grupos de hasta 10 personas."
+        },
+        "rooms": {
+            "title": "Canales y grupos grandes",
+            "hint": "Mensajes en canales y grupos de más de 10."
+        }
+    },
     "rules": {
         "muted": "Silencio",
         "inApp": "En la app",

@@ -527,7 +527,7 @@ export interface AppExtension {
      *  chooses which messages go there is not offered. */
     readonly chatRelayReady?: (userId: string) => Promise<boolean>;
 
-    /** Whether a choice the app declared in its manifest (`notificationSettings`)
+    /** Whether a channel the app declared in its manifest (`notificationChannels`)
      *  can be made by this account yet. Absent, every one of its choices can. */
     readonly notificationSettingReady?: (settingId: string, userId: string) => Promise<boolean>;
 
