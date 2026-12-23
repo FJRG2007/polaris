@@ -1,12 +1,10 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-const count = vi.fn<() => Promise<number>>();
-const findUnique = vi.fn(async () => ({ state: "queued" }));
 const findFirst = vi.fn(async () => ({ id: "newest" }));
 const stopServerRun = vi.fn(async () => undefined);
 const finishAgentRun = vi.fn(async () => true);
 let load = 1;
-vi.mock("@polaris/db", () => ({ prisma: { agentRun: { count, findUnique, findFirst } } }));
+vi.mock("@polaris/db", () => ({ prisma: { agentRun: { findFirst } } }));
 vi.mock("@/lib/agents/agent-server-executor", () => ({ stopServerRun }));
 vi.mock("@/lib/agents/agent-run-service", () => ({ finishAgentRun }));
 vi.mock("node:os", () => ({
@@ -16,20 +14,24 @@ vi.mock("node:os", () => ({
     totalmem: () => 32 * 1024 ** 3
 }));
 
-const { admitRun, relieveHost } = await import("@/lib/agents/run-admission");
+const { machineHasRoom, relieveHost } = await import("@/lib/agents/run-admission");
 
-describe("admitRun", () => {
-    beforeEach(() => vi.useFakeTimers());
+describe("machineHasRoom", () => {
+    it("always lets the first run through, however busy the machine", () => {
+        load = 56;
+        expect(machineHasRoom(0)).toBe(true);
+    });
 
-    it("holds a run while the machine is full and starts it when one ends", async () => {
-        const start = vi.fn(async () => undefined);
-        count.mockResolvedValue(4);
-        await admitRun("run", start, vi.fn());
-        await vi.advanceTimersByTimeAsync(60_000);
-        expect(start).not.toHaveBeenCalled();
-        count.mockResolvedValue(0);
-        await vi.advanceTimersByTimeAsync(20_000);
-        expect(start).toHaveBeenCalledTimes(1);
+    it("holds the next run while the machine is busy and lets it through once it is not", () => {
+        load = 14;
+        expect(machineHasRoom(1)).toBe(false);
+        load = 1;
+        expect(machineHasRoom(1)).toBe(true);
+    });
+
+    it("holds a run once the memory budget is spent", () => {
+        load = 1;
+        expect(machineHasRoom(4)).toBe(false);
     });
 });
 

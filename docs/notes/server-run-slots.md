@@ -74,3 +74,12 @@ model budget window or make it read as stuck before it has even started. The
 run-context route (`api/agents/repo/[owner]/[repo]/run-context/route.ts`)
 falls back to the current time for a run that has not started yet, since its
 `startedAt` is still null.
+
+## Machine room
+
+Two runs is the ceiling, not a promise. Before a pass claims a run it asks
+`machineHasRoom` (`lib/agents/run-admission.ts`) whether the machine has the
+memory and the load headroom for one more beside the ones already holding a
+slot; when it has not, the run stays queued in the database and a later pass
+starts it. The first run on an idle queue always goes through. A machine that is
+already drowning is relieved by `relieveHost`, which stops the newest run.

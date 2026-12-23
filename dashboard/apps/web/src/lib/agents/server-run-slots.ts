@@ -13,6 +13,7 @@
 import { prisma } from "@polaris/db";
 import { AGENT_TRIGGERS } from "@polaris/core";
 import { pauseStops, readAgentPause } from "@/lib/agents/agent-pause";
+import { machineHasRoom } from "@/lib/agents/run-admission";
 import { START_TIMEOUT_MS } from "@/lib/agents/session-start-deadline";
 import { finishAgentRun, isRunOpen, issueRunToken } from "@/lib/agents/agent-run-service";
 import {
@@ -113,7 +114,11 @@ async function claimWaiting() {
         await tx.$executeRawUnsafe(
             "SELECT pg_advisory_xact_lock(hashtext('polaris.agents.server-run-slots'))"
         );
-        const free = MAX_SERVER_RUNS - (await tx.agentRun.count({ where: OCCUPYING }));
+        const occupying = await tx.agentRun.count({ where: OCCUPYING });
+        // Under the cap, one more only while the machine has room for it; the
+        // rest keep their place and a later pass starts them.
+        let free = 0;
+        while (occupying + free < MAX_SERVER_RUNS && machineHasRoom(occupying + free)) free += 1;
         if (free <= 0) return [];
         const waiting = await tx.agentRun.findMany({
             where: {

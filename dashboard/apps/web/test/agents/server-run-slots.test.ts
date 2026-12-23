@@ -108,6 +108,8 @@ vi.mock("@/lib/setting-store", () => ({
             : null,
     setSetting: vi.fn()
 }));
+// The machine the suite runs on is not the one being modeled: room is always there.
+vi.mock("@/lib/agents/run-admission", () => ({ machineHasRoom: () => true }));
 vi.mock("@/lib/agents/agent-notices", () => ({ noticeRunFinished: vi.fn(async () => undefined) }));
 vi.mock("@/lib/agents/agent-run-service", async (original) => ({
     ...(await original<typeof import("@/lib/agents/agent-run-service")>()),
