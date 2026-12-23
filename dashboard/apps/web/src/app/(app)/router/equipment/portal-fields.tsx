@@ -2,12 +2,13 @@
 
 /** The captive portal setting of a network, inside the network dialog. Off by default. */
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import * as ui from "@polaris/ui";
 import { Ticket } from "lucide-react";
 import { Field } from "../router-field";
 import { DurationField } from "./duration-field";
 import { NoLimitDialog } from "./no-limit-dialog";
+import { signInAddressAction } from "./portal-actions";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import {
     DEFAULT_PORTAL,
@@ -48,6 +49,21 @@ export function PortalFields({
 }) {
     const t = useTranslations("router");
     const [asking, setAsking] = useState(false);
+    // Undefined while unknown, so nothing is claimed before the answer.
+    const [signIn, setSignIn] = useState<string | null | undefined>(undefined);
+    const accounts = value !== null && takesRegistration(value);
+    useEffect(() => {
+        if (!accounts) return;
+        let live = true;
+        void signInAddressAction()
+            .then((answer) => {
+                if (live && answer && "host" in answer) setSignIn(answer.host);
+            })
+            .catch(() => undefined);
+        return () => {
+            live = false;
+        };
+    }, [accounts]);
     return (
         <>
             <label className="flex min-w-0 items-center gap-2 text-sm font-medium sm:col-span-2">
@@ -133,6 +149,13 @@ export function PortalFields({
                                     }))}
                                 />
                             </Field>
+                            {signIn === undefined ? null : (
+                                <p className="min-w-0 break-words text-xs text-muted-foreground sm:col-span-2">
+                                    {signIn
+                                        ? t("portal.signInAt", { host: signIn })
+                                        : t("portal.signInOff")}
+                                </p>
+                            )}
                             <DurationField
                                 id="net-portal-session"
                                 label={t("portal.session")}

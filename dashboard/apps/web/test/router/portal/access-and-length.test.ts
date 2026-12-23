@@ -11,7 +11,7 @@ import {
     MAX_ROUTER_MINUTES,
     MAX_VALID_DAYS,
     portalSchema,
-    portalSubmitSchema,
+    accountSubmitSchema,
     voucherBatchSchema
 } from "@/lib/router/portal/schema";
 
@@ -92,10 +92,10 @@ describe("what RouterOS is told", () => {
     });
 });
 
-describe("what the portal page posts", () => {
+describe("what the sign-in page posts", () => {
     it("normalizes the email of an account sign-in and keeps the password as typed", () => {
-        const parsed = portalSubmitSchema.parse({
-            ...ref,
+        const parsed = accountSubmitSchema.parse({
+            ticket: "t",
             action: "account",
             email: "  Ana@Example.COM ",
             password: "  Pass Word  "
@@ -104,13 +104,13 @@ describe("what the portal page posts", () => {
     });
 
     it("refuses an empty password, a bad email and a bad second code", () => {
-        const account = { ...ref, action: "account", email: "ana@example.com", password: "x" };
-        expect(portalSubmitSchema.safeParse({ ...account, password: "" }).success).toBe(false);
-        expect(portalSubmitSchema.safeParse({ ...account, email: "ana" }).success).toBe(false);
-        const step = { ...ref, action: "account-code", challenge: "u.1.m", code: "123 456" };
-        expect(portalSubmitSchema.parse(step)).toMatchObject({ code: "123456" });
-        expect(portalSubmitSchema.safeParse({ ...step, code: "12" }).success).toBe(false);
-        expect(portalSubmitSchema.safeParse({ ...step, challenge: "" }).success).toBe(false);
+        const account = { ticket: "t", action: "account", email: "ana@example.com", password: "x" };
+        expect(accountSubmitSchema.safeParse({ ...account, password: "" }).success).toBe(false);
+        expect(accountSubmitSchema.safeParse({ ...account, email: "ana" }).success).toBe(false);
+        const step = { ticket: "t", action: "account-code", challenge: "u.1.m", code: "123 456" };
+        expect(accountSubmitSchema.parse(step)).toMatchObject({ code: "123456" });
+        expect(accountSubmitSchema.safeParse({ ...step, code: "12" }).success).toBe(false);
+        expect(accountSubmitSchema.safeParse({ ...step, challenge: "" }).success).toBe(false);
     });
 });
 

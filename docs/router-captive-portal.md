@@ -37,17 +37,42 @@ and the files and records are written by the same apply flow as the rest of the 
 ## Polaris accounts
 
 "Who can get in" is per network. With "Anyone" the page shows the registration form and, under
-it, the sign-in with an account of this Polaris. With "Only accounts of this Polaris" the
+it, a link to sign in with an account of this Polaris. With "Only accounts of this Polaris" the
 registration form is gone. A code-only network offers neither. An account access is a guest
 record with `userId`.
 
-A device that signed in is let in again with no page. The dashboard's session cookie never
-reaches this plain HTTP address, so the device is recognized by its MAC address: the latest
-record for that MAC on the network must be an account's, not ended and not expired, the terms
-unchanged, the account still allowed to sign in, and the router must list that MAC at the
-address the request came from (`/ip/hotspot/host`). A device that uses a new MAC signs in
-again. "Log out" on the router's status page leads back to the portal, which lets a remembered
-device in again; ending the access from Guests is what stops it.
+A password or second factor never crosses the guest network unencrypted. The HTTP page holds no
+account field and its handler rejects account posts. The flow:
+
+1. The HTTP page asks the router which device is at the requesting address
+   (`/ip/hotspot/host`) and links to `https://<public domain>/api/router/portal/account` with a
+   signed 10 minute ticket naming the network and that device. The walled garden accepts that
+   one host on TCP 443 (`dst-host`, comment `polaris:hs:<id>:signin`); the record is written by
+   the apply flow and, when missing or stale, when the link is made.
+2. The HTTPS page takes email, password and second factor. A visitor already signed in to
+   Polaris in that browser is not asked (with terms of use, one button accepts them). The
+   captive-portal sheet of a phone usually has no cookies, so it shows the form there.
+3. It moves the browser back to the HTTP portal with a signed grant: 2 minutes, one use, and
+   only for the device the router reports at the address presenting it.
+
+The public domain is the first one the dashboard answers on, served by the edge's dashboard
+router (priority 50) with its certificate. With none, no account sign-in is offered: an
+accounts-only network says so on the page and in the network dialog, and codes keep working.
+
+Why not point that domain at Polaris's address on the guest network with a router DNS record:
+RouterOS static DNS applies to every client of the router, not one network, so the other
+networks would reach the dashboard through the guest VLAN and lose it (that address answers
+only the portal). So guests reach the domain the way the internet does. This needs the domain
+to open from the guest network: a proxied or tunneled domain does; a plain port forward needs
+the router's hairpin NAT, which Polaris does not configure.
+
+A device that signed in is let in again with no page: the latest record for its MAC on the
+network must be an account's, with the MAC reported by the router at sign-in (records from
+before this have none), not ended and not expired, the terms unchanged, the account still
+allowed to sign in, and the router must list that MAC at the address the request came from.
+Anyone admitted on the device after it (guest, code or another account) ends the earlier
+account access for good. "Log out" on the router's status page leads back to the portal, which
+lets a remembered device in again; ending the access from Guests is what stops it.
 
 The router holds only users in use. Vouchers and guests live in Polaris
 (`RouterPortalVoucher`, `RouterPortalGuest`).
@@ -95,7 +120,9 @@ at most once in five minutes.
 - RouterOS 7.9 or later (creating a file over REST). Older versions refuse the apply, and the
   router is left as it was.
 - The Hotspot login is plain HTTP on the guest network, as the platform's own captive portals
-  are. A code or a registration password crosses the guest LAN in clear.
+  are. A code and the random per-guest router password cross the guest LAN in clear; a Polaris
+  password or second factor does not.
+- The account flow has not been exercised on a real router.
 - A voucher's time limit is online time (`limit-uptime`), not a countdown from first use;
   its validity (`expiresAt`) is the window in which it can be entered and used.
 - HTTPS-only first requests and captive-portal detection by phones depend on the Hotspot's

@@ -5,7 +5,12 @@
 
 import { describe, expect, it } from "vitest";
 import { portalSchema } from "@/lib/router/portal/schema";
-import { renderPortalPage, type PortalPageInput } from "@/lib/router/portal/pages";
+import {
+    renderPortalPage,
+    renderSignInPage,
+    type PortalPageInput,
+    type SignInPageInput
+} from "@/lib/router/portal/pages";
 
 const base = (config: object, extra: Partial<PortalPageInput> = {}): PortalPageInput => ({
     language: "en-US",
@@ -18,6 +23,17 @@ const base = (config: object, extra: Partial<PortalPageInput> = {}): PortalPageI
     ...extra
 });
 
+const signIn = (config: object, extra: Partial<SignInPageInput> = {}) =>
+    renderSignInPage({
+        language: "en-US",
+        name: "Guests",
+        config: portalSchema.parse({ mode: "both", ...config }),
+        ticket: "ticket.signed",
+        problem: null,
+        ...extra
+    });
+const link = "https://polaris.example.com/api/router/portal/account?t=ticket.signed";
+
 const names = (html: string) => [...html.matchAll(/<input[^>]* name="([^"]+)"/g)].map((m) => m[1]);
 
 describe("anyone", () => {
@@ -29,27 +45,23 @@ describe("anyone", () => {
         expect(html).toContain("Have an access code?");
     });
 
-    it("offers the account sign-in as the other way in", () => {
-        const html = renderPortalPage(base({ terms: "Be kind" }));
+    it("links to the HTTPS sign-in as the other way in", () => {
+        const html = renderPortalPage(base({ terms: "Be kind" }, { signInUrl: link }));
         expect(html).toContain('name="action" value="register"');
-        expect(html).toContain('name="action" value="account"');
         expect(html).toContain("Sign in with your Polaris account");
+        expect(html).toContain(`href="${link}"`);
         expect(html.split('<p class="or">or</p>')).toHaveLength(3);
-        // The terms are read once; each form has its own box to accept them.
-        expect(html.split('class="terms"')).toHaveLength(2);
-        expect(html.split('name="accept"')).toHaveLength(3);
         expect(html).not.toContain("No account yet?");
     });
 
-    it("leaves only the second step once an account's password was right", () => {
-        const html = renderPortalPage(base({}, { challenge: "u1.123.abc" }));
-        expect(html).toContain('value="account-code"');
-        expect(html).not.toContain('value="register"');
-        expect(html).not.toContain('value="voucher"');
+    it("says nothing about accounts when there is no secure page to offer", () => {
+        const html = renderPortalPage(base({}));
+        expect(html).not.toContain("account");
     });
 
     it("has no account sign-in on a code-only network", () => {
-        expect(renderPortalPage(base({ mode: "voucher" }))).not.toContain('type="password"');
+        const html = renderPortalPage(base({ mode: "voucher" }, { signInUrl: link }));
+        expect(html).not.toContain(link);
     });
 
     it("is what a setting made before the choice existed renders", () => {
@@ -59,75 +71,69 @@ describe("anyone", () => {
     });
 });
 
-describe("accounts", () => {
-    const html = renderPortalPage(base({ access: "accounts" }));
+describe("the guest network page", () => {
+    it("never holds a password, a second factor or an account post, in any setting", () => {
+        for (const access of ["anyone", "accounts"])
+            for (const mode of ["register", "voucher", "both"])
+                for (const signInUrl of [link, null]) {
+                    const html = renderPortalPage(base({ access, mode }, { signInUrl }));
+                    expect(html).not.toContain('type="password"');
+                    expect(html).not.toMatch(/value="(account|account-code|session)"/);
+                    expect(html).not.toContain('name="challenge"');
+                }
+    });
 
-    it("replaces the registration with a sign-in by email and password", () => {
-        expect(html).toContain('name="action" value="account"');
-        expect(html).toContain('type="email"');
-        expect(html).toContain('type="password"');
-        expect(html).toContain("Sign in with your Polaris account");
+    it("says accounts are not available when an accounts-only network has no secure page", () => {
+        const html = renderPortalPage(base({ access: "accounts" }));
+        expect(html).toContain("Account sign-in is not available on this network");
+        expect(html).toContain('value="voucher"');
         expect(names(html)).not.toContain("contact");
-        expect(names(html)).not.toContain("name");
     });
+});
 
-    it("says to use the password, since passkeys cannot work here", () => {
+describe("the HTTPS sign-in page", () => {
+    const html = signIn({ access: "accounts" });
+
+    it("asks for email and password and carries the ticket, not the device", () => {
+        expect(html).toContain('name="action" value="account"');
+        expect(html).toContain('name="ticket" value="ticket.signed"');
+        expect(html).toContain('type="password"');
+        expect(names(html)).not.toContain("mac");
         expect(html).toMatch(/Passkeys do not work on this page, so use your password/);
-    });
-
-    it("keeps access codes working beside it", () => {
-        expect(html).toContain('name="action" value="voucher"');
-        expect(html).toContain('<p class="or">or</p>');
-    });
-
-    it("has no script, no outside request and no autofill of the password", () => {
-        expect(html).not.toMatch(/<script|https?:\/\/(?!www\.w3\.org)/);
-        expect(html).not.toContain('value="right horse"');
+        expect(html).not.toMatch(/<script|http:\/\/(?!www\.w3\.org)/);
     });
 
     it("gives back the email typed, escaped, and never the password", () => {
-        const again = renderPortalPage(
-            base({ access: "accounts" }, { problem: "account", typed: { email: '"><b>x</b>' } })
-        );
+        const again = signIn({}, { problem: "account", email: '"><b>x</b>' });
         expect(again).toContain("&quot;&gt;&lt;b&gt;x&lt;/b&gt;");
         expect(again).toContain("Those details did not work. Check them and try again.");
         expect(again).not.toMatch(/name="password"[^>]*value=/);
     });
 
     it("shows the terms with the accept box", () => {
-        const withTerms = renderPortalPage(base({ access: "accounts", terms: "Be kind" }));
+        const withTerms = signIn({ terms: "Be kind" });
         expect(withTerms).toContain('name="accept"');
         expect(withTerms).toContain("Be kind");
     });
 
-    it("is the second step alone once a challenge is held: a code field, the challenge, no codes form", () => {
-        const step = renderPortalPage(
-            base({ access: "accounts", terms: "Be kind" }, { challenge: "u1.123.abc_-" })
-        );
+    it("is the second step alone once a challenge is held", () => {
+        const step = signIn({ terms: "Be kind" }, { challenge: "u1.123.abc_-", problem: "code" });
         expect(step).toContain('name="action" value="account-code"');
         expect(step).toContain('name="challenge" value="u1.123.abc_-"');
-        expect(step).toContain("authenticator");
+        expect(step).toContain("That code did not work. Try again.");
         expect(step).not.toContain('type="password"');
-        expect(step).not.toContain('value="voucher"');
         expect(step).toContain('name="accept" value="on"');
     });
 
-    it("shows a wrong code on the second step", () => {
-        const step = renderPortalPage(
-            base({ access: "accounts" }, { challenge: "u1.123.abc", problem: "code" })
-        );
-        expect(step).toContain("That code did not work. Try again.");
-        expect(step).toContain('value="account-code"');
-    });
-
-    it("is not offered by a code-only network", () => {
-        const only = renderPortalPage(base({ mode: "voucher", access: "accounts" }));
-        expect(only).not.toContain('type="password"');
-        expect(only).toContain('value="voucher"');
+    it("asks no password of somebody already signed in", () => {
+        const known = signIn({ terms: "Be kind" }, { signedIn: "Ana <Lopez>" });
+        expect(known).toContain('name="action" value="session"');
+        expect(known).toContain("Ana &lt;Lopez&gt;");
+        expect(known).not.toContain('type="password"');
     });
 
     it("reads in Spanish", () => {
-        const es = renderPortalPage(base({ access: "accounts" }, { language: "es-ES" }));
+        const es = signIn({}, { language: "es-ES" });
         expect(es).toContain("Entra con tu cuenta de Polaris");
         expect(es).toContain("Contraseña");
         expect(es).toContain('lang="es"');

@@ -1342,6 +1342,8 @@
             "anyone": "Guests give a name and email or phone, or sign in with their account.",
             "accounts": "Everyone signs in with their account: email, password, and a code if asked. Passkeys do not work there. A device already signed in gets back on unasked."
         },
+        "signInAt": "Accounts sign in at https://{host}. It must open from this Wi-Fi.",
+        "signInOff": "Account sign-in is off: Polaris has no public domain. Add one in Admin > Domains.",
         "sessionNoEnd": "No end: whoever registers stays online until you remove them.",
         "custom": {
             "option": "Custom length",

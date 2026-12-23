@@ -24,18 +24,32 @@ import {
     takesRegistration,
     takesVouchers,
     voucherBatchSchema,
+    type AccountSubmit,
     type PortalConfig,
     type PortalSubmit
 } from "./schema";
 import {
     hotspotUser,
     loginRedirect,
+    PORTAL_PATH,
     portalNames,
     readSessions,
+    SIGN_IN_PATH,
+    signInRecord,
     USER_COMMENT,
     type PortalSession
 } from "./hotspot";
+import { OWNED_PREFIX } from "../equipment/reconcile";
 import { signInAccount, type AccountDeps } from "./account-sign-in";
+import {
+    GRANT_MS,
+    openGrant,
+    openTicket,
+    sealGrant,
+    sealTicket,
+    TICKET_MS,
+    type PortalTicket
+} from "./tokens";
 import {
     redeemable,
     slotVouchers,
@@ -122,10 +136,41 @@ async function addUser(router: RouterOs, fields: Record<string, string>): Promis
     }
 }
 
+const accountDeps = async (deps?: AccountDeps): Promise<AccountDeps> =>
+    deps ?? (await import("./account-deps")).realAccountDeps();
+
+/** The device the router reports at the address a request came from, or "". */
+async function deviceAt(target: PortalTarget, address: string): Promise<string> {
+    if (!address) return "";
+    const hosts = await target.router.list("/ip/hotspot/host");
+    const host = hosts.find((one) => one.address === address || one["to-address"] === address);
+    return normalizeMac(host?.["mac-address"] ?? "");
+}
+
+/**
+ * Ends the remembered account access of a device, for good: somebody was admitted
+ * on it after. Only ever for a MAC the router itself reported.
+ */
+async function supersede(target: PortalTarget, mac: string, keep: string, now: Date) {
+    if (!mac) return;
+    await prisma.routerPortalGuest.updateMany({
+        where: {
+            routerId: target.routerId,
+            networkId: target.network.id,
+            mac,
+            userId: { not: null },
+            revokedAt: null,
+            id: { not: keep }
+        },
+        data: { revokedAt: now }
+    });
+}
+
 /** Lets in the guest who entered a valid code: the browser is sent to the Hotspot to log in. */
 export async function redeemVoucher(
     input: Extract<PortalSubmit, { action: "voucher" }>,
-    now: Date = new Date()
+    now: Date = new Date(),
+    address = ""
 ): Promise<string> {
     const target = await portalTarget(input.r, input.n);
     if (!target) throw new PortalRefusal("gone");
@@ -157,6 +202,7 @@ export async function redeemVoucher(
         await prisma.routerPortalVoucher
             .update({ where: { id: row.id }, data: { firstUsedAt: now } })
             .catch(() => undefined);
+    await supersede(target, await deviceAt(target, address).catch(() => ""), "", now);
     return loginRedirect(target.network.gateway, { name: row.code, password: "" }, input.dst);
 }
 
@@ -171,6 +217,8 @@ interface Admission {
     readonly contact: string;
     readonly userId: string | null;
     readonly mac: string;
+    /** The router itself reported this MAC at the address the guest asked from. */
+    readonly macSeen: boolean;
     readonly dst: string;
 }
 
@@ -208,24 +256,28 @@ async function admitGuest(target: PortalTarget, who: Admission, now: Date): Prom
             contact: who.contact,
             userId: who.userId,
             mac: who.mac,
+            macSeen: who.macSeen,
             termsHash: termsHash(target.config.terms),
             acceptedTermsAt: now,
             expiresAt: minutes === null ? null : new Date(now.getTime() + minutes * 60_000)
         }
     });
+    if (who.macSeen) await supersede(target, who.mac, id, now);
     return loginRedirect(target.network.gateway, user, who.dst);
 }
 
 /** Registers a guest and sends the browser to the Hotspot to log in with the user made for them. */
 export async function registerGuest(
     input: Extract<PortalSubmit, { action: "register" }>,
-    now: Date = new Date()
+    now: Date = new Date(),
+    address = ""
 ): Promise<string> {
     const target = await portalTarget(input.r, input.n);
     if (!target) throw new PortalRefusal("gone");
     if (!takesRegistration(target.config) || takesAccounts(target.config))
         throw new PortalRefusal("mode");
     if (target.config.terms !== "" && input.accept !== "on") throw new PortalRefusal("terms");
+    const seen = await deviceAt(target, address).catch(() => "");
     return admitGuest(
         target,
         {
@@ -233,11 +285,88 @@ export async function registerGuest(
             contactKind: input.contact.kind,
             contact: input.contact.value,
             userId: null,
-            mac: input.mac,
+            mac: seen || input.mac,
+            macSeen: seen !== "",
             dst: input.dst
         },
         now
     );
+}
+
+/** Adds the sign-in page to the walled garden where the router does not have it yet. */
+async function allowSignIn(target: PortalTarget, host: string): Promise<boolean> {
+    const record = signInRecord(target.network.id, host);
+    const comment = `${OWNED_PREFIX}${record.key}`;
+    try {
+        // Written here as well as by the apply flow, so a network applied before this
+        // existed, or before the domain changed, needs nothing from anybody.
+        const rows = await target.router.list(record.menu);
+        const found = rows.find((one) => one.comment === comment);
+        if (!found) await target.router.add(record.menu, { ...record.fields, comment });
+        else if (found["dst-host"] !== host && found[".id"])
+            await target.router.set(record.menu, found[".id"], { "dst-host": host });
+        return true;
+    } catch (error) {
+        console.error("polaris: the portal sign-in page could not be opened to guests:", error);
+        return false;
+    }
+}
+
+/**
+ * The HTTPS address the guest at `address` signs in at, or null when there is
+ * none to offer: no public domain, or a router that does not report the device.
+ */
+export async function signInLink(
+    ref: { readonly r: string; readonly n: string },
+    guest: { readonly address: string; readonly dst: string },
+    deps?: AccountDeps
+): Promise<string | null> {
+    try {
+        const target = await portalTarget(ref.r, ref.n);
+        if (!target || !takesRegistration(target.config)) return null;
+        const host = await (await import("./sign-in-host")).signInHost();
+        if (!host) return null;
+        const mac = await deviceAt(target, guest.address);
+        if (!mac || !(await allowSignIn(target, host))) return null;
+        const real = await accountDeps(deps);
+        const ticket = sealTicket(real.secret(), {
+            r: ref.r,
+            n: ref.n,
+            mac,
+            dst: guest.dst,
+            exp: real.now() + TICKET_MS
+        });
+        return `https://${host}${SIGN_IN_PATH}?t=${ticket}`;
+    } catch (error) {
+        console.error("polaris: the portal sign-in link could not be made:", error);
+        return null;
+    }
+}
+
+/** What a sign-in link was made for, or null when it is forged or old. */
+export async function readTicket(token: string, deps?: AccountDeps): Promise<PortalTicket | null> {
+    const real = await accountDeps(deps);
+    return openTicket(real.secret(), token, real.now());
+}
+
+/** Back to the guest network, carrying the proof that this account signed in. */
+export async function grantReturn(
+    ticket: PortalTicket,
+    userId: string,
+    deps?: AccountDeps
+): Promise<string> {
+    const target = await portalTarget(ticket.r, ticket.n);
+    if (!target) throw new PortalRefusal("gone");
+    if (!takesRegistration(target.config)) throw new PortalRefusal("mode");
+    const real = await accountDeps(deps);
+    const grant = sealGrant(real.secret(), {
+        ...ticket,
+        user: userId,
+        terms: termsHash(target.config.terms),
+        exp: real.now() + GRANT_MS
+    });
+    const query = new URLSearchParams({ r: ticket.r, n: ticket.n, g: grant });
+    return `http://${target.leg}${PORTAL_PATH}?${query.toString()}`;
 }
 
 export type AccountEntry =
@@ -245,39 +374,67 @@ export type AccountEntry =
     | { readonly kind: "code"; readonly challenge: string };
 
 /**
- * Signing in at a portal with an account of this Polaris, whether the network
- * asks for one or only offers it: the account proves itself, then gets the same
- * Hotspot login a registration gets, tied to the account. `deps` is replaced in tests; nothing here opens a
- * dashboard session.
+ * The HTTPS half of signing in with an account of this Polaris: the account
+ * proves itself and gets a way back to the guest network. `deps` is replaced in
+ * tests; nothing here opens a dashboard session.
  */
 export async function enterWithAccount(
-    input: Extract<PortalSubmit, { action: "account" | "account-code" }>,
-    deps?: AccountDeps,
-    now: Date = new Date()
+    input: Exclude<AccountSubmit, { action: "session" }>,
+    ticket: PortalTicket,
+    deps?: AccountDeps
 ): Promise<AccountEntry> {
-    const target = await portalTarget(input.r, input.n);
+    const target = await portalTarget(ticket.r, ticket.n);
     if (!target) throw new PortalRefusal("gone");
     if (!takesRegistration(target.config)) throw new PortalRefusal("mode");
     if (target.config.terms !== "" && input.accept !== "on") throw new PortalRefusal("terms");
-    const real = deps ?? (await import("./account-deps")).realAccountDeps();
-    const outcome = await signInAccount(input, { r: input.r, n: input.n }, real);
+    const real = await accountDeps(deps);
+    const outcome = await signInAccount(input, { r: ticket.r, n: ticket.n }, real);
     if (outcome.kind === "limited") throw new PortalRefusal("limited");
     if (outcome.kind === "badCode") throw new PortalRefusal("code");
     if (outcome.kind === "refused") throw new PortalRefusal("account");
     if (outcome.kind === "code") return { kind: "code", challenge: outcome.challenge };
-    const to = await admitGuest(
+    return { kind: "redirect", to: await grantReturn(ticket, outcome.user.id, real) };
+}
+
+/**
+ * The guest-network half: a grant, presented once, by the device it names. Makes
+ * the Hotspot login a registration gets, tied to the account.
+ */
+export async function admitGrant(
+    ref: { readonly r: string; readonly n: string },
+    token: string,
+    address: string,
+    deps?: AccountDeps,
+    now: Date = new Date()
+): Promise<string> {
+    const target = await portalTarget(ref.r, ref.n);
+    if (!target) throw new PortalRefusal("gone");
+    if (!takesRegistration(target.config)) throw new PortalRefusal("mode");
+    const real = await accountDeps(deps);
+    const grant = openGrant(real.secret(), token, real.now());
+    if (!grant || grant.r !== ref.r || grant.n !== ref.n) throw new PortalRefusal("account");
+    if (grant.terms !== termsHash(target.config.terms)) throw new PortalRefusal("terms");
+    const mac = await deviceAt(target, address).catch(() => {
+        throw new PortalRefusal("router");
+    });
+    if (mac !== grant.mac) throw new PortalRefusal("account");
+    const account = await real.byId(grant.user);
+    if (!account || account.bannedAt !== null) throw new PortalRefusal("account");
+    const once = `portal:grant:${createHash("sha256").update(token).digest("hex").slice(0, 32)}`;
+    if (!(await real.allow(once, 1, GRANT_MS))) throw new PortalRefusal("account");
+    return admitGuest(
         target,
         {
-            name: outcome.user.name,
+            name: account.name,
             contactKind: "account",
-            contact: outcome.user.email,
-            userId: outcome.user.id,
-            mac: input.mac,
-            dst: input.dst
+            contact: account.email,
+            userId: account.id,
+            mac,
+            macSeen: true,
+            dst: grant.dst
         },
         now
     );
-    return { kind: "redirect", to };
 }
 
 const REMEMBERED_ATTEMPTS = { limit: 6, windowMs: 600_000 } as const;
@@ -297,7 +454,7 @@ async function routerSees(target: PortalTarget, mac: string, address: string): P
 
 /**
  * Lets a device that already signed in with an account straight back in: the
- * login redirect, or null when the page has to ask. The portal is plain HTTP, so
+ * login redirect, or null when the page has to ask. This page is plain HTTP, so
  * no session cookie reaches it; what is remembered is the device's last access on
  * this network, while it is still good and its account still may sign in.
  */
@@ -316,7 +473,8 @@ export async function rememberedEntry(
             where: { routerId: ref.r, networkId: ref.n, mac: device.mac },
             orderBy: { createdAt: "desc" }
         });
-        if (!row?.userId || userIsDead(row, now)) return null;
+        // A record whose MAC only the form vouched for never lets anybody in.
+        if (!row?.userId || !row.macSeen || userIsDead(row, now)) return null;
         // New terms have to be read and accepted again.
         if (target.config.terms !== "" && row.termsHash !== termsHash(target.config.terms))
             return null;

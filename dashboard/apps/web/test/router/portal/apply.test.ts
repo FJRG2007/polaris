@@ -5,7 +5,7 @@
  * Recorded replies only; no hardware.
  */
 
-import { describe, expect, it } from "vitest";
+import { vi, describe, expect, it } from "vitest";
 import * as fx from "../equipment/fixtures/replay";
 import { RouterOs } from "@/lib/router/equipment/routeros";
 import { networkPlanSchema } from "@/lib/router/equipment/networks";
@@ -64,6 +64,9 @@ function routerWith(files: Record<string, string>[] = []) {
 
 const label = (request: { method: string; url: string }) =>
     `${request.method} ${request.url.replace(/^.*\/rest/, "")}`;
+
+// The domain the dashboard answers on is read from settings; not what is under test.
+vi.mock("@/lib/router/portal/sign-in-host", () => ({ signInHost: async () => null }));
 
 describe("applying a portal network", () => {
     it("writes the login pages, then the Hotspot under the undo job, then confirms", async () => {

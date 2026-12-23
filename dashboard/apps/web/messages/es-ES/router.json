@@ -1342,6 +1342,8 @@
             "anyone": "El invitado da nombre y correo o teléfono, o entra con su cuenta.",
             "accounts": "Todos entran con su cuenta: correo, contraseña y código si se pide. Las llaves de acceso no sirven ahí. Un equipo que ya entró vuelve sin preguntar."
         },
+        "signInAt": "Las cuentas entran en https://{host}. Debe abrirse desde esta Wi-Fi.",
+        "signInOff": "Entrar con cuenta está apagado: falta un dominio público. Añádelo en Admin > Dominios.",
         "sessionNoEnd": "Sin final: quien se registra sigue conectado hasta que lo quites.",
         "custom": {
             "option": "Duración exacta",

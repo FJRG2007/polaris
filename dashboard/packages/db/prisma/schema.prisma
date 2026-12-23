@@ -24101,6 +24101,9 @@ model RouterPortalGuest {
     contactKind     String
     contact         String
     mac             String    @default("")
+    // The router reported this MAC at the address the guest asked from; only
+    // such a record lets the device back in unasked.
+    macSeen         Boolean   @default(false)
     termsHash       String    @default("")
     acceptedTermsAt DateTime  @default(now())
     // Null is no end: the guest stays online until removed by hand.

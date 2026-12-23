@@ -15,7 +15,7 @@ const state = vi.hoisted(() => ({
     view: true,
     access: "anyone",
     remembered: null as string | null,
-    account: "in" as "in" | "code"
+    grants: [] as unknown[]
 }));
 
 vi.mock("@/lib/rate-limit-service", () => ({
@@ -54,12 +54,11 @@ vi.mock("@/lib/router/portal/service", () => {
             if (state.refusal) throw new PortalRefusal(state.refusal);
             return "http://10.99.20.1/login?username=ABCDEFGHJK&password=";
         },
-        enterWithAccount: async (input: unknown) => {
-            state.redeemed.push(input);
+        signInLink: async () => "https://polaris.example.com/api/router/portal/account?t=x.y",
+        admitGrant: async (_ref: unknown, token: string, address: string) => {
+            state.grants.push({ token, address });
             if (state.refusal) throw new PortalRefusal(state.refusal);
-            return state.account === "code"
-                ? { kind: "code", challenge: "u1.1.mac" }
-                : { kind: "redirect", to: "http://10.99.20.1/login?username=g-1&password=x" };
+            return "http://10.99.20.1/login?username=g-1&password=x";
         },
         registerGuest: async (input: unknown) => {
             state.redeemed.push(input);
@@ -93,7 +92,7 @@ beforeEach(() => {
     state.refusal = null;
     state.view = true;
     state.access = "anyone";
-    state.account = "in";
+    state.grants.length = 0;
     state.remembered = null;
 });
 
@@ -242,70 +241,45 @@ describe("a failing router", () => {
     });
 });
 
-describe("an account", () => {
-    const fields = { action: "account", email: " Ana@Example.com ", password: "right horse" };
+describe("an account, on plain HTTP", () => {
     beforeEach(() => {
         state.access = "accounts";
     });
 
-    it("sends the browser to the router's login, with the email normalized", async () => {
-        const answer = await post(fields);
+    it("takes no password and no second factor", async () => {
+        for (const fields of [
+            { action: "account", email: "ana@example.com", password: "right horse" },
+            { action: "account-code", challenge: "u1.1.mac", code: "000000" },
+            { action: "session" }
+        ]) {
+            const answer = await post(fields);
+            expect(answer.status).toBe(404);
+        }
+        expect(state.redeemed).toHaveLength(0);
+    });
+
+    it("renders a link to the HTTPS page and no credential field", async () => {
+        const answer = await route.GET(
+            new Request(`http://x/guest-portal?r=${ROUTER}&n=guest1`, { headers: headers() })
+        );
+        const page = await answer.text();
+        expect(page).toContain('href="https://polaris.example.com/api/router/portal/account?t=x.y"');
+        expect(page).not.toContain('type="password"');
+    });
+
+    it("takes a grant back from the address that presents it", async () => {
+        const get = () =>
+            route.GET(
+                new Request(`http://x/guest-portal?r=${ROUTER}&n=guest1&g=a.b`, {
+                    headers: headers()
+                })
+            );
+        const answer = await get();
         expect(answer.status).toBe(303);
-        expect(answer.headers.get("location")).toContain("/login?");
-        expect(state.redeemed[0]).toMatchObject({ email: "ana@example.com", password: "right horse" });
-    });
-
-    it("answers a second step, holding the challenge, when the account has a second factor", async () => {
-        state.account = "code";
-        const answer = await post(fields);
-        expect(answer.status).toBe(200);
-        const page = await answer.text();
-        expect(page).toContain('name="challenge" value="u1.1.mac"');
-        expect(page).not.toContain("right horse");
-    });
-
-    it("answers every refusal with one page and one sentence, and never the password", async () => {
+        expect(state.grants).toEqual([{ token: "a.b", address: "10.99.20.50" }]);
         state.refusal = "account";
-        const answer = await post(fields);
-        expect(answer.status).toBe(400);
-        const page = await answer.text();
-        expect(page).toContain("Those details did not work");
-        expect(page).not.toContain("right horse");
-        expect(page).toContain('value=" Ana@Example.com "');
-    });
-
-    it("stays on the second step with a wrong code, and says so", async () => {
-        state.refusal = "code";
-        const answer = await post({
-            action: "account-code",
-            challenge: "u1.1.mac",
-            code: "000000"
-        });
-        const page = await answer.text();
-        expect(answer.status).toBe(400);
-        expect(page).toContain("That code did not work");
-        expect(page).toContain('name="challenge" value="u1.1.mac"');
-    });
-
-    it("says to wait when the account's own tries run out", async () => {
-        state.refusal = "limited";
-        const answer = await post(fields);
-        expect(answer.status).toBe(429);
-        expect(await answer.text()).toContain("Too many tries");
-    });
-
-    it("limits one address's sign-ins, wrong or right", async () => {
-        state.refusal = "account";
-        const statuses: number[] = [];
-        for (let attempt = 0; attempt < 12; attempt += 1) statuses.push((await post(fields)).status);
-        expect(statuses.slice(0, 10)).toEqual(Array(10).fill(400));
-        expect(statuses.slice(10)).toEqual([429, 429]);
-        expect(state.redeemed).toHaveLength(10);
-    });
-
-    it("answers a malformed sign-in with the same sentence", async () => {
-        const answer = await post({ action: "account", email: "nope", password: "" });
-        expect(answer.status).toBe(400);
-        expect(await answer.text()).toContain("Those details did not work");
+        const refused = await get();
+        expect(refused.status).toBe(400);
+        expect(await refused.text()).toContain("This page has expired");
     });
 });
