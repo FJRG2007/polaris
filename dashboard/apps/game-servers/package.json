@@ -1,6 +1,6 @@
 {
     "name": "@polaris-app/game-servers",
-    "version": "0.1.6",
+    "version": "0.1.7",
     "private": true,
     "type": "module",
     "description": "Game servers: Minecraft, ARK and FiveM servers, their players, worlds and settings. An installable Polaris app.",
@@ -174,9 +174,87 @@
             "keywords": [],
             "permissionDefs": [],
             "automationSteps": [],
-            "notificationKinds": [],
-            "notificationSettings": {
-                "$ref": "manifest/catalog/notificationSettings.json"
+            "notificationKinds": [
+                {
+                    "id": "game-servers.server-down",
+                    "label": "%catalog.notificationKinds.game-servers.server-down.label%",
+                    "description": "%catalog.notificationKinds.game-servers.server-down.description%",
+                    "level": "warning",
+                    "target": "/game-servers/[id]",
+                    "defaults": {
+                        "inapp": true,
+                        "email": false
+                    }
+                },
+                {
+                    "id": "game-servers.job-failed",
+                    "label": "%catalog.notificationKinds.game-servers.job-failed.label%",
+                    "description": "%catalog.notificationKinds.game-servers.job-failed.description%",
+                    "level": "warning",
+                    "target": "/game-servers/[id]",
+                    "defaults": {
+                        "inapp": true,
+                        "email": false
+                    }
+                },
+                {
+                    "id": "game-servers.job-finished",
+                    "label": "%catalog.notificationKinds.game-servers.job-finished.label%",
+                    "description": "%catalog.notificationKinds.game-servers.job-finished.description%",
+                    "level": "success",
+                    "target": "/game-servers/[id]",
+                    "defaults": {
+                        "inapp": false,
+                        "email": false
+                    }
+                },
+                {
+                    "id": "game-servers.first-join",
+                    "label": "%catalog.notificationKinds.game-servers.first-join.label%",
+                    "description": "%catalog.notificationKinds.game-servers.first-join.description%",
+                    "level": "info",
+                    "target": "/game-servers/[id]/players",
+                    "defaults": {
+                        "inapp": false,
+                        "email": false
+                    }
+                },
+                {
+                    "id": "game-servers.access-request",
+                    "label": "%catalog.notificationKinds.game-servers.access-request.label%",
+                    "description": "%catalog.notificationKinds.game-servers.access-request.description%",
+                    "level": "info",
+                    "target": "/game-servers/[id]/players",
+                    "defaults": {
+                        "inapp": true,
+                        "email": false
+                    }
+                },
+                {
+                    "id": "game-servers.anticheat",
+                    "label": "%catalog.notificationKinds.game-servers.anticheat.label%",
+                    "description": "%catalog.notificationKinds.game-servers.anticheat.description%",
+                    "level": "warning",
+                    "target": "/game-servers/[id]/security",
+                    "defaults": {
+                        "inapp": true,
+                        "email": false
+                    }
+                },
+                {
+                    "id": "game-servers.resources-low",
+                    "label": "%catalog.notificationKinds.game-servers.resources-low.label%",
+                    "description": "%catalog.notificationKinds.game-servers.resources-low.description%",
+                    "level": "warning",
+                    "target": "/game-servers/[id]",
+                    "defaults": {
+                        "inapp": true,
+                        "email": false
+                    }
+                }
+            ],
+            "notificationChannels": {
+                "$ref": "manifest/catalog/notificationChannels.json"
             },
             "mcpTools": [],
             "mcpSearch": [],

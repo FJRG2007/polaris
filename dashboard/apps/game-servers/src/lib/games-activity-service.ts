@@ -18,6 +18,8 @@
  * that happened between two looks, and the moment rather than the minute.
  */
 
+import { GAME_ALERTS, tellGameOwner } from "./games-alerts";
+import { ownerWords } from "./owner-words";
 import { prisma, type Prisma } from "@polaris/db";
 import { listGameServerPresence } from "./games-service";
 import {
@@ -249,6 +251,8 @@ async function writeRoster(
             })
             .catch(() => undefined);
     }
+    // Asked before the new visits are written, or everybody has one already.
+    const newcomers = await firstTimers(installedAppId, change.arrived).catch(() => []);
     if (writes.open.length > 0) {
         await prisma.gamePlayerSession
             .createMany({
@@ -278,6 +282,7 @@ async function writeRoster(
 
     if (change.arrived.length > 0) {
         await announceArrivals(installedAppId, change.arrived, now);
+        await tellFirstJoins(installedAppId, newcomers).catch(() => undefined);
         // Each ranked arrival joins their rank's team, best effort.
         await import("./minecraft/ranks-service")
             .then((ranks) =>
@@ -300,6 +305,54 @@ async function writeRoster(
     for (const row of writes.open) since.set(seenKey(row.player), row.joinedAt);
 
     return { arrived: change.arrived.length, left: change.left.length, since };
+}
+
+/** Who among those arriving has never had a visit on this server, by the
+ *  game's id where it gives one and by name otherwise. */
+async function firstTimers(
+    installedAppId: string,
+    arrived: readonly RosterPlayer[]
+): Promise<readonly RosterPlayer[]> {
+    if (arrived.length === 0) return [];
+    const ids = arrived.flatMap((player) => (player.id ? [player.id] : []));
+    const seen = await prisma.gamePlayerSession.findMany({
+        where: {
+            installedAppId,
+            OR: [
+                { name: { in: arrived.map((player) => player.name), mode: "insensitive" } },
+                ...(ids.length > 0 ? [{ playerId: { in: ids } }] : [])
+            ]
+        },
+        select: { name: true, playerId: true },
+        distinct: ["name", "playerId"]
+    });
+    const names = new Set(seen.map((row) => row.name.toLowerCase()));
+    const known = new Set(seen.map((row) => row.playerId));
+    return arrived.filter(
+        (player) => !names.has(player.name.toLowerCase()) && !(player.id && known.has(player.id))
+    );
+}
+
+async function tellFirstJoins(
+    installedAppId: string,
+    players: readonly RosterPlayer[]
+): Promise<void> {
+    if (players.length === 0) return;
+    const install = await prisma.installedApp.findUnique({
+        where: { id: installedAppId },
+        select: { ownerId: true, name: true }
+    });
+    if (!install) return;
+    const t = await ownerWords(install.ownerId, "games");
+    for (const player of players) {
+        await tellGameOwner({
+            userId: install.ownerId,
+            event: GAME_ALERTS.firstJoin,
+            title: t("notify.firstJoinTitle", { player: player.name, server: install.name }),
+            body: t("notify.firstJoinBody"),
+            href: `/game-servers/${installedAppId}/players`
+        });
+    }
 }
 
 /** The log's joins and leaves, as each player's connection stands. */

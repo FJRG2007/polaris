@@ -27,12 +27,11 @@ export const GUIDE = "docs/building-apps.md";
 
 const LOCALES = ["en-US", "es-ES"];
 
-// What the host accepts for `notificationSettings` (`runtime-catalog-schema.ts`):
+// What the host accepts for `notificationChannels` (`runtime-catalog-schema.ts`):
 // past any of these it refuses the app's whole entry, so the build refuses first.
-const MAX_NOTIFICATION_SETTINGS = 8;
-const MAX_NOTIFICATION_OPTIONS = 8;
-const NOTIFICATION_SETTING_ID = /^[a-z][a-zA-Z0-9]{1,39}$/;
-const NOTIFICATION_OPTION_VALUE = /^[a-z][a-z0-9-]{0,31}$/;
+const MAX_NOTIFICATION_CHANNELS = 8;
+const NOTIFICATION_CHANNEL_ID = /^[a-z][a-zA-Z0-9]{1,39}$/;
+const MESSAGE_ROWS = ["chat.direct", "chat.rooms"];
 
 const isObject = (value) => Boolean(value) && typeof value === "object" && !Array.isArray(value);
 const isList = (value) => Array.isArray(value);
@@ -289,43 +288,28 @@ export function manifestProblems(pkg, dir) {
             `${who}: polaris.catalog.${path} is missing - every word the manifest shows needs en-US and es-ES. See ${GUIDE}#words-and-i18n`
         );
     }
-    // Optional: the choices the app adds to its card in Account > Notifications.
-    if (about.notificationSettings !== undefined) {
+    // Optional: the ways of delivery the app adds to Account > Notifications.
+    if (about.notificationChannels !== undefined) {
         const where = `${GUIDE}#notifications`;
-        if (
-            !isList(about.notificationSettings) ||
-            about.notificationSettings.length > MAX_NOTIFICATION_SETTINGS
-        ) {
+        const channels = about.notificationChannels;
+        if (!isList(channels) || channels.length > MAX_NOTIFICATION_CHANNELS) {
             problems.push(
-                `${who}: polaris.catalog.notificationSettings must be a list of at most ${MAX_NOTIFICATION_SETTINGS}. See ${where}`
+                `${who}: polaris.catalog.notificationChannels must be a list of at most ${MAX_NOTIFICATION_CHANNELS}. See ${where}`
             );
         } else {
-            about.notificationSettings.forEach((setting, index) => {
-                const name = `polaris.catalog.notificationSettings[${index}]`;
-                const options = isObject(setting) && isList(setting.options) ? setting.options : [];
-                const values = options.map((option) =>
-                    isObject(option) ? option.value : undefined
-                );
+            channels.forEach((channel, index) => {
                 const sound =
-                    isObject(setting) &&
-                    typeof setting.id === "string" &&
-                    NOTIFICATION_SETTING_ID.test(setting.id) &&
-                    isText(setting.label) &&
-                    isText(setting.description) &&
-                    options.length >= 2 &&
-                    options.length <= MAX_NOTIFICATION_OPTIONS &&
-                    options.every(
-                        (option) =>
-                            isObject(option) &&
-                            typeof option.value === "string" &&
-                            NOTIFICATION_OPTION_VALUE.test(option.value) &&
-                            isText(option.label)
-                    ) &&
-                    new Set(values).size === values.length &&
-                    values.includes(setting.default);
+                    isObject(channel) &&
+                    typeof channel.id === "string" &&
+                    NOTIFICATION_CHANNEL_ID.test(channel.id) &&
+                    isText(channel.label) &&
+                    isText(channel.description) &&
+                    isList(channel.rows) &&
+                    channel.rows.length > 0 &&
+                    channel.rows.every((row) => MESSAGE_ROWS.includes(row));
                 if (!sound) {
                     problems.push(
-                        `${who}: ${name} needs an id (letters and digits, starting in lowercase, 2 to 40), a label and description in en-US and es-ES, 2 to ${MAX_NOTIFICATION_OPTIONS} distinct options (each a lowercase value of letters, digits and dashes, and a label) and a default that is one of them. See ${where}`
+                        `${who}: polaris.catalog.notificationChannels[${index}] needs an id (letters and digits, starting in lowercase, 2 to 40), a label and description in en-US and es-ES, and rows out of ${MESSAGE_ROWS.join(", ")}. See ${where}`
                     );
                 }
             });

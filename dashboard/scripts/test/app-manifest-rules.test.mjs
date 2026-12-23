@@ -180,34 +180,29 @@ test("every bundled app's organization permissions pass the group rule", () => {
     }
 });
 
-test("a notification setting the host would refuse fails the build", () => {
+test("a notification channel the host would refuse fails the build", () => {
     const text = { "en-US": "Calls", "es-ES": "Llamadas" };
-    const options = (count) =>
-        Array.from({ length: count }, (_, index) => ({ value: `option-${index}`, label: text }));
-    const setting = (changes = {}) => ({
+    const channel = (changes = {}) => ({
         id: "ringCalls",
         label: text,
         description: text,
-        options: options(8),
-        default: "option-0",
+        rows: ["chat.direct", "chat.rooms"],
         ...changes
     });
-    const problems = (settings) => {
+    const problems = (channels) => {
         const pkg = complete();
-        pkg.polaris.catalog.notificationSettings = settings;
+        pkg.polaris.catalog.notificationChannels = channels;
         return manifestProblems(pkg);
     };
-    assert.deepEqual(problems([setting()]), []);
-    const one = { value: "All", label: text };
+    assert.deepEqual(problems([channel()]), []);
     for (const bad of [
-        setting({ options: options(9) }),
-        setting({ options: options(1) }),
-        setting({ id: "ring-calls" }),
-        setting({ options: [one, ...options(2)], default: "option-0" })
+        channel({ id: "ring-calls" }),
+        channel({ rows: [] }),
+        channel({ rows: ["deploy.failed"] }),
+        channel({ label: { "en-US": "Calls" } })
     ]) {
-        assert.equal(problems([bad]).length, 1);
-        assert.match(problems([bad])[0], /2 to 8 distinct options/);
+        assert.ok(problems([bad]).length >= 1);
     }
-    const many = Array.from({ length: 9 }, (_, index) => setting({ id: `ring${index}` }));
+    const many = Array.from({ length: 9 }, (_, index) => channel({ id: `ring${index}` }));
     assert.match(problems(many)[0], /at most 8/);
 });

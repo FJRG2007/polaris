@@ -95,7 +95,7 @@ vi.mock("@/lib/env-var-service", () => ({
     listEnvVars: vi.fn(async () => [{ key: "LEVEL", value: "world" }]),
     setEnvVars: vi.fn(async () => undefined)
 }));
-vi.mock("@/lib/notification-service", () => ({ createNotification: vi.fn(async () => undefined) }));
+vi.mock("@/lib/notifications/dispatch", () => ({ notify: vi.fn(async () => undefined) }));
 vi.mock("@/lib/deploy-service", () => ({
     deployApplication: vi.fn(async () => undefined),
     setApplicationRunning: vi.fn(async () => undefined)
