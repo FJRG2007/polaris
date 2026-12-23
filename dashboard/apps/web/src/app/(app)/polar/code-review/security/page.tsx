@@ -3,7 +3,7 @@
 
 import { ScanList } from "./scan-list";
 import { securityRepos } from "./repos";
-import { codeReviewAccess } from "../access";
+import { requireCodeReviewAccess } from "../access";
 import { FindingsList } from "./findings-list";
 import { latestScans } from "@/lib/code-review/security-scan";
 import { findingTotals } from "@/lib/code-review/security-findings";
@@ -11,7 +11,7 @@ import { findingTotals } from "@/lib/code-review/security-findings";
 export const dynamic = "force-dynamic";
 
 export default async function Page() {
-    const { user, canManage } = await codeReviewAccess();
+    const { user, canManage } = await requireCodeReviewAccess();
     const repos = await securityRepos(user);
     const ids = repos.map((repo) => repo.id);
     const [totals, scans] = await Promise.all([findingTotals(ids), latestScans(ids)]);

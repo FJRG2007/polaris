@@ -3,7 +3,7 @@
 import { z } from "zod";
 import { securityRepos } from "@/app/(app)/polar/code-review/security/repos";
 import { notFound } from "next/navigation";
-import { codeReviewAccess } from "@/app/(app)/polar/code-review/access";
+import { requireCodeReviewAccess } from "@/app/(app)/polar/code-review/access";
 import { FindingDetail } from "./finding-detail";
 import { readFinding } from "@/lib/code-review/security-findings";
 
@@ -24,7 +24,7 @@ const pathSchema = z
 
 export default async function Page({ params }: { params: Promise<{ findingId: string }> }) {
     const { findingId } = await params;
-    const { user, canManage } = await codeReviewAccess();
+    const { user, canManage } = await requireCodeReviewAccess();
     if (!z.string().uuid().safeParse(findingId).success) notFound();
     const repos = await securityRepos(user);
     const found = await readFinding(
