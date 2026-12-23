@@ -141,10 +141,9 @@ export async function dispatchRun(input: DispatchInput): Promise<DispatchResult>
         } else {
             await dispatchWorkflow({ ...input, runId, execution });
             // An earlier dispatch's failure is over once one goes through.
-            if (input.repo.error)
-                await prisma.agentRepo
-                    .update({ where: { id: input.repo.id }, data: { error: null } })
-                    .catch(() => undefined);
+            await prisma.agentRepo
+                .updateMany({ where: { id: input.repo.id, error: { not: null } }, data: { error: null } })
+                .catch(() => undefined);
         }
         return { runId };
     } catch (caught) {
