@@ -127,6 +127,7 @@
         "send": "Enviar al chat",
         "sent": "Enviado a {name}",
         "failed": "No se ha enviado.",
+        "drawFailed": "No se ha podido crear la imagen.",
         "alt": "Imagen de tu resumen",
         "calls": "Horas en llamada",
         "games": "Horas jugando"

@@ -111,6 +111,7 @@ export function RecapStory({ year }: { year: number | null }) {
     return (
         <>
             <StoryPlayer
+                notice={error}
                 key={run}
                 slides={slides}
                 locked={card !== null}
@@ -125,14 +126,6 @@ export function RecapStory({ year }: { year: number | null }) {
                     progress: (current, total) => t("progress", { current, total })
                 }}
             />
-            {error ? (
-                <p
-                    role="alert"
-                    className="fixed inset-x-4 bottom-16 z-50 mx-auto max-w-sm rounded-lg bg-background p-3 text-center text-sm text-danger"
-                >
-                    {error}
-                </p>
-            ) : null}
             {card ? <ShareDialog card={card} onClose={() => setCard(null)} /> : null}
         </>
     );

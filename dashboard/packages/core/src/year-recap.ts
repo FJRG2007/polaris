@@ -6,6 +6,8 @@
  * may become, derived from what a message says.
  */
 
+import { timeZoneOffsetMinutes } from "./time-zones.js";
+
 /** The first year Polaris has a recap for. */
 export const FIRST_RECAP_YEAR = 2026;
 
@@ -28,8 +30,16 @@ export function announcedRecapYear(now: Date): number | null {
     return latestRecapYear(now);
 }
 
-export function recapRange(year: number): { readonly start: Date; readonly end: Date } {
-    return { start: new Date(Date.UTC(year, 0, 1)), end: new Date(Date.UTC(year + 1, 0, 1)) };
+/** Midnight on January 1 in `timeZone`, as an instant. */
+function newYear(year: number, timeZone: string): Date {
+    const wall = Date.UTC(year, 0, 1);
+    const near = wall - timeZoneOffsetMinutes(timeZone, new Date(wall)) * 60_000;
+    return new Date(wall - timeZoneOffsetMinutes(timeZone, new Date(near)) * 60_000);
+}
+
+/** The calendar year as `timeZone` lives it. */
+export function recapRange(year: number, timeZone = "UTC"): { readonly start: Date; readonly end: Date } {
+    return { start: newYear(year, timeZone), end: newYear(year + 1, timeZone) };
 }
 
 /** A time zone the database can group by, falling back to UTC. */
@@ -55,7 +65,7 @@ export interface RecapStats {
     readonly busiestDay: { readonly date: string; readonly count: number } | null;
     readonly busiestHour: number | null;
     readonly activeDays: number;
-    readonly topChannels: readonly RecapRanked[];
+    readonly topChannels: readonly (RecapRanked & { readonly kind: string })[];
     readonly topPeople: readonly (RecapRanked & { readonly id: string })[];
     readonly topReactions: readonly RecapRanked[];
     readonly calls: number;

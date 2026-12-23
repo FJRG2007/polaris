@@ -456,6 +456,9 @@ export async function purgeGenericGames(): Promise<{ activities: number }> {
  * A gap longer than a report's lapse is the game having been closed and opened
  * again - or the computer asleep - so it adds nothing; the first report of a
  * session only starts the clock. A clock that went backwards adds nothing either.
+ *
+ * The first report of a new year also notes what the total was when the old one
+ * ended, which the year in review reads once January has begun.
  */
 export async function addPlaytime(
     userId: string,
@@ -473,6 +476,16 @@ export async function addPlaytime(
                  AND EXTRACT(EPOCH FROM (EXCLUDED."lastReportAt" - "UserGameTime"."lastReportAt")) <= ${lapse}
                 THEN FLOOR(EXTRACT(EPOCH FROM (EXCLUDED."lastReportAt" - "UserGameTime"."lastReportAt")))::int
                 ELSE 0
+            END,
+            "closedYear" = CASE
+                WHEN EXTRACT(YEAR FROM EXCLUDED."lastReportAt") > EXTRACT(YEAR FROM "UserGameTime"."lastReportAt")
+                THEN EXTRACT(YEAR FROM "UserGameTime"."lastReportAt")::int
+                ELSE "UserGameTime"."closedYear"
+            END,
+            "closedSeconds" = CASE
+                WHEN EXTRACT(YEAR FROM EXCLUDED."lastReportAt") > EXTRACT(YEAR FROM "UserGameTime"."lastReportAt")
+                THEN "UserGameTime"."seconds"
+                ELSE "UserGameTime"."closedSeconds"
             END,
             "lastReportAt" = GREATEST(EXCLUDED."lastReportAt", "UserGameTime"."lastReportAt"),
             "name" = EXCLUDED."name"`;

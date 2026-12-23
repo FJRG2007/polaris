@@ -3,7 +3,7 @@
 /** The slides of one year: each is built only when there is something to put on it. */
 
 import * as core from "@polaris/core";
-import type { Slide } from "./story-player";
+import { useHoldSlide, type Slide } from "./story-player";
 import type { CardContent } from "./share-card";
 import { Volume2, VolumeX } from "lucide-react";
 import type { Recap } from "@/lib/recap/service";
@@ -36,9 +36,9 @@ const PALETTE: readonly (readonly [string, string])[] = [
 ];
 
 const BUTTON =
-    "rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-[#120f24] outline-none hover:bg-white/90 focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-black";
+    "min-h-11 rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-[#120f24] outline-none hover:bg-white/90 focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-black";
 const QUIET =
-    "rounded-full bg-white/15 px-4 py-2 text-sm text-white outline-none hover:bg-white/25 focus-visible:ring-2 focus-visible:ring-white";
+    "inline-flex min-h-11 items-center justify-center rounded-full bg-white/15 px-4 py-2 text-sm text-white outline-none hover:bg-white/25 focus-visible:ring-2 focus-visible:ring-white";
 
 function Heading({ children }: { children: ReactNode }) {
     return <h2 className="text-balance text-xl font-semibold text-white/85">{children}</h2>;
@@ -52,7 +52,16 @@ function Note({ children }: { children: ReactNode }) {
     return <p className="max-w-xs text-balance text-sm text-white/75">{children}</p>;
 }
 
-function Ranked({ rows }: { rows: readonly { name: string; value: string; art?: string | null }[] }) {
+interface RankedRow {
+    readonly name: string;
+    /** A line of its own under the name, cut off when it is long. */
+    readonly detail?: string;
+    /** A short figure at the end of the row, never cut off. */
+    readonly value?: string;
+    readonly art?: string | null;
+}
+
+function Ranked({ rows }: { rows: readonly RankedRow[] }) {
     return (
         <ol className="flex w-full min-w-0 flex-col gap-2 text-start">
             {rows.map((row, index) => (
@@ -62,10 +71,17 @@ function Ranked({ rows }: { rows: readonly { name: string; value: string; art?: 
                         // eslint-disable-next-line @next/next/no-img-element
                         <img src={row.art} alt="" className="size-11 shrink-0 rounded-md object-cover" />
                     ) : null}
-                    <span className="min-w-0 flex-1 truncate text-lg font-semibold" title={row.name}>
-                        {row.name}
+                    <span className="flex min-w-0 flex-1 flex-col">
+                        <span className="truncate text-lg font-semibold" title={row.name}>
+                            {row.name}
+                        </span>
+                        {row.detail ? (
+                            <span className="truncate text-sm text-white/70" title={row.detail}>
+                                {row.detail}
+                            </span>
+                        ) : null}
                     </span>
-                    <span className="shrink-0 text-sm text-white/70">{row.value}</span>
+                    {row.value ? <span className="shrink-0 text-sm text-white/70">{row.value}</span> : null}
                 </li>
             ))}
         </ol>
@@ -88,6 +104,7 @@ function Totals({ rows }: { rows: readonly { label: string; value: string }[] })
 /** The month-by-month numbers behind the message total, behind a press. */
 function Receipt({ context, months }: { context: SlideContext; months: readonly number[] }) {
     const [open, setOpen] = useState(false);
+    useHoldSlide(open);
     const top = Math.max(...months, 1);
     const month = new Intl.DateTimeFormat(context.locale, { month: "narrow", timeZone: "UTC" });
     const long = new Intl.DateTimeFormat(context.locale, { month: "long", timeZone: "UTC" });
@@ -98,7 +115,7 @@ function Receipt({ context, months }: { context: SlideContext; months: readonly 
             </button>
         );
     return (
-        <ul className="flex h-32 w-full items-end gap-1">
+        <ul data-interactive className="flex h-32 w-full cursor-default items-end gap-1">
             {months.map((count, index) => {
                 const date = new Date(Date.UTC(context.year, index, 1));
                 const label = context.t("messages.month", { month: long.format(date), count });
@@ -171,11 +188,12 @@ export function buildSlides(context: SlideContext): Slide[] {
         rows.filter(([, value]) => value > 0).map(([label, value]) => ({ label, value: n(value) }));
 
     const slides: Slide[] = [];
-    const add = (id: string, node: ReactNode, options?: { stays?: boolean; colors?: readonly [string, string] }) =>
+    const add = (id: string, node: ReactNode, options?: Partial<Pick<Slide, "stays" | "reveals" | "colors">>) =>
         slides.push({
             id,
             node,
             stays: options?.stays,
+            reveals: options?.reveals,
             colors: options?.colors ?? PALETTE[slides.length % PALETTE.length]!
         });
 
@@ -191,7 +209,7 @@ export function buildSlides(context: SlideContext): Slide[] {
                 {t("optOut")}
             </button>
         </>,
-        { stays: true }
+        { stays: true, reveals: true }
     );
 
     if (recap) {
@@ -203,7 +221,7 @@ export function buildSlides(context: SlideContext): Slide[] {
                 "tracks",
                 <>
                     <Heading>{t("music.tracks")}</Heading>
-                    <Ranked rows={music.tracks.map((track) => ({ name: track.name, value: track.artists, art: track.imageUrl }))} />
+                    <Ranked rows={music.tracks.map((track) => ({ name: track.name, detail: track.artists, art: track.imageUrl }))} />
                     <Note>{source}</Note>
                     {preview ? <Soundtrack src={preview} t={t} /> : null}
                 </>
@@ -213,7 +231,7 @@ export function buildSlides(context: SlideContext): Slide[] {
                     "artists",
                     <>
                         <Heading>{t("music.artists")}</Heading>
-                        <Ranked rows={music.artists.map((name) => ({ name, value: "" }))} />
+                        <Ranked rows={music.artists.map((name) => ({ name }))} />
                         <Note>{source}</Note>
                     </>
                 );
@@ -248,18 +266,22 @@ export function buildSlides(context: SlideContext): Slide[] {
                 </>
             );
         }
-        const ranked = (id: string, title: string, rows: readonly core.RecapRanked[], prefix = "") => {
+        const ranked = (id: string, title: string, rows: readonly core.RecapRanked[]) => {
             if (rows.length === 0) return;
             add(
                 id,
                 <>
                     <Heading>{title}</Heading>
-                    <Ranked rows={rows.map((row) => ({ name: `${prefix}${row.name}`, value: n(row.count) }))} />
+                    <Ranked rows={rows.map((row) => ({ name: row.name, value: n(row.count) }))} />
                 </>
             );
         };
         ranked("people", t("people.title"), stats.topPeople);
-        ranked("channels", t("channels.title"), stats.topChannels, "#");
+        ranked(
+            "channels",
+            t("channels.title"),
+            stats.topChannels.map((row) => ({ ...row, name: row.kind === "group" ? row.name : `#${row.name}` }))
+        );
         ranked("reactions", t("reactions.title"), stats.topReactions);
         if (stats.callSeconds > 0)
             add(
@@ -365,7 +387,7 @@ export function buildSlides(context: SlideContext): Slide[] {
                 </button>
             )}
         </>,
-        { stays: true, colors: [colors[0], DARK] }
+        { stays: true, reveals: true, colors: [colors[0], DARK] }
     );
 
     const totals = [

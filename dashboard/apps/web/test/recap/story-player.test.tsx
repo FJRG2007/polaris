@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { StoryPlayer } from "@/app/(app)/year/story-player";
+import { StoryPlayer, useHoldSlide } from "@/app/(app)/year/story-player";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 
@@ -16,7 +16,7 @@ const slides = ["one", "two", "three"].map((id) => ({ id, colors: ["#000000", "#
 
 afterEach(cleanup);
 
-const key = (name: string) => fireEvent.keyDown(window, { key: name });
+const key = (name: string) => fireEvent.keyDown(document.body, { key: name });
 const at = () => screen.getByRole("img").getAttribute("aria-label");
 
 describe("the story", () => {
@@ -48,5 +48,46 @@ describe("the story", () => {
         key("Escape");
         expect(at()).toBe("1/3");
         expect(onClose).not.toHaveBeenCalled();
+    });
+
+    it("is a dialog that holds the focus, so the page under it is out of reach", () => {
+        render(
+            <>
+                <button type="button">Behind</button>
+                <StoryPlayer slides={slides} labels={labels} onClose={() => {}} />
+            </>
+        );
+        const story = screen.getByRole("dialog", { name: "Story" });
+        expect(document.activeElement).toBe(story);
+        expect(screen.queryByRole("button", { name: "Behind" })).toBeNull();
+        screen.getByText("Behind").focus();
+        expect(story.contains(document.activeElement)).toBe(true);
+    });
+
+    it("moves on with a tap, but not one on something to read", () => {
+        const reading = [{ ...slides[0]!, node: <p data-interactive>chart</p> }, ...slides.slice(1)];
+        render(<StoryPlayer slides={reading} labels={labels} onClose={() => {}} />);
+        const tap = (element: Element) => {
+            fireEvent.pointerDown(element, { clientX: 10 });
+            fireEvent.pointerUp(element, { clientX: 10 });
+        };
+        const chart = screen.getByText("chart");
+        tap(chart);
+        expect(at()).toBe("1/3");
+        tap(chart.parentElement!);
+        expect(at()).toBe("2/3");
+    });
+
+    it("waits while a slide is being read, and goes on after it", () => {
+        const Reading = () => {
+            useHoldSlide(true);
+            return <p>reading</p>;
+        };
+        const held = [{ ...slides[0]!, node: <Reading /> }, ...slides.slice(1)];
+        render(<StoryPlayer slides={held} labels={labels} onClose={() => {}} />);
+        const pause = () => screen.queryByRole("button", { name: "Pause" });
+        expect(pause()).toBeNull();
+        key("ArrowRight");
+        expect(pause()).toBeTruthy();
     });
 });

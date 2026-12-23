@@ -25,24 +25,27 @@ export function ShareDialog({ card, onClose }: { card: CardContent; onClose: () 
     const [sending, setSending] = useState(false);
     const [sentTo, setSentTo] = useState("");
     const [error, setError] = useState("");
+    const [undrawn, setUndrawn] = useState(false);
+    const [attempt, setAttempt] = useState(0);
 
     useEffect(() => {
         let url = "";
         let live = true;
+        setUndrawn(false);
         drawCard(card)
             .then((file) => {
                 if (!live) return;
                 url = URL.createObjectURL(file);
                 setPicture({ file, url });
             })
-            .catch(() => live && setError(t("share.failed")));
+            .catch(() => live && setUndrawn(true));
         return () => {
             live = false;
             if (url) URL.revokeObjectURL(url);
         };
-        // Drawn once for the card the dialog was opened with.
+        // Drawn for the card the dialog was opened with, and again only when asked to.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
+    }, [attempt]);
 
     async function send() {
         const person = recipient[0];
@@ -99,7 +102,16 @@ export function ShareDialog({ card, onClose }: { card: CardContent; onClose: () 
                     {picture ? (
                         // eslint-disable-next-line @next/next/no-img-element
                         <img src={picture.url} alt={t("share.alt")} className="mx-auto max-h-[40vh] rounded-lg" />
-                    ) : error ? null : (
+                    ) : undrawn ? (
+                        <div className="flex flex-col items-center gap-3 rounded-lg border border-border p-6 text-center">
+                            <p role="alert" className="text-sm text-danger">
+                                {t("share.drawFailed")}
+                            </p>
+                            <ui.Button size="sm" variant="secondary" onClick={() => setAttempt((value) => value + 1)}>
+                                {t("retry")}
+                            </ui.Button>
+                        </div>
+                    ) : (
                         <ui.Skeleton className="mx-auto h-[40vh] w-2/3" />
                     )}
                     {picture ? (

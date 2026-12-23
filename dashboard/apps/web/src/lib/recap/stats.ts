@@ -9,6 +9,7 @@
 import * as core from "@polaris/core";
 import { blockedBy } from "@/lib/blocks";
 import { Prisma, prisma } from "@polaris/db";
+import { reachableChannels } from "@/lib/chat/access";
 
 /** How many conversations are looked at to find the top places and people. */
 const CHANNELS_READ = 60;
@@ -22,13 +23,24 @@ export interface RecapOptions {
     readonly timeZone: string;
 }
 
-export async function collectRecapStats(userId: string, { year, timeZone }: RecapOptions): Promise<core.RecapStats> {
-    const { start, end } = core.recapRange(year);
+/** A conversation somebody wrote in, by id: who and what it is, is asked each time it is shown. */
+export interface RecapConversation {
+    readonly id: string;
+    readonly count: number;
+}
+
+export interface CollectedRecap {
+    readonly stats: core.RecapStats;
+    readonly conversations: readonly RecapConversation[];
+}
+
+export async function collectRecapStats(userId: string, { year, timeZone }: RecapOptions): Promise<CollectedRecap> {
+    const { start, end } = core.recapRange(year, timeZone);
     const inYear = { gte: start, lt: end };
-    const [chat, calls, games, tasks, reactions, counts] = await Promise.all([
+    const [{ conversations, ...chat }, calls, games, tasks, reactions, counts] = await Promise.all([
         chatStats(userId, start, end, timeZone),
         callStats(userId, start, end),
-        gameStats(userId, start, end),
+        gameStats(userId, year, inYear),
         taskStats(userId, start, end, timeZone),
         reactionStats(userId, start, end),
         Promise.all([
@@ -55,8 +67,9 @@ export async function collectRecapStats(userId: string, { year, timeZone }: Reca
         ])
     ]);
     const [notes, documents, mailSent, events, deploys, aiAnswers, agentRuns, automations, placeRuns] = counts;
-    return {
+    const stats = {
         ...chat,
+        ...(await recapPlaces(userId, conversations)),
         ...calls,
         ...games,
         ...tasks,
@@ -70,6 +83,7 @@ export async function collectRecapStats(userId: string, { year, timeZone }: Reca
         agentRuns,
         automationRuns: automations + placeRuns
     };
+    return { stats, conversations };
 }
 
 type Counted = { readonly bucket: string; readonly count: number };
@@ -102,39 +116,41 @@ async function chatStats(userId: string, start: Date, end: Date, timeZone: strin
     }
     const busiest = [...days].sort((a, b) => b.count - a.count || a.bucket.localeCompare(b.bucket))[0];
     const hour = [...hours].sort((a, b) => b.count - a.count || Number(a.bucket) - Number(b.bucket))[0];
-    const { topChannels, topPeople } = await places(
-        userId,
-        channels.map((row) => ({ id: row.channelId, count: row._count.channelId }))
-    );
     return {
         messages: days.reduce((sum, day) => sum + day.count, 0),
         messagesByMonth,
         busiestDay: busiest ? { date: busiest.bucket, count: busiest.count } : null,
         busiestHour: hour ? Number(hour.bucket) : null,
         activeDays: days.length,
-        topChannels,
-        topPeople
+        conversations: channels.map((row) => ({ id: row.channelId, count: row._count.channelId }))
     };
 }
 
 /**
- * The named conversations and the people written to most. A locked chat never
- * shows up, and neither does anybody blocked.
+ * The named conversations and the people written to most, as of now. A locked
+ * chat never shows up, nor one no longer open to them, nor anybody blocked.
  */
-async function places(userId: string, ranked: readonly { id: string; count: number }[]) {
-    const topChannels: core.RecapRanked[] = [];
+export async function recapPlaces(
+    userId: string,
+    ranked: readonly RecapConversation[]
+): Promise<Pick<core.RecapStats, "topChannels" | "topPeople">> {
+    const topChannels: { name: string; count: number; kind: string }[] = [];
     const people: { id: string; count: number }[] = [];
     if (ranked.length === 0) return { topChannels, topPeople: [] };
-    const rows = await prisma.chatChannel.findMany({
-        where: { id: { in: ranked.map((row) => row.id) } },
-        select: {
-            id: true,
-            name: true,
-            kind: true,
-            members: { where: { userId }, select: { locked: true } }
-        }
-    });
-    const byId = new Map(rows.map((row) => [row.id, row]));
+    const ids = ranked.map((row) => row.id);
+    const [rows, reachable] = await Promise.all([
+        prisma.chatChannel.findMany({
+            where: { id: { in: ids } },
+            select: {
+                id: true,
+                name: true,
+                kind: true,
+                members: { where: { userId }, select: { locked: true } }
+            }
+        }),
+        reachableChannels({ id: userId }, ids)
+    ]);
+    const byId = new Map(rows.filter((row) => reachable.has(row.id)).map((row) => [row.id, row]));
     const direct = ranked.filter((row) => byId.get(row.id)?.kind === "dm" && !byId.get(row.id)!.members[0]?.locked);
     const others = direct.length
         ? await prisma.chatChannelMember.findMany({
@@ -150,7 +166,7 @@ async function places(userId: string, ranked: readonly { id: string; count: numb
             const other = otherIn.get(row.id);
             if (other) people.push({ id: other, count: row.count });
         } else if (channel.name.trim() && topChannels.length < TOP) {
-            topChannels.push({ name: channel.name, count: row.count });
+            topChannels.push({ name: channel.name, count: row.count, kind: channel.kind });
         }
     }
     const blocked = await blockedBy(userId, people.map((person) => person.id));
@@ -181,9 +197,11 @@ async function callStats(userId: string, start: Date, end: Date) {
 
 /**
  * Game time is kept as one running total per game, so only a game first seen
- * this year can be said to have been played this year.
+ * this year can be said to have been played this year. One played again after New
+ * Year counts what its total was when the year closed (`addPlaytime`, in UTC).
  */
-async function gameStats(userId: string, start: Date, end: Date) {
+async function gameStats(userId: string, year: number, played: { gte: Date; lt: Date }) {
+    const { start, end } = core.recapRange(year);
     const settings = await prisma.userActivitySettings.findUnique({
         where: { userId },
         select: { games: true, hiddenGames: true }
@@ -192,14 +210,32 @@ async function gameStats(userId: string, start: Date, end: Date) {
     const hidden = new Set(hiddenNames(settings?.hiddenGames));
     const [rows, arcadeGames] = await Promise.all([
         prisma.userGameTime.findMany({
-            where: { userId, createdAt: { gte: start }, lastReportAt: { lt: end } },
-            select: { key: true, name: true, seconds: true },
+            where: {
+                userId,
+                createdAt: { gte: start, lt: end },
+                OR: [{ lastReportAt: { lt: end } }, { closedYear: null }, { closedYear: year }]
+            },
+            select: {
+                key: true,
+                name: true,
+                seconds: true,
+                lastReportAt: true,
+                closedYear: true,
+                closedSeconds: true
+            },
             orderBy: { seconds: "desc" },
             take: 500
         }),
-        prisma.arcadeSessionPlayer.count({ where: { userId, joinedAt: { gte: start, lt: end } } })
+        prisma.arcadeSessionPlayer.count({ where: { userId, joinedAt: played } })
     ]);
-    const shown = rows.filter((row) => !hidden.has(row.key.toLowerCase()) && !hidden.has(row.name.toLowerCase()));
+    const shown = rows
+        .filter((row) => !hidden.has(row.key.toLowerCase()) && !hidden.has(row.name.toLowerCase()))
+        .map((row) => ({
+            name: row.name,
+            seconds: row.lastReportAt >= end && row.closedYear === year ? (row.closedSeconds ?? 0) : row.seconds
+        }))
+        .filter((row) => row.seconds > 0)
+        .sort((a, b) => b.seconds - a.seconds);
     return {
         gameSeconds: shown.reduce((sum, row) => sum + row.seconds, 0),
         topGames: shown.slice(0, TOP_LIST).map((row) => ({ name: row.name, count: row.seconds })),
@@ -260,7 +296,7 @@ export async function collectInstanceStats(year: number): Promise<core.RecapInst
         prisma.chatMessage.count({ where: { createdAt: inYear, kind: "text" } }),
         prisma.$queryRaw<{ minutes: number }[]>`
             SELECT (COALESCE(SUM(GREATEST(EXTRACT(EPOCH FROM (COALESCE("leftAt", "lastSeenAt") - "joinedAt")), 0)), 0) / 60)::int AS "minutes"
-            FROM "MeetingParticipant" WHERE "joinedAt" >= ${start} AND "joinedAt" < ${end}`,
+            FROM "MeetingParticipant" WHERE "admission" = 'admitted' AND "joinedAt" >= ${start} AND "joinedAt" < ${end}`,
         prisma.deployment.count({ where: { createdAt: inYear, status: { notIn: UNSHIPPED } } }),
         prisma.dnsBlockerDay.aggregate({ where: { day: inYear }, _sum: { blocked: true } })
     ]);

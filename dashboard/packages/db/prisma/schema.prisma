@@ -530,9 +530,10 @@ model User {
     remoteSavedLogins        RemoteSavedLogin[]
     remoteSessionPreferences RemoteSessionPreference[]
 
+    yearRecaps YearRecap[]
+
     // The people directory reads accounts a page at a time, oldest first, and
     // resumes after the last one it showed - see `pagination/cursor`.
-    yearRecaps YearRecap[]
     @@index([createdAt, id])
 
     // The @ picker in a large room walks people in name order up to its limit.
@@ -6667,8 +6668,8 @@ model Deployment {
     @@index([deployableType, deployableId, status])
     @@index([deployableType, deployableId, createdAt])
     @@index([targetId])
-    // The releases that went live lately, which security scans checks once each.
     @@index([triggeredById, createdAt])
+    // The releases that went live lately, which security scans checks once each.
     @@index([status, createdAt])
 }
 
@@ -10633,6 +10634,7 @@ model AgentRun {
     @@index([state])
     @@index([githubRunId])
     @@index([parentRunId])
+    @@index([startedById, createdAt])
 }
 
 // A Code session a repository starts on its own, on a cron schedule
@@ -12489,9 +12491,8 @@ model ChatMessage {
     @@index([replyToId])
     // The pins of one conversation, newest first, without reading its messages.
     @@index([channelId, pinnedAt])
-    @@index([authorId])
-    // The disappearing-message sweep, oldest first.
     @@index([authorId, createdAt])
+    // The disappearing-message sweep, oldest first.
     @@index([expiresAt])
     @@unique([channelId, publishedFromId])
 }
@@ -13732,6 +13733,10 @@ model UserGameTime {
     name         String
     seconds      Int      @default(0)
     lastReportAt DateTime
+    // What `seconds` stood at when the first report of a new year arrived, and
+    // the year that ended there: the year in review reads it after New Year.
+    closedYear    Int?
+    closedSeconds Int?
     createdAt    DateTime @default(now())
 
     user User @relation(fields: [userId], references: [id], onDelete: Cascade)

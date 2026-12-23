@@ -24,6 +24,8 @@ export interface MusicAnswer {
     readonly music: core.RecapMusic | null;
     /** A Spotify link made before Polaris asked to read top tracks. */
     readonly reconnect: boolean;
+    /** `unasked`: no provider to ask. `failed`: one did not answer. `empty`: it had nothing. */
+    readonly outcome: "found" | "empty" | "failed" | "unasked";
 }
 
 const httpsUrl = (value: unknown): string | null =>
@@ -108,7 +110,7 @@ async function fromLastfm(username: string): Promise<core.RecapMusic | null> {
 /** Spotify first, then Last.fm. A provider that fails is no music, never no recap. */
 export async function recapMusic(userId: string): Promise<MusicAnswer> {
     const settings = await prisma.userActivitySettings.findUnique({ where: { userId }, select: { spotify: true } });
-    if (settings && !settings.spotify) return { music: null, reconnect: false };
+    if (settings && !settings.spotify) return { music: null, reconnect: false, outcome: "unasked" };
     const [spotify, lastfm] = await Promise.all([
         listConnections(userId, SPOTIFY_PROVIDER),
         listConnections(userId, LASTFM_PROVIDER)
@@ -117,13 +119,16 @@ export async function recapMusic(userId: string): Promise<MusicAnswer> {
     const attempts: (() => Promise<core.RecapMusic | null>)[] = [];
     if (linked) attempts.push(() => fromSpotify(userId, linked.id));
     if (lastfm[0]) attempts.push(() => fromLastfm(lastfm[0]!.label));
+    let outcome: MusicAnswer["outcome"] = attempts.length > 0 ? "empty" : "unasked";
     for (const attempt of attempts) {
         try {
             const music = await attempt();
-            if (music && music.tracks.length > 0) return { music, reconnect: false };
+            if (music && music.tracks.length > 0) return { music, reconnect: false, outcome: "found" };
+            if (!music) outcome = "failed";
         } catch (caught) {
+            outcome = "failed";
             console.warn("polaris: the year's music was not read:", caught instanceof Error ? caught.message : caught);
         }
     }
-    return { music: null, reconnect: spotify.length > 0 && !linked };
+    return { music: null, reconnect: spotify.length > 0 && !linked, outcome };
 }

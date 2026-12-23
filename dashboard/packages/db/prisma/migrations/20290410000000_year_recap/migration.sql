@@ -18,6 +18,11 @@ ALTER TABLE "YearRecap" ADD CONSTRAINT "YearRecap_userId_fkey"
 
 ALTER TABLE "UserActivitySettings" ADD COLUMN IF NOT EXISTS "yearRecap" BOOLEAN NOT NULL DEFAULT true;
 
+ALTER TABLE "UserGameTime" ADD COLUMN IF NOT EXISTS "closedYear" INTEGER;
+ALTER TABLE "UserGameTime" ADD COLUMN IF NOT EXISTS "closedSeconds" INTEGER;
+
 CREATE INDEX IF NOT EXISTS "ChatMessage_authorId_createdAt_idx" ON "ChatMessage"("authorId", "createdAt");
+DROP INDEX IF EXISTS "ChatMessage_authorId_idx";
+CREATE INDEX IF NOT EXISTS "AgentRun_startedById_createdAt_idx" ON "AgentRun"("startedById", "createdAt");
 CREATE INDEX IF NOT EXISTS "ChatReaction_userId_createdAt_idx" ON "ChatReaction"("userId", "createdAt");
 CREATE INDEX IF NOT EXISTS "Deployment_triggeredById_createdAt_idx" ON "Deployment"("triggeredById", "createdAt");

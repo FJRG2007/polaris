@@ -25,6 +25,12 @@ describe("the window", () => {
         expect(end.toISOString()).toBe("2027-01-01T00:00:00.000Z");
     });
 
+    it("follows the reader's own midnight, on either side of UTC", () => {
+        const range = (zone: string) => Object.values(recap.recapRange(2026, zone)).map((at) => at.toISOString());
+        expect(range("America/New_York")).toEqual(["2026-01-01T05:00:00.000Z", "2027-01-01T05:00:00.000Z"]);
+        expect(range("Pacific/Kiritimati")).toEqual(["2025-12-31T10:00:00.000Z", "2026-12-31T10:00:00.000Z"]);
+    });
+
     it("falls back to UTC for a time zone that is not one", () => {
         expect(recap.recapTimeZone("Europe/Madrid")).toBe("Europe/Madrid");
         expect(recap.recapTimeZone("'; drop table x")).toBe("UTC");
