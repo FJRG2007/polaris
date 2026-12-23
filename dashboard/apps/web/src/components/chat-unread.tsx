@@ -40,8 +40,9 @@ export interface ChatUnread {
     readonly messages: number;
     readonly conversations: number;
     /** The conversations behind the totals, when the server names them - what
-     *  lets this tab take the one being read off at once. Never read by a
-     *  badge; `useChatUnread` hands out the totals already settled. */
+     *  lets this tab take the one being read off at once. A badge reads the
+     *  totals, which `useChatUnread` hands out already settled; this list comes
+     *  as the server sent it, for Chat's rail to draw its first paint with. */
     readonly waiting?: readonly readMarks.WaitingConversation[];
 }
 
@@ -251,7 +252,7 @@ export function ChatUnreadProvider({
     );
     const shown = useMemo(() => {
         void readVersion;
-        return readMarks.settledTotals(unread);
+        return { ...readMarks.settledTotals(unread), waiting: unread.waiting };
     }, [unread, readVersion]);
 
     return <UnreadContext.Provider value={shown}>{children}</UnreadContext.Provider>;

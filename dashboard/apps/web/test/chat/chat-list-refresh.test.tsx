@@ -53,6 +53,7 @@ const isChannelList = (url: unknown): boolean => String(url).startsWith("/api/ch
 vi.mock("@/app/(app)/chat/meeting-actions", () => ({ callsUnavailableAction: async () => null }));
 
 const { CHANNELS_SETTLE_MS, ChatProvider, useChat } = await import("@/app/(app)/chat/chat-context");
+const { ChatUnreadProvider } = await import("@/components/chat-unread");
 const { dropAllSnapshots, readSnapshot, writeSnapshot } = await import("@/lib/snapshot-cache");
 
 type Chat = ReturnType<typeof useChat>;
@@ -341,6 +342,32 @@ describe("the list this tab kept", () => {
         expect(chat?.kept).toBe(true);
         expect(chat?.loaded).toBe(false);
         expect(chat?.channels.map((entry) => entry.id)).toEqual(["old"]);
+    });
+
+    it("draws what the badge says is waiting before the lists answer", async () => {
+        const keptAt = "2026-12-01T00:00:00.000Z";
+        const newest = "2026-12-02T10:00:00.000Z";
+        writeSnapshot(key, {
+            ...kept,
+            channels: [{ id: "old", unread: 0, lastMessageAt: keptAt }]
+        });
+        vi.stubGlobal("fetch", () => new Promise(() => undefined));
+        render(
+            <ChatUnreadProvider
+                initial={{
+                    messages: 3,
+                    conversations: 1,
+                    waiting: [{ id: "old", unread: 3, at: Date.parse(newest) }]
+                }}
+                enabled={false}
+            >
+                <ChatProvider viewerId="ada" viewerName="Ada" orgId={null} orgName={null} may={may}>
+                    <Probe />
+                </ChatProvider>
+            </ChatUnreadProvider>
+        );
+        expect(chat?.loaded).toBe(false);
+        expect(chat?.channels).toMatchObject([{ id: "old", unread: 3, lastMessageAt: newest }]);
     });
 
     it("is another account's to not see", async () => {
