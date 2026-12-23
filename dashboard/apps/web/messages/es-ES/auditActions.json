@@ -111,6 +111,7 @@
     "account.session-binding.updated": "Cambió cómo se atan las sesiones a un dispositivo",
     "account.session-limits.updated": "Cambió los límites de sesión",
     "account.session.compromised": "Cerró una sesión que parecía robada",
+    "account.session.device-cleared": "Volvió a confiar en un dispositivo marcado tras entrar con una llave de acceso",
     "account.session.device-bound": "Vinculada a la clave del navegador ({via}, {alg})",
     "account.session.expired": "Una sesión llegó a su límite de tiempo",
     "account.session.limit-ended": "Cerró una sesión para no superar el límite",
