@@ -26,7 +26,7 @@ import {
     sumRunning,
     groupContainers,
     helperKind,
-    sumReadings,
+    sumWhole,
     type ContainerGroup
 } from "./container-groups";
 import { Button, Card, CardBody, Skeleton, cn } from "@polaris/ui";
@@ -225,7 +225,8 @@ function PartRowSkeleton() {
 }
 
 /** What some containers cost together: a volume or an image two of them share
- *  is on disk once. */
+ *  is on disk once. An image or a written size nobody could read leaves that
+ *  figure null, since the rest added up would pass for the whole. */
 function partTotals(parts: readonly FootprintPart[]) {
     const volumes = new Map(
         parts.flatMap((part) => part.volumes).map((volume) => [volume.name, volume])
@@ -238,8 +239,8 @@ function partTotals(parts: readonly FootprintPart[]) {
     return {
         cpuPercent: sumRunning(parts, (part) => part.cpuPercent),
         memUsedBytes: sumRunning(parts, (part) => part.memUsedBytes),
-        imageBytes: sumReadings([...images.values()]),
-        writableBytes: sumReadings(parts.map((part) => part.writableBytes)),
+        imageBytes: sumWhole([...images.values()]),
+        writableBytes: sumWhole(parts.map((part) => part.writableBytes)),
         volumes: [...volumes.values()]
     };
 }
@@ -319,8 +320,10 @@ function PartRow({
     nested?: boolean;
 }) {
     const volumes = totals.volumes.reduce((total, volume) => total + (volume.usedBytes ?? 0), 0);
-    const disk = (totals.imageBytes ?? 0) + (totals.writableBytes ?? 0) + volumes;
+    const disk = sumWhole([totals.imageBytes, totals.writableBytes, volumes]);
     const t = useTranslations("components");
+    const size = (bytes: number | null): string =>
+        bytes === null ? t("footprint.notMeasured") : formatBytes(bytes);
     return (
         <tr className="border-t border-border align-top">
             <td className={cn("py-2 pe-3", nested && "ps-6")}>
@@ -346,21 +349,12 @@ function PartRow({
             <td
                 className="py-2 text-muted-foreground"
                 title={[
-                    totals.imageBytes === null
-                        ? null
-                        : t("footprint.image", { size: formatBytes(totals.imageBytes) }),
-                    totals.writableBytes === null
-                        ? null
-                        : t("footprint.written", { size: formatBytes(totals.writableBytes) }),
-                    ...totals.volumes.map(
-                        (volume) =>
-                            `${volume.name} ${volume.usedBytes === null ? t("footprint.notMeasured") : formatBytes(volume.usedBytes)}`
-                    )
-                ]
-                    .filter(Boolean)
-                    .join("\n")}
+                    t("footprint.image", { size: size(totals.imageBytes) }),
+                    t("footprint.written", { size: size(totals.writableBytes) }),
+                    ...totals.volumes.map((volume) => `${volume.name} ${size(volume.usedBytes)}`)
+                ].join("\n")}
             >
-                {disk === 0 ? "-" : formatBytes(disk)}
+                {disk ? formatBytes(disk) : "-"}
             </td>
         </tr>
     );

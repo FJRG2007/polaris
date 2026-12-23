@@ -113,6 +113,11 @@ export function sumReadings(values: readonly (number | null)[]): number | null {
     return Math.round(values.reduce<number>((sum, value) => sum + (value ?? 0), 0) * 100) / 100;
 }
 
+/** Readings added up, or null while any of them is missing. */
+export function sumWhole(values: readonly (number | null)[]): number | null {
+    return values.includes(null) ? null : sumReadings(values);
+}
+
 /** A service's reading, or null while one of its running containers has none:
  *  the rest added up would read as the whole. A stopped one costs nothing. */
 export function sumRunning<T extends { readonly state: string }>(

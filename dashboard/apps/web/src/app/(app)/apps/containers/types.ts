@@ -173,7 +173,7 @@ export interface PolarisFootprint {
     readonly imageBytes: number;
     readonly writableBytes: number;
     readonly volumeBytes: number;
-    /** Whether every volume answered. False means the disk figures are a floor
+    /** Whether every volume, image and written size was read. False means the disk figures are a floor
      *  rather than a total, and the panel says so rather than quietly under-
      *  reporting. */
     readonly diskComplete: boolean;

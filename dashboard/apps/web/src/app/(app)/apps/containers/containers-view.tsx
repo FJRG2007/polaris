@@ -292,8 +292,16 @@ export function ContainersView({
         if (connectionId) reload();
     }, [connectionId, reload]);
 
+    /** Hold a helper's service open while it is acted on, so its row stays on
+     *  screen to show how that went. */
+    function keepOpen(containerId: string): void {
+        const service = groups.find(({ helpers }) => helpers.some(({ id }) => id === containerId));
+        if (service) setOpened((held) => ({ ...held, [service.main.id]: true }));
+    }
+
     function onAction(containerId: string, action: "start" | "stop" | "restart") {
         setActionError(null);
+        keepOpen(containerId);
         setBusy((ids) => [...ids, containerId]);
         setOptimistic((held) => ({
             ...held,
@@ -337,6 +345,7 @@ export function ContainersView({
             danger: true
         });
         if (!confirmed) return;
+        keepOpen(container.id);
         setRemoving((ids) => [...ids, container.id]);
         startTransition(async () => {
             const result = await removeContainerAction(connectionId!, container.id, {

@@ -257,7 +257,9 @@ async function measure(driver: DockerDriver, force: boolean): Promise<PolarisFoo
         imageBytes: [...images.values()].reduce((total, bytes) => total + bytes, 0),
         writableBytes: sum(measuredParts.map((part) => part.writableBytes)),
         volumeBytes: [...measured.values()].reduce((total, bytes) => total + bytes, 0),
-        diskComplete: seen.size === measured.size,
+        diskComplete:
+            seen.size === measured.size &&
+            measuredParts.every((part) => part.writableBytes !== null && images.has(part.image)),
         at: new Date().toISOString()
     };
 }

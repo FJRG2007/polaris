@@ -160,6 +160,14 @@ function ContainerLine({
     memTotal: number | null;
 }) {
     const tc = useTranslations("containers");
+    const { down } = container;
+    const helperDown =
+        down && down.id !== container.id
+            ? { name: down.name, state: containerStateLabel(tc, down.state) }
+            : null;
+    const image = container.helpers
+        ? `${container.image} - ${tc("helpers.count", { count: container.helpers })}`
+        : container.image;
     const share = memTotal && container.memUsage !== null ? container.memUsage / memTotal : null;
     return (
         <li>
@@ -172,23 +180,22 @@ function ContainerLine({
                     <span className="truncate font-medium" title={container.name}>
                         {container.name}
                     </span>
-                    <span className="truncate text-muted-foreground" title={container.image}>
-                        {container.helpers
-                            ? `${container.image} - ${tc("helpers.count", { count: container.helpers })}`
-                            : container.image}
+                    <span className="truncate text-muted-foreground" title={image}>
+                        {image}
                     </span>
+                    {helperDown ? (
+                        <span
+                            className="flex min-w-0"
+                            title={`${helperDown.name}: ${helperDown.state}`}
+                        >
+                            <span className="truncate">{helperDown.name}</span>
+                            <span className="shrink-0 whitespace-pre">{`: ${helperDown.state}`}</span>
+                        </span>
+                    ) : null}
                 </span>
-                {container.down ? (
-                    <Badge variant="neutral">
-                        {container.down.id !== container.id ? (
-                            <>
-                                <span className="max-w-28 truncate">{container.down.name}</span>
-                                {": "}
-                            </>
-                        ) : null}
-                        {containerStateLabel(tc, container.down.state)}
-                    </Badge>
-                ) : null}
+                {container.state === "running" ? null : (
+                    <Badge variant="neutral">{containerStateLabel(tc, container.state)}</Badge>
+                )}
                 <span className="w-14 shrink-0 text-end tabular-nums text-muted-foreground">
                     {container.cpuPercent === null ? "-" : `${container.cpuPercent}%`}
                 </span>
