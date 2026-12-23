@@ -1,0 +1,338 @@
+/**
+ * Get help, in the app: its window, the indicator on every display, the hidden
+ * streaming page, and everything that ends a session on its own. The rules are
+ * in `session.ts`; nothing here starts until somebody opens Get help, and only
+ * the small window exists until a session does.
+ */
+
+import { join } from "node:path";
+import { hostname, release } from "node:os";
+import {
+    app,
+    BrowserWindow,
+    desktopCapturer,
+    ipcMain,
+    powerMonitor,
+    screen,
+    session as sessions,
+    shell,
+    systemPreferences,
+    type IpcMainEvent,
+    type IpcMainInvokeEvent,
+    type Session,
+    type Streams
+} from "electron";
+import { createSupportApi } from "./api";
+import { SupportSession, type SupportIndicator, type SupportStream } from "./session";
+import { kindOf, openSupportBar, openSupportStream, openSupportWindow } from "../windows";
+import { SUPPORT_IPC } from "@/shared/support-ipc";
+import type { StreamCommand, StreamEvent, SupportDisplay } from "@/shared/support";
+
+export interface SupportHost {
+    /** The Polaris in use, or null. */
+    readonly server: () => string | null;
+    /** The capture page's own session gets the trust and headers the window's has. */
+    readonly prepare: (partition: Session) => void;
+    /** A session began or ended, for the tray. */
+    readonly running: (stop: (() => void) | null) => void;
+}
+
+const PARTITION = "polaris-support";
+const WATCH_MS = 2_000;
+const BAR = { width: 380, height: 44 };
+
+let host: SupportHost | null = null;
+let help: SupportSession | null = null;
+let helpWindow: BrowserWindow | null = null;
+let stream: { window: BrowserWindow; heard: (event: StreamEvent) => void; } | null = null;
+let bars: BrowserWindow[] = [];
+let barLost: (() => void) | null = null;
+let displayId = "";
+let watch: ReturnType<typeof setInterval> | null = null;
+let prepared = false;
+let wasRunning = false;
+
+/** Whether a session holds anything: an update must not restart the app under it. */
+export function supportActive(): boolean {
+    return help?.active ?? false;
+}
+
+export function stopSupport(): void {
+    help?.stop("stopped");
+}
+
+function send(window: BrowserWindow | null | undefined, channel: string, payload: unknown): void {
+    if (window && !window.isDestroyed()) window.webContents.send(channel, payload);
+}
+
+function changed(): void {
+    if (!help) return;
+    const view = help.view();
+    send(helpWindow, SUPPORT_IPC.changed, view);
+    for (const bar of bars) send(bar, SUPPORT_IPC.changed, view);
+    if (help.active === wasRunning) return;
+    wasRunning = help.active;
+    host?.running(help.active ? stopSupport : null);
+    if (help.active) startWatching();
+    else stopWatching();
+}
+
+// --- What ends a session without being asked ---------------------------------
+
+function ended(message: string): void {
+    help?.stop("stopped", message);
+}
+
+const onLock = () => ended("The session ended because this computer was locked.");
+const onSleep = () => ended("The session ended because this computer went to sleep.");
+const onDisplays = () => {
+    if (!help?.mayCapture) return;
+    showBars();
+    command({ type: "displays", displays: displays() });
+};
+
+/** Signing out of the dashboard takes the session with it, at once. */
+const onCookie = (_event: unknown, cookie: Electron.Cookie, cause: string, removed: boolean) => {
+    if (!removed || cause === "overwrite" || !cookie.name.endsWith("polaris.session_token")) return;
+    const origin = help?.origin;
+    if (origin && new URL(origin).hostname.endsWith((cookie.domain ?? "").replace(/^\./, ""))) ended("The session ended because you signed out.");
+};
+
+function startWatching(): void {
+    powerMonitor.on("lock-screen", onLock);
+    powerMonitor.on("suspend", onSleep);
+    screen.on("display-added", onDisplays);
+    screen.on("display-removed", onDisplays);
+    sessions.defaultSession.cookies.on("changed", onCookie);
+    watch = setInterval(() => {
+        // Linux sends no lock event, so the lock is asked for too.
+        if (powerMonitor.getSystemIdleState(3600) === "locked") onLock();
+        else if (help?.origin && help.origin !== host?.server()) ended("The session ended because this app moved to another Polaris.");
+    }, WATCH_MS);
+}
+
+function stopWatching(): void {
+    powerMonitor.off("lock-screen", onLock);
+    powerMonitor.off("suspend", onSleep);
+    screen.off("display-added", onDisplays);
+    screen.off("display-removed", onDisplays);
+    sessions.defaultSession.cookies.off("changed", onCookie);
+    if (watch) clearInterval(watch);
+    watch = null;
+}
+
+// --- The indicator ------------------------------------------------------------
+
+function closeBars(): void {
+    const closing = bars;
+    bars = [];
+    for (const bar of closing) if (!bar.isDestroyed()) bar.destroy();
+}
+
+function showBars(): boolean {
+    closeBars();
+    try {
+        for (const display of screen.getAllDisplays()) {
+            const { x, y, width } = display.workArea;
+            const bar = openSupportBar({ x: x + Math.round((width - BAR.width) / 2), y: y + 8, ...BAR });
+            bars.push(bar);
+            const gone = () => {
+                if (!bars.includes(bar)) return;
+                closeBars();
+                barLost?.();
+            };
+            bar.on("closed", gone);
+            bar.webContents.on("render-process-gone", gone);
+            bar.webContents.on("did-fail-load", gone);
+        }
+    } catch {
+        closeBars();
+    }
+    return bars.length > 0;
+}
+
+const indicator: SupportIndicator = {
+    show(_helper, lost) {
+        barLost = lost;
+        return showBars();
+    },
+    pause() {
+        // The bars follow the view (`changed`).
+    },
+    hide() {
+        barLost = null;
+        closeBars();
+    }
+};
+
+// --- The screen ----------------------------------------------------------------
+
+function displays(): SupportDisplay[] {
+    const primary = screen.getPrimaryDisplay().id;
+    return screen.getAllDisplays().map((display, index) => ({
+        id: String(display.id),
+        name: (display.label || `Display ${index + 1}`).slice(0, 120),
+        width: Math.max(1, Math.round(display.size.width * display.scaleFactor)),
+        height: Math.max(1, Math.round(display.size.height * display.scaleFactor)),
+        primary: display.id === primary
+    }));
+}
+
+/** The only way the capture page gets a screen: it asked, it is the live one, and Allow was pressed. */
+function capturePartition(): Session {
+    const partition = sessions.fromPartition(PARTITION);
+    if (prepared) return partition;
+    prepared = true;
+    host?.prepare(partition);
+    const ours = (contents: Electron.WebContents | null) => Boolean(contents && stream && contents === stream.window.webContents);
+    partition.setPermissionRequestHandler((contents, permission, callback) => callback(permission === "display-capture" && ours(contents) && Boolean(help?.mayCapture)));
+    partition.setPermissionCheckHandler((contents, permission) => permission === "media" && ours(contents) && Boolean(help?.mayCapture));
+    partition.setDisplayMediaRequestHandler((request, callback) => {
+        const refuse = () => (callback as (streams: Streams | null) => void)(null);
+        if (!stream || request.frame !== stream.window.webContents.mainFrame || !help?.mayCapture) return refuse();
+        desktopCapturer
+            .getSources({ types: ["screen"], thumbnailSize: { width: 0, height: 0 } })
+            .then((sources) => {
+                // Stopped while the system was listing the screens.
+                const source = sources.find((each) => each.display_id === displayId) ?? sources[0];
+                if (!source || !help?.mayCapture) return refuse();
+                callback({ video: { id: source.id, name: source.name } });
+            })
+            .catch(refuse);
+    });
+    return partition;
+}
+
+function command(payload: StreamCommand): void {
+    send(stream?.window, SUPPORT_IPC.command, payload);
+}
+
+function capture(): Promise<void> {
+    const window = stream?.window;
+    if (!window || window.isDestroyed()) return Promise.reject(new Error("No capture page"));
+    // As a user gesture: the screen is only handed to a page somebody acted on.
+    return window.webContents.executeJavaScript(`window.startCapture(${JSON.stringify(displayId)})`, true) as Promise<void>;
+}
+
+function createStream(heard: (event: StreamEvent) => void): SupportStream {
+    let own: BrowserWindow | null = null;
+    return {
+        async start(config) {
+            displayId = String(screen.getPrimaryDisplay().id);
+            const window = openSupportStream(capturePartition());
+            own = window;
+            stream = { window, heard };
+            const lost = () => {
+                if (stream?.window === window) heard({ type: "closed", reason: "lost" });
+            };
+            window.webContents.on("render-process-gone", lost);
+            await window.loadFile(join(__dirname, "..", "renderer", "support-stream.html"));
+            send(window, SUPPORT_IPC.command, { type: "start", config } satisfies StreamCommand);
+        },
+        consent(decision) {
+            if (decision === "allow") command({ type: "displays", displays: displays() });
+            command({ type: "consent", decision });
+        },
+        capture,
+        pause: (paused) => command({ type: "pause", paused }),
+        stop(reason) {
+            const window = own;
+            own = null;
+            if (!window || window.isDestroyed()) return;
+            if (stream?.window === window) stream = null;
+            send(window, SUPPORT_IPC.command, { type: "stop", reason } satisfies StreamCommand);
+            // Long enough for the goodbye to leave; capture stopped on the command itself.
+            setTimeout(() => {
+                if (!window.isDestroyed()) window.destroy();
+            }, 500);
+        }
+    };
+}
+
+// --- The window and its channels ------------------------------------------------
+
+function screenBlocked(): boolean {
+    return process.platform === "darwin" && systemPreferences.getMediaAccessStatus("screen") !== "granted";
+}
+
+function createSession(): SupportSession {
+    return new SupportSession({
+        api: (origin) => createSupportApi(origin, (url, init) => sessions.defaultSession.fetch(url, init)),
+        stream: createStream,
+        indicator,
+        server: () => host?.server() ?? null,
+        device: () => ({ name: hostname(), os: `${process.platform} ${release()}`, version: app.getVersion() }),
+        screenBlocked,
+        changed,
+        ask: () => openHelp()
+    });
+}
+
+/** Open Get help, with a code or link to fill in when a deep link brought one. */
+export function openHelp(prefill?: string): void {
+    if (!host) return;
+    help ??= createSession();
+    if (prefill && !help.active) {
+        help.reset();
+        help.prefill(prefill);
+    }
+    if (helpWindow && !helpWindow.isDestroyed()) {
+        if (helpWindow.isMinimized()) helpWindow.restore();
+        helpWindow.show();
+        helpWindow.focus();
+    } else {
+        const window = openSupportWindow();
+        helpWindow = window;
+        window.on("closed", () => {
+            if (helpWindow !== window) return;
+            helpWindow = null;
+            // Closing the window is Cancel or Deny. While sharing, the bar is there to stop it.
+            if (help && !help.mayCapture) help.stop("stopped");
+            help?.reset();
+        });
+    }
+    helpWindow.setAlwaysOnTop(help.view().phase === "asking");
+}
+
+export function startSupport(given: SupportHost): void {
+    host = given;
+    const from = (event: IpcMainEvent | IpcMainInvokeEvent, ...kinds: string[]) => kinds.includes(kindOf(event.sender) ?? "");
+    ipcMain.handle(SUPPORT_IPC.state, (event) => {
+        if (!from(event, "support", "support-bar") || !help) return null;
+        return help.view();
+    });
+    const on = (channel: string, kinds: string[], act: (session: SupportSession, value: unknown) => void) => {
+        ipcMain.on(channel, (event, value: unknown) => {
+            if (from(event, ...kinds) && help) act(help, value);
+        });
+    };
+    on(SUPPORT_IPC.offer, ["support"], (session) => void session.offer());
+    on(SUPPORT_IPC.enter, ["support"], (session, value) => {
+        if (typeof value === "string") void session.enter(value);
+    });
+    on(SUPPORT_IPC.allow, ["support"], (session) => {
+        helpWindow?.setAlwaysOnTop(false);
+        session.allow();
+        if (session.mayCapture) helpWindow?.minimize();
+    });
+    on(SUPPORT_IPC.deny, ["support"], (session) => {
+        helpWindow?.setAlwaysOnTop(false);
+        session.deny();
+    });
+    on(SUPPORT_IPC.pause, ["support", "support-bar"], (session, value) => session.pause(value === true));
+    on(SUPPORT_IPC.stop, ["support", "support-bar"], (session) => session.stop("stopped"));
+    on(SUPPORT_IPC.screenSettings, ["support"], () => void shell.openExternal("x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"));
+    ipcMain.on(SUPPORT_IPC.event, (event, raw: unknown) => {
+        if (!stream || event.sender !== stream.window.webContents) return;
+        const heard = raw as StreamEvent;
+        if (heard?.type === "display") {
+            if (!help?.mayCapture || !screen.getAllDisplays().some((each) => String(each.id) === heard.id)) return;
+            displayId = heard.id;
+            void capture().catch(() => stream?.heard({ type: "capture-failed" }));
+            return;
+        }
+        stream.heard(heard);
+    });
+    // Before the windows close: the indicator cannot be closed by a quit on its own.
+    app.on("before-quit", stopSupport);
+}

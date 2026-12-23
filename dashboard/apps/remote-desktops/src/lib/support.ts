@@ -263,6 +263,29 @@ async function participantRole(user: SessionUser, sessionId: string): Promise<Su
     throw new RemoteRefusal("support.errors.ended");
 }
 
+/**
+ * Who is on the helping end, for the helped person deciding whether to let
+ * them in: read from this server, never from what the other end says about
+ * itself. Only the helped end may ask; null until somebody took that end.
+ */
+export async function supportHelper(
+    user: SessionUser,
+    sessionId: string
+): Promise<{ id: string; name: string } | null> {
+    if ((await participantRole(user, sessionId)) !== "host")
+        throw new RemoteRefusal("support.errors.ended");
+    const session = await prisma.supportSession.findUnique({
+        where: { id: sessionId },
+        select: { helperId: true }
+    });
+    if (!session?.helperId) return null;
+    const helper = await prisma.user.findUnique({
+        where: { id: session.helperId },
+        select: { name: true }
+    });
+    return helper ? { id: session.helperId, name: helper.name } : null;
+}
+
 /** A fresh ticket for an end that lost its socket (a network change), while the session is live. */
 export async function rejoinSupportSession(
     user: SessionUser,

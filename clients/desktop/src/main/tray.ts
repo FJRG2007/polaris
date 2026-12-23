@@ -16,6 +16,8 @@ let wanted: Electron.NativeImage | null = null;
 /** The same as an .ico on Windows, when one could be written. */
 let wantedFile: string | null = null;
 /** What the menu was last put up with, so it can be put up again. */
+/** Set while somebody is viewing this screen (`main/support`): the way to end it. */
+let helping: (() => void) | null = null;
 let held: { items: readonly MenuItemConstructorOptions[]; show: () => void } | null = null;
 /** The last link handed to the browser, for "Copy last link opened". */
 let lastLink: string | null = null;
@@ -65,6 +67,13 @@ export function setTrayImage(image: Electron.NativeImage | null, icoFile: string
     tray.setImage(process.platform === "win32" ? shipped : shipped.resize({ width: 22, height: 22 }));
 }
 
+/** Say in the tray that a help session is running, or that none is. */
+export function setTrayHelping(stop: (() => void) | null): void {
+    helping = stop;
+    if (tray && !tray.isDestroyed()) tray.setToolTip(stop ? "Polaris - remote help is running" : "Polaris");
+    if (held) installTray(held.items, held.show);
+}
+
 /** Put the icon up, or refresh what it offers. Clicking it brings Polaris forward. */
 export function installTray(items: readonly MenuItemConstructorOptions[], show: () => void): void {
     if (process.platform === "darwin") return;
@@ -82,6 +91,7 @@ export function installTray(items: readonly MenuItemConstructorOptions[], show: 
     tray.setContextMenu(
         Menu.buildFromTemplate([
             { label: "Open Polaris", click: show },
+            ...(helping ? [{ label: "Stop remote help", click: helping }] : []),
             { type: "separator" },
             ...items,
             { type: "separator" },

@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta
+            http-equiv="Content-Security-Policy"
+            content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; base-uri 'none'; form-action 'none'"
+        />
+        <title>Get help - Polaris</title>
+        <link rel="stylesheet" href="styles.css" />
+    </head>
+    <body>
+        <main class="stack">
+            <p id="message" class="banner" role="status" hidden></p>
+            <div id="screen-blocked" class="stack" hidden>
+                <p class="banner bad">macOS has not let Polaris record the screen yet. Turn Polaris on under Screen Recording, then open it again.</p>
+                <div class="row end"><button id="screen-settings" type="button">Open settings</button></div>
+            </div>
+
+            <section id="start" class="stack" hidden>
+                <h1>Get help</h1>
+                <p class="lead">Somebody you trust can see your screen, only after you say yes, and you can stop it at any time.</p>
+                <button id="offer" class="primary" type="button">Show a code</button>
+                <form id="join" novalidate>
+                    <label>
+                        <span>Or type the code or link your helper gave you</span>
+                        <input id="code" name="code" type="text" autocomplete="off" spellcheck="false" placeholder="123 456 789" />
+                    </label>
+                    <div class="row end"><button id="connect" type="submit" aria-disabled="true">Connect</button></div>
+                </form>
+            </section>
+
+            <section id="waiting" class="stack" hidden>
+                <h1 id="waiting-title">Connecting...</h1>
+                <p id="shown-code" class="support-code" hidden></p>
+                <p id="waiting-note" class="lead"></p>
+                <div class="row end"><button id="cancel" type="button">Cancel</button></div>
+            </section>
+
+            <section id="asking" class="stack" hidden>
+                <h1>Allow this person to see your screen?</h1>
+                <div class="support-helper">
+                    <img id="picture" class="support-picture" alt="" hidden />
+                    <div>
+                        <p id="helper-name" class="support-name"></p>
+                        <p id="helper-instance" class="hint"></p>
+                    </div>
+                </div>
+                <fieldset class="stack">
+                    <legend>What they can do</legend>
+                    <label class="support-mode"><input type="radio" name="mode" value="view" checked /> View your screen</label>
+                    <label class="support-mode"><input type="radio" name="mode" value="control" disabled /> Control your mouse and keyboard</label>
+                    <p class="hint">Control is not available yet. They can only look.</p>
+                </fieldset>
+                <p class="hint">Only allow this if you asked for help. Your whole screen is visible while it runs.</p>
+                <div class="row end">
+                    <button id="deny" type="button">Deny</button>
+                    <button id="allow" class="primary" type="button">Allow</button>
+                </div>
+            </section>
+
+            <section id="running" class="stack" hidden>
+                <h1 id="running-title"></h1>
+                <p id="running-note" class="lead"></p>
+                <div class="row end">
+                    <button id="pause" type="button">Pause</button>
+                    <button id="stop" class="danger" type="button">Stop</button>
+                </div>
+            </section>
+        </main>
+        <script src="support.js"></script>
+    </body>
+</html>

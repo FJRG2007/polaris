@@ -1,0 +1,86 @@
+/** The Get help window: draws whatever state the main process says the session is in. */
+
+import { byId, say } from "./dom";
+import type { HelpView } from "@/shared/support";
+
+declare global {
+    interface Window {
+        readonly polarisSupport: {
+            state(): Promise<HelpView | null>;
+            onChanged(listener: (view: HelpView) => void): void;
+            offer(): void;
+            enter(text: string): void;
+            allow(): void;
+            deny(): void;
+            pause(paused: boolean): void;
+            stop(): void;
+            screenSettings(): void;
+        };
+    }
+}
+
+const bridge = window.polarisSupport;
+const code = byId<HTMLInputElement>("code");
+const connect = byId<HTMLButtonElement>("connect");
+let view: HelpView | null = null;
+
+function ready(): void {
+    connect.setAttribute("aria-disabled", String(!code.value.trim()));
+}
+
+function draw(next: HelpView): void {
+    const before = view?.phase;
+    view = next;
+    const { phase } = next;
+    const name = next.helper?.name ?? "Your helper";
+    byId("start").hidden = phase !== "idle" && phase !== "ended";
+    byId("waiting").hidden = phase !== "starting" && phase !== "waiting";
+    byId("asking").hidden = phase !== "asking";
+    byId("running").hidden = phase !== "sharing" && phase !== "paused";
+    byId("screen-blocked").hidden = !next.screenBlocked;
+    say(byId("message"), next.message);
+    if (next.prefill && !code.value) code.value = next.prefill;
+    ready();
+
+    byId("waiting-title").textContent = next.code ? "Read this code to your helper" : phase === "starting" ? "Connecting..." : "Waiting for your helper";
+    const shown = byId("shown-code");
+    shown.textContent = next.code ?? "";
+    shown.hidden = !next.code;
+    byId("waiting-note").textContent = next.code
+        ? `It works once and expires in ten minutes. Nothing is shared until you allow it${next.instance ? ` (${next.instance})` : ""}.`
+        : "Nothing is shared until you allow it.";
+
+    byId("helper-name").textContent = name;
+    byId("helper-instance").textContent = next.instance ? `Signed in to ${next.instance}` : "";
+    const picture = byId<HTMLImageElement>("picture");
+    picture.hidden = !next.helper?.picture;
+    if (next.helper?.picture) picture.src = next.helper.picture;
+    // The safe button is the one the keyboard lands on.
+    if (phase === "asking" && before !== "asking") byId("deny").focus();
+
+    byId("running-title").textContent = phase === "paused" ? "Paused" : `${name} is viewing your screen`;
+    byId("running-note").textContent =
+        phase === "paused" ? "They see the last picture from before you paused." : "They can see everything on the screen, but cannot click or type.";
+    byId("pause").textContent = phase === "paused" ? "Resume" : "Pause";
+}
+
+code.addEventListener("input", ready);
+byId<HTMLFormElement>("join").addEventListener("submit", (event) => {
+    event.preventDefault();
+    const typed = code.value.trim();
+    if (!typed) return;
+    // Single use: it is not left in the box for the next time.
+    code.value = "";
+    ready();
+    bridge.enter(typed);
+});
+byId("offer").addEventListener("click", () => bridge.offer());
+byId("cancel").addEventListener("click", () => bridge.stop());
+byId("allow").addEventListener("click", () => bridge.allow());
+byId("deny").addEventListener("click", () => bridge.deny());
+byId("pause").addEventListener("click", () => bridge.pause(view?.phase !== "paused"));
+byId("stop").addEventListener("click", () => bridge.stop());
+byId("screen-settings").addEventListener("click", () => bridge.screenSettings());
+
+bridge.onChanged(draw);
+void bridge.state().then((state) => state && draw(state));
