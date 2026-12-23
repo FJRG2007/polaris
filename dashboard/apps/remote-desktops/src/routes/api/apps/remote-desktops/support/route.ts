@@ -60,13 +60,9 @@ export async function POST(request: Request): Promise<Response> {
                 });
             case "redeem": {
                 const session = await support.redeemSupportCode(user, {
-                    rendezvous: body.rendezvous
+                    rendezvous: body.rendezvous,
+                    as: "host"
                 });
-                // A code asking for help, typed where help is asked for: hand that end back.
-                if (session.role !== "host") {
-                    await support.endSupportSession(user, session.sessionId);
-                    return answer(409, { error: t("support.errors.codeInvalid") });
-                }
                 return answer(200, { session });
             }
             case "helper":

@@ -380,6 +380,16 @@ button.primary {
     font-weight: 500;
 }
 
+button.danger {
+    border-color: color-mix(in srgb, var(--danger) 45%, var(--line));
+    color: var(--danger);
+}
+
+button.danger:not(:disabled, [aria-disabled="true"]):hover {
+    border-color: var(--danger);
+    background: color-mix(in srgb, var(--danger) 10%, var(--surface));
+}
+
 button.link {
     border: none;
     background: none;
@@ -1141,10 +1151,6 @@ button.with-icon {
 label.support-mode {
     flex-direction: row;
     align-items: center;
-}
-
-label.support-mode input {
-    width: auto;
 }
 
 body.support-bar {

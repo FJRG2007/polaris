@@ -26,7 +26,6 @@ const codeSchema = z.object({
     code: z.object({
         sessionId: z.string().uuid(),
         rendezvous: z.string().regex(/^\d{4}$/),
-        expiresAt: z.number(),
         ticket: ticketSchema
     })
 });

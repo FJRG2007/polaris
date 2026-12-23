@@ -5,6 +5,7 @@
  */
 
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
+import { followTextSize } from "./own-text-size";
 import { SUPPORT_IPC } from "@/shared/support-ipc";
 import type { HelpView, StreamCommand, StreamEvent } from "@/shared/support";
 
@@ -28,3 +29,5 @@ contextBridge.exposeInMainWorld("polarisSupportStream", {
         ipcRenderer.on(SUPPORT_IPC.command, (_event: IpcRendererEvent, command: StreamCommand) => listener(command));
     }
 });
+
+followTextSize();

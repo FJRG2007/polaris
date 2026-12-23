@@ -10,7 +10,7 @@ const ID = "11111111-1111-4111-8111-111111111111";
 
 function harness(overrides: { server?: string | null; indicatorShows?: boolean; } = {}) {
     const api = {
-        code: vi.fn(async () => ({ sessionId: ID, rendezvous: "1234", expiresAt: Date.now() + 600_000, ticket: { token: "t", path: "/api/deploy/ws/support" } })),
+        code: vi.fn(async () => ({ sessionId: ID, rendezvous: "1234", ticket: { token: "t", path: "/api/deploy/ws/support" } })),
         redeem: vi.fn(async () => ({ sessionId: ID, issuerName: "Ada", ticket: { token: "t", path: "/api/deploy/ws/support" } })),
         helper: vi.fn(async () => ({ name: "Ada", picture: null })),
         end: vi.fn(async () => undefined)
@@ -85,10 +85,14 @@ describe("the code", () => {
         expect(bad.api.redeem).not.toHaveBeenCalled();
     });
 
-    it("expires", async () => {
+    it("expires ten minutes after it is shown, whatever the server's clock says", async () => {
         const h = harness();
+        const answer = { code: { sessionId: ID, rendezvous: "1234", expiresAt: 0, ticket: { token: "t", path: "/api/deploy/ws/support" } } };
+        h.api.code.mockImplementation(createSupportApi(ORIGIN, async () => new Response(JSON.stringify(answer))).code);
         await h.session.offer();
-        await vi.advanceTimersByTimeAsync(600_001);
+        await vi.advanceTimersByTimeAsync(599_000);
+        expect(h.session.view().phase).toBe("waiting");
+        await vi.advanceTimersByTimeAsync(1_001);
         expect(h.session.view().phase).toBe("ended");
         expect(h.api.end).toHaveBeenCalledWith(ID);
     });
@@ -152,6 +156,41 @@ describe("consent", () => {
             expect(h.stream.capture).not.toHaveBeenCalled();
             expect(h.session.view().phase).toBe("ended");
         }
+    });
+});
+
+describe("a helper who leaves while being looked up", () => {
+    function slowLookup() {
+        const h = harness();
+        const answers: ((helper: { name: string; picture: null; }) => void)[] = [];
+        h.api.helper.mockImplementation(() => new Promise((resolve) => void answers.push(resolve)));
+        return { ...h, answers };
+    }
+
+    it("is not asked about, and the code still expires", async () => {
+        const h = slowLookup();
+        await h.session.offer();
+        h.emit({ type: "authenticated" });
+        h.emit({ type: "peer-left" });
+        h.answers[0]!({ name: "Ada", picture: null });
+        await vi.advanceTimersByTimeAsync(0);
+        expect(h.session.view().phase).toBe("waiting");
+        expect(h.deps.ask).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(600_001);
+        expect(h.session.view().phase).toBe("ended");
+    });
+
+    it("is asked about again when they come back", async () => {
+        const h = slowLookup();
+        await h.session.offer();
+        h.emit({ type: "authenticated" });
+        h.emit({ type: "peer-left" });
+        h.emit({ type: "authenticated" });
+        h.answers[0]!({ name: "Gone", picture: null });
+        h.answers[1]!({ name: "Ada", picture: null });
+        await vi.advanceTimersByTimeAsync(0);
+        expect(h.session.view()).toMatchObject({ phase: "asking", helper: { name: "Ada" } });
+        expect(h.deps.ask).toHaveBeenCalledOnce();
     });
 });
 

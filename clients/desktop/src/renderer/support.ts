@@ -30,6 +30,7 @@ function ready(): void {
 
 function draw(next: HelpView): void {
     const before = view?.phase;
+    const offered = view?.prefill;
     view = next;
     const { phase } = next;
     const name = next.helper?.name ?? "Your helper";
@@ -39,7 +40,9 @@ function draw(next: HelpView): void {
     byId("running").hidden = phase !== "sharing" && phase !== "paused";
     byId("screen-blocked").hidden = !next.screenBlocked;
     say(byId("message"), next.message);
-    if (next.prefill && !code.value) code.value = next.prefill;
+    // Single use: it is not left in the box for the next time.
+    if (phase === "waiting" && before !== "waiting") code.value = "";
+    if (next.prefill && (!code.value || next.prefill !== offered)) code.value = next.prefill;
     ready();
 
     byId("waiting-title").textContent = next.code ? "Read this code to your helper" : phase === "starting" ? "Connecting..." : "Waiting for your helper";
@@ -69,9 +72,6 @@ byId<HTMLFormElement>("join").addEventListener("submit", (event) => {
     event.preventDefault();
     const typed = code.value.trim();
     if (!typed) return;
-    // Single use: it is not left in the box for the next time.
-    code.value = "";
-    ready();
     bridge.enter(typed);
 });
 byId("offer").addEventListener("click", () => bridge.offer());

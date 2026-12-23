@@ -6,7 +6,7 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
     resolve: {
         // The shared session encryption imports these by name; resolve them from this app.
-        dedupe: ["@hpke/hybridkem-x-wing", "@noble/curves"],
+        dedupe: ["@hpke/hybridkem-x-wing", "@noble/curves", "@noble/hashes"],
         alias: {
             "@tv-compat": fileURLToPath(new URL("../../dashboard/packages/core/src/tv-compat", import.meta.url)),
             "@toolchain": fileURLToPath(new URL("../../dashboard/packages/core/src/toolchain", import.meta.url)),

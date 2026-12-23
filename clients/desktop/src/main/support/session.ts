@@ -12,7 +12,7 @@
  *   without waiting for the server.
  */
 
-import { formatSupportCode, newSupportSecret, type SupportEndReason } from "@polaris/core/support-protocol";
+import { SUPPORT_CODE_LIMITS, formatSupportCode, newSupportSecret, type SupportEndReason } from "@polaris/core/support-protocol";
 import { endedWords, helpActive, readHelpInput, type HelpPhase, type HelpView, type StreamConfig, type StreamEvent } from "@/shared/support";
 
 /** How long an unanswered prompt waits before it counts as Deny. */
@@ -24,7 +24,7 @@ export interface SupportTicket {
 }
 
 export interface SupportApi {
-    code(): Promise<{ sessionId: string; rendezvous: string; expiresAt: number; ticket: SupportTicket; }>;
+    code(): Promise<{ sessionId: string; rendezvous: string; ticket: SupportTicket; }>;
     redeem(rendezvous: string): Promise<{ sessionId: string; issuerName: string; ticket: SupportTicket; }>;
     helper(sessionId: string): Promise<{ name: string; picture: string | null; } | null>;
     end(sessionId: string): Promise<void>;
@@ -84,6 +84,8 @@ export class SupportSession {
     #timer: ReturnType<typeof setTimeout> | null = null;
     /** Bumped on every start and end, so an answer for an old session is dropped. */
     #turn = 0;
+    /** Bumped when the other end leaves, so a prompt is never about somebody already gone. */
+    #pairing = 0;
 
     constructor(private readonly deps: SupportDeps) {}
 
@@ -130,8 +132,7 @@ export class SupportSession {
                 rendezvous: issued.rendezvous,
                 secret,
                 issuer: "",
-                shown: formatSupportCode({ rendezvous: issued.rendezvous, secret }),
-                expiresAt: issued.expiresAt
+                shown: formatSupportCode({ rendezvous: issued.rendezvous, secret })
             };
         });
     }
@@ -152,8 +153,7 @@ export class SupportSession {
                 rendezvous: input.code.rendezvous,
                 secret: input.code.secret,
                 issuer: redeemed.issuerName,
-                shown: null,
-                expiresAt: null
+                shown: null
             };
         });
     }
@@ -210,7 +210,6 @@ export class SupportSession {
             secret: string;
             issuer: string;
             shown: string | null;
-            expiresAt: number | null;
         }>
     ): Promise<void> {
         if (this.active) return;
@@ -237,9 +236,8 @@ export class SupportSession {
             this.#live = { api, stream, id: opened.id, origin, issuer: opened.issuer };
             this.#code = opened.shown;
             this.#phase = "waiting";
-            if (opened.expiresAt !== null) {
-                this.#timer = setTimeout(() => this.stop("expired"), Math.max(0, opened.expiresAt - Date.now()));
-            }
+            // Counted from here: this computer's clock and the server's may disagree.
+            if (opened.shown) this.#timer = setTimeout(() => this.stop("expired"), SUPPORT_CODE_LIMITS.ttlMs);
             this.#changed();
             await stream.start({
                 url: socketUrl(origin, opened.ticket.path),
@@ -266,6 +264,7 @@ export class SupportSession {
                 return;
             case "peer-left":
                 // Whoever comes back proves the code and is asked about again.
+                this.#pairing += 1;
                 if (this.#phase === "asking" || this.mayCapture) this.#finish("peer_left", endedWords("peer_left"));
                 return;
             case "closed":
@@ -281,11 +280,12 @@ export class SupportSession {
 
     async #askPerson(live: Live): Promise<void> {
         if (this.#phase !== "waiting") return;
-        this.#clearTimer();
         const turn = this.#turn;
+        const pairing = this.#pairing;
         // Who it is comes from this Polaris, never from what the other end says about itself.
         const helper = await live.api.helper(live.id).catch(() => null);
-        if (turn !== this.#turn || this.#phase !== "waiting") return;
+        if (turn !== this.#turn || pairing !== this.#pairing || this.#phase !== "waiting") return;
+        this.#clearTimer();
         this.#helper = helper ?? { name: live.issuer || "Someone with your code", picture: null };
         this.#phase = "asking";
         this.#timer = setTimeout(() => this.deny(), CONSENT_MS);

@@ -474,6 +474,7 @@
             "slowDown": "Demasiados intentos. Espera unos minutos y vuelve a probar.",
             "busy": "Ya tienes abiertas todas las sesiones de asistencia posibles. Cierra una y vuelve a probar.",
             "codeInvalid": "Ese código no funciona. Revisa los nueve dígitos o pide uno nuevo.",
+            "codeNotForHelp": "Ese código no funciona aquí. Revisa los nueve dígitos o pide uno nuevo. Si eres quien ayuda, no lo escribas en Get help: es para quien necesita la ayuda.",
             "ended": "Esta sesión de asistencia ha terminado.",
             "viewingAs": "La asistencia remota no está disponible mientras ves Polaris como otra persona.",
             "adminOnly": "Solo un administrador puede activar o desactivar la asistencia remota."

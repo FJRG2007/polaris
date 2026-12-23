@@ -10,6 +10,7 @@
 
 import {
     SUPPORT_CHANNELS,
+    SUPPORT_END_REASONS,
     SUPPORT_VIEW_ONLY,
     decodeSupportFrame,
     encodeSupportVideo,
@@ -76,15 +77,16 @@ export class HostWire {
     }
 
     message(data: string | Uint8Array): Promise<unknown> {
-        this.#in = this.#in.then(() => (typeof data === "string" ? this.#relay(data) : this.#frame(data))).catch(() => this.end("protocol"));
+        this.#in = this.#in.then(() => (typeof data === "string" ? this.#relay(data) : this.#frame(data))).catch(() => this.#fail("protocol"));
         return this.#in;
     }
 
-    closed(): void {
+    /** The socket closed; `reason` is what its close frame said, when the relay turned it away. */
+    closed(reason = ""): void {
         if (this.#closed) return;
         this.#closed = true;
         this.#forget();
-        this.emit({ type: "closed", reason: "lost" });
+        this.emit({ type: "closed", reason: SUPPORT_END_REASONS.find((known) => known === reason) ?? "lost" });
     }
 
     consent(decision: "allow" | "deny"): void {
@@ -125,7 +127,7 @@ export class HostWire {
         return true;
     }
 
-    /** Say goodbye and close. */
+    /** Say goodbye and close, as the main process asked. */
     end(reason: SupportEndReason): void {
         if (this.#closed) return;
         this.#text({ type: "bye", reason });
@@ -164,18 +166,20 @@ export class HostWire {
                     this.socket.send(frame);
                 }
             })
-            .catch(() => this.end("protocol"));
+            .catch(() => this.#fail("protocol"));
         return this.#out;
     }
 
     #relay(raw: string): void {
         const parsed = supportRelayMessageSchema.safeParse(JSON.parse(raw));
-        if (!parsed.success) return this.end("protocol");
+        if (!parsed.success) return this.#fail("protocol");
         const message = parsed.data;
-        if (message.type === "ready" && message.session !== this.config.session) return this.end("protocol");
+        if (message.type === "ready" && message.session !== this.config.session) return this.#fail("protocol");
         if (message.type === "peer") {
+            // An end that dials again before its old socket is seen to close only "joins".
+            const replaced = this.#cipher !== null;
             this.#forget();
-            if (message.state === "left") this.emit({ type: "peer-left" });
+            if (replaced || message.state === "left") this.emit({ type: "peer-left" });
         }
         if (message.type === "bye") {
             this.#closed = true;
@@ -188,7 +192,7 @@ export class HostWire {
     async #frame(data: Uint8Array): Promise<void> {
         if (this.#closed) return;
         if (decodeSupportFrame(data).channel === SUPPORT_CHANNELS.handshake) return this.#handshake(data);
-        if (!this.#cipher) return this.end("protocol");
+        if (!this.#cipher) return this.#fail("protocol");
         const opened = await this.#cipher.open(data);
         // Input, clipboard and files are later phases: whatever arrives there is dropped unread.
         if (opened.channel !== SUPPORT_CHANNELS.control) return;
@@ -207,7 +211,7 @@ export class HostWire {
         const message = readSupportHandshakeFrame(data);
         const { secret, session, rendezvous, origin } = this.config;
         if (message[0] === SUPPORT_HANDSHAKE_TAGS.viewerHello) {
-            if (!this.#guard.open) return this.#giveUp();
+            if (!this.#guard.open) return this.#fail("confirm_failed");
             this.#pending = await this.#guard.answer(secret, { session, rendezvous, origin }, message);
             this.socket.send(supportHandshakeFrame(this.#pending.reply, this.#handshakes++));
             return;
@@ -218,14 +222,16 @@ export class HostWire {
         try {
             this.#cipher = await pending.finish(message);
         } catch {
-            if (!this.#guard.open) this.#giveUp();
+            if (!this.#guard.open) this.#fail("confirm_failed");
             return;
         }
         this.emit({ type: "authenticated" });
     }
 
-    #giveUp(): void {
-        this.end("confirm_failed");
-        this.emit({ type: "closed", reason: "confirm_failed" });
+    /** End it from here, and tell the main process, which did not ask for it. */
+    #fail(reason: SupportEndReason): void {
+        if (this.#closed) return;
+        this.end(reason);
+        this.emit({ type: "closed", reason });
     }
 }

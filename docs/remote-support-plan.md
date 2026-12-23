@@ -512,7 +512,7 @@ helper, end). A Polaris without it answers 404, which the app says in words.
 - **Capture.** A hidden window on its own session, handed a screen only after
   Allow. H.264 (annex B), VP8 where there is no H.264 encoder; 15 fps,
   2.5 Mbit/s, at most 1920x1200, a keyframe every 4 seconds and after any
-  skipped frame.
+  skipped frame. A still screen sends its last picture again when one is owed.
 - **Wire additions** (`@polaris/core/support-protocol`), for P3: control
   messages `video-format` and `paused`; a `video` message is version(1) ||
   keyframe(1) || timestamp(8, microseconds) || chunk, sent in FIRST..LAST

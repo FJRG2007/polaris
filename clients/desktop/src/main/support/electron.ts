@@ -24,6 +24,8 @@ import {
 } from "electron";
 import { createSupportApi } from "./api";
 import { SupportSession, type SupportIndicator, type SupportStream } from "./session";
+import { textSize } from "../settings";
+import { textScale } from "@/shared/text-size";
 import { kindOf, openSupportBar, openSupportStream, openSupportWindow } from "../windows";
 import { SUPPORT_IPC } from "@/shared/support-ipc";
 import type { StreamCommand, StreamEvent, SupportDisplay } from "@/shared/support";
@@ -39,13 +41,15 @@ export interface SupportHost {
 
 const PARTITION = "polaris-support";
 const WATCH_MS = 2_000;
+/** At the default text size; it grows with the account's. */
 const BAR = { width: 380, height: 44 };
 
 let host: SupportHost | null = null;
 let help: SupportSession | null = null;
 let helpWindow: BrowserWindow | null = null;
 let stream: { window: BrowserWindow; heard: (event: StreamEvent) => void; } | null = null;
-let bars: BrowserWindow[] = [];
+/** The indicator, by the display it is on. */
+let bars = new Map<number, BrowserWindow>();
 let barLost: (() => void) | null = null;
 let displayId = "";
 let watch: ReturnType<typeof setInterval> | null = null;
@@ -69,12 +73,18 @@ function changed(): void {
     if (!help) return;
     const view = help.view();
     send(helpWindow, SUPPORT_IPC.changed, view);
-    for (const bar of bars) send(bar, SUPPORT_IPC.changed, view);
+    floatPrompt();
+    for (const bar of bars.values()) send(bar, SUPPORT_IPC.changed, view);
     if (help.active === wasRunning) return;
     wasRunning = help.active;
     host?.running(help.active ? stopSupport : null);
     if (help.active) startWatching();
     else stopWatching();
+}
+
+/** The window stays above everything only while it asks. */
+function floatPrompt(): void {
+    if (helpWindow && !helpWindow.isDestroyed()) helpWindow.setAlwaysOnTop(help?.view().phase === "asking");
 }
 
 // --- What ends a session without being asked ---------------------------------
@@ -87,7 +97,7 @@ const onLock = () => ended("The session ended because this computer was locked."
 const onSleep = () => ended("The session ended because this computer went to sleep.");
 const onDisplays = () => {
     if (!help?.mayCapture) return;
-    showBars();
+    if (!fitBars()) return ended("Polaris could not keep the sharing indicator on screen, so the session ended.");
     command({ type: "displays", displays: displays() });
 };
 
@@ -103,6 +113,7 @@ function startWatching(): void {
     powerMonitor.on("suspend", onSleep);
     screen.on("display-added", onDisplays);
     screen.on("display-removed", onDisplays);
+    screen.on("display-metrics-changed", onDisplays);
     sessions.defaultSession.cookies.on("changed", onCookie);
     watch = setInterval(() => {
         // Linux sends no lock event, so the lock is asked for too.
@@ -116,6 +127,7 @@ function stopWatching(): void {
     powerMonitor.off("suspend", onSleep);
     screen.off("display-added", onDisplays);
     screen.off("display-removed", onDisplays);
+    screen.off("display-metrics-changed", onDisplays);
     sessions.defaultSession.cookies.off("changed", onCookie);
     if (watch) clearInterval(watch);
     watch = null;
@@ -125,19 +137,41 @@ function stopWatching(): void {
 
 function closeBars(): void {
     const closing = bars;
-    bars = [];
-    for (const bar of closing) if (!bar.isDestroyed()) bar.destroy();
+    bars = new Map();
+    for (const bar of closing.values()) if (!bar.isDestroyed()) bar.destroy();
+}
+
+function barBounds({ workArea }: Electron.Display): Electron.Rectangle {
+    const scale = textScale(textSize());
+    const width = Math.min(Math.round(BAR.width * scale), workArea.width);
+    return { x: workArea.x + Math.round((workArea.width - width) / 2), y: workArea.y + 8, width, height: Math.round(BAR.height * scale) };
+}
+
+/** Keep one bar on every display: moved where the displays are the same, opened again where they are not. */
+function fitBars(): boolean {
+    const shown = screen.getAllDisplays();
+    if (!shown.length || shown.length !== bars.size || !shown.every(({ id }) => bars.has(id))) return showBars();
+    try {
+        for (const display of shown) bars.get(display.id)?.setBounds(barBounds(display));
+        return true;
+    } catch {
+        return showBars();
+    }
+}
+
+/** The account's text size changed: the bars take the room it needs. */
+export function followSupportTextSize(): void {
+    if (help?.mayCapture) onDisplays();
 }
 
 function showBars(): boolean {
     closeBars();
     try {
         for (const display of screen.getAllDisplays()) {
-            const { x, y, width } = display.workArea;
-            const bar = openSupportBar({ x: x + Math.round((width - BAR.width) / 2), y: y + 8, ...BAR });
-            bars.push(bar);
+            const bar = openSupportBar(barBounds(display));
+            bars.set(display.id, bar);
             const gone = () => {
-                if (!bars.includes(bar)) return;
+                if (bars.get(display.id) !== bar) return;
                 closeBars();
                 barLost?.();
             };
@@ -148,7 +182,7 @@ function showBars(): boolean {
     } catch {
         closeBars();
     }
-    return bars.length > 0;
+    return bars.size > 0;
 }
 
 const indicator: SupportIndicator = {
@@ -291,7 +325,7 @@ export function openHelp(prefill?: string): void {
             help?.reset();
         });
     }
-    helpWindow.setAlwaysOnTop(help.view().phase === "asking");
+    floatPrompt();
 }
 
 export function startSupport(given: SupportHost): void {
@@ -311,14 +345,10 @@ export function startSupport(given: SupportHost): void {
         if (typeof value === "string") void session.enter(value);
     });
     on(SUPPORT_IPC.allow, ["support"], (session) => {
-        helpWindow?.setAlwaysOnTop(false);
         session.allow();
         if (session.mayCapture) helpWindow?.minimize();
     });
-    on(SUPPORT_IPC.deny, ["support"], (session) => {
-        helpWindow?.setAlwaysOnTop(false);
-        session.deny();
-    });
+    on(SUPPORT_IPC.deny, ["support"], (session) => session.deny());
     on(SUPPORT_IPC.pause, ["support", "support-bar"], (session, value) => session.pause(value === true));
     on(SUPPORT_IPC.stop, ["support", "support-bar"], (session) => session.stop("stopped"));
     on(SUPPORT_IPC.screenSettings, ["support"], () => void shell.openExternal("x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"));

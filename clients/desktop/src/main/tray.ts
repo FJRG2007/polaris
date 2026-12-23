@@ -15,9 +15,9 @@ let tray: Tray | null = null;
 let wanted: Electron.NativeImage | null = null;
 /** The same as an .ico on Windows, when one could be written. */
 let wantedFile: string | null = null;
-/** What the menu was last put up with, so it can be put up again. */
-/** Set while somebody is viewing this screen (`main/support`): the way to end it. */
+/** Set while a help session is running, from its code to its end (`main/support`): the way to end it. */
 let helping: (() => void) | null = null;
+/** What the menu was last put up with, so it can be put up again. */
 let held: { items: readonly MenuItemConstructorOptions[]; show: () => void } | null = null;
 /** The last link handed to the browser, for "Copy last link opened". */
 let lastLink: string | null = null;

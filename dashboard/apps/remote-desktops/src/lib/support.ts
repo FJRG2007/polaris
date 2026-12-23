@@ -180,10 +180,13 @@ export async function createSupportCode(
  * counts against the account, the address and the code itself, and every way
  * a code can be wrong answers the same sentence, so trying codes says nothing
  * about which ones are live.
+ *
+ * `as` is the only end the caller can take. A code for the other one is refused
+ * before it costs that code a try or its open end.
  */
 export async function redeemSupportCode(
     user: SessionUser,
-    input: { readonly rendezvous: string },
+    input: { readonly rendezvous: string; readonly as?: SupportRole },
     now = new Date()
 ): Promise<RedeemedSupportCode> {
     asThemselves(user);
@@ -202,13 +205,18 @@ export async function redeemSupportCode(
             window
         );
 
-    const invalid = () => new RemoteRefusal("support.errors.codeInvalid");
+    const invalid = () =>
+        new RemoteRefusal(
+            input.as === "host" ? "support.errors.codeNotForHelp" : "support.errors.codeInvalid"
+        );
     const rendezvousHash = await host.remoteDesktopsHost.hashSupportRendezvous(input.rendezvous);
     const code = await prisma.supportCode.findUnique({
         where: { rendezvousHash },
         select: { id: true, sessionId: true, issuerRole: true, issuerId: true }
     });
     if (!code || code.issuerId === user.id) throw invalid();
+    const role: SupportRole = code.issuerRole === "host" ? "viewer" : "host";
+    if (input.as && input.as !== role) throw invalid();
     const counted = await prisma.supportCode.updateMany({
         where: {
             id: code.id,
@@ -221,7 +229,6 @@ export async function redeemSupportCode(
     });
     if (counted.count === 0) throw invalid();
 
-    const role: SupportRole = code.issuerRole === "host" ? "viewer" : "host";
     if (role === "viewer") await requireHelper(user);
     if ((await openSessions(user.id, now)) >= SUPPORT_LIMITS.liveSessionsPerAccount)
         throw new RemoteRefusal("support.errors.busy");

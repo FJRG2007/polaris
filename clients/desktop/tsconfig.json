@@ -29,6 +29,7 @@
             "@polaris/chat-crypto/*": ["../../dashboard/packages/chat-crypto/src/*"],
             "@hpke/hybridkem-x-wing": ["./node_modules/@hpke/hybridkem-x-wing"],
             "@noble/curves/*": ["./node_modules/@noble/curves/*"],
+            "@noble/hashes/*": ["./node_modules/@noble/hashes/*"],
             "react": ["./node_modules/@types/react"],
             "react/*": ["./node_modules/@types/react/*"],
             "react-dom/*": ["./node_modules/@types/react-dom/*"],

@@ -99,6 +99,43 @@ describe("the wire", () => {
         expect(h.events.at(-1)).toEqual({ type: "peer-left" });
     });
 
+    it("says the peer left when it dials again without its old socket closing", async () => {
+        const h = host();
+        await join(h);
+        h.wire.consent("allow");
+        await h.wire.message(JSON.stringify({ type: "peer", state: "joined", name: "Ada" }));
+        expect(h.wire.sharing).toBe(false);
+        expect(h.events.at(-1)).toEqual({ type: "peer-left" });
+    });
+
+    it.each([
+        ["a message it does not know", (h: ReturnType<typeof host>) => h.wire.message(JSON.stringify({ type: "surprise" }))],
+        ["text that is not JSON", (h: ReturnType<typeof host>) => h.wire.message("{")],
+        ["another session's greeting", (h: ReturnType<typeof host>) => h.wire.message(JSON.stringify({ type: "ready", session: "22222222-2222-4222-8222-222222222222", role: "host" }))],
+        ["a frame that is no frame", (h: ReturnType<typeof host>) => h.wire.message(new Uint8Array(4))],
+        ["a replayed frame", async (h: ReturnType<typeof host>) => {
+            const cipher = (await join(h))!;
+            const frame = await cipher.seal(SUPPORT_CHANNELS.control, new TextEncoder().encode(JSON.stringify({ type: "keyframe" })), SUPPORT_FLAGS.first | SUPPORT_FLAGS.last);
+            await h.wire.message(frame);
+            expect(h.events.at(-1)).toEqual({ type: "authenticated" });
+            await h.wire.message(frame);
+        }]
+    ])("tells the main process once when %s ends it", async (_name, act) => {
+        const h = host();
+        await act(h);
+        h.wire.closed();
+        expect(h.socket.close).toHaveBeenCalledOnce();
+        expect(h.events.filter((event) => event.type === "closed")).toEqual([{ type: "closed", reason: "protocol" }]);
+    });
+
+    it("says why the relay turned it away", () => {
+        for (const [said, reason] of [["busy", "busy"], ["unauthorized", "unauthorized"], ["replaced", "lost"], ["", "lost"]] as const) {
+            const h = host();
+            h.wire.closed(said);
+            expect(h.events).toEqual([{ type: "closed", reason }]);
+        }
+    });
+
     it("gives up on a code after three wrong ones", async () => {
         const h = host();
         for (let guess = 0; guess < 3; guess += 1) expect(await join(h, "00000")).toBeNull();

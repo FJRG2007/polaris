@@ -129,6 +129,8 @@ export function endedWords(reason: SupportEndReason | "lost"): string {
         case "slow":
         case "flood":
             return "The connection could not keep up, so the session ended.";
+        case "unauthorized":
+            return "This Polaris did not accept the connection. Start again for a new code.";
         case "busy":
             return "This Polaris is helping as many people as it can right now. Try again in a few minutes.";
         default:

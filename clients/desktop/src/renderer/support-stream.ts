@@ -5,6 +5,7 @@
  */
 
 import { HostWire } from "./support-wire";
+import { FramePacer, REPEAT_MS, codecsFor } from "./support-video";
 import type { StreamCommand, StreamEvent } from "@/shared/support";
 
 declare global {
@@ -19,11 +20,7 @@ declare const MediaStreamTrackProcessor: new (init: { track: MediaStreamTrack; }
 
 const FPS = 15;
 const BITRATE = 2_500_000;
-/** A keyframe this often anyway: the relay may drop video, and a viewer must recover without asking. */
-const KEYFRAME_EVERY = FPS * 4;
 const PING_MS = 30_000;
-/** H.264 first (every browser decodes it), VP8 where the system has no H.264 encoder. */
-const CODECS: readonly string[] = ["avc1.42E028", "vp8"];
 
 const bridge = window.polarisSupportStream;
 let wire: HostWire | null = null;
@@ -46,7 +43,7 @@ function stop(): void {
 }
 
 async function encoderConfig(width: number, height: number): Promise<VideoEncoderConfig> {
-    for (const codec of CODECS) {
+    for (const codec of codecsFor(width, height)) {
         const config: VideoEncoderConfig = {
             codec,
             width,
@@ -77,15 +74,28 @@ window.startCapture = async (displayId: string): Promise<void> => {
     }
     let encoder: VideoEncoder | null = null;
     let size = "";
-    let count = 0;
     let stopped = false;
     const reader = new MediaStreamTrackProcessor({ track }).readable.getReader();
     const failed = () => {
         if (!stopped) bridge.emit({ type: "capture-failed" });
     };
+    const pacer = new FramePacer<VideoFrame>({
+        // Paused, or the encoder behind: skip the frame rather than queue it.
+        ready: () => current.sharing && encoder?.state === "configured" && encoder.encodeQueueSize <= 2,
+        needsKeyframe: () => current.needsKeyframe,
+        encode: (frame, timestamp, keyFrame) => {
+            const stamped = new VideoFrame(frame, { timestamp });
+            encoder?.encode(stamped, { keyFrame });
+            stamped.close();
+        },
+        now: () => performance.now()
+    });
+    const repeat = setInterval(() => pacer.tick(), REPEAT_MS);
     capture = {
         stop: () => {
             stopped = true;
+            clearInterval(repeat);
+            pacer.close();
             void reader.cancel().catch(() => undefined);
             track.stop();
             if (encoder && encoder.state !== "closed") encoder.close();
@@ -122,12 +132,7 @@ window.startCapture = async (displayId: string): Promise<void> => {
                 current.needsKeyframe = true;
                 void current.control({ type: "video-format", display: displayId, codec: config.codec, width, height });
             }
-            // Paused, or the encoder behind: skip the frame rather than queue it.
-            if (current.sharing && encoder && encoder.encodeQueueSize <= 2) {
-                encoder.encode(frame, { keyFrame: current.needsKeyframe || count % KEYFRAME_EVERY === 0 });
-                count += 1;
-            }
-            frame.close();
+            pacer.frame(frame);
         }
     })().catch(failed);
 };
@@ -148,7 +153,9 @@ bridge.onCommand((command) => {
                 }
             },
             (event) => {
-                if (event.type === "closed" || event.type === "peer-left") stop();
+                if (event.type === "closed") stop();
+                // The socket stays, waiting for whoever has the code to come back.
+                else if (event.type === "peer-left") stopCapture();
                 bridge.emit(event);
             }
         );
@@ -160,9 +167,9 @@ bridge.onCommand((command) => {
         socket.addEventListener("message", (event) => {
             void next.message(typeof event.data === "string" ? event.data : new Uint8Array(event.data as ArrayBuffer));
         });
-        socket.addEventListener("close", () => {
+        socket.addEventListener("close", (event) => {
             stop();
-            next.closed();
+            next.closed(event.reason);
         });
         return;
     }
