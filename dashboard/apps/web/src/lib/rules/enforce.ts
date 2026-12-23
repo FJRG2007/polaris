@@ -14,7 +14,7 @@ import { z } from "zod";
 import { prisma } from "@polaris/db";
 import * as github from "@/lib/github-service";
 import { createGate } from "@/lib/concurrency-gate";
-import { parseRules, RULES_CHECK_NAME, type Rule } from "@polaris/core";
+import { parseRules, RULES_CHECK_NAME, SESSION_ONLY_KINDS, type Rule } from "@polaris/core";
 import { failedVerdict, RULES_COMMENT_MARK, verdictOf, type Verdict } from "@/lib/rules/report";
 import { evaluateRules, needsContent, type ChangedFile, type Manifest, type Violation } from "@/lib/rules/evaluate";
 
@@ -224,7 +224,8 @@ async function enforce(fullName: string, number: number): Promise<void> {
     let rules: Rule[] | null = null;
     let unread: string | null = null;
     try {
-        rules = await repoRules(fullName);
+        const all = await repoRules(fullName);
+        rules = all && all.filter((rule) => !SESSION_ONLY_KINDS.includes(rule.kind));
     } catch (error) {
         console.error(`[rules] ${fullName}: the stored rules could not be read:`, error);
         unread = "The saved rules could not be read. Save them again in Polar.";

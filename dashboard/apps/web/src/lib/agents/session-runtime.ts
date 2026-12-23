@@ -18,6 +18,7 @@
  * anything able to list processes can read.
  */
 
+import { repoRules } from "@/lib/rules/enforce";
 import { cliPolicyFile, POLICY_PATHS } from "@/lib/polar/agents/cli-policies";
 import * as toolsMcp from "@/lib/agents/session-tools-mcp";
 import * as browserMcp from "@/lib/agents/session-browser-mcp";
@@ -446,6 +447,16 @@ async function bootstrapFor(session: SessionView, token: string): Promise<Bootst
     // GitHub would be refusing over a repository nobody named.
     const githubToken = session.repoFullName ? await cloneToken(session.repoFullName) : "";
     const setup = session.repoId ? await repoSetupFor(session.repoId) : null;
+    // Whether the repository has rules to hold this session to. A list that
+    // does not read stops the start rather than running without them.
+    const rules = session.repoFullName ? await repoRules(session.repoFullName) : null;
+    // Only the Claude Code hook can refuse a call. A tool that cannot be held
+    // to a command or tool rule is not started under one.
+    if (session.cli !== "claude" && rules?.some((rule) => core.SESSION_ONLY_KINDS.includes(rule.kind)))
+        throw new SessionRefusal(
+            "This repository has rules on commands or tools, and only Claude Code can be held to them. Start the session with Claude Code."
+        );
+    const guarded = session.cli === "claude" && rules !== null;
     const enigma = await resolveSessionEnigma(session.id);
     // Per-role subagent models (Claude Code's `model` frontmatter), unless
     // Enigma already routes subagents for this session.
@@ -568,10 +579,11 @@ async function bootstrapFor(session: SessionView, token: string): Promise<Bootst
         hookScript: hookScript(
             ingest,
             token,
-            agent.cli.id === "claude"
-                ? `${base}/api/agents/sessions/${session.id}/permission`
-                : undefined,
-            { memorySync: memoryDir !== "" }
+            agent.cli.id === "claude" ? `${base}/api/agents/sessions/${session.id}/permission` : undefined,
+            {
+                memorySync: memoryDir !== "",
+                guardUrl: guarded ? `${base}/api/agents/sessions/${session.id}/permission?guard=1` : ""
+            }
         ),
         hookSettings: JSON.stringify(
             claudeHookSettings(`${stateDirFor(session)}/hook.sh`, {
