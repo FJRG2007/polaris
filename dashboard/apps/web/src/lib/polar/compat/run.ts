@@ -24,7 +24,8 @@ import { polarRouting } from "@/lib/polar/router/store";
 import type { SdkReasoning } from "@/lib/polar/routing";
 import type { TurnSignals } from "@/lib/polar/automatic";
 import type { CompatCaller } from "@/lib/polar/compat/auth";
-import { classifyProviderFailure } from "@/lib/polar/provider-failure";
+import { addRunTokens, noteRunLimit } from "@/lib/polar/compat/run-records";
+import { classifyProviderFailure, PLAN_LIMIT_MESSAGE } from "@/lib/polar/provider-failure";
 import type { SdkToolChoice } from "@/lib/polar/compat/anthropic-request";
 import { choiceFor, routeFor, routeReasoning, type CompatRoute } from "@/lib/polar/compat/route-model";
 import { encodeToolNames, toolNameCodec, toolNamesOf, type ToolNameCodec } from "@/lib/polar/compat/tool-names";
@@ -201,6 +202,7 @@ export async function prepareCall(call: CompatCall): Promise<PreparedCall | Comp
             reasoning: route.forceOff ? "off" : route.preference,
             fallBack: !exact,
             exact,
+            planAccounts: Boolean(call.caller.runId),
             ...(route.choice.provider === "fusion" ? { fusion: { request: call.fusion, surface: "api" as const } } : {}),
             ask: {
                 conversation: apiConversation(call.headers, call.messages),
@@ -329,6 +331,17 @@ function replayed(call: CompatCall, hit: CachedAnswer): OpenedCall {
     };
 }
 
+/** The answer for a refusal that came before any output. A run left with no
+ *  plan to spend has it written on its row, so its failure says so. */
+async function failedCall(call: CompatCall, resolved: ResolvedModel, error: unknown): Promise<CompatError> {
+    const runId = call.caller.runId;
+    if (runId) {
+        const { message } = providerError(error);
+        if (message.startsWith(PLAN_LIMIT_MESSAGE)) await noteRunLimit(runId, message);
+    }
+    return { ...providerError(error, failedModelOf(resolved)), headers: callHeaders(resolved, await fallbackDetailOn()) };
+}
+
 /**
  * Starts the call and reads it until the model speaks. A failure before that
  * is returned as an error to answer with; after it, the failure arrives as an
@@ -408,12 +421,12 @@ export async function openCall(call: CompatCall, prepared: PreparedCall): Promis
         try {
             next = await iterator.next();
         } catch (error) {
-            return { ...providerError(error, failedModelOf(resolved)), headers: callHeaders(resolved, await fallbackDetailOn()) };
+            return failedCall(call, resolved, error);
         }
         if (next.done) break;
         if (next.value.type === "error") {
             await iterator.return?.();
-            return { ...providerError(next.value.error, failedModelOf(resolved)), headers: callHeaders(resolved, await fallbackDetailOn()) };
+            return failedCall(call, resolved, next.value.error);
         }
         held.push(next.value);
         if (speaks(next.value)) break;
@@ -467,6 +480,8 @@ export async function openCall(call: CompatCall, prepared: PreparedCall): Promis
         if (recorded) return;
         recorded = true;
         const answered = answeredBy(resolved);
+        const usage = answerUsage(finish.totalUsage, answered.option);
+        if (call.caller.runId) void addRunTokens(call.caller.runId, usage.inputTokens, usage.outputTokens);
         void recordPolarUsage({
             userId: call.caller.userId,
             threadId: null,
@@ -474,7 +489,7 @@ export async function openCall(call: CompatCall, prepared: PreparedCall): Promis
             provider: answered.option.provider,
             model: answered.option.model,
             payer: answered.credential.source,
-            usage: answerUsage(finish.totalUsage, answered.option),
+            usage,
             ...routeRecord(resolved),
             surface: "api",
             gateway: usageClient(call.caller)
