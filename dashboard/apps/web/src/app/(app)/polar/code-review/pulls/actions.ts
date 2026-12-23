@@ -121,7 +121,7 @@ export async function reviewPullAction(input: unknown): Promise<{ runId?: string
 
 export async function resolveThreadsAction(
     input: unknown
-): Promise<{ resolved?: number; error?: string }> {
+): Promise<{ resolved?: number; total?: number; error?: string }> {
     const user = await requirePermission("agents.manage");
     const parsed = pullActionSchema.safeParse(input);
     if (!parsed.success) return { error: await say("request") };
@@ -130,8 +130,8 @@ export async function resolveThreadsAction(
         select: { repoFullName: true }
     });
     if (!repo) return { error: await say("notConnected") };
-    const resolved = await resolveReviewThreads(repo.repoFullName, parsed.data.number);
-    return resolved === null ? { error: await say("resolve") } : { resolved };
+    const done = await resolveReviewThreads(repo.repoFullName, parsed.data.number);
+    return done ?? { error: await say("resolve") };
 }
 
 export async function pausePullAction(input: unknown): Promise<{ error?: string }> {

@@ -7,15 +7,23 @@
 
 import Link from "next/link";
 import { ExternalLink } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { reviewStates } from "./pulls-poll";
+import { useVirtualizer } from "@tanstack/react-virtual";
+import {
+    useCallback,
+    useEffect,
+    useLayoutEffect,
+    useRef,
+    useState,
+    type ReactNode
+} from "react";
 import type { ReviewPull } from "@/lib/code-review/pull-requests";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import {
     listReviewPullsAction,
     pausePullAction,
     resolveThreadsAction,
-    reviewPullAction,
-    reviewStatesAction
+    reviewPullAction
 } from "./actions";
 import {
     Badge,
@@ -25,12 +33,15 @@ import {
     Skeleton,
     cn,
     settingType,
+    shellScroller,
     type BadgeProps
 } from "@polaris/ui";
 
 const ALL = "all";
 /** How often a running review is asked after. */
 const POLL_MS = 10_000;
+/** A row's height before it is measured, in pixels. */
+const ROW_HEIGHT = 60;
 
 type RunState = "none" | "queued" | "running" | "succeeded" | "failed" | "cancelled";
 
@@ -49,6 +60,12 @@ function stateOf(row: ReviewPull): RunState {
 }
 
 const keyOf = (row: ReviewPull) => `${row.repoId}#${row.number}`;
+
+/** The rows with another page added. GitHub pages by latest activity, so a pull
+ *  request that moved between two pages comes back: its newer copy is kept. */
+function withPage(current: ReviewPull[], page: ReviewPull[]): ReviewPull[] {
+    return [...new Map([...current, ...page].map((row) => [keyOf(row), row])).values()];
+}
 
 export function PullsList({
     repos,
@@ -85,7 +102,7 @@ export function PullsList({
                 setError(answer.error);
                 return;
             }
-            setRows((current) => (cursor ? [...current, ...answer.rows] : answer.rows));
+            setRows((current) => (cursor ? withPage(current, answer.rows) : answer.rows));
             setUnreachable((current) =>
                 cursor ? [...new Set([...current, ...answer.unreachable])] : answer.unreachable
             );
@@ -110,12 +127,12 @@ export function PullsList({
     useEffect(() => {
         const pulls = JSON.parse(active) as Array<{ repoId: string; number: number }>;
         if (pulls.length === 0) return;
-        let stopped = false;
+        const stop = new AbortController();
         let timer: number | undefined;
         const poll = async () => {
             if (!document.hidden) {
-                const answer = await reviewStatesAction({ pulls }).catch(() => null);
-                if (stopped) return;
+                const answer = await reviewStates(pulls, stop.signal).catch(() => null);
+                if (stop.signal.aborted) return;
                 if (answer && "states" in answer) {
                     const byKey = new Map(
                         answer.states.map((state) => [`${state.repoId}#${state.number}`, state])
@@ -134,7 +151,7 @@ export function PullsList({
         };
         timer = window.setTimeout(() => void poll(), POLL_MS);
         return () => {
-            stopped = true;
+            stop.abort();
             window.clearTimeout(timer);
         };
     }, [active]);
@@ -149,10 +166,21 @@ export function PullsList({
         const answer = await resolveThreadsAction({
             repoId: row.repoId,
             number: row.number
-        }).catch(() => ({ resolved: undefined, error: t("codeReview.pulls.errors.failed") }));
+        }).catch(() => ({
+            resolved: undefined,
+            total: undefined,
+            error: t("codeReview.pulls.errors.failed")
+        }));
         setBusy(null);
         if (answer.error) setError(answer.error);
-        else setNotice(t("codeReview.pulls.resolved", { count: answer.resolved ?? 0 }));
+        else {
+            const { resolved = 0, total = 0 } = answer;
+            setNotice(
+                resolved < total
+                    ? t("codeReview.pulls.resolvedSome", { resolved, total })
+                    : t("codeReview.pulls.resolved", { count: resolved })
+            );
+        }
     };
 
     const review = async (row: ReviewPull, full: boolean) => {
@@ -237,10 +265,10 @@ export function PullsList({
                 </p>
             ) : null}
             {rows.length > 0 ? (
-                <ul className="flex flex-col divide-y divide-border rounded-md border border-border">
-                    {rows.map((row) => (
+                <WindowedPulls
+                    rows={rows}
+                    renderRow={(row) => (
                         <PullRow
-                            key={keyOf(row)}
                             row={row}
                             canManage={canManage}
                             busy={busy === keyOf(row)}
@@ -249,8 +277,8 @@ export function PullsList({
                             onResolve={() => void resolve(row)}
                             onPause={() => void pause(row)}
                         />
-                    ))}
-                </ul>
+                    )}
+                />
             ) : null}
             {loading ? (
                 <div className="flex flex-col gap-2" aria-busy="true">
@@ -272,6 +300,62 @@ export function PullsList({
                     {t("codeReview.pulls.more")}
                 </Button>
             ) : null}
+        </div>
+    );
+}
+
+/** The loaded pull requests, drawing only the ones on screen. */
+function WindowedPulls({
+    rows,
+    renderRow
+}: {
+    rows: ReviewPull[];
+    renderRow: (row: ReviewPull) => ReactNode;
+}) {
+    const list = useRef<HTMLUListElement>(null);
+    const [margin, setMargin] = useState(0);
+    const measure = useCallback(() => {
+        const scroller = list.current ? shellScroller(list.current) : null;
+        if (!list.current || !scroller) return;
+        const top = list.current.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+        setMargin(Math.round(top + scroller.scrollTop));
+    }, []);
+    useLayoutEffect(measure);
+    useEffect(() => {
+        window.addEventListener("resize", measure);
+        return () => window.removeEventListener("resize", measure);
+    }, [measure]);
+
+    const virtualizer = useVirtualizer({
+        count: rows.length,
+        getScrollElement: () => (list.current ? shellScroller(list.current) : null),
+        estimateSize: () => ROW_HEIGHT,
+        overscan: 8,
+        scrollMargin: margin,
+        getItemKey: (index) => keyOf(rows[index]!),
+        initialRect: { width: 1280, height: 1000 }
+    });
+
+    return (
+        <div className="rounded-md border border-border">
+            <ul ref={list} className="relative" style={{ height: virtualizer.getTotalSize() }}>
+                {virtualizer.getVirtualItems().map((item) => (
+                    <li
+                        key={item.key}
+                        ref={virtualizer.measureElement}
+                        data-index={item.index}
+                        aria-setsize={rows.length}
+                        aria-posinset={item.index + 1}
+                        className={cn(
+                            "absolute inset-x-0 top-0",
+                            item.index > 0 && "border-t border-border"
+                        )}
+                        style={{ transform: `translateY(${item.start - margin}px)` }}
+                    >
+                        {renderRow(rows[item.index]!)}
+                    </li>
+                ))}
+            </ul>
         </div>
     );
 }
@@ -298,7 +382,7 @@ function PullRow({
     const open = state === "queued" || state === "running";
     const url = `https://github.com/${row.repoFullName}/pull/${row.number}`;
     return (
-        <li className="flex min-w-0 flex-wrap items-center gap-3 px-3 py-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-3 px-3 py-2">
             <div className="flex min-w-0 flex-1 basis-64 flex-col gap-1">
                 <a
                     href={url}
@@ -376,6 +460,6 @@ function PullRow({
                     </>
                 ) : null}
             </div>
-        </li>
+        </div>
     );
 }

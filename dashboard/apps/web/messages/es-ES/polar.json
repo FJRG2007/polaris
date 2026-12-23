@@ -4886,6 +4886,7 @@
             "fullReview": "Revisión total",
             "resolve": "Resolver hilos",
             "resolved": "{count, plural, one {# hilo resuelto} other {# hilos resueltos}}",
+            "resolvedSome": "{resolved} de {total} hilos resueltos. Reintenta el resto.",
             "reviewedLatest": "Revisado en {sha}, al día",
             "reviewedOlder": "Revisado en {sha}, hay cambios",
             "states": {

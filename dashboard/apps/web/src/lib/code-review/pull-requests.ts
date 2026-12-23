@@ -21,6 +21,8 @@ const REPOS_PER_PAGE = 6;
 /** The most pull requests one repository keeps paused; the oldest drop off. */
 export const SKIPPED_MOST = 500;
 const TIMEOUT_MS = 10_000;
+/** Threads resolved in one request to GitHub. */
+const THREADS_PER_REQUEST = 25;
 
 const pullSchema = z.object({
     number: z.number().int().positive(),
@@ -116,15 +118,22 @@ const threadsSchema = z.object({
     })
 });
 
+/** One answer per thread asked for; GitHub leaves null the ones it refused. */
+const resolvedSchema = z.object({
+    data: z.record(
+        z.object({ thread: z.object({ isResolved: z.boolean() }).nullable() }).nullable()
+    )
+});
+
 /**
  * Resolve the review threads this app opened on one pull request, up to the
- * latest hundred. Threads people opened are theirs to resolve. Null when GitHub
- * would not say or refused.
+ * latest hundred. Threads people opened are theirs to resolve. Says how many of
+ * them were resolved, or null when GitHub would not say or refused them all.
  */
 export async function resolveReviewThreads(
     repoFullName: string,
     number: number
-): Promise<number | null> {
+): Promise<{ resolved: number; total: number } | null> {
     const [owner, name] = repoFullName.split("/");
     const handle = (await githubAppHandle())?.toLowerCase();
     if (!owner || !name || !handle) return null;
@@ -146,9 +155,7 @@ export async function resolveReviewThreads(
                 cache: "no-store",
                 signal: AbortSignal.timeout(TIMEOUT_MS)
             });
-            const body = response.ok ? await response.json() : null;
-            if (!body || body.errors) throw new Error("GitHub refused");
-            return body as unknown;
+            return response.ok ? ((await response.json()) as unknown) : null;
         };
         const listed = threadsSchema.parse(
             await graphql(
@@ -170,13 +177,26 @@ export async function resolveReviewThreads(
                 !thread.isResolved &&
                 thread.comments.nodes[0]?.author?.login.toLowerCase().replace("[bot]", "") === handle
         );
-        for (const thread of ours) {
-            await graphql(
-                `mutation($id: ID!) { resolveReviewThread(input: { threadId: $id }) { thread { id } } }`,
-                { id: thread.id }
+        let resolved = 0;
+        for (let start = 0; start < ours.length; start += THREADS_PER_REQUEST) {
+            const batch = ours.slice(start, start + THREADS_PER_REQUEST);
+            const declared = batch.map((_, at) => `$t${at}: ID!`).join(", ");
+            const mutations = batch.map(
+                (_, at) =>
+                    `t${at}: resolveReviewThread(input: { threadId: $t${at} }) { thread { isResolved } }`
             );
+            const answer = resolvedSchema.safeParse(
+                await graphql(
+                    `mutation(${declared}) { ${mutations.join(" ")} }`,
+                    Object.fromEntries(batch.map((thread, at) => [`t${at}`, thread.id]))
+                ).catch(() => null)
+            );
+            if (!answer.success) break;
+            resolved += Object.values(answer.data.data).filter(
+                (done) => done?.thread?.isResolved
+            ).length;
         }
-        return ours.length;
+        return ours.length > 0 && resolved === 0 ? null : { resolved, total: ours.length };
     } catch {
         return null;
     }

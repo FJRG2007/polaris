@@ -1831,6 +1831,8 @@
         "web/src/app/(app)/polar/code-review/pulls/actions.ts",
         "web/src/app/(app)/polar/code-review/pulls/page.tsx",
         "web/src/app/(app)/polar/code-review/pulls/pulls-list.tsx",
+        "web/src/app/(app)/polar/code-review/pulls/pulls-poll.ts",
+        "web/src/app/api/code-review/pulls/route.ts",
         "web/src/app/(app)/polar/code-review/repos-poll.ts",
         "web/src/app/(app)/polar/code-review/repositories-view.tsx",
         "web/src/app/(app)/polar/code-review/repositories/[repoId]/loading.tsx",

@@ -90,37 +90,66 @@ describe("setPullPaused", () => {
 });
 
 describe("resolveReviewThreads", () => {
-    it("resolves only the app's own open threads", async () => {
-        const thread = (id: string, login: string, isResolved = false) => ({
-            id,
-            isResolved,
-            comments: { nodes: [{ author: { login } }] }
+    const thread = (id: string, login: string, isResolved = false) => ({
+        id,
+        isResolved,
+        comments: { nodes: [{ author: { login } }] }
+    });
+    const answering = (
+        nodes: Array<ReturnType<typeof thread>>,
+        resolve: (ids: string[], request: number) => unknown
+    ) => {
+        let requests = 0;
+        const call = vi.fn(async (_url: string, init: { body: string }) => {
+            const { query, variables } = JSON.parse(init.body);
+            return json(
+                query.startsWith("mutation")
+                    ? resolve(Object.values(variables), requests++)
+                    : { data: { repository: { pullRequest: { reviewThreads: { nodes } } } } }
+            );
         });
-        const call = vi.fn(async (_url: string, init: { body: string }) =>
-            json(
-                init.body.includes("mutation")
-                    ? { data: {} }
-                    : {
-                          data: {
-                              repository: {
-                                  pullRequest: {
-                                      reviewThreads: {
-                                          nodes: [
-                                              thread("a", "polaris-bot"),
-                                              thread("b", "octocat"),
-                                              thread("c", "polaris-bot", true)
-                                          ]
-                                      }
-                                  }
-                              }
-                          }
-                      }
-            )
-        );
         vi.stubGlobal("fetch", call);
+        return call;
+    };
+    const done = { thread: { isResolved: true } };
+    const all = (ids: string[]) => ({
+        data: Object.fromEntries(ids.map((_, at) => [`t${at}`, done]))
+    });
 
-        expect(await lib.resolveReviewThreads("acme/api", 1)).toBe(1);
-        expect(call).toHaveBeenCalledTimes(2);
-        expect(call.mock.calls[1]![1].body).toContain('"id":"a"');
+    it("resolves only the app's own open threads", async () => {
+        const asked: string[] = [];
+        answering(
+            [
+                thread("a", "polaris-bot"),
+                thread("b", "octocat"),
+                thread("c", "polaris-bot", true)
+            ],
+            (ids) => {
+                asked.push(...ids);
+                return all(ids);
+            }
+        );
+        expect(await lib.resolveReviewThreads("acme/api", 1)).toEqual({ resolved: 1, total: 1 });
+        expect(asked).toEqual(["a"]);
+    });
+
+    it("sends them in batches and counts what went through before a failure", async () => {
+        const nodes = Array.from({ length: 60 }, (_, at) => thread(`t${at}`, "polaris-bot"));
+        const call = answering(nodes, all);
+        expect(await lib.resolveReviewThreads("acme/api", 1)).toEqual({ resolved: 60, total: 60 });
+        expect(call).toHaveBeenCalledTimes(4);
+
+        answering(nodes, (ids, request) =>
+            request === 0 ? all(ids) : { data: null, errors: [{}] }
+        );
+        expect(await lib.resolveReviewThreads("acme/api", 1)).toEqual({ resolved: 25, total: 60 });
+    });
+
+    it("counts around a thread GitHub refused, and is a failure when it refused them all", async () => {
+        const nodes = [thread("a", "polaris-bot"), thread("b", "polaris-bot")];
+        answering(nodes, () => ({ data: { t0: done, t1: null }, errors: [{}] }));
+        expect(await lib.resolveReviewThreads("acme/api", 1)).toEqual({ resolved: 1, total: 2 });
+        answering(nodes, () => ({ data: { t0: null, t1: null }, errors: [{}] }));
+        expect(await lib.resolveReviewThreads("acme/api", 1)).toBeNull();
     });
 });
