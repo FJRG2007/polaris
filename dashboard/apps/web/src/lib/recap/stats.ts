@@ -176,7 +176,7 @@ export async function recapPlaces(
     userId: string,
     ranked: readonly RecapConversation[]
 ): Promise<Pick<core.RecapStats, "topChannels" | "topPeople">> {
-    const topChannels: { name: string; count: number; kind: string }[] = [];
+    const topChannels: { id: string; name: string; count: number; kind: string }[] = [];
     const people: { id: string; count: number }[] = [];
     if (ranked.length === 0) return { topChannels, topPeople: [] };
     const ids = ranked.map((row) => row.id);
@@ -210,7 +210,8 @@ export async function recapPlaces(
             const other = otherIn.get(row.id);
             if (other) people.push({ id: other, count: row.count });
         } else if (channel.name.trim() && topChannels.length < TOP) {
-            topChannels.push({ name: channel.name, count: row.count, kind: channel.kind });
+            const { id, name, kind } = channel;
+            topChannels.push({ id, name, count: row.count, kind });
         }
     }
     const blocked = await blockedBy(

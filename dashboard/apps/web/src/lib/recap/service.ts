@@ -10,6 +10,7 @@
  */
 
 import { z } from "zod";
+import { gameImage } from "./art";
 import * as core from "@polaris/core";
 import { coalescer } from "@/lib/coalesce";
 import { Prisma, prisma } from "@polaris/db";
@@ -102,6 +103,14 @@ async function wears(userId: string, archetype: core.RecapArchetype): Promise<bo
     return decoration === core.recapDecorationId(archetype);
 }
 
+/** Pictures are found as the answer is served, so recaps kept without them have them too. */
+function illustrated(stats: core.RecapStats): core.RecapStats {
+    return {
+        ...stats,
+        topGames: stats.topGames.map((game) => ({ ...game, image: gameImage(game.name) }))
+    };
+}
+
 export async function recapEnabled(userId: string): Promise<boolean> {
     const row = await prisma.userActivitySettings.findUnique({
         where: { userId },
@@ -161,7 +170,7 @@ export async function recapFor(
             state: "ready",
             recap: {
                 year,
-                stats: { ...kept.stats, ...places },
+                stats: illustrated({ ...kept.stats, ...places }),
                 music: kept.music,
                 reconnectSpotify: announced && kept.reconnectSpotify,
                 archetype,
@@ -199,7 +208,7 @@ export async function recapFor(
         state: "ready",
         recap: {
             year,
-            stats,
+            stats: illustrated(stats),
             music: music.music,
             reconnectSpotify: music.reconnectSpotify,
             archetype,

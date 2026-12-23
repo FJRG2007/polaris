@@ -81,7 +81,7 @@ describe("the slides of a year", () => {
         expect(artists.parentElement!.contains(screen.getByText("A song"))).toBe(true);
     });
 
-    it("say the preview is on only while it is heard, and drop it when it cannot play", () => {
+    it("start the top song's preview with the story", () => {
         vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => undefined);
         const play = vi
             .spyOn(HTMLMediaElement.prototype, "play")
@@ -91,18 +91,29 @@ describe("the slides of a year", () => {
             recap: { ...recap, music: { ...recap.music!, tracks: [track] } }
         });
         const { container } = render(<>{slides.find((slide) => slide.id === "tracks")!.node}</>);
-        const t = translatorFor("en-US", "year");
-        const audio = container.querySelector("audio")!;
-        fireEvent.click(screen.getByRole("button", { name: t("unmute") }));
-        expect(play).toHaveBeenCalledTimes(2);
-        expect(screen.queryByRole("button", { name: t("mute") })).toBeNull();
-        fireEvent.playing(audio);
-        expect(screen.getByRole("button", { name: t("mute") })).toBeTruthy();
-        fireEvent.pause(audio);
-        expect(screen.getByRole("button", { name: t("unmute") })).toBeTruthy();
-        fireEvent.error(audio);
-        expect(screen.queryByRole("button")).toBeNull();
+        expect(container.querySelector("audio")!.getAttribute("src")).toBe(track.previewUrl);
+        expect(play).toHaveBeenCalledTimes(1);
         vi.restoreAllMocks();
+    });
+
+    it("put a face beside everybody, initials under the photo", () => {
+        const { container } = show("people");
+        const face = container.querySelector("[data-avatar]")!;
+        expect(face.querySelector("img")!.getAttribute("src")).toBe("/api/avatar/a");
+        expect(face.textContent).toBe("AN");
+    });
+
+    it("ask for artwork through Polaris, and draw initials where there is none", () => {
+        const art = "https://i.scdn.co/image/abc";
+        const slides = slidesOf({
+            recap: { ...recap, music: { ...recap.music!, artistImages: [art] } }
+        });
+        const { container } = render(<>{slides.find((slide) => slide.id === "artists")!.node}</>);
+        expect(container.querySelector("img")!.getAttribute("src")).toBe(
+            `/api/media/remote-image?url=${encodeURIComponent(art)}`
+        );
+        cleanup();
+        expect(show("artists").container.querySelector("img")).toBeNull();
     });
 
     it("mark a channel with #, and leave a group its own name", () => {
@@ -119,6 +130,9 @@ describe("the slides of a year", () => {
             previous: "Previous",
             pause: "Pause",
             play: "Play",
+            mute: "Mute",
+            unmute: "Sound on",
+            soundBlocked: "Tap for sound",
             progress: (current: number, total: number) => `${current}/${total}`
         };
         const slides = slidesOf().filter(

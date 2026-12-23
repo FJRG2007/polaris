@@ -603,6 +603,11 @@ export async function AppChrome({ user, children }: { user: SessionUser; childre
                                                                                                                         />
                                                                                                                     )
                                                                                                                 )}
+                                                                                                                {user.viewingAs ? null : (
+                                                                                                                    <Suspense fallback={null}>
+                                                                                                                        <YearBanner userId={user.id} />
+                                                                                                                    </Suspense>
+                                                                                                                )}
                                                                                                                 <PolarToggle />
                                                                                                                 <DesktopUpdateButton />
                                                                                                                 {/* On a phone the tab bar carries both (see PhoneTabBar). */}
@@ -652,19 +657,6 @@ export async function AppChrome({ user, children }: { user: SessionUser; childre
                                                                                                         <PageNotices>
                                                                                                             <DeniedNotice />
                                                                                                             <PublicIpDomainBanner />
-                                                                                                            {user.viewingAs ? null : (
-                                                                                                                <Suspense
-                                                                                                                    fallback={
-                                                                                                                        null
-                                                                                                                    }
-                                                                                                                >
-                                                                                                                    <YearBanner
-                                                                                                                        userId={
-                                                                                                                            user.id
-                                                                                                                        }
-                                                                                                                    />
-                                                                                                                </Suspense>
-                                                                                                            )}
                                                                                                             <AnnouncementBanners
                                                                                                                 user={
                                                                                                                     user

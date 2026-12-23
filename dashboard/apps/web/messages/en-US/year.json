@@ -8,6 +8,7 @@
     "play": "Play",
     "mute": "Mute",
     "unmute": "Sound on",
+    "soundBlocked": "Tap for sound",
     "progress": "Slide {current} of {total}",
     "loadFailed": "Your year did not load.",
     "retry": "Try again",
@@ -132,9 +133,12 @@
         "calls": "Hours in calls",
         "games": "Hours playing"
     },
+    "notice": {
+        "title": "Your Polaris {year} is ready",
+        "body": "Your year in review can be watched now."
+    },
     "banner": {
         "title": "Your Polaris {year} is ready",
-        "open": "See it",
         "dismiss": "Dismiss"
     },
     "card": {
