@@ -27,6 +27,7 @@ and are not used as facts.
 | Status | Collapsed details: run configuration (repo, branch, model, plan, profile, run id), commits reviewed, files processed | In work |
 | Walkthrough | Summary, changes table by layer and files, sequence diagram, estimated review effort, change type and severity | In work, from what the run produces |
 | Risk | Merge risk with a short reason, security architecture review | Risk badge exists on the review; merge risk line in work |
+| Security | Verified findings with reachability, exploitability, CWE and blast radius; deep and delta scans, scheduled or by hand; attack surface; dismiss with a reason | Security page (#1836); risk line not yet in the status comment. Not built: dependency and SBOM scan, runtime verification, blocking check, cross-repository scans |
 | Checks | Pre-merge checks: title, description, custom checks written in plain words | In work (title and description); custom checks: not built |
 | Actions | Checkboxes in the comment: generate unit tests (commit to the branch or a new PR), Autofix (keep fixing findings and failing CI, resolve conflicts) | "Polaris actions" checkboxes exist (fix); folding them into the status comment and adding tests and autofix in work |
 | Commands | `@bot review`, `full review`, `pause`, `resume`, `resolve`, `ignore`, `summary`, `help`, chat in a thread | To check and complete |
