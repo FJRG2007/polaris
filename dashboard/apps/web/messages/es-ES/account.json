@@ -2730,6 +2730,8 @@
             "offline": "Sin conexión",
             "offlineHint": "Abre Polaris Terminal en ese equipo con esta cuenta. Se vuelve a conectar solo.",
             "neverConnectedHint": "Sesión iniciada, aún sin conectar. Abre Polaris Terminal en ese equipo; se conecta solo. Si sigue así, actualiza Polaris Terminal.",
+            "outdatedHint": "Esta versión de Polaris Terminal no puede conectarse. Instala la última en ese equipo y ábrela.",
+            "download": "Descargar la última versión",
             "controlWithheldHint": "Tu cuenta no tiene acceso a terminales. Pídeselo a un administrador. Si después este terminal sigue sin conectar, cierra sesión y vuelve a iniciarla en Polaris Terminal.",
             "unreachableHint": "Este inicio de sesión no se puede alcanzar desde aquí. En Polaris Terminal, abre Ajustes > Cuenta, cierra sesión y vuelve a iniciarla.",
             "lastSeen": "Visto",
@@ -2763,7 +2765,8 @@
         },
         "viewer": {
             "viewIntro": "Salida en directo. Puedes verla, no escribir.",
-            "controlIntro": "Salida en directo. El texto que insertes va a la entrada del panel.",
+            "controlIntro": "Salida en vivo. El texto que insertas se queda en la línea del panel; pulsa Intro en ese equipo para ejecutarlo.",
+            "controlOff": "Escribir desde aquí está desactivado en ese equipo. En Polaris Terminal, abre Ajustes > Cuenta y activa la opción para que Polaris controle este terminal.",
             "pane": "Panel",
             "paneName": "Pestaña {tab}, panel {pane}",
             "noPanes": "Este terminal no tiene ningún panel abierto.",

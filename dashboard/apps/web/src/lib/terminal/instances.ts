@@ -24,6 +24,9 @@ export interface TerminalView {
     readonly os: string | null;
     readonly version: string | null;
     readonly online: boolean;
+    /** True when it never connected and its version cannot: only installing a
+     *  newer Polaris Terminal on that computer fixes it. */
+    readonly outdated: boolean;
     /** False when its relay socket is refused: the sign-in does not carry
      *  `terminal.control`, or its owner no longer holds that permission. */
     readonly reachable: boolean;
@@ -49,7 +52,9 @@ const select = {
     lastSeenAt: true,
     createdAt: true,
     user: { select: { name: true } },
-    apiKey: { select: { scopes: true, clientName: true, clientOs: true, clientVersion: true } }
+    apiKey: {
+        select: { scopes: true, clientName: true, clientOs: true, clientVersion: true, lastUsedUserAgent: true }
+    }
 } as const;
 
 type Row = {
@@ -68,8 +73,22 @@ type Row = {
         clientName: string | null;
         clientOs: string | null;
         clientVersion: string | null;
+        lastUsedUserAgent: string | null;
     };
 };
+
+/** Releases older than this panic as they open the relay socket, so they sign in
+ *  and never connect. */
+const FIRST_CONNECTING_VERSION = "v0.2026.12.23.00.00";
+
+const RELEASE_VERSION = /^v0\.\d{4}\.\d{2}\.\d{2}\.\d{2}\.\d{2}/;
+
+/** What the terminal last said it was (`polaris-terminal/<version> (<os>; <arch>)`).
+ *  Newer than what it said at sign-in once it has updated itself. */
+function lastAgent(userAgent: string | null): { version: string; os: string } | null {
+    const match = /^polaris-terminal\/(\S+) \(([a-z]+);/.exec(userAgent ?? "");
+    return match ? { version: match[1]!, os: match[2]! } : null;
+}
 
 /** Whether a key's stored scope list holds `terminal.control`. */
 function holdsControl(scopes: string): boolean {
@@ -103,13 +122,20 @@ async function holdingControl(userIds: readonly string[]): Promise<Set<string>> 
 }
 
 function view(row: Row, access: TerminalView["access"], ownerHoldsControl: boolean): TerminalView {
+    const agent = lastAgent(row.apiKey.lastUsedUserAgent);
+    const version = row.version ?? agent?.version ?? row.apiKey.clientVersion;
     return {
         id: row.id,
         // Until its first hello, what the terminal said when it signed in.
         name: row.label ?? row.name ?? row.apiKey.clientName,
-        os: row.os ?? row.apiKey.clientOs,
-        version: row.version ?? row.apiKey.clientVersion,
+        os: row.os ?? agent?.os ?? row.apiKey.clientOs,
+        version,
         online: Boolean(row.relayNode),
+        outdated:
+            !row.lastSeenAt &&
+            !row.relayNode &&
+            RELEASE_VERSION.test(version ?? "") &&
+            version! < FIRST_CONNECTING_VERSION,
         reachable: ownerHoldsControl && holdsControl(row.apiKey.scopes),
         controlWithheld: !ownerHoldsControl,
         lastSeenAt: row.lastSeenAt?.toISOString() ?? null,

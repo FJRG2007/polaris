@@ -2730,6 +2730,8 @@
             "offline": "Not connected",
             "offlineHint": "Open Polaris Terminal on that computer, signed in to this account. It reconnects by itself.",
             "neverConnectedHint": "Signed in, not connected yet. Open Polaris Terminal on that computer; it connects by itself. If it stays like this, update Polaris Terminal.",
+            "outdatedHint": "This version of Polaris Terminal cannot connect. Install the latest one on that computer, then open it.",
+            "download": "Download latest version",
             "controlWithheldHint": "Your account does not have terminal access. Ask an administrator for it. If this terminal still does not connect afterwards, sign out and sign in again in Polaris Terminal.",
             "unreachableHint": "This sign-in cannot be reached from here. In Polaris Terminal, open Settings > Account, sign out and sign in again.",
             "lastSeen": "Last seen",
@@ -2763,7 +2765,8 @@
         },
         "viewer": {
             "viewIntro": "Live output. You can watch, not type.",
-            "controlIntro": "Live output. Text you insert goes to the pane's input.",
+            "controlIntro": "Live output. Text you insert waits at the pane's prompt; press Enter on that computer to run it.",
+            "controlOff": "Typing from here is off on that computer. In Polaris Terminal, open Settings > Account and turn on Let Polaris control this terminal.",
             "pane": "Pane",
             "paneName": "Tab {tab}, pane {pane}",
             "noPanes": "This terminal has no pane open.",
