@@ -16,7 +16,6 @@
  * no am3d extension XML is written (the schema is complex and easily triggers
  * repair); shows as the poster image in PowerPoint.
  */
-import { deflateSync } from 'node:zlib'
 import type { EmuRect, Slide } from './types'
 import { creationIdXml, escapeXmlAttr } from './xml-utils'
 import { relsPathFor } from './zip'
@@ -65,6 +64,26 @@ function crc32(buf: Uint8Array): number {
   return (c ^ -1) >>> 0
 }
 
+/** A zlib stream of stored blocks: valid for any reader, and needs no
+ *  compressor. These are one-color placeholders a few pixels across. */
+function zlibStored(data: Uint8Array): Uint8Array {
+  const parts: number[] = [0x78, 0x01]
+  for (let at = 0; at < data.length || at === 0; at += 0xffff) {
+    const block = data.subarray(at, at + 0xffff)
+    const last = at + 0xffff >= data.length ? 1 : 0
+    parts.push(last, block.length & 0xff, block.length >> 8, ~block.length & 0xff, (~block.length >> 8) & 0xff)
+    for (const byte of block) parts.push(byte)
+  }
+  let a = 1
+  let b = 0
+  for (const byte of data) {
+    a = (a + byte) % 65521
+    b = (b + a) % 65521
+  }
+  parts.push(b >> 8, b & 0xff, a >> 8, a & 0xff)
+  return Uint8Array.from(parts)
+}
+
 function pngChunk(type: string, data: Uint8Array): Buffer {
   const head = Buffer.alloc(8)
   head.writeUInt32BE(data.length, 0)
@@ -94,7 +113,7 @@ export function solidPng(w: number, h: number, rgb: [number, number, number]): B
   return Buffer.concat([
     Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
     pngChunk('IHDR', ihdr),
-    pngChunk('IDAT', deflateSync(raw)),
+    pngChunk('IDAT', zlibStored(raw)),
     pngChunk('IEND', Buffer.alloc(0)),
   ])
 }

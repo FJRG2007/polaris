@@ -12,6 +12,14 @@
         android:layout_height="match_parent"
         android:importantForAccessibility="no" />
 
+    <!-- The time of year (Season): snow and snowmen, pumpkins or lanterns. Hidden the rest of the year. -->
+    <app.polaris.tv.SeasonSceneView
+        android:id="@+id/season"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:visibility="gone" />
+
     <!-- Cinematic top shelf (cinematic_home): the focused dock app's artwork, a few pixels across and
          stretched over the screen, which softens it like a blur without the cost of one. Hidden otherwise. -->
     <ImageView
@@ -59,16 +67,35 @@
                 android:id="@+id/raceBar"
                 android:background="@drawable/race_bar" />
 
-            <TextView
-                android:id="@+id/raceKicker"
+            <LinearLayout
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:singleLine="true"
-                android:textColor="#B3FFFFFF"
-                android:textSize="12sp"
-                android:fontFamily="@string/font_medium"
-                android:letterSpacing="0.22"
-                android:textAllCaps="true" />
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/raceKicker"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:singleLine="true"
+                    android:textColor="#B3FFFFFF"
+                    android:textSize="12sp"
+                    android:fontFamily="@string/font_medium"
+                    android:letterSpacing="0.22"
+                    android:textAllCaps="true" />
+
+                <!-- game_day: when the game starts, under its top line; the bar grows to cover both. -->
+                <TextView
+                    android:id="@+id/raceWhen"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:singleLine="true"
+                    android:textColor="#99FFFFFF"
+                    android:textSize="12sp"
+                    android:fontFamily="@string/font_medium"
+                    android:letterSpacing="0.12"
+                    android:visibility="gone" />
+            </LinearLayout>
         </LinearLayout>
 
         <TextView
@@ -233,6 +260,7 @@
                         android:textSize="52sp"
                         android:fontFamily="@string/font_light"
                         android:letterSpacing="-0.04"
+                        android:fontFeatureSettings="tnum"
                         android:includeFontPadding="false" />
 
                     <TextClock
@@ -300,6 +328,19 @@
                             android:letterSpacing="0.14"
                             android:textAllCaps="true" />
 
+                        <!-- The weather outside, from the linked Polaris (Weather). Hidden without a reading. -->
+                        <TextView
+                            android:id="@+id/weather"
+                            android:gravity="left|center_vertical"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:singleLine="true"
+                            android:ellipsize="end"
+                            android:textColor="#D9FFFFFF"
+                            android:textSize="15sp"
+                            android:fontFamily="@string/font_regular"
+                            android:visibility="gone" />
                         <!-- Lunar date ("Lunar 13/9 · Year of the Horse"), shown when lunar_date is on. -->
                         <TextView
                             android:id="@+id/lunarDate"

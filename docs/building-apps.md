@@ -197,17 +197,17 @@ each node the bundle's `automationNodes` adds). Emit events with
 the app's own pages and defaults. Never critical; refused once the app is
 uninstalled.
 
-`notificationSettings` (optional, at most 8): choices the app adds to its own
-card in Account > Notifications. Each has an `id` (`camelCase`), a `label` and
-`description`, 2 to 8 `options` (`value` in `kebab-case`, `label`, optional
-`hint`), a `default` that is one of them, and optionally `unavailable` (`message`, optional `action` with a
-`label` and a host `path`) shown while the choice cannot be made. The host
-draws it, validates the value against the options and stores it; the app's
-extension answers `notificationSettingReady(settingId, userId)` when a choice
-needs something first. An account that cannot open the app is offered a choice
-only while that answer is yes, so whoever it already acts on can turn it off.
-A choice the account already held before apps could declare one names a host `binding` (today `inGameMessages`); any other
-choice is kept in the host's own table and needs no setup.
+`notificationChannels` (optional, at most 8): ways of delivery the app adds
+beside in-app and email. Each has an `id` (`camelCase`), a `label` (the toggle's
+text), a `description`, the `rows` it can be switched on for (`chat.direct`,
+`chat.rooms`), a `default` (the rows on until the account chooses) and optionally
+`unavailable` (`message`, optional `action` with a `label` and a host `path`)
+shown while it cannot be switched. The host draws it on those rows and stores it;
+the app's extension answers `notificationSettingReady(channelId, userId)` when a
+channel needs something first. An account that cannot open the app is offered a
+channel only while that answer is yes, so whoever it already acts on can turn it
+off. A choice the account already held names a host `binding` (today
+`inGameMessages`); any other is kept in the host's own table and needs no setup.
 
 ## MCP and Polar
 

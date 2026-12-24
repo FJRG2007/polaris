@@ -7,9 +7,13 @@
  * it will do:
  *
  * - the drive's own verdict failing is failing (`smartctl -H`);
- * - NVMe: any critical-warning bit, any media and data integrity error, spare
- *   below its own threshold, wear at or past the rated 100% (the fields the NVMe
- *   spec defines, and the ones Scrutiny and Netdata alert on);
+ * - NVMe: any critical-warning bit, spare below its own threshold, wear at or
+ *   past the rated 100% (the fields the NVMe spec defines, and the ones Scrutiny
+ *   and Netdata alert on); media and data integrity errors when they appeared
+ *   or grew in the last week. That count is the disk's whole life and never
+ *   goes down, so one old error that has not grown is a warning to keep a
+ *   backup, not a disk failing now - judged by whether it grows, the way
+ *   smartd reports error counters;
  * - ATA: any pending or uncorrectable sector, and remapped sectors once there
  *   are any (attributes 5, 197, 198 of the set Backblaze found predicts failure
  *   in its fleet statistics);
@@ -28,6 +32,7 @@ export const FINDING_CODES = [
     "nvmeCritical",
     "spareLow",
     "mediaErrors",
+    "mediaErrorsSteady",
     "wornOut",
     "wearHigh",
     "badSectors",
@@ -55,6 +60,30 @@ export const WEAR_WARNING_PERCENT = 90;
 export const WEAR_CRITICAL_PERCENT = 100;
 /** Remapped sectors at which a disk is no longer one with a few. */
 export const REMAPPED_CRITICAL = 100;
+/** How long a lifetime error count that grew stays critical. */
+export const GROWTH_WINDOW_MS = 7 * 24 * 60 * 60_000;
+
+/**
+ * A disk's lifetime error counts, by `findingKey`: the count, and when it was
+ * first seen at that value. Kept with the reading, so a count is judged by
+ * whether it grows rather than by being above zero.
+ */
+export type CounterHistory = Readonly<Record<string, { readonly value: number; readonly changedAt: number }>>;
+
+const counterKey = (device: string) => `mediaErrors:${device}`;
+
+/** The counts in a report, against the ones kept: a count that grew, or was not kept, changed now. */
+export function nextCounters(report: DiskHealthReport, kept: CounterHistory, now: number): CounterHistory {
+    const next: Record<string, { value: number; changedAt: number }> = {};
+    for (const disk of report.disks) {
+        const value = disk.smart?.mediaErrors ?? 0;
+        if (value <= 0) continue;
+        const key = counterKey(disk.device);
+        const before = kept[key];
+        next[key] = before && value <= before.value ? { value, changedAt: before.changedAt } : { value, changedAt: now };
+    }
+    return next;
+}
 
 const finding = (
     code: FindingCode,
@@ -63,7 +92,12 @@ const finding = (
     value: number | null = null
 ): DiskFinding => ({ code, level, subject, value });
 
-function smartFindings(device: string, smart: DiskSmart): DiskFinding[] {
+function smartFindings(
+    device: string,
+    smart: DiskSmart,
+    counters: CounterHistory | null,
+    now: number
+): DiskFinding[] {
     const found: DiskFinding[] = [];
     if (smart.passed === false) found.push(finding("smartFailed", "critical", device));
     const warning = smart.criticalWarning ?? 0;
@@ -77,8 +111,16 @@ function smartFindings(device: string, smart: DiskSmart): DiskFinding[] {
             smart.availableSpare < smart.availableSpareThreshold)
     )
         found.push(finding("spareLow", "critical", device, smart.availableSpare));
-    if ((smart.mediaErrors ?? 0) > 0)
-        found.push(finding("mediaErrors", "critical", device, smart.mediaErrors));
+    const media = smart.mediaErrors ?? 0;
+    if (media > 0) {
+        const history = counters?.[counterKey(device)];
+        const steady = history !== undefined && media <= history.value && now - history.changedAt >= GROWTH_WINDOW_MS;
+        found.push(
+            steady
+                ? finding("mediaErrorsSteady", "warning", device, media)
+                : finding("mediaErrors", "critical", device, media)
+        );
+    }
     const used = smart.percentageUsed ?? 0;
     if (used >= WEAR_CRITICAL_PERCENT) found.push(finding("wornOut", "critical", device, used));
     else if (used >= WEAR_WARNING_PERCENT) found.push(finding("wearHigh", "warning", device, used));
@@ -127,11 +169,18 @@ export function kernelLineKind(line: string, disks: readonly string[]): KernelLi
     return "failed";
 }
 
-/** Everything wrong with a machine's disks, worst first. Empty is healthy. */
-export function assessDisks(report: DiskHealthReport): DiskFinding[] {
+/**
+ * Everything wrong with a machine's disks, worst first. Empty is healthy.
+ * Without `counters` every lifetime error count is news, as on a first reading.
+ */
+export function assessDisks(
+    report: DiskHealthReport,
+    counters: CounterHistory | null = null,
+    now = Date.now()
+): DiskFinding[] {
     const found: DiskFinding[] = [];
     for (const disk of report.disks) {
-        if (disk.smart) found.push(...smartFindings(disk.device, disk.smart));
+        if (disk.smart) found.push(...smartFindings(disk.device, disk.smart, counters, now));
     }
     const devices = report.disks.map((one) => one.device);
     const kinds = report.kernel.map((line) => kernelLineKind(line, devices));
@@ -154,8 +203,10 @@ export function worstLevel(findings: readonly DiskFinding[]): FindingLevel | nul
     return findings.length > 0 ? "warning" : null;
 }
 
-/** One finding's identity, without its number: a count that grows is the same finding. */
-export const findingKey = (one: DiskFinding): string => `${one.code}:${one.subject ?? ""}`;
+/** One finding's identity, without its number: a count that grows is the same
+ *  finding, and so is one that has stopped growing (only its level differs). */
+export const findingKey = (one: DiskFinding): string =>
+    `${one.code === "mediaErrorsSteady" ? "mediaErrors" : one.code}:${one.subject ?? ""}`;
 
 /** How long a finding that stays critical waits before it is said again. */
 export const REMIND_AFTER_MS = 24 * 60 * 60_000;

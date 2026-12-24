@@ -41,7 +41,7 @@ const READ_PAGE = [
     "awk",
     '$4 != "00:00:00:00:00:00" && NR > 1 { n++; if (n > from && n <= to) print $1, $3, $4 } END { print "#", n + 0 }',
     "/proc/net/arp"
-];
+] as const;
 
 /** Lines per page: the longest line is 38 bytes, so a page stays under 16 KB. */
 export const NEIGHBOR_PAGE = 400;
@@ -94,22 +94,31 @@ function complain(reason: string): Map<string, string> {
     return new Map();
 }
 
+/** The responder's container id - Polaris's one process on the host's network -
+ *  or a sentence saying why there is none. */
+export async function responderContainer(
+    client: HostdClient
+): Promise<{ id: string } | { reason: string }> {
+    const listing = await client.dockerRequest(
+        "GET",
+        `/containers/json?filters=${RESPONDER_FILTER}`
+    );
+    if (listing.status !== 200) return { reason: `listing answered ${listing.status}` };
+    const parsed = JSON.parse(listing.body) as unknown;
+    const first = Array.isArray(parsed) ? (parsed[0] as { Id?: unknown } | undefined) : undefined;
+    return typeof first?.Id === "string"
+        ? { id: first.Id }
+        : { reason: "the mDNS responder is not running" };
+}
+
 /** Read the host's neighbor table, or an empty one when it cannot be read. */
 export async function readNeighborTable(client = new HostdClient()): Promise<NeighborTable> {
     try {
-        const listing = await client.dockerRequest(
-            "GET",
-            `/containers/json?filters=${RESPONDER_FILTER}`
-        );
-        if (listing.status !== 200) return complain(`listing answered ${listing.status}`);
-        const parsed = JSON.parse(listing.body) as unknown;
-        const first = Array.isArray(parsed)
-            ? (parsed[0] as { Id?: unknown } | undefined)
-            : undefined;
-        if (typeof first?.Id !== "string") return complain("the mDNS responder is not running");
+        const responder = await responderContainer(client);
+        if ("reason" in responder) return complain(responder.reason);
         const table = new Map<string, string>();
         for (let from = 0; ; from += NEIGHBOR_PAGE) {
-            const run = await client.execRun(first.Id, neighborPageCommand(from));
+            const run = await client.execRun(responder.id, neighborPageCommand(from));
             if (run.code !== 0) return complain(`the read exited ${run.code}`);
             const total = neighborPageTotal(run.output);
             if (total === null) return complain("a page of the table came back cut");

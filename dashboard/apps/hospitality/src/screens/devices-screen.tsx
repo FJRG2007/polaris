@@ -21,7 +21,7 @@ import { readStationsAction } from "../actions/stations";
 import { LoadFailed, NoVenue } from "./states";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { USER_CODE_EXAMPLE, codeFromLink } from "../model/device-link";
+import { USER_CODE_LENGTH, codeFromLink } from "../model/device-link";
 import { unwrap, useHospitalityT } from "./i18n";
 import { chosenVenue } from "./venue-choice";
 import type { StaffMode } from "../model/staff-mode";
@@ -65,7 +65,8 @@ import {
     Skeleton,
     cn,
     settingType,
-    useToast
+    useToast,
+    CodeInput
 } from "@polaris/ui";
 
 const DEVICES_TOPIC = ["devices"] as const;
@@ -283,16 +284,17 @@ export function DevicesScreen() {
                     </h2>
                     <p className={HINT}>{t("devices.linkHint")}</p>
                 </div>
-                <div className="grid min-w-0 gap-3 rounded-lg border p-3 sm:grid-cols-[minmax(0,10rem)_minmax(0,1fr)_minmax(0,12rem)_auto] sm:items-end">
-                    <label className="flex min-w-0 flex-col gap-1.5">
+                <div className="grid min-w-0 gap-3 rounded-lg border p-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,12rem)_auto] sm:items-end">
+                    <label className="flex min-w-0 max-w-sm flex-col gap-1.5 sm:col-span-full">
                         <span className={cn(settingType.title)}>{t("devices.code")}</span>
-                        <Input
-                            className="font-mono uppercase"
+                        <CodeInput
+                            autoFocus={false}
+                            length={USER_CODE_LENGTH}
+                            alphabet="alphanumeric"
+                            group={4}
                             value={code}
-                            maxLength={20}
-                            autoComplete="off"
-                            placeholder={USER_CODE_EXAMPLE}
-                            onChange={(e) => setCode(e.target.value.toUpperCase())}
+                            aria-label={t("devices.code")}
+                            onValueChange={setCode}
                         />
                     </label>
                     <label className="flex min-w-0 flex-col gap-1.5">

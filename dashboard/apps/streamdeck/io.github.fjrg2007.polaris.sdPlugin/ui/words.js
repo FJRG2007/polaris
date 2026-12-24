@@ -41,6 +41,7 @@
             failedUnreachable: "Polaris could not be reached at that address.",
             action: "Action",
             pickAction: "Pick an action",
+            searchChoices: "Search",
             noActions:
                 "Nothing to pick: connect first, or this account has no access to anything a deck offers.",
             name: "Name",
@@ -125,6 +126,7 @@
             failedUnreachable: "No se pudo contactar con Polaris en esa dirección.",
             action: "Acción",
             pickAction: "Elige una acción",
+            searchChoices: "Buscar",
             noActions:
                 "No hay nada que elegir: conecta primero, o esta cuenta no tiene acceso a nada de lo que ofrece un deck.",
             name: "Nombre",

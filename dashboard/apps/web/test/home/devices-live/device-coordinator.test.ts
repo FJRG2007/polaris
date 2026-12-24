@@ -215,6 +215,22 @@ describe("after a command", () => {
     });
 });
 
+describe("after a door is opened", () => {
+    it("keeps reading until the lock has turned the bolt back, past the time it stopped moving", async () => {
+        mocks.getDevice.mockResolvedValue({ id: "door", state: "unlatched" });
+        syncedAt = new Date().toISOString();
+        watch.requestFollowUps(INSTALL, "nuki", "door", { untilLocked: true });
+        await advance(watch.UNLOCK_FOLLOW_UP_MS[3]!);
+        expect(mocks.syncDevices).toHaveBeenCalledTimes(4);
+        // Auto-lock turned it back: the next read says locked, and that is the last.
+        mocks.getDevice.mockResolvedValue({ id: "door", state: "locked" });
+        await advance(watch.UNLOCK_FOLLOW_UP_MS[4]! - watch.UNLOCK_FOLLOW_UP_MS[3]!);
+        const reads = mocks.syncDevices.mock.calls.length;
+        await advance(300_000);
+        expect(mocks.syncDevices).toHaveBeenCalledTimes(reads);
+    });
+});
+
 describe("reading now", () => {
     it("reads an account once however many ask at the same moment", async () => {
         let finish: (value: unknown) => void = () => undefined;

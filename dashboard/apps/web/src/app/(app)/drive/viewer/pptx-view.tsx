@@ -30,12 +30,7 @@
 import dynamic from "next/dynamic";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { Loading, ViewerError } from "./status";
-import {
-    Button,
-    cn,
-    ScrollRow,
-    shortcutPressed
-} from "@polaris/ui";
+import { Button, cn, ScrollRow, shortcutPressed } from "@polaris/ui";
 import type { RenderSlide } from "@polaris/pptx-render";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -127,7 +122,16 @@ function useDeckImages(slides: readonly RenderSlide[] | null): Map<string, HTMLI
     return images;
 }
 
-export function PptxView({ src, token }: { src: string; token?: string }) {
+export function PptxView({
+    src,
+    token,
+    local = false
+}: {
+    src: string;
+    token?: string;
+    /** A file on this computer: drawn in the tab, never sent to the server. */
+    local?: boolean;
+}) {
     const t = useTranslations("driveViewer");
     const [slides, setSlides] = useState<readonly RenderSlide[] | null>(null);
     const [failed, setFailed] = useState<string | null>(null);
@@ -149,6 +153,15 @@ export function PptxView({ src, token }: { src: string; token?: string }) {
             try {
                 const file = await fetch(src);
                 if (!file.ok) throw new Error("read failed");
+                if (local) {
+                    const { renderPptxDeck } = await import("@/lib/office/pptx-deck");
+                    const drawn = await renderPptxDeck(
+                        new Uint8Array(await file.arrayBuffer()),
+                        BUILD_WIDTH
+                    );
+                    if (alive) setSlides(drawn.slides);
+                    return;
+                }
                 const query = new URLSearchParams({ w: String(BUILD_WIDTH) });
                 if (token) query.set("t", token);
                 const built = await fetch(`/api/drive/slides?${query.toString()}`, {
@@ -168,7 +181,7 @@ export function PptxView({ src, token }: { src: string; token?: string }) {
         return () => {
             alive = false;
         };
-    }, [src, token]);
+    }, [src, token, local]);
 
     // One measurement drives the deck: the pages are built once and drawn at
     // whatever width the dialog settles on.
@@ -201,12 +214,16 @@ export function PptxView({ src, token }: { src: string; token?: string }) {
 
     if (failed) return <ViewerError>{failed}</ViewerError>;
     if (!slides) return <Loading />;
-    if (slides.length === 0) return <ViewerError>{t("pptx.thisPresentationHasNoSlides")}</ViewerError>;
+    if (slides.length === 0)
+        return <ViewerError>{t("pptx.thisPresentationHasNoSlides")}</ViewerError>;
 
     const slide = slides[Math.min(index, slides.length - 1)]!;
 
     return (
         <div className="flex min-h-0 flex-col gap-3">
+            {local ? (
+                <p className="text-sm text-muted-foreground">{t("pptx.viewOnlyLocal")}</p>
+            ) : null}
             <div ref={frameRef} className="w-full overflow-hidden rounded-lg border border-border">
                 {width > 0 ? <SlideThumb slide={slide} images={images} width={width} /> : null}
             </div>

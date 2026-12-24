@@ -31,6 +31,7 @@ const targets = vi.hoisted(() => ({
     templateEnvironmentOptionsAction: vi.fn(async () => ({ items: [], next: null }))
 }));
 const serverOptions = vi.hoisted(() => ({
+    mayAddServerAction: async () => false,
     listServerOptionsAction: vi.fn(async () => ({
         items: [
             {
@@ -58,7 +59,7 @@ vi.mock("next/navigation", () => ({
     useSearchParams: () => new URLSearchParams()
 }));
 // The template form's login option reads the firewall's actions, which reach the server.
-vi.mock("@/app/(app)/apps/firewall/actions", () => ({
+vi.mock("@/app/(app)/firewall/actions", () => ({
     serviceLoginAccessAction: async () => ({}),
     getServiceLoginAction: async () => ({}),
     setServiceLoginAction: async () => ({}),

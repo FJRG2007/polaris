@@ -2,6 +2,7 @@
 
 Newest first. The first item is what Settings -> Apps shows beside an update.
 
+- 0.1.7: Game servers has its own alerts in Account > Notifications (server down, updates and backups, players, memory and disk), and Minecraft is now a toggle on the Chat message rows.
 - 0.1.6: "Messages in Minecraft" now sits in the Game servers card of Account > Notifications, set up by the app itself.
 - 0.1.5: Game server ports are now set in the app's settings, under Polaris apps > Game servers > Settings, next to where worlds are kept.
 - 0.1.4: Where game servers keep their worlds is now set in the app's settings, under Polaris apps > Game servers > Settings.

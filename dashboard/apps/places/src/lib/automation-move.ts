@@ -8,7 +8,13 @@
  * row. Nothing is deleted: the old row keeps its definition and its runs (still
  * read by the run history), its runs already waiting finish on the old engine,
  * and from the moment `movedToId` is set the old engine starts nothing new for
- * it. A row this build cannot convert is left where it is, running as before.
+ * it. A row this build cannot convert is left where it is, running as before,
+ * and is listed on the automations screen rather than hidden.
+ *
+ * Every moved row's owner also holds `automations.use` scoped to it, so an
+ * account that never held the permission keeps using its automations in the
+ * central editor: written as each row moves, and backfilled once per boot for
+ * the rows that moved before it existed.
  *
  * Server-only.
  */
@@ -27,6 +33,9 @@ const reported = new Set<string>();
 /** Where the next pass reads from: past the rows that stayed, so they never hold
  *  back newer ones. Back to the start once a pass reaches the end. */
 let after: { readonly createdAt: Date; readonly id: string } | null = null;
+
+/** Where the scoped-access backfill reads from; null once every moved row has been seen. */
+let accessAfter: string | null | undefined;
 
 interface MovableRow {
     readonly id: string;
@@ -81,8 +90,37 @@ async function moveRow(row: MovableRow): Promise<string | null> {
     }
 }
 
+/**
+ * Give the owners of rows moved before the scoped permission existed their
+ * access, a batch per pass. Idempotent: a row whose owner already holds it
+ * (globally or scoped) is left as it is.
+ */
+export async function backfillMovedAccess(): Promise<number> {
+    if (accessAfter === null) return 0;
+    const rows = await prisma.placeAutomation.findMany({
+        where: { movedToId: { not: null }, ...(accessAfter ? { id: { gt: accessAfter } } : {}) },
+        orderBy: { id: "asc" },
+        take: BATCH,
+        select: { id: true, movedToId: true }
+    });
+    accessAfter = rows.length === BATCH ? rows[rows.length - 1]!.id : null;
+    let written = 0;
+    for (const row of rows) {
+        if (!row.movedToId) continue;
+        try {
+            if (await host.automations.ensureLegacyOwnerAccess(row.movedToId)) written += 1;
+        } catch (error) {
+            console.error(`places: automation ${row.id} could not be given its owner's access yet:`, error);
+        }
+    }
+    return written;
+}
+
 /** Move the next few. Returns how many moved. */
 export async function movePlaceAutomations(): Promise<number> {
+    await backfillMovedAccess().catch((error) =>
+        console.error("places: giving the owners of moved automations their access failed:", error)
+    );
     const from = after;
     const rows = await prisma.placeAutomation.findMany({
         where: {

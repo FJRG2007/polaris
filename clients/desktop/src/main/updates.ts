@@ -387,7 +387,13 @@ export function watchForUpdates(found: (update: Update) => void, failed?: (updat
                 cache: "no-store",
                 signal: AbortSignal.timeout(15_000)
             });
-            if (!response.ok) return { kind: "failed", reason: `The list of releases answered with HTTP ${response.status}. Try again later.` };
+            if (!response.ok) {
+                // GitHub answers 403 or 429 once an address spent its sixty asks an hour,
+                // which a shared office or campus address does. Without a line here a copy
+                // that never updated left nothing to say why.
+                trace("check-failed", { status: response.status });
+                return { kind: "failed", reason: `The list of releases answered with HTTP ${response.status}. Try again later.` };
+            }
             const release = newerRelease(await response.json(), app.getVersion());
             if (!release) return waiting ? { kind: "ready", version: waiting } : { kind: "current", version: app.getVersion() };
             if (release.version === waiting) return { kind: "ready", version: waiting };
@@ -422,6 +428,7 @@ export function watchForUpdates(found: (update: Update) => void, failed?: (updat
             return { kind: "downloading", version: release.version };
         } catch (caught) {
             const code = netErrorCode(String(caught));
+            trace("check-failed", { code: code ?? "unknown" });
             return { kind: "failed", reason: code ? describeNetError(code, "github.com") : "The list of releases did not answer. Try again later." };
         }
     };

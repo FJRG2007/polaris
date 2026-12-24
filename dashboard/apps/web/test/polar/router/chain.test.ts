@@ -24,7 +24,7 @@ vi.mock("@polaris/db", () => ({
     }
 }));
 
-const { routeMiddleware, backoffMs, heldStream, isRoutable, NoRouteError, callTokens } =
+const { routeMiddleware, backoffMs, heldStream, isRoutable, NoRouteError, callTokens, RETRY, TRANSIENT_KINDS } =
     await import("@/lib/polar/router/chain");
 const { resetRouteHealth, coolingOf } = await import("@/lib/polar/router/health");
 const { resetKeyAdmission } = await import("@/lib/polar/router/limits");
@@ -480,6 +480,70 @@ describe("retries", () => {
         expect(backoffMs(3, null, () => 0)).toBe(4_000);
         expect(backoffMs(10, null, () => 0)).toBe(20_000);
         expect(backoffMs(1, 7_000, () => 0)).toBe(7_000);
+    });
+});
+
+describe("a model picked by hand that is busy", () => {
+    const BEDROCK_THROTTLED = refusal(
+        429,
+        { message: "Too many requests, please wait before trying again." },
+        {
+            "x-amzn-errortype": "ThrottlingException:http://internal.amazon.com/",
+            "retry-after": "3"
+        }
+    );
+    const busyOnly = (model: Fake, provider: string) => ({
+        ...step(model, provider),
+        onlyAfter: TRANSIENT_KINDS
+    });
+
+    it("retries after the wait the provider asked for, then answers on the picked model", async () => {
+        const picked = fakeModel("claude", async () => "picked");
+        picked.doGenerate.mockRejectedValueOnce(BEDROCK_THROTTLED);
+        const stand = fakeModel("other", async () => "other");
+        const sleep = vi.fn(async () => undefined);
+        const middleware = routeMiddleware(
+            [step(picked, "bedrock"), busyOnly(stand, "openrouter")],
+            { sleep }
+        );
+        expect(await generate(middleware)).toBe("picked");
+        expect((sleep.mock.calls[0] as unknown as [number])[0]).toBeGreaterThanOrEqual(3_000);
+        expect(stand.doGenerate).not.toHaveBeenCalled();
+    });
+
+    it("hands the call to the stand-in once its retries are spent, having waited first", async () => {
+        const picked = fakeModel("claude", () => Promise.reject(BEDROCK_THROTTLED));
+        const stand = fakeModel("other", async () => "other");
+        const sleep = vi.fn(async () => undefined);
+        const middleware = routeMiddleware(
+            [step(picked, "bedrock"), busyOnly(stand, "openrouter")],
+            { sleep }
+        );
+        expect(await generate(middleware)).toBe("other");
+        expect(picked.doGenerate).toHaveBeenCalledTimes(RETRY.times + 1);
+        expect(sleep).toHaveBeenCalledTimes(RETRY.times);
+    });
+
+    it("hands on after an overload too", async () => {
+        const picked = fakeModel("claude", () => Promise.reject(ANTHROPIC_OVERLOADED));
+        const stand = fakeModel("other", async () => "other");
+        expect(
+            await generate(
+                routeMiddleware([step(picked, "anthropic"), busyOnly(stand, "openrouter")], noWait)
+            )
+        ).toBe("other");
+    });
+
+    it("does not hand a refused key or an empty account on: the pick answers or the turn says why", async () => {
+        for (const refused of [GROQ_KEY, DEEPSEEK_BALANCE]) {
+            const picked = fakeModel("claude", () => Promise.reject(refused));
+            const stand = fakeModel("other", async () => "other");
+            const failure = await generate(
+                routeMiddleware([step(picked, "bedrock"), busyOnly(stand, "openrouter")], noWait)
+            ).catch((error: unknown) => error);
+            expect(failure).toBe(refused);
+            expect(stand.doGenerate).not.toHaveBeenCalled();
+        }
     });
 });
 

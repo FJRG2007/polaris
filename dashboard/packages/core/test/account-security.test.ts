@@ -134,13 +134,14 @@ describe("api keys", () => {
             scopes: ["deploy.manage", "drive.write"],
             expiresInDays: 90
         });
-        // deploy.manage carries the game-server grants too: whoever may deploy
+        // deploy.manage carries the analytics write grant and the game-server grants too: whoever may deploy
         // anything on this machine may already run a game server on it.
         expect(parsed.scopes).toEqual([
             "drive.read",
             "drive.write",
             "deploy.read",
             "deploy.manage",
+            "analytics.write",
             "games.read",
             "games.moderate",
             "games.console",

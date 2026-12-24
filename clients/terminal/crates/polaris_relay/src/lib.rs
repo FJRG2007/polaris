@@ -26,6 +26,10 @@ pub const RELAY_PATH: &str = "/api/deploy/ws/terminal";
 /// How long the relay waits for `hello` before dropping the socket.
 pub const HELLO_DEADLINE: Duration = Duration::from_secs(10);
 
+/// The relay closed the socket because this key may never hold it: it was issued
+/// without `terminal.control` (`TERMINAL_CLOSE.refused`).
+pub const CLOSE_REFUSED: u16 = 4006;
+
 /// Panes one socket may have attached at once (`TERMINAL_LIMITS.watches`).
 pub const MAX_ATTACHED_PANES: usize = 16;
 

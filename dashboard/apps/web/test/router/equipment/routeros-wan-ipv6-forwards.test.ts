@@ -38,7 +38,7 @@ describe("a PPPoE line", () => {
     const plan = wanPlanSchema.parse({ mode: "failover", lines: [office] });
 
     it("dials from its port under a name Polaris picks", () => {
-        const state = wanDesiredState(plan, new Map(), new Set(), {
+        const state = wanDesiredState(plan, new Map(), new Set(), new Set(), {
             secrets: { pppoe: new Map([["office", "kept-secret"]]), fresh: new Set() }
         });
         const [client] = owned(state, "/interface/pppoe-client") as any[];
@@ -55,7 +55,7 @@ describe("a PPPoE line", () => {
     });
 
     it("writes a password typed now even over a record that exists", () => {
-        const state = wanDesiredState(plan, new Map(), new Set(), {
+        const state = wanDesiredState(plan, new Map(), new Set(), new Set(), {
             secrets: { pppoe: new Map([["office", "typed-secret"]]), fresh: new Set(["office"]) }
         });
         const [client] = owned(state, "/interface/pppoe-client") as any[];

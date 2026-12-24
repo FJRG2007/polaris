@@ -41,6 +41,7 @@ import {
     type EquipmentSummary,
     type StoredEquipment
 } from "./schema";
+import { driftKey, forgetDrift } from "./wifi-drift-state";
 
 export const EQUIPMENT_KEY = "router.equipment";
 
@@ -48,6 +49,8 @@ export const planKey = (routerId: string) => `router.equipment.networks.${router
 export const wanKey = (routerId: string) => `router.equipment.wan.${routerId}`;
 /** The sealed PPPoE passwords of one router's lines. */
 export const pppoeKey = (routerId: string) => `router.equipment.pppoe.${routerId}`;
+/** Who made a router's saved internet lines: a person, or Polaris on its own. */
+export const wanMakerKey = (routerId: string) => `router.equipment.wan-maker.${routerId}`;
 export const wifiKey = (routerId: string) => `router.equipment.wifi.${routerId}`;
 /** What Polaris keeps of the devices on one router's networks: names, first and last seen. */
 export const clientsKey = (routerId: string) => `router.equipment.clients.${routerId}`;
@@ -75,6 +78,7 @@ export type EquipmentRefusalCode =
     | "wifiBreached"
     | "wanNoGateway"
     | "pppoePassword"
+    | "wanProbeIsDns"
     | "wifiNeedsTrunk"
     | "noBridge"
     | "portsApart"
@@ -367,11 +371,18 @@ export async function removeEquipment(id: string): Promise<StoredEquipment> {
                       wifiKey(id),
                       clientsKey(id),
                       policiesKey(id),
+                      driftKey(id),
                       joinsKey(id),
                       devicesKey(id)
                   ]
                 : [];
         await Promise.all([...owned, ...maps].map((key) => setSetting(key, null)));
+        // Loaded here: the store reads this module's keys.
+        if (found.kind === "routeros")
+            await (await import("./clients/known-store")).forgetKnown(id).catch(() => undefined);
+        if (found.kind === "unifi")
+            for (const router of list.filter((one) => one.kind === "routeros"))
+                await forgetDrift(router.id, id);
         return found;
     });
 }

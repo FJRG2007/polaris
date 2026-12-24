@@ -49,7 +49,7 @@ function plan(
 /** Whether each menu a guest network writes has a `comment` property, per RouterOS 7's Hotspot tables. */
 const HAS_COMMENT: Readonly<Record<string, boolean>> = {
     "/ip/hotspot/profile": false,
-    "/ip/hotspot": true,
+    "/ip/hotspot": false,
     "/ip/hotspot/walled-garden/ip": true
 };
 
@@ -82,13 +82,16 @@ describe("the Hotspot payloads", () => {
         const profile = hotspot.find((op) => op.menu === "/ip/hotspot/profile")!;
         expect(profile.fields).not.toHaveProperty("comment");
         expect(profile.fields.name).toBe("polaris-guest1");
-        expect(hotspot.find((op) => op.menu === "/ip/hotspot")!.fields.comment).toBe(
+        const server = hotspot.find((op) => op.menu === "/ip/hotspot")!;
+        expect(server.fields).not.toHaveProperty("comment");
+        expect(server.fields.name).toBe("polaris-guest1");
+        expect(hotspot.find((op) => op.menu === "/ip/hotspot/walled-garden/ip")!.fields.comment).toBe(
             "polaris:hs:guest1"
         );
     });
 
     it("names the menus that have no comment, and only those", () => {
-        expect(Object.keys(COMMENTLESS)).toEqual(["/ip/hotspot/profile"]);
+        expect(Object.keys(COMMENTLESS)).toEqual(["/ip/hotspot/profile", "/ip/hotspot"]);
     });
 
     it("recognizes the profile by name: a re-apply changes nothing and adds no second one", () => {
@@ -127,7 +130,7 @@ describe("the Hotspot payloads", () => {
     it("undoes an added profile by name", () => {
         const script = inverseScript(adds(ops));
         expect(script).toContain('/ip hotspot profile remove [find name="polaris-guest1"]');
-        expect(script).toContain('/ip hotspot remove [find comment="polaris:hs:guest1"]');
+        expect(script).toContain('/ip hotspot remove [find name="polaris-guest1"]');
     });
 });
 

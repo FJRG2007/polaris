@@ -14,6 +14,11 @@
  * `?blocking=&blockingChoice=<choice>` (lib/tv/preferences); a malformed report
  * is ignored, never refused.
  *
+ * `season` is this deployment's season calendar (`{ calendar }`, null inside when
+ * the operator turned seasons off), so the TV dresses up on the same days.
+ * `weather` is the weather outside the account's home, or null when no installed
+ * app knows it. A TV older than either ignores it.
+ *
  * `account` carries a `firstName` for the home greeting and the account's
  * `locale`, both null when there is none (lib/tv/account).
  */
@@ -23,7 +28,11 @@ import { tvCaller } from "@/lib/tv/auth";
 import { tvAccount } from "@/lib/tv/account";
 import { requestOrigin } from "@/lib/domain-service";
 import { withKeyUsage } from "@/lib/api-usage/recorder";
+import { actingUser } from "@/lib/mcp/acting-user";
+import { appOutsideWeather } from "@/lib/app-extensions/registry";
+import { seasonCalendar, seasonsAllowed } from "@/lib/seasonal-service";
 import * as updates from "@/lib/tv/update-requests";
+import type { OutsideWeather } from "@/lib/app-extensions/types";
 import * as preferences from "@/lib/tv/preferences";
 import * as picks from "@/lib/tv/catalog-picks";
 
@@ -46,6 +55,26 @@ function reportedVersion(request: Request): updates.TvVersion | null {
     return null;
 }
 
+/** The longest a poll waits for the weather; the TV asks again in minutes. */
+const WEATHER_MS = 2_500;
+
+/** The weather outside, never at the cost of the rest of the answer. */
+async function weatherFor(userId: string): Promise<OutsideWeather | null> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+        const late = new Promise<null>((resolve) => {
+            timer = setTimeout(() => resolve(null), WEATHER_MS);
+        });
+        const asked = actingUser(userId).then((user) => (user ? appOutsideWeather(user) : null));
+        return await Promise.race([asked, late]);
+    } catch (caught) {
+        console.error("polaris: a TV was answered without the weather:", caught);
+        return null;
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -59,7 +88,7 @@ export const GET = withKeyUsage(async (request: Request): Promise<Response> => {
     const catalog = picks.reportedCatalog(request);
     if (catalog) await picks.noteTvCatalog(caller.keyId, caller.userId, catalog);
     const unreadWhere = { userId: caller.userId, readAt: null };
-    const [user, unread, alerts, updateRequest, desired] = await Promise.all([
+    const [user, unread, alerts, updateRequest, desired, weather, calendar] = await Promise.all([
         prisma.user.findUnique({
             where: { id: caller.userId },
             select: { name: true, firstName: true, locale: true }
@@ -69,7 +98,9 @@ export const GET = withKeyUsage(async (request: Request): Promise<Response> => {
             where: { ...unreadWhere, OR: [{ actionRequired: true }, { level: "danger" }] }
         }),
         updates.pendingTvUpdate(caller.keyId),
-        preferences.desiredFor(caller.keyId)
+        preferences.desiredFor(caller.keyId),
+        weatherFor(caller.userId),
+        seasonsAllowed().then((allowed) => (allowed ? seasonCalendar() : null))
     ]);
     if (!user) return new Response(null, { status: 401 });
     return Response.json(
@@ -79,7 +110,9 @@ export const GET = withKeyUsage(async (request: Request): Promise<Response> => {
             unread,
             alerts,
             updateRequest,
-            desired
+            desired,
+            weather,
+            season: { calendar }
         },
         { headers: { "cache-control": "no-store" } }
     );

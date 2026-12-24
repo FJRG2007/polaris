@@ -116,6 +116,16 @@
             }
         }
     },
+    "messageRows": {
+        "direct": {
+            "title": "Mensajes directos",
+            "hint": "Mensajes para ti y grupos de hasta 10 personas."
+        },
+        "rooms": {
+            "title": "Canales y grupos grandes",
+            "hint": "Mensajes en canales y grupos de más de 10."
+        }
+    },
     "rules": {
         "muted": "Silencio",
         "inApp": "En la app",
@@ -484,6 +494,10 @@
         "networkRouterApplyFailed": {
             "label": "Un router rechaza un cambio",
             "description": "Un cambio guardado desde Router no se aplicó, con el motivo que dio el router."
+        },
+        "networkRouterLinesFound": {
+            "label": "Un router tiene una segunda línea de internet",
+            "description": "Se encontró una segunda línea y Polaris configuró el respaldo por su cuenta: qué línea es la principal y cuál toma el relevo."
         },
         "networkRouterUnreachable": {
             "label": "Un router deja de responder",

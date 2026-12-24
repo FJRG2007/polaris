@@ -83,8 +83,8 @@ vi.mock("@polaris/app-host", () => ({
         appsInstallSecret: { readInstallEnvSecret: async () => fake.token },
         appsInstallConfig: { readInstallConfig: (config: Record<string, unknown>) => config },
         rateLimitService: { rateLimit: async () => ({ ok: true, retryAfterMs: 0 }) },
-        notificationService: {
-            createNotification: async (input: { title: string; body: string; userId: string }) => {
+        notificationsDispatch: {
+            notify: async (input: { title: string; body: string; userId: string }) => {
                 fake.notified.push(input);
             }
         }

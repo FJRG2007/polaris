@@ -154,10 +154,18 @@ export function RecoverForm({ initialTicket }: { initialTicket: string }) {
         };
     }, [step, ticket]);
 
+    /** The field the error is about, which is the first one of every step here. */
+    function focusFirstField(event: FormEvent) {
+        (event.currentTarget as HTMLFormElement)
+            .querySelector<HTMLInputElement>("input:not([hidden])")
+            ?.focus();
+    }
+
     function onIdentify(event: FormEvent) {
         event.preventDefault();
         if (!identifier.trim()) {
             setError(t("recover.errors.enterIdentifier"));
+            focusFirstField(event);
             return;
         }
         setError(null);
@@ -166,10 +174,12 @@ export function RecoverForm({ initialTicket }: { initialTicket: string }) {
 
     async function onRequest(event: FormEvent) {
         event.preventDefault();
+        if (pending) return;
         // All of them or none: somebody who never set questions leaves them empty.
         const typed = answers.filter((answer) => answer.trim().length > 0);
         if (typed.length > 0 && answers.some((answer) => answer.trim().length < 2)) {
             setError(t("recover.errors.answerAll"));
+            focusFirstField(event);
             return;
         }
         setPending(true);
@@ -181,6 +191,7 @@ export function RecoverForm({ initialTicket }: { initialTicket: string }) {
         setPending(false);
         if (result.error) {
             setError(result.error);
+            focusFirstField(event);
             return;
         }
         rememberTicket(result.ticket);
@@ -190,12 +201,17 @@ export function RecoverForm({ initialTicket }: { initialTicket: string }) {
 
     async function onReset(event: FormEvent) {
         event.preventDefault();
+        if (pending) return;
+        // aria-disabled, never `disabled`, on a refused password: a disabled
+        // default button makes the browser drop Enter without a word.
         if (password.length < MIN_PASSWORD) {
             setError(t("recover.errors.tooShort", { count: MIN_PASSWORD }));
+            focusFirstField(event);
             return;
         }
         if (breached) {
             setError(tv("passwordBreached"));
+            focusFirstField(event);
             return;
         }
         setPending(true);
@@ -204,6 +220,7 @@ export function RecoverForm({ initialTicket }: { initialTicket: string }) {
         setPending(false);
         if (result.error) {
             setError(result.error);
+            focusFirstField(event);
             return;
         }
         setPassword("");
@@ -224,12 +241,19 @@ export function RecoverForm({ initialTicket }: { initialTicket: string }) {
                 <p className="text-sm text-muted-foreground">{t("recover.intro")}</p>
                 <form onSubmit={onIdentify} noValidate className="mt-3 flex flex-col gap-3">
                     <Input
+                        autoFocus
                         placeholder={t("recover.identifier")}
+                        aria-label={t("recover.identifier")}
+                        aria-describedby={error ? "recover-error" : undefined}
                         autoComplete="username"
                         value={identifier}
                         onChange={(event) => setIdentifier(event.target.value)}
                     />
-                    {error ? <p className="text-sm text-danger">{error}</p> : null}
+                    {error ? (
+                        <p id="recover-error" role="alert" className="text-sm text-danger">
+                            {error}
+                        </p>
+                    ) : null}
                     <Button type="submit" disabled={pending}>
                         {pending ? t("recover.checking") : t("recover.continue")}
                     </Button>
@@ -256,6 +280,8 @@ export function RecoverForm({ initialTicket }: { initialTicket: string }) {
                             </label>
                             <Input
                                 id={`recover-answer-${index}`}
+                                autoFocus={index === 0}
+                                aria-describedby={error ? "recover-error" : undefined}
                                 autoComplete="off"
                                 value={answers[index] ?? ""}
                                 onChange={(event) =>
@@ -268,7 +294,11 @@ export function RecoverForm({ initialTicket }: { initialTicket: string }) {
                             />
                         </div>
                     ))}
-                    {error ? <p className="text-sm text-danger">{error}</p> : null}
+                    {error ? (
+                        <p id="recover-error" role="alert" className="text-sm text-danger">
+                            {error}
+                        </p>
+                    ) : null}
                     <Button type="submit" disabled={pending}>
                         {pending ? t("recover.sending") : t("recover.sendRequest")}
                     </Button>
@@ -345,17 +375,30 @@ export function RecoverForm({ initialTicket }: { initialTicket: string }) {
                     <Input
                         type="password"
                         generate="account"
+                        autoFocus
                         placeholder={t("recover.passwordPlaceholder", { count: MIN_PASSWORD })}
+                        aria-label={t("recover.passwordPlaceholder", { count: MIN_PASSWORD })}
+                        aria-describedby={
+                            [breached ? "recover-breached" : null, error ? "recover-error" : null]
+                                .filter(Boolean)
+                                .join(" ") || undefined
+                        }
                         autoComplete="new-password"
                         value={password}
                         onChange={(event) => setPassword(event.target.value)}
                         aria-invalid={breached}
                     />
                     {breached ? (
-                        <p className="text-sm text-danger">{tv("passwordBreached")}</p>
+                        <p id="recover-breached" role="alert" className="text-sm text-danger">
+                            {tv("passwordBreached")}
+                        </p>
                     ) : null}
-                    {error ? <p className="text-sm text-danger">{error}</p> : null}
-                    <Button type="submit" disabled={pending || breached}>
+                    {error ? (
+                        <p id="recover-error" role="alert" className="text-sm text-danger">
+                            {error}
+                        </p>
+                    ) : null}
+                    <Button type="submit" disabled={pending} aria-disabled={breached}>
                         {pending ? t("recover.saving") : t("recover.setPassword")}
                     </Button>
                 </form>

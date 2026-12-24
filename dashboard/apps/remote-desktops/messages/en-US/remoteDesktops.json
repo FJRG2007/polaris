@@ -469,10 +469,12 @@
     "support": {
         "errors": {
             "off": "Remote support is turned off on this Polaris. An administrator can turn it back on.",
+            "notAllowed": "You do not have access to Remote desktops. Ask an administrator for it.",
             "notHelper": "Your account cannot give help. Ask an administrator for the Help people on their computers permission.",
             "slowDown": "Too many tries. Wait a few minutes and try again.",
             "busy": "You already have as many support sessions open as you can. End one, then try again.",
             "codeInvalid": "That code does not work. Check the nine digits, or ask for a new code.",
+            "codeNotForHelp": "That code does not work here. Check the nine digits, or ask for a new code. If you are the one helping, do not type it in Get help: that is for the person who needs help.",
             "ended": "This support session has ended.",
             "viewingAs": "Remote support is not available while you view Polaris as someone else.",
             "adminOnly": "Only an administrator can turn remote support on or off."

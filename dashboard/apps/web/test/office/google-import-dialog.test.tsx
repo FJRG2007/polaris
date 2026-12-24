@@ -5,8 +5,8 @@
  *
  * What it has to get right is the step somebody is on: no Google client here
  * says who adds one, an account linked for something else offers to link it
- * for Drive, and a linked one lists the files - with Slides shown but not
- * pressable, because pressing them would only be refused. A press on a Doc is
+ * for Drive, and a linked one lists the files - with Slides among them and
+ * pressable like the rest. A press on a Doc is
  * the import, and lands on the document.
  */
 
@@ -79,7 +79,7 @@ describe("opening from Google Drive", () => {
         expect(screen.getByText(/not for Drive/)).toBeTruthy();
     });
 
-    it("lists the files, keeps Slides out of reach, and opens a Doc", async () => {
+    it("lists the files, offers Slides too, and opens a Doc", async () => {
         officeGoogleStateAction.mockResolvedValue({ available: true, accounts: [ACCOUNT] });
         listGoogleFilesAction.mockResolvedValue({
             files: [
@@ -88,7 +88,6 @@ describe("opening from Google Drive", () => {
                     name: "Quarterly plan",
                     mime: "application/vnd.google-apps.document",
                     modifiedAt: null,
-                    importable: true,
                     link: null
                 },
                 {
@@ -96,7 +95,6 @@ describe("opening from Google Drive", () => {
                     name: "Launch deck",
                     mime: "application/vnd.google-apps.presentation",
                     modifiedAt: null,
-                    importable: false,
                     link: null
                 }
             ],
@@ -106,7 +104,7 @@ describe("opening from Google Drive", () => {
         const onClose = mount();
 
         const deck = (await screen.findByText("Launch deck")).closest("button");
-        expect(deck?.disabled).toBe(true);
+        expect(deck?.disabled).toBe(false);
         expect(listGoogleFilesAction).toHaveBeenCalledWith({
             connectionId: "a1",
             search: "",
@@ -160,7 +158,6 @@ describe("the list never sits on a skeleton", () => {
                     name: "Quarterly plan",
                     mime: "application/vnd.google-apps.document",
                     modifiedAt: null,
-                    importable: true,
                     link: null
                 }
             ],

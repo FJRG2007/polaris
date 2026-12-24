@@ -29,7 +29,7 @@ import * as core from "@polaris/core";
 import { addressesFrom } from "./json";
 import { findFolderForRole } from "./folder-roles";
 import { senderReputation } from "./sender-reputation";
-import { DYMO_SPAM_REASON, dymoSpamSettings, senderIsSpam, spamCheckSpares } from "./dymo-spam";
+import { dymoSpamSettings, senderVerdict, spamCheckSpares } from "./dymo-spam";
 
 /** What a message needs to say about itself to be judged. Everything is already
  *  on the row: nothing is fetched from the mail server here, so this costs one
@@ -367,7 +367,8 @@ export async function withSenderSpamCheck(
         })
     ]);
     if (returned || spamCheckSpares(known, feedback?.verdict === "good")) return judged;
-    if ((await senderIsSpam(address)) !== true) return judged;
+    const listed = await senderVerdict(address);
+    if (!listed) return judged;
 
     await prisma.mailSpamFiled.upsert({
         where: { accountId_messageKey: { accountId, messageKey: key } },
@@ -379,14 +380,14 @@ export async function withSenderSpamCheck(
     await prisma.mailSpamFiled.deleteMany({
         where: { accountId, returnedAt: null, createdAt: { lt: new Date(Date.now() - FILED_KEPT_MS) } }
     });
-    const signal = { id: "dymo_spam", score: core.SPAM_THRESHOLDS.junk, reason: DYMO_SPAM_REASON };
+    const signal = { id: "dymo_spam", score: core.SPAM_THRESHOLDS.junk, reason: listed };
     return {
         ...judged,
         score: Math.max(judged.score, core.SPAM_THRESHOLDS.junk),
         verdict: "junk",
         signals: [...judged.signals, signal],
-        reason: DYMO_SPAM_REASON,
-        reasons: [DYMO_SPAM_REASON, ...judged.reasons.filter((one) => one !== DYMO_SPAM_REASON)]
+        reason: listed,
+        reasons: [listed, ...judged.reasons.filter((one) => one !== listed)]
     };
 }
 

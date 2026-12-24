@@ -296,6 +296,11 @@ export async function placesReach(user: SessionUser): Promise<PlacesReach> {
     return { everything: false, cameras, devices, deviceActions, upses };
 }
 
+/** The places a visitor was lent whole. */
+export async function lentPlaces(userId: string): Promise<string[]> {
+    return [...(await grantedSubjects(userId, "place.place")).keys()];
+}
+
 /** Whether a visitor's reach holds nothing at all, which is a refusal. */
 export function reachesNothing(reach: PlacesReach): boolean {
     return (

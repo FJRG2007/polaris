@@ -51,6 +51,18 @@ downloads the build for its system from its own release (`cli-v<version>`,
 attached by `.github/workflows/cli.yml`) and checks it against the SHA-256
 digest GitHub publishes. `POLARIS_TUNNEL_BIN` points at a build of your own.
 
+## Protected sites in tunnel mode
+
+A protected site added with "Connect through a tunnel" (Firewall > Sites) is a share
+with no hostname of its own: it is created with the site, named `site-<id>`, kept, and
+left out of the list of shares and of the cap of 20. Polaris makes both key pairs, so
+the connector is one command for the origin's machine (Linux, macOS or Windows
+containers): it writes the config into a volume and runs the same polaris-tunnel image.
+The site's own route (`polaris-apps.yml`, with the site's rules, bans and WAF) dials the
+public end by its container name instead of the origin, and is only published once the
+connector has been seen connected. The origin may be private (`localhost`, a LAN
+address); Polaris's own addresses and internal service names are refused.
+
 ## Access and abuse
 
 - Opening a share needs a signed-in CLI (or desktop app) whose key carries

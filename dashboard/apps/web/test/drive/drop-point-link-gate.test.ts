@@ -24,7 +24,7 @@ vi.mock("@polaris/storage", () => ({ decryptSecret: vi.fn(), encryptSecret: vi.f
 vi.mock("@/lib/storage-service", () => ({ getDriverForConnection: vi.fn() }));
 vi.mock("@/lib/drive-folder-size", () => ({ invalidateFolderSizes: vi.fn() }));
 vi.mock("@/lib/domain-service", () => ({ sharingBaseUrl: async () => "https://example.test" }));
-vi.mock("@/lib/geo-service", () => ({ geoAllowedForIp: async () => true }));
+vi.mock("@/lib/ip-location", () => ({ geoAllowedForIp: async () => true }));
 let viewer: { id: string } | null = null;
 vi.mock("@/lib/session", () => ({ guardedUser: async () => viewer }));
 

@@ -14,9 +14,9 @@ import { webCatalogs } from "../../../messages";
 import { mergeCatalog, SOURCE_LOCALE, type Namespaces } from "@polaris/core";
 
 const askable = z
-    .array(z.enum(["automations", "agents", "driveViewer", "admin"]))
+    .array(z.enum(["automations", "agents", "driveViewer", "admin", "cast"]))
     .min(1)
-    .max(4);
+    .max(5);
 
 export async function namespaceMessagesAction(names: unknown) {
     const parsed = askable.safeParse(names);

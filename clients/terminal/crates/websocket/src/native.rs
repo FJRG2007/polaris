@@ -9,7 +9,7 @@ use async_tungstenite::tokio::{
 use async_tungstenite::tungstenite::client::IntoClientRequest;
 use futures::{Sink, Stream};
 use futures_util::StreamExt as _;
-use rustls_platform_verifier::ConfigVerifierExt;
+use rustls_platform_verifier::BuilderVerifierExt as _;
 use tokio::net::TcpStream;
 use tokio_rustls::TlsConnector;
 
@@ -22,7 +22,26 @@ pub use async_tungstenite::tungstenite::Message;
 pub struct WebSocket(WebSocketStream<ClientStream<TcpStream>>);
 
 static CLIENT_CONFIG: std::sync::LazyLock<Result<Arc<rustls::ClientConfig>, rustls::Error>> =
-    std::sync::LazyLock::new(|| Ok(Arc::new(rustls::ClientConfig::with_platform_verifier()?)));
+    std::sync::LazyLock::new(client_config);
+
+/// The platform's roots, on the process default crypto provider when one was
+/// installed and `ring` otherwise. Rustls cannot choose by itself once both
+/// `ring` and `aws-lc-rs` are built in, and `ClientConfig::builder` panics then.
+fn client_config() -> Result<Arc<rustls::ClientConfig>, rustls::Error> {
+    let provider = rustls::crypto::CryptoProvider::get_default()
+        .cloned()
+        .unwrap_or_else(|| Arc::new(rustls::crypto::ring::default_provider()));
+    Ok(Arc::new(
+        rustls::ClientConfig::builder_with_provider(provider)
+            .with_safe_default_protocol_versions()?
+            .with_platform_verifier()?
+            .with_no_client_auth(),
+    ))
+}
+
+#[cfg(test)]
+#[path = "native_tests.rs"]
+mod tests;
 
 /// Connects to a WebSocket address (optionally secured by TLS).
 ///

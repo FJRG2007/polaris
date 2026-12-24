@@ -12,7 +12,10 @@ const state = vi.hoisted(() => ({
     counts: new Map<string, number>(),
     redeemed: [] as unknown[],
     refusal: null as string | null,
-    view: true
+    view: true,
+    access: "anyone",
+    remembered: null as string | null,
+    grants: [] as unknown[]
 }));
 
 vi.mock("@/lib/rate-limit-service", () => ({
@@ -32,17 +35,30 @@ vi.mock("@/lib/router/portal/service", () => {
     return {
         PortalRefusal,
         sweepPortals: async () => undefined,
+        rememberedEntry: async () => state.remembered,
         portalView: async () =>
             state.view
                 ? {
                       name: "Guests",
-                      config: { mode: "both", terms: "Rules", sessionMinutes: 60, retentionDays: 30 }
+                      config: {
+                          mode: "both",
+                          access: state.access,
+                          terms: "",
+                          sessionMinutes: 60,
+                          retentionDays: 30
+                      }
                   }
                 : null,
         redeemVoucher: async (input: unknown) => {
             state.redeemed.push(input);
             if (state.refusal) throw new PortalRefusal(state.refusal);
             return "http://10.99.20.1/login?username=ABCDEFGHJK&password=";
+        },
+        signInLink: async () => "https://polaris.example.com/api/router/portal/account?t=x.y",
+        admitGrant: async (_ref: unknown, token: string, address: string) => {
+            state.grants.push({ token, address });
+            if (state.refusal) throw new PortalRefusal(state.refusal);
+            return "http://10.99.20.1/login?username=g-1&password=x";
         },
         registerGuest: async (input: unknown) => {
             state.redeemed.push(input);
@@ -75,6 +91,9 @@ beforeEach(() => {
     state.redeemed.length = 0;
     state.refusal = null;
     state.view = true;
+    state.access = "anyone";
+    state.grants.length = 0;
+    state.remembered = null;
 });
 
 describe("who may reach the page", () => {
@@ -109,6 +128,29 @@ describe("who may reach the page", () => {
         expect((await get(`r=${ROUTER}&n=../x`)).status).toBe(404);
         state.view = false;
         expect((await get(`r=${ROUTER}&n=guest1`)).status).toBe(404);
+    });
+});
+
+describe("a device that signed in before", () => {
+    const get = (extra = "") =>
+        route.GET(
+            new Request(`http://x/guest-portal?r=${ROUTER}&n=guest1&mac=aa:bb:cc:00:11:22${extra}`, {
+                headers: headers()
+            })
+        );
+
+    it("is sent to the router's login with no page", async () => {
+        state.remembered = "http://10.99.20.1/login?username=g-1&password=x";
+        const answer = await get();
+        expect(answer.status).toBe(303);
+        expect(answer.headers.get("location")).toBe(state.remembered);
+    });
+
+    it("gets the page when the router came back with an error, so they never loop", async () => {
+        state.remembered = "http://10.99.20.1/login?username=g-1&password=x";
+        const answer = await get("&e=1");
+        expect(answer.status).toBe(200);
+        expect(answer.headers.get("location")).toBeNull();
     });
 });
 
@@ -196,5 +238,48 @@ describe("a failing router", () => {
         const page = await answer.text();
         expect(page).toContain("Try again in a moment");
         expect(page).not.toContain("hotspot");
+    });
+});
+
+describe("an account, on plain HTTP", () => {
+    beforeEach(() => {
+        state.access = "accounts";
+    });
+
+    it("takes no password and no second factor", async () => {
+        for (const fields of [
+            { action: "account", email: "ana@example.com", password: "right horse" },
+            { action: "account-code", challenge: "u1.1.mac", code: "000000" },
+            { action: "session" }
+        ]) {
+            const answer = await post(fields);
+            expect(answer.status).toBe(404);
+        }
+        expect(state.redeemed).toHaveLength(0);
+    });
+
+    it("renders a link to the HTTPS page and no credential field", async () => {
+        const answer = await route.GET(
+            new Request(`http://x/guest-portal?r=${ROUTER}&n=guest1`, { headers: headers() })
+        );
+        const page = await answer.text();
+        expect(page).toContain('href="https://polaris.example.com/api/router/portal/account?t=x.y"');
+        expect(page).not.toContain('type="password"');
+    });
+
+    it("takes a grant back from the address that presents it", async () => {
+        const get = () =>
+            route.GET(
+                new Request(`http://x/guest-portal?r=${ROUTER}&n=guest1&g=a.b`, {
+                    headers: headers()
+                })
+            );
+        const answer = await get();
+        expect(answer.status).toBe(303);
+        expect(state.grants).toEqual([{ token: "a.b", address: "10.99.20.50" }]);
+        state.refusal = "account";
+        const refused = await get();
+        expect(refused.status).toBe(400);
+        expect(await refused.text()).toContain("This page has expired");
     });
 });

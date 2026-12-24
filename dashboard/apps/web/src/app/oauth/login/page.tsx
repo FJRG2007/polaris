@@ -19,6 +19,8 @@ import { requestPhoneCountry } from "@/lib/phone-country";
 import type { SignedInHere } from "./signed-in-match";
 import type { DeviceAccount } from "@polaris/auth";
 import { stemmedHeaders } from "@/lib/host-cookies";
+import { clientIp } from "@/lib/request-context";
+import { locate } from "@/lib/ip-location";
 import { endedAccounts, presentedDigests, type EndedAccount } from "@/lib/ended-sessions";
 
 export const dynamic = "force-dynamic";
@@ -104,6 +106,22 @@ async function signedOutHere(onDevice: readonly DeviceAccount[]): Promise<EndedA
     }
 }
 
+/**
+ * Where this request appears to come from, for the refusal notice: the caller's own
+ * address and the country it was read as, so a wrong answer is something they can
+ * see and report rather than a dead end. Nothing about the rule that refused it.
+ */
+async function detectedHere(): Promise<{ ip: string; countryCode: string | null } | null> {
+    try {
+        const ip = await clientIp();
+        if (!ip) return null;
+        const { countryCode } = await locate(ip);
+        return countryCode ? { ip, countryCode } : null;
+    } catch {
+        return null;
+    }
+}
+
 export default async function LoginPage({
     searchParams
 }: {
@@ -114,7 +132,15 @@ export default async function LoginPage({
     // in for the password, so what is left to answer is the second factor. The
     // challenge screen can send somebody back here deliberately, which drops the
     // challenge first so this does not bounce them straight into it again.
-    if (await pendingTwoFactorUserId()) redirect("/oauth/2fa");
+    const params = await searchParams;
+    // The destination goes with it, or the second factor ends on the dashboard.
+    if (await pendingTwoFactorUserId()) {
+        redirect(
+            typeof params.redirect === "string"
+                ? `/oauth/2fa?redirect=${encodeURIComponent(safeRedirect(params.redirect))}`
+                : "/oauth/2fa"
+        );
+    }
 
     // Already signed in. Asking again is not a safe default, it is a dead end:
     // there is nothing this screen can do that has not been done, and the person
@@ -129,7 +155,6 @@ export default async function LoginPage({
     //
     // Unless they asked to add another account: then this screen is exactly
     // what they came for, and the account they are signed in to stays signed in.
-    const params = await searchParams;
     const adding = params.add === "1";
     const session = await resolveSession().catch(() => null);
     if (session && !adding) {
@@ -169,6 +194,7 @@ export default async function LoginPage({
           }));
     return (
         <LoginForm
+            blockedFrom={params.blocked === "1" ? await detectedHere() : null}
             awaitingSetup={awaitingSetup}
             providers={providers}
             add={add}

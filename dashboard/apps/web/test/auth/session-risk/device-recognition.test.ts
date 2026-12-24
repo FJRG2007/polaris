@@ -81,7 +81,15 @@ const prisma = {
             return tables.devices.get(key);
         },
         count: async ({ where }: { where: Row }) =>
-            [...tables.devices.values()].filter((row) => matches(row, where)).length
+            [...tables.devices.values()].filter((row) => matches(row, where)).length,
+        updateMany: async ({ where, data }: { where: Row; data: Row }) => {
+            const { flaggedAt: _flagged, ...rest } = where;
+            const hit = [...tables.devices.values()].filter(
+                (row) => matches(row, rest) && row.flaggedAt !== null
+            );
+            for (const row of hit) applyData(row, data);
+            return { count: hit.length };
+        }
     },
     sessionState: {
         findFirst: async ({ where }: { where: Row }) =>
@@ -140,7 +148,10 @@ interface Marks {
 }
 
 /** A sign-in: its session row as the guard writes it, then the engine's first look. */
-async function signIn(firstRequest: Marks, opts: { recordDevice?: boolean } = {}) {
+async function signIn(
+    firstRequest: Marks,
+    opts: { recordDevice?: boolean; signInMethod?: string } = {}
+) {
     clock += 60 * 60_000;
     vi.setSystemTime(clock);
     const sessionId = `session-${++counter}`;
@@ -162,7 +173,8 @@ async function signIn(firstRequest: Marks, opts: { recordDevice?: boolean } = {}
         marks: firstRequest,
         platform: null,
         country: null,
-        recordDevice: opts.recordDevice
+        recordDevice: opts.recordDevice,
+        signInMethod: opts.signInMethod ?? null
     });
     return { sessionId, createdAt };
 }
@@ -275,5 +287,31 @@ describe("a session that was taken for new", () => {
         const session = await signIn({ browserMark: "fresh" });
         expect(await laterRequest(session, { machineMark: "computer" })).toBe(false);
         expect(risk(session.sessionId).deviceState).toBe("new");
+    });
+});
+
+describe("a flagged device", () => {
+    function flagged() {
+        tables.devices.get(`${USER}|phone`)!.flaggedAt = new Date(clock);
+        tables.states.clear();
+    }
+
+    it("is trusted again after a passkey sign-in on it, and stays so", async () => {
+        await signIn({ browserMark: "phone" });
+        flagged();
+        const session = await signIn({ browserMark: "phone" }, { signInMethod: "passkey" });
+        expect(risk(session.sessionId).deviceState).not.toBe("flagged");
+        expect(tables.devices.get(`${USER}|phone`)!.flaggedAt).toBeNull();
+        tables.states.clear();
+        const next = await signIn({ browserMark: "phone" }, { signInMethod: "password" });
+        expect(risk(next.sessionId).deviceState).not.toBe("flagged");
+    });
+
+    it("stays flagged after a password sign-in", async () => {
+        await signIn({ browserMark: "phone" });
+        flagged();
+        const session = await signIn({ browserMark: "phone" }, { signInMethod: "password" });
+        expect(risk(session.sessionId).deviceState).toBe("flagged");
+        expect(tables.devices.get(`${USER}|phone`)!.flaggedAt).not.toBeNull();
     });
 });
