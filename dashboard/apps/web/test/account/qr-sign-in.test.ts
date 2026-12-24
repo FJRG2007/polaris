@@ -123,7 +123,7 @@ vi.mock("@/lib/audit-service", () => ({
         audits.push(event);
     }
 }));
-vi.mock("@/lib/geo-service", () => ({ resolveGeo: async () => ({ countryCode: "ES" }) }));
+vi.mock("@/lib/ip-location", () => ({ locate: async () => ({ countryCode: "ES" }) }));
 vi.mock("@/lib/domain-service", () => ({ appBaseUrl: async () => "https://polaris.example.com" }));
 vi.mock("@/lib/rate-limit-service", () => ({
     rateLimit: async () => ({ ok: !throttled, retryAfterMs: 900_000 })

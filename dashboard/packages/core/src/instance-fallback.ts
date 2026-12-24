@@ -193,11 +193,24 @@ export function isCertificateFailure(caught: unknown): boolean {
 }
 
 /**
+ * Set by the edge guard on the pages it answers in place of Polaris: its
+ * browser check (503) and its block page (403). Such a 503 is Polaris's own
+ * edge answering, not a gateway that cannot reach it, so it is shown as it
+ * stands rather than taken for an outage (BUG-0402). The sign-in-unavailable
+ * 503 is left without it: that page means the Polaris behind the edge is
+ * unreachable, which is exactly when another address is worth trying.
+ */
+export const GUARD_ANSWER_HEADER = "x-polaris-guard-answer";
+
+/**
  * Whether a status means the address did not really answer: a gateway or tunnel
  * in front of a Polaris it cannot reach (a tunnel answers 530 when the house is
- * offline). A 401 or 403 is an answer, and never a reason to try elsewhere.
+ * offline). A 401 or 403 is an answer, and never a reason to try elsewhere, and
+ * neither is a page the edge guard wrote (`guardAnswer`, the value of
+ * `GUARD_ANSWER_HEADER`).
  */
-export function isGatewayFailure(status: number): boolean {
+export function isGatewayFailure(status: number, guardAnswer?: string | null): boolean {
+    if (guardAnswer) return false;
     return status === 502 || status === 503 || status === 504 || (status >= 520 && status <= 530);
 }
 
@@ -285,7 +298,8 @@ export async function verifyAlternate(
     } catch (caught) {
         return { kind: "unreachable", certificate: isCertificateFailure(caught) };
     }
-    if (isGatewayFailure(response.status)) return { kind: "unreachable", certificate: false };
+    if (isGatewayFailure(response.status, response.headers.get(GUARD_ANSWER_HEADER)))
+        return { kind: "unreachable", certificate: false };
     let body: unknown = null;
     try {
         body = await response.json();
@@ -478,7 +492,7 @@ export function createFailover(options: FailoverOptions): Failover {
             if (origin !== primary && !(await verified(origin))) continue;
             try {
                 const response = await timedFetch(fetchImpl, `${origin}${path}`, init, timeoutMs);
-                if (isGatewayFailure(response.status)) {
+                if (isGatewayFailure(response.status, response.headers.get(GUARD_ANSWER_HEADER))) {
                     lastGateway = response;
                     if (origin !== primary) verifiedUntil.delete(origin);
                     continue;
@@ -505,7 +519,8 @@ export function createFailover(options: FailoverOptions): Failover {
                     { credentials: "omit" },
                     timeoutMs
                 );
-                if (isGatewayFailure(response.status)) continue;
+                if (isGatewayFailure(response.status, response.headers.get(GUARD_ANSWER_HEADER)))
+                    continue;
                 settle(origin);
                 return origin;
             } catch {

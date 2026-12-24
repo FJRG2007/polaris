@@ -195,8 +195,8 @@ export const chatRulesSchema = z.object({
      *  scope, which is a real answer for an instance that does not want files in
      *  private conversations at all. */
     maxAttachments: z.coerce.number().int().min(0).max(CHAT_ATTACHMENT_COUNT_CEILING).default(10),
-    /** The biggest single file, in MiB. */
-    maxAttachmentMib: z.coerce.number().int().min(1).max(CHAT_ATTACHMENT_CEILING_MIB).default(25),
+    /** The biggest single file, in MiB. 1 GiB by default, what Discord's top Nitro tier allows: an admin lowers it. */
+    maxAttachmentMib: z.coerce.number().int().min(1).max(CHAT_ATTACHMENT_CEILING_MIB).default(1024),
     /** How long after sending a message may still be edited or deleted, or zero
      *  for always - which is the default, and what everybody expects. */
     editWindowMinutes: z.coerce

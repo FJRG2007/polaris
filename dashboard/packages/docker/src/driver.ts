@@ -40,6 +40,9 @@ export interface ContainerSummary {
      *  without matching on names, which are the operator's to choose. */
     readonly composeProject: string | null;
     readonly composeService: string | null;
+    /** `HostConfig.NetworkMode`: `container:<id>` for one running inside
+     *  another's network. */
+    readonly networkMode?: string | null;
 }
 
 export interface ContainerStats {
@@ -196,7 +199,9 @@ export class DockerDriver {
                 state: String(entry.State ?? ""),
                 status: String(entry.Status ?? ""),
                 composeProject: labels["com.docker.compose.project"] ?? null,
-                composeService: labels["com.docker.compose.service"] ?? null
+                composeService: labels["com.docker.compose.service"] ?? null,
+                networkMode:
+                    (entry.HostConfig as { NetworkMode?: string } | undefined)?.NetworkMode ?? null
             };
         });
     }

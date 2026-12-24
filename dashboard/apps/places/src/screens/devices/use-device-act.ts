@@ -13,7 +13,7 @@
  * what a press does, and a fix to the rollback lands in both.
  */
 
-import { useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import * as actions from "../actions";
 import * as kinds from "../../lib/device-kinds";
 import { hostUi } from "@polaris/app-host/client";
@@ -22,22 +22,57 @@ import { whereNow, type ReportedLocation } from "@polaris/core";
 
 const { runAction } = hostUi.runAction;
 
+/** Sends one press to the server. */
+export type OperateDevice = typeof actions.operateDeviceAction;
+
+/** One press that has not been answered. */
+export interface PendingPress {
+    readonly id: string;
+    readonly action: DeviceAction;
+}
+
+/** How long after the last press the list is read again. */
+const RESYNC_MS = 4000;
+
 export function useDeviceAct({
     update,
     setError,
-    resync
+    resync,
+    operate
 }: {
     /** Apply a change to every copy of a device the screen holds - the list and
      *  an open panel - so they never disagree about what a door is doing. */
     update: (change: (entry: DeviceView) => DeviceView) => void;
     setError: (message: string) => void;
-    /** Read the list again, quietly; asked for once a few seconds after a press. */
+    /** Read the list again, quietly; asked for once a few seconds after
+     *  the last of the presses. */
     resync: () => void;
+    /** How a press is sent, for a screen left open across updates; the server
+     *  action when absent. */
+    operate?: OperateDevice;
 }) {
-    const [busy, setBusy] = useState<{ id: string; action: DeviceAction } | null>(null);
+    // Several can wait at once: a unit's master button presses each of its gangs.
+    const waiting = useRef<readonly PendingPress[]>([]);
+    const [pending, setPending] = useState<readonly PendingPress[]>([]);
+    const wait = (next: readonly PendingPress[]) => {
+        waiting.current = next;
+        setPending(next);
+    };
+    /** When each device's last press was answered. */
+    const answered = useRef(new Map<string, number>());
+    const resyncTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+    /** Whether what this screen holds of a device is newer than a read begun at
+     *  `startedAt`: its press is unanswered, or was answered since. */
+    const holds = useCallback(
+        (id: string, startedAt = Number.POSITIVE_INFINITY) =>
+            waiting.current.some((press) => press.id === id) ||
+            (answered.current.get(id) ?? -1) >= startedAt,
+        []
+    );
 
     const act = async (device: DeviceView, action: DeviceAction, command?: DeviceCommand) => {
-        setBusy({ id: device.id, action });
+        const press: PendingPress = { id: device.id, action };
+        wait([...waiting.current, press]);
         setError("");
         const settle = (next: DeviceView) =>
             update((entry) => (entry.id === next.id ? next : entry));
@@ -73,10 +108,14 @@ export function useDeviceAct({
         else if (switchSettings) settle({ ...device, switchSettings });
         else if (profile) settle({ ...device, profile });
         else if (settled) settle({ ...device, state: settled });
+        let failure = "";
         const send = (where?: ReportedLocation) =>
             runAction(
-                () => actions.operateDeviceAction(device.id, action, command, where),
-                setError
+                () => (operate ?? actions.operateDeviceAction)(device.id, action, command, where),
+                (message) => {
+                    failure = message;
+                    setError(message);
+                }
             );
         let result = await send();
         // A grant fenced to the place answers first that it needs to know where
@@ -85,7 +124,7 @@ export function useDeviceAct({
             const where = await whereNow();
             if (where) result = await send(where);
         }
-        setBusy(null);
+        wait(waiting.current.filter((other) => other !== press));
         if (!result || result.error) {
             // Only what this press changed is put back, and only while it is
             // still what this press made it: a later press, or a sync, wins.
@@ -106,16 +145,21 @@ export function useDeviceAct({
                     return entry;
                 });
             }
-            if (!result) return;
+            if (!result) throw new Error(failure);
             setError(result.error ?? "");
             throw new Error(result.error);
         }
+        answered.current.set(device.id, Date.now());
         if (result.device) settle(result.device);
         // The lock answers before the door has finished moving, so the state that
         // matters is the one after it. Asked for once, a few seconds later, rather
         // than left saying "moving" until the minute is up.
-        setTimeout(resync, 4000);
+        // A remote key changes nothing a read would show.
+        if (action !== "press") {
+            clearTimeout(resyncTimer.current);
+            resyncTimer.current = setTimeout(resync, RESYNC_MS);
+        }
     };
 
-    return { busy, act };
+    return { busy: pending.at(-1) ?? null, pending, holds, act };
 }

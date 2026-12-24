@@ -20,6 +20,7 @@ import { z } from "zod";
 import { readerWords } from "@/lib/i18n/reader-words";
 import { resolveSeat } from "@/lib/chat/meeting-seat";
 import * as meetings from "@/lib/chat/meetings";
+import { ChatAccessError } from "@/lib/chat/access";
 import { backgroundUser, sessionCan } from "@/lib/session";
 import { callsUnavailable } from "@/lib/chat/call-server";
 import { noteControls } from "@/lib/chat/call-remote-service";
@@ -58,17 +59,22 @@ async function seatFor(params: Params["params"]) {
  * on the media server while the roster said it had left, and nothing it did
  * could put it back. Accounts only, and the same row the browser's media
  * connection is under, never one a moderator or a host closed.
+ *
+ * Null is a refusal, and it ends the call in the tab that asked. A call server or
+ * a database that is not answering - both restart in an update - is "later".
  */
-async function reseat(meetingId: string): Promise<meetings.MeetingSeat | null> {
+async function reseat(meetingId: string): Promise<meetings.MeetingSeat | null | "later"> {
     const user = await backgroundUser();
     if (!user) return null;
     if (!(await sessionCan(user, "chat.use")) || !(await sessionCan(user, "chat.call")))
         return null;
-    if (await callsUnavailable()) return null;
     try {
+        if (await callsUnavailable()) return "later";
         return await meetings.retakeSeat({ id: user.id, name: user.name }, meetingId);
-    } catch {
-        return null;
+    } catch (caught) {
+        if (caught instanceof ChatAccessError) return null;
+        console.error("polaris: a call seat could not be taken back:", caught);
+        return "later";
     }
 }
 
@@ -99,7 +105,11 @@ export async function POST(request: Request, { params }: Params): Promise<Respon
     let seat = await seatFor(params);
     if (!seat && rejoin) {
         const parsed = meetingIdSchema.safeParse((await params).meetingId);
-        if (parsed.success) seat = await reseat(parsed.data);
+        const again = parsed.success ? await reseat(parsed.data) : null;
+        if (again === "later")
+            // i18n-ignore: a protocol answer the call client never shows
+            return Response.json({ error: "Try again" }, { status: 503 });
+        seat = again;
     }
     // Gone rather than not found: the seat was swept or left, and the browser
     // asking should stop rather than keep trying a path that exists.

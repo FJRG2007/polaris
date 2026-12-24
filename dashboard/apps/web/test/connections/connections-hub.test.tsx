@@ -21,9 +21,8 @@ vi.mock("../../src/app/(app)/account/connections/actions", () => ({
     saveMinecraftNameAction: async () => ({})
 }));
 
-const { ConnectionsView, linkHref, readReturnTo } = await import(
-    "../../src/app/(app)/account/connections/connections-view"
-);
+const { ConnectionsView, linkHref, readReturnTo } =
+    await import("../../src/app/(app)/account/connections/connections-view");
 
 type Card = Parameters<typeof ConnectionsView>[0]["providers"][number];
 
@@ -71,6 +70,7 @@ describe("arranging the list", () => {
         expect(developer.providers.map((p) => p.slug)).toEqual([
             "vercel",
             "github",
+            "gitlab",
             "railway",
             "aws"
         ]);

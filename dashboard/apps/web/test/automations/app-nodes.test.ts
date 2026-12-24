@@ -30,6 +30,13 @@ vi.mock("@/lib/automations/runner", () => ({
     automationRunner: async () => ({ id: "u1", isAdmin: false }),
     mayAllowLocalNetwork: async () => false
 }));
+const access = vi.hoisted(() => ({ ensured: [] as [string, string][] }));
+vi.mock("@/lib/automations/access", () => ({
+    ensureOwnerAccess: async (id: string, owner: string) => {
+        access.ensured.push([id, owner]);
+        return true;
+    }
+}));
 vi.mock("@/lib/automations/secrets", () => ({ readSecretForRun: async () => "" }));
 vi.mock("@/lib/notifications/dispatch", () => ({ notify: async () => ({ inapp: "sent" }) }));
 vi.mock("@polaris/config", () => ({ loadEnv: () => ({ POLARIS_MASTER_KEY: "k".repeat(64) }) }));
@@ -141,6 +148,7 @@ const CHECKED = graphOf(
 );
 
 beforeEach(() => {
+    access.ensured = [];
     fake().reset();
     engine.resumeClaiming();
     Object.assign(app, {
@@ -175,6 +183,11 @@ describe("importLegacyAutomation", () => {
             })
         ]);
         expect(await imported(CHECKED)).toBe(id);
+        // The owner is given the scoped permission every time: idempotent, so a re-run repairs it.
+        expect(access.ensured).toEqual([
+            [id, OWNER],
+            [id, OWNER]
+        ]);
         expect(fake().tables.automation).toHaveLength(1);
         expect(fake().tables.automationVersion).toHaveLength(1);
         expect(await bridge.automationForLegacy("fixture:one")).toBe(id);
@@ -269,6 +282,31 @@ describe("appTriggers and fireAppTrigger", () => {
         expect(runs()).toHaveLength(1);
         expect(run(runs()[0]!.id as string)).toMatchObject({ status: "succeeded" });
         expect(step(runs()[0]!.id as string, "s1")).toMatchObject({ status: "ok" });
+    });
+
+    it("refuses a firing past its burst as a loop, once per window, and leaves others alone", async () => {
+        const id = await imported(CHECKED);
+        app.holds = true;
+        const burst = { max: 2, windowMs: 60_000 };
+        const fire = (key: string, withBurst: boolean) =>
+            bridge.fireAppTrigger({
+                automationId: id,
+                nodeId: "t1",
+                firingKey: key,
+                cause: { kind: "change" },
+                depth: 0,
+                ...(withBurst ? { burst } : {})
+            });
+        expect(await fire("k1", true)).toBe(true);
+        expect(await fire("k2", true)).toBe(true);
+        expect(await fire("k3", true)).toBe(false);
+        expect(await fire("k4", true)).toBe(false);
+        await settle();
+        const refused = runs().filter((row) => row.status === "refused");
+        expect(refused).toHaveLength(1);
+        expect(refused[0]).toMatchObject({ error: "loop" });
+        // Without a burst, only the automation's own rate limit applies.
+        expect(await fire("k5", false)).toBe(true);
     });
 });
 
@@ -412,6 +450,7 @@ describe("startAppAutomation", () => {
             originRef: "place-1"
         });
         expect(automation.publishedVersionId ?? null).toBeNull();
+        expect(access.ensured).toContainEqual([id, OWNER]);
         expect((automation.draft as core.AutomationGraph).nodes.map((entry) => entry.id)).toEqual([
             "t1",
             "c1",

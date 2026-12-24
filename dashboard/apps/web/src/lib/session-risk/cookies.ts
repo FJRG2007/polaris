@@ -105,7 +105,15 @@ export function dbscValue(sessionId: string, dbscId: string, expiresAt: number):
     return `${expiresAt}.${riskMac("dbsc-cookie", `${sessionId}\u0000${dbscId}\u0000${expiresAt}`).slice(0, 43)}`;
 }
 
-export type DbscCookieState = "valid" | "missing" | "invalid";
+/**
+ * No "forged" state: a value that does not answer for this session is read as
+ * missing. One browser holds one DBSC cookie for every account signed in on it,
+ * so after switching accounts the cookie is the other account's, and calling
+ * that theft ended the session and banned the operator's own address. An
+ * attacker gains nothing from it either: one who cannot mint the value simply
+ * sends none, which was always the missing path.
+ */
+export type DbscCookieState = "valid" | "missing";
 
 /** Whether a DBSC cookie value stands for this session right now. */
 export function readDbscValue(
@@ -116,9 +124,9 @@ export function readDbscValue(
 ): DbscCookieState {
     if (!value) return "missing";
     const match = DBSC_PATTERN.exec(value);
-    if (!match) return "invalid";
+    if (!match) return "missing";
     const expiresAt = Number(match[1]);
-    if (!sameText(dbscValue(sessionId, dbscId, expiresAt), value)) return "invalid";
+    if (!sameText(dbscValue(sessionId, dbscId, expiresAt), value)) return "missing";
     return expiresAt > now ? "valid" : "missing";
 }
 

@@ -68,6 +68,12 @@ export interface ZoomPanOptions {
      * reach for it; a camera or a call tile keeps its picture where it is.
      */
     readonly looseAtFit?: boolean;
+    /**
+     * Whether a plain wheel zooms. Asked at each turn; while it says no, an
+     * unzoomed picture leaves the wheel to the page, and ctrl+wheel (which is
+     * also a trackpad pinch) still zooms. Keep the function stable.
+     */
+    readonly plainWheel?: () => boolean;
 }
 
 export interface ZoomPan {
@@ -116,6 +122,7 @@ interface Metrics {
 export function useZoomPan(options: ZoomPanOptions = {}): ZoomPan {
     const idleTouch = options.idleTouchAction ?? "none";
     const looseAtFit = options.looseAtFit === true;
+    const plainWheel = options.plainWheel;
     const [zoom, setZoom] = useState<Zoom>(geometry.NO_ZOOM);
     const live = useRef<Zoom>(geometry.NO_ZOOM);
     const frame = useRef<HTMLElement | null>(null);
@@ -272,6 +279,9 @@ export function useZoomPan(options: ZoomPanOptions = {}): ZoomPan {
             if (!node) return;
             node.style.touchAction = geometry.isZoomed(live.current) ? "none" : idleTouch;
             const onWheel = (event: WheelEvent) => {
+                const forThePage =
+                    plainWheel && !plainWheel() && !event.ctrlKey && !geometry.isZoomed(live.current);
+                if (forThePage) return;
                 event.preventDefault();
                 begin();
                 loose.current = { x: 0, y: 0 };
@@ -288,7 +298,7 @@ export function useZoomPan(options: ZoomPanOptions = {}): ZoomPan {
             node.addEventListener("wheel", onWheel, { passive: false });
             detachWheel.current = () => node.removeEventListener("wheel", onWheel);
         },
-        [begin, pointAt, schedule, settle, idleTouch]
+        [begin, pointAt, schedule, settle, idleTouch, plainWheel]
     );
 
     const targetRef = useCallback(

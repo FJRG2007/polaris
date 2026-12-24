@@ -53,8 +53,8 @@ vi.mock("next/headers", () => ({
 vi.mock("@/lib/session", () => ({ resolveSession: vi.fn(async () => session) }));
 vi.mock("@/lib/view-as-service", () => ({ viewedUserId: vi.fn(async () => null) }));
 vi.mock("@/lib/request-context", () => ({ clientIp: vi.fn(async () => "203.0.113.9") }));
-vi.mock("@/lib/geo-service", () => ({
-    resolveGeo: vi.fn(() =>
+vi.mock("@/lib/ip-location", () => ({
+    locate: vi.fn(() =>
         country === "never" ? new Promise(() => undefined) : Promise.resolve({ countryCode: country })
     )
 }));

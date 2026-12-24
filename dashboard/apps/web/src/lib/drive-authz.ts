@@ -24,6 +24,7 @@ import { effectiveCan, effectiveIsAdmin } from "@/lib/effective-access";
 import { getLocalHostId } from "@/lib/local-server";
 import { managesServers, reachesLocalHost } from "@/lib/drive-root";
 import { driveDecider } from "@/lib/drive-acl-service";
+import { itemsCreatedBy } from "@/lib/drive-meta-service";
 import {
     CONTAINER_CONNECTION_PREFIX,
     getDriverForConnection,
@@ -126,6 +127,12 @@ async function lockedGate(
     return gate(path);
 }
 
+/** Whether an access lock covers this path at all, unlocked by this reader or
+ *  not. What decides if anything about it may be kept on a device. */
+export async function underLock(connectionId: string, path: string): Promise<boolean> {
+    return coveringLock(await connectionLocks(connectionId), path) !== null;
+}
+
 /**
  * The lock question for a connection, asked once and answered many times.
  *
@@ -195,7 +202,8 @@ type Decide = (path: string, action: DriveAction) => Promise<AuthzDecision>;
  */
 function deciderFor(userId: string, connectionId: string): Decide {
     let decider: ReturnType<typeof driveDecider> | null = null;
-    return async (path, action) => (await (decider ??= driveDecider(userId, connectionId)))(path, action);
+    return async (path, action) =>
+        (await (decider ??= driveDecider(userId, connectionId)))(path, action);
 }
 
 /**
@@ -290,11 +298,7 @@ async function resolveReader(
 }
 
 /** The part of the check that is about this path, given what the reader is. */
-async function checkPath(
-    check: PathCheck,
-    path: string,
-    action: DriveAction
-): Promise<void> {
+async function checkPath(check: PathCheck, path: string, action: DriveAction): Promise<void> {
     if (check.kind === "org") {
         const rules = await check.decide(path, action);
         if (rules === "deny") throw new DriveAccessError();
@@ -397,6 +401,50 @@ export async function drivePathRefusal(
         }
         return gate(path) ? "locked" : null;
     };
+}
+
+/**
+ * Why a user may not change what is already at each of these paths, or null when
+ * they may. "write" alone is the right to add files: writing over one takes it
+ * together with "rename" or "delete", or having put that file there oneself.
+ * A folder merged into overwrites nothing, so for one ("dir") "write" alone is
+ * enough.
+ */
+export async function driveChangeRefusal(
+    userId: string,
+    connectionId: string,
+    paths: readonly string[]
+): Promise<(path: string, kind?: "file" | "dir") => Promise<"permission" | "locked" | null>> {
+    const [write, rename, remove] = await Promise.all([
+        drivePathRefusal(userId, connectionId, "write"),
+        drivePathRefusal(userId, connectionId, "rename"),
+        drivePathRefusal(userId, connectionId, "delete")
+    ]);
+    let own: Promise<Set<string>> | null = null;
+    return async (path, kind) => {
+        const refused = await write(path);
+        if (refused || kind === "dir") return refused;
+        if ((await rename(path)) !== "permission" || (await remove(path)) !== "permission")
+            return null;
+        own ??= itemsCreatedBy(userId, connectionId, paths);
+        return (await own).has(path) ? null : "permission";
+    };
+}
+
+/**
+ * Assert a user may change the item already at a path: `driveChangeRefusal`,
+ * thrown. With `anyone`, for a right handed on to others (a link that may
+ * overwrite), having created the item is not enough.
+ */
+export async function authorizeDriveChange(
+    userId: string,
+    connectionId: string,
+    path: string,
+    opts?: { anyone?: boolean }
+): Promise<void> {
+    await authorizeDrive(userId, connectionId, path, "write");
+    const refused = await driveChangeRefusal(userId, connectionId, opts?.anyone ? [] : [path]);
+    if (await refused(path)) throw new DriveAccessError();
 }
 
 /**

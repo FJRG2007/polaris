@@ -17,7 +17,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/app/(app)/admin/updates/actions", () => ({
     securityUpdatePolicyAction: async () => ({
-        policy: { critical: "immediate", high: "immediate", medium: "off", low: "off", riskAccepted: null },
+        policy: {
+            critical: "immediate",
+            high: "immediate",
+            medium: "off",
+            low: "off",
+            riskAccepted: null
+        },
         quietHour: 4
     }),
     saveSecurityUpdateAction: async () => ({}),
@@ -48,6 +54,7 @@ vi.mock("@/app/(app)/chat/call-hold", async (importOriginal) => ({
 
 vi.mock("@/app/(app)/admin/settings/actions", () => ({ saveLegalContactAction: async () => ({}) }));
 
+const { holdReload } = await import("@/lib/reload-safety");
 const { UpdatesView } = await import("@/app/(app)/admin/updates/updates-view");
 const { SettingsView } = await import("@/app/(app)/admin/settings/settings-view");
 
@@ -117,7 +124,11 @@ function view(kind: "updates" | "both" = "updates") {
                             privacy: "https://polaris.example.com/legal/privacy",
                             terms: "https://polaris.example.com/legal/terms"
                         }}
-                        deployment={{ hostname: "polaris", repo: "example/polaris", branch: "main" }}
+                        deployment={{
+                            hostname: "polaris",
+                            repo: "example/polaris",
+                            branch: "main"
+                        }}
                     />
                 )}
             </>
@@ -157,6 +168,25 @@ describe("reloading onto the new build", () => {
         expect(reload).toHaveBeenCalledTimes(1);
     });
 
+    it("waits for unsaved work, says so, and reloads once it is let go of", async () => {
+        const release = holdReload();
+        answeredBy = ["old", "new", "old", "new"];
+        const { container } = view();
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(20_000);
+        });
+        expect(reload).not.toHaveBeenCalled();
+        expect(container.textContent).toContain(
+            "Something on this page is not finished or not saved"
+        );
+
+        release();
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(3_000);
+        });
+        expect(reload).toHaveBeenCalledTimes(1);
+    });
+
     it("does not reload a page that is in a call, and says why", async () => {
         heldCall = { session: { meetingId: "m", channelId: "c" }, withVideo: false, viewerId: "v" };
         answeredBy = ["old", "new", "old", "new"];
@@ -165,6 +195,8 @@ describe("reloading onto the new build", () => {
             await vi.advanceTimersByTimeAsync(15_000);
         });
         expect(reload).not.toHaveBeenCalled();
-        expect(container.textContent).toContain("You are in a call, so this page does not reload by itself");
+        expect(container.textContent).toContain(
+            "You are in a call, so this page does not reload by itself"
+        );
     });
 });

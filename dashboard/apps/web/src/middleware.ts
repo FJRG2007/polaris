@@ -10,7 +10,7 @@
  * server believes only under their `__Host-` name (`HELD_AS_SENT`: the browser's
  * mark, the session rotor, the DBSC cookie) are handed on as the browser sent
  * them: stemmed, they read as missing, and the session is asked for its second
- * step again on every screen (docs/bugs/BUG-0388).
+ * step again on every screen (docs/bugs/accounts-and-security/BUG-0388).
  *
  * The API is not matched, and must not be: a request through middleware has its
  * body cut at `middlewareClientMaxBodySize`, and uploads go through the API. Its
@@ -67,6 +67,10 @@ import {
 } from "@/lib/public-ip-access-token";
 
 const PATH_HEADER = "x-polaris-path";
+/** The query of that path, kept apart: readers of the path compare it bare, and
+ *  only the sign-in return address needs the rest. Always set, so one sent by
+ *  the browser never survives. */
+const QUERY_HEADER = "x-polaris-query";
 
 export function middleware(request: NextRequest) {
     if (request.headers.get(API_HOST_HEADER) === "1") return apiHost(request);
@@ -282,6 +286,7 @@ function pass(request: NextRequest): NextResponse {
         )
     );
     headers.set(PATH_HEADER, request.nextUrl.pathname);
+    headers.set(QUERY_HEADER, request.nextUrl.search);
     // The strict script policy, report-only (lib/integrity/csp). On the request
     // too, which is where Next.js reads the nonce it puts on its own scripts.
     const policy = strictCsp(cspNonce());

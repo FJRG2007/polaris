@@ -29,6 +29,7 @@ import {
     randomBytes,
     timingSafeEqual
 } from "node:crypto";
+import { RECEIPT_TOKEN_LENGTH } from "./format";
 
 export const RECEIPT_CHANNELS = [
     "email",
@@ -102,8 +103,9 @@ const ACCOUNT_TAG = 6;
 const RECIPIENT_TAG = 4;
 const REF = 3;
 
-/** The token's length, in characters. */
+/** The token's length, in characters: the one `format.ts` checks a paste against. */
 export const RECEIPT_LENGTH = Math.ceil((TOTAL * 4) / 3);
+if (RECEIPT_LENGTH !== RECEIPT_TOKEN_LENGTH) throw new Error("receipt layout and format.ts disagree on the length");
 
 const SALT = Buffer.from("polaris-receipt-v1", "utf8");
 
@@ -198,23 +200,8 @@ export function sealReceipt(key: ReceiptKey, input: ReceiptInput): string {
     return Buffer.concat([head, commit, sealed, cipher.getAuthTag()]).toString("base64url");
 }
 
-/**
- * The token out of whatever was pasted: the token itself, its grouped form
- * from a text message, a "receipt:" line, or a whole link with the token after
- * `#receipt=`. Null when what is left cannot be a token.
- */
-export function extractReceipt(pasted: string): string | null {
-    let value = pasted.slice(0, 2_000);
-    const marker = value.indexOf("receipt=");
-    if (marker >= 0) value = value.slice(marker + "receipt=".length);
-    else {
-        const colon = value.lastIndexOf(":");
-        if (colon >= 0) value = value.slice(colon + 1);
-    }
-    value = value.replace(/\s+/g, "");
-    const match = /^[A-Za-z0-9_-]+/.exec(value);
-    return match && match[0].length === RECEIPT_LENGTH ? match[0] : null;
-}
+/** Reading a token out of a paste and showing one are `format.ts`, which the browser uses too. */
+export { extractReceipt, groupedReceipt } from "./format";
 
 /** The key id a token names, so the right key can be loaded. Null when it is not a token. */
 export function receiptKid(token: string): number | null {
@@ -266,11 +253,6 @@ export function openReceipt(key: ReceiptKey, token: string): OpenedReceipt | nul
 /** Whether an opened receipt was made for this account, compared in constant time. */
 export function receiptIsFor(key: ReceiptKey, opened: OpenedReceipt, accountId: string): boolean {
     return timingSafeEqual(opened.accountTag, accountTagFor(key, accountId));
-}
-
-/** The token in groups of six, for a text message someone may read off a screen. */
-export function groupedReceipt(token: string): string {
-    return token.match(/.{1,6}/g)?.join(" ") ?? token;
 }
 
 /** `text` with `line` under it, the text cut short so both fit in `limit`. Pure. */

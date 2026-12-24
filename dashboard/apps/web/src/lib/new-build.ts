@@ -82,16 +82,26 @@ export function servedBuild(): string | null {
     return served ?? metaBuild;
 }
 
+/** The longest one ask of `/api/version` may take before it counts as unanswered. */
+const PROBE_TIMEOUT_MS = 5_000;
+
 /**
  * The build the server answers with right now.
  *
- * Undefined when it could not be asked (offline, an error status), null when the
- * build carries no stamp. Never throws: every caller treats "could not ask" as
+ * Undefined when it could not be asked (offline, an error status, no answer in
+ * time, or `signal` aborted), null when the build carries no stamp. Never throws: every caller treats "could not ask" as
  * "nothing learned".
  */
-export async function fetchCurrentBuild(): Promise<string | null | undefined> {
+export async function fetchCurrentBuild(
+    signal?: AbortSignal | null
+): Promise<string | null | undefined> {
+    const probe = new AbortController();
+    const giveUp = (): void => probe.abort();
+    const timer = setTimeout(giveUp, PROBE_TIMEOUT_MS);
+    signal?.addEventListener("abort", giveUp);
+    if (signal?.aborted) giveUp();
     try {
-        const response = await fetch("/api/version", { cache: "no-store" });
+        const response = await fetch("/api/version", { cache: "no-store", signal: probe.signal });
         if (!response.ok) return undefined;
         const data = (await response.json()) as { build?: unknown; updating?: unknown };
         // Learned while the server still answers, so the silence of the
@@ -100,6 +110,9 @@ export async function fetchCurrentBuild(): Promise<string | null | undefined> {
         return typeof data.build === "string" ? data.build : null;
     } catch {
         return undefined;
+    } finally {
+        clearTimeout(timer);
+        signal?.removeEventListener("abort", giveUp);
     }
 }
 

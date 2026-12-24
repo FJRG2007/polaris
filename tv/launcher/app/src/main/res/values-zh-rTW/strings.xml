@@ -97,4 +97,6 @@
     <string name="clock_format_system">系統</string>
     <string name="clock_format_12">12 小時制</string>
     <string name="clock_format_24">24 小時制</string>
+    <string name="festival_christmas_greeting">聖誕快樂</string>
+    <string name="festival_new_year_greeting">新年快樂</string>
 </resources>

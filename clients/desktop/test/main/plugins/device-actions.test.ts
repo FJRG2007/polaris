@@ -66,6 +66,12 @@ describe("device actions", () => {
         expect(names).toEqual({ "custom:obs": "Start stream", "launcher:system:lock": "Lock" });
     });
 
+    it("names the app's own actions in every step of a control's list", () => {
+        const values = { button1: [{ action: "call.mic" }, { action: "custom:obs", delay: 200 }], hold1: [{ action: "launcher:system:lock" }], knob1: "games", brightness: 80 };
+        const names = heldActionNames(values, [{ id: "obs", name: "Start stream" }], (entry) => (entry === "system:lock" ? "Lock" : undefined));
+        expect(names).toEqual({ "custom:obs": "Start stream", "launcher:system:lock": "Lock" });
+    });
+
     it("runs a macro in order on a fake clock and goes on after a failed step", async () => {
         const { log, runner, sleep } = fakes();
         const ok = await runSteps(

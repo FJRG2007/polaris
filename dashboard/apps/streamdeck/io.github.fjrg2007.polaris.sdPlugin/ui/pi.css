@@ -139,3 +139,41 @@ button:disabled {
     letter-spacing: 0.15em;
     color: #ffffff;
 }
+
+.multi {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+}
+
+.multi-list {
+    max-height: 160px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.multi-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+
+.multi-item[hidden] {
+    display: none;
+}
+
+.multi-item span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.multi-item input {
+    flex: none;
+    width: auto;
+}

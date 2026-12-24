@@ -85,6 +85,11 @@ probing. A client that did not ask for `text/html` gets the same facts as plain 
 The reference is generated per response and stored nowhere, so it currently identifies
 nothing. It becomes the recorded block id once blocks are recorded.
 
+Both this page and the browser-check challenge carry `X-Polaris-Guard-Answer`, so the
+client's offline detection (`@polaris/core/instance-fallback`, the service worker, the
+offline page) reads the response as the guard's own answer rather than Polaris being
+unreachable, even though both land on a gateway-looking status (403, 503).
+
 ## What a visitor to an empty hostname sees
 
 Deploy hostnames sit under a wildcard, so every name in the zone reaches the edge

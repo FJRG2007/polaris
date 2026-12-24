@@ -34,6 +34,8 @@ import {
     SheetMenuTrigger
 } from "@/components/polar/elements/sheet-menu";
 import { applyOrder } from "@/lib/polar/picker-order";
+import { SourceProblemNotes } from "@/components/polar/elements/source-problem-notes";
+import type { SourceProblem } from "@/lib/polar/source-problems";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
 import { AgentLogo, IntegrationLogo } from "@/components/logos";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -47,6 +49,9 @@ import {
     type CodeSource,
     type CodeSourceModel
 } from "@/lib/polar/agents/code-sources";
+import { repoSlugKey } from "@/lib/agents/repo-model";
+import { cleanModelId, isModelId } from "@/lib/polar/model-id";
+import { claudeProviderOf, planProviderOf } from "@/lib/polar/chatgpt-plan/accounts";
 import {
     firstModels,
     MODEL_TRIGGER,
@@ -141,6 +146,25 @@ function typedTargets(
     return targets;
 }
 
+/** Whether what was typed is an id of this source's model: as listed, as a plan
+ *  account's own provider names it, or as `modelIds` says it is stored. */
+function isRowId(
+    typed: string,
+    source: CodeSource,
+    model: CodeSourceModel,
+    modelIds: Readonly<Record<string, string>> | null
+): boolean {
+    if (!model.model) return false;
+    const stored = modelIds?.[repoSlugKey(source.key, model.model)];
+    const known = stored ? [stored] : [];
+    if (source.key.startsWith("account:")) {
+        const account = source.key.slice("account:".length);
+        if (source.logo === "openai") known.push(`${planProviderOf(account)}/${model.model}`);
+        if (source.logo === "anthropic") known.push(`${claudeProviderOf(account)}/${model.model}`);
+    }
+    return isModelId(typed, model.provider, model.model, known);
+}
+
 const same = (pick: CodePick | null, source: string, model: string | null) =>
     pick?.source === source && pick.model === model;
 
@@ -201,8 +225,29 @@ export function CodeModelPicker({
     disabled,
     open,
     onOpenChange,
-    effort = null
+    effort = null,
+    problems = null,
+    unavailable = null,
+    triggerClassName,
+    automaticHint,
+    unknownLabel,
+    modelIds = null
 }: {
+    /** `repoSlugKey(source, model)` -> the id the caller stores for it, so that
+     *  id pasted into the search finds the model. */
+    modelIds?: Readonly<Record<string, string>> | null;
+    /** Source keys the caller cannot use, with the reason in the reader's
+     *  words: listed grayed and unpickable, so the person sees why a source
+     *  they connected is not on offer here instead of not finding it. */
+    unavailable?: Readonly<Record<string, string>> | null;
+    /** Replaces the composer chip look, for a picker that is a form field. */
+    triggerClassName?: string;
+    /** Replaces the line under Automatic, when Automatic means something else here. */
+    automaticHint?: string;
+    /** What the button says for a value no listed source holds (a stored model). */
+    unknownLabel?: string;
+    /** Sources that are connected but listed nothing, with why. */
+    problems?: readonly SourceProblem[] | null;
     /** Null while they are on their way. */
     sources: readonly CodeSource[] | null;
     value: CodePick | null;
@@ -256,8 +301,20 @@ export function CodeModelPicker({
         [rows]
     );
     const searching = query.trim().length > 0;
+    // The models a pasted id names, ones this caller can pick first.
+    const exact = useMemo(() => {
+        if (!searching) return [];
+        const usable = (row: Row) => Number(!unavailable?.[row.source]);
+        return rows
+            .filter((row) => {
+                const owner = ordered.find((entry) => entry.key === row.source);
+                return owner ? isRowId(query, owner, row.model, modelIds) : false;
+            })
+            .sort((left, right) => usable(right) - usable(left));
+    }, [ordered, rows, query, searching, modelIds, unavailable]);
     const groups = useMemo(() => {
-        const found = searching ? index.search(query.trim()).map((result) => result.item) : rows;
+        const fuzzy = searching ? index.search(query.trim()).map((result) => result.item) : rows;
+        const found = [...exact, ...fuzzy.filter((row) => !exact.includes(row))];
         const grouped = ordered
             .map((source) => ({ source, models: found.filter((row) => row.source === source.key) }))
             .filter((group) => group.models.length > 0);
@@ -266,26 +323,35 @@ export function CodeModelPicker({
         // resellers; the person's own order holds within each (a stable sort).
         const firstParty = (group: (typeof grouped)[number]) =>
             group.models.some((row) => isFirstParty(group.source, row.model));
+        const place = (group: (typeof grouped)[number]) => {
+            const at = exact.findIndex((row) => row.source === group.source.key);
+            return at < 0 ? exact.length : at;
+        };
         return [...grouped].sort(
-            (left, right) => Number(firstParty(right)) - Number(firstParty(left))
+            (left, right) =>
+                place(left) - place(right) || Number(firstParty(right)) - Number(firstParty(left))
         );
-    }, [ordered, rows, index, query, searching]);
+    }, [ordered, rows, index, query, searching, exact]);
     const { shown, more } = useMemo(() => firstModels(groups, limit), [groups, limit]);
     // Any model id can be typed: a tool's list, however it was read, is never
     // the whole of what it accepts.
-    const typed = query.trim();
+    const typed = cleanModelId(query);
+    // A listed model's full id is that model, never a new name to send elsewhere.
+    const qualified = exact.length > 0 && exact.every((row) => row.model.model !== typed);
     const typedSources = useMemo(
-        () => (searching && core.SAFE_MODEL_ID.test(typed) ? typedTargets(ordered, typed, t) : []),
+        () => (searching && !qualified && core.SAFE_MODEL_ID.test(typed) ? typedTargets(ordered.filter((entry) => !unavailable?.[entry.key]), typed, t) : []),
         // eslint-disable-next-line react-hooks/exhaustive-deps
-        [ordered, searching, typed]
+        [ordered, searching, typed, qualified]
     );
     const recent = useMemo(
         () =>
             prefs.recent.flatMap((pick) => {
                 const source = ordered.find((entry) => entry.key === pick.source);
+                if (source && unavailable?.[source.key]) return [];
                 const model = source?.models.find((entry) => entry.model === pick.model);
                 return source && model ? [{ source, model }] : [];
             }),
+        // eslint-disable-next-line react-hooks/exhaustive-deps
         [prefs.recent, ordered]
     );
 
@@ -296,7 +362,7 @@ export function CodeModelPicker({
         ? t("picker.automatic")
         : source
           ? `${model ? rowName(model) : (value?.model ?? t("code.sources.default"))} - ${sourceTitle(source, t)}`
-          : t("picker.none");
+          : (unknownLabel ?? t("picker.none"));
     const pick = (entry: CodeSource, row: CodeSourceModel) =>
         onChange({ source: entry.key, provider: row.provider, model: row.model });
 
@@ -317,7 +383,7 @@ export function CodeModelPicker({
                     type="button"
                     title={label}
                     aria-label={`${t("code.model")}: ${label}`}
-                    className={cn(MODEL_TRIGGER, "disabled:opacity-60")}
+                    className={cn(triggerClassName ?? MODEL_TRIGGER, "disabled:opacity-60")}
                 >
                     {auto ? (
                         <Shuffle className="size-3.5 shrink-0" aria-hidden />
@@ -374,6 +440,7 @@ export function CodeModelPicker({
                     </>
                 ) : (
                     <>
+                        {!searching ? <SourceProblemNotes problems={problems} /> : null}
                         {rows.length > 0 ? (
                             <MenuSearch
                                 value={query}
@@ -399,7 +466,7 @@ export function CodeModelPicker({
                                     <span className="flex min-w-0 flex-col">
                                         <span className="truncate">{t("picker.automatic")}</span>
                                         <span className="text-xs text-muted-foreground">
-                                            {t("picker.automaticHint")}
+                                            {automaticHint ?? t("picker.automaticHint")}
                                         </span>
                                     </span>
                                     <Mark on={auto} />
@@ -465,9 +532,18 @@ export function CodeModelPicker({
                                             {t("code.notSignedIn")}
                                         </p>
                                     ) : null}
+                                    {unavailable?.[group.source.key] ? (
+                                        <p
+                                            data-unavailable
+                                            className="px-2 pb-1 text-xs text-muted-foreground"
+                                        >
+                                            {unavailable[group.source.key]}
+                                        </p>
+                                    ) : null}
                                     {group.models.map((row) => (
                                         <SheetMenuItem
                                             key={row.model.model ?? "default"}
+                                            disabled={Boolean(unavailable?.[group.source.key])}
                                             onSelect={() => pick(group.source, row.model)}
                                         >
                                             {row.model.model ? (

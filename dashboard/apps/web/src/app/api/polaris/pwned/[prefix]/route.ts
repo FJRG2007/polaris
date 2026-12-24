@@ -30,6 +30,7 @@
 
 import { z } from "zod";
 import { pwnedRange } from "@/lib/pwned-passwords";
+import { publicLimit } from "@/lib/public-limit";
 
 export const runtime = "nodejs";
 
@@ -48,6 +49,9 @@ export async function GET(
     _request: Request,
     { params }: { params: Promise<{ prefix: string }> }
 ): Promise<Response> {
+    // Each answer is an outbound lookup, so an address gets a bounded number of them.
+    const limited = await publicLimit("pwned-range", 120);
+    if (limited) return limited;
     const prefix = prefixSchema.safeParse((await params).prefix);
     if (!prefix.success) return new Response("That is not a hash prefix.", { status: 400 });
 

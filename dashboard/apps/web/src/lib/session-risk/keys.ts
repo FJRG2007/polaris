@@ -15,7 +15,13 @@ import { loadEnv } from "@polaris/config";
 import { createHmac, hkdfSync, randomBytes, timingSafeEqual } from "node:crypto";
 
 export type RiskKeyPurpose =
-    "rotor" | "fingerprint" | "device-key" | "challenge" | "dbsc-cookie" | "extension";
+    | "rotor"
+    | "fingerprint"
+    | "device-key"
+    | "challenge"
+    | "dbsc-cookie"
+    | "extension"
+    | "analytics-visitor";
 
 const SALT = "polaris/session-risk/v1";
 const cache = new Map<string, Buffer>();

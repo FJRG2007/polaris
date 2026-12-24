@@ -24,8 +24,11 @@
  *
  * It re-reads when the room says something rather than on a timer: the call's
  * own connection carries the nudge, so a quiet meeting costs nothing.
+ *
+ * A file dropped anywhere over this column, not only over its box, stages it there.
  */
 
+import { FileDropOverlay, FileDropSinkProvider, useFileDropArea } from "@/components/file-drop";
 import { Composer } from "./composer";
 import { knownPeopleOf } from "./known-people";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -70,6 +73,8 @@ export function MeetingChat({
     className?: string;
 }) {
     const t = useTranslations("chat");
+    // Files dropped anywhere over the meeting chat go to its box.
+    const fileDrop = useFileDropArea();
     const baseUrl = useAppUrl();
     const [lines, setLines] = useState<readonly MeetingLine[] | null>(null);
     const [error, setError] = useState("");
@@ -149,7 +154,10 @@ export function MeetingChat({
                 members: (call.meeting?.participants ?? [])
                     .filter((person) => person.admission === "admitted" && person.userId !== null)
                     .map((person) => ({ id: person.userId!, name: person.name })),
-                authors: (lines ?? []).map((line) => ({ authorId: line.userId, authorName: line.name }))
+                authors: (lines ?? []).map((line) => ({
+                    authorId: line.userId,
+                    authorName: line.name
+                }))
             }),
         [call.meeting, lines]
     );
@@ -218,134 +226,140 @@ export function MeetingChat({
     };
 
     return (
-        <section
-            aria-label={t("meetingChat.meetingChat")}
-            className={cn("flex min-h-0 flex-col border-border", className)}
-        >
-            <div
-                ref={follow.ref}
-                onScroll={follow.onScroll}
-                className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-2"
+        <FileDropSinkProvider value={fileDrop.register}>
+            <section
+                aria-label={t("meetingChat.meetingChat")}
+                {...fileDrop.dropProps}
+                className={cn("relative flex min-h-0 flex-col border-border", className)}
             >
-                {lines === null ? (
-                    <div className="flex flex-col gap-2">
-                        <Skeleton className="h-4 w-2/3" />
-                        <Skeleton className="h-4 w-1/2" />
-                    </div>
-                ) : lines.length === 0 ? (
-                    <p className="flex items-center gap-2 py-6 text-xs text-muted-foreground">
-                        <MessageSquare className="size-3.5 shrink-0" />
-                        {t("meetingChat.nothingSaidHereYetAnything")}
-                    </p>
-                ) : (
-                    <ol className="flex flex-col gap-2">
-                        {lines.map((line) => (
-                            <li key={line.id} className="flex gap-2">
-                                <PersonPressable
-                                    person={{ id: line.userId, name: line.name }}
-                                    className="flex shrink-0 self-start rounded-full"
-                                >
-                                <Avatar
-                                    decorated
-                                    size={22}
-                                    // Here or gone from this room, never the
-                                    // presence store's answer: inside a call its
-                                    // "on a call" badge says nothing.
-                                    presence={
-                                        present.has(line.participantId) ? "online" : "offline"
-                                    }
-                                    person={{
-                                        // Null for a guest, deliberately. There
-                                        // is no account behind them, so a face
-                                        // would be one request per line that can
-                                        // only ever be refused - the initials
-                                        // and the color come off the name.
-                                        id: line.userId,
-                                        name: line.name
-                                    }}
-                                />
-                                </PersonPressable>
-                                <span className="min-w-0 flex-1">
-                                    <span className="flex items-baseline gap-1.5">
-                                        <span
-                                            className={cn(
-                                                "truncate text-xs font-medium",
-                                                line.participantId === call.participantId &&
-                                                    "text-primary"
-                                            )}
-                                        >
-                                            <PersonPressable
-                                                person={{ id: line.userId, name: line.name }}
+                <div
+                    ref={follow.ref}
+                    onScroll={follow.onScroll}
+                    className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-2"
+                >
+                    {lines === null ? (
+                        <div className="flex flex-col gap-2">
+                            <Skeleton className="h-4 w-2/3" />
+                            <Skeleton className="h-4 w-1/2" />
+                        </div>
+                    ) : lines.length === 0 ? (
+                        <p className="flex items-center gap-2 py-6 text-xs text-muted-foreground">
+                            <MessageSquare className="size-3.5 shrink-0" />
+                            {t("meetingChat.nothingSaidHereYetAnything")}
+                        </p>
+                    ) : (
+                        <ol className="flex flex-col gap-2">
+                            {lines.map((line) => (
+                                <li key={line.id} className="flex gap-2">
+                                    <PersonPressable
+                                        person={{ id: line.userId, name: line.name }}
+                                        className="flex shrink-0 self-start rounded-full"
+                                    >
+                                        <Avatar
+                                            decorated
+                                            size={22}
+                                            // Here or gone from this room, never the
+                                            // presence store's answer: inside a call its
+                                            // "on a call" badge says nothing.
+                                            presence={
+                                                present.has(line.participantId)
+                                                    ? "online"
+                                                    : "offline"
+                                            }
+                                            person={{
+                                                // Null for a guest, deliberately. There
+                                                // is no account behind them, so a face
+                                                // would be one request per line that can
+                                                // only ever be refused - the initials
+                                                // and the color come off the name.
+                                                id: line.userId,
+                                                name: line.name
+                                            }}
+                                        />
+                                    </PersonPressable>
+                                    <span className="min-w-0 flex-1">
+                                        <span className="flex items-baseline gap-1.5">
+                                            <span
+                                                className={cn(
+                                                    "truncate text-xs font-medium",
+                                                    line.participantId === call.participantId &&
+                                                        "text-primary"
+                                                )}
                                             >
-                                                <PersonName id={line.userId} name={line.name} />
-                                            </PersonPressable>
-                                        </span>
-                                        {/* Said beside the name, because who is
+                                                <PersonPressable
+                                                    person={{ id: line.userId, name: line.name }}
+                                                >
+                                                    <PersonName id={line.userId} name={line.name} />
+                                                </PersonPressable>
+                                            </span>
+                                            {/* Said beside the name, because who is
                                             from outside decides how somebody
                                             answers them. */}
-                                        {line.guest && (
-                                            <span className="shrink-0 text-[0.625rem] text-muted-foreground">
-                                                guest
-                                            </span>
-                                        )}
-                                        {/* The clock reading the room will refer to
+                                            {line.guest && (
+                                                <span className="shrink-0 text-[0.625rem] text-muted-foreground">
+                                                    guest
+                                                </span>
+                                            )}
+                                            {/* The clock reading the room will refer to
                                             afterwards - "she said it at 14:05" - the same
                                             as every other message, rather than how long
                                             ago it was. */}
-                                        <MessageTime
-                                            iso={line.at}
-                                            className="shrink-0 text-[0.625rem] text-foreground-subtle"
-                                        />
+                                            <MessageTime
+                                                iso={line.at}
+                                                className="shrink-0 text-[0.625rem] text-foreground-subtle"
+                                            />
+                                        </span>
+
+                                        {line.body && (
+                                            <div className="text-sm">
+                                                <RichText value={line.body} origin={baseUrl} />
+                                            </div>
+                                        )}
+
+                                        {line.files.length > 0 && (
+                                            <Files meetingId={meetingId} files={line.files} />
+                                        )}
+
+                                        {line.poll && (
+                                            <Poll
+                                                meetingId={meetingId}
+                                                messageId={line.id}
+                                                poll={line.poll}
+                                                mine={line.participantId === call.participantId}
+                                                onChanged={load}
+                                                onError={setError}
+                                            />
+                                        )}
                                     </span>
+                                </li>
+                            ))}
+                        </ol>
+                    )}
+                </div>
 
-                                    {line.body && (
-                                        <div className="text-sm">
-                                            <RichText value={line.body} origin={baseUrl} />
-                                        </div>
-                                    )}
-
-                                    {line.files.length > 0 && (
-                                        <Files meetingId={meetingId} files={line.files} />
-                                    )}
-
-                                    {line.poll && (
-                                        <Poll
-                                            meetingId={meetingId}
-                                            messageId={line.id}
-                                            poll={line.poll}
-                                            mine={line.participantId === call.participantId}
-                                            onChanged={load}
-                                            onError={setError}
-                                        />
-                                    )}
-                                </span>
-                            </li>
-                        ))}
-                    </ol>
+                {error && (
+                    <p role="alert" className="px-3 pb-1 text-xs text-danger">
+                        {error}
+                    </p>
                 )}
-            </div>
 
-            {error && (
-                <p role="alert" className="px-3 pb-1 text-xs text-danger">
-                    {error}
-                </p>
-            )}
-
-            <div className="shrink-0">
-                <Composer
-                    inCall
-                    channelId={meetingId}
-                    rules={rules}
-                    fixedLimits
-                    disabled={false}
-                    mentionSource={mentions}
-                    knownPeople={knownPeople}
-                    placeholder={t("meetingChat.saySomething")}
-                    onSend={send}
-                    onPoll={ask}
-                />
-            </div>
-        </section>
+                <div className="shrink-0">
+                    <Composer
+                        inCall
+                        channelId={meetingId}
+                        rules={rules}
+                        fixedLimits
+                        disabled={false}
+                        mentionSource={mentions}
+                        knownPeople={knownPeople}
+                        placeholder={t("meetingChat.saySomething")}
+                        onSend={send}
+                        onPoll={ask}
+                    />
+                </div>
+                <FileDropOverlay over={fileDrop.over} label={t("composer.dropToAttach")} />
+            </section>
+        </FileDropSinkProvider>
     );
 }
 

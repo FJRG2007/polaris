@@ -48,6 +48,18 @@
             "package": "zod",
             "reason": "No Zod 3 release carries the fix; it ships only in 4.6.6. Every workspace pins zod 3.25.76 and imports the v3 API, so the fix is the Zod 4 migration, its own project. Not unreachable: an unbounded z.array() over request input can be fed a large array, bounded only by the request body size. Transitive 4.x copies (better-auth, MCP SDK, fastmcp) move with their parents.",
             "expires": "2027-01-05"
+        },
+        {
+            "id": "GHSA-42h4-gpjh-8xhf",
+            "package": "domutils",
+            "reason": "No fixed 3.x release; 4.1.0 carries the fix, and htmlparser2 8 and 10 (apps/web, html-to-text, mailparser) require ^3. The flaw is in removeSubsets(), which nothing on the 3.x copy calls: Polaris uses htmlparser2 only in the MyInstants reader, with the find, text and attribute helpers. css-select, which does call it, has its own copy at 4.1.2.",
+            "expires": "2027-03-01"
+        },
+        {
+            "id": "GHSA-67qx-9g9r-35qr",
+            "package": "domutils",
+            "reason": "No fixed 3.x release; 4.1.0 carries the fix, and htmlparser2 8 and 10 (apps/web, html-to-text, mailparser) require ^3. The flaw is in getFeed(), reached only through htmlparser2's parseFeed(). Neither Polaris, html-to-text nor mailparser calls either one; they only parse HTML documents.",
+            "expires": "2027-03-01"
         }
     ]
 }

@@ -60,6 +60,13 @@ export async function gateNoteShareRequest(token: string): Promise<NoteShareGate
         return { ok: false, status, reason: checked.reason };
     }
 
+    // The owning organization's level, read now rather than when the link was
+    // made, so tightening it stops the link and loosening it brings it back.
+    const { linkStillAllowed } = await import("@/lib/external-sharing");
+    if (!(await linkStillAllowed(share.note?.space?.orgId, share))) {
+        return { ok: false, status: 403, reason: "sharing_blocked" };
+    }
+
     // Fraud check. A no-op unless the integration is on, and it fails open.
     if (!(await dymoIpAllowed(ip)).allowed) return { ok: false, status: 403, reason: "ip_flagged" };
 

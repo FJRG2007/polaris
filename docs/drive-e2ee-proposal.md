@@ -39,7 +39,7 @@ that skipped that are the ones users call slow or limited.
 - **Storage.** A personal drive is a credential-less `StorageConnection` on the
   instance's storage (`lib/personal-drive.ts`); drivers (local, SMB, SFTP, S3,
   Dropbox, Google Drive, OneDrive) offer `list`, `stat`, ranged `readStream`,
-  `writeStream`. SMB has no ranged reads.
+  `writeStream`.
 - **Thumbnails** are made on the server and cached on the instance's disk
   (`lib/drive-thumbnail.ts`).
 - **Search** is by name: the loaded folder on the client, the subtree on the
@@ -103,7 +103,7 @@ a ciphertext range with no lookup.
 A Service Worker answers the media element's Range requests: it fetches the
 matching ciphertext range, opens those chunks and returns clear bytes. The
 header is cached with the listing, so a seek costs the round trip it costs
-today. SMB, with no ranged read, keeps today's server-side skipping.
+today, SMB included now that its driver honors a range.
 
 ### 3.5 Previews and thumbnails
 

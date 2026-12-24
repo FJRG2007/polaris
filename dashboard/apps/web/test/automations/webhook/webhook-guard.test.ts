@@ -14,9 +14,9 @@ vi.mock("@polaris/config", () => ({ loadEnv: () => ({ POLARIS_MASTER_KEY: "k".re
 vi.mock("@/lib/automations/service", () => ({ AutomationAccessError: class extends Error {}, load: vi.fn() }));
 vi.mock("@/lib/automations/history", () => ({ startTestRun: vi.fn() }));
 vi.mock("@/lib/automations/triggers", () => ({ hookPath: () => "/api/automations/hooks/fixture" }));
-vi.mock("@/lib/analytics-geoip", () => ({ countryForIp: () => null }));
 vi.mock("@/lib/domain-service", () => ({ appBaseUrl: async () => "https://polaris.example.test" }));
-vi.mock("@/lib/geo-service", () => ({
+vi.mock("@/lib/ip-location", () => ({
+    countryOf: () => null,
     geoAllowedForIp: async (ip: string | undefined, countries: string[]) =>
         countries.length === 0 || countries.includes(ip?.startsWith("81.") ? "ES" : "US")
 }));

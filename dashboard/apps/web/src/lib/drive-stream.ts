@@ -9,10 +9,12 @@
  */
 
 /** Wrap a body stream so the driver is disposed once the response finishes,
- *  whether it ran to the end or the client walked away. */
+ *  whether it ran to the end or the client walked away. `onRead` is told of every
+ *  piece that leaves. */
 export function pipeThenDispose(
     stream: ReadableStream<Uint8Array>,
-    driver: { dispose(): Promise<void> }
+    driver: { dispose(): Promise<void> },
+    onRead?: () => void
 ): ReadableStream<Uint8Array> {
     const reader = stream.getReader();
     let disposed = false;
@@ -37,6 +39,7 @@ export function pipeThenDispose(
                 await dispose();
                 return;
             }
+            onRead?.();
             controller.enqueue(read.value);
         },
         async cancel(reason) {

@@ -84,6 +84,9 @@ export interface TrackingOptions {
     readonly maxDistance?: number;
     /** Frames it must be seen in before it is worth telling anybody about. */
     readonly minHits?: number;
+    /** The median score (`confidenceOf`) a thing of each class needs before it
+     *  is told about. Defaults to `CONFIRM_SCORE`. */
+    readonly confirmScore?: Readonly<Record<string, number>>;
     /** Frames it may go unseen before it has left. A person behind a pillar is
      *  gone for a frame or two and has not left. */
     readonly maxMissing?: number;
@@ -110,6 +113,24 @@ export interface TrackInput {
     readonly score: number;
     readonly box: RelativeBox;
 }
+
+/**
+ * The median score a thing needs before anybody is told about it, per class.
+ *
+ * The detector's own cut (`min_score`, 0.5) decides what is followed; this
+ * decides what is believed, the way Frigate separates `min_score` from its 0.7
+ * `threshold` on the median of a tracked object's scores. A shape the detector
+ * half-recognizes for seconds on end - a power strip as a car, scored 0.51-0.55
+ * every frame - is followed and never reported. Person and animal keep a lower
+ * bar: a real person far from an indoor camera is routinely scored in the
+ * sixties, and missing them is the worse mistake.
+ */
+export const CONFIRM_SCORE: Readonly<Record<string, number>> = {
+    person: 0.6,
+    animal: 0.6,
+    vehicle: 0.7,
+    package: 0.7
+};
 
 /** The middle of the scores it has been given, which is a fairer answer than
  *  the best of them: a detector that was sure once and unsure nine times was
@@ -174,6 +195,7 @@ export function trackFrame(
 ): TrackingUpdate {
     const maxDistance = options.maxDistance ?? 0.25;
     const minHits = options.minHits ?? 3;
+    const confirmScore = options.confirmScore ?? CONFIRM_SCORE;
     const maxMissing = options.maxMissing ?? 5;
     const zones = options.zones ?? [];
     const fps = options.fps ?? 5;
@@ -237,7 +259,12 @@ export function trackFrame(
             zones: advancePresence(object.zones, zones, detection.box, object.label, fps)
         };
         objects.push(updated);
-        if (!updated.reported && hits >= minHits) appeared.push(updated);
+        if (
+            !updated.reported &&
+            hits >= minHits &&
+            confidenceOf(updated) >= (confirmScore[updated.label] ?? 0.6)
+        )
+            appeared.push(updated);
     });
 
     let counter = state.counter;

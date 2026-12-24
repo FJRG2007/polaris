@@ -835,3 +835,37 @@ export function refusalLogLine(
 ): string {
     return `polar: ${provider}/${model} refused (${failure.status ?? "no status"}, ${failure.kind}): ${scrubbedBody(error)}`;
 }
+
+/** How a ChatGPT plan out of its window is told to a caller, and how a run that
+ *  ended on it starts its stored error. */
+export const PLAN_LIMIT_MESSAGE = "ChatGPT plan limit reached";
+
+const usageLimitSchema = z.object({
+    error: z.object({
+        type: z.string().optional(),
+        resets_at: z.number().positive().optional(),
+        resets_in_seconds: z.number().positive().optional()
+    })
+});
+
+/**
+ * A 429 that says when it ends: ChatGPT's `usage_limit_reached` body carries
+ * `resets_at` (unix seconds) and `resets_in_seconds`. Null for any other
+ * refusal, and for a reset already past. Pure.
+ */
+export function usageLimitOf(error: unknown, now = Date.now()): { resetAt: number; plan: boolean } | null {
+    const found = callError(error);
+    if (found?.statusCode !== 429 || typeof found.responseBody !== "string") return null;
+    let json: unknown;
+    try {
+        json = JSON.parse(found.responseBody);
+    } catch {
+        return null;
+    }
+    const parsed = usageLimitSchema.safeParse(json);
+    if (!parsed.success) return null;
+    const { type, resets_at: at, resets_in_seconds: seconds } = parsed.data.error;
+    const resetAt = at ? at * 1000 : seconds ? now + seconds * 1000 : null;
+    if (resetAt === null || resetAt <= now || Number.isNaN(new Date(resetAt).getTime())) return null;
+    return { resetAt, plan: type === "usage_limit_reached" };
+}

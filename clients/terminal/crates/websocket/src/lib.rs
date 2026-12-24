@@ -75,6 +75,18 @@ impl WebsocketMessage for Message {
     }
 }
 
+#[cfg(not(target_family = "wasm"))]
+impl Message {
+    /// The code of a close frame, or `None` for any other message and for a
+    /// close that carried no code.
+    pub fn close_code(&self) -> Option<u16> {
+        match &self.0 {
+            tungstenite::Message::Close(Some(frame)) => Some(frame.code.into()),
+            _ => None,
+        }
+    }
+}
+
 /// A [`WebSocket`] that works natively and on the web. To connect to a websocket
 /// with just a URL and an optional set of protocols, use [`Websocket::connect`].
 ///
@@ -213,3 +225,7 @@ pub trait Stream: futures::Stream<Item = Result<Message, Error>> + Send + Unpin 
 impl<T> Sink for T where T: futures::Sink<Message, Error = Error> + Send + Unpin + 'static {}
 impl<T> Stream for T where T: futures::Stream<Item = Result<Message, Error>> + Send + Unpin + 'static
 {}
+
+#[cfg(all(test, not(target_family = "wasm")))]
+#[path = "lib_tests.rs"]
+mod tests;

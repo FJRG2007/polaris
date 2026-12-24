@@ -42,6 +42,13 @@ export const recentSearches = (signal?: AbortSignal) =>
         signal
     );
 
+export const diskHealth = (signal?: AbortSignal) =>
+    readPoll<Answer<typeof diskAlertActionsModule.diskHealthAction>>(
+        "/api/disk-health",
+        {},
+        signal
+    );
+
 export const diskAlerts = (signal?: AbortSignal) =>
     readPoll<Answer<typeof diskAlertActionsModule.diskAlertsAction>>(
         "/api/disk-alerts",

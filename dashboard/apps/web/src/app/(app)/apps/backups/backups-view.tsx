@@ -395,6 +395,9 @@ function ProtectedTable({
                                     {t("summary.copies")}
                                 </th>
                                 <th className="px-3 py-2 text-end font-medium">
+                                    {t("table.columns.lastSize")}
+                                </th>
+                                <th className="px-3 py-2 text-end font-medium">
                                     {t("table.columns.size")}
                                 </th>
                                 <th className="px-3 py-2 font-medium">{t("tabs.destinations")}</th>
@@ -567,6 +570,9 @@ function ResourceLine({
                         )}
                     </td>
                     <td className="px-3 py-2.5 text-end tabular-nums">{row.copyCount}</td>
+                    <td className="px-3 py-2.5 text-end tabular-nums text-muted-foreground">
+                        {row.lastSizeBytes === null ? "-" : formatBytes(BigInt(row.lastSizeBytes))}
+                    </td>
                     <td className="px-3 py-2.5 text-end tabular-nums text-muted-foreground">
                         {formatBytes(BigInt(row.sizeBytes))}
                     </td>
