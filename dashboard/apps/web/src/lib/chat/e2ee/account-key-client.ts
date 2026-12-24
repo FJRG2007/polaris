@@ -18,7 +18,11 @@
  */
 
 import * as qr from "@polaris/chat-crypto/qr-approval";
-import { signAsAccount, verifyAsAccount } from "@polaris/chat-crypto/hybrid-signature";
+import {
+    signAsAccount,
+    signingKeyFormat,
+    verifyAsAccount
+} from "@polaris/chat-crypto/hybrid-signature";
 import { fromText, toText } from "@/lib/chat/e2ee/base64url";
 import type { KeysBody } from "@/lib/chat/e2ee/schemas";
 import * as account from "@polaris/chat-crypto/account-key";
@@ -83,6 +87,7 @@ export interface KeyState {
 export interface HeldKey {
     readonly accountKey: Uint8Array;
     readonly akVersion: number;
+    readonly published?: deviceLock.PublishedFormat;
 }
 
 /** One replaced generation as `/api/e2ee/keys` answers `generations`. */
@@ -168,16 +173,27 @@ export async function previousAccountKeys(
  */
 async function signedSuccessors(
     state: KeyState,
-    held: { akVersion: number; signPublicKey: Uint8Array; hybridSignPublicKey?: Uint8Array }
+    held: {
+        akVersion: number;
+        signPublicKey: Uint8Array;
+        hybridSignPublicKey?: Uint8Array;
+        published?: deviceLock.PublishedFormat;
+    }
 ): Promise<Map<number, account.AccountPublicKeys>> {
     const proved = new Map<number, account.AccountPublicKeys>();
     const current = publishedOf(state);
     const currentVersion = state.accountKey?.akVersion ?? 0;
     if (!current || currentVersion <= held.akVersion) return proved;
     const rows = (await servedGenerations())?.account ?? [];
-    let signers = held.hybridSignPublicKey
-        ? [held.signPublicKey, held.hybridSignPublicKey]
-        : [held.signPublicKey];
+    // The first hand-over is checked in the format the held generation was published in: one
+    // published hybrid is proved by both signatures only, never by the Ed25519 half alone. A
+    // record with no note predates hybrid keys, or never saw its generation published.
+    let signers =
+        held.published === "ed25519" || !held.hybridSignPublicKey
+            ? [held.signPublicKey]
+            : held.published === "hybrid"
+              ? [held.hybridSignPublicKey]
+              : [held.signPublicKey, held.hybridSignPublicKey];
     for (let version = held.akVersion; version < currentVersion; version++) {
         const row = rows.find((entry) => entry.akVersion === version);
         const nextRow = rows.find((entry) => entry.akVersion === version + 1);
@@ -317,7 +333,8 @@ export async function ownKeyAlarm(): Promise<{
             ? await signedSuccessors(state, {
                   akVersion: held.akVersion,
                   signPublicKey: mine.signPublicKey,
-                  hybridSignPublicKey: mine.hybridSignPublicKey
+                  hybridSignPublicKey: mine.hybridSignPublicKey,
+                  published: held.published
               })
             : new Map();
         const unexplained = foreign.filter((entry) => {
@@ -533,8 +550,27 @@ export async function signWithAccountKey(
     }
 }
 
-async function keepOnDevice(userId: string, held: HeldKey): Promise<void> {
-    await deviceLock.createDeviceLock(deviceStore(), userId, held.accountKey, held.akVersion);
+/** The format the server publishes `held`'s generation in now; undefined once it is not the current one. */
+function publishedFormat(
+    state: KeyState | null,
+    held: HeldKey
+): deviceLock.PublishedFormat | undefined {
+    if (!state?.accountKey || state.accountKey.akVersion !== held.akVersion) return undefined;
+    return signingKeyFormat(fromText(state.accountKey.signPublicKey)) ?? undefined;
+}
+
+async function keepOnDevice(
+    userId: string,
+    held: HeldKey,
+    state: KeyState | null
+): Promise<void> {
+    await deviceLock.createDeviceLock(
+        deviceStore(),
+        userId,
+        held.accountKey,
+        held.akVersion,
+        publishedFormat(state, held) ?? held.published
+    );
     for (const listener of keptListeners) listener(userId);
 }
 
@@ -638,7 +674,7 @@ async function promoteSlot(
         if (dropStale) await deviceLock.forgetDeviceLock(store, slot).catch(() => undefined);
         return null;
     }
-    await keepOnDevice(state.userId, next);
+    await keepOnDevice(state.userId, next, state);
     await deviceLock.forgetDeviceLock(store, slot).catch(() => undefined);
     return next;
 }
@@ -655,7 +691,7 @@ export async function adoptRecoveredKey(
 ): Promise<boolean> {
     const keys = await account.accountPublicKeys(accountKey);
     if (!(await publishedKeyVerifier().verify(userId, akVersion, keys))) return false;
-    await keepOnDevice(userId, { accountKey, akVersion });
+    await keepOnDevice(userId, { accountKey, akVersion }, await keyState());
     return true;
 }
 
@@ -663,7 +699,13 @@ export async function adoptRecoveredKey(
 async function fromDevice(state: KeyState): Promise<HeldKey | null> {
     try {
         const held = await deviceLock.openDeviceLock(deviceStore(), state.userId);
-        if (held && (await isPublished(state, held))) return held;
+        if (held && (await isPublished(state, held))) {
+            // Noted while it is current: after a rotation elsewhere the server's word on it is not taken.
+            const format = publishedFormat(state, held);
+            if (format && format !== held.published)
+                await keepOnDevice(state.userId, held, state).catch(() => undefined);
+            return held;
+        }
         held?.accountKey.fill(0);
         // A rotation from this browser that committed before it could swap its lock.
         if (held && state.accountKey && state.accountKey.akVersion > held.akVersion) {
@@ -721,7 +763,8 @@ async function reachableKey(state: KeyState): Promise<HeldKey | null> {
     if (!state.accountKey) {
         const created = await createFirstKey(state.userId);
         if (created) {
-            await keepOnDevice(state.userId, created);
+            // Published by `createFirstKey` as every first key is: Ed25519.
+            await keepOnDevice(state.userId, { ...created, published: "ed25519" }, state);
             await deviceLock
                 .forgetDeviceLock(deviceStore(), firstKeySlot(state.userId))
                 .catch(() => undefined);
@@ -760,7 +803,7 @@ export async function settleAfterPasskey(
             );
             held = { accountKey, akVersion: lock.akVersion };
             if (!(await isPublished(state, held))) return false;
-            await keepOnDevice(state.userId, held);
+            await keepOnDevice(state.userId, held, state);
             return true;
         }
         held = await reachableKey(state);
@@ -812,7 +855,7 @@ export async function settleAfterPassword(
             const opened = await openReleased(state, released.lockKey, released.lock);
             if (opened) {
                 held = opened;
-                await keepOnDevice(state.userId, opened);
+                await keepOnDevice(state.userId, opened, state);
                 // Kept: the copy the sign-in put aside for a page that moved on is not needed.
                 await deviceLock
                     .forgetDeviceLock(deviceStore(), releasedKeySlot(state.userId))
@@ -827,7 +870,7 @@ export async function settleAfterPassword(
             const opened = await openWithUnlock(password, state);
             if (opened) {
                 held = opened;
-                await keepOnDevice(state.userId, opened);
+                await keepOnDevice(state.userId, opened, state);
                 return true;
             }
         }
@@ -948,7 +991,7 @@ export async function unlockWithPassword(password: string): Promise<UnlockResult
         if (!state.accountKey.hasPasswordLock) return "unavailable";
         held = await openWithUnlock(password, state);
         if (!held) return "failed";
-        await keepOnDevice(state.userId, held);
+        await keepOnDevice(state.userId, held, state);
         return "unlocked";
     } catch (caught) {
         return passwordRejected(caught) ? "wrong" : "failed";
@@ -1058,7 +1101,7 @@ export async function acceptKeyDelivery(
             approval: qr.decodeQrApproval(delivery.transfer),
             verifier: publishedKeyVerifier()
         });
-        await keepOnDevice(delivery.userId, held);
+        await keepOnDevice(delivery.userId, held, await keyState());
         return true;
     } catch {
         return false;

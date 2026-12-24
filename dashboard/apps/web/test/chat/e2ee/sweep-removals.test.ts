@@ -74,6 +74,16 @@ function memberClass() {
         join(groupId: Uint8Array) {
             this.held.add(hex(groupId));
         }
+        joinByExternalCommit() {
+            const [groupKey] = world.groups.keys();
+            const groupId = new Uint8Array(Buffer.from(groupKey!, "hex"));
+            this.held.add(groupKey!);
+            this.pending.set(groupKey!, []);
+            return { commit: new Uint8Array([9]), groupId };
+        }
+        groupInfoParts() {
+            return { groupInfo: new Uint8Array(4) };
+        }
         signaturePublicKey() {
             return signatureKey;
         }
@@ -133,8 +143,13 @@ function memberClass() {
     return FakeMember;
 }
 
+/** A test's own answer to a request, before the usual ones; null to leave it to them. */
+let answering: ((body: MlsBody) => Record<string, unknown> | null) | null = null;
+
 async function respond(body: MlsBody): Promise<Record<string, unknown>> {
     world.sent.push(body);
+    const own = answering?.(body);
+    if (own) return own;
     switch (body.op) {
         case "my-groups": {
             const from = body.after ? world.mine.findIndex((id) => id > body.after!) : 0;
@@ -274,4 +289,42 @@ describe("sweeping the groups for what should no longer be in them", () => {
         expect(world.sent.filter((body) => body.op === "my-groups")).toHaveLength(3);
         expect(epochOf(2)).toBe(4n);
     });
+});
+
+describe("a device that rejoins while it reads the log", () => {
+    it("removes its old leaf after the read, even when that loses the epoch, instead of waiting on itself", async () => {
+        const channel = "0190f0a0-0000-7000-8000-0000000000e1";
+        const device = await openIn([channel]);
+        const groupId = new Uint8Array(16).fill(1);
+        const group = world.groups.get(hex(groupId))!;
+        // Somebody moved the group past this device, and its old store left a second leaf of its own.
+        group.epoch = 6n;
+        group.leaves.push(leaf(3, MINE));
+        let removalsRefused = 0;
+        answering = (body) => {
+            if (body.op === "events" && body.after === "0")
+                return {
+                    events: [
+                        { seq: "1", epoch: "6", kind: "commit", payload: "AA", sender: BOB_PHONE }
+                    ]
+                };
+            if (body.op === "group")
+                return { group: { groupId: toText(groupId), epoch: "6", groupInfo: "AAAA" } };
+            // The join commits first; the removal that follows loses the epoch once.
+            if (
+                body.op === "commit" &&
+                world.sent.filter((s) => s.op === "commit").length === 2 &&
+                !removalsRefused
+            ) {
+                removalsRefused += 1;
+                throw new MlsRequestError(409, "staleEpoch");
+            }
+            return null;
+        };
+
+        await device.sync(channel);
+
+        expect(removalsRefused).toBe(1);
+        expect(identities(0).filter((address) => address === MINE)).toHaveLength(1);
+    }, 10_000);
 });

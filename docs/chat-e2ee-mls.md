@@ -2048,6 +2048,14 @@ run: the screen in a browser, the migration against PostgreSQL.
 - **Signing out** asks when this browser is confirmed the last holder of sealed
   history with nothing backing it up, and also when the server cannot be asked
   and no backup is known - with a different, uncertain wording for that second
-  case (`sign-out-risk`).
+  case (`sign-out-risk`). Another device keeps the history only when it said it
+  holds the account key (`holdsAccountKey`), its session is open, and it has not
+  itself asked to sign out in the last 30 minutes (`leavingAt`, written and read
+  under one per-account lock), so two devices signing out at once are not each
+  told the other one keeps it. A conversation cut over to sealed history with no
+  group yet counts as sealed.
+- **Hand-over format**: a browser notes on its device lock whether the key
+  generation it holds was published hybrid, and then takes only a hybrid
+  hand-over from it, whatever the server says of that generation.
 
 Ledger and status: `docs/e2ee-readiness.md`, "Owner decisions, 2026-12-15".

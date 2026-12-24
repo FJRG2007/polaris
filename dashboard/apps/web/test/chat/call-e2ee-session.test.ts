@@ -239,6 +239,24 @@ describe("call key exchange", () => {
         expect(current(b)).toBe(current(a));
     });
 
+    it("wraps again, bound, when the leader reads the newer epoch only after it handed out an unbound key", async () => {
+        const net = network();
+        const a = await net.join("seat-a", "4");
+        const b = await net.join("seat-b", "5");
+        // The leader's group could not be read past 4 yet: exchanged, not bound.
+        expect(current(b)).toBe(current(a));
+        expect(a.locks.at(-1)).toBe("on");
+        const unbound = current(a);
+        // It reads epoch 5; the peers say exactly what they said before.
+        a.epoch = "5";
+        a.room.emit(RoomEvent.ParticipantAttributesChanged, b.attributes, b);
+        await net.settle();
+        expect(current(a)).not.toBe(unbound);
+        expect(current(b)).toBe(current(a));
+        expect(a.locks.at(-1)).toBe("bound");
+        expect(b.locks.at(-1)).toBe("bound");
+    });
+
     it("refuses a key message the server plays again, so nobody is put back on a key somebody who left holds", async () => {
         const net = network();
         const a = await net.join("seat-a");

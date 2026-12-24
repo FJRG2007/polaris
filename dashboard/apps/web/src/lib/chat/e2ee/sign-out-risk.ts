@@ -28,6 +28,22 @@ export interface SignOutFacts {
 
 export type SignOutRisk = "loses" | "unknown" | "none";
 
+/** Longest either lookup is waited on: past it the answer is unknown and the reader is asked. */
+export const RISK_DEADLINE_MS = 5_000;
+
+/** `work`, or `fallback` when it fails or does not settle within the deadline. */
+function bounded<T>(work: () => Promise<T>, fallback: T): Promise<T> {
+    return new Promise((resolve) => {
+        const timer = setTimeout(() => resolve(fallback), RISK_DEADLINE_MS);
+        work()
+            .catch(() => fallback)
+            .then((value) => {
+                clearTimeout(timer);
+                resolve(value);
+            });
+    });
+}
+
 /** The whole rule. */
 export function losesHistory(facts: SignOutFacts): boolean {
     return facts.holdsDevice && facts.sealedHistory && facts.otherDevices === 0 && !facts.backup;
@@ -55,8 +71,8 @@ export async function signOutRisk(
     const device = sources.deviceHere(userId);
     if (!device) return "none";
     const [risk, backup] = await Promise.all([
-        sources.risk(device).catch(() => null),
-        sources.backup().catch(() => false)
+        bounded(() => sources.risk(device), null),
+        bounded(() => sources.backup(), false)
     ]);
     if (!risk) return backup ? "none" : "unknown";
     const loses = losesHistory({

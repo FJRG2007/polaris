@@ -212,6 +212,7 @@ export async function handleMls(request: Request): Promise<Response> {
     const own = !user.viewingAs;
     return answerMls(user.id, parsed.data, {
         phone: fromPhoneApp(request.headers.get("user-agent")),
+        viewingAs: !own,
         sessionId: own ? user.sessionId : undefined,
         client: own ? deviceClient(request.headers) : undefined
     });
@@ -264,6 +265,8 @@ async function readerText(refusal: ChatAccessError): Promise<string> {
 /** Where a request came from, as far as a send needs to know: the phone app's own picker is believed about a camera. */
 interface SentFrom {
     readonly phone: boolean;
+    /** An administrator viewing as the account: nothing of it is signing out. */
+    readonly viewingAs?: boolean;
     /** The sign-in session the request came with; absent for the members the server runs. */
     readonly sessionId?: string;
     /** What the request said it was, recorded on the device it registers; absent for the members the server runs. */
@@ -301,7 +304,9 @@ async function run(userId: string, body: MlsBody, from: SentFrom): Promise<Respo
         return json({ ok: true });
     }
     if (body.op === "my-groups") return json(await delivery.memberGroups(userId, body.after));
-    if (body.op === "sign-out-risk") return json(await delivery.signOutRisk(userId, body.device));
+    // Not marked as leaving for an administrator viewing as the account: that signs nothing out.
+    if (body.op === "sign-out-risk")
+        return json(await delivery.signOutRisk(userId, body.device, !from.viewingAs));
     if (body.op === "index-segments") {
         const reaches = (channelId: string) =>
             channelAccess({ id: userId }, channelId).then(Boolean);

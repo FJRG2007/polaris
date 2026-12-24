@@ -42,6 +42,8 @@ describe("a multi-GB encrypted Drive file", () => {
             .filter((offset) => offset < SIZE)
             .map((offset) => Math.floor(offset / drive.CONTENT_CHUNK_BYTES));
         const kept = new Map<number, Uint8Array>();
+        /** Where each kept chunk starts in the sealed file, counted as it was produced. */
+        const startsAt = new Map<number, number>();
         const sealedIn = createHash("sha256");
         const openedOut = createHash("sha256");
         let index = 0;
@@ -49,7 +51,10 @@ describe("a multi-GB encrypted Drive file", () => {
         let peak = 0;
         const take = async (sealed: Uint8Array[]) => {
             for (const chunk of sealed) {
-                if (marks.includes(index) || marks.includes(index + 1)) kept.set(index, chunk);
+                if (marks.includes(index) || marks.includes(index + 1)) {
+                    kept.set(index, chunk);
+                    startsAt.set(index, sealedBytes);
+                }
                 openedOut.update(await opener.open(index, chunk));
                 sealedBytes += chunk.length;
                 index++;
@@ -78,6 +83,13 @@ describe("a multi-GB encrypted Drive file", () => {
             const range = drive.cipherRangeFor(start, end, sealedSize);
             const parts = [];
             for (let at = range.firstChunk; at <= range.lastChunk; at++) parts.push(kept.get(at)!);
+            // The browser asks the server for these two offsets as they are.
+            expect(range.cipherStart, `sealed start of ${start}`).toBe(
+                startsAt.get(range.firstChunk)
+            );
+            expect(range.cipherEnd, `sealed end of ${end}`).toBe(
+                startsAt.get(range.lastChunk)! + kept.get(range.lastChunk)!.length
+            );
             const bytes = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
             let offset = 0;
             for (const part of parts) {

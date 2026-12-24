@@ -3,11 +3,12 @@
  * history - this browser is the last holder and nothing backs it up.
  */
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
     losesHistory,
     signOutRisk,
     signOutLosesHistory,
+    RISK_DEADLINE_MS,
     type SignOutSources
 } from "@/lib/chat/e2ee/sign-out-risk";
 
@@ -92,6 +93,18 @@ describe("asking before a sign-out", () => {
             await signOutRisk(USER, sources({ risk: async () => null, backup: async () => true }))
         ).toBe("none");
         expect(await signOutRisk(USER, sources({ deviceHere: () => null }))).toBe("none");
+    });
+
+    it("asks rather than waiting on a lookup that never answers", async () => {
+        vi.useFakeTimers();
+        try {
+            const never = () => new Promise<never>(() => undefined);
+            const asked = signOutRisk(USER, sources({ risk: never, backup: never }));
+            await vi.advanceTimersByTimeAsync(RISK_DEADLINE_MS);
+            expect(await asked).toBe("unknown");
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it("counts an unreadable backup as none", async () => {

@@ -135,6 +135,7 @@ vi.mock("@polaris/db", async () => ({
 }));
 
 const { handleMls } = await import("@/lib/chat/e2ee/mls-handler");
+const { LEAVING_MS } = await import("@/lib/chat/e2ee/mls-delivery");
 const { MlsDevice, MlsRequestError } = await import("@/lib/chat/e2ee/mls-client");
 const accountKeys = await import("@polaris/chat-crypto/account-key");
 const recoveryCrypto = await import("@polaris/chat-crypto/recovery");
@@ -221,11 +222,17 @@ async function call(body: unknown, as: string | null = ALICE, userAgent?: string
     return { status: response.status, body: (await response.json()) as Record<string, unknown> };
 }
 
-async function device(userId: string, name: string) {
+async function device(userId: string, name: string, holdsAccountKey?: boolean) {
     expect(
         (
             await call(
-                { op: "register-device", device: name, signatureKey: blob(7, 32), e2eeVersion: 1 },
+                {
+                    op: "register-device",
+                    device: name,
+                    signatureKey: blob(7, 32),
+                    e2eeVersion: 1,
+                    ...(holdsAccountKey === undefined ? {} : { holdsAccountKey })
+                },
                 userId
             )
         ).status
@@ -1192,9 +1199,11 @@ describe("/api/e2ee/mls", () => {
         // Alone: this browser holds the only copy.
         expect((await risk()).body).toEqual({ otherDevices: 0, sealedGroups: true });
         // Another device in use holds it too; one unseen past the limit does not; somebody else's does not count.
-        await device(ALICE, "alice-phone");
-        await device(ALICE, "alice-old-pc");
-        await device(BOB, "bob-phone-1");
+        await device(ALICE, "alice-phone", true);
+        await device(ALICE, "alice-old-pc", true);
+        await device(BOB, "bob-phone-1", true);
+        // Signed in but never given the account key: it keeps nothing.
+        await device(ALICE, "alice-keyless");
         state.tables.mlsDevice!.find((d) => d.device === "alice-old-pc")!.lastSeenAt = new Date(
             Date.now() - 40 * 86_400_000
         );
@@ -1203,6 +1212,29 @@ describe("/api/e2ee/mls", () => {
         state.tables.mlsGroup = [];
         expect((await risk()).body).toEqual({ otherDevices: 1, sealedGroups: false });
         expect((await call({ op: "sign-out-risk", device: "x" })).status).toBe(400);
+    });
+
+    it("does not tell two devices signing out at once that the other one keeps the history", async () => {
+        await device(ALICE, "alice-laptop", true);
+        await device(ALICE, "alice-phone", true);
+        const risk = async (name: string) =>
+            (await call({ op: "sign-out-risk", device: name })).body as { otherDevices: number };
+        const answers = [await risk("alice-laptop"), await risk("alice-phone")];
+        expect(answers.map((a) => a.otherDevices)).toEqual([1, 0]);
+        // One that stayed after all counts again once the question has had its time.
+        for (const row of state.tables.mlsDevice!) row.leavingAt = new Date(Date.now() - LEAVING_MS - 1);
+        expect((await risk("alice-laptop")).otherDevices).toBe(1);
+    });
+
+    it("counts history cut over to sealed before any group exists", async () => {
+        await device(ALICE, "alice-laptop", true);
+        state.tables.chatChannelMember = [{ channelId: CHANNEL, userId: ALICE }];
+        state.tables.mlsGroup = [];
+        state.tables.chatMigration = [{ channelId: CHANNEL, state: "cut" }];
+        expect((await call({ op: "sign-out-risk", device: "alice-laptop" })).body).toEqual({
+            otherDevices: 0,
+            sealedGroups: true
+        });
     });
 });
 

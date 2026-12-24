@@ -163,6 +163,7 @@ describe.skipIf(!ON)("a multi-GB file in encrypted Drive, from a browser", () =>
                 })
                 .toBe(true);
             await upload.click();
+            const picked = Date.now();
             await page
                 .locator('[role="dialog"] input[type="file"]:not([data-picker-folder])')
                 .first()
@@ -183,11 +184,17 @@ describe.skipIf(!ON)("a multi-GB file in encrypted Drive, from a browser", () =>
                 "a sealed copy at least as large as the file on the server's disk"
             ).toBeGreaterThan(0);
             const sourceHead = head(source, 4096);
-            for (const path of stored) {
+            // Everything the upload wrote that is still there, whatever its size: a clear copy of
+            // only the first block would sit beside the sealed one.
+            const written = largeFiles(DATA_DIR, 0).filter(
+                (path) => statSync(path).mtimeMs >= picked - 1000
+            );
+            for (const path of written)
                 expect(
                     head(path, 64 * 1024).includes(sourceHead),
                     `${path} holds the file's first bytes`
                 ).toBe(false);
+            for (const path of stored) {
                 expect(await sha256(path), `${path} is the file in the clear`).not.toBe(sourceHash);
             }
 

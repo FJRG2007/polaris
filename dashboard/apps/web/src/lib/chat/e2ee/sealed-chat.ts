@@ -226,6 +226,7 @@ export function configureSealedChat(
     opening = null;
     setKeyHere(null);
     keyCheckedAt = 0;
+    disarmSweep();
     stopKeyWatch?.();
     stopKeyWatch = null;
     void indexing?.then((index) => index.close()).catch(() => undefined);
@@ -524,7 +525,7 @@ function device(): Promise<MlsDevice> {
             );
             setKeyHere(mls.holdsAccountKey);
             // After the key is looked for, not before it: a device with no key here cannot commit.
-            if (mls.holdsAccountKey) setTimeout(() => scheduleSweep(userId), 30_000);
+            if (mls.holdsAccountKey) armSweep(userId);
             return mls;
         })
         .catch((caught: unknown) => {
@@ -552,16 +553,22 @@ function setKeyHere(next: boolean | null): void {
 function lookForLateKey(mls: MlsDevice, now = Date.now()): void {
     if (mls.holdsAccountKey || now - keyCheckedAt < KEY_RECHECK_MS) return;
     keyCheckedAt = now;
+    const owner = viewer;
     void import("./account-key-client")
         .then((keys) => keys.deviceAccountHpke())
         .then((account) => {
             if (!account || mls.holdsAccountKey) return;
             mls.adoptAccount(account);
             setKeyHere(true);
+            if (owner && owner === viewer) armSweep(owner);
             for (const channelId of new Set([...waitingRows.values()].map((row) => row.channelId)))
                 keysArrived(channelId);
+            // Told at once: until then a sign-out elsewhere counts this device as keeping nothing.
+            return mls.register();
         })
-        .catch(() => undefined);
+        .catch((caught: unknown) => {
+            console.warn("polaris: an account key that reached this browser was not taken:", caught);
+        });
 }
 
 /**
@@ -1503,6 +1510,30 @@ export function sweepSealedGroups(only?: readonly string[], limit?: number): Pro
     return queued.run;
 }
 
+const ANNOUNCED_NOTE = "polaris-e2ee-removal-swept";
+
+/**
+ * The sweep an announced removal asks for, taken in turns by the tabs that heard
+ * it: one that waited behind a sweep started since it heard has nothing left to
+ * do. A sweep that left a conversation behind is not counted, so the next tab
+ * tries. Without the browser's locks every tab sweeps.
+ */
+export async function sweepAnnouncedRemoval(): Promise<void> {
+    const locks = typeof navigator === "undefined" ? undefined : navigator.locks;
+    if (!locks || typeof localStorage === "undefined") {
+        await sweepSealedGroups();
+        return;
+    }
+    const heard = Date.now();
+    const key = `${ANNOUNCED_NOTE}/${viewer}`;
+    await locks.request(key, async () => {
+        if (Number(localStorage.getItem(key) ?? 0) > heard) return;
+        const started = Date.now();
+        const swept = await sweepSealedGroups();
+        if (!swept.failed.length) localStorage.setItem(key, String(started));
+    });
+}
+
 function startSweep(ask: SweepAsk): Promise<SweepResult> {
     const run: Promise<SweepResult> = device()
         .then((mls) => mls.sweepRemovals(ask.only, ask.limit))
@@ -1518,25 +1549,58 @@ export const SWEEP_EVERY_MS = 24 * 60 * 60_000;
 export const SWEEP_BACKGROUND_GROUPS = 200;
 const SWEEP_NOTE = "polaris-e2ee-sweep/";
 
+/** How long after the device can commit the first background pass starts, and how often a day's is due is looked at. */
+const SWEEP_FIRST_MS = 30_000;
+const SWEEP_LOOK_MS = 60 * 60_000;
+let sweepTimer: ReturnType<typeof setTimeout> | null = null;
+/** Accounts whose background pass is under way. */
+const backgroundSweeps = new Set<string>();
+
+function disarmSweep(): void {
+    if (sweepTimer) clearTimeout(sweepTimer);
+    sweepTimer = null;
+}
+
+/** Look for a due background pass soon, then every hour while this account's page stays open. */
+function armSweep(userId: string, delay = SWEEP_FIRST_MS): void {
+    disarmSweep();
+    sweepTimer = setTimeout(() => {
+        if (viewer !== userId) return;
+        scheduleSweep(userId);
+        armSweep(userId, SWEEP_LOOK_MS);
+    }, delay);
+}
+
 /**
  * Background pass over the groups, for the devices nobody announced: a ghost one
  * added by a server, or one gone quiet past the limit while every screen of the
  * account was shut. At most once a day per account and browser, and only the first
  * `SWEEP_BACKGROUND_GROUPS` conversations; an announced removal sweeps all of them.
+ * The day is used up only by a pass that ran with nothing failing: one that could
+ * not run, or left a conversation behind, is tried again. True when one started.
  */
 export function scheduleSweep(
     userId: string,
     now = Date.now(),
     notes: Pick<Storage, "getItem" | "setItem"> | null = typeof localStorage === "undefined"
         ? null
-        : localStorage
+        : localStorage,
+    pass: () => Promise<SweepResult> | null = () =>
+        viewer === userId ? sweepSealedGroups(undefined, SWEEP_BACKGROUND_GROUPS) : null
 ): boolean {
-    if (!notes) return false;
+    if (!notes || backgroundSweeps.has(userId)) return false;
     const kept = notes.getItem(SWEEP_NOTE + userId);
     const last = kept === null ? Number.NaN : Number(kept);
     if (Number.isFinite(last) && now - last < SWEEP_EVERY_MS) return false;
-    notes.setItem(SWEEP_NOTE + userId, String(now));
-    void sweepSealedGroups(undefined, SWEEP_BACKGROUND_GROUPS).catch(() => undefined);
+    const running = pass();
+    if (!running) return false;
+    backgroundSweeps.add(userId);
+    void running
+        .then((swept) => {
+            if (!swept.failed.length) notes.setItem(SWEEP_NOTE + userId, String(now));
+        })
+        .catch(() => undefined)
+        .finally(() => backgroundSweeps.delete(userId));
     return true;
 }
 

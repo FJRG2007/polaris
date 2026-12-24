@@ -1821,7 +1821,30 @@ export class MlsDevice {
                 if (this.pulling.get(channelId) === tracked) this.pulling.delete(channelId);
             });
         this.pulling.set(channelId, tracked);
-        return next;
+        // Outside the chain: the clean-up may have to catch up again, and a read
+        // asked for from inside the read under way would wait for itself.
+        return next.then(() => this.cleanStaleLeaves(channelId));
+    }
+
+    /** Conversations a read rejoined, whose old leaf of this address is still to be removed. */
+    private readonly staleLeaves = new Set<string>();
+
+    private async cleanStaleLeaves(channelId: string): Promise<void> {
+        if (!this.staleLeaves.delete(channelId)) return;
+        await this.removeOwnStaleLeaves(channelId);
+    }
+
+    /**
+     * A leaf of this address under another key is this device before it lost its
+     * store. Clean-up, not the join: a failure leaves the stale leaf (it reads
+     * nothing new) instead of failing the rejoin.
+     */
+    private async removeOwnStaleLeaves(channelId: string): Promise<void> {
+        await this.removeLeaves(channelId, (identity) => identity === this.address).catch(
+            (caught: unknown) => {
+                console.warn("polaris: this device's old MLS leaf could not be removed:", caught);
+            }
+        );
     }
 
     private async pullOnce(channelId: string): Promise<void> {
@@ -1891,14 +1914,18 @@ export class MlsDevice {
      */
     private async externalJoin(
         channelId: string,
-        wanted?: (groupId: Uint8Array) => boolean
+        wanted?: (groupId: Uint8Array) => boolean,
+        inRead = false
     ): Promise<Uint8Array | null> {
-        return this.afterRejoinWait(channelId, () => this.externalJoinNow(channelId, wanted));
+        return this.afterRejoinWait(channelId, () =>
+            this.externalJoinNow(channelId, wanted, inRead)
+        );
     }
 
     private async externalJoinNow(
         channelId: string,
-        wanted?: (groupId: Uint8Array) => boolean
+        wanted?: (groupId: Uint8Array) => boolean,
+        inRead = false
     ): Promise<Uint8Array | null> {
         for (let attempt = 0; attempt < COMMIT_ATTEMPTS; attempt++) {
             const answer = await this.send({ op: "group", channelId });
@@ -1949,17 +1976,9 @@ export class MlsDevice {
             this.noteCommitter(channelId, BigInt(group.epoch) + 1n, this.address);
             // Everything up to this commit is behind the new state.
             await this.skipLogTo(channelId, BigInt(group.epoch));
-            // A leaf of this address under another key is this device before it
-            // lost its store. Clean-up, not the join: a failure leaves the
-            // stale leaf (it reads nothing new) instead of failing the rejoin.
-            await this.removeLeaves(channelId, (identity) => identity === this.address).catch(
-                (caught: unknown) => {
-                    console.warn(
-                        "polaris: this device's old MLS leaf could not be removed:",
-                        caught
-                    );
-                }
-            );
+            // Left for after the read under way (`pull`) when the join came from one.
+            if (inRead) this.staleLeaves.add(channelId);
+            else await this.removeOwnStaleLeaves(channelId);
             // A removal above moved the epoch again and already gave it a key.
             if (this.member.epoch(joined.groupId) === BigInt(group.epoch) + 1n)
                 await this.distributeHistoryKey(channelId, []);
@@ -2682,7 +2701,7 @@ export class MlsDevice {
         const local = this.member.epoch(groupId);
         if (epoch < local) return null;
         if (epoch > local) {
-            await this.rejoin(channelId);
+            await this.externalJoin(channelId, undefined, true);
             return null;
         }
         // Its own messages come back in the log too; a member cannot (and need
@@ -2697,7 +2716,7 @@ export class MlsDevice {
         } catch (caught) {
             // A commit at our own epoch that does not apply leaves us on a fork of one; anything else is skipped.
             if (event.kind === "commit") {
-                await this.rejoin(channelId);
+                await this.externalJoin(channelId, undefined, true);
                 return null;
             }
             console.warn("polaris: an MLS message could not be read and was skipped:", caught);

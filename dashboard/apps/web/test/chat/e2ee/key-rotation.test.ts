@@ -512,6 +512,52 @@ describe("rotating the account key", () => {
         expect((await client.ownKeyAlarm())?.foreign.map((entry) => entry.akVersion)).toEqual([3]);
     });
 
+    it("takes no Ed25519-only hand-over from a generation this browser saw published hybrid", async () => {
+        await accountOnFirstKey();
+        expect(await rotationClient.rotateAccountKey()).toBe("rotated");
+        const other = (await heldOnThisBrowser())!;
+        const record = await client.deviceStore().read(userId);
+        expect(record?.published).toBe("hybrid");
+        expect(await rotationClient.rotateAccountKey()).toBe("rotated");
+        // Signed with the Ed25519 half alone, as a forger who broke only that could.
+        const archived = db.generations.get(`${userId}/2`)!;
+        const statement = generations.rotationStatement({
+            userId,
+            fromVersion: 2,
+            toVersion: 3,
+            next: {
+                signPublicKey: bytes(currentKey().signPublicKey),
+                hpkePublicKey: bytes(currentKey().hpkePublicKey)
+            }
+        });
+        archived.handoverSignature = new Uint8Array(
+            await crypto.subtle.sign(
+                { name: "Ed25519" },
+                (await account.accountSigningKeyPair(other.accountKey)).privateKey,
+                new Uint8Array(statement)
+            )
+        );
+        // The server also claims generation 2 was never hybrid: this browser's own note decides.
+        archived.signPublicKey = (await account.accountPublicKeys(other.accountKey)).signPublicKey;
+        await deviceLock.createDeviceLock(
+            client.deviceStore(),
+            userId,
+            other.accountKey,
+            2,
+            "hybrid"
+        );
+        expect((await client.ownKeyAlarm())?.foreign.map((entry) => entry.akVersion)).toEqual([3]);
+        // The same bytes under a generation known to be Ed25519-only would have been accepted.
+        await deviceLock.createDeviceLock(
+            client.deviceStore(),
+            userId,
+            other.accountKey,
+            2,
+            "ed25519"
+        );
+        expect((await client.ownKeyAlarm())?.foreign).toEqual([]);
+    });
+
     it("follows rotations signed over from a hybrid generation this browser was left on", async () => {
         await accountOnFirstKey();
         expect(await rotationClient.rotateAccountKey()).toBe("rotated");

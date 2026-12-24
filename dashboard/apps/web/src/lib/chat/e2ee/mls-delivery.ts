@@ -89,7 +89,8 @@ export class MlsDeliveryRefusal extends Error {
  * A new device raises no notice here: the session that registers it signed in,
  * and that sign-in alert is the one notice the account gets about it
  * (BUG-0318). `holdsAccountKey` is the device's own word on whether it has the
- * account's chat key (BUG-0232), no longer read here and kept for the callers.
+ * account's chat key (BUG-0232), what `signOutRisk` counts; a caller that says
+ * nothing leaves what was recorded, and a new device without it holds none.
  * `client` is what the request said it was, kept so the account's device list
  * can name the device after its session ends (`sealed-device-names.ts`); left as
  * it was when absent.
@@ -99,13 +100,14 @@ export async function registerDevice(
     device: string,
     signatureKey: Uint8Array,
     e2eeVersion: number,
-    _holdsAccountKey?: boolean,
+    holdsAccountKey?: boolean,
     sessionId?: string,
     client?: DeviceClient
 ): Promise<void> {
     const now = new Date();
     // The session that registers it binds it: once that session ends, the device is retired (`retiredDevices`).
     const bound = {
+        ...(holdsAccountKey === undefined ? {} : { holdsAccountKey }),
         ...(sessionId ? { sessionId } : {}),
         ...(client?.userAgent ? clientColumns(client) : {})
     };
@@ -252,23 +254,50 @@ export function announceDeviceRemoval(userId: string): void {
 }
 
 /**
+ * How long a device that asked what signing out would cost is not counted as
+ * keeping the history: long enough to read the question and answer it. A device
+ * that stays after all only makes the others ask until this passes.
+ */
+export const LEAVING_MS = 30 * 60_000;
+
+/**
  * What signing `device` out of `userId`'s account would leave behind: how many of
- * the account's other devices are in use (registered, session open, seen within
- * the inactivity limit - each holds the keys, `docs/chat-e2ee-mls.md`, "New
- * devices of an account") and whether the account is in any sealed conversation
- * at all (`sealedGroups`; true when its first page of memberships has none but
- * more follow, since that is not known).
+ * the account's other devices keep the history (registered holding the account
+ * key, session open, seen within the inactivity limit, and not about to leave
+ * themselves - `docs/chat-e2ee-mls.md`, "New devices of an account") and whether
+ * the account is in any sealed conversation at all (`sealedGroups`: it has a
+ * group, or its history was cut over to sealed with no group made yet; true when
+ * the first page of memberships has neither but more follow, since that is not
+ * known).
+ *
+ * `leaving` marks the asking device in the same locked step that counts the
+ * others, so of two devices asking at once the second sees the first one gone.
  */
 export async function signOutRisk(
     userId: string,
     device: string,
+    leaving = false,
     now = Date.now()
 ): Promise<{ otherDevices: number; sealedGroups: boolean }> {
     const [rows, cutoffs, groups] = await Promise.all([
-        prisma.mlsDevice.findMany({
-            where: { userId, device: { not: device } },
-            select: { lastSeenAt: true, sessionId: true },
-            take: 100
+        prisma.$transaction(async (tx) => {
+            if (leaving) {
+                await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`mls-sign-out:${userId}`}))`;
+                await tx.mlsDevice.updateMany({
+                    where: { userId, device },
+                    data: { leavingAt: new Date(now) }
+                });
+            }
+            return tx.mlsDevice.findMany({
+                where: {
+                    userId,
+                    device: { not: device },
+                    holdsAccountKey: true,
+                    OR: [{ leavingAt: null }, { leavingAt: { lt: new Date(now - LEAVING_MS) } }]
+                },
+                select: { lastSeenAt: true, sessionId: true },
+                take: 100
+            });
         }),
         inactiveCutoffs([userId], now),
         memberGroups(userId)
@@ -277,8 +306,29 @@ export async function signOutRisk(
     const cutoff = cutoffs.get(userId)!;
     return {
         otherDevices: rows.filter((row) => row.lastSeenAt >= cutoff && signedIn(row)).length,
-        sealedGroups: groups.channelIds.length > 0 || groups.next !== null
+        sealedGroups:
+            groups.channelIds.length > 0 || groups.next !== null || (await cutOver(userId))
     };
+}
+
+/**
+ * Whether a conversation of the account's was moved to sealed history without a
+ * group yet (`legacy-migration.ts`: the group comes with the next send). Asked
+ * only when all of the account's memberships fit one page and none has a group.
+ */
+async function cutOver(userId: string): Promise<boolean> {
+    const rows = await prisma.chatChannelMember.findMany({
+        where: { userId },
+        orderBy: { channelId: "asc" },
+        take: MEMBER_GROUPS_PAGE,
+        select: { channelId: true }
+    });
+    if (!rows.length) return false;
+    const cut = await prisma.chatMigration.count({
+        where: { channelId: { in: rows.map((row) => row.channelId) }, state: "cut" },
+        take: 1
+    });
+    return cut > 0;
 }
 
 /** Conversations read from the caller's memberships per `memberGroups` page. */

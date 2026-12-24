@@ -21421,6 +21421,14 @@ model MlsDevice {
     userAgent         String?
     userAgentBrands   String?
     userAgentPlatform String?
+    // Whether the device holds the account's chat key, its own word at its last
+    // registration. Only such a device counts as keeping the history when
+    // another one signs out.
+    holdsAccountKey   Boolean   @default(false)
+    // When the device last asked what signing out would cost. While recent it is
+    // not counted as keeping the history, so two devices signing out at once are
+    // not each told the other one holds it.
+    leavingAt         DateTime?
 
     @@id([userId, device])
     @@index([sessionId])

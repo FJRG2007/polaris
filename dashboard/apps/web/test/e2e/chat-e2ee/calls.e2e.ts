@@ -260,6 +260,18 @@ describe.skipIf(!CALL_SERVER)("an end-to-end encrypted call between devices", ()
         // Joining a running call opens no camera (channel-header.tsx): the
         // phone turns its own on, so there is a picture of it for Cal to decode.
         await phone.getByRole("button", { name: WORDS.cameraOn, exact: true }).first().click();
+        // Bound, not only encrypted: both ends end up wrapped under the conversation's epoch.
+        for (const [page, who] of [
+            [phone, "Dan's phone"],
+            [cal, "Cal"]
+        ] as const)
+            await expect
+                .poll(async () => (await lockOf(page)).hint, {
+                    timeout: 30_000,
+                    interval: 500,
+                    message: `${who}: the call still bound after the phone joined`
+                })
+                .toBe(WORDS.boundHint);
         // b-c. One seat per account: the phone joining takes Dan's place in the
         // call from the computer (the switch), under the key drawn for it.
         await decodes(phone, "Dan's phone sees Cal");

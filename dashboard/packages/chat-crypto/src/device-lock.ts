@@ -26,7 +26,15 @@ export interface DeviceLockRecord {
     readonly key: CryptoKey;
     readonly envelope: Uint8Array;
     readonly akVersion: number;
+    /**
+     * The signing format this generation was published in, as this browser saw
+     * it while it was the account's current one. Absent on a record kept before
+     * it was noted.
+     */
+    readonly published?: PublishedFormat;
 }
+
+export type PublishedFormat = "ed25519" | "hybrid";
 
 /** Where device locks live. IndexedDB in a browser; tests may supply another. */
 export interface DeviceLockStore {
@@ -106,20 +114,26 @@ export async function createDeviceLock(
     store: DeviceLockStore,
     userId: string,
     accountKey: Uint8Array,
-    akVersion: number
+    akVersion: number,
+    published?: PublishedFormat
 ): Promise<void> {
     const secret = randomBytes(32);
     const key = await importLockSecret(secret);
     secret.fill(0);
     const envelope = await sealAccountKey(accountKey, key, bindingFor(userId, akVersion));
-    await store.write(userId, { key, envelope: owned(envelope), akVersion });
+    await store.write(userId, {
+        key,
+        envelope: owned(envelope),
+        akVersion,
+        ...(published ? { published } : {})
+    });
 }
 
 /** The account key from this browser's device lock, or null when it has none. */
 export async function openDeviceLock(
     store: DeviceLockStore,
     userId: string
-): Promise<{ accountKey: Uint8Array; akVersion: number } | null> {
+): Promise<{ accountKey: Uint8Array; akVersion: number; published?: PublishedFormat } | null> {
     const record = await store.read(userId);
     if (!record) return null;
     const accountKey = await openAccountKey(
@@ -127,7 +141,11 @@ export async function openDeviceLock(
         record.key,
         bindingFor(userId, record.akVersion)
     );
-    return { accountKey, akVersion: record.akVersion };
+    return {
+        accountKey,
+        akVersion: record.akVersion,
+        ...(record.published ? { published: record.published } : {})
+    };
 }
 
 /** Sign-out: this account's keys leave this browser; other accounts are untouched. */

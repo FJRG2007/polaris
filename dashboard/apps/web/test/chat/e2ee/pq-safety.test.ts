@@ -69,6 +69,10 @@ const LISTED: Record<string, string> = {
         "OPAQUE password sign-in (ristretto255); the account key under the password lock is AES-256 under Argon2id",
     "packages/chat-crypto/src/password-lock.ts":
         "OPAQUE export key, stretched with Argon2id into an AES-256 lock",
+    "packages/chat-crypto/src/device-lock.ts":
+        "names the Ed25519-only or hybrid format a held generation was published in; no key operation",
+    "apps/web/src/lib/chat/e2ee/account-key-client.ts":
+        "picks which half of the account signature a hand-over is checked with, by the published format (authentication)",
     "apps/web/src/lib/chat/e2ee/account-key-rotation.ts":
         "Ed25519 rotation statements (authentication)",
     "apps/web/src/lib/chat/e2ee/clear-password-pool.ts": "OPAQUE sign-in worker",

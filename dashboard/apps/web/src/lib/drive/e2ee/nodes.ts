@@ -25,6 +25,7 @@ import { chunksInSealed, MANIFEST_BLOCK_BYTES } from "@polaris/chat-crypto/drive
 export const ROOT = "root";
 /** How deep a folder may sit; also bounds the walk that refuses a move into a folder's own subtree. */
 export const MAX_DEPTH = 256;
+const TREE_TIMEOUT_MS = 60_000;
 /** Nodes one delete may remove; a bigger folder is refused rather than half removed. */
 export const DELETE_MAX = 10_000;
 
@@ -142,10 +143,15 @@ type TreeClient = Pick<typeof prisma, "driveE2eeNode" | "$executeRaw">;
  * folder made inside one being deleted was left with no parent.
  */
 function withTree<T>(userId: string, work: (tx: TreeClient) => Promise<T>): Promise<T> {
-    return prisma.$transaction(async (tx) => {
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`polaris.drive.e2ee.tree:${userId}`}))`;
-        return work(tx);
-    });
+    return prisma.$transaction(
+        async (tx) => {
+            await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`polaris.drive.e2ee.tree:${userId}`}))`;
+            return work(tx);
+        },
+        // Past Prisma's 5 s: a delete reads one level per query, up to MAX_DEPTH of them, and
+        // waits for the account's other tree changes first.
+        { timeout: TREE_TIMEOUT_MS }
+    );
 }
 
 /** Whether `parentId` is the root or one of this account's folders. */

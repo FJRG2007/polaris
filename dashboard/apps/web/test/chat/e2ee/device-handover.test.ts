@@ -162,8 +162,9 @@ vi.mock("@/lib/session-directory", () => ({
     describeOrigin: () => "Chrome on Android",
     revokeUserSession: async (_userId: string, sessionId: string) => void db.revoked.push(sessionId)
 }));
-vi.mock("./account-key-rotation", () => ({ requestRotation: async () => undefined }));
-vi.mock("@/lib/chat/e2ee/account-key-rotation", () => ({ requestRotation: async () => undefined }));
+const rotation = vi.hoisted(() => ({ requestRotation: vi.fn(async () => undefined) }));
+vi.mock("./account-key-rotation", () => rotation);
+vi.mock("@/lib/chat/e2ee/account-key-rotation", () => rotation);
 vi.mock("@/lib/notifications/security-events", () => ({
     notifyKeyDeviceAdded: async (
         _userId: string,
@@ -378,6 +379,18 @@ describe("sessions ended", () => {
         await server.sessionsEnded(USER);
         expect(db.devices.map((row) => row.device)).toEqual(["desk"]);
         expect(db.announced).toBe(1);
+    });
+
+    it("are announced even when asking for a new account key fails", async () => {
+        db.devices = [{ device: "phone", sessionId: NEW_SESSION }];
+        db.requests = [{ ...(await request()), answeredAt: new Date() }];
+        db.openSessions = [];
+        rotation.requestRotation.mockRejectedValueOnce(new Error("database"));
+        const quiet = vi.spyOn(console, "error").mockImplementation(() => undefined);
+        await server.sessionsEnded(USER);
+        expect(rotation.requestRotation).toHaveBeenCalled();
+        expect(db.announced).toBe(1);
+        quiet.mockRestore();
     });
 
     it("tell nobody when no sealed device went with them", async () => {

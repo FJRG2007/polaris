@@ -129,9 +129,12 @@ export async function startCallKeys(options: CallKeysOptions): Promise<CallKeys>
                 await announce();
             }
         }
-        const current = new Set(
-            [...known].map(([identity, said]) => `${identity}|${said.pub}|${said.epoch ?? ""}`)
-        );
+        // This browser's own epoch counts too: a binding read late (a peer had already announced
+        // it, and was handed an unbound key) has to reach them as a new, bound generation.
+        const current = new Set([
+            `${self}||${bind?.epoch ?? ""}`,
+            ...[...known].map(([identity, said]) => `${identity}|${said.pub}|${said.epoch ?? ""}`)
+        ]);
         if (keyed && !e2ee.membershipChanged(members, current)) return;
         generation += 1;
         const gen = generation;

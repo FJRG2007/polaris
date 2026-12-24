@@ -530,8 +530,12 @@ export async function sessionsEnded(userId: string): Promise<void> {
             prisma.mlsDevice.deleteMany({ where: { userId, device: { in: gone } } }),
             prisma.e2eeDeviceKeyRequest.deleteMany({ where: { userId, sessionId: { in: ended } } })
         ]);
-        if (handed) await requestRotation(userId);
-        if (gone.length) announceDeviceRemoval(userId);
+        // Announced whatever the rotation request does: the rows are gone, so no later run would.
+        try {
+            if (handed) await requestRotation(userId);
+        } finally {
+            if (gone.length) announceDeviceRemoval(userId);
+        }
     } catch (caught) {
         // The sessions are gone either way; their devices then retire by the session check in `retiredDevices`.
         console.error("polaris: could not retire the devices of ended sessions:", caught);
