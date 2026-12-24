@@ -974,7 +974,7 @@
     },
     {
         "id": "game-servers",
-        "version": "0.1.6",
+        "version": "0.1.7",
         "name": {
             "en-US": "Game servers",
             "es-ES": "Hosting juegos"
@@ -1264,6 +1264,32 @@
                     },
                     {
                         "en-US": "message"
+                    }
+                ]
+            },
+            {
+                "label": {
+                    "en-US": "Timeline",
+                    "es-ES": "Cronología"
+                },
+                "path": "/places/timeline",
+                "icon": "History",
+                "group": "Cameras",
+                "keywords": [
+                    {
+                        "en-US": "scrub"
+                    },
+                    {
+                        "en-US": "playback"
+                    },
+                    {
+                        "en-US": "recordings"
+                    },
+                    {
+                        "en-US": "footage"
+                    },
+                    {
+                        "en-US": "history"
                     }
                 ]
             },
@@ -2360,7 +2386,7 @@
     },
     {
         "id": "remote-desktops",
-        "version": "0.1.2",
+        "version": "0.1.3",
         "name": {
             "en-US": "Remote desktops",
             "es-ES": "Escritorios remotos"

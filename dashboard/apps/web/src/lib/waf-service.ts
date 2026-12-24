@@ -482,6 +482,35 @@ export async function resolveWafBatch(
     return result;
 }
 
+/**
+ * The effective WAF decision of each protected site: the instance rule and the site's
+ * own, merged the way a deployed service's are. A site hangs off no project, server or
+ * environment, so those scopes cannot reach it - which is what makes it safe to give a
+ * foreign hostname its own rules without it inheriting someone else's.
+ */
+export async function resolveSiteWafBatch(
+    siteIds: readonly string[]
+): Promise<Map<string, ResolvedWaf>> {
+    const ids = [...new Set(siteIds)];
+    const result = new Map<string, ResolvedWaf>(ids.map((id): [string, ResolvedWaf] => [id, EMPTY_WAF]));
+    if (ids.length === 0) return result;
+    const rows = await prisma.wafRule.findMany({
+        where: {
+            OR: [
+                { scopeType: "global", scopeId: "" },
+                { scopeType: "site", scopeId: { in: ids } }
+            ]
+        },
+        select: { ...RULE_SELECT, scopeId: true }
+    });
+    const globalRows = rows.filter((row) => row.scopeType === "global");
+    for (const id of ids) {
+        const own = rows.filter((row) => row.scopeType === "site" && row.scopeId === id);
+        result.set(id, mergeRules(withInstanceDefaults([...globalRows, ...own])));
+    }
+    return result;
+}
+
 /** The stored WAF rule for one scope, as the editor consumes it. */
 export interface WafRuleView {
     readonly ipAllowlist: string[];
@@ -540,6 +569,12 @@ export async function assertScopeOwner(
     if (scopeType === "server-group") {
         if ((await prisma.hostGroup.count({ where: { id: scopeId, ownerId } })) === 0) {
             throw new Error("Server group not found");
+        }
+        return;
+    }
+    if (scopeType === "site") {
+        if ((await prisma.protectedSite.count({ where: { id: scopeId, ownerId } })) === 0) {
+            throw new Error("Site not found");
         }
         return;
     }
@@ -746,12 +781,13 @@ export interface WafLoginBelowView {
  *  not show can still be switched on. */
 const NARROWER: Record<WafScopeType, readonly WafScopeType[]> = {
     polaris: [],
-    global: ["server-group", "server", "project", "environment", "application"],
+    global: ["server-group", "server", "project", "environment", "application", "site"],
     "server-group": ["server", "project", "environment", "application"],
     server: ["project", "environment", "application"],
     project: ["environment", "application"],
     environment: ["application"],
-    application: []
+    application: [],
+    site: []
 };
 
 /** Services named in the list, and read per query. A scope wider than this is an
@@ -855,7 +891,8 @@ async function loginBelowIn(
         server: [...new Set(apps.flatMap((app) => (app.target.hostId ? [app.target.hostId] : [])))],
         project: [...new Set(apps.map((app) => app.environment.projectId))],
         environment: [...new Set(apps.map((app) => app.environmentId))],
-        application: apps.map((app) => app.id)
+        application: apps.map((app) => app.id),
+        site: []
     };
     const narrower = NARROWER[scopeType];
     const rows =

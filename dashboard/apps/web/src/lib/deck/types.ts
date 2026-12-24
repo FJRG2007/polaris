@@ -27,6 +27,9 @@ export interface DeckOptionField {
     readonly choices?: readonly { readonly value: string; readonly label: string }[];
     readonly min?: number;
     readonly max?: number;
+    /** For `choice`: any number of the choices may be picked. The setting is
+     *  their values joined by commas. */
+    readonly multiple?: boolean;
 }
 
 /** One entry of the catalog, as `GET /api/deck/actions` hands it out. */
@@ -189,6 +192,8 @@ export interface AppDeckAction {
         readonly required: boolean;
         readonly min?: number;
         readonly max?: number;
+        /** For `choice`: any number may be picked; see `DeckOptionField`. */
+        readonly multiple?: boolean;
         /** For `choice`: fixed values, named in every locale. */
         readonly fixed?: readonly {
             readonly value: string;

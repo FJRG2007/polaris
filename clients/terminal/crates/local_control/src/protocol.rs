@@ -178,6 +178,42 @@ pub struct TextParams {
     pub text: String,
 }
 
+/// The most PTY bytes one `input.keys` request carries.
+pub const MAX_KEYS_BYTES: usize = 4096;
+
+/// Keystrokes for a pane's PTY, as base64 of the exact bytes a terminal would
+/// send (Enter and control chords included). Empty asks whether typing is
+/// allowed without typing anything. Only the Polaris relay runs it: local
+/// control refuses it, so a local script still cannot run a command.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct KeysParams {
+    pub data: String,
+}
+
+impl KeysParams {
+    /// The bytes to write, refused when not base64 or over [`MAX_KEYS_BYTES`].
+    pub fn bytes(&self) -> Result<Vec<u8>, ControlError> {
+        use base64::Engine as _;
+        let invalid = || {
+            ControlError::new(
+                ErrorCode::InvalidParams,
+                format!("input.keys takes base64 of at most {MAX_KEYS_BYTES} bytes"),
+            )
+        };
+        if self.data.len() > MAX_KEYS_BYTES.div_ceil(3) * 4 {
+            return Err(invalid());
+        }
+        let bytes = base64::engine::general_purpose::STANDARD
+            .decode(&self.data)
+            .map_err(|_| invalid())?;
+        if bytes.len() > MAX_KEYS_BYTES {
+            return Err(invalid());
+        }
+        Ok(bytes)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ThemeNameParams {

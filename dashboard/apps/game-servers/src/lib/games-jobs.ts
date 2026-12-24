@@ -263,6 +263,7 @@ async function runGameHealth(context: JobContext): Promise<{
     let resumed = 0;
     let memoryRaised = 0;
     let loadersPinned = 0;
+    const { sweepGameAlerts } = await import("./games-alerts");
     for (const ownerId of await ownersWithApps()) {
         context.signal.throwIfAborted();
         context.step(`health for owner ${ownerId}`);
@@ -276,6 +277,7 @@ async function runGameHealth(context: JobContext): Promise<{
         if (memory) memoryRaised += memory.raised;
         const pins = await sweepLoaderPins(ownerId).catch(() => null);
         if (pins) loadersPinned += pins.pinned;
+        await sweepGameAlerts(ownerId).catch(() => undefined);
     }
     return { checked, stopped, resumed, memoryRaised, loadersPinned };
 }

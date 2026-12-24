@@ -20,7 +20,7 @@ import type { NamespaceTranslator } from "@/lib/i18n/types";
 import { getSetting, setSetting } from "@/lib/setting-store";
 import { notifyOperators } from "@/lib/notifications/operators";
 import { nativeView } from "@/lib/router/equipment/inform/service";
-import { storedPlan } from "@/lib/router/equipment/network-service";
+import { adoptLines, storedPlan, type FoundLines } from "@/lib/router/equipment/network-service";
 import { readClients } from "@/lib/router/equipment/clients/service";
 import type { EquipmentRefusalCode, EquipmentReading } from "@/lib/router/equipment/service";
 import {
@@ -157,11 +157,13 @@ interface Seen {
     readonly names: Map<string, string>;
     /** Routers that did not answer: what they held is left as it was. */
     readonly silent: Set<string>;
+    /** Internet lines each router showed in this pass, for the ones with two or more. */
+    readonly lines: Map<string, number>;
 }
 
 /** What this pass observes of every router, controller and adopted access point. */
 async function observe(now: number): Promise<Seen> {
-    const seen: Seen = { up: new Map(), names: new Map(), silent: new Set() };
+    const seen: Seen = { up: new Map(), names: new Map(), silent: new Set(), lines: new Map() };
     for (const one of await listEquipment()) {
         const answer = await reading(one.id, now);
         seen.names.set(rules.routerKey(one.id), one.name);
@@ -172,6 +174,11 @@ async function observe(now: number): Promise<Seen> {
         }
         const status = answer.reading;
         if (status.kind === "routeros") {
+            seen.lines.set(
+                one.id,
+                status.status.wans.filter((wan) => wan.status.toLowerCase() === "bound" || wan.status === "static")
+                    .length
+            );
             for (const wan of status.status.wans) {
                 const name = wan.interface || wan.gateway || "";
                 if (name === "") continue;
@@ -261,7 +268,40 @@ export async function watchRouters(now = Date.now()): Promise<number> {
     ];
     for (const notice of notices)
         await announce(notice, { routerName: names.get(notice.routerId) ?? "" });
-    return notices.length;
+    const found = await adoptAll(seen.lines);
+    for (const one of found) await announceLines(one, names.get(one.routerId) ?? "");
+    return notices.length + found.length;
+}
+
+/** Routers with two or more internet lines and no plan get one made, one at a time. */
+async function adoptAll(lines: ReadonlyMap<string, number>): Promise<FoundLines[]> {
+    const found: FoundLines[] = [];
+    for (const [routerId, count] of lines) {
+        const one = await adoptLines(routerId, count).catch(() => null);
+        if (one) found.push(one);
+    }
+    return found;
+}
+
+/** Tells the administrators which line is primary and that they can change it. */
+async function announceLines(found: FoundLines, router: string): Promise<void> {
+    await notifyOperators({
+        permission: "system.manage",
+        event: "network.routerLinesFound",
+        title: found.primary,
+        body: found.backups.join(", "),
+        href: EQUIPMENT_HREF,
+        level: "info",
+        say: (t) => ({
+            title: t("routerAlerts.linesFoundTitle"),
+            body: t("routerAlerts.linesFoundBody", {
+                router,
+                primary: found.primary,
+                backups: listed(t, found.backups, found.backups.length)
+            })
+        }),
+        metadata: { routerId: found.routerId }
+    });
 }
 
 /* ------------------------------------------------------------ apply failure */

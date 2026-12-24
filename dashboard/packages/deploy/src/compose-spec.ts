@@ -298,12 +298,65 @@ function networkAliasesFor(
     return Object.keys(kept).length > 0 ? { networkAliases: kept } : {};
 }
 
+/**
+ * The spec for a service that runs on the host's own network (see
+ * `AppDeployPlan.hostNetwork`): the shape the host daemon accepts for it and no
+ * other - named volumes only, nothing published, no network, name or host entry.
+ * The image is always asked of the registry again.
+ */
+function hostNetworkComposeSpec(plan: AppDeployPlan, imageTag: string): ComposeSpec {
+    const shared = plan.sharedVolumesFrom;
+    const volumeName = (source: string) => (shared ? `${shared}_${source}` : source);
+    const namedVolumes = plan.volumes
+        .filter((volume) => volume.kind === "volume")
+        .map((volume) => volume.source);
+    return {
+        project: plan.ref.project,
+        services: [
+            {
+                name: plan.ref.name,
+                image: imageTag,
+                pullPolicy: "always",
+                env: { ...plan.env },
+                ports: [],
+                volumes: plan.volumes
+                    .filter((volume) => volume.kind === "volume")
+                    .map((volume) => ({
+                        source: volumeName(volume.source),
+                        target: volume.mountPath,
+                        kind: volume.kind
+                    })),
+                labels: {},
+                networks: [],
+                networkMode: "host",
+                restart: composeRestart(plan.restart),
+                // No card: the daemon refuses one beside the host's network.
+                ...limitFields({ cpus: plan.limits?.cpus, memoryMb: plan.limits?.memoryMb }),
+                healthcheck: plan.healthcheck
+                    ? {
+                          test: [...plan.healthcheck.test],
+                          interval: plan.healthcheck.intervalSeconds,
+                          retries: plan.healthcheck.retries,
+                          startPeriod: plan.healthcheck.startPeriodSeconds
+                      }
+                    : undefined
+            }
+        ],
+        volumes: shared ? [] : namedVolumes,
+        ...(shared && namedVolumes.length > 0
+            ? { externalVolumes: namedVolumes.map(volumeName) }
+            : {}),
+        networks: []
+    };
+}
+
 /** Build the structured spec for an application deployment. */
 export function appComposeSpec(
     plan: AppDeployPlan,
     imageTag: string,
     network: string
 ): ComposeSpec {
+    if (plan.hostNetwork) return hostNetworkComposeSpec(plan, imageTag);
     const joined = joinedNetworks(plan.networks, network);
     const labels = traefikLabels({
         serviceName: plan.ref.name,

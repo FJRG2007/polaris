@@ -24,6 +24,7 @@ interface Key {
     clientName: string | null;
     clientOs: string | null;
     clientVersion: string | null;
+    lastUsedUserAgent?: string | null;
 }
 
 interface Instance {
@@ -120,7 +121,8 @@ vi.mock("@polaris/db", () => ({
                             scopes: apiKey.scopes,
                             clientName: apiKey.clientName,
                             clientOs: apiKey.clientOs,
-                            clientVersion: apiKey.clientVersion
+                            clientVersion: apiKey.clientVersion,
+                            lastUsedUserAgent: apiKey.lastUsedUserAgent ?? null
                         }
                     }))
         }
@@ -164,6 +166,36 @@ describe("listTerminals", () => {
             access: "owner"
         });
         expect(instances[0]?.apiKeyId).toBe("key-1");
+    });
+
+    it("names the version the terminal last presented, and says when that one cannot connect", async () => {
+        keys.push(
+            key({
+                clientOs: "Unknown OS",
+                clientVersion: "v0.2026.11.29.20.57.oss_00",
+                lastUsedUserAgent: "polaris-terminal/v0.2026.12.03.19.55.oss_00 (windows; x86_64)"
+            })
+        );
+        const { owned } = await listTerminals(ME);
+        expect(owned[0]).toMatchObject({ os: "windows", version: "v0.2026.12.03.19.55.oss_00", outdated: true });
+    });
+
+    it("does not call a fixed release, or one that has connected before, outdated", async () => {
+        keys.push(key({ lastUsedUserAgent: "polaris-terminal/v0.2026.12.24.10.00.oss_00 (linux; x86_64)" }), key({ id: "key-2" }));
+        instances.push({
+            id: "inst-seen",
+            userId: ME,
+            apiKeyId: "key-2",
+            name: null,
+            label: null,
+            os: "linux",
+            version: "v0.2026.12.03.19.55.oss_00",
+            relayNode: null,
+            lastSeenAt: new Date(),
+            createdAt: new Date()
+        });
+        const { owned } = await listTerminals(ME);
+        expect(owned.map((one) => one.outdated)).toEqual([false, false]);
     });
 
     it("adopts each sign-in once, however often the list is read", async () => {

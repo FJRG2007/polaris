@@ -23,6 +23,7 @@ import Link from "next/link";
 import { ArrowDownUp, Check, History, Shuffle } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { IntegrationLogo } from "@/components/logos";
+import { isModelId } from "@/lib/polar/model-id";
 import { distinctNames } from "@/lib/agents/model-names";
 import {
     DropdownMenu,
@@ -37,9 +38,12 @@ import {
     MenuSearch
 } from "@polaris/ui";
 import { SheetMenuItem } from "@/components/polar/elements/sheet-menu";
+import { SourceProblemNotes } from "@/components/polar/elements/source-problem-notes";
+import type { SourceProblem } from "@/lib/polar/source-problems";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
 import type { RouteAliasEntry } from "@/lib/polar/routing";
+import { CLAUDE_PLAN_PROVIDER, isChatgptPlanProvider, isClaudePlanProvider } from "@/lib/polar/chatgpt-plan/accounts";
 import { applyOrder, polarSourceKey } from "@/lib/polar/picker-order";
 import { usePickerPrefs } from "@/components/polar/elements/use-picker-prefs";
 import { SourceOrderList } from "@/components/polar/elements/source-order";
@@ -73,6 +77,9 @@ export interface ModelSelectorProvider {
 
 /** The mark a provider draws: the free tier is OpenCode Zen's. */
 function logoSlug(provider: string): string {
+    if (isChatgptPlanProvider(provider)) return "openai";
+    // Every Claude account draws the one Claude mark.
+    if (isClaudePlanProvider(provider)) return CLAUDE_PLAN_PROVIDER;
     return provider === ZEN_FREE_SLUG ? "opencode" : provider;
 }
 
@@ -217,6 +224,27 @@ export function searchModels(
 ): ModelSelectorProvider[] {
     const term = query.trim();
     if (!term) return providers;
+    const ranked = rankModels(providers, index, term);
+    const exact = providers.flatMap((entry) => {
+        const hits = entry.models.filter((model) => isModelId(term, model.provider, model.model));
+        return hits.length > 0 ? [{ ...entry, models: hits }] : [];
+    });
+    if (exact.length === 0) return ranked;
+    // The pasted id's own model first, then whatever else the words match.
+    const first = exact.map((hit) => {
+        const taken = new Set(hit.models.map((model) => model.model));
+        const others = ranked.find((entry) => entry.provider === hit.provider)?.models ?? [];
+        return { ...hit, models: [...hit.models, ...others.filter((model) => !taken.has(model.model))] };
+    });
+    return [...first, ...ranked.filter((entry) => !exact.some((hit) => hit.provider === entry.provider))];
+}
+
+/** The fuzzy half of `searchModels`: providers ranked, models best first. */
+function rankModels(
+    providers: ModelSelectorProvider[],
+    index: Fuse<ModelEntry>,
+    term: string
+): ModelSelectorProvider[] {
     const found = findModels(index, term);
     const top = found.reduce((low, result) => Math.min(low, result.score ?? 1), 1);
     const order = new Map(providers.map((entry, position) => [entry.provider, position]));
@@ -416,9 +444,12 @@ export function ModelSelector({
     triggerContent,
     effort = null,
     focus = null,
-    onFocusClear
+    onFocusClear,
+    problems = null
 }: {
     providers: ModelSelectorProvider[];
+    /** Sources that are connected but listed nothing, with why. */
+    problems?: readonly SourceProblem[] | null;
     /** The routing aliases offered under Automatic (`auto:fast`, a profile). */
     routes?: readonly RouteAliasEntry[];
     choice: ModelChoice | null;
@@ -629,6 +660,7 @@ export function ModelSelector({
                         <DropdownMenuSeparator />
                     </>
                 ) : null}
+                {!ordering && !searching ? <SourceProblemNotes problems={problems} /> : null}
                 {!ordering && searching && found.length === 0 ? (
                     <p className="px-2 py-3 text-center text-xs text-muted-foreground">
                         {t("picker.noMatch")}

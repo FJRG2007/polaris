@@ -482,6 +482,7 @@ async function myInstantsPlay(
         };
     } catch (caught) {
         const reason = caught instanceof MyInstantsError ? caught.reason : "unavailable";
+        if (!(caught instanceof MyInstantsError)) console.warn(`MyInstants play ${slug} failed:`, caught);
         if (reason === "offline") throw new ChatRuleError({ key: "errors.myInstantsOffline" });
         if (reason === "quota" || reason === "busy") throw new ChatRuleError({ key: "errors.myInstantsBusy" });
         if (reason === "notFound") throw new ChatRuleError({ key: "errors.soundGone" });

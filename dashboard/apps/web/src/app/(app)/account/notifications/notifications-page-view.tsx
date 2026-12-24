@@ -14,7 +14,7 @@ import type { NotificationRule } from "@polaris/core";
 import type { DeliveryView } from "@/lib/notification-service";
 import type { DestinationView } from "@/lib/notifications/destinations";
 import type { SmsSenderView } from "@/lib/notifications/sms-service";
-import type { AppNotificationSettingsCard } from "@/lib/notifications/app-settings";
+import type { AppNotificationChannel } from "@/lib/notifications/app-channels";
 import { NotificationsView } from "./notifications-view";
 import { NotificationSettingsView } from "./notification-settings-view";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -26,7 +26,7 @@ export function NotificationsPageView({
     destinations,
     senders,
     deliveries,
-    appSettings = [],
+    channels = [],
     badgesClearOnVisit = null,
     quiet = null,
     paused = null,
@@ -39,7 +39,7 @@ export function NotificationsPageView({
     senders: SmsSenderView[];
     deliveries: DeliveryView[];
     /** The choices installed apps declared for their own cards. */
-    appSettings?: readonly AppNotificationSettingsCard[];
+    channels?: readonly AppNotificationChannel[];
     /** Whether opening a screen clears its badge, or null for nobody with one. */
     badgesClearOnVisit?: boolean | null;
     /** Quiet hours and the zone they are read in; null leaves the card out. */
@@ -115,7 +115,7 @@ export function NotificationsPageView({
                     destinations={destinations}
                     senders={senders}
                     deliveries={deliveries}
-                    appSettings={appSettings}
+                    channels={channels}
                     badgesClearOnVisit={badgesClearOnVisit}
                     quiet={quiet}
                     holds={holds}

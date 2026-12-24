@@ -1213,7 +1213,13 @@ export async function deleteConnection(userId: string, id: string): Promise<void
  * the screens do goes through it, so "may this account open this database" is
  * answered once rather than at each of a dozen call sites.
  */
-export async function addressOf(userId: string, id: string): Promise<DataAddress> {
+export async function addressOf(
+    userId: string,
+    id: string,
+    /** False for the history collector: reading a database every minute is not
+     *  somebody using it, and must not reorder the list that sorts by use. */
+    noteUsed = true
+): Promise<DataAddress> {
     // Owned by this account and this id, so calls on it share a held session
     // with nobody else's (`sessions.ts`). Resolved afresh every time all the
     // same: the session is found by what this resolves to, never instead of it.
@@ -1221,10 +1227,14 @@ export async function addressOf(userId: string, id: string): Promise<DataAddress
         ...address,
         session: { userId, connectionId: id }
     });
-    return owned(await resolvedAddress(userId, id));
+    return owned(await resolvedAddress(userId, id, noteUsed));
 }
 
-async function resolvedAddress(userId: string, id: string): Promise<DataAddress> {
+async function resolvedAddress(
+    userId: string,
+    id: string,
+    noteUsed: boolean
+): Promise<DataAddress> {
     // The two offered ids carry no row, so each re-asks its own question here
     // rather than being trusted for having been in the list a moment ago.
     if (id.startsWith(MANAGED_PREFIX)) {
@@ -1242,7 +1252,7 @@ async function resolvedAddress(userId: string, id: string): Promise<DataAddress>
 
     if (row.managedDatabaseId) {
         const resolved = await managedAddress(userId, row.managedDatabaseId, row.readOnly);
-        noteUse(row.id);
+        if (noteUsed) noteUse(row.id);
         return resolved;
     }
 
@@ -1252,7 +1262,7 @@ async function resolvedAddress(userId: string, id: string): Promise<DataAddress>
     // Judged again on every open: the rule may have tightened, the account
     // may have lost the permission, and the name may answer differently now.
     const dialled = tunnel ? host : await judged(host, await egressScope(userId));
-    noteUse(row.id);
+    if (noteUsed) noteUse(row.id);
     return {
         engine: row.engine as DataEngine,
         host: dialled,
@@ -1273,6 +1283,20 @@ function noteUse(id: string): void {
     void prisma.dataConnection
         .update({ where: { id }, data: { lastUsedAt: new Date() } })
         .catch(() => undefined);
+}
+
+/**
+ * The database Polaris runs that a saved or offered connection points at, or
+ * null for one it does not run. For the screens that may restart it.
+ */
+export async function managedTargetOf(userId: string, id: string): Promise<string | null> {
+    if (id.startsWith(MANAGED_PREFIX)) return id.slice(MANAGED_PREFIX.length);
+    if (id === POLARIS_ID) return null;
+    const row = await prisma.dataConnection.findFirst({
+        where: { id, ownerId: userId },
+        select: { managedDatabaseId: true }
+    });
+    return row?.managedDatabaseId ?? null;
 }
 
 async function savedRow(userId: string, id: string): Promise<StoredRow> {

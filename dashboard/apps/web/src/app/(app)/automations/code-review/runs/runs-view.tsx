@@ -3,8 +3,8 @@
 import { RunState } from "../run-state";
 import { useRouter } from "next/navigation";
 import { runAction } from "@/lib/run-action";
-import { useEffect, useState, useTransition } from "react";
-import { cancelRunAction, setAgentPauseAction, startRunAction } from "../actions";
+import { useEffect, useRef, useState, useTransition } from "react";
+import { cancelRunAction, setAgentPauseAction, startRunAction, tryRunNowAction } from "../actions";
 import type { AgentPause } from "@/lib/agents/agent-pause";
 import type { GithubInstallGap } from "@/lib/github-app-reach";
 import { GithubAppGapNotice } from "@/components/github-app-gap";
@@ -13,6 +13,7 @@ import { Check, ExternalLink, Loader2, Pause, Play, Square, TriangleAlert } from
 import type { GateStepReport } from "@/lib/agents/agent-gate";
 import { isTerminalRunState } from "@polaris/core";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import { useDisplayFormat } from "@/components/display-format";
 import { agentText, agentWord } from "@/lib/agents/words";
 import {
     Button,
@@ -25,6 +26,7 @@ import {
     DialogTitle,
     Select,
     Textarea,
+    cn,
     pollWhileVisible
 } from "@polaris/ui";
 
@@ -43,17 +45,22 @@ const REFRESH_MS = 5000;
 
 export function RunsView({
     runs,
+    selectedId,
     repos,
     pause,
     canManage
 }: {
     runs: AgentRunView[];
+    /** The run the address names, brought into view and marked. */
+    selectedId: string | null;
     repos: string[];
     /** Whether automatic runs are paused, and why; null when they start as usual. */
     pause: AgentPause | null;
     canManage: boolean;
 }) {
     const t = useTranslations("agents");
+    const format = useDisplayFormat();
+    const [trying, setTrying] = useState<string | null>(null);
     // Drawn at once, put back if the server refuses.
     const [paused, setPaused] = useState(pause);
     useEffect(() => setPaused(pause), [pause]);
@@ -73,6 +80,12 @@ export function RunsView({
     const [error, setError] = useState<string | null>(null);
     const [, startTransition] = useTransition();
     const router = useRouter();
+    const selectedRow = useRef<HTMLTableRowElement>(null);
+    useEffect(() => {
+        if (!selectedId) return;
+        selectedRow.current?.scrollIntoView({ block: "center" });
+        selectedRow.current?.focus({ preventScroll: true });
+    }, [selectedId]);
 
     // Only while something is actually moving. A screen of finished runs polls
     // nothing.
@@ -85,6 +98,15 @@ export function RunsView({
     const cancel = (run: AgentRunView) => {
         startTransition(() => {
             void runAction(() => cancelRunAction({ runId: run.id }), setError);
+        });
+    };
+
+    const tryNow = (run: AgentRunView) => {
+        setTrying(run.id);
+        void runAction(() => tryRunNowAction({ runId: run.id }), setError).then((result) => {
+            setTrying(null);
+            if (result?.error) setError(result.error);
+            else router.refresh();
         });
     };
 
@@ -107,7 +129,12 @@ export function RunsView({
                         </p>
                     </div>
                     {canManage ? (
-                        <Button className="ms-auto" size="sm" disabled={toggling} onClick={togglePause}>
+                        <Button
+                            className="ms-auto"
+                            size="sm"
+                            disabled={toggling}
+                            onClick={togglePause}
+                        >
                             <Play className="size-4 shrink-0" />
                             {t("runs.paused.resume")}
                         </Button>
@@ -143,93 +170,123 @@ export function RunsView({
                     {runs.length === 0 ? (
                         <p className="px-4 py-10 text-sm text-muted-foreground">{t("runs.none")}</p>
                     ) : (
-                        <table className="w-full text-sm">
-                            <thead className="text-start text-xs text-muted-foreground">
-                                <tr className="border-b border-white/5">
-                                    <th className="w-full max-w-0 px-4 py-2 font-medium">
-                                        {t("sessions.form.repository")}
-                                    </th>
-                                    <th className="whitespace-nowrap px-4 py-2 font-medium">
-                                        {t("runs.startedBy")}
-                                    </th>
-                                    <th className="whitespace-nowrap px-4 py-2 font-medium">
-                                        {t("runs.ranOn")}
-                                    </th>
-                                    <th className="whitespace-nowrap px-4 py-2 font-medium">
-                                        {t("runs.state")}
-                                    </th>
-                                    <th className="px-4 py-2" />
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-white/5">
-                                {runs.map((run) => (
-                                    <tr key={run.id}>
-                                        <td className="w-full max-w-0 px-4 py-3">
-                                            <div className="truncate">
-                                                <a
-                                                    href={target(run)}
-                                                    target="_blank"
-                                                    rel="noreferrer"
-                                                    className="hover:underline"
-                                                >
-                                                    {run.repoFullName}
-                                                    {run.prNumber
-                                                        ? ` #${run.prNumber}`
-                                                        : run.issueNumber
-                                                          ? ` #${run.issueNumber}`
-                                                          : ""}
-                                                </a>
-                                            </div>
-                                            {run.error ? (
-                                                <p className="mt-1 text-xs text-danger">
-                                                    {agentText(t, run.error)}
-                                                </p>
-                                            ) : null}
-                                            <GateSteps steps={run.gateSteps} />
-                                        </td>
-                                        <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">
-                                            {agentWord(t, "trigger", run.trigger)}
-                                        </td>
-                                        <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">
-                                            {/* The job itself, which is where the log is. Without
-                                                this, working out why a run failed meant finding the
-                                                repository, opening Actions and guessing which run
-                                                was ours. */}
-                                            {jobUrl(run) ? (
-                                                <a
-                                                    href={jobUrl(run) as string}
-                                                    target="_blank"
-                                                    rel="noreferrer"
-                                                    className="inline-flex items-center gap-1 hover:underline"
-                                                    title={t("runs.openJob")}
-                                                >
-                                                    {agentWord(t, "execution", run.execution)}
-                                                    <ExternalLink className="size-3 shrink-0" />
-                                                </a>
-                                            ) : (
-                                                agentWord(t, "execution", run.execution)
-                                            )}
-                                        </td>
-                                        <td className="whitespace-nowrap px-4 py-3">
-                                            <RunState state={run.state} />
-                                        </td>
-                                        <td className="whitespace-nowrap px-4 py-3 text-end">
-                                            {isTerminalRunState(run.state) ? null : (
-                                                <Button
-                                                    variant="ghost"
-                                                    size="icon"
-                                                    aria-label={t("runs.stop")}
-                                                    title={t("runs.stop")}
-                                                    onClick={() => cancel(run)}
-                                                >
-                                                    <Square className="size-4 shrink-0" />
-                                                </Button>
-                                            )}
-                                        </td>
+                        <div className="overflow-x-auto">
+                            <table className="w-full min-w-[40rem] text-sm">
+                                <thead className="text-start text-xs text-muted-foreground">
+                                    <tr className="border-b border-white/5">
+                                        <th className="w-full max-w-0 px-4 py-2 font-medium">
+                                            {t("sessions.form.repository")}
+                                        </th>
+                                        <th className="whitespace-nowrap px-4 py-2 font-medium">
+                                            {t("runs.startedBy")}
+                                        </th>
+                                        <th className="whitespace-nowrap px-4 py-2 font-medium">
+                                            {t("runs.ranOn")}
+                                        </th>
+                                        <th className="whitespace-nowrap px-4 py-2 font-medium">
+                                            {t("runs.state")}
+                                        </th>
+                                        <th className="px-4 py-2" />
                                     </tr>
-                                ))}
-                            </tbody>
-                        </table>
+                                </thead>
+                                <tbody className="divide-y divide-white/5">
+                                    {runs.map((run) => (
+                                        <tr
+                                            key={run.id}
+                                            ref={run.id === selectedId ? selectedRow : undefined}
+                                            tabIndex={run.id === selectedId ? -1 : undefined}
+                                            aria-current={run.id === selectedId ? "true" : undefined}
+                                            className={cn(
+                                                run.id === selectedId && "bg-muted outline-none"
+                                            )}
+                                        >
+                                            <td className="w-full max-w-0 px-4 py-3">
+                                                <div className="truncate">
+                                                    <a
+                                                        href={target(run)}
+                                                        target="_blank"
+                                                        rel="noreferrer"
+                                                        className="hover:underline"
+                                                    >
+                                                        {run.repoFullName}
+                                                        {run.prNumber
+                                                            ? ` #${run.prNumber}`
+                                                            : run.issueNumber
+                                                              ? ` #${run.issueNumber}`
+                                                              : ""}
+                                                    </a>
+                                                </div>
+                                                {run.heldUntil ? (
+                                                    <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                                                        <span>
+                                                            {t("runs.waitingLimit", {
+                                                                time: format.dateTime(
+                                                                    new Date(run.heldUntil)
+                                                                )
+                                                            })}
+                                                        </span>
+                                                        {canManage ? (
+                                                            <Button
+                                                                size="sm"
+                                                                variant="outline"
+                                                                disabled={trying === run.id}
+                                                                onClick={() => tryNow(run)}
+                                                            >
+                                                                {t("runs.tryNow")}
+                                                            </Button>
+                                                        ) : null}
+                                                    </div>
+                                                ) : run.error ? (
+                                                    <p className="mt-1 text-xs text-danger">
+                                                        {agentText(t, run.error)}
+                                                    </p>
+                                                ) : null}
+                                                <GateSteps steps={run.gateSteps} />
+                                            </td>
+                                            <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">
+                                                {agentWord(t, "trigger", run.trigger)}
+                                            </td>
+                                            <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">
+                                                {/* The job itself, which is where the log is. Without
+                                                    this, working out why a run failed meant finding the
+                                                    repository, opening Actions and guessing which run
+                                                    was ours. */}
+                                                {jobUrl(run) ? (
+                                                    <a
+                                                        href={jobUrl(run) as string}
+                                                        target="_blank"
+                                                        rel="noreferrer"
+                                                        className="inline-flex items-center gap-1 hover:underline"
+                                                        title={t("runs.openJob")}
+                                                    >
+                                                        {agentWord(t, "execution", run.execution)}
+                                                        <ExternalLink className="size-3 shrink-0" />
+                                                    </a>
+                                                ) : (
+                                                    agentWord(t, "execution", run.execution)
+                                                )}
+                                            </td>
+                                            <td className="whitespace-nowrap px-4 py-3">
+                                                <RunState state={run.state} />
+                                            </td>
+                                            <td className="whitespace-nowrap px-4 py-3 text-end">
+                                                {isTerminalRunState(run.state) ? null : (
+                                                    <Button
+                                                        variant="ghost"
+                                                        size="icon"
+                                                        aria-label={t("runs.stop")}
+                                                        title={t("runs.stop")}
+                                                        onClick={() => cancel(run)}
+                                                    >
+                                                        <Square className="size-4 shrink-0" />
+                                                    </Button>
+                                                )}
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
                     )}
                 </CardBody>
             </Card>

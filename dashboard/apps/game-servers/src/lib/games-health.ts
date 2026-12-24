@@ -44,9 +44,9 @@ import {
     type RestartFacts,
     type RestartWatch
 } from "./crash-loop";
+import { GAME_ALERTS, tellGameOwner } from "./games-alerts";
 import { host } from "@polaris/app-host";
 
-const { createNotification } = host.notificationService;
 const { recordAudit } = host.auditService;
 const { readAppContainerRuntime } = host.appContainerMetrics;
 const { readAppRuntimeLog, setApplicationRunning } = host.deployService;
@@ -261,9 +261,9 @@ export async function sweepCrashLoops(
 
         const locale = await ownerLocale(ownerId);
         const t = gameCatalogs.translator(locale, "games");
-        await createNotification({
+        await tellGameOwner({
             userId: ownerId,
-            type: "games.crash-loop",
+            event: GAME_ALERTS.serverDown,
             title: t("notify.crashLoopTitle", { name: install.name }),
             body: loop.cause
                 ? `${loop.cause}${loop.advice ? ` ${gameMessageIn(locale, loop.advice)}` : ""}`

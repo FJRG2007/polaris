@@ -16,6 +16,12 @@ vi.mock("@/app/(app)/admin/apps/[appId]/settings/_mail/actions", () => ({
     retryDymoSpamAction: async () => ({})
 }));
 
+// The brand marks are drawn from files the test renderer does not load; what is
+// pinned is that the card asks for Dymo's.
+vi.mock("@/components/logos", () => ({
+    IntegrationLogo: ({ slug }: { slug: string }) => <i data-logo={slug} />
+}));
+
 const { DymoSpamView } = await import("@/app/(app)/admin/apps/[appId]/settings/_mail/dymo-spam-view");
 const { builtInHasSettings } = await import("@/lib/apps/app-settings");
 
@@ -77,5 +83,12 @@ describe("the Dymo API spam check switch", () => {
         expect(html).toContain("Detección de spam con Dymo API");
         expect(html).toContain("Dymo API rechazó la clave.");
         expect(html).not.toContain("mailApp.");
+    });
+});
+
+describe("the card's brand", () => {
+    it("carries Dymo API's logo beside its name", () => {
+        const html = renderToStaticMarkup(withMessages(<DymoSpamView initial={ready} />));
+        expect(html).toContain('data-logo="dymo"');
     });
 });

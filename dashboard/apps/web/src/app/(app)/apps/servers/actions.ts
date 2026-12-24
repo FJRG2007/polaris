@@ -27,6 +27,11 @@ import {
     type HostSpace
 } from "@/lib/deploy/host-space";
 import { ImageStoreBusy } from "@/lib/deploy/image-store-lock";
+import {
+    removeSupersededImages,
+    supersededImagesPlan,
+    type SupersededPlan
+} from "@/lib/deploy/superseded-images-run";
 import { autoRemoveOn, setAutoRemove } from "@/lib/deploy/leftover-volumes";
 import { activeMoves, type ActiveMoveView } from "@/lib/storage-moves/service";
 import { hostVolumes, removeHostVolume, type HostVolume } from "@/lib/deploy/host-volumes";
@@ -646,6 +651,43 @@ export async function reclaimBuildCacheAction(): Promise<{ freed?: number; error
     });
     revalidatePath("/apps/servers");
     return { freed };
+}
+
+/**
+ * The old Polaris releases this machine could drop, with what that gives back -
+ * what the screen shows before anything is removed. Null where the machine
+ * would not say.
+ */
+export async function supersededImagesAction(): Promise<SupersededPlan | null> {
+    await requirePermission("system.manage");
+    return supersededImagesPlan().catch(() => null);
+}
+
+/**
+ * Remove the old Polaris releases, on the administrator's say-so only. The set
+ * is chosen again here, never taken from the screen.
+ */
+export async function removeSupersededImagesAction(): Promise<{
+    removed?: number;
+    refused?: number;
+    freed?: number;
+    error?: string;
+}> {
+    const user = await requirePermission("system.manage");
+    const done = await removeSupersededImages().catch((error: unknown) =>
+        error instanceof ImageStoreBusy ? BUSY : null
+    );
+    if (done === BUSY) return { error: await say("errors.busy") };
+    if (done === null) return { error: await say("errors.wouldNotSay") };
+    await recordAudit({
+        actorId: user.id,
+        action: "server.images.superseded.removed",
+        targetType: "host",
+        targetId: "local",
+        metadata: { removed: done.removed, refused: done.refused, freed: done.bytes }
+    });
+    revalidatePath("/apps/servers");
+    return { removed: done.removed, refused: done.refused, freed: done.bytes };
 }
 
 /**

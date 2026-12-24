@@ -32,6 +32,8 @@
     <!-- Android 11+ package visibility: lets the launcher list the TV apps it shows as tiles, and the
          apps that declare a module card (docs/specs/card.md). -->
     <queries>
+        <!-- Fire TV: the Appstore advertises only a LAUNCHER activity, so it is added to the grid separately. -->
+        <package android:name="com.amazon.venezia" />
         <!-- The standard settings handlers, so package visibility doesn't hide them and send the pills to a vendor fallback by mistake. -->
         <intent>
             <action android:name="android.settings.SETTINGS" />
@@ -61,6 +63,12 @@
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="app.polaris.tv.category.DOCK_CARD" />
+        </intent>
+        <!-- Launcher settings offers "Add an image from this TV" only where this resolves (OwnPictures.chooser). -->
+        <intent>
+            <action android:name="android.intent.action.GET_CONTENT" />
+            <category android:name="android.intent.category.OPENABLE" />
+            <data android:mimeType="image/*" />
         </intent>
         <!-- stock_home_redirect: HomeKeyService looks up the stock launcher's HOME activity. -->
         <intent>

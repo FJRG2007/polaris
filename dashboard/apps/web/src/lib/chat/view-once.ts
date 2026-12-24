@@ -6,11 +6,10 @@
  * writes the open before a byte is sent - the row's primary key refuses the
  * second one, from any device of the same account. The phone app opens it
  * against a fresh challenge signed with a key that phone made in its own
- * keystore, and draws it in a window Android keeps out of screenshots. A
- * browser or the desktop app opens it with the signed-in session, in a viewer
- * with no download, copy or forward, which hides it while the window is in the
- * background and, on the desktop app, keeps the window out of captures (as
- * Signal Desktop opens view-once media; WhatsApp keeps it to the phone).
+ * keystore, and draws it in a window Android keeps out of screenshots. Only
+ * the phone app opens it, as WhatsApp does: a browser or the desktop app with
+ * the session alone is refused before anything is recorded, since neither can
+ * keep the picture out of a screenshot the way the phone does.
  *
  * What it cannot stop, and does not claim to: a camera pointed at the screen,
  * a screenshot tool a browser cannot see, or somebody who builds their own
@@ -32,6 +31,7 @@ import {
 
 export type ViewOnceRefusal =
     | "notFound"
+    | "elsewhere"
     | "own"
     | "opened"
     | "device"
@@ -173,7 +173,8 @@ export type ViewOnceFile = NonNullable<Awaited<ReturnType<typeof viewOnceFile>>>
  *
  * Access to the conversation is the caller's to check first; this is the part
  * that makes it once. `proof` is the phone app's signed challenge; null is a
- * browser or the desktop app opening it with the session alone.
+ * browser or the desktop app, which is refused (`elsewhere`) with nothing
+ * recorded, so the one open is still there for the phone.
  */
 export async function claimViewOnce(
     userId: string,
@@ -181,14 +182,13 @@ export async function claimViewOnce(
     proof: DeviceProof | null
 ): Promise<void> {
     if (file.message.authorId === userId) throw new ViewOnceRefused("own");
-    let keyId: string | null = null;
-    if (proof) {
-        try {
-            keyId = await proveDevice(userId, "view-once", file.id, proof);
-        } catch (error) {
-            if (error instanceof DeviceProofRefused) throw new ViewOnceRefused(error.reason);
-            throw error;
-        }
+    if (!proof) throw new ViewOnceRefused("elsewhere");
+    let keyId: string;
+    try {
+        keyId = await proveDevice(userId, "view-once", file.id, proof);
+    } catch (error) {
+        if (error instanceof DeviceProofRefused) throw new ViewOnceRefused(error.reason);
+        throw error;
     }
     try {
         await prisma.chatAttachmentOpen.create({ data: { attachmentId: file.id, userId } });
@@ -198,7 +198,7 @@ export async function claimViewOnce(
         }
         throw error;
     }
-    if (keyId) await deviceUsed(keyId);
+    await deviceUsed(keyId);
 }
 
 /** Who is looking and when, for the phone to draw across the picture. */

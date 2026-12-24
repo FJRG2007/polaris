@@ -163,8 +163,8 @@ fn malformed_and_removed_action_names_are_not_deserialized() {
 }
 
 #[test]
-fn catalog_has_exactly_84_retained_actions() {
-    assert_eq!(ActionKind::ALL.len(), 84);
+fn catalog_has_exactly_85_retained_actions() {
+    assert_eq!(ActionKind::ALL.len(), 85);
 }
 
 #[test]
@@ -224,4 +224,26 @@ fn implemented_catalog_contains_all_retained_actions() {
         .map(|metadata| metadata.kind)
         .collect::<Vec<_>>();
     assert_eq!(actions, ActionKind::ALL);
+}
+
+#[test]
+fn keys_params_take_control_bytes_and_refuse_bad_or_oversized_data() {
+    use base64::Engine as _;
+    let encode = |bytes: &[u8]| KeysParams {
+        data: base64::engine::general_purpose::STANDARD.encode(bytes),
+    };
+    assert_eq!(
+        encode(b"ls\r\x03\x1b[A").bytes().unwrap(),
+        b"ls\r\x03\x1b[A"
+    );
+    assert!(encode(b"").bytes().unwrap().is_empty());
+    assert!(encode(&vec![b'a'; MAX_KEYS_BYTES]).bytes().is_ok());
+    for bad in [
+        encode(&vec![b'a'; MAX_KEYS_BYTES + 1]),
+        KeysParams {
+            data: "not base64!".to_owned(),
+        },
+    ] {
+        assert_eq!(bad.bytes().unwrap_err().code, ErrorCode::InvalidParams);
+    }
 }

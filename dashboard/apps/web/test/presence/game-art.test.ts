@@ -26,6 +26,7 @@ const fake = vi.hoisted(() => ({
     imageCalls: 0,
     metadata: null as unknown,
     info: null as unknown,
+    wikidata: null as unknown,
     image: null as Uint8Array | null,
     imageUrls: [] as string[],
     allowed: true
@@ -69,7 +70,12 @@ vi.mock("@/lib/safe-fetch", () => ({
     follow: async (url: URL) => {
         fake.metadataCalls += 1;
         await new Promise((resolve) => setTimeout(resolve, 5));
-        const body = url.hostname === "api.steamcmd.net" ? fake.info : fake.metadata;
+        const body =
+            url.hostname === "api.steamcmd.net"
+                ? fake.info
+                : url.hostname === "query.wikidata.org"
+                  ? fake.wikidata
+                  : fake.metadata;
         return { ok: body !== null, text: JSON.stringify(body) };
     },
     readCapped: async (response: { text: string }) => new TextEncoder().encode(response.text),
@@ -244,6 +250,7 @@ beforeEach(() => {
     fake.imageCalls = 0;
     fake.metadata = null;
     fake.info = null;
+    fake.wikidata = null;
     fake.image = null;
     fake.imageUrls = [];
     fake.allowed = true;
@@ -547,8 +554,8 @@ describe("the picture this server keeps", () => {
         fake.metadata = STEAM_ANSWER;
         fake.image = await picture(600, 900);
         const [first, second] = await Promise.all([gameArt("steam:100"), gameArt("steam:100")]);
-        // Steam's store and its PICS info, once each.
-        expect(fake.metadataCalls).toBe(2);
+        // Steam's store, its PICS info, and Wikidata (box art only), once each.
+        expect(fake.metadataCalls).toBe(3);
         expect(fake.imageCalls).toBe(1);
         expect(first).toEqual(second);
         const { default: sharp } = await import("sharp");
@@ -556,7 +563,7 @@ describe("the picture this server keeps", () => {
         expect([meta.format, meta.width, meta.height]).toEqual(["webp", ART_SIDE, ART_SIDE]);
         // Kept: the next reader is answered without asking the store.
         await gameArt("steam:100");
-        expect(fake.metadataCalls).toBe(2);
+        expect(fake.metadataCalls).toBe(3);
     });
 
     it("refuses what is not a picture, and does not ask again at once", async () => {
@@ -564,7 +571,7 @@ describe("the picture this server keeps", () => {
         fake.image = new TextEncoder().encode("<html>not a picture</html>");
         expect(await gameArt("steam:100")).toBeNull();
         expect(await gameArt("steam:100")).toBeNull();
-        expect(fake.metadataCalls).toBe(2);
+        expect(fake.metadataCalls).toBe(3);
     });
 
     it("never fetches for a store it does not ask", async () => {
@@ -643,6 +650,113 @@ describe("the picture this server keeps", () => {
         expect(fake.art.get("steam:100")!.fetchedAt.getTime()).toBeGreaterThanOrEqual(
             sources.ART_SINCE.getTime()
         );
+    });
+});
+
+/** Wikidata's answer shape, cut down to what is read. */
+const wikidataRows = (rows: Record<string, string>[]) => ({
+    results: {
+        bindings: rows.map((row) =>
+            Object.fromEntries(Object.entries(row).map(([key, value]) => [key, { value }]))
+        )
+    }
+});
+const FORTNITE_FILE = "http://commons.wikimedia.org/wiki/Special:FilePath/FortniteLogo.svg";
+/** Fortnite is Q349375 (P154 = FortniteLogo.svg), read 2026-12-20. */
+const FORTNITE_LOGO = wikidataRows([
+    { item: "http://www.wikidata.org/entity/Q349375", logo: FORTNITE_FILE }
+]);
+const BOX_ART_ONLY = {
+    Products: [
+        {
+            LocalizedProperties: [
+                {
+                    Images: [
+                        {
+                            ImagePurpose: "BoxArt",
+                            Width: 2160,
+                            Height: 2160,
+                            Uri: "//store-images.s-microsoft.com/image/apps.3.boxart"
+                        }
+                    ]
+                }
+            ]
+        }
+    ]
+};
+const LOGO_URL = "https://commons.wikimedia.org/wiki/Special:FilePath/FortniteLogo.svg?width=256";
+
+describe("a game with only box art takes Wikidata's logo", () => {
+    it("asks Wikidata by the store id, injection-safe, and reads the one logo", () => {
+        const url = new URL(sources.wikidataLogoUrl("msstore:BT5P2X999VH2")!);
+        expect(url.hostname).toBe("query.wikidata.org");
+        expect(url.searchParams.get("query")).toContain('wdt:P5885 "BT5P2X999VH2"');
+        expect(sources.wikidataLogoUrl("steam:100")).toContain("P1733");
+        expect(sources.wikidataLogoUrl("gog:7")).toContain("P2725");
+        expect(sources.wikidataLogoUrl("name:fall guys")).toBeNull();
+        expect(sources.wikidataLogoCandidates(FORTNITE_LOGO)).toEqual([
+            { kind: "logo", url: LOGO_URL }
+        ]);
+    });
+
+    it("refuses a file that is not Commons', a path escape, and two games on one id", () => {
+        const item = "http://www.wikidata.org/entity/Q1";
+        const only = (logo: string) => sources.wikidataLogoCandidates(wikidataRows([{ item, logo }]));
+        expect(only("https://evil.example/wiki/Special:FilePath/a.svg")).toEqual([]);
+        expect(only("http://commons.wikimedia.org/wiki/Special:FilePath/..%2Fa.svg")).toEqual([]);
+        expect(only("http://commons.wikimedia.org/wiki/Special:FilePath/a.exe")).toEqual([]);
+        expect(
+            sources.wikidataLogoCandidates(
+                wikidataRows([
+                    { item, logo: FORTNITE_FILE },
+                    { item: "http://www.wikidata.org/entity/Q2", logo: FORTNITE_FILE }
+                ])
+            )
+        ).toEqual([]);
+    });
+
+    it("draws the logo instead of the store's box art", async () => {
+        fake.metadata = BOX_ART_ONLY;
+        fake.wikidata = FORTNITE_LOGO;
+        fake.image = await picture(256, 256);
+        expect(await gameArt("msstore:BT5P2X999VH2")).not.toBeNull();
+        expect(fake.imageUrls[0]).toBe(LOGO_URL);
+    });
+
+    it("leaves a product that has its own logo alone", async () => {
+        fake.metadata = ROBLOX;
+        fake.wikidata = FORTNITE_LOGO;
+        fake.image = await picture(256, 256);
+        await gameArt("msstore:9NBLGGGZM6WM");
+        expect(fake.imageUrls.some((url) => url.includes("wikimedia"))).toBe(false);
+    });
+
+    it("keeps the box art when Wikidata has no logo or does not answer", async () => {
+        fake.metadata = BOX_ART_ONLY;
+        fake.image = await picture(256, 256);
+        fake.wikidata = wikidataRows([{ item: "http://www.wikidata.org/entity/Q349375" }]);
+        expect(await gameArt("msstore:BT5P2X999VH2")).not.toBeNull();
+        const boxart = "https://store-images.s-microsoft.com/image/apps.3.boxart?w=256&h=256";
+        expect(fake.imageUrls).toEqual([boxart]);
+        fake.art.clear();
+        fake.imageUrls = [];
+        fake.wikidata = null;
+        expect(await gameArt("msstore:BT5P2X999VH2")).not.toBeNull();
+        expect(fake.imageUrls).toEqual([boxart]);
+    });
+
+    it("re-resolves a box-art result kept before the logo rule", async () => {
+        const boxart = Buffer.from(await picture(128, 128));
+        fake.art.set("msstore:BT5P2X999VH2", {
+            image: boxart,
+            fetchedAt: new Date(sources.ART_SINCE.getTime() - 60_000)
+        });
+        fake.metadata = BOX_ART_ONLY;
+        fake.wikidata = FORTNITE_LOGO;
+        fake.image = await picture(256, 256);
+        await gameArt("msstore:BT5P2X999VH2");
+        expect(fake.imageUrls[0]).toBe(LOGO_URL);
+        expect(fake.art.get("msstore:BT5P2X999VH2")!.image).not.toEqual(boxart);
     });
 });
 

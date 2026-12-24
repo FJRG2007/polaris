@@ -200,11 +200,46 @@ async function requireRight(actorId: string, right: "run" | "control"): Promise<
 
 const TRIGGER_META = { role: "trigger", ports: [], idempotent: true } as const;
 
+const SAMPLE_AT = "2026-01-15T08:00:00.000Z";
+const SAMPLE_DEVICE = "00000000-0000-4000-8000-000000000001";
+
+/** What each trigger kind hands the run (`causeOf` of the Places engine's firing), for "Run test". */
+const TRIGGER_SAMPLES: Record<nodes.TriggerNodeKind, Record<string, unknown>> = {
+    time: { kind: "time", at: SAMPLE_AT },
+    sun: { kind: "sun", event: "sunset", at: SAMPLE_AT },
+    interval: { kind: "interval", minutes: 15, at: SAMPLE_AT },
+    change: {
+        kind: "change",
+        deviceId: SAMPLE_DEVICE,
+        attribute: "on",
+        from: false,
+        to: true,
+        at: SAMPLE_AT
+    },
+    stays: {
+        kind: "stays",
+        deviceId: SAMPLE_DEVICE,
+        attribute: "on",
+        to: true,
+        minutes: 10,
+        at: SAMPLE_AT
+    },
+    threshold: {
+        kind: "threshold",
+        deviceId: SAMPLE_DEVICE,
+        attribute: "reading",
+        from: 21,
+        to: 26,
+        at: SAMPLE_AT
+    }
+};
+
 function triggerNode(kind: nodes.TriggerNodeKind): ServerNode {
     return {
         type: nodes.triggerNodeType(kind),
         meta: TRIGGER_META as never,
-        config: nodes.triggerNodeConfig(kind)
+        config: nodes.triggerNodeConfig(kind),
+        sample: TRIGGER_SAMPLES[kind]
     };
 }
 

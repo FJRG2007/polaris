@@ -140,8 +140,6 @@ const EXACT: Readonly<Record<string, Key>> = {
     [DRIVER_REFUSALS.closed]: "refusals.driverClosed",
     [DRIVER_REFUSALS.noTls]: "refusals.driverNoTls",
     "That did not work. Nothing was changed.": "refusals.generic",
-    "Postgres only records this with the pg_stat_statements extension installed. Ask whoever runs this database to add it.":
-        "insights.noPgStatStatements",
     "This server does not have the performance schema turned on, so it is not recording which statements run.":
         "insights.noPerformanceSchema",
     // New tables, new rows and removals (row-edit.ts, row-edit-schema.ts).

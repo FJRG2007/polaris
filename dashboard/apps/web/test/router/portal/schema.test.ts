@@ -21,6 +21,7 @@ describe("the portal setting", () => {
     it("fills the defaults for a minimal setting", () => {
         expect(portalSchema.parse({ mode: "both" })).toEqual({
             mode: "both",
+            access: "anyone",
             terms: "",
             sessionMinutes: 1440,
             retentionDays: 30
@@ -180,7 +181,8 @@ describe("a voucher batch", () => {
             { limitMinutes: 0 },
             { limitMegabytes: -1 },
             { validDays: 0 },
-            { validDays: 400 },
+            { validDays: 36_501 },
+            { limitMinutes: 71_582_789 },
             { label: "x".repeat(41) }
         ])
             expect(voucherBatchSchema.safeParse({ ...batch, ...bad }).success).toBe(false);

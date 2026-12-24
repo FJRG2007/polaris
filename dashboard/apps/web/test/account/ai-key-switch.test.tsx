@@ -126,3 +126,17 @@ describe("the Workspace ID field", () => {
         expect(await screen.findByPlaceholderText("wrkspc_01JwQvzr7rXLA5AGx3HKfFUJ")).toBeTruthy();
     });
 });
+
+describe("the order of a provider's keys", () => {
+    const SECOND: ModelKeyView = { ...KEY, id: "0190a3c2-7a3e-7000-8000-000000000002", name: "spare", priority: 1 };
+
+    it("moves with the arrow keys on the drag handle, not from the row's menu", async () => {
+        open([KEY, SECOND]);
+        fireEvent.keyDown(screen.getByRole("button", { name: "Reorder spare with the arrow keys" }), {
+            key: "ArrowUp"
+        });
+        await waitFor(() => expect(actions.reorder).toHaveBeenCalled());
+        fireEvent.click(screen.getAllByRole("button", { name: /^More/ })[0]!);
+        expect(screen.queryByRole("menuitem", { name: /Move (up|down)/ })).toBeNull();
+    });
+});

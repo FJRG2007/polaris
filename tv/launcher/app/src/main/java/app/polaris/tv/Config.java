@@ -25,6 +25,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Supplier;
 
 /**
  * The launcher's settings: the values in res/values/config.xml, with an optional overlay read from
@@ -44,6 +45,8 @@ final class Config {
     static final String WALLPAPER_CHOICE_KEY = "wallpaper_choice";
     static final String DOCK_OPACITY_KEY = "dock_opacity";
     static final String CLOCK_FORMAT_KEY = "clock_format";
+    /** Minutes without a key on Home before the clock comes up; 0 is never. */
+    static final String IDLE_MINUTES_KEY = "idle_clock_minutes";
     /** Language picked in Launcher settings: a tag, or "" for the TV's. Unset, the theme's locale applies. A theme
      *  change keeps it, since it belongs to whoever watches, not to the look. */
     static final String LANGUAGE_KEY = "language_choice";
@@ -432,7 +435,17 @@ final class Config {
 
     /** The folder the theme tools push into; null when external storage is unavailable. */
     static File dir(Context ctx) {
-        return ctx.getExternalFilesDir(null);
+        return dir(new File(Environment.getExternalStorageDirectory(), "Android/data/" + ctx.getPackageName() + "/files"),
+                () -> ctx.getExternalFilesDir(null));
+    }
+
+    /**
+     * The primary folder once it exists, else the framework's answer. getExternalFilesDir() also creates the folder
+     * on every mounted volume, and a read-only NTFS USB drive stalled that for about 48 s at every cold start (TCL
+     * G10, #4868); it still runs on the first start after an install, and while storage is not mounted yet.
+     */
+    static File dir(File primary, Supplier<File> fallback) {
+        return primary.isDirectory() ? primary : fallback.get();
     }
 
     static Config load(Context ctx) {
@@ -699,18 +712,21 @@ final class Config {
         // An on-TV wallpaper pick overrides the theme: a filename from the wallpapers/
         // collection, or "none". Unset means the theme decides (off by default).
         String wallpaperChoice = choices.getString(WALLPAPER_CHOICE_KEY, null);
-        List<File> chosen = WallpaperRotation.chosen(dir == null ? Collections.emptyList()
-                : WallpaperRotation.images(new File(dir, "wallpapers")), wallpaper, wallpaperChoice);
+        List<File> chosen = WallpaperRotation.chosen(OwnPictures.all(dir), wallpaper, wallpaperChoice);
         if (chosen != null) {
             wallpapers.clear();
             wallpapers.addAll(chosen);
             wallpaper = chosen.isEmpty() ? null : chosen.get(0);
             wallpaperEnabled = !chosen.isEmpty();
         }
-        // A festive skin comes only from a theme; config.xml has no festival. seasonal_skin names one the same way
+        idleClockMinutes = choices.getInt(IDLE_MINUTES_KEY, idleClockMinutes);
+        // A festive skin comes from a theme, or from the time of year; config.xml has no festival. seasonal_skin names one the same way
         // but launchers before it ignore the key, so a theme can carry it without older ones showing the diya skin.
         Festival festival = json == null ? Festival.NONE : Festival.parse(festivalName(json),
                 string(json, "festival_until", ""), string(json, "greeting", ""), string(json, "accent_color", ""));
+        // The theme's own festival wins while it is on; otherwise Home dresses for the season by itself.
+        java.time.LocalDate today = java.time.LocalDate.now();
+        if (!festival.active(today)) festival = Festival.seasonal(Season.now(ctx, today));
 
         return new Config(dock, fillDock, hidden, libraryApps, libraryExcludedApps, liveTv, liveTvAction, liveTvInputId, packageMap(launchActions), packageMap(appLabels),
                 packageMap(appBanners), panelService, panelAction, panelExtra, coocaaSources, inputAction, inputSources, inputUriScheme, Math.max(1, columns),

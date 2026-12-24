@@ -228,6 +228,14 @@ never reads as a second box around the field and a toolbar or card that clips
 its overflow cannot cut it in half. Checkboxes, radios and the other
 non-typing input types keep the outside ring.
 
+### Radio choices
+
+A choice among a few options that is not about what is on screen right now is `RadioGroup` from
+`@polaris/ui`: `plain` (a dot and its label), `card` (a bordered box per option, with an optional
+description) or `row` (a divided list). It is `role="radiogroup"` with one tab stop and arrow keys
+that move and choose. A row that builds its own markup uses `RadioMark` for the dot. A native
+`<input type="radio">` is refused by `apps/web/test/design/no-native-radio.test.ts`.
+
 ## Where it lives
 
 ```

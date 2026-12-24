@@ -48,7 +48,8 @@ export function StepUpFields({
     onChange,
     autoSubmit = false,
     offered,
-    sendCode
+    sendCode,
+    askAtOnce = false
 }: {
     /** Drives the reset: reopening must not inherit the last attempt's code. */
     open: boolean;
@@ -65,6 +66,10 @@ export function StepUpFields({
     offered?: StepUpChoice[];
     /** How a code is sent for those, when not through the usual step-up. */
     sendCode?: (method: StepUpChoice["proof"]) => Promise<{ error?: string }>;
+    /** Raise the passkey prompt as soon as a passkey is the way offered, so a
+     *  gate that is nothing but the proof is one touch, not a click and a touch.
+     *  Left off where the proof sits beside other fields still to fill. */
+    askAtOnce?: boolean;
 }) {
     const t = useTranslations("components");
     const fieldId = useId();
@@ -74,9 +79,11 @@ export function StepUpFields({
     const [assertion, setAssertion] = useState<PasskeyAssertion | null>(null);
     const [asking, setAsking] = useState(false);
     const [error, setError] = useState("");
+    const askedAtOnce = useRef(false);
 
     useEffect(() => {
         if (!open) return;
+        askedAtOnce.current = false;
         setValue("");
         setAssertion(null);
         setError("");
@@ -123,7 +130,7 @@ export function StepUpFields({
 
     /** Raise the device's prompt for a challenge bound to this confirmation.
      *  Each answer is a new proof, so one refused is never sent again. */
-    async function askPasskey(): Promise<void> {
+    async function askPasskey(auto = false): Promise<void> {
         setAsking(true);
         setError("");
         setAssertion(null);
@@ -138,11 +145,20 @@ export function StepUpFields({
         const answered = await assertWithPasskey(challenge.options);
         setAsking(false);
         if (!answered) {
-            setError(t("stepUp.passkeyCancelled"));
+            // A prompt raised on its own and dismissed, or one the browser would
+            // not raise without a click, leaves the button to press, no error.
+            if (!auto) setError(t("stepUp.passkeyCancelled"));
             return;
         }
         setAssertion(answered);
     }
+
+    useEffect(() => {
+        if (!askAtOnce || !open || proof?.proof !== "passkey" || askedAtOnce.current) return;
+        if (!passkeysSupported()) return;
+        askedAtOnce.current = true;
+        void askPasskey(true);
+    }, [askAtOnce, open, proof]);
 
     // Before the early return below: a hook may not be skipped on a render.
     const sending = useCodeSending({
@@ -265,7 +281,7 @@ export function StepUpFields({
             )}
 
             {sent && !shownError && <p className="text-muted-foreground text-xs">{sent}</p>}
-            {shownError && <p className="text-danger text-xs">{shownError}</p>}
+            {shownError && <p role="alert" className="text-danger text-xs">{shownError}</p>}
         </div>
     );
 }

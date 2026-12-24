@@ -4,13 +4,12 @@ Android can leave `enabled_accessibility_services` naming the launcher's `HomeKe
 `accessibility_enabled` reads `0`: on a TCL C6K Pro (`G08`, Android 14) that is what a reboot left
 behind, so nothing was bound, the Home button opened Google TV, and the page's two existing cases (a
 force stop that empties the list, and a firmware `APP_AUTO_START` denial) did not describe it. The
-launcher's own `restore_key_services` does not reach this state either: `ServiceRepair.restore()` writes
-`ACCESSIBILITY_ENABLED` only after it has put a missing helper back on the list, and returns early when
-the list is already complete.
+launcher's own `restore_key_services` reaches this state too: `ServiceRepair.restore()` returns early on a
+complete list only while `ACCESSIBILITY_ENABLED` does not read `0`.
 
 Documentation only, so the tests pin what a reader has to be able to act on - both settings, the dump,
 the three commands, the device it was seen on - and pin the claim about `ServiceRepair` to its own code,
-so the note cannot go stale if the launcher starts repairing that state too. A misspelled `settings`
+so the note cannot go stale if the launcher stops repairing that state. A misspelled `settings`
 key or a wrong class name sends a reader back to "nothing changed".
 
 Run from the repository root: python3 -m unittest discover -s tests -v
@@ -54,17 +53,17 @@ def section(text, heading):
     return "\n".join(out)
 
 
-def flag_written_after_the_list_check(java):
-    """True when `ServiceRepair` writes the flag only once it has also finished the enabled list.
+def repairs_a_complete_list(java):
+    """True when `ServiceRepair` goes on to write the flag for a complete list whose flag reads `0`.
 
-    The note tells a reader that `restore_key_services` cannot repair a complete list, which is true
-    only while the flag write sits after the `if (!missing) return;` early exit. Once the launcher
-    repairs this state itself, this test fails and the note has to say so instead.
+    The note tells a reader that `restore_key_services` repairs that state, which is true only while the
+    complete-list early exit also asks for a flag other than `0`, and the flag write comes after it.
     """
     body = java.split("static void restore(Context context)")[1]
-    early_return = body.find("if (!missing) return;")
-    flag_write = body.find("ACCESSIBILITY_ENABLED")
-    return early_return != -1 and flag_write != -1 and early_return < flag_write
+    early_return = body.find("if (!missing && Settings.Secure.getInt(cr, "
+                             "Settings.Secure.ACCESSIBILITY_ENABLED, -1) != 0) return;")
+    flag_write = body.find("Settings.Secure.putInt(cr, Settings.Secure.ACCESSIBILITY_ENABLED, 1);")
+    return "if (!missing) return;" not in body and -1 < early_return < flag_write
 
 
 class AccessibilityFlagNoteTest(unittest.TestCase):
@@ -109,15 +108,15 @@ class AccessibilityFlagNoteTest(unittest.TestCase):
     def test_bullet_links_the_issue(self):
         self.assertIn("#1047", self.note)
 
-    def test_bullet_says_restore_key_services_does_not_cover_it(self):
-        self.assertIn("restore_key_services", self.note)
-        self.assertIn("ServiceRepair", self.note)
+    def test_bullet_says_restore_key_services_covers_it(self):
+        self.assertIn("With `restore_key_services` on and `WRITE_SECURE_SETTINGS` granted", self.note)
+        self.assertIn("`ServiceRepair` now covers this state", self.note)
 
-    def test_service_repair_still_returns_before_writing_the_flag(self):
+    def test_service_repair_still_covers_a_complete_list_with_the_flag_off(self):
         # The note's claim, checked against the code it names rather than against the wording.
-        self.assertTrue(flag_written_after_the_list_check(self.java),
-                        "ServiceRepair now writes the flag on a complete list too: the note says it "
-                        "does not, so reword the note (and this test) with the launcher change")
+        self.assertTrue(repairs_a_complete_list(self.java),
+                        "ServiceRepair no longer writes the flag on a complete list: the note says it "
+                        "does, so reword the note (and this test) with the launcher change")
         self.assertIn("ENABLED_ACCESSIBILITY_SERVICES", self.java)
 
     def test_themes_readme_still_scopes_restore_key_services_to_a_force_stop(self):
@@ -162,16 +161,16 @@ class AccessibilityFlagNoteTest(unittest.TestCase):
         sample = "\n".join(["## One", "body", "## Two", "other"])
         self.assertEqual(section(sample, "## One"), "body")
 
-    def test_the_flag_check_reads_the_early_return(self):
+    def test_the_repair_check_reads_the_early_return(self):
         # A checker that returned True for any file would let the note go stale unnoticed.
-        self.assertTrue(flag_written_after_the_list_check(
-            "static void restore(Context context) {\nif (!missing) return;\n"
-            "Settings.Secure.putInt(cr, Settings.Secure.ACCESSIBILITY_ENABLED, 1);\n}"))
-        self.assertFalse(flag_written_after_the_list_check(
-            "static void restore(Context context) {\n"
-            "Settings.Secure.putInt(cr, Settings.Secure.ACCESSIBILITY_ENABLED, 1);\n"
-            "if (!missing) return;\n}"))
-        self.assertFalse(flag_written_after_the_list_check("static void restore(Context context) {}"))
+        head = "static void restore(Context context) {\n"
+        guard = ("if (!missing && Settings.Secure.getInt(cr, "
+                 "Settings.Secure.ACCESSIBILITY_ENABLED, -1) != 0) return;\n")
+        write = "Settings.Secure.putInt(cr, Settings.Secure.ACCESSIBILITY_ENABLED, 1);\n"
+        self.assertTrue(repairs_a_complete_list(head + guard + write + "}"))
+        self.assertFalse(repairs_a_complete_list(head + "if (!missing) return;\n" + write + "}"))
+        self.assertFalse(repairs_a_complete_list(head + write + guard + "}"))
+        self.assertFalse(repairs_a_complete_list(head + "}"))
 
 
 if __name__ == "__main__":

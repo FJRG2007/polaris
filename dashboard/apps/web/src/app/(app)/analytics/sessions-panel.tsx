@@ -21,7 +21,7 @@ import { useDisplayFormat } from "@/components/display-format";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useId, useMemo, useState, type ReactNode } from "react";
-import { Bot, Eye, Fingerprint, Globe, HelpCircle, Monitor, Network, Smartphone, Tablet, Zap } from "lucide-react";
+import { Bot, Eye, Fingerprint, Gamepad2, Globe, HelpCircle, Merge, Monitor, Network, Smartphone, Tablet, Tv, UserRound, Zap } from "lucide-react";
 import {
     Badge,
     Button,
@@ -41,10 +41,15 @@ import {
     SegmentedControl,
     Skeleton
 } from "@polaris/ui";
+import { PickFace } from "@/components/pick-face";
 import { LoadMore } from "./load-more";
+import { RowLabel } from "./analytics-sections";
+import { ReplaysPanel } from "./replays-panel";
 import { avatarShape } from "./session-face";
 import type { AnalyticsReportAnswer } from "./actions";
 import { grouped, duration } from "./analytics-format";
+import { ClientMark as Mark } from "./client-mark";
+import { MergeDialog, type MergeCandidate } from "./visitors/merge-dialog";
 import { BarList, Empty, Failure, Rows, useReport, type PanelProps } from "./analytics-reports";
 
 type Translate = ReturnType<typeof useTranslations<"analytics">>;
@@ -83,51 +88,9 @@ export function SessionAvatar({ id, size = 32, className }: { id: string; size?:
 
 // --- what a session ran on ---------------------------------------------------------
 
-/** Browser marks Polaris ships (Umami's set, MIT), by the name `parseVisitAgent` gives. */
-const BROWSER_ICON: Readonly<Record<string, string>> = {
-    Chrome: "chrome",
-    Chromium: "chromium-webview",
-    Edge: "edge-chromium",
-    Firefox: "firefox",
-    Safari: "safari",
-    Opera: "opera",
-    Brave: "brave",
-    "Samsung Internet": "samsung",
-    Yandex: "yandexbrowser"
-};
-
-/** System marks, likewise. The Apple ones are black and are inverted on dark. */
-const OS_ICON: Readonly<Record<string, string>> = {
-    Windows: "windows-10",
-    macOS: "mac-os",
-    iOS: "ios",
-    iPadOS: "ios",
-    Android: "android-os",
-    ChromeOS: "chrome-os",
-    Linux: "linux",
-    Ubuntu: "linux",
-    Fedora: "linux",
-    OpenBSD: "open-bsd"
-};
-const MONOCHROME = new Set(["mac-os", "ios"]);
-
-function Mark({ type, value }: { type: "browser" | "os"; value: string }) {
-    const file = (type === "browser" ? BROWSER_ICON : OS_ICON)[value];
-    if (!file) return <Globe className="size-4 text-muted-foreground" aria-hidden />;
-    return (
-        <img
-            src={`/images/analytics/${type}/${file}.png`}
-            alt=""
-            width={16}
-            height={16}
-            className={cn("size-4 shrink-0 object-contain", MONOCHROME.has(file) && "dark:invert")}
-        />
-    );
-}
-
 function DeviceIcon({ device }: { device: string }) {
     const Icon =
-        device === "desktop" ? Monitor : device === "mobile" ? Smartphone : device === "tablet" ? Tablet : device === "bot" ? Bot : HelpCircle;
+        device === "desktop" ? Monitor : device === "mobile" ? Smartphone : device === "tablet" ? Tablet : device === "tv" ? Tv : device === "console" ? Gamepad2 : device === "bot" ? Bot : HelpCircle;
     return <Icon className="size-4 text-muted-foreground" aria-hidden />;
 }
 
@@ -135,12 +98,14 @@ function deviceLabel(t: Translate, device: string): string {
     if (device === "desktop") return t("sessions.deviceDesktop");
     if (device === "mobile") return t("sessions.deviceMobile");
     if (device === "tablet") return t("sessions.deviceTablet");
+    if (device === "tv") return t("sessions.deviceTv");
+    if (device === "console") return t("sessions.deviceConsole");
     if (device === "bot") return t("sessions.deviceBot");
     return t("sessions.deviceUnknown");
 }
 
 /** A country's name in the reader's own language. */
-function useCountryName() {
+export function useCountryName() {
     const t = useTranslations("analytics");
     const language = useDisplayFormat().preferences.language;
     const names = useMemo(() => {
@@ -163,7 +128,7 @@ function useCountryName() {
     );
 }
 
-function Labelled({ icon, children, title }: { icon: ReactNode; children: ReactNode; title?: string }) {
+export function Labelled({ icon, children, title }: { icon: ReactNode; children: ReactNode; title?: string }) {
     return (
         <span className="flex min-w-0 items-center gap-2" title={title}>
             {icon}
@@ -172,7 +137,7 @@ function Labelled({ icon, children, title }: { icon: ReactNode; children: ReactN
     );
 }
 
-function Flag({ code }: { code: string | null }) {
+export function Flag({ code }: { code: string | null }) {
     return flagKey(code) ? (
         <CountryFlag code={code} />
     ) : (
@@ -187,15 +152,16 @@ export function SessionsPanel(props: PanelProps) {
     const params = useSearchParams();
     const pathname = usePathname();
     const router = useRouter();
-    const [tab, setTab] = useState<"activity" | "properties">("activity");
+    const [tab, setTab] = useState<"activity" | "properties" | "recordings">("activity");
     useEffect(() => {
         try {
-            if (window.localStorage.getItem(TAB_KEY) === "properties") setTab("properties");
+            const kept = window.localStorage.getItem(TAB_KEY);
+            if (kept === "properties" || kept === "recordings") setTab(kept);
         } catch {
             // No storage: the first tab.
         }
     }, []);
-    const choose = (next: "activity" | "properties") => {
+    const choose = (next: "activity" | "properties" | "recordings") => {
         setTab(next);
         try {
             window.localStorage.setItem(TAB_KEY, next);
@@ -224,6 +190,12 @@ export function SessionsPanel(props: PanelProps) {
             <Card className="min-w-0">
                 <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 pb-2">
                     <CardTitle className="text-sm">{t("sessions.title")}</CardTitle>
+                    <Button asChild size="sm" variant="ghost" className="ms-auto">
+                        <Link href={`/analytics/visitors?scope=${props.scope}&id=${encodeURIComponent(props.siteId)}`} prefetch={false}>
+                            <UserRound className="size-3.5" aria-hidden />
+                            {t("visitors.title")}
+                        </Link>
+                    </Button>
                     <SegmentedControl
                         size="sm"
                         value={tab}
@@ -231,13 +203,16 @@ export function SessionsPanel(props: PanelProps) {
                         aria-label={t("sessions.title")}
                         options={[
                             { value: "activity", label: t("sessions.tabActivity") },
-                            { value: "properties", label: t("sessions.tabProperties") }
+                            { value: "properties", label: t("sessions.tabProperties") },
+                            { value: "recordings", label: t("sessions.tabRecordings") }
                         ]}
                     />
                 </CardHeader>
                 <CardBody className="min-w-0 pt-0">
                     {tab === "activity" ? (
                         <SessionsTable {...props} hrefFor={hrefFor} />
+                    ) : tab === "recordings" ? (
+                        <ReplaysPanel {...props} />
                     ) : (
                         <SessionProperties {...props} />
                     )}
@@ -342,6 +317,8 @@ function SessionsTable(props: PanelProps & { hrefFor: (id: string | null) => str
         key
     );
     const rows = list.items ?? firstPages.get(key) ?? null;
+    const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+    const [merging, setMerging] = useState(false);
 
     if (rows === null) return <TableSkeleton />;
     if (rows.length === 0) {
@@ -358,8 +335,54 @@ function SessionsTable(props: PanelProps & { hrefFor: (id: string | null) => str
         return <EmptyState bare icon={<Fingerprint className="size-5" />} title={t("sessions.none")} />;
     }
 
+    const canMerge = props.data.level !== "view";
+    const toggle = (id: string) =>
+        setPicked((held) => {
+            const next = new Set(held);
+            if (next.has(id)) next.delete(id);
+            else next.add(id);
+            return next;
+        });
+    // Two visits of one visitor are already one person: only distinct visitors can be merged.
+    const people = new Map<string, MergeCandidate>();
+    for (const row of rows) {
+        if (!picked.has(row.id) || !row.visitorId || people.has(row.visitorId)) continue;
+        people.set(row.visitorId, { id: row.visitorId, label: row.distinctId ?? row.visitorId.slice(0, 8), detail: `${row.browser} / ${row.os}` });
+    }
+    const candidates = [...people.values()];
+
     return (
         <div className="flex min-w-0 flex-col gap-2">
+            {canMerge && picked.size > 0 ? (
+                <div className="flex min-w-0 flex-wrap items-center gap-2 rounded-md border border-border bg-muted/40 px-3 py-2">
+                    <span className="min-w-0 flex-1 basis-40 text-sm">{t("sessions.selected", { count: picked.size })}</span>
+                    <Button type="button" size="sm" variant="secondary" onClick={() => setPicked(new Set())}>
+                        {t("visitors.clearSelection")}
+                    </Button>
+                    <Button
+                        type="button"
+                        size="sm"
+                        aria-disabled={candidates.length < 2}
+                        title={candidates.length < 2 ? t("sessions.mergeNeedsTwo") : undefined}
+                        onClick={() => candidates.length >= 2 && setMerging(true)}
+                    >
+                        <Merge aria-hidden />
+                        {t("visitors.merge")}
+                    </Button>
+                </div>
+            ) : null}
+            <MergeDialog
+                scope={scope}
+                siteId={siteId}
+                candidates={candidates}
+                open={merging}
+                onOpenChange={setMerging}
+                onMerged={() => {
+                    setMerging(false);
+                    setPicked(new Set());
+                    list.reload();
+                }}
+            />
             <div className="-mx-1 overflow-x-auto px-1">
                 <table className="w-full text-sm">
                     <thead className="text-start text-xs text-muted-foreground">
@@ -382,13 +405,24 @@ function SessionsTable(props: PanelProps & { hrefFor: (id: string | null) => str
                             return (
                                 <tr key={row.id} className="group hover:bg-muted/40">
                                     <td className="w-full max-w-0 px-2 py-2">
+                                      <div className="flex min-w-0 items-center gap-3">
+                                        {canMerge ? (
+                                            <PickFace
+                                                face={<SessionAvatar id={row.id} />}
+                                                picked={picked.has(row.id)}
+                                                label={t("sessions.select", { id: row.distinctId ?? row.id.slice(0, 8) })}
+                                                unavailable={row.visitorId ? undefined : t("sessions.noVisitorId")}
+                                                onToggle={() => toggle(row.id)}
+                                            />
+                                        ) : (
+                                            <SessionAvatar id={row.id} />
+                                        )}
                                         <Link
                                             href={props.hrefFor(row.id)}
                                             scroll={false}
-                                            className="flex min-w-0 items-center gap-3"
+                                            className="flex min-w-0 flex-1 items-center gap-3"
                                             aria-label={t("sessions.open", { id: row.distinctId ?? row.id.slice(0, 8) })}
                                         >
-                                            <SessionAvatar id={row.id} />
                                             <span className="flex min-w-0 flex-col">
                                                 <span className="truncate font-medium group-hover:underline" title={row.distinctId ?? row.id}>
                                                     {row.distinctId ?? row.id.slice(0, 12)}
@@ -408,6 +442,7 @@ function SessionsTable(props: PanelProps & { hrefFor: (id: string | null) => str
                                                 </span>
                                             </span>
                                         </Link>
+                                      </div>
                                     </td>
                                     <td className="hidden px-2 py-2 text-end tabular-nums lg:table-cell">{grouped(row.visits)}</td>
                                     <td className="hidden px-2 py-2 text-end tabular-nums lg:table-cell">{grouped(row.views)}</td>
@@ -575,7 +610,7 @@ function SessionProfile(
                             </div>
                         </div>
                         <ProfileStats session={session} />
-                        <ProfileInfo session={session} onNarrow={props.onNarrow} />
+                        <ProfileInfo session={session} onNarrow={props.onNarrow} scope={props.scope} siteId={props.siteId} />
                         <div className="flex flex-col gap-3">
                             <SegmentedControl
                                 size="sm"
@@ -636,19 +671,23 @@ function ProfileStats({ session }: { session: Journey }) {
 
 function ProfileInfo({
     session,
-    onNarrow
+    onNarrow,
+    scope,
+    siteId
 }: {
     session: Journey;
     onNarrow: (dimension: "distinctId" | "ip", value: string) => void;
+    scope: string;
+    siteId: string;
 }) {
     const t = useTranslations("analytics");
     const format = useDisplayFormat();
     const countryName = useCountryName();
-    const facts: { label: string; icon: ReactNode; value: ReactNode; title?: string }[] = [
+    const known: { label: string; icon: ReactNode; value: ReactNode; title?: string }[] = [
         {
             label: t("filters.dims.distinctId"),
             icon: <Fingerprint className="size-4 text-muted-foreground" aria-hidden />,
-            value: session.distinctId ?? "-",
+            value: session.distinctId,
             title: session.distinctId ?? undefined
         },
         {
@@ -663,22 +702,32 @@ function ProfileInfo({
             value: <RelativeTime iso={session.startedAt} />,
             title: format.dateTime(session.startedAt)
         },
-        { label: t("filters.dims.country"), icon: <Flag code={session.country} />, value: countryName(session.country) },
+        { label: t("filters.dims.country"), icon: <Flag code={session.country} />, value: session.country ? [session.city, session.region, countryName(session.country)].filter(Boolean).join(", ") : null },
         { label: t("sessions.colBrowser"), icon: <Mark type="browser" value={session.browser} />, value: session.browser },
         { label: t("sessions.colOs"), icon: <Mark type="os" value={session.os} />, value: session.os },
         { label: t("sessions.colDevice"), icon: <DeviceIcon device={session.device} />, value: deviceLabel(t, session.device) },
         {
             label: t("filters.dims.ip"),
             icon: <Network className="size-4 text-muted-foreground" aria-hidden />,
-            value: session.ip ?? "-",
+            value: session.ip,
             title: session.ip ?? undefined
         },
-        { label: t("filters.dims.screen"), icon: null, value: session.screen ?? "-" },
-        { label: t("filters.dims.language"), icon: null, value: session.language ?? "-" },
+        { label: t("filters.dims.screen"), icon: null, value: session.screen },
+        ...(session.viewport ? [{ label: t("sessions.viewport"), icon: null, value: session.viewport }] : []),
+        ...(session.deviceModel
+            ? [
+                  {
+                      label: t("sessions.deviceModel"),
+                      icon: null,
+                      value: [session.deviceBrand, session.deviceModel].filter(Boolean).join(" ")
+                  }
+              ]
+            : []),
+        { label: t("filters.dims.language"), icon: null, value: session.language },
         {
             label: t("filters.dims.referrer"),
             icon: null,
-            value: session.referrerSource ?? session.referrerKind,
+            value: session.referrerSource ?? <RowLabel dimension="channel" value={session.referrerKind} />,
             title: session.referrerSource ?? undefined
         },
         ...(session.campaign ? [{ label: t("filters.dims.campaign"), icon: null, value: session.campaign }] : []),
@@ -692,6 +741,9 @@ function ProfileInfo({
             ? [{ label: t("sessions.linked"), icon: null, value: grouped(session.linkedSessions) }]
             : [])
     ];
+    // A fact the visit never carried (the edge log knows no screen, a session with no
+    // visitor id) is left out, not shown as a dash.
+    const facts = known.filter((fact) => fact.value !== null && fact.value !== "");
     return (
         <div className="flex flex-col gap-3">
             <dl className="grid grid-cols-1 gap-x-4 gap-y-3 text-sm min-[420px]:grid-cols-2 sm:grid-cols-3">
@@ -706,6 +758,17 @@ function ProfileInfo({
                 ))}
             </dl>
             <div className="flex flex-wrap items-center gap-2">
+                {session.visitorId ? (
+                    <Button asChild size="sm" variant="secondary">
+                        <Link
+                            href={`/analytics/visitors/${session.visitorId}?scope=${scope}&id=${encodeURIComponent(siteId)}`}
+                            prefetch={false}
+                        >
+                            <UserRound className="size-3.5" aria-hidden />
+                            {t("visitors.openProfile")}
+                        </Link>
+                    </Button>
+                ) : null}
                 {session.distinctId ? (
                     <Button size="sm" variant="secondary" onClick={() => onNarrow("distinctId", session.distinctId!)}>
                         <Fingerprint className="size-3.5" />

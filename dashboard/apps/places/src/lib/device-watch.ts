@@ -52,6 +52,7 @@ import { devicesReadBy } from "./automation-kinds";
 import { prismaAutomationStore } from "./automation-store";
 import * as accounts from "./device-accounts";
 import * as handover from "./device-handover";
+import { accountHolds } from "./account-holds";
 import { deviceConnection } from "./device-connections";
 
 const SECOND = 1000;
@@ -66,6 +67,20 @@ export const MAX_BACKOFF_MS = 5 * 60 * SECOND;
 export const UNWATCHED_FACTOR = 2;
 /** When an account is read again after a command, counted from the command. */
 export const FOLLOW_UP_MS: readonly number[] = [2 * SECOND, 6 * SECOND, 15 * SECOND];
+/** After a door is opened or unlocked, for as long as a lock's auto-lock may
+ *  take to turn the bolt back on its own: it is no longer moving at the first
+ *  read, and is locked again a minute later with nothing to say so. */
+export const UNLOCK_FOLLOW_UP_MS: readonly number[] = [
+    2 * SECOND,
+    6 * SECOND,
+    15 * SECOND,
+    30 * SECOND,
+    45 * SECOND,
+    60 * SECOND,
+    90 * SECOND,
+    120 * SECOND,
+    180 * SECOND
+];
 /** How often the coordinator looks for installs that gained or lost accounts. */
 export const DISCOVER_MS = 5 * 60 * SECOND;
 
@@ -112,7 +127,8 @@ export function backoff(interval: number, failures: number): number {
  * anything last read the account, `failures` is the coordinator's own count.
  * `followUps` is when each account is next to be read again after a command:
  * that read is due at its time however recently the account was read, and is
- * held back only by a failing account's backoff.
+ * held back only by a failing account's backoff. `holds` is when an account
+ * whose maker said to wait is read again, in place of all of those until then.
  */
 export function dueAccounts(
     list: readonly Pick<accounts.DeviceAccountView, "id" | "connection" | "lastSyncedAt">[],
@@ -124,6 +140,7 @@ export function dueAccounts(
         /** Accounts read at the watched pace whether or not a screen is open:
          *  the ones an automation is waiting on. */
         eager?: ReadonlySet<string> | "all";
+        holds?: ReadonlyMap<string, number>;
     } = {}
 ): { due: string[]; nextInMs: number } {
     const anyWatched = options.watched ?? true;
@@ -145,6 +162,9 @@ export function dueAccounts(
             const held = failed ? backoff(interval, failed.count) - (now - failed.at) : 0;
             wait = Math.min(wait, Math.max(followUp - now, held));
         }
+        // Over once anything has read the account since it ran out.
+        const hold = options.holds?.get(account.id);
+        if (hold !== undefined && last < hold) wait = hold - now;
         if (wait <= 0) {
             due.push(account.id);
             nextInMs = Math.min(nextInMs, interval);
@@ -289,6 +309,8 @@ interface FollowUp {
     /** The devices commanded, read after each pass to see whether they have
      *  stopped moving. */
     devices: Set<string>;
+    /** Opened or unlocked: followed until locked again, not only until still. */
+    untilLocked: boolean;
 }
 
 interface Watch {
@@ -360,6 +382,7 @@ async function settleFollowUps(
         for (const deviceId of followUp.devices) {
             const device = await devices.getDevice(installedAppId, deviceId).catch(() => null);
             if (device?.state === "moving") moving = true;
+            if (followUp.untilLocked && device && device.state !== "locked") moving = true;
         }
         if (!moving || followUp.times.length === 0) watch.followUps.delete(id);
     }
@@ -386,7 +409,12 @@ async function tick(installedAppId: string, watch: Watch): Promise<void> {
         const known = new Set(list.map((account) => account.id));
         for (const id of watch.followUps.keys()) if (!known.has(id)) watch.followUps.delete(id);
         const eager = await automationAccounts(installedAppId);
-        const options = { watched: watch.viewers > 0, followUps: nextFollowUps(watch), eager };
+        const options = {
+            watched: watch.viewers > 0,
+            followUps: nextFollowUps(watch),
+            eager,
+            holds: accountHolds()
+        };
         const plan = dueAccounts(list, watch.failures, Date.now(), options);
         if (plan.due.length > 0) {
             const since = new Map(
@@ -414,7 +442,8 @@ async function tick(installedAppId: string, watch: Watch): Promise<void> {
             nextInMs = dueAccounts(after, watch.failures, Date.now(), {
                 watched: watch.viewers > 0,
                 followUps: nextFollowUps(watch),
-                eager
+                eager,
+                holds: accountHolds()
             }).nextInMs;
         } else {
             nextInMs = plan.nextInMs;
@@ -536,19 +565,23 @@ export function watchDevices(installedAppId: string): () => void {
 export function requestFollowUps(
     installedAppId: string,
     accountId: string,
-    deviceId: string
+    deviceId: string,
+    options: { untilLocked?: boolean } = {}
 ): void {
     const watch = watchFor(installedAppId);
     const now = Date.now();
     const current = watch.followUps.get(accountId);
     const devices = new Set(current?.devices ?? []);
     devices.add(deviceId);
+    const untilLocked = options.untilLocked === true || current?.untilLocked === true;
+    const steps = untilLocked ? UNLOCK_FOLLOW_UP_MS : FOLLOW_UP_MS;
     watch.followUps.set(accountId, {
-        times: FOLLOW_UP_MS.map((ms) => now + ms),
+        times: steps.map((ms) => now + ms),
         since: now,
-        devices
+        devices,
+        untilLocked
     });
-    schedule(installedAppId, watch, FOLLOW_UP_MS[0]!);
+    schedule(installedAppId, watch, steps[0]!);
 }
 
 interface Coordinator {

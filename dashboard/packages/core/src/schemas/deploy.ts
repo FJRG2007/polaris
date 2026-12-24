@@ -132,7 +132,10 @@ export const WAF_SCOPE_TYPES = [
     "server",
     "project",
     "environment",
-    "application"
+    "application",
+    // A hostname that is not hosted on Polaris but fronted by it (ProtectedSite). A leaf like
+    // an application: it inherits the instance rules and nothing else.
+    "site"
 ] as const;
 export type WafScopeType = (typeof WAF_SCOPE_TYPES)[number];
 
@@ -154,7 +157,8 @@ export const WAF_SCOPE_ORDER: Readonly<Record<WafScopeType, number>> = {
     server: 2,
     project: 3,
     environment: 4,
-    application: 5
+    application: 5,
+    site: 5
 };
 
 /** Max entries per list, so one rule can never bloat the generated edge config. */

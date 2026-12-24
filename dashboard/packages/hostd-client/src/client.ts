@@ -377,7 +377,7 @@ export class HostdClient {
      * with the daemon's sentence.
      */
     public async setNetworkLegs(
-        legs: ReadonlyArray<{ vlan: number; address: string; prefix: number }>
+        legs: ReadonlyArray<{ vlan: number; address: string; prefix: number; portal?: boolean }>
     ): Promise<HostdLegsReport | { update: true }> {
         const response = await this.call("POST", "/v1/host/legs", JSON.stringify({ legs }));
         if (response.status === 404 || response.status === 501) return { update: true };
@@ -1111,7 +1111,8 @@ function isHealth(value: unknown): value is HostdHealth {
 export interface HostdLegsReport {
     parent: string;
     mac: string | null;
-    legs: Array<{ vlan: number; name: string; address: string; prefix: number }>;
+    /** `ipv6`: link-local IPv6 is on, which Matter needs. Absent from an older daemon. */
+    legs: Array<{ vlan: number; name: string; address: string; prefix: number; ipv6?: boolean }>;
 }
 
 /** One UPS a host daemon found on its USB bus. */

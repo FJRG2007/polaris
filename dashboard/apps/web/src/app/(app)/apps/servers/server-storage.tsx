@@ -341,11 +341,22 @@ export function ServerStorage() {
                                                     )}
                                                 </span>
                                                 <span className="text-muted-foreground block truncate text-xs">
-                                                    {volume.owner
-                                                        ? t("storage.belongsTo", {
-                                                              owner: volume.owner
+                                                    {volume.kind === "polaris"
+                                                        ? t("storage.partOfPolaris", {
+                                                              part: t(
+                                                                  `storage.parts.${volume.part ?? "other"}`
+                                                              )
                                                           })
-                                                        : volume.description
+                                                        : volume.owner && volume.service
+                                                          ? t("storage.belongsToService", {
+                                                                owner: volume.owner,
+                                                                service: volume.service
+                                                            })
+                                                          : volume.owner
+                                                            ? t("storage.belongsTo", {
+                                                                  owner: volume.owner
+                                                              })
+                                                            : volume.description
                                                           ? t("storage.gone", {
                                                                 what: volume.description
                                                             })
@@ -386,6 +397,14 @@ export function ServerStorage() {
                                                 {!volume.inUse && !volume.owner ? (
                                                     <span className="text-muted-foreground block text-xs">
                                                         {volume.reason}
+                                                        {volume.kind === "unknown"
+                                                            ? ` ${t("storage.unknownHint")}`
+                                                            : ""}
+                                                    </span>
+                                                ) : null}
+                                                {volume.kind === "polaris" ? (
+                                                    <span className="text-muted-foreground block text-xs">
+                                                        {t("storage.kept")}
                                                     </span>
                                                 ) : null}
                                             </td>

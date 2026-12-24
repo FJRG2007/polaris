@@ -93,7 +93,7 @@ vi.mock("@polaris/db", () => ({
     }
 }));
 
-import * as geo from "@/lib/analytics-geoip";
+import * as geo from "@/lib/ip-location";
 import { backfillVisitCountries } from "@/lib/analytics-geo-backfill";
 
 const DAY = 86_400_000;
@@ -127,12 +127,12 @@ describe("the geo database", () => {
 
     it("places nobody before a copy has arrived, and starts fetching it", async () => {
         fetchMock.mockResolvedValue(new Response(database(["8.8.8.8=US"])));
-        expect(geo.countryForIp("8.8.8.8")).toBeNull();
+        expect(geo.countryOf("8.8.8.8")).toBeNull();
         await geo.ensureGeoDatabase();
-        expect(geo.countryForIp("8.8.8.8")).toBe("US");
-        expect(geo.countryForIp("10.0.0.1")).toBeNull();
-        expect(geo.countryForIp("boom")).toBeNull();
-        expect(geo.countryForIp(null)).toBeNull();
+        expect(geo.countryOf("8.8.8.8")).toBe("US");
+        expect(geo.countryOf("10.0.0.1")).toBeNull();
+        expect(geo.countryOf("boom")).toBeNull();
+        expect(geo.countryOf(null)).toBeNull();
     });
 
     it("falls back to last month's file early in a month, and keeps it on disk", async () => {
@@ -141,7 +141,7 @@ describe("the geo database", () => {
             .mockResolvedValueOnce(new Response(database(["1.1.1.1=AU"])));
         await geo.ensureGeoDatabase();
         expect(fetchMock).toHaveBeenCalledTimes(2);
-        expect(geo.countryForIp("1.1.1.1")).toBe("AU");
+        expect(geo.countryOf("1.1.1.1")).toBe("AU");
         const file = join(dataDir, "geo", "dbip-country-lite.mmdb");
         expect(readFileSync(file, "utf8")).toContain("1.1.1.1=AU");
         // No temp file left beside it.
@@ -152,7 +152,7 @@ describe("the geo database", () => {
         fetchMock.mockReset();
         await geo.ensureGeoDatabase();
         expect(fetchMock).not.toHaveBeenCalled();
-        expect(geo.countryForIp("1.1.1.1")).toBe("AU");
+        expect(geo.countryOf("1.1.1.1")).toBe("AU");
     });
 
     it("never swaps in something that is not a database, and waits before trying again", async () => {
@@ -170,7 +170,7 @@ describe("the geo database", () => {
         await geo.ensureGeoDatabase();
         expect(fetchMock).toHaveBeenCalledTimes(1);
         expect(readFileSync(file, "utf8")).toBe(good);
-        expect(geo.countryForIp("2.2.2.2")).toBe("FR");
+        expect(geo.countryOf("2.2.2.2")).toBe("FR");
 
         // And the next try waits an hour instead of hammering the server.
         await geo.ensureGeoDatabase();
@@ -189,7 +189,7 @@ describe("the geo database", () => {
         release(new Response(database(["9.9.9.9=CH"])));
         await Promise.all(waits);
         expect(fetchMock).toHaveBeenCalledTimes(1);
-        expect(geo.countryForIp("9.9.9.9")).toBe("CH");
+        expect(geo.countryOf("9.9.9.9")).toBe("CH");
     });
 });
 

@@ -9,6 +9,7 @@
 import { useState } from "react";
 import * as ui from "@polaris/ui";
 import { Field } from "../router-field";
+import { DurationField, durationText } from "./duration-field";
 import * as actions from "./portal-actions";
 import { useConfirm } from "@/components/confirm-dialog";
 import { useVpnRead } from "@/app/(app)/vpn/use-vpn-read";
@@ -20,23 +21,12 @@ import { formatCode, takesRegistration, takesVouchers, voucherBatchSchema, type 
 type Tab = "vouchers" | "sessions" | "guests";
 type Translate = ReturnType<typeof useTranslations>;
 
-const TIME_LIMITS = [null, 30, 60, 120, 240, 480, 1440, 4320, 10080];
+const TIME_LIMITS = [30, 60, 120, 240, 480, 1440, 4320, 10080];
 const DATA_LIMITS = [null, 100, 500, 1024, 5120, 10240];
-const VALIDITY = [1, 3, 7, 14, 30, 90];
+/** Days a code stays valid, as the minutes the duration field counts in. */
+const VALIDITY = [1, 3, 7, 14, 30, 90].map((days) => days * 1440);
 
-/** `90` as "1 h 30 min": the same units in every list. */
-export function durationLabel(minutes: number, t: Translate): string {
-    const days = Math.floor(minutes / 1440);
-    const hours = Math.floor((minutes % 1440) / 60);
-    const rest = minutes % 60;
-    return [
-        days ? t("portal.units.d", { n: days }) : "",
-        hours ? t("portal.units.h", { n: hours }) : "",
-        rest || (!days && !hours) ? t("portal.units.m", { n: rest }) : ""
-    ]
-        .filter(Boolean)
-        .join(" ");
-}
+export const durationLabel = durationText;
 
 function dataLabel(megabytes: number, t: Translate): string {
     return megabytes >= 1024
@@ -89,12 +79,15 @@ export function PortalDialog({
     networkId,
     networkName,
     mode,
+    firstTab,
     onClose
 }: {
     routerId: string;
     networkId: string;
     networkName: string;
     mode: PortalMode;
+    /** The tab it opens on; the first one it has when that one does not exist. */
+    firstTab?: Tab;
     onClose: () => void;
 }) {
     const t = useTranslations("router");
@@ -110,12 +103,19 @@ export function PortalDialog({
         "sessions",
         ...(takesRegistration({ mode }) ? (["guests"] as const) : [])
     ];
-    const [tab, setTab] = useState<Tab>(tabs[0]!);
+    const [tab, setTab] = useState<Tab>(firstTab && tabs.includes(firstTab) ? firstTab : tabs[0]!);
     const [count, setCount] = useState("10");
     const [minutes, setMinutes] = useState<number | null>(null);
     const [megabytes, setMegabytes] = useState<number | null>(null);
-    const [days, setDays] = useState(7);
+    const [validity, setValidity] = useState(7 * 1440);
     const [label, setLabel] = useState("");
+    // When the codes start working, as typed (this browser's time zone); empty is at once.
+    const [startsAt, setStartsAt] = useState("");
+    const sources = useVpnRead(
+        "router:portal:slot-sources",
+        () => actions.slotSourcesAction(),
+        t("errors.generic")
+    );
     const [busy, setBusy] = useState(false);
     const [notice, setNotice] = useState<string | null>(null);
     const [fresh, setFresh] = useState<VoucherView[]>([]);
@@ -125,7 +125,8 @@ export function PortalDialog({
         count: Number(count.replace(/\D/g, "")) || 0,
         limitMinutes: minutes,
         limitMegabytes: megabytes,
-        validDays: days,
+        validDays: Math.ceil(validity / 1440),
+        startsAt: startsAt ? new Date(startsAt).toISOString() : null,
         label
     });
 
@@ -155,12 +156,27 @@ export function PortalDialog({
         }
     }
 
+    async function issueFrom(source: string) {
+        if (busy) return;
+        setBusy(true);
+        setNotice(null);
+        try {
+            const answer = await actions.issueSlotVouchersAction({ ...ref, source });
+            if (answer.error !== undefined) return setNotice(answer.error);
+            setFresh(answer.vouchers);
+            setNotice(t("portal.slotsMade", { count: answer.vouchers.length }));
+            read.reload();
+        } finally {
+            setBusy(false);
+        }
+    }
+
     async function ask(title: string, description: string, label: string): Promise<boolean> {
         return confirm({ title, description, confirmLabel: label, danger: true });
     }
 
     const data = read.data;
-    const statusTone = { unused: "success", used: "primary", expired: "neutral", revoked: "danger" } as const;
+    const statusTone = { scheduled: "neutral", unused: "success", used: "primary", expired: "neutral", revoked: "danger" } as const;
 
     return (
         <ui.Dialog open onOpenChange={(open) => !open && onClose()}>
@@ -169,241 +185,271 @@ export function PortalDialog({
                     <ui.DialogTitle>{t("portal.title", { name: networkName })}</ui.DialogTitle>
                     <ui.DialogDescription>{t("portal.body")}</ui.DialogDescription>
                 </ui.DialogHeader>
-                <div className="flex min-w-0 flex-wrap items-center gap-1">
-                    {tabs.map((one) => (
+                <div className="flex min-w-0 flex-col gap-4">
+                    <div className="flex min-w-0 flex-wrap items-center gap-1">
+                        {tabs.map((one) => (
+                            <ui.Button
+                                key={one}
+                                type="button"
+                                size="sm"
+                                variant={tab === one ? "secondary" : "ghost"}
+                                aria-pressed={tab === one}
+                                onClick={() => setTab(one)}
+                            >
+                                {one === "vouchers" ? <Ticket aria-hidden /> : one === "sessions" ? <Wifi aria-hidden /> : <Users aria-hidden />}
+                                {t(`portal.tabs.${one}`)}
+                            </ui.Button>
+                        ))}
                         <ui.Button
-                            key={one}
                             type="button"
                             size="sm"
-                            variant={tab === one ? "secondary" : "ghost"}
-                            aria-pressed={tab === one}
-                            onClick={() => setTab(one)}
+                            variant="ghost"
+                            className="ms-auto"
+                            onClick={() => read.reload()}
                         >
-                            {one === "vouchers" ? <Ticket aria-hidden /> : one === "sessions" ? <Wifi aria-hidden /> : <Users aria-hidden />}
-                            {t(`portal.tabs.${one}`)}
+                            <RefreshCw aria-hidden />
+                            {t("refresh")}
                         </ui.Button>
-                    ))}
-                    <ui.Button
-                        type="button"
-                        size="sm"
-                        variant="ghost"
-                        className="ms-auto"
-                        onClick={() => read.reload()}
-                    >
-                        <RefreshCw aria-hidden />
-                        {t("refresh")}
-                    </ui.Button>
-                </div>
-                {notice ? <p role="alert" className="text-xs text-danger">{notice}</p> : null}
-                {read.error ? <p role="alert" className="text-xs text-danger">{read.error}</p> : null}
-
-                {tab === "vouchers" ? (
-                    <div className="flex min-w-0 flex-col gap-3">
-                        <form
-                            className="grid min-w-0 grid-cols-1 gap-3 rounded-md border border-border bg-background p-3 sm:grid-cols-3"
-                            onSubmit={(event) => {
-                                event.preventDefault();
-                                void issue();
-                            }}
-                        >
-                            <Field id="vc-count" label={`${t("portal.count")} *`}>
-                                <ui.Input
-                                    id="vc-count"
-                                    inputMode="numeric"
-                                    value={count}
-                                    onChange={(event) => setCount(event.target.value)}
-                                />
-                            </Field>
-                            <Field id="vc-time" label={t("portal.timeLimit")}>
-                                <ui.Select
-                                    id="vc-time"
-                                    aria-label={t("portal.timeLimit")}
-                                    value={String(minutes)}
-                                    onValueChange={(next) => setMinutes(next === "null" ? null : Number(next))}
-                                    options={TIME_LIMITS.map((one) => ({
-                                        value: String(one),
-                                        label: one === null ? t("portal.noLimit") : durationLabel(one, t)
-                                    }))}
-                                />
-                            </Field>
-                            <Field id="vc-data" label={t("portal.dataLimit")}>
-                                <ui.Select
-                                    id="vc-data"
-                                    aria-label={t("portal.dataLimit")}
-                                    value={String(megabytes)}
-                                    onValueChange={(next) => setMegabytes(next === "null" ? null : Number(next))}
-                                    options={DATA_LIMITS.map((one) => ({
-                                        value: String(one),
-                                        label: one === null ? t("portal.noLimit") : dataLabel(one, t)
-                                    }))}
-                                />
-                            </Field>
-                            <Field id="vc-days" label={t("portal.validFor")} hint={t("portal.validForHint")}>
-                                <ui.Select
-                                    id="vc-days"
-                                    aria-label={t("portal.validFor")}
-                                    value={String(days)}
-                                    onValueChange={(next) => setDays(Number(next) || 7)}
-                                    options={VALIDITY.map((one) => ({
-                                        value: String(one),
-                                        label: durationLabel(one * 1440, t)
-                                    }))}
-                                />
-                            </Field>
-                            <Field id="vc-label" label={t("portal.label")} hint={t("portal.labelHint")}>
-                                <ui.Input
-                                    id="vc-label"
-                                    maxLength={40}
-                                    value={label}
-                                    onChange={(event) => setLabel(event.target.value)}
-                                />
-                            </Field>
-                            <div className="flex items-end">
-                                <ui.Button type="submit" size="sm" aria-disabled={!batch.success || busy}>
-                                    <Plus aria-hidden />
-                                    {t("portal.issue")}
-                                </ui.Button>
-                            </div>
-                        </form>
-                        {fresh.length > 0 ? (
-                            <div className="flex min-w-0 flex-wrap items-center gap-2 rounded-md border border-border p-2 text-sm">
-                                <span className="min-w-0 flex-1">{t("portal.issued", { count: fresh.length })}</span>
-                                <ui.Button
-                                    type="button"
-                                    size="sm"
-                                    onClick={() => {
-                                        if (!printVouchers(fresh, networkName, t)) setNotice(t("portal.popup"));
-                                    }}
-                                >
-                                    <Printer aria-hidden />
-                                    {t("portal.print")}
-                                </ui.Button>
-                            </div>
-                        ) : null}
-                        {data === null ? (
-                            <ui.Skeleton className="h-16 w-full" />
-                        ) : data.vouchers.length === 0 ? (
-                            <p className="text-sm text-muted-foreground">{t("portal.noVouchers")}</p>
-                        ) : (
-                            <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border">
-                                {data.vouchers.map((one) => (
-                                    <li key={one.id} className="flex min-w-0 flex-wrap items-center gap-2 p-2 text-sm">
-                                        <span className="font-mono text-xs">{formatCode(one.code)}</span>
-                                        <ui.CopyButton value={one.code} label={t("portal.code")} />
-                                        <ui.Badge variant={statusTone[one.status]}>{t(`portal.status.${one.status}`)}</ui.Badge>
-                                        <span className="min-w-0 truncate text-xs text-muted-foreground">
-                                            {[
-                                                one.label,
-                                                one.limitMinutes ? durationLabel(one.limitMinutes, t) : "",
-                                                one.limitMegabytes ? dataLabel(one.limitMegabytes, t) : "",
-                                                t("portal.validUntil", { date: new Date(one.expiresAt).toLocaleDateString() })
-                                            ]
-                                                .filter(Boolean)
-                                                .join(" - ")}
-                                        </span>
-                                        {one.status === "unused" || one.status === "used" ? (
-                                            <ui.Button
-                                                type="button"
-                                                size="sm"
-                                                variant="ghost"
-                                                className="ms-auto"
-                                                onClick={async () => {
-                                                    if (!(await ask(t("portal.revokeVoucherTitle"), t("portal.revokeVoucherBody"), t("portal.revoke")))) return;
-                                                    void run(() => actions.revokeVoucherAction({ id: one.id }));
-                                                }}
-                                            >
-                                                <Ban aria-hidden />
-                                                {t("portal.revoke")}
-                                            </ui.Button>
-                                        ) : null}
-                                    </li>
-                                ))}
-                            </ul>
-                        )}
                     </div>
-                ) : null}
+                    {notice ? <p role="alert" className="text-xs text-danger">{notice}</p> : null}
+                    {read.error ? <p role="alert" className="text-xs text-danger">{read.error}</p> : null}
 
-                {tab === "sessions" ? (
-                    data === null ? (
-                        <ui.Skeleton className="h-16 w-full" />
-                    ) : data.sessions === null ? (
-                        <p className="text-sm text-muted-foreground">{t("portal.sessionsUnreachable")}</p>
-                    ) : data.sessions.length === 0 ? (
-                        <p className="text-sm text-muted-foreground">{t("portal.noSessions")}</p>
-                    ) : (
-                        <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border">
-                            {data.sessions.map((one) => (
-                                <li key={one.id} className="flex min-w-0 flex-wrap items-center gap-2 p-2 text-sm">
-                                    <span className="min-w-0 truncate font-mono text-xs" title={one.address}>{one.address}</span>
-                                    <span className="min-w-0 truncate font-mono text-xs text-muted-foreground" title={one.mac}>{one.mac}</span>
-                                    <span className="text-xs text-muted-foreground">
-                                        {one.uptime} - {bytesLabel(one.bytesIn + one.bytesOut)}
-                                    </span>
+                    {tab === "vouchers" ? (
+                        <div className="flex min-w-0 flex-col gap-3">
+                            <form
+                                className="grid min-w-0 grid-cols-1 gap-4 rounded-md border border-border bg-background p-4 sm:grid-cols-3"
+                                onSubmit={(event) => {
+                                    event.preventDefault();
+                                    void issue();
+                                }}
+                            >
+                                <Field id="vc-count" label={`${t("portal.count")} *`}>
+                                    <ui.Input
+                                        id="vc-count"
+                                        inputMode="numeric"
+                                        value={count}
+                                        onChange={(event) => setCount(event.target.value)}
+                                    />
+                                </Field>
+                                <DurationField
+                                    id="vc-time"
+                                    label={t("portal.timeLimit")}
+                                    error={minutes !== null && minutes < 1 ? t("portal.errors.badLength") : null}
+                                    value={minutes}
+                                    presets={TIME_LIMITS}
+                                    allowNone
+                                    onChange={setMinutes}
+                                />
+                                <Field id="vc-data" label={t("portal.dataLimit")}>
+                                    <ui.Select
+                                        id="vc-data"
+                                        aria-label={t("portal.dataLimit")}
+                                        value={String(megabytes)}
+                                        onValueChange={(next) => setMegabytes(next === "null" ? null : Number(next))}
+                                        options={DATA_LIMITS.map((one) => ({
+                                            value: String(one),
+                                            label: one === null ? t("portal.noLimit") : dataLabel(one, t)
+                                        }))}
+                                    />
+                                </Field>
+                                <DurationField
+                                    id="vc-days"
+                                    label={t("portal.validFor")}
+                                    hint={t("portal.validForHint")}
+                                    error={validity < 1440 ? t("portal.errors.badLength") : null}
+                                    value={validity}
+                                    presets={VALIDITY}
+                                    allowNone={false}
+                                    units={["d"]}
+                                    onChange={(next) => setValidity(next ?? 7 * 1440)}
+                                />
+                                <Field id="vc-start" label={t("portal.startsAt")} hint={t("portal.startsAtHint")}>
+                                    <ui.DateInput
+                                        id="vc-start"
+                                        mode="datetime"
+                                        value={startsAt}
+                                        onValueChange={setStartsAt}
+                                        min={new Date(Date.now() - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 16)}
+                                    />
+                                </Field>
+                                <Field id="vc-label" label={t("portal.label")} hint={t("portal.labelHint")}>
+                                    <ui.Input
+                                        id="vc-label"
+                                        maxLength={40}
+                                        value={label}
+                                        onChange={(event) => setLabel(event.target.value)}
+                                    />
+                                </Field>
+                                <div className="flex min-w-0 justify-end sm:col-span-3">
+                                    <ui.Button type="submit" aria-disabled={!batch.success || busy}>
+                                        <Plus aria-hidden />
+                                        {t("portal.issue")}
+                                    </ui.Button>
+                                </div>
+                            </form>
+                            {(sources.data?.sources ?? []).map((one) => (
+                                <div
+                                    key={one.app}
+                                    className="flex min-w-0 flex-wrap items-center gap-2 rounded-md border border-border p-2 text-sm"
+                                >
+                                    <span className="min-w-0 flex-1">{t("portal.slotsFrom", { name: one.name })}</span>
+                                    <ui.Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => void issueFrom(one.app)}>
+                                        <Plus aria-hidden />
+                                        {t("portal.slotsMake")}
+                                    </ui.Button>
+                                </div>
+                            ))}
+                            {fresh.length > 0 ? (
+                                <div className="flex min-w-0 flex-wrap items-center gap-2 rounded-md border border-border p-2 text-sm">
+                                    <span className="min-w-0 flex-1">{t("portal.issued", { count: fresh.length })}</span>
                                     <ui.Button
                                         type="button"
                                         size="sm"
-                                        variant="ghost"
-                                        className="ms-auto"
-                                        onClick={async () => {
-                                            if (!(await ask(t("portal.endSessionTitle"), t("portal.endSessionBody"), t("portal.endSession")))) return;
-                                            void run(() => actions.revokeSessionAction({ ...ref, sessionId: one.id }));
+                                        onClick={() => {
+                                            if (!printVouchers(fresh, networkName, t)) setNotice(t("portal.popup"));
                                         }}
                                     >
-                                        <Ban aria-hidden />
-                                        {t("portal.endSession")}
+                                        <Printer aria-hidden />
+                                        {t("portal.print")}
                                     </ui.Button>
-                                </li>
-                            ))}
-                        </ul>
-                    )
-                ) : null}
+                                </div>
+                            ) : null}
+                            {data === null ? (
+                                <ui.Skeleton className="h-16 w-full" />
+                            ) : data.vouchers.length === 0 ? (
+                                <p className="text-sm text-muted-foreground">{t("portal.noVouchers")}</p>
+                            ) : (
+                                <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border">
+                                    {data.vouchers.map((one) => (
+                                        <li key={one.id} className="flex min-w-0 flex-wrap items-center gap-2 p-2 text-sm">
+                                            <span className="font-mono text-xs">{formatCode(one.code)}</span>
+                                            <ui.CopyButton value={one.code} label={t("portal.code")} />
+                                            <ui.Badge variant={statusTone[one.status]}>{t(`portal.status.${one.status}`)}</ui.Badge>
+                                            <span className="min-w-0 truncate text-xs text-muted-foreground">
+                                                {[
+                                                    one.label,
+                                                    one.limitMinutes ? durationLabel(one.limitMinutes, t) : "",
+                                                    one.limitMegabytes ? dataLabel(one.limitMegabytes, t) : "",
+                                                    one.startsAt ? t("portal.startsOn", { date: new Date(one.startsAt).toLocaleString() }) : "",
+                                                    t("portal.validUntil", { date: new Date(one.expiresAt).toLocaleDateString() })
+                                                ]
+                                                    .filter(Boolean)
+                                                    .join(" - ")}
+                                            </span>
+                                            {one.status === "scheduled" || one.status === "unused" || one.status === "used" ? (
+                                                <ui.Button
+                                                    type="button"
+                                                    size="sm"
+                                                    variant="ghost"
+                                                    className="ms-auto"
+                                                    onClick={async () => {
+                                                        if (!(await ask(t("portal.revokeVoucherTitle"), t("portal.revokeVoucherBody"), t("portal.revoke")))) return;
+                                                        void run(() => actions.revokeVoucherAction({ id: one.id }));
+                                                    }}
+                                                >
+                                                    <Ban aria-hidden />
+                                                    {t("portal.revoke")}
+                                                </ui.Button>
+                                            ) : null}
+                                        </li>
+                                    ))}
+                                </ul>
+                            )}
+                        </div>
+                    ) : null}
 
-                {tab === "guests" ? (
-                    data === null ? (
-                        <ui.Skeleton className="h-16 w-full" />
-                    ) : data.guests.length === 0 ? (
-                        <p className="text-sm text-muted-foreground">{t("portal.noGuests")}</p>
-                    ) : (
-                        <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border">
-                            {data.guests.map((one) => (
-                                <li key={one.id} className="flex min-w-0 flex-wrap items-center gap-2 p-2 text-sm">
-                                    <span className="min-w-0 truncate font-medium" title={one.name}>{one.name}</span>
-                                    <span className="min-w-0 truncate text-xs text-muted-foreground" title={one.contact}>{one.contact}</span>
-                                    <span className="text-xs text-muted-foreground">{new Date(one.createdAt).toLocaleString()}</span>
-                                    {one.revoked ? <ui.Badge variant="danger">{t("portal.status.revoked")}</ui.Badge> : null}
-                                    <div className="ms-auto flex gap-1">
-                                        {!one.revoked ? (
-                                            <ui.Button
-                                                type="button"
-                                                size="sm"
-                                                variant="ghost"
-                                                onClick={async () => {
-                                                    if (!(await ask(t("portal.endGuestTitle"), t("portal.endGuestBody"), t("portal.endGuest")))) return;
-                                                    void run(() => actions.revokeGuestAction({ id: one.id, forget: false }));
-                                                }}
-                                            >
-                                                <Ban aria-hidden />
-                                                {t("portal.endGuest")}
-                                            </ui.Button>
+                    {tab === "sessions" ? (
+                        data === null ? (
+                            <ui.Skeleton className="h-16 w-full" />
+                        ) : data.sessions === null ? (
+                            <p className="text-sm text-muted-foreground">{t("portal.sessionsUnreachable")}</p>
+                        ) : data.sessions.length === 0 ? (
+                            <p className="text-sm text-muted-foreground">{t("portal.noSessions")}</p>
+                        ) : (
+                            <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border">
+                                {data.sessions.map((one) => (
+                                    <li key={one.id} className="flex min-w-0 flex-wrap items-center gap-2 p-2 text-sm">
+                                        {one.who ? (
+                                            <span className="min-w-0 truncate font-medium" title={one.who}>
+                                                {one.who}
+                                            </span>
                                         ) : null}
+                                        {one.account ? <ui.Badge variant="primary">{t("portal.account")}</ui.Badge> : null}
+                                        <span className="min-w-0 truncate font-mono text-xs" title={one.address}>{one.address}</span>
+                                        <span className="min-w-0 truncate font-mono text-xs text-muted-foreground" title={one.mac}>{one.mac}</span>
+                                        <span className="text-xs text-muted-foreground">
+                                            {one.uptime} - {bytesLabel(one.bytesIn + one.bytesOut)}
+                                        </span>
                                         <ui.Button
                                             type="button"
                                             size="sm"
                                             variant="ghost"
+                                            className="ms-auto"
                                             onClick={async () => {
-                                                if (!(await ask(t("portal.deleteGuestTitle"), t("portal.deleteGuestBody"), t("portal.deleteGuest")))) return;
-                                                void run(() => actions.revokeGuestAction({ id: one.id, forget: true }));
+                                                if (!(await ask(t("portal.endSessionTitle"), t("portal.endSessionBody"), t("portal.endSession")))) return;
+                                                void run(() => actions.revokeSessionAction({ ...ref, sessionId: one.id }));
                                             }}
                                         >
-                                            <Trash2 aria-hidden />
-                                            {t("portal.deleteGuest")}
+                                            <Ban aria-hidden />
+                                            {t("portal.endSession")}
                                         </ui.Button>
-                                    </div>
-                                </li>
-                            ))}
-                        </ul>
-                    )
-                ) : null}
+                                    </li>
+                                ))}
+                            </ul>
+                        )
+                    ) : null}
+
+                    {tab === "guests" ? (
+                        data === null ? (
+                            <ui.Skeleton className="h-16 w-full" />
+                        ) : data.guests.length === 0 ? (
+                            <p className="text-sm text-muted-foreground">{t("portal.noGuests")}</p>
+                        ) : (
+                            <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border">
+                                {data.guests.map((one) => (
+                                    <li key={one.id} className="flex min-w-0 flex-wrap items-center gap-2 p-2 text-sm">
+                                        <span className="min-w-0 truncate font-medium" title={one.name}>{one.name}</span>
+                                        <span className="min-w-0 truncate text-xs text-muted-foreground" title={one.contact}>{one.contact}</span>
+                                        {one.account ? <ui.Badge variant="primary">{t("portal.account")}</ui.Badge> : null}
+                                        <span className="text-xs text-muted-foreground">{new Date(one.createdAt).toLocaleString()}</span>
+                                        {one.expiresAt === null ? (
+                                            <span className="text-xs text-muted-foreground">{t("portal.noEnd")}</span>
+                                        ) : null}
+                                        {one.revoked ? <ui.Badge variant="danger">{t("portal.status.revoked")}</ui.Badge> : null}
+                                        <div className="ms-auto flex gap-1">
+                                            {!one.revoked ? (
+                                                <ui.Button
+                                                    type="button"
+                                                    size="sm"
+                                                    variant="ghost"
+                                                    onClick={async () => {
+                                                        if (!(await ask(t("portal.endGuestTitle"), t("portal.endGuestBody"), t("portal.endGuest")))) return;
+                                                        void run(() => actions.revokeGuestAction({ id: one.id, forget: false }));
+                                                    }}
+                                                >
+                                                    <Ban aria-hidden />
+                                                    {t("portal.endGuest")}
+                                                </ui.Button>
+                                            ) : null}
+                                            <ui.Button
+                                                type="button"
+                                                size="sm"
+                                                variant="ghost"
+                                                onClick={async () => {
+                                                    if (!(await ask(t("portal.deleteGuestTitle"), t("portal.deleteGuestBody"), t("portal.deleteGuest")))) return;
+                                                    void run(() => actions.revokeGuestAction({ id: one.id, forget: true }));
+                                                }}
+                                            >
+                                                <Trash2 aria-hidden />
+                                                {t("portal.deleteGuest")}
+                                            </ui.Button>
+                                        </div>
+                                    </li>
+                                ))}
+                            </ul>
+                        )
+                    ) : null}
+                </div>
                 {confirmElement}
                 <ui.DialogFooter>
                     <ui.Button type="button" variant="ghost" size="sm" onClick={onClose}>

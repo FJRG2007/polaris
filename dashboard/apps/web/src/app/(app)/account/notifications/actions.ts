@@ -60,41 +60,42 @@ import {
 import { openShelfFor } from "@/lib/workspace-scope";
 import { reachableApps } from "@/lib/app-access";
 import { entryText } from "@/lib/apps/runtime-catalog-schema";
-import { declaredNotificationSettings } from "@/lib/apps/app-notification-settings";
-import { saveAppNotificationSetting } from "@/lib/notifications/app-settings";
+import { MESSAGE_ROWS } from "@/lib/chat/in-game-choice";
+import { declaredNotificationChannels } from "@/lib/apps/app-notification-channels";
+import { saveAppNotificationChannel } from "@/lib/notifications/app-channels";
 
 /**
- * Save one of the choices an installed app declares for its notification card.
- * Saved on the account, so it holds on every device.
+ * Save which message rows an installed app's delivery channel is on for. Saved
+ * on the account, so it holds on every device.
  */
-export async function setAppNotificationSettingAction(
+export async function setAppNotificationChannelAction(
     appId: unknown,
-    settingId: unknown,
-    value: unknown
-): Promise<{ value?: string; error?: string }> {
+    channelId: unknown,
+    rows: unknown
+): Promise<{ error?: string }> {
     const user = await requireUser();
     const t = await getTranslations("accountNotifications");
     const parsed = z
         .object({
             appId: z.string().max(48),
-            settingId: z.string().max(40),
-            value: z.string().max(32)
+            channelId: z.string().max(40),
+            rows: z.array(z.enum(MESSAGE_ROWS)).max(MESSAGE_ROWS.length)
         })
-        .safeParse({ appId, settingId, value });
+        .safeParse({ appId, channelId, rows });
     if (!parsed.success) return { error: t("errors.notSaved") };
     const reachable = new Set((await reachableApps(accessFor(user))).map((app) => app.id));
-    const saved = await saveAppNotificationSetting(
+    const saved = await saveAppNotificationChannel(
         user.id,
         reachable,
         parsed.data.appId,
-        parsed.data.settingId,
-        parsed.data.value
+        parsed.data.channelId,
+        parsed.data.rows
     );
-    if (saved.ok) return { value: parsed.data.value };
+    if (saved.ok) return {};
     if (saved.refusal === "unavailable") {
-        // Said in the app's own words, the same sentence the card shows in its place.
-        const words = declaredNotificationSettings(parsed.data.appId).find(
-            (one) => one.id === parsed.data.settingId
+        // Said in the app's own words, the same sentence the row shows in its place.
+        const words = declaredNotificationChannels(parsed.data.appId).find(
+            (one) => one.id === parsed.data.channelId
         );
         const message = words?.unavailable
             ? entryText(words.unavailable.message, await getLocale())

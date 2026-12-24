@@ -7,9 +7,9 @@ mod tests;
 use std::path::{Path, PathBuf};
 
 use ::local_control::protocol::{
-    Direction as ControlDirection, DirectionParams, FileOpenParams, PageQueryParams, QueryParams,
-    ResizeParams, TabActivateParams, TabActivationMode, TabCreateParams, TabTarget, TabType,
-    TargetSelector, TextParams,
+    Direction as ControlDirection, DirectionParams, FileOpenParams, KeysParams, PageQueryParams,
+    QueryParams, ResizeParams, TabActivateParams, TabActivationMode, TabCreateParams, TabTarget,
+    TabType, TargetSelector, TextParams,
 };
 use ::local_control::{ActionKind, ControlError, ErrorCode, InstanceId};
 #[cfg(feature = "local_fs")]
@@ -109,6 +109,7 @@ pub(crate) fn handle(
         ActionKind::SessionReopenClosed => session_reopen_closed(instance_id, target, ctx),
         ActionKind::InputInsert => input_text(instance_id, action, params, target, false, ctx),
         ActionKind::InputReplace => input_text(instance_id, action, params, target, true, ctx),
+        ActionKind::InputKeys => input_keys(instance_id, action, params, target, ctx),
         ActionKind::SurfaceSettingsOpen => surface_settings_open(instance_id, params, target, ctx),
         ActionKind::SurfaceCommandPaletteOpen => surface_palette_open(
             instance_id,
@@ -629,6 +630,41 @@ fn input_text(
             }
         });
     });
+    Ok(ack(instance_id, action_kind))
+}
+
+/// Writes keystrokes to the target pane's PTY. An empty write only answers,
+/// which is how the web screen learns that typing is allowed.
+fn input_keys(
+    instance_id: &Option<InstanceId>,
+    action_kind: ActionKind,
+    params: &serde_json::Value,
+    target: &TargetSelector,
+    ctx: &mut ModelContext<LocalControlBridge>,
+) -> Result<serde_json::Value, ControlError> {
+    let bytes = decode_params::<KeysParams>(params)?.bytes()?;
+    let pane_group = target_pane_group(action_kind, target, ctx)?;
+    let pane_id = input_target_pane_id(action_kind, target, &pane_group, ctx)?;
+    let terminal_view = pane_group
+        .read(ctx, |pane_group, ctx| {
+            pane_group.terminal_view_from_pane_id(pane_id, ctx)
+        })
+        .ok_or_else(|| {
+            ControlError::new(
+                ErrorCode::MissingTarget,
+                format!("{} requires a terminal input target", action_kind.as_str()),
+            )
+        })?;
+    if !bytes.is_empty()
+        && !terminal_view.update(ctx, |terminal_view, ctx| {
+            terminal_view.write_relay_keys_to_pty(bytes, ctx)
+        })
+    {
+        return Err(ControlError::new(
+            ErrorCode::TargetStateConflict,
+            "the pane is not taking keys: its shell is starting or an agent is using it",
+        ));
+    }
     Ok(ack(instance_id, action_kind))
 }
 
