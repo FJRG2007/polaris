@@ -526,6 +526,8 @@ export interface RouterContext {
     readonly portalMenus?: boolean;
     /** Where the router keeps files, for the Hotspot's page directory: "" or "flash/". */
     readonly fileRoot?: string;
+    /** The public name a portal's accounts sign in on over HTTPS; null offers none. */
+    readonly signInHost?: string | null;
 }
 
 /** The DHCP option record access points read the controller's address from. */
@@ -631,7 +633,8 @@ export function desiredState(plan: NetworkPlan, context: RouterContext): Desired
             for (const record of portalRecords(
                 { id: network.id, gateway: network.gateway, leg },
                 names.vlanInterface,
-                context.fileRoot ?? ""
+                context.fileRoot ?? "",
+                context.signInHost ?? null
             ))
                 owned.push(record);
         for (const name of network.accessPorts)
