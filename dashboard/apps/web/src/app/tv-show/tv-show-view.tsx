@@ -11,6 +11,7 @@
  */
 
 import { useEffect, useRef, useState } from "react";
+import { clearWindowControls } from "@polaris/ui";
 import { callServerUrl } from "@/app/(app)/chat/call-address";
 import type { ShowCommand, ShowKind, ShowMedia, ShowReport } from "@/lib/tv/show/shows";
 
@@ -110,7 +111,11 @@ export function TvShowView({ words }: { words: Words }) {
     }, [opened]);
 
     return (
-        <main className="fixed inset-0 flex items-center justify-center overflow-hidden bg-black text-white">
+        <main
+            className={clearWindowControls(
+                "fixed inset-0 flex items-center justify-center overflow-hidden bg-black text-white"
+            )}
+        >
             {failed ? (
                 <p className="px-12 text-center text-2xl">{words.failed}</p>
             ) : !opened ? (
@@ -274,7 +279,9 @@ function Playing({ opened, player }: { opened: Opened; player: PlayerRef }) {
             />
             {shown ? (
                 <div className="absolute inset-x-0 bottom-0 flex flex-col gap-2 bg-black/70 px-12 py-8">
-                    <p className="truncate text-2xl" title={opened.title}>{opened.title}</p>
+                    <p className="truncate text-2xl" title={opened.title}>
+                        {opened.title}
+                    </p>
                     {at.duration > 0 ? (
                         <>
                             <div className="h-2 w-full overflow-hidden rounded-full bg-white/25">
