@@ -13,7 +13,7 @@
  * participant wrapped for them alone: sealed with the hybrid post-quantum
  * envelope (`@polaris/chat-crypto/hybrid-envelope`, RFC 9180 HPKE with X-Wing:
  * X25519 + ML-KEM-768) to the recipient's per-call key pair, so a recording of
- * the call's signalling made today stays closed to a quantum computer later.
+ * the call's signaling made today stays closed to a quantum computer later.
  * Version 1 wrapped with ECDH on P-256 and is refused. Somebody joining or
  * leaving makes the leader draw a new one (a new "generation"), so a participant
  * who left never holds the key the call continues under and one who arrived never
