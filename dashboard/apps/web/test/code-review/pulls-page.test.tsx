@@ -12,16 +12,10 @@ import type { AgentRunView } from "@/lib/agents/agent-run-service";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
-const mocks = vi.hoisted(() => ({ list: vi.fn(), resolve: vi.fn() }));
+const mocks = { list: vi.fn(), resolve: vi.fn(), states: vi.fn(), head: vi.fn() };
 vi.mock("next/navigation", () => ({
     usePathname: () => "/polar/code-review/pulls",
     useRouter: () => ({ push: () => undefined, refresh: () => undefined })
-}));
-vi.mock("@/app/(app)/polar/code-review/pulls/actions", () => ({
-    listReviewPullsAction: mocks.list,
-    pausePullAction: vi.fn(),
-    resolveThreadsAction: mocks.resolve,
-    reviewPullAction: vi.fn()
 }));
 vi.mock("@/app/(app)/automations/code-review/actions", () => ({
     cancelRunAction: vi.fn(),
@@ -46,6 +40,8 @@ const pull = (number: number, change: Partial<ReviewPull> = {}): ReviewPull => (
     run: null,
     reviewedSha: null,
     paused: false,
+    openFindings: null,
+    moreFindings: false,
     ...change
 });
 const show = () =>
@@ -54,7 +50,23 @@ const show = () =>
     });
 
 const scrolled = vi.fn();
+/** The page's routes, answered by the mocks. */
+const routes = vi.fn(async (address: string, init?: { body?: string }) => {
+    const url = new URL(address, "http://localhost");
+    const value = url.pathname.endsWith("/list")
+        ? await mocks.list(JSON.parse(url.searchParams.get("q")!))
+        : url.pathname.endsWith("/head")
+          ? await mocks.head()
+          : init?.body
+            ? await mocks.resolve(JSON.parse(init.body))
+            : await mocks.states(address);
+    return new Response(JSON.stringify({ value }));
+});
+const drawn = () => document.querySelectorAll("tbody tr[data-index]");
+
 beforeEach(() => {
+    vi.clearAllMocks();
+    vi.stubGlobal("fetch", routes);
     Element.prototype.scrollIntoView = scrolled;
     // jsdom lays nothing out, and a row measured at nothing never fills the screen.
     vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(60);
@@ -67,7 +79,7 @@ afterEach(() => {
 });
 
 describe("the pull requests list", () => {
-    it("keeps the newer copy of a pull request the next page repeats", async () => {
+    it("asks for the next page on its own and keeps the newer copy of a repeated row", async () => {
         mocks.list
             .mockResolvedValueOnce({
                 rows: [pull(1), pull(2)],
@@ -80,11 +92,11 @@ describe("the pull requests list", () => {
                 unreachable: []
             });
         show();
-        fireEvent.click(await screen.findByRole("button", { name: "Load more" }));
         expect(await screen.findByText("Change 3")).toBeTruthy();
-        expect(screen.getAllByRole("listitem")).toHaveLength(3);
+        expect(drawn()).toHaveLength(3);
         expect(screen.getByText("Renamed")).toBeTruthy();
         expect(screen.queryByText("Change 2")).toBeNull();
+        expect(mocks.list.mock.calls[1]![0].cursor).toBe("acme/api#2");
     });
 
     it("draws only part of a long list", async () => {
@@ -94,51 +106,54 @@ describe("the pull requests list", () => {
             unreachable: []
         });
         show();
-        await screen.findByText("Change 1");
-        const drawn = screen.getAllByRole("listitem");
-        expect(drawn.length).toBeLessThan(100);
-        expect(drawn[0]!.getAttribute("aria-setsize")).toBe("500");
+        await screen.findByText("Change 20");
+        expect(drawn().length).toBeLessThan(100);
     });
 
-    it("asks after a running review through the route", async () => {
+    it("asks after a running review, then for the head it has now", async () => {
         vi.useFakeTimers();
         mocks.list.mockResolvedValue({
             rows: [pull(7, { run: { id: "run1", state: "running", reason: null } })],
             next: null,
             unreachable: []
         });
-        const state = {
-            repoId: REPO,
-            number: 7,
-            run: { id: "run1", state: "succeeded", reason: null },
-            reviewedSha: "abcdef1234"
-        };
-        const ask = vi.fn(
-            async (_url: string) => new Response(JSON.stringify({ value: { states: [state] } }))
-        );
-        vi.stubGlobal("fetch", ask);
+        mocks.states.mockResolvedValue({
+            states: [
+                {
+                    repoId: REPO,
+                    number: 7,
+                    run: { id: "run1", state: "succeeded", reason: null },
+                    reviewedSha: "abcdef1234"
+                }
+            ]
+        });
+        mocks.head.mockResolvedValue({ headSha: "9999999999" });
         show();
         await act(() => vi.advanceTimersByTimeAsync(0));
         expect(screen.getByText("Running")).toBeTruthy();
         await act(() => vi.advanceTimersByTimeAsync(10_000));
-        expect(ask.mock.calls[0]![0]).toBe(`/api/code-review/pulls?pulls=${REPO}.7`);
+        expect(mocks.states).toHaveBeenCalledWith(`/api/code-review/pulls?pulls=${REPO}.7`);
         expect(screen.getByText("Completed")).toBeTruthy();
+        // A push landed while it ran: never "up to date" on the listed head.
+        expect(screen.getByText(/newer commits/)).toBeTruthy();
         await act(() => vi.advanceTimersByTimeAsync(30_000));
-        expect(ask).toHaveBeenCalledTimes(1);
+        expect(mocks.states).toHaveBeenCalledTimes(1);
     });
 
     it("says how many threads were resolved when only some were", async () => {
         mocks.list.mockResolvedValue({
-            rows: [pull(1, { reviewedSha: "abcdef1234" })],
+            rows: [pull(1, { reviewedSha: "abcdef1234", openFindings: 5 })],
             next: null,
             unreachable: []
         });
         mocks.resolve.mockResolvedValue({ resolved: 3, total: 5 });
         show();
-        fireEvent.click(await screen.findByRole("button", { name: "Resolve threads" }));
+        await screen.findByText("5 open findings");
+        fireEvent.click(screen.getByRole("button", { name: "Resolve threads" }));
         await waitFor(() =>
             expect(screen.getByRole("status").textContent).toContain("3 of 5 threads resolved")
         );
+        expect(screen.getByText("2 open findings")).toBeTruthy();
     });
 });
 

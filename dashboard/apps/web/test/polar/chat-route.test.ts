@@ -844,6 +844,71 @@ describe("tools", () => {
     });
 });
 
+describe("an answered approval", () => {
+    /** The turn that stopped at the card, as the chat sends it back once answered. */
+    async function answered(approved: boolean): Promise<UIMessage[]> {
+        state.parts = calls("delete_task", { id: "T-1" });
+        await (await post(body({ messages: LOADED }))).text();
+        const reply = savedTurn().at(-1)!;
+        const parts = reply.parts.map((part) =>
+            part.type === "tool-delete_task"
+                ? {
+                      ...part,
+                      state: "approval-responded",
+                      approval: { ...(part as { approval: { id: string } }).approval, approved }
+                  }
+                : part
+        );
+        state.parts = says("Done.");
+        state.saved = [];
+        state.prompts = [];
+        return [...LOADED, { ...reply, parts }] as UIMessage[];
+    }
+
+    /** The results the model was handed for the call. */
+    const results = () =>
+        (state.prompts[0] as { role: string; content: { type: string; toolCallId?: string }[] }[])
+            .filter((message) => message.role === "tool")
+            .flatMap((message) => message.content)
+            .filter((part) => part.type === "tool-result" && part.toolCallId === "call-1");
+
+    it("runs an approved call once, and not again on the next turn", async () => {
+        const messages = await answered(true);
+        expect(state.executed).toEqual([]);
+        await (await post(body({ messages }))).text();
+        expect(state.executed).toEqual(["delete_task"]);
+        expect(results()).toEqual([
+            expect.objectContaining({ output: { type: "json", value: { ok: true, text: "deleted" } } })
+        ]);
+        const reply = savedTurn().at(-1)!;
+        expect(reply.parts).toContainEqual(
+            expect.objectContaining({ type: "tool-delete_task", state: "output-available" })
+        );
+
+        const next = { id: "u2", role: "user", parts: [{ type: "text", text: "Thanks" }] };
+        await (await post(body({ messages: [...LOADED, reply, next] }))).text();
+        expect(state.executed).toEqual(["delete_task"]);
+    });
+
+    it("never runs a denied call, and tells the model it was denied", async () => {
+        const messages = await answered(false);
+        await (await post(body({ messages }))).text();
+        expect(state.executed).toEqual([]);
+        expect(results()).toEqual([
+            expect.objectContaining({
+                output: expect.objectContaining({ type: "execution-denied" })
+            })
+        ]);
+    });
+
+    it("does not run a call approved on a card the person wrote past", async () => {
+        const next = { id: "u2", role: "user", parts: [{ type: "text", text: "Never mind" }] };
+        const messages = [...(await answered(true)), next];
+        await (await post(body({ messages }))).text();
+        expect(state.executed).toEqual([]);
+    });
+});
+
 describe("connector tools", () => {
     const STRIPE = {
         row: {

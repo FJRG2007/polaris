@@ -20,6 +20,7 @@
  */
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import {
     useEffect,
     useMemo,
@@ -204,6 +205,7 @@ export function PolarThreads({
     codeReview?: boolean;
 }) {
     const t = useTranslations("polar");
+    const inCodeReview = usePathname()?.startsWith("/polar/code-review") ?? false;
     const [deleting, setDeleting] = useState<PolarThreadRow | null>(null);
     const [sharing, setSharing] = useState<PolarThreadRow | null>(null);
     const [searching, setSearching] = useState(false);
@@ -386,7 +388,8 @@ export function PolarThreads({
                     <Link
                         href="/polar/code-review"
                         prefetch={false}
-                        className="flex w-full min-w-0 items-center gap-2.5 rounded-md px-2 py-1.5 text-[0.8125rem] leading-5 text-muted-foreground transition-colors hover:bg-card-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        aria-current={inCodeReview ? "page" : undefined}
+                        className="aria-[current=page]:bg-card-hover aria-[current=page]:text-foreground flex w-full min-w-0 items-center gap-2.5 rounded-md px-2 py-1.5 text-[0.8125rem] leading-5 text-muted-foreground transition-colors hover:bg-card-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                         <GitPullRequest className="size-4 shrink-0 text-foreground-subtle" />
                         <span className="min-w-0 truncate">{t("codeReview.nav")}</span>
