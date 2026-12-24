@@ -75,9 +75,6 @@ export interface CallDevice {
 
 export interface CallState {
     readonly meeting: MeetingView | null;
-    /** Whether a roster read made after this browser was seated has landed:
-     *  from then on `meeting` lists everybody in the call - see `call-expected`. */
-    readonly rosterSettled: boolean;
     /** Seats the call server saw leave that the roster still lists. Not drawn:
      *  their leaving was already announced - see `call-arrivals`. */
     readonly departed: ReadonlySet<string>;

@@ -45,7 +45,7 @@ import { useDoNotDisturb } from "./do-not-disturb";
 import { claimForDevice } from "@/lib/device-once";
 import { noticeAllowed } from "@/lib/notifications/browser-notices";
 import { useHeldCall } from "@/app/(app)/chat/call-hold";
-import { noteAnswered } from "@/app/(app)/chat/call-expected";
+import { noteCaller } from "@/app/(app)/chat/call-known-roster";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useChatStream } from "@/app/(app)/chat/use-chat-stream";
 import {
@@ -766,12 +766,13 @@ export function IncomingCalls({ viewerId }: { viewerId: string }) {
                             className="flex-1"
                             onClick={() => {
                                 // Whoever rang is drawn the moment the room
-                                // opens, before its roster is read - see
-                                // `call-expected`.
-                                noteAnswered(entry.meetingId, {
-                                    userId: entry.userId || null,
-                                    name: entry.name
-                                });
+                                // opens - see `call-known-roster`.
+                                if (entry.userId) {
+                                    noteCaller(entry.channelId, entry.meetingId, {
+                                        userId: entry.userId,
+                                        name: entry.name
+                                    });
+                                }
                                 settle(entry.meetingId);
                             }}
                         >

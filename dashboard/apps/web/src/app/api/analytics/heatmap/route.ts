@@ -11,6 +11,7 @@
 import { NextResponse } from "next/server";
 import { rateLimit } from "@/lib/rate-limit-service";
 import { recordRejection } from "@/lib/analytics-rejections";
+import { isPrivatePath } from "@/lib/analytics-own-tracker";
 import { getAnalyticsSiteByKey } from "@/lib/analytics-service";
 import { heatmapBeatSchema, recordHeatmap } from "@/lib/analytics-heatmap";
 import { asksNotToTrack, readTrackerOptions } from "@/lib/analytics-tracker-options";
@@ -57,6 +58,9 @@ export async function POST(request: Request): Promise<NextResponse> {
 
     const site = await getAnalyticsSiteByKey(parsed.data.key);
     if (!site || !site.trackerEnabled) return accepted();
+    // Polaris' own sensitive screens (Vault, chat, sign-in, account...) are never collected,
+    // whatever the script sent.
+    if (site.scopeType === "polaris" && isPrivatePath(parsed.data.url)) return accepted();
     const options = await readTrackerOptions(site.id);
     if (!options.heatmaps) return accepted();
     if (options.doNotTrack && asksNotToTrack(request.headers)) {

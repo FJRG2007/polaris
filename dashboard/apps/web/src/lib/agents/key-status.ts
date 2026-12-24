@@ -22,7 +22,9 @@ const NOTHING: KeySpendView = { requestsToday: 0, tokensToday: 0, tokensThisMont
 /** The state a cooling refusal reads as: a refused key and an empty account are
  *  said as such, every other refusal is a cool-down that ends on its own. */
 function coolingState(reason: string | null): KeyState {
-    if (reason === "key") return "refused";
+    // "signin": the issuer refused a stored subscription login for good
+    // (`SIGNIN_EXPIRED_REASON`), which reads as refused until it is signed in again.
+    if (reason === "key" || reason === "signin") return "refused";
     if (reason === "credit" || reason === "paid") return "no_credit";
     return "cooling";
 }

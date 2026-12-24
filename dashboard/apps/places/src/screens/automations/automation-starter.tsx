@@ -19,7 +19,7 @@ import { ArrowLeft, Loader2 } from "lucide-react";
 import { hostUi } from "@polaris/app-host/client";
 import * as auto from "../../lib/automation-kinds";
 import type { DeviceView } from "../../lib/device-kinds";
-import { startingDraft, type Draft } from "./automation-editor";
+import { startingDraft, type Draft } from "./block-cards";
 import { Button, Input, Select, Skeleton, cn } from "@polaris/ui";
 
 const { runAction } = hostUi.runAction;

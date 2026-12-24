@@ -259,6 +259,53 @@ describe("a router's status", () => {
         ]);
     });
 
+    it("tells which of two lines on one gateway address is in use", () => {
+        const route = (gateway: string, extra: Record<string, string>) => ({
+            "dst-address": "0.0.0.0/0",
+            gateway,
+            ...extra
+        });
+        const clients = [
+            { interface: "ether1", status: "bound", gateway: "192.168.1.1" },
+            { interface: "ether2", status: "bound", gateway: "192.168.1.1" }
+        ];
+        const read = (routes: Record<string, string>[]) =>
+            readStatus({
+                resource: {},
+                interfaces: [],
+                addresses: [],
+                routes,
+                dhcpClients: clients,
+                listMembers: []
+            }).wans.map((one) => [one.interface, one.active]);
+        expect(
+            read([
+                route("192.168.1.1%ether1", { active: "true", distance: "1" }),
+                route("192.168.1.1%ether2", { distance: "2" })
+            ])
+        ).toEqual([
+            ["ether1", true],
+            ["ether2", false]
+        ]);
+        // The first line fails over: the second carries the traffic.
+        expect(
+            read([
+                route("192.168.1.1%ether1", { inactive: "true", distance: "1" }),
+                route("192.168.1.1%ether2", { active: "true", distance: "2" })
+            ])
+        ).toEqual([
+            ["ether1", false],
+            ["ether2", true]
+        ]);
+        // A gateway written bare, its port only in `immediate-gw`.
+        expect(
+            read([route("192.168.1.1", { active: "true", "immediate-gw": "192.168.1.1%ether2" })])
+        ).toEqual([
+            ["ether1", false],
+            ["ether2", true]
+        ]);
+    });
+
     it("names each cage by its RouterOS port name", () => {
         expect(
             ["ether1", "sfp1", "sfp-sfpplus1", "sfp28-1", "qsfpplus1-1", "qsfp28-1-1"].map(cageOf)

@@ -40,6 +40,11 @@ import type {
     AppAutomationsFilter,
     AppDeckAction,
     AppExtension,
+    OutsideWeather,
+    AppLanDevice,
+    AppTvs,
+    AppTelevision,
+    LanAddress,
     AppJob,
     AppWidgetDefinition,
     AppStepHandler,
@@ -172,6 +177,7 @@ const load = {
     footageStorage: once(() => import("@/lib/footage-storage")),
     hostService: once(() => import("@/lib/host-service")),
     networkLegs: once(() => import("@/lib/router/equipment/leg-service")),
+    tvControl: once(() => import("@/lib/cast/tv-control")),
     serverOptions: once(() => import("@/lib/server-options")),
     neighbors: once(() => import("@/lib/storage-whereabouts/neighbors")),
     lanTable: once(() => import("@/lib/router/equipment/clients/table")),
@@ -595,6 +601,18 @@ export const serverHost = {
         getHostLanIp: hostAddress.getHostLanIp,
         isLanAddress: hostAddress.isLanAddress
     },
+    // Televisions on the network: found, read, told what to do and paired.
+    tvControl: {
+        tvFound: later(load.tvControl, "tvFound"),
+        tvRead: later(load.tvControl, "tvRead"),
+        tvPress: later(load.tvControl, "tvPress"),
+        tvLaunch: later(load.tvControl, "tvLaunch"),
+        tvText: later(load.tvControl, "tvText"),
+        tvPower: later(load.tvControl, "tvPower"),
+        tvWake: later(load.tvControl, "tvWake"),
+        tvPairBegin: later(load.tvControl, "tvPairBegin"),
+        tvPairEnd: later(load.tvControl, "tvPairEnd")
+    },
     // Discovery probes sent out of the isolated networks Polaris holds a leg on.
     networkLegs: {
         probeLegs: later(load.networkLegs, "probeLegs"),
@@ -742,6 +760,7 @@ export const serverHost = {
         appTriggers: later(load.automations, "appTriggers"),
         automationForLegacy: later(load.automations, "automationForLegacy"),
         automationsForLegacy: later(load.automations, "automationsForLegacy"),
+        ensureLegacyOwnerAccess: later(load.automations, "ensureLegacyOwnerAccess"),
         fireAppTrigger: later(load.automations, "fireAppTrigger"),
         importLegacyAutomation: later(load.automations, "importLegacyAutomation"),
         legacySummaries: later(load.automations, "legacySummaries"),
@@ -818,6 +837,11 @@ declare module "@polaris/app-host" {
         AppAutomationsFilter: AppAutomationsFilter;
         ApiKeyPrincipal: ApiKeyPrincipal;
         AppExtension: AppExtension;
+        OutsideWeather: OutsideWeather;
+        AppLanDevice: AppLanDevice;
+        AppTvs: AppTvs;
+        AppTelevision: AppTelevision;
+        LanAddress: LanAddress;
         AppDeckAction: AppDeckAction;
         AppJob: AppJob;
         AppWidgetDefinition: AppWidgetDefinition;

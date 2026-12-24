@@ -26,7 +26,8 @@ import * as core from "@polaris/core";
 import { useMail } from "./mail-shell";
 import type { UnreadHandle } from "@/lib/mailbox/unread-overlay";
 import { ThreadView } from "./thread-view";
-import { PickFace } from "./pick-face";
+import { PickFace } from "@/components/pick-face";
+import { SenderFace } from "./sender-face";
 import { isTouch, useLongPress } from "./use-long-press";
 import { MailSearch } from "./mail-search";
 import { mailOptionLabel } from "./option-label";
@@ -2862,8 +2863,7 @@ function ThreadRow({
                     sender and in Sent is who it went to. */}
                 <PickFace
                     className="mt-0.5"
-                    name={faceOf(thread, mine).name}
-                    address={faceOf(thread, mine).address}
+                    face={<SenderFace name={faceOf(thread, mine).name} address={faceOf(thread, mine).address} />}
                     picked={picked}
                     label={
                         thread.subject

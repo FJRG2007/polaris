@@ -168,7 +168,6 @@ import { forgetUnlockProof, unlockProofFor } from "./lock-session";
 import type { SharedKind } from "./conversation-info";
 import { useUnlockKeepAlive } from "./lock-keepalive";
 import { placed } from "./ring-back";
-import { expectedFrom, takeAnswered } from "./call-expected";
 import { CallRoomFallback } from "./call-room-fallback";
 import { fetchLiveCall } from "./chat-polls";
 import { liveWithoutDeparted, useDepartures } from "./call-departures";
@@ -1397,15 +1396,13 @@ export function ChannelView({
         if (answered.current === answering) return;
         answered.current = answering;
         router.replace(`/chat/c/${channelId}`, { scroll: false });
-        // Drawn now - the reader and whoever rang - and joined once the seat
-        // exists, so answering never shows an empty room - see `call-expected`.
-        const caller = takeAnswered(answering);
-        const expected = expectedFrom(liveRef.current, caller);
+        // Drawn now - the reader and whoever is known to be there - and joined once
+        // the seat exists, so answering never shows an empty room.
         // Only from no call at all: a call somewhere else is kept until this one
         // has its seat, so a refused answer does not cost the reader that one.
         const ahead = heldSession.current
             ? null
-            : { meetingId: answering, channelId, title: callTitle, pending: true, expected };
+            : { meetingId: answering, channelId, title: callTitle, pending: true };
         if (ahead) enter(ahead, false);
         void runAction(() => callRequests.startCall(channelId), setError).then((result) => {
             if (result?.error) setError(result.error);
@@ -1415,7 +1412,6 @@ export function ChannelView({
                         meetingId: result.meetingId,
                         channelId,
                         title: callTitle,
-                        expected,
                         ...placed(result)
                     },
                     false
@@ -3631,17 +3627,11 @@ export function ChannelView({
     /** Start the call here, or walk into the one already running. */
     async function startCall(withVideo: boolean): Promise<void> {
         // Joining a call already running draws it now - the reader and the room
-        // as the line over the conversation lists it, with whoever is ringing -
-        // and joins once the seat exists - see `call-expected`. Starting one
-        // waits: there is nobody to draw yet, and no meeting to name.
-        const caller =
-            ringingHere.ring && ringingHere.ring.callerId
-                ? { userId: ringingHere.ring.callerId, name: ringingHere.ring.name }
-                : null;
-        const expected = live && live.people.length > 0 ? expectedFrom(live, caller) : undefined;
+        // as this page already knows it - and joins once the seat exists - see
+        // `call-known-roster`. Starting one waits: there is nobody to draw yet.
         const ahead =
-            live && expected && !session
-                ? { meetingId: live.meetingId, channelId, title: callTitle, pending: true, expected }
+            live && live.people.length > 0 && !session
+                ? { meetingId: live.meetingId, channelId, title: callTitle, pending: true }
                 : null;
         if (ahead) enter(ahead, withVideo);
         // Through `runAction`, which is the difference between a button that
@@ -3665,7 +3655,6 @@ export function ChannelView({
                     meetingId: result.meetingId,
                     channelId,
                     title: callTitle,
-                    ...(expected ? { expected } : {}),
                     ...placed(result)
                 },
                 withVideo
@@ -3752,6 +3741,7 @@ export function ChannelView({
                     viewerId={viewerId}
                     onChanged={refresh}
                     call={live}
+                    joinedAt={inCall && call?.meeting?.id === inCall ? call.meeting.startedAt : null}
                     onStartCall={startCall}
                     onSearch={searchFor}
                     onShared={showShared}
@@ -3926,13 +3916,20 @@ export function ChannelView({
                             callBandHeight(callPlace, staged, expanded)
                         )}
                     >
-                        <Suspense fallback={<CallRoomFallback expected={session?.expected} viewerId={viewerId} />}>
+                        <Suspense
+                            fallback={
+                                <CallRoomFallback
+                                    meetingId={inCall}
+                                    channelId={channelId}
+                                    viewerId={viewerId}
+                                />
+                            }
+                        >
                         <CallRoom
                             place={callPlace}
                             call={call}
                             meetingId={inCall}
                             viewerId={viewerId}
-                            expected={session?.expected}
                             // Bringing somebody into the call adds them to
                             // the conversation, so it answers to the same rule -
                             // except in a one-to-one, which nobody is added to:

@@ -227,7 +227,7 @@ describe("a group call ringing at somebody reading the group", () => {
         fireEvent.click(within(stage).getByRole("button", { name: "Join with video" }));
         await vi.waitFor(() => expect(state.started).toEqual(["c1"]));
         // Entered twice, both with the camera: drawn at once ahead of the seat,
-        // then again once the seat exists - see `call-expected`.
+        // then again once the seat exists - see `CallSession.pending`.
         await vi.waitFor(() => expect(state.entered).toEqual([true, true]));
     });
 

@@ -33,6 +33,8 @@ datasource db {
 
 model User {
     pushSubscriptions PushSubscription[]
+    placeFavorites    PlaceFavorite[]
+    protectedSites    ProtectedSite[]
     modelMarketPicks  ModelMarketPick[]
     remoteNetworkPaths RemoteNetworkPath[]
     remoteComputerRoutes RemoteComputerRoute[]
@@ -53,6 +55,7 @@ model User {
     translateKeepList TranslateKeepList?
     devicePluginProfiles DevicePluginProfile[]
     polarToolGrants   PolarToolGrant[]
+    polarDomainRules  PolarDomainRule[]
     polarChatCalls    PolarChatCall[]
     polarCommentCalls PolarCommentCall[]
     polarCustomTools  PolarCustomTool[]
@@ -527,6 +530,8 @@ model User {
 
     remoteSavedLogins        RemoteSavedLogin[]
     remoteSessionPreferences RemoteSessionPreference[]
+
+    yearRecaps YearRecap[]
 
     // The people directory reads accounts a page at a time, oldest first, and
     // resumes after the last one it showed - see `pagination/cursor`.
@@ -6664,6 +6669,7 @@ model Deployment {
     @@index([deployableType, deployableId, status])
     @@index([deployableType, deployableId, createdAt])
     @@index([targetId])
+    @@index([triggeredById, createdAt])
     // The releases that went live lately, which security scans checks once each.
     @@index([status, createdAt])
 }
@@ -9318,6 +9324,7 @@ model AnalyticsSite {
     annotations AnalyticsAnnotation[]
     rejections  AnalyticsRejection[]
     visitors    AnalyticsVisitor[]
+    visitorMerges AnalyticsVisitorMerge[]
     heatmapCells   AnalyticsHeatmapCell[]
     heatmapTargets AnalyticsHeatmapTarget[]
     heatmapPages   AnalyticsHeatmapPage[]
@@ -9389,6 +9396,9 @@ model AnalyticsSession {
     /// The profile this visit belongs to, once there is one (an identified or
     /// fingerprinted visitor).
     visitorId      String?  @db.Uuid
+    /// The visitor this visit was first filed under, set when visitors are merged by hand
+    /// so an unmerge can hand it back; null means "the one it is under now".
+    originVisitorId String? @db.Uuid
     /// What the user agent or the browser said about the device itself.
     deviceBrand    String?
     deviceModel    String?
@@ -9438,6 +9448,29 @@ model AnalyticsVisitor {
     @@index([siteId, firstSeen])
     @@index([siteId, email])
     @@index([siteId, visitorKey])
+}
+
+/// Two visitors somebody unified by hand. The dropped one is gone from the lists and
+/// its browsers, visits and site id now belong to the kept one; this row is how that
+/// is undone, and how a visit from the dropped one's site id still lands on the kept.
+model AnalyticsVisitorMerge {
+    id                String    @id @default(uuid(7)) @db.Uuid
+    siteId            String    @db.Uuid
+    keptId            String    @db.Uuid
+    droppedId         String    @db.Uuid
+    /// The dropped visitor's site id: a later visit that names it is the kept one's.
+    droppedDistinctId String?
+    /// What the two looked like before and after, a JSON object, so an unmerge can restore it.
+    snapshot          String
+    createdBy         String?   @db.Uuid
+    createdAt         DateTime  @default(now())
+    undoneAt          DateTime?
+
+    site AnalyticsSite @relation(fields: [siteId], references: [id], onDelete: Cascade)
+
+    @@index([siteId, keptId])
+    @@index([siteId, droppedDistinctId])
+    @@index([siteId, createdAt])
 }
 
 /// A browser's visitor id and the person it belongs to. Several browsers can be
@@ -9884,12 +9917,22 @@ model AgentRepo {
     // Which pull requests are reviewed on their own, as stringified JSON in the
     // shape of ReviewSettings. Null, and any null inside it, inherits.
     review        String?
+    // The rules every pull request is held to, as stringified JSON in the
+    // shape of `rulesSchema`. Null is none ever written; `[]` is written and
+    // emptied, which still posts a passing check.
+    rules         String?
+    // Pull request numbers nothing reviews on its own, paused from the Pull
+    // requests page. A mention or a review started by hand still runs.
+    skippedPrs    Int[]    @default([])
     // The tool that reviews every new head of a Code session's pull request
     // in this repository, read-only, in a container of its own: a catalog id
     // from AGENT_CLIS with a headless mode, or null for no reviewer (the
     // default). Its model, or null for the tool's own default.
     sessionReviewer      String?
     sessionReviewerModel String?
+    // The stored sign-in (UserModelKey id) the model runs on when two accounts
+    // list it; null is the first by priority, as before accounts were named.
+    sessionReviewerAccount String?
     // What the agent noted about this repository across runs - its commands,
     // quirks and the corrections people gave it - as Markdown. Written back by
     // each run and editable by the operator. Null is nothing noted yet.
@@ -10533,6 +10576,8 @@ model AgentRun {
     // What the run was pointed at, when it was pointed at anything.
     issueNumber Int?
     prNumber    Int?
+    // The pull request's head commit at dispatch, when the trigger knew it.
+    headSha     String?
     // GitHub's workflow run id, for the two executions GitHub schedules. Null on
     // `server` runs and until the dispatch is acknowledged.
     githubRunId String?
@@ -10553,6 +10598,11 @@ model AgentRun {
     // be describing the chain as breakage.
     attempt     Int      @default(1)
     parentRunId String?  @db.Uuid
+    // A plan limit's reset the run waits for (`lib/agents/limit-hold.ts`), how
+    // many times its refusal put it back, and whether somebody forced it.
+    heldUntil   DateTime?
+    limitHolds  Int      @default(0)
+    holdForced  Boolean  @default(false)
     // Which classification the failure landed on, as a value rather than as the
     // prose in `error` - what decides whether the next candidate is tried.
     failureKind String?
@@ -10563,6 +10613,10 @@ model AgentRun {
     tokenHash   String?
     // Who asked, for a manual run. Null when a webhook did.
     startedById String?  @db.Uuid
+    // Null while a server run waits for a slot - that is the queue. Set when a
+    // slot is claimed, and set again when the run actually starts (its model
+    // key and staleness are timed from this, not createdAt, so a wait for a
+    // slot never counts against either). See docs/notes/server-run-slots.md.
     startedAt   DateTime?
     finishedAt  DateTime?
     // Token counts as reported by the run, for the usage the operator is paying
@@ -10591,6 +10645,7 @@ model AgentRun {
     @@index([state])
     @@index([githubRunId])
     @@index([parentRunId])
+    @@index([startedById, createdAt])
 }
 
 // A Code session a repository starts on its own, on a cron schedule
@@ -12447,7 +12502,7 @@ model ChatMessage {
     @@index([replyToId])
     // The pins of one conversation, newest first, without reading its messages.
     @@index([channelId, pinnedAt])
-    @@index([authorId])
+    @@index([authorId, createdAt])
     // The disappearing-message sweep, oldest first.
     @@index([expiresAt])
     @@unique([channelId, publishedFromId])
@@ -12778,6 +12833,7 @@ model ChatReaction {
     message ChatMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
 
     @@unique([messageId, userId, emoji])
+    @@index([userId, createdAt])
     @@index([messageId])
 }
 
@@ -13667,6 +13723,8 @@ model UserActivitySettings {
     // Games the desktop app has seen, newest first, so the hide list can name
     // them after they have been closed. Capped where it is written.
     seenGames   String   @default("[]")
+    /// Whether a year in review is made for this account (/year).
+    yearRecap   Boolean  @default(true)
     updatedAt   DateTime @updatedAt
 
     user User @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -13686,6 +13744,9 @@ model UserGameTime {
     name         String
     seconds      Int      @default(0)
     lastReportAt DateTime
+    // What `seconds` stood at when each year ended, by year, written by the
+    // first report of a later one: the year in review tells years apart by it.
+    closings     Json     @default("{}")
     createdAt    DateTime @default(now())
 
     user User @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -14330,6 +14391,25 @@ model PlaceDeviceLabel {
     @@index([labelId])
 }
 
+// A device, camera, UPS or NAS somebody keeps at the front of their own
+// devices screen. Per account: one person's favorites are not the household's.
+model PlaceFavorite {
+    userId         String @db.Uuid
+    // The Home install this belongs to, per the InstalledApp precedent of not
+    // linking installs by foreign key.
+    installedAppId String @db.Uuid
+    /// `<kind>:<id>` - device, camera, ups or nas. Not a foreign key, since it
+    /// names one of several tables.
+    target         String
+
+    createdAt DateTime @default(now())
+
+    user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    @@id([userId, installedAppId, target])
+    @@index([installedAppId])
+}
+
 // A room at a place, which devices can be put in.
 //
 // The floor it is on is a `PlaceFloor`; `floor` keeps that floor's name beside
@@ -14462,8 +14542,10 @@ model Camera {
     /// never queried by field, so it is one column rather than a table per knob.
     detectionConfig  String  @default("{}")
 
-    /// off | motion | continuous.
-    recording     String  @default("off")
+    /// off | motion | continuous. A camera that is detecting records on motion
+    /// unless somebody turned it off: detection that keeps nothing is a log of
+    /// events nobody can look into.
+    recording     String  @default("motion")
     /// Which storage this camera's footage is written to: a storage connection
     /// id, `local` for this server, or null for whatever the instance is set to
     /// under Uploads. Per camera because the disks are not interchangeable - a
@@ -14586,6 +14668,9 @@ model CameraEvent {
     /// Somebody has seen this and it needs no further attention.
     ackedAt   DateTime?
     ackedById String?   @db.Uuid
+    /// Kept until somebody lets it go: retention never drops it, nor its still,
+    /// and its clip is pinned alongside.
+    favorite  Boolean   @default(false)
 
     camera Camera      @relation(fields: [cameraId], references: [id], onDelete: Cascade)
     clip   CameraClip? @relation(fields: [clipId], references: [id], onDelete: SetNull)
@@ -18889,6 +18974,9 @@ model PortShare {
 
     publicTarget DeployTarget  @relation("PortSharePublic", fields: [publicTargetId], references: [id], onDelete: Cascade)
     originTarget DeployTarget? @relation("PortShareOrigin", fields: [originTargetId], references: [id], onDelete: Cascade)
+    /// Set when the share is the tunnel of a protected site; such a share is not listed
+    /// with the owner's shares and is stopped with its site.
+    site         ProtectedSite?
 
     @@unique([publicTargetId, listenPort])
     @@unique([publicTargetId, publicPort])
@@ -19405,6 +19493,22 @@ model PolarToolGrant {
     createdAt  DateTime @default(now())
 
     @@unique([ownerId, tool, target])
+}
+
+// A site one person told Polar to trust or block (`lib/polar/permission-mode.ts`):
+// `example.com` exactly, or `*.example.com` for it and every subdomain. A
+// deny always wins over an allow. Written from Polar's permission settings and
+// from "Always for this site" on an approval card, read on every chat turn.
+model PolarDomainRule {
+    id        String   @id @default(uuid(7)) @db.Uuid
+    ownerId   String   @db.Uuid
+    owner     User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+    pattern   String
+    // "allow" or "deny".
+    effect    String   @default("allow")
+    createdAt DateTime @default(now())
+
+    @@unique([ownerId, pattern])
 }
 
 // A change Polar wants to make after an @polar mention in Chat, waiting on the
@@ -20015,6 +20119,13 @@ model PolarPreference {
     // Most subagents this person may have running at once, 1-20. Null is the
     // default in code (AGENTS_AT_ONCE_DEFAULT).
     maxConcurrentAgents Int?
+    // How much Polar does without asking (`lib/polar/permission-mode.ts`):
+    // ask, auto or bypass. Null is auto. Held under the administrator's cap
+    // on every turn, whatever is stored here.
+    permissionMode String?
+    // The kinds of step that run without a card in any mode: read_web,
+    // open_browser, file_read, file_write, run_commands, send_messages.
+    autoApprove    String[] @default([])
     updatedAt      DateTime @updatedAt
 }
 
@@ -24005,12 +24116,17 @@ model RouterPortalVoucher {
     // Online time and data the code allows; null is no limit.
     limitMinutes   Int?
     limitMegabytes Int?
+    // A code made for a future time cannot be entered before this; null can be entered at once.
+    startsAt       DateTime?
     expiresAt      DateTime
     firstUsedAt    DateTime?
     revokedAt      DateTime?
     createdAt      DateTime  @default(now())
     createdById    String?   @db.Uuid
+    // What a code made from another source stands for ("provider:id"), so it is made once.
+    sourceRef      String?
 
+    @@unique([routerId, networkId, sourceRef])
     @@index([routerId, networkId, createdAt])
     @@index([expiresAt])
 }
@@ -24027,11 +24143,113 @@ model RouterPortalGuest {
     mac             String    @default("")
     termsHash       String    @default("")
     acceptedTermsAt DateTime  @default(now())
-    expiresAt       DateTime
+    // Null is no end: the guest stays online until removed by hand.
+    expiresAt       DateTime?
     revokedAt       DateTime?
     createdAt       DateTime  @default(now())
+    // The Polaris account that signed in, when the portal lets in accounts only.
+    // No relation: the sweep ends the access of an account that is gone or banned.
+    userId          String?   @db.Uuid
 
     @@index([routerId, networkId, createdAt])
     @@index([createdAt])
     @@index([expiresAt])
+    @@index([userId])
+}
+
+// A device a router has seen and the name an operator gave it, one row per device
+// instead of one document per router, so a building's tens of thousands of devices
+// are written and read a row at a time.
+model RouterKnownClient {
+    id        String   @id @default(uuid(7)) @db.Uuid
+    routerId  String   @db.Uuid
+    mac       String
+    name      String   @default("")
+    firstSeen DateTime
+    lastSeen  DateTime
+    // Seen on the provider's side of the router: not a client, kept hidden once gone.
+    line      Boolean  @default(false)
+
+    @@unique([routerId, mac])
+    @@index([routerId, lastSeen, id])
+}
+
+// Which addresses a device held and when: the IP history of a device.
+model RouterClientAddress {
+    id        String   @id @default(uuid(7)) @db.Uuid
+    routerId  String   @db.Uuid
+    mac       String
+    address   String
+    network   String   @default("")
+    firstSeen DateTime
+    lastSeen  DateTime
+
+    @@unique([routerId, mac, address])
+    @@index([routerId, address, lastSeen])
+    @@index([lastSeen])
+}
+
+/// A hostname that is NOT hosted on Polaris but is protected by it, Cloudflare-style: the
+/// firewall's rules, bans, geo, WAF, rate limits and bot check run in front of the origin
+/// the way they do in front of a deployed service. A firewall scope of its own ("site").
+model ProtectedSite {
+    id        String   @id @default(uuid(7)) @db.Uuid
+    ownerId   String   @db.Uuid
+    /// The public name visitors type, normalized: lowercase, no scheme, no port.
+    hostname  String   @unique
+    /// Where Polaris forwards to: scheme, host and optional port, nothing else.
+    originUrl String
+    /// How traffic arrives: "dns" (the record points at Polaris) or "tunnel" (an
+    /// outbound connector from the origin; the origin address is never exposed).
+    mode      String   @default("dns")
+    /// Encryption toward the origin: "flexible" (plain HTTP), "full" (HTTPS, any
+    /// certificate) or "strict" (HTTPS, a trusted certificate that names the origin).
+    tlsMode   String   @default("full")
+    /// Oldest TLS version Polaris accepts from a visitor: "1.0" | "1.1" | "1.2" | "1.3".
+    minTls    String   @default("1.2")
+    /// Serving switched off by the owner. The site keeps its rules and its record.
+    enabled   Boolean  @default(true)
+    /// Rate limits, bot check and headers, the same JSON a deployed service keeps
+    /// (parseAppEdgeConfig). Null reads as none.
+    edgeConfig String?
+    /// When the name was last seen resolving to Polaris. The route is only published
+    /// once it has been, so no certificate is ordered for a name that points elsewhere.
+    dnsOkAt   DateTime?
+    dnsDetail String?
+    /// When Polaris last held a trusted certificate for the name (seen by connecting).
+    certOkAt  DateTime?
+    certDetail String?
+    /// When the origin last answered, and what it said when it did not.
+    originOkAt DateTime?
+    originDetail String?
+    /// The owner confirmed the last page of onboarding.
+    liveAt    DateTime?
+    /// Tunnel mode: the port share (the polaris-tunnel engine's public end) the
+    /// connector dials, and when it was first seen connected.
+    shareId   String?  @unique @db.Uuid
+    connectorOkAt DateTime?
+    createdAt DateTime @default(now())
+    updatedAt DateTime @updatedAt
+
+    owner     User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+    share     PortShare? @relation(fields: [shareId], references: [id], onDelete: SetNull)
+
+    @@index([ownerId, hostname])
+}
+
+/// One person's year in review, computed once and kept (lib/recap).
+model YearRecap {
+    userId     String    @db.Uuid
+    year       Int
+    version    Int
+    /// Counts and names only - never anything read out of a message.
+    payload    Json
+    archetype  String
+    /// When they took the type's profile decoration.
+    claimedAt  DateTime?
+    computedAt DateTime  @default(now())
+
+    user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    @@id([userId, year])
 }

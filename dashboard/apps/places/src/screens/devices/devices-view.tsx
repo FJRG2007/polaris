@@ -1,11 +1,12 @@
 "use client";
 
 /**
- * Every device at this place, with its controls on the row.
+ * Every device at this place, as cards under tabs: favorites, each room, and
+ * what is in none.
  *
  * The frequent task here is one press long - lock the front door on the way out,
  * let somebody in, switch off the thing that was left on - so it does not cost a
- * dialog. The row carries the state, the battery and the buttons; the panel
+ * dialog. The card carries the state, the battery and the buttons; the panel
  * behind it is for the two slower questions, how often it is used and what it has
  * done.
  *
@@ -34,59 +35,26 @@ import { RoomsDialog } from "./rooms-dialog";
 import { AccountOptionsDialog } from "./account-options-dialog";
 import { AccountsTable, AccountsTableSkeleton } from "./accounts-table";
 import { GoneDevices, HandoverNotes } from "./handover-notes";
-import * as kinds from "../../lib/device-kinds";
-import { batteryLine, batteryLow } from "../../lib/automation-kinds";
 import type { PlaceView } from "../../lib/place-kinds";
 import type { DeviceAccountView } from "../../lib/device-accounts";
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import * as registry from "../../lib/device-connections";
-import { BatteryMeter } from "./battery-meter";
-import {
-    BatteryCharging,
-    Link2,
-    BatteryLow,
-    Check,
-    DoorOpen,
-    Eye,
-    HardDrive,
-    MoreHorizontal,
-    Plus,
-    RefreshCw,
-    Video,
-    Workflow
-} from "lucide-react";
-import Link from "next/link";
+import * as cards from "../../lib/device-cards";
+import { DeviceCard, DeviceGridSkeleton, GRID_CLASS, HardwareCard } from "./device-cards";
+import { DoorOpen, Link2, Plus, RefreshCw } from "lucide-react";
 import { useRouter } from "next/navigation";
-import type { ComponentType, ReactNode } from "react";
 import * as list from "../../lib/device-list";
 import type { HardwareView, ListEntry } from "../../lib/device-list";
-import type { RoomView } from "../../lib/room-kinds";
 import { usePlaceRooms } from "../use-place-rooms";
 import type { DeviceAction, DeviceCommand, DeviceView } from "../../lib/device-kinds";
 import { useDeviceAct } from "./use-device-act";
-import { DeviceControls, DeviceIcon, DevicePanel, stateClass } from "./device-panel";
-import { FilterChip } from "./air-controls";
+import { DevicePanel } from "./device-panel";
 import {
-    Badge,
     Button,
     ConfirmDeleteDialog,
-    ContextMenu,
-    ContextMenuContent,
-    ContextMenuItem,
-    ContextMenuSeparator,
-    ContextMenuSub,
-    ContextMenuSubContent,
-    ContextMenuSubTrigger,
-    ContextMenuTrigger,
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuItem,
-    DropdownMenuSeparator,
-    DropdownMenuSub,
-    DropdownMenuSubContent,
-    DropdownMenuSubTrigger,
-    DropdownMenuTrigger,
     EmptyState,
+    SegmentedControl,
+    Select,
     Skeleton,
     SearchField,
     cn
@@ -101,10 +69,9 @@ import {
     sameAccounts,
     type DeviceChange
 } from "../../lib/device-diff";
-import { markSeen, useDeviceStream, useSeenAt } from "./use-device-stream";
+import { markSeen, useDeviceStream } from "./use-device-stream";
 
 const { runAction } = hostUi.runAction;
-const { RelativeTime } = hostUi.relativeTime;
 
 /** Record when each device in a full list was read. */
 function markRead(devices: readonly DeviceView[]): void {
@@ -112,19 +79,11 @@ function markRead(devices: readonly DeviceView[]): void {
 }
 
 /**
- * How many rows are drawn before "Show more". A house of thirty devices never
+ * How many cards are drawn before "Show more". A house of thirty devices never
  * sees it; one with hundreds of sockets and sensors does not draw them all on
  * every push.
  */
 const PAGE = 100;
-
-/** Where a camera, UPS or NAS opens: a camera on its own screen, the rest on
- *  theirs. */
-function hardwareHref(hardware: HardwareView): string | null {
-    return hardware.kind === "camera"
-        ? `/places/cameras?open=${encodeURIComponent(hardware.id)}`
-        : hardware.href;
-}
 
 export function DevicesView({
     places,
@@ -133,7 +92,8 @@ export function DevicesView({
     canControl,
     canManage,
     section = "devices",
-    initialAccount = null
+    initialAccount = null,
+    initialDevice = null
 }: {
     places: readonly PlaceView[];
     /** The place being looked at. */
@@ -147,6 +107,8 @@ export function DevicesView({
     section?: "devices" | "accounts";
     /** The account the devices screen opens narrowed to (`?account=`). */
     initialAccount?: string | null;
+    /** A device a link named: its panel opens once the list holds it. */
+    initialDevice?: string | null;
 }) {
     const t = usePlacesT();
     const router = useRouter();
@@ -181,6 +143,10 @@ export function DevicesView({
     const [query, setQuery] = useState("");
     const [kindsShown, setKindsShown] = useState<ReadonlySet<string>>(() => new Set());
     const [limit, setLimit] = useState(PAGE);
+    /** This person's favorites, null until read. */
+    const [favorites, setFavorites] = useState<ReadonlySet<string> | null>(null);
+    /** The tab picked, or the one it opened on; null before either. */
+    const [picked, setPicked] = useState<string | null>(null);
     const entries = useMemo(() => list.listEntries(here, hardware ?? []), [here, hardware]);
     const present = useMemo(() => list.presentGroups(entries, t), [entries, t]);
     const roomNames = useMemo(
@@ -201,12 +167,94 @@ export function DevicesView({
               )
             : found;
     }, [entries, kindsShown, query, t, roomNames, accountShown]);
-    const groups = useMemo(
-        () => list.groupEntries(filtered.slice(0, limit), t),
-        [filtered, limit, t]
+    // A search or a filter looks everywhere; otherwise one tab is on screen.
+    const searching = query.trim() !== "" || kindsShown.size > 0 || accountShown !== null;
+    const roomIds = useMemo(() => new Set((rooms ?? []).map((room) => room.id)), [rooms]);
+    const starred = favorites ?? NO_FAVORITES;
+    const known =
+        picked === cards.FAVORITES_TAB ||
+        picked === cards.UNASSIGNED_TAB ||
+        roomIds.has(picked ?? "");
+    const tab = picked && known ? picked : cards.defaultTab(entries, rooms ?? [], starred);
+    const tabbed = !searching;
+    // What the tabs and the cards under them are made of. Until all of it is
+    // known the grid waits: a card drawn early would move from under the finger.
+    const settled = devices !== null && hardware !== null && rooms !== null && favorites !== null;
+    const onScreen = useMemo(
+        () => (tabbed ? cards.tabEntries(filtered, tab, starred, roomIds) : filtered),
+        [tabbed, filtered, tab, starred, roomIds]
     );
-    // A new search starts from the top of the list rather than deep in it.
-    useEffect(() => setLimit(PAGE), [query, kindsShown, accountPicked]);
+    const shownCards = useMemo(
+        () =>
+            cards.cardEntries(
+                list.groupEntries(onScreen.slice(0, limit), t).flatMap((group) => group.entries)
+            ),
+        [onScreen, limit, t]
+    );
+    // A new search or tab starts from the top rather than deep in it.
+    useEffect(() => setLimit(PAGE), [query, kindsShown, accountPicked, picked]);
+
+    // The tab it opened on stays put: a first favorite must not move the screen
+    // from under the finger that added it.
+    useEffect(() => {
+        if (settled) setPicked((current) => current ?? tab);
+    }, [settled, tab]);
+    const pickTab = (next: string) => {
+        setPicked(next);
+        writeTab(cacheKey, next);
+    };
+
+    useEffect(() => {
+        let current = true;
+        void (async () => {
+            const result = await actions.listFavoritesAction().catch(() => null);
+            if (!current) return;
+            // A read that failed keeps what this browser last saw.
+            if (result?.keys) setFavorites(new Set(result.keys));
+            else setFavorites((kept) => kept ?? new Set());
+            if (result?.error) setError(result.error);
+        })();
+        return () => {
+            current = false;
+        };
+    }, [cacheKey]);
+
+    /** Shown at once, and put back with the reason if the server refuses. */
+    const setFavorite = useCallback(async (keys: readonly string[], favorite: boolean) => {
+        const move = (to: boolean, moved: readonly string[]) =>
+            setFavorites((current) => {
+                const next = new Set(current);
+                for (const key of moved) {
+                    if (to) next.add(key);
+                    else next.delete(key);
+                }
+                return next;
+            });
+        move(favorite, keys);
+        for (const key of keys) {
+            const [kind, id] = key.split(":");
+            const result = await runAction(
+                () => actions.setFavoriteAction({ kind, id, favorite }),
+                setError
+            );
+            if (!result || result.error) {
+                move(!favorite, [key]);
+                if (result?.error) setError(result.error);
+            }
+        }
+    }, []);
+
+    /** Put a change into both lists a device can be in, so the row and the open
+     *  panel never disagree about what a door is doing. */
+    const update = useCallback((change: (entry: DeviceView) => DeviceView) => {
+        setDevices((current) => (current ?? []).map(change));
+        setOpened((current) => (current ? change(current) : current));
+    }, []);
+    const { pending, holds, act } = useDeviceAct({
+        update,
+        setError,
+        resync: () => void sync(true)
+    });
 
     /** When each device was last pushed, so a full read that began before a
      *  push cannot put the older state back. */
@@ -220,7 +268,8 @@ export function DevicesView({
         ) => {
             if (result.devices) {
                 const next = result.devices;
-                const newer = (id: string) => (pushedAt.current.get(id) ?? -1) >= startedAt;
+                const newer = (id: string) =>
+                    holds(id, startedAt) || (pushedAt.current.get(id) ?? -1) >= startedAt;
                 markRead(next.filter((entry) => !newer(entry.id)));
                 setDevices((current) => mergeDevices(current, next, newer));
                 setOpened((current) =>
@@ -234,7 +283,7 @@ export function DevicesView({
                 setAccounts((current) => (sameAccounts(current, next) ? current : next));
             }
         },
-        []
+        [holds]
     );
 
     /** The stored list, read again: no account is called. */
@@ -257,7 +306,11 @@ export function DevicesView({
         if (cached) markRead(cached.devices);
         setDevices(cached ? cached.devices : null);
         if (cached) setAccounts(cached.accounts);
-    }, [cacheKey]);
+        setFavorites(cached?.favorites ? new Set(cached.favorites) : null);
+        setRooms(cached?.rooms ?? null);
+        setHardware(cached?.hardware ?? null);
+        setPicked(readTab(cacheKey));
+    }, [cacheKey, setRooms]);
 
     useEffect(() => {
         let cancelled = false;
@@ -274,24 +327,31 @@ export function DevicesView({
         };
     }, [cacheKey, take]);
 
+    const shownKey = useRef(cacheKey);
+    shownKey.current = cacheKey;
     const loadHardware = useCallback(async () => {
         const result = await actions
             .listPlaceHardwareAction()
             .catch(() => ({ hardware: undefined, error: undefined }));
-        setHardware(result.hardware ?? []);
+        if (shownKey.current !== cacheKey) return;
+        // A read that failed keeps what this browser last saw.
+        setHardware((kept) => result.hardware ?? kept ?? []);
         if (result.error) setError(result.error);
-    }, []);
+    }, [cacheKey]);
 
-    useEffect(() => {
-        setHardware(null);
-        void loadHardware();
-    }, [cacheKey, loadHardware]);
+    useEffect(() => void loadHardware(), [loadHardware]);
 
     useEffect(() => {
         if (devices && listedFor.current === cacheKey) {
-            writeCachedDevices(cacheKey, { devices, accounts });
+            writeCachedDevices(cacheKey, {
+                devices,
+                accounts,
+                favorites: favorites ? [...favorites] : undefined,
+                rooms: rooms ?? undefined,
+                hardware: hardware ?? undefined
+            });
         }
-    }, [cacheKey, devices, accounts]);
+    }, [cacheKey, devices, accounts, favorites, rooms, hardware]);
 
     /**
      * Ask the account what it has now.
@@ -318,16 +378,8 @@ export function DevicesView({
         [take]
     );
 
-    /** Put a change into both lists a device can be in, so the row and the open
-     *  panel never disagree about what a door is doing. */
-    const update = useCallback((change: (entry: DeviceView) => DeviceView) => {
-        setDevices((current) => (current ?? []).map(change));
-        setOpened((current) => (current ? change(current) : current));
-    }, []);
     const settle = (device: DeviceView) =>
         update((entry) => (entry.id === device.id ? device : entry));
-
-    const { busy, act } = useDeviceAct({ update, setError, resync: () => void sync(true) });
 
     const connected = accounts.length > 0;
     const accountList = JSON.stringify(accounts.map(({ id, settings }) => [id, settings]));
@@ -357,15 +409,13 @@ export function DevicesView({
     // A device being pressed is left alone until its answer: a read that
     // started before the press would otherwise flip the switch back under the
     // finger. Its answer, and the push that follows it, settle it.
-    const pressing = useRef<string | null>(null);
-    pressing.current = busy?.id ?? null;
     const receive = useCallback(
         (pushed: DeviceChange) => {
             const seen = pushed.seen;
             if (seen) markSeen(seen.ids.map((id) => [id, seen.at] as const));
             const change = {
                 ...pushed,
-                devices: pushed.devices.filter((entry) => entry.id !== pressing.current)
+                devices: pushed.devices.filter((entry) => !holds(entry.id))
             };
             if (change.devices.length || change.removed.length) {
                 const now = Date.now();
@@ -387,7 +437,7 @@ export function DevicesView({
                 if (before.join() !== after.join()) void reread();
             }
         },
-        [reread]
+        [reread, holds]
     );
 
     // Every open - the first, a tab brought back, a dropped connection -
@@ -400,7 +450,7 @@ export function DevicesView({
         onReady: () => void reread()
     });
 
-    // Stable across renders, so a row whose device did not change is not
+    // Stable across renders, so a card whose device did not change is not
     // redrawn because the screen around it was.
     const latestAct = useRef(act);
     latestAct.current = act;
@@ -413,6 +463,13 @@ export function DevicesView({
         []
     );
     const openDevice = useCallback((device: DeviceView) => setOpened(device), []);
+    const linked = useRef(initialDevice);
+    useEffect(() => {
+        const found = devices?.find((device) => device.id === linked.current);
+        if (!found) return;
+        linked.current = null;
+        setOpened(found);
+    }, [devices]);
 
     /**
      * Put a device, camera, UPS or NAS in a room. Moved on screen at once, and
@@ -533,7 +590,7 @@ export function DevicesView({
                             </Button>
                         )}
                     </div>
-                    {onAccounts ? <AccountsTableSkeleton /> : <Skeleton className="h-20 w-full" />}
+                    {onAccounts ? <AccountsTableSkeleton /> : <DeviceGridSkeleton />}
                 </div>
                 {connectDialog}
             </>
@@ -827,7 +884,16 @@ export function DevicesView({
                         </div>
                     )}
 
-                    {entries.length === 0 && gone.length > 0 ? null : entries.length === 0 ? (
+                    {tabbed && !settled && (
+                        <Skeleton className="h-[3.25rem] w-64 max-w-full rounded-xl" />
+                    )}
+                    {tabbed && settled && entries.length > 0 && (
+                        <RoomTabs tab={tab} rooms={rooms ?? []} onPick={pickTab} />
+                    )}
+
+                    {tabbed && !settled ? (
+                        <DeviceGridSkeleton />
+                    ) : entries.length === 0 && gone.length > 0 ? null : entries.length === 0 ? (
                         <EmptyState
                             title={t("devicesView.nothingTitle")}
                             description={t("devicesView.nothingBody")}
@@ -838,53 +904,67 @@ export function DevicesView({
                             description={t("devicesView.noMatchBody")}
                         />
                     ) : (
-                        <div className="flex flex-col gap-6">
-                            {groups.map((group) => (
-                                <section key={group.label} className="flex flex-col gap-2">
-                                    {groups.length > 1 && (
-                                        <h2 className="text-xs font-medium text-muted-foreground">
-                                            {group.label}
-                                        </h2>
+                        <div className="flex flex-col gap-4">
+                            {shownCards.length === 0 ? (
+                                <EmptyState
+                                    title={t(
+                                        tab === cards.FAVORITES_TAB
+                                            ? "deviceCards.emptyFavorites"
+                                            : "deviceCards.emptyRoom"
                                     )}
-                                    <ul className="flex flex-col gap-2">
-                                        {group.entries.map((entry) =>
-                                            entry.type === "device" ? (
-                                                <DeviceRow
-                                                    key={entry.key}
-                                                    device={entry.device}
-                                                    canControl={canControl}
-                                                    canManage={canManage}
-                                                    placeId={placeId}
-                                                    rooms={rooms}
-                                                    busy={
-                                                        busy?.id === entry.device.id
-                                                            ? busy.action
-                                                            : null
-                                                    }
-                                                    onOpen={openDevice}
-                                                    onAct={actOnRow}
-                                                    onAssign={assign}
-                                                />
-                                            ) : (
-                                                <HardwareRow
-                                                    key={entry.key}
-                                                    entry={entry}
-                                                    canManage={canManage}
-                                                    placeId={placeId}
-                                                    rooms={rooms}
-                                                    roomName={
-                                                        entry.hardware.roomId
-                                                            ? roomNames.get(entry.hardware.roomId)
-                                                            : undefined
-                                                    }
-                                                    onAssign={assign}
-                                                />
-                                            )
-                                        )}
-                                    </ul>
-                                </section>
-                            ))}
-                            {filtered.length > limit && (
+                                    description={t(
+                                        tab === cards.FAVORITES_TAB
+                                            ? "deviceCards.emptyFavoritesBody"
+                                            : "deviceCards.emptyRoomBody"
+                                    )}
+                                />
+                            ) : (
+                                <ul className={GRID_CLASS}>
+                                    {shownCards.map((card) =>
+                                        card.type === "devices" ? (
+                                            <DeviceCard
+                                                key={card.key}
+                                                entries={card.entries}
+                                                canControl={canControl}
+                                                canManage={canManage}
+                                                placeId={placeId}
+                                                rooms={rooms}
+                                                favorite={card.entries.some((entry) =>
+                                                    starred.has(entry.key)
+                                                )}
+                                                busy={
+                                                    pending.find((press) =>
+                                                        card.entries.some(
+                                                            (entry) => entry.device.id === press.id
+                                                        )
+                                                    )?.action ?? null
+                                                }
+                                                onOpen={openDevice}
+                                                onAct={actOnRow}
+                                                onAssign={assign}
+                                                onFavorite={setFavorite}
+                                            />
+                                        ) : (
+                                            <HardwareCard
+                                                key={card.key}
+                                                entry={card}
+                                                canManage={canManage}
+                                                placeId={placeId}
+                                                rooms={rooms}
+                                                roomName={
+                                                    card.hardware.roomId
+                                                        ? roomNames.get(card.hardware.roomId)
+                                                        : undefined
+                                                }
+                                                favorite={starred.has(card.key)}
+                                                onFavorite={setFavorite}
+                                                onAssign={assign}
+                                            />
+                                        )
+                                    )}
+                                </ul>
+                            )}
+                            {onScreen.length > limit && (
                                 <Button
                                     variant="outline"
                                     size="sm"
@@ -892,7 +972,7 @@ export function DevicesView({
                                     onClick={() => setLimit((current) => current + PAGE)}
                                 >
                                     {t("devicesView.showMore", {
-                                        count: Math.min(PAGE, filtered.length - limit)
+                                        count: Math.min(PAGE, onScreen.length - limit)
                                     })}
                                 </Button>
                             )}
@@ -999,338 +1079,69 @@ export function DevicesView({
     );
 }
 
-/**
- * One device on the list.
- *
- * Memoized, and handed the very object the list held unless that device
- * changed: a push about one door redraws that door's row and no other. When it
- * was last read is not part of what it is handed, for the same reason - see
- * `DeviceFreshness`.
- */
-const DeviceRow = memo(function DeviceRow({
-    device,
-    canControl,
-    canManage,
-    placeId,
+const NO_FAVORITES: ReadonlySet<string> = new Set();
+const TAB_KEY = "polaris.places.devices.tab:";
+
+/** The tab last picked on this screen. Storage may be blocked. */
+function readTab(cacheKey: string): string | null {
+    try {
+        return window.localStorage.getItem(TAB_KEY + cacheKey);
+    } catch {
+        return null;
+    }
+}
+
+function writeTab(cacheKey: string, tab: string): void {
+    try {
+        window.localStorage.setItem(TAB_KEY + cacheKey, tab);
+    } catch {
+        // Blocked: the next open picks a tab itself.
+    }
+}
+
+/** Favorites, each room and what is in none, with a menu to jump to any of them
+ *  where the strip is longer than the screen. */
+function RoomTabs({
+    tab,
     rooms,
-    busy,
-    onOpen,
-    onAct,
-    onAssign
+    onPick
 }: {
-    device: DeviceView;
-    canControl: boolean;
-    canManage: boolean;
-    placeId: string;
-    rooms: readonly RoomView[] | null;
-    busy: DeviceAction | null;
-    onOpen: (device: DeviceView) => void;
-    onAct: (device: DeviceView, action: DeviceAction, command?: DeviceCommand) => void;
-    onAssign: (entry: ListEntry, roomId: string | null) => void;
+    tab: string;
+    rooms: readonly { id: string; name: string }[];
+    onPick: (tab: string) => void;
 }) {
     const t = usePlacesT();
-    const entry: ListEntry = { type: "device", key: `device:${device.id}`, device };
-    const actions: RowActions = {
-        name: device.name,
-        open: () => onOpen(device),
-        rooms: canManage ? (rooms ?? []) : null,
-        roomId: device.roomId ?? null,
-        assign: (roomId) => onAssign(entry, roomId),
-        automation: canManage ? list.automationHref(entry, placeId) : null
-    };
-    const details = [
-        device.zone,
-        device.model,
-        device.doorState === "none" ? null : kinds.doorText(device.doorState, t)
-    ]
-        .filter(Boolean)
-        .join(" - ");
+    const tabs = [
+        { value: cards.FAVORITES_TAB, name: t("deviceCards.favorites") },
+        ...rooms.map((room) => ({ value: room.id, name: room.name })),
+        { value: cards.UNASSIGNED_TAB, name: t("deviceCards.unassigned") }
+    ];
     return (
-        <RowShell actions={actions}>
-            <button
-                type="button"
-                onClick={() => onOpen(device)}
-                className="flex min-w-[10rem] flex-1 flex-col items-start gap-0.5 text-start"
-            >
-                <span className="flex min-w-0 max-w-full items-center gap-2">
-                    <DeviceIcon
-                        kind={device.kind}
-                        className="size-4 shrink-0 text-muted-foreground"
-                    />
-                    <span className="truncate text-sm font-medium" title={device.name}>
-                        {device.name}
-                    </span>
-                    <Badge className={cn("shrink-0", stateClass(device))}>
-                        {kinds.badgeText(device, t)}
-                    </Badge>
-                    <FilterChip air={device.air} />
-                    <BatteryMeter device={device} />
-                    {batteryLow(device) && (
-                        <Badge
-                            className="shrink-0 gap-1 border-danger-edge bg-danger-soft text-danger-ink"
-                            title={t("devicesView.batteryLowTitle", {
-                                percent: batteryLine(device)
-                            })}
-                        >
-                            <BatteryLow className="size-3 shrink-0" />
-                            {t("power.labels.battery")}
-                        </Badge>
-                    )}
-                    {device.placeId === null && (
-                        <Badge className="shrink-0 border-border bg-muted text-muted-foreground">
-                            {t("devicesView.notPlaced")}
-                        </Badge>
-                    )}
-                </span>
-                <span className="max-w-full truncate text-[0.6875rem] text-foreground-subtle">
-                    {details}
-                    <DeviceFreshness
-                        id={device.id}
-                        online={device.online}
-                        separated={details.length > 0}
-                    />
-                </span>
-            </button>
-            <DeviceControls
-                device={device}
-                canControl={canControl}
-                busy={busy}
-                onAct={(action, command) => onAct(device, action, command)}
+        <div className="flex min-w-0 items-center gap-2">
+            <SegmentedControl
+                aria-label={t("deviceCards.tabs")}
+                size="lg"
+                value={tab}
+                onValueChange={onPick}
+                options={tabs.map((entry) => ({
+                    value: entry.value,
+                    title: entry.name,
+                    label: (
+                        <span className="block max-w-48 truncate" title={entry.name}>
+                            {entry.name}
+                        </span>
+                    )
+                }))}
             />
-        </RowShell>
-    );
-});
-
-/**
- * When a device's state was last confirmed, beside it. A device that is not
- * answering says so in its badge, so this says nothing for it rather than the
- * same thing twice. Subscribed on its own, so the reads that confirm every
- * device move this line and leave the rest of the row alone.
- */
-function DeviceFreshness({
-    id,
-    online,
-    separated
-}: {
-    id: string;
-    online: boolean;
-    /** Whether something is printed before it on the line. */
-    separated: boolean;
-}) {
-    const t = usePlacesT();
-    const at = useSeenAt(id);
-    if (!online || !at) return null;
-    return (
-        <span>
-            {separated ? " - " : ""}
-            {t("devicesView.updated")} <RelativeTime iso={at} formatStyle="narrow" />
-        </span>
-    );
-}
-
-/** What a row's menu offers, the same behind the three dots and a right-click. */
-interface RowActions {
-    readonly name: string;
-    readonly open: () => void;
-    /** The rooms it can be moved to; null where this reader may not move it. */
-    readonly rooms: readonly RoomView[] | null;
-    readonly roomId: string | null;
-    readonly assign: (roomId: string | null) => void;
-    readonly automation: string | null;
-}
-
-/** The pieces of one menu kind, so the dots and the right-click draw the same
- *  items from one list. */
-interface MenuParts {
-    Item: ComponentType<{
-        onSelect?: (event: Event) => void;
-        disabled?: boolean;
-        role?: string;
-        "aria-checked"?: boolean;
-        children?: ReactNode;
-    }>;
-    Sub: ComponentType<{ children?: ReactNode }>;
-    SubTrigger: ComponentType<{ children?: ReactNode }>;
-    SubContent: ComponentType<{ children?: ReactNode }>;
-    Separator: ComponentType;
-}
-
-const DROPDOWN_PARTS: MenuParts = {
-    Item: DropdownMenuItem,
-    Sub: DropdownMenuSub,
-    SubTrigger: DropdownMenuSubTrigger,
-    SubContent: DropdownMenuSubContent,
-    Separator: DropdownMenuSeparator
-};
-
-const CONTEXT_PARTS: MenuParts = {
-    Item: ContextMenuItem,
-    Sub: ContextMenuSub,
-    SubTrigger: ContextMenuSubTrigger,
-    SubContent: ContextMenuSubContent,
-    Separator: ContextMenuSeparator
-};
-
-/** Whether a row has anything to offer beyond opening it, which a click does. */
-function hasMenu(actions: RowActions): boolean {
-    return actions.rooms !== null || actions.automation !== null;
-}
-
-function RowMenuItems({ actions, parts }: { actions: RowActions; parts: MenuParts }) {
-    const t = usePlacesT();
-    const router = useRouter();
-    const { Item, Sub, SubTrigger, SubContent, Separator } = parts;
-    const room = (id: string | null, label: string) => (
-        <Item
-            key={id ?? ""}
-            role="menuitemradio"
-            aria-checked={actions.roomId === id}
-            onSelect={() => actions.assign(id)}
-        >
-            <Check className={cn("size-4 shrink-0", actions.roomId === id ? "" : "opacity-0")} />
-            <span className="min-w-0 truncate" title={label}>
-                {label}
-            </span>
-        </Item>
-    );
-    return (
-        <>
-            <Item onSelect={actions.open}>
-                <Eye className="size-4 shrink-0" />
-                {t("devicesView.open")}
-            </Item>
-            {actions.rooms !== null || actions.automation !== null ? <Separator /> : null}
-            {actions.rooms !== null && (
-                <Sub>
-                    <SubTrigger>
-                        <DoorOpen className="size-4 shrink-0" />
-                        {t("devicesView.moveToRoom")}
-                    </SubTrigger>
-                    <SubContent>
-                        {room(null, t("devicesView.noRoom"))}
-                        {actions.rooms.length > 0 ? <Separator /> : null}
-                        {actions.rooms.map((entry) => room(entry.id, entry.name))}
-                    </SubContent>
-                </Sub>
+            {rooms.length > 0 && (
+                <Select
+                    aria-label={t("deviceCards.pick")}
+                    className="ms-auto h-11 w-28 shrink-0 sm:w-44"
+                    value={tab}
+                    onValueChange={onPick}
+                    options={tabs.map((entry) => ({ value: entry.value, label: entry.name }))}
+                />
             )}
-            {actions.automation !== null && (
-                <Item onSelect={() => router.push(actions.automation as string)}>
-                    <Workflow className="size-4 shrink-0" />
-                    {t("devicesView.createAutomation")}
-                </Item>
-            )}
-        </>
-    );
-}
-
-/** The three dots at the end of a row. */
-function RowMenu({ actions }: { actions: RowActions }) {
-    const t = usePlacesT();
-    const label = t("devicesView.moreFor", { name: actions.name });
-    return (
-        <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-                <Button
-                    variant="ghost"
-                    size="icon"
-                    className="shrink-0"
-                    aria-label={label}
-                    title={label}
-                >
-                    <MoreHorizontal className="size-4 shrink-0" />
-                </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-                <RowMenuItems actions={actions} parts={DROPDOWN_PARTS} />
-            </DropdownMenuContent>
-        </DropdownMenu>
-    );
-}
-
-/** A row that also answers a right-click with the same menu as its dots. */
-function RowShell({ actions, children }: { actions: RowActions; children: ReactNode }) {
-    const row = (
-        <li className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-border bg-card px-4 py-3">
-            {children}
-            {hasMenu(actions) && <RowMenu actions={actions} />}
-        </li>
-    );
-    if (!hasMenu(actions)) return row;
-    return (
-        <ContextMenu>
-            <ContextMenuTrigger asChild>{row}</ContextMenuTrigger>
-            <ContextMenuContent>
-                <RowMenuItems actions={actions} parts={CONTEXT_PARTS} />
-            </ContextMenuContent>
-        </ContextMenu>
-    );
-}
-
-const HARDWARE_ICONS = { camera: Video, ups: BatteryCharging, nas: HardDrive } as const;
-
-/** A camera, UPS or NAS on the list. Each opens its own screen. */
-function HardwareRow({
-    entry,
-    canManage,
-    placeId,
-    rooms,
-    roomName,
-    onAssign
-}: {
-    entry: Extract<ListEntry, { type: "hardware" }>;
-    canManage: boolean;
-    placeId: string;
-    rooms: readonly RoomView[] | null;
-    roomName: string | undefined;
-    onAssign: (entry: ListEntry, roomId: string | null) => void;
-}) {
-    const t = usePlacesT();
-    const router = useRouter();
-    const { hardware } = entry;
-    const href = hardwareHref(hardware);
-    const Icon = HARDWARE_ICONS[hardware.kind];
-    const details = [hardware.model, roomName].filter(Boolean).join(" - ");
-    const actions: RowActions = {
-        name: hardware.name,
-        open: () => {
-            if (href) router.push(href);
-        },
-        rooms: hardware.canArrange ? (rooms ?? []) : null,
-        roomId: hardware.roomId,
-        assign: (roomId) => onAssign(entry, roomId),
-        automation: canManage ? list.automationHref(entry, placeId) : null
-    };
-    const body = (
-        <>
-            <span className="flex min-w-0 max-w-full items-center gap-2">
-                <Icon className="size-4 shrink-0 text-muted-foreground" />
-                <span className="truncate text-sm font-medium" title={hardware.name}>
-                    {hardware.name}
-                </span>
-                <Badge className="shrink-0 border-border bg-muted text-muted-foreground">
-                    {t(`devicesView.kinds.${hardware.kind}`)}
-                </Badge>
-            </span>
-            {details && (
-                <span
-                    className="max-w-full truncate text-[0.6875rem] text-foreground-subtle"
-                    title={details}
-                >
-                    {details}
-                </span>
-            )}
-        </>
-    );
-    const className = "flex min-w-[10rem] flex-1 flex-col items-start gap-0.5 text-start";
-    return (
-        <RowShell actions={actions}>
-            {href ? (
-                <Link href={href} className={className}>
-                    {body}
-                </Link>
-            ) : (
-                <div className={className}>{body}</div>
-            )}
-        </RowShell>
+        </div>
     );
 }

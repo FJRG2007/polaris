@@ -18,7 +18,9 @@ import { RelativeTime } from "@/components/relative-time";
 import { ArrowLeft, Download, Plus, Trash2 } from "lucide-react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { VisitorProfile } from "@/lib/analytics-visitor-reads";
-import { editVisitorTraitsAction, getVisitorAction } from "./actions";
+import { editVisitorTraitsAction, getVisitorAction, listMergesAction, unmergeVisitorAction } from "./actions";
+import type { MergeEntry } from "@/lib/analytics-visitor-merge";
+import { ClientMark } from "../client-mark";
 import { Button, Card, CardBody, CardHeader, CardTitle, CountryFlag, flagKey, Input, Skeleton } from "@polaris/ui";
 
 /** Profiles opened this session, so going back to one draws it before it is read again. */
@@ -130,6 +132,7 @@ export function VisitorProfileView({ scope, siteId, visitorId }: { scope: Analyt
                         <DevicesCard profile={profile} />
                     </div>
 
+                    <MergesCard scope={scope} siteId={siteId} visitorId={visitorId} canEdit={canEdit} onUndone={load} />
                     <SessionsCard profile={profile} site={site} />
                     <ActivityCard profile={profile} />
                 </>
@@ -293,6 +296,7 @@ function DevicesCard({ profile }: { profile: VisitorProfile | null }) {
                             const label = t("recent.clientOn", { browser: device.browser, os: device.os });
                             return (
                                 <li key={index} className="flex min-w-0 items-center gap-3 py-1.5 text-sm">
+                                    <ClientMark type="browser" value={device.browser} />
                                     <span className="flex min-w-0 flex-1 flex-col">
                                         <span className="truncate" title={label}>{label}</span>
                                         {hardware ? <span className="truncate text-xs text-muted-foreground" title={hardware}>{hardware}</span> : null}
@@ -331,6 +335,7 @@ function SessionsCard({ profile, site }: { profile: VisitorProfile | null; site:
                                     className="flex min-w-0 items-center gap-3 py-1.5 text-sm hover:bg-muted/40"
                                 >
                                     <span className="w-28 shrink-0 text-xs text-muted-foreground"><RelativeTime iso={session.startedAt} /></span>
+                                    <ClientMark type="browser" value={session.browser} />
                                     <span className="min-w-0 flex-1 truncate">{t("recent.clientOn", { browser: session.browser, os: session.os })}</span>
                                     <span className="hidden min-w-0 max-w-40 truncate text-xs text-muted-foreground sm:block">{session.referrerSource ?? t("recent.direct")}</span>
                                     {session.city || session.region ? (
@@ -375,6 +380,79 @@ function ActivityCard({ profile }: { profile: VisitorProfile | null }) {
                         ))}
                     </ul>
                 )}
+            </CardBody>
+        </Card>
+    );
+}
+
+/** The visitors merged into this one, each with the button that splits it back out. Hidden while there are none. */
+function MergesCard({
+    scope,
+    siteId,
+    visitorId,
+    canEdit,
+    onUndone
+}: {
+    scope: AnalyticsScope;
+    siteId: string;
+    visitorId: string;
+    canEdit: boolean;
+    onUndone: () => void;
+}) {
+    const t = useTranslations("analytics");
+    const [merges, setMerges] = useState<readonly MergeEntry[]>([]);
+    const [busy, setBusy] = useState<string | null>(null);
+    const [failure, setFailure] = useState<string | null>(null);
+
+    const read = useCallback(() => {
+        void listMergesAction({ scopeType: scope, scopeId: siteId, visitorId }).then((result) => setMerges(result.merges ?? []));
+    }, [scope, siteId, visitorId]);
+    useEffect(read, [read]);
+
+    if (merges.length === 0) return null;
+
+    const undo = async (id: string) => {
+        if (busy) return;
+        setBusy(id);
+        setFailure(null);
+        const result = await unmergeVisitorAction({ scopeType: scope, scopeId: siteId, mergeId: id }).catch(() => ({ error: t("visitors.unmergeFailed") }));
+        setBusy(null);
+        if ("error" in result && result.error) {
+            setFailure(result.error);
+            return;
+        }
+        read();
+        onUndone();
+    };
+
+    return (
+        <Card className="min-w-0">
+            <CardHeader>
+                <CardTitle className="text-sm">{t("visitors.merged")}</CardTitle>
+            </CardHeader>
+            <CardBody className="pt-0">
+                <ul className="flex flex-col divide-y divide-border">
+                    {merges.map((entry) => (
+                        <li key={entry.id} className="flex min-w-0 flex-wrap items-center gap-3 py-1.5 text-sm">
+                            <span className="min-w-0 flex-1 basis-40 truncate" title={entry.label}>
+                                {entry.label}
+                            </span>
+                            <span className="shrink-0 text-xs text-muted-foreground">
+                                <RelativeTime iso={entry.at} />
+                            </span>
+                            {canEdit ? (
+                                <Button type="button" size="sm" variant="secondary" aria-disabled={busy !== null} onClick={() => void undo(entry.id)}>
+                                    {busy === entry.id ? t("visitors.unmerging") : t("visitors.unmerge")}
+                                </Button>
+                            ) : null}
+                        </li>
+                    ))}
+                </ul>
+                {failure ? (
+                    <p role="alert" className="pt-2 text-xs text-danger-ink">
+                        {failure}
+                    </p>
+                ) : null}
             </CardBody>
         </Card>
     );

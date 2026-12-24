@@ -13,8 +13,9 @@
 import Link from "next/link";
 import { LoadMore } from "../load-more";
 import { useEffect, useState } from "react";
-import { Search, Users } from "lucide-react";
+import { Merge, Search, Users } from "lucide-react";
 import { listVisitorsAction } from "./actions";
+import { PickFace } from "@/components/pick-face";
 import { SessionAvatar } from "../sessions-panel";
 import type { AnalyticsScope } from "../site-catalog";
 import { RelativeTime } from "@/components/relative-time";
@@ -22,6 +23,7 @@ import { useCursorList } from "@/app/(app)/telemetry/use-cursor-list";
 import type { VisitorRow } from "@/lib/analytics-visitor-reads";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { Button, Card, CardBody, CountryFlag, EmptyState, flagKey, Input, SegmentedControl, Skeleton } from "@polaris/ui";
+import { MergeDialog } from "./merge-dialog";
 
 /** The address of a visitor's profile, carrying the site it was found on. */
 export function visitorHref(scope: AnalyticsScope, siteId: string, visitorId: string): string {
@@ -33,6 +35,10 @@ export function VisitorsView({ scope, siteId }: { scope: AnalyticsScope; siteId:
     const [query, setQuery] = useState("");
     const [searched, setSearched] = useState("");
     const [sort, setSort] = useState<"lastSeen" | "firstSeen">("lastSeen");
+    // Who can change what the site knows may also merge visitors; everybody else sees no boxes.
+    const [canEdit, setCanEdit] = useState(false);
+    const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+    const [merging, setMerging] = useState(false);
 
     // Typing does not ask the database anything until it pauses.
     useEffect(() => {
@@ -46,9 +52,26 @@ export function VisitorsView({ scope, siteId }: { scope: AnalyticsScope; siteId:
             return result.data ? { data: result.data } : { error: result.error ?? t("visitors.failed") };
         },
         `${scope}:${siteId}:${searched}:${sort}`,
-        undefined,
+        (page) => setCanEdit((page as { canEdit?: boolean }).canEdit === true),
         "analytics-visitors"
     );
+
+    const toggle = (id: string) =>
+        setPicked((held) => {
+            const next = new Set(held);
+            if (next.has(id)) next.delete(id);
+            else next.add(id);
+            return next;
+        });
+    const candidates = (list.items ?? [])
+        .filter((visitor) => picked.has(visitor.id))
+        .map((visitor) => ({
+            id: visitor.id,
+            label: visitor.distinctId ?? visitor.email ?? t("visitors.anonymous"),
+            detail: [visitor.email && visitor.email !== visitor.distinctId ? visitor.email : "", t("visitors.visitsCount", { count: visitor.sessions })]
+                .filter(Boolean)
+                .join(" - ")
+        }));
 
     return (
         <div className="flex min-w-0 flex-col gap-4 p-4">
@@ -87,6 +110,37 @@ export function VisitorsView({ scope, siteId }: { scope: AnalyticsScope; siteId:
                 />
             </div>
 
+            {canEdit && picked.size > 0 ? (
+                <div className="flex min-w-0 flex-wrap items-center gap-2 rounded-md border border-border bg-muted/40 px-3 py-2">
+                    <span className="min-w-0 flex-1 basis-40 text-sm">{t("visitors.selected", { count: picked.size })}</span>
+                    <Button type="button" size="sm" variant="secondary" onClick={() => setPicked(new Set())}>
+                        {t("visitors.clearSelection")}
+                    </Button>
+                    <Button
+                        type="button"
+                        size="sm"
+                        aria-disabled={candidates.length < 2}
+                        title={candidates.length < 2 ? t("visitors.mergeNeedsTwo") : undefined}
+                        onClick={() => candidates.length >= 2 && setMerging(true)}
+                    >
+                        <Merge aria-hidden />
+                        {t("visitors.merge")}
+                    </Button>
+                </div>
+            ) : null}
+            <MergeDialog
+                scope={scope}
+                siteId={siteId}
+                candidates={candidates}
+                open={merging}
+                onOpenChange={setMerging}
+                onMerged={() => {
+                    setMerging(false);
+                    setPicked(new Set());
+                    list.reload();
+                }}
+            />
+
             <Card>
                 <CardBody className="p-0">
                     {list.items === null ? (
@@ -110,8 +164,22 @@ export function VisitorsView({ scope, siteId }: { scope: AnalyticsScope; siteId:
                     ) : (
                         <ul className="divide-y divide-border">
                             {list.items.map((visitor) => (
-                                <li key={visitor.id}>
-                                    <VisitorLine visitor={visitor} href={visitorHref(scope, siteId, visitor.id)} />
+                                <li key={visitor.id} className="flex min-w-0 items-center">
+                                    <span className="ps-3">
+                                        {canEdit ? (
+                                            <PickFace
+                                                face={<SessionAvatar id={visitor.id} size={32} />}
+                                                picked={picked.has(visitor.id)}
+                                                label={t("visitors.select", { name: visitor.distinctId ?? visitor.email ?? t("visitors.anonymous") })}
+                                                onToggle={() => toggle(visitor.id)}
+                                            />
+                                        ) : (
+                                            <SessionAvatar id={visitor.id} size={32} />
+                                        )}
+                                    </span>
+                                    <div className="min-w-0 flex-1">
+                                        <VisitorLine visitor={visitor} href={visitorHref(scope, siteId, visitor.id)} />
+                                    </div>
                                 </li>
                             ))}
                         </ul>
@@ -128,7 +196,6 @@ function VisitorLine({ visitor, href }: { visitor: VisitorRow; href: string }) {
     const name = visitor.distinctId ?? visitor.email ?? t("visitors.anonymous");
     return (
         <Link href={href} className="group flex min-w-0 items-center gap-3 px-3 py-2.5 hover:bg-muted/40" prefetch={false}>
-            <SessionAvatar id={visitor.id} size={32} className="shrink-0" />
             <span className="flex min-w-0 flex-1 flex-col">
                 <span className="truncate text-sm font-medium group-hover:underline" title={name}>
                     {name}

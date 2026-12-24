@@ -1,9 +1,9 @@
 # BUG-0347: Joining a call showed only yourself until later
 
 - Area: Calls
-- Status: Reopened
+- Status: Fixed again 2026-12-24 after it was reported still happening, watching
 - Reported: 2026-12-08, by the owner
-- Where: `dashboard/apps/web/src/app/(app)/chat/use-sfu-call.ts`, `dashboard/apps/web/src/app/(app)/chat/call-roster-sync.ts`, `dashboard/apps/web/src/app/(app)/chat/call-expected.ts`, `dashboard/apps/web/src/app/(app)/chat/channel-view.tsx`
+- Where: `dashboard/apps/web/src/app/(app)/chat/use-sfu-call.ts`, `dashboard/apps/web/src/app/(app)/chat/call-roster-sync.ts`, `dashboard/apps/web/src/app/(app)/chat/call-known-roster.ts`
 
 ## What happened
 
@@ -57,66 +57,50 @@ Note whether the missing people appeared after a few seconds or only after
 somebody else joined or left, and whether their tile was missing entirely or
 present without video.
 
-## Reopened 2026-12-15: answering still shows nobody, then yourself late
+## Reopened 2026-12-24
 
-Reported again by the owner, in daily use: when somebody calls and the owner
-answers, the caller does not appear, and even the owner's own tile only shows up
-seconds later. Nothing is drawn ahead of the server.
+The owner still saw only their own tile on joining.
 
-### Why the first fix did not hold
+### Cause
 
-It fixed the order roster reads were applied in, and nothing else. Three things
-it left are what the owner keeps meeting:
-
-- **Nothing is drawn until a round trip ends.** Answering from the card
-  navigates to the conversation, which then waits for `startCall` before
-  entering the call; the call view, the reader's own tile included, only mounts
-  after that answer. Everybody else's tile waits on a second chain after it:
-  the call stream opens, the "seated" frame arrives, `readCall` answers. The
-  ring had named the caller from the first second and was thrown away; so was
-  the room's line (`live.people`) when joining from the banner or the stage.
-- **The read gate dropped good answers.** `readGate` applied only the read
-  started *last*. A newer read that never answered (the 20 s step timeout, a
-  dropped connection, a 5xx) threw away the older one that had answered with the
-  caller in it, and `meeting` stayed empty until another roster frame. In a one
-  to one call, once both are in, nothing else produces one.
-- The re-reads added for people missing from the roster only run once the media
-  connection is up, so they never helped the seconds before it.
+- The call screen started from nothing. The hook's `meeting` is null from the
+  press until a roster read answers, and the reader's own tile is drawn without
+  it, so every join drew "only me" for at least a round trip - although the
+  chat page had just drawn the people in the call (the preview, the voice room,
+  the rail). The first fix only dealt with the order of the reads.
+- The first fix could also delay that answer further: `readGate` applied a read
+  only if no newer one had been asked. Joining asks again on every roster frame,
+  so while frames kept arriving faster than a read answers, none was applied.
+- Nothing was drawn until `startCall` answered, the reader's own tile included:
+  answering from the card navigated to the conversation and then waited.
+- The call screen is fetched apart (BUG-0238), and drew nothing while loading.
 
 ### What was changed
 
-- A session can be entered **pending** (`CallSession.pending`): answering from
-  the card, from the stage, or joining from the banner or the header enters the
-  call at once with the meeting already known, so the call view and the
-  reader's own tile render immediately. `useCall` is not started until
-  `startCall` has given the seat; a refusal lets the pending session go.
-- Who is known to be there is carried in (`CallSession.expected`): the caller
-  from the ring card (`noteAnswered`/`takeAnswered`) and from the in-conversation
-  ring, plus the room's line. `expectedTiles` (`call-expected.ts`) draws them as
-  tiles saying "Connecting...", handed over one by one as the roster lists them
-  (by seat or account), and drops the rest only once a read started after this
-  browser was seated has landed (`rosterSettled`), which is the server saying
-  they are not in the call.
-- The reader's own tile says "Connecting..." until the seat is given.
-- `readGate` now lands any read newer than the last one applied, and a read of
-  a previous call never lands on the next one.
+- What the live call and voice presence reads answer is kept by conversation
+  (`call-known-roster.ts`). On joining, `useSfuCall` hands it out as the roster
+  in the same render as the reader's tile, until the real roster of that call
+  arrives. It leaves the reader's own seat out and grants nothing (no host, no
+  moderation). It is dropped when the call is said to have emptied. Answering
+  from the ring card adds the caller to it (`noteCaller`).
+- `readGate` applies any answer newer than the one on screen, and refuses reads
+  asked about the previous call.
+- A session can be entered pending (`CallSession.pending`): answering, or joining
+  a running call, draws the call at once, `useCall` opens nothing until
+  `startCall` has given the seat, and a refusal lets the pending session go. The
+  reader's own tile says "Connecting..." meanwhile.
+- While the call screen loads, `CallRoomFallback` draws the known people, and the
+  screen is fetched as soon as a call is running in the conversation.
 
 ### Verified
 
-- `test/chat/call-expected.test.ts`: the caller is drawn with no roster, handed
-  over by account or by seat, a group keeps only the unlisted, the reader is
-  never drawn as somebody expected, ring and line naming the same person draw
-  one tile, and a settled roster is the whole truth.
-- `test/chat/call-roster-sync.test.ts`: a newer read that never answers no
-  longer discards the older one that did; older reads still never overwrite a
-  newer one.
+- `test/chat/call-known-roster.test.ts` and `test/chat/call-roster-sync.test.ts`.
 - `test/e2e/chat-e2ee/calls.e2e.ts`, in the two-browser chat workflow against a
-  real call server: A calls B, B answers from the card, both see both tiles
-  within a second and the sound attaches after; a third person joining a group
-  call sees everybody on arrival.
+  real call server: answering from the card and joining a running group call.
 
 ### Not verified
 
-- Not exercised on the owner's own instance or over a slow link; the timing is
-  measured on the CI runner, from the moment the conversation opens.
-
+- Not exercised on the owner's own instance or over a slow link.
+- Joins from a screen that never read who is in the call (moving a call from
+  another device, bringing one back after a reload, a meeting link) still wait
+  for the first roster read.

@@ -97,8 +97,7 @@ function fakeModel() {
 
 vi.mock("@/lib/polar/models", () => ({
     answeredBy: <T>(resolved: T) => resolved,
-    withServerModels: async <T>(options: T) => options,
-    polarModelOptions: async () => [
+    polarCatalogue: async () => [
         { provider: "openrouter", name: "OpenRouter", payers: ["own"], models: [OPTION] },
         {
             provider: "google-ai",

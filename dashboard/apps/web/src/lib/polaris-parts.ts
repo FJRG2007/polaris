@@ -14,7 +14,7 @@
 
 import { RELAY_CALL_ID, RELAY_SIDE_ID, relayProject } from "@/lib/backup-access/relay";
 import { findApp } from "@/lib/apps/catalog";
-import { baseProject } from "@/lib/deploy/host-volumes";
+import { baseProject } from "@/lib/deploy/compose-project";
 import {
     TUNNEL_PROJECT,
     PUBLIC_TUNNEL_PROJECT,
@@ -59,6 +59,11 @@ const OWN_PROJECTS = [
     relayProject("relay"),
     relayProject("home")
 ];
+
+/** Whether a compose project is one of Polaris's own, matched exactly. */
+export function isOwnProject(project: string | null): boolean {
+    return project !== null && OWN_PROJECTS.includes(project);
+}
 
 /** What each part of the stack is called, and what it is for. Keyed by the compose
  *  service, which is the name in the file and survives the container being

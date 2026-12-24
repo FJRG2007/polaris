@@ -169,7 +169,13 @@
         }
     }
 
-    const api = { recordOptions, redactUrl, scrubEvent, consentGranted, automated, inputMask, BLOCK_SELECTOR, MASK_SELECTOR, ALLOWED_QUERY, LIMITS: { MAX_EVENTS, MAX_BYTES, MAX_MS, MIN_MS, FLUSH_MS } };
+    /** Whether a page is one of the screens the site never records (a prefix each). */
+    function privatePath(path, list) {
+        const at = String(path || "").toLowerCase();
+        return Array.isArray(list) && list.some((prefix) => at === prefix || at.indexOf(prefix + "/") === 0);
+    }
+
+    const api = { privatePath, recordOptions, redactUrl, scrubEvent, consentGranted, automated, inputMask, BLOCK_SELECTOR, MASK_SELECTOR, ALLOWED_QUERY, LIMITS: { MAX_EVENTS, MAX_BYTES, MAX_MS, MIN_MS, FLUSH_MS } };
     if (typeof module === "object" && module && module.exports) module.exports = api;
 
     const context = typeof window === "object" ? window.polarisRecorder : null;
@@ -293,8 +299,25 @@
             pending = pending.then(send);
         }
 
+        // Nothing is kept while a private screen is open. Coming back, the page is
+        // captured afresh, so the recording never holds what was on the screen between.
+        let wasPrivate = false;
         function emit(event) {
             if (stopped) return;
+            if (privatePath(location.pathname, context.privatePaths)) {
+                wasPrivate = true;
+                return;
+            }
+            if (wasPrivate) {
+                wasPrivate = false;
+                try {
+                    if (typeof window.rrwebRecord.takeFullSnapshot === "function") window.rrwebRecord.takeFullSnapshot(true);
+                    else end();
+                } catch {
+                    end();
+                }
+                return;
+            }
             scrubEvent(event);
             buffer.push(event);
             events++;

@@ -81,6 +81,9 @@ import { POLAR_REFINES, polarSystemPrompt, refineLine } from "@/lib/polar/prompt
 import { agentSkills, enabledSkills } from "@/lib/polar/skills/store";
 import { listAgents, polarThreadAgent } from "@/lib/polar/agents/store";
 import { agentApproval, withAgentRules } from "@/lib/polar/agents/chat-permissions";
+import type { DomainRule } from "@/lib/polar/permission-mode";
+import { permissionState, saveDomainRule } from "@/lib/polar/permission-store";
+import { domainGrantsIn, gateApproval, withGate, type GateTool } from "@/lib/polar/permission-gate";
 import * as subagentTasks from "@/lib/polar/subagents/task-tool";
 import { turnBudget, withBudgetPart } from "@/lib/polar/subagents/turn-budget";
 import { budgetPromptLine } from "@/lib/polar/subagents/sizing";
@@ -685,16 +688,31 @@ export async function POST(request: Request): Promise<Response> {
     // of `tools` above. Foreground ones stop with this turn; `parentStop` is
     // tied to the run's own stop switch once the run exists.
     const parentStop = new AbortController();
+    // The person's permission mode, auto-approved kinds and site rules, held
+    // under the administrator's cap on the server (`permission-store.ts`);
+    // nothing in the request can raise them.
+    const permissions = await permissionState(user.id);
+    const gateRules: DomainRule[] = [...permissions.rules];
+    const gate = { ...permissions, rules: gateRules };
+    const gateTools: Record<string, GateTool | undefined> = {
+        ...toolset.described,
+        ...connectorSet.described
+    };
     const approvalRules = agentApproval(
-        {
-            ...toolset.approval,
-            ...customSet.approval,
-            ...(body.data.connectors ? connectorSet.approval : {}),
-            ...(remembers ? MEMORY_APPROVAL : {}),
-            ...(web ? WEB_APPROVAL : {}),
-            ...(web ? browserApprovalFor(user.id) : {}),
-            ...(mayRunCommands ? serverCommandApprovalFor(body.data.server) : {})
-        },
+        gateApproval(
+            {
+                ...toolset.approval,
+                ...customSet.approval,
+                ...(body.data.connectors ? connectorSet.approval : {}),
+                ...(remembers ? MEMORY_APPROVAL : {}),
+                ...(web ? WEB_APPROVAL : {}),
+                ...(web ? browserApprovalFor(user.id) : {}),
+                ...(mayRunCommands ? serverCommandApprovalFor(body.data.server) : {})
+            },
+            [...Object.keys(tools), ...(mayRunCommands ? Object.keys(serverTools) : [])],
+            gate,
+            gateTools
+        ),
         [...Object.keys(tools), ...(mayRunCommands ? Object.keys(serverTools) : [])],
         agentRules,
         new Set(
@@ -794,12 +812,16 @@ export async function POST(request: Request): Promise<Response> {
     );
     const turnTools = withTaggedToolErrors(
         withChatHooks(
-            {
-                ...tools,
-                ...taskTools,
-                ...askTools,
-                ...(mayRunCommands ? withAgentRules(serverTools, agentRules) : {})
-            },
+            withGate(
+                {
+                    ...tools,
+                    ...taskTools,
+                    ...askTools,
+                    ...(mayRunCommands ? withAgentRules(serverTools, agentRules) : {})
+                },
+                gate,
+                gateTools
+            ),
             hooks
         )
     );
@@ -866,6 +888,18 @@ export async function POST(request: Request): Promise<Response> {
         resolved,
         request.signal
     );
+    // "Always for this site" answered on a card in this turn: stored for the
+    // person now, from the call's own address, and honored from this step on.
+    for (const grant of domainGrantsIn(modelMessages as never)) {
+        const saved = await saveDomainRule(user.id, grant.pattern, grant.effect).catch(
+            (error: unknown) => {
+                console.error("polar: could not store a trusted site", error);
+                return null;
+            }
+        );
+        if (saved && typeof saved === "object") gateRules.push(saved);
+        else if (saved) console.warn(`polar: a trusted site was not stored (${saved})`);
+    }
     const run = beginPolarRun(
         user.id,
         body.data.threadId,

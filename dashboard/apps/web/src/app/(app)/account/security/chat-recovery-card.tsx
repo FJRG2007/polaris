@@ -84,6 +84,13 @@ export function ChatRecoveryCard({ username }: { username: string }) {
     };
 
     const restore = async () => {
+        if (busy) return;
+        // aria-disabled, never `disabled`: a disabled default button makes the
+        // browser drop Enter without a word.
+        if (typed.trim().length === 0) {
+            setMessage({ tone: "error", text: t("recoveryKit.invalid") });
+            return;
+        }
         setBusy(true);
         const result = await kit.restoreWithCode(typed).catch((): kit.RestoreResult => "failed");
         setBusy(false);
@@ -248,7 +255,7 @@ export function ChatRecoveryCard({ username }: { username: string }) {
                             <Button type="button" variant="outline" onClick={() => setRestoring(false)}>
                                 {t("recoveryKit.cancel")}
                             </Button>
-                            <Button type="submit" disabled={busy || typed.trim().length === 0}>
+                            <Button type="submit" disabled={busy} aria-disabled={typed.trim().length === 0}>
                                 {busy ? t("recoveryKit.restoring") : t("recoveryKit.restoreConfirm")}
                             </Button>
                         </DialogFooter>

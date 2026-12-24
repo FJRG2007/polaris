@@ -91,7 +91,8 @@ export const TOKEN_PATH_PREFIXES = [
     "sa",
     "t",
     "tr",
-    "vs"
+    "vs",
+    "w"
 ];
 
 /** The CLI protocol versions this server speaks, oldest-newest. Written out
@@ -282,6 +283,7 @@ const nextConfig = {
             ["/apps/mail-server", "/mail-server"],
             ["/apps/games", "/game-servers"],
             ["/apps/analytics", "/analytics"],
+            ["/apps/firewall", "/firewall"],
             ["/apps/telemetry", "/telemetry"]
         ].flatMap(([source, destination]) => [
             { source, destination, permanent: false },
@@ -371,7 +373,7 @@ const nextConfig = {
         // forwarding blindly says nothing about whether the project exists.
         {
             source: "/apps/deploy/:projectId/firewall",
-            destination: "/apps/firewall?scope=project&id=:projectId",
+            destination: "/firewall?scope=project&id=:projectId",
             permanent: false
         }
     ],

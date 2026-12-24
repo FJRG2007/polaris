@@ -75,6 +75,10 @@ export function browserStepOf(
  *  site"; the tool passes it to the extension as the answer to open on. */
 export const ALWAYS_SITE_REASON = "always-site";
 
+/** The reason for "Always for this site and its subdomains", on a page read or
+ *  a browser call; the chat stores the site as `*.site` for the person. */
+export const ALWAYS_SUBDOMAINS_REASON = "always-site-subdomains";
+
 /** Whether a message has a browser call that found no extension connected. */
 export function noBrowserIn(
     parts: readonly { type: string; toolName?: string; state?: string; output?: unknown }[]

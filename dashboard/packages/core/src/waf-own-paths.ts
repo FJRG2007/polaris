@@ -94,6 +94,7 @@ export const POLARIS_ROUTE_ROOTS: readonly string[] = [
     "status",
     "status-pages",
     "finance",
+    "firewall",
     "hospitality",
     "hospitality-link",
     "remote-desktops",
@@ -111,8 +112,10 @@ export const POLARIS_ROUTE_ROOTS: readonly string[] = [
     "voice-widget",
     "vpn",
     "vs",
+    "w",
     "wall",
     "watch",
+    "year",
     // Apps published after the image was built (`/x/<id>`), one root for all of them.
     "x"
 ];

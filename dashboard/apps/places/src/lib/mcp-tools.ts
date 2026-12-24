@@ -114,8 +114,12 @@ function deviceRow(
         /** The door's own sensor, for a lock: "none" when it has no sensor. */
         doorSensor: bolt ? device.doorState : null,
         online: device.online,
-        operable: device.controllable && device.online,
-        actions: device.controllable ? actionsFor(device.kind).map(spokenAction) : [],
+        /** away: left its connections; back: answers again and waits to be
+         *  restored. Either way it takes no command. */
+        gone: device.gone ?? null,
+        operable: device.controllable && device.online && !device.gone,
+        actions:
+            device.controllable && !device.gone ? actionsFor(device.kind).map(spokenAction) : [],
         battery: device.batteryPercent,
         reading: device.reading,
         climate: device.climate ?? null,
@@ -130,6 +134,8 @@ function deviceRow(
 /** What a device is doing, said so that a lock's bolt and its door cannot be
  *  read as one another. */
 function statusOf(row: ReturnType<typeof deviceRow>): string {
+    if (row.gone === "back") return "back, waiting to be restored in Places";
+    if (row.gone === "away") return "not seen on any connection for days";
     if (!row.online) return "offline";
     if (row.lock === null) return `state: ${row.state}`;
     const door =
@@ -223,6 +229,12 @@ async function confirmed(
 // ---------------------------------------------------------------------------
 
 const devicesInput = z.object({
+    stored: z
+        .boolean()
+        .default(false)
+        .describe(
+            "Answer from the state already held, without reading the device accounts again. For a key or a switch that has to answer at once: the accounts are read on their own turn and every change is pushed."
+        ),
     deviceId: z
         .string()
         .uuid()
@@ -273,7 +285,10 @@ const devicesTool = () =>
             // Only for somebody who reaches the house, as the devices screen
             // only reads the accounts for them: a visitor is told what is known.
             let fresh = true;
-            if (reach.everything && list.length > 0) {
+            // A key press waits on this read twice: reading a cloud account
+            // again here is seconds, and an account whose cloud refuses (a
+            // lapsed Tuya project) is a timeout on every press.
+            if (reach.everything && list.length > 0 && !input.stored) {
                 fresh = await freshen(install.id, list);
                 if (fresh) list = onlyReachable(await read(), true);
             }
@@ -341,7 +356,9 @@ const ACTION_WORDS: Readonly<Record<DeviceAction, { name: string; hint: string }
     "reset-deodorizer": {
         name: "reset-deodorizer",
         hint: "resets a litter box's deodorizer counter after a refill"
-    }
+    },
+    press: { name: "press", hint: "with key: presses a remote key on a TV (home, back, up, down, left, right, ok, volume_up, mute, input_hdmi1...)" },
+    launch: { name: "launch", hint: "with app: opens an app on a TV by name (youtube, netflix...)" }
 };
 
 const BY_WORD = new Map<string, DeviceAction>(
@@ -382,6 +399,8 @@ const controlInput = z.object({
         .describe("For set-temperature and set-humidity: the value to reach."),
     option: z.string().trim().max(40).optional().describe("For set-option: which option."),
     on: z.boolean().optional().describe("For set-option: on or off."),
+    key: z.string().trim().max(40).optional().describe("For press: the remote key."),
+    app: z.string().trim().max(60).optional().describe("For launch: the app's name."),
     level: z.number().finite().optional().describe("For set-brightness: the brightness, 1 to 100."),
     kelvin: z
         .number()
@@ -431,6 +450,8 @@ const controlTool = () =>
                     ...(input.action === "set-option"
                         ? { option: input.option, on: input.on }
                         : {}),
+                    ...(input.action === "press" ? { key: input.key } : {}),
+                    ...(input.action === "launch" ? { app: input.app } : {}),
                     ...(input.action === "set-brightness" ? { level: input.level } : {}),
                     ...(input.action === "set-color-temp" ? { kelvin: input.kelvin } : {}),
                     ...(input.action === "set-color"
@@ -608,6 +629,78 @@ const lightGroupControlTool = () =>
             };
         }
     });
+/** The most devices one call switches. */
+const SWITCH_LIMIT = 20;
+
+const devicesSwitchInput = z.object({
+    deviceIds: z
+        .array(z.string().uuid())
+        .min(1)
+        .max(SWITCH_LIMIT)
+        .describe("The devices, as places_devices returned them."),
+    action: z.enum(["turn-on", "turn-off"]).describe("Switch every one on, or every one off.")
+});
+
+const devicesSwitchTool = () =>
+    host.mcp.defineTool({
+        name: "places_devices_switch",
+        // i18n-ignore shown by the calling client, which has no locale to ask for
+        title: "Switch several devices",
+        description:
+            // i18n-ignore read by the calling model, not shown to a person
+            "Switch several devices on or off at once (\"turn off the living room lamp and the kitchen light\"): lights, plugs, switches, anything that turns on and off. Each is checked as if it had been pressed: one that is offline, watch-only, gone or not shared with this person is skipped and named, and the rest still go. Use places_light_group_control for a named group of lights.",
+        input: devicesSwitchInput,
+        category: "home",
+        scope: "places.control",
+        readOnly: false,
+        async target(input, caller) {
+            const { install } = await contextFor(caller);
+            const named = await devices.getDevices(install.id, input.deviceIds);
+            return {
+                id: input.deviceIds[0]!,
+                name: named.map((device) => device.name).join(", "),
+                action: input.action
+            };
+        },
+        async run(input, caller) {
+            const { user, install } = await contextFor(caller);
+            const ids = [...new Set(input.deviceIds)];
+            const known = new Map(
+                (await devices.getDevices(install.id, ids)).map((device) => [device.id, device])
+            );
+            // Together: a room should not light up one lamp at a time.
+            const results = await Promise.allSettled(
+                ids.map((id) => operateDevice(user, install.id, id, input.action, undefined))
+            );
+            const done: { id: string; name: string }[] = [];
+            const notDone: { id: string; name: string; reason: string }[] = [];
+            results.forEach((result, index) => {
+                const id = ids[index]!;
+                const name = known.get(id)?.name ?? id;
+                if (result.status === "fulfilled") done.push({ id, name });
+                else
+                    notDone.push({
+                        id,
+                        name,
+                        reason:
+                            result.reason instanceof Error ? result.reason.message : "did not answer"
+                    });
+            });
+            if (done.length === 0)
+                refuse(
+                    `None could do that: ${notDone.map((row) => row.reason).join("; ")}.`
+                );
+            return {
+                text: `Sent to ${done.length} device(s).${
+                    notDone.length > 0
+                        ? ` Not done: ${notDone.map((row) => `${row.name} ${row.reason}`).join("; ")}.`
+                        : ""
+                }`,
+                structured: { done, notDone }
+            };
+        }
+    });
+
 // ---------------------------------------------------------------------------
 // Routines
 // ---------------------------------------------------------------------------
@@ -979,6 +1072,7 @@ export function placesMcpTools(): readonly McpTool[] {
         controlTool,
         lightGroupsTool,
         lightGroupControlTool,
+        devicesSwitchTool,
         routinesTool,
         runTool,
         snapshotTool,

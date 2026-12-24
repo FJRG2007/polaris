@@ -32,12 +32,14 @@ import type { PickerModel } from "@/components/model-picker";
 import { syncRepoWorkflow } from "@/lib/agents/agent-workflow";
 import { listCatalogModels } from "@/lib/agents/model-catalog";
 import { firstModelOf } from "@/lib/agents/model-default";
-import { stopServerRun } from "@/lib/agents/agent-server-executor";
+import { tryRunNow } from "@/lib/agents/limit-hold";
+import { cancelServerRun } from "@/lib/agents/server-run-slots";
 import { pickerRepoList, pickerRepoSearch } from "@/lib/github-repo-picker";
 import { finishAgentRun, getAgentRun } from "@/lib/agents/agent-run-service";
 import { modelProviders, providerForModel } from "@/lib/agents/agent-providers";
 import { getTranslations } from "@/lib/i18n/request";
 import type { NamespaceKey } from "@/lib/i18n/types";
+import { repoModelChoices, type RepoModelChoices } from "@/lib/agents/repo-model-service";
 import { agentText, knownAgentText } from "@/lib/agents/words";
 
 type AgentsKey = NamespaceKey<"agents">;
@@ -109,9 +111,9 @@ const AGENTS_PATH = "/automations/code-review";
 export async function agentModelChoices(): Promise<PickerModel[]> {
     const user = await requirePermission("agents.manage");
     const providers = await providersFor(user.id);
-    const prefixes = modelProviders().filter((provider) => providers.includes(provider.slug)).map(
-        (provider) => provider.modelPrefix
-    );
+    const prefixes = modelProviders()
+        .filter((provider) => providers.includes(provider.slug))
+        .map((provider) => provider.modelPrefix);
     if (prefixes.length === 0) return [];
     const models = await listCatalogModels(prefixes);
     return models.map((model) => ({
@@ -122,6 +124,16 @@ export async function agentModelChoices(): Promise<PickerModel[]> {
         reasoning: model.reasoning,
         costInput: model.costInput
     }));
+}
+
+/**
+ * Every model source this person has - keys, the Claude and ChatGPT plans,
+ * machines, servers - for a repository's model picker, with the ones a
+ * repository run cannot use marked and the model each choice stores.
+ */
+export async function repoModelChoicesAction(): Promise<RepoModelChoices> {
+    const user = await requirePermission("agents.manage");
+    return repoModelChoices(user.id, await polarShelfOrg(user));
 }
 
 /** Repositories this person can reach, for the picker. Asked as them, never with
@@ -137,9 +149,12 @@ export async function listAgentRepoChoices(): Promise<{
 
 /** Anything the account's own list does not hold, looked up on GitHub as the
  *  operator types. */
-export async function searchAgentRepoChoices(query: string): Promise<{ repos: GithubRepo[] }> {
+export async function searchAgentRepoChoices(
+    query: string,
+    owner?: string
+): Promise<{ repos: GithubRepo[] }> {
     const user = await requirePermission("agents.manage");
-    return { repos: await pickerRepoSearch(user.id, query, { installGaps: true }) };
+    return { repos: await pickerRepoSearch(user.id, query, { installGaps: true, owner }) };
 }
 
 /**
@@ -324,7 +339,10 @@ export async function updateRepoConfigAction(
             // Optional so a caller that predates it changes nothing.
             setup: z
                 .object({
-                    script: z.string().max(REPO_SETUP_MAX).transform((value) => value.trim()),
+                    script: z
+                        .string()
+                        .max(REPO_SETUP_MAX)
+                        .transform((value) => value.trim()),
                     required: z.boolean()
                 })
                 .optional(),
@@ -506,6 +524,20 @@ export async function setAgentPauseAction(input: unknown): Promise<{ error?: str
     return {};
 }
 
+/** Start a run waiting for a plan limit now: the provider granted a reset. */
+export async function tryRunNowAction(input: unknown): Promise<{ error?: string }> {
+    const user = await requirePermission("agents.manage");
+    const parsed = z.object({ runId: z.string().uuid() }).safeParse(input);
+    if (!parsed.success) return { error: await say("errors.checkRequest") };
+    if (!(await getAgentRun(user.id, parsed.data.runId)))
+        return { error: await say("errors.runNotFound") };
+    const outcome = await tryRunNow(parsed.data.runId);
+    revalidatePath(`${AGENTS_PATH}/runs`);
+    if (outcome === "disabled") return { error: await say("errors.notEnabled") };
+    if (outcome === "gone") return { error: await say("errors.runNotWaiting") };
+    return {};
+}
+
 /** Stop a run that is still going. */
 export async function cancelRunAction(input: unknown): Promise<{ error?: string }> {
     const user = await requirePermission("agents.manage");
@@ -517,9 +549,10 @@ export async function cancelRunAction(input: unknown): Promise<{ error?: string 
 
     // Only the container is ours to stop. A GitHub-scheduled job is canceled at
     // GitHub, and saying so is better than a button that appears to work.
-    if (run.execution === "server") await stopServerRun(run.id);
     // i18n-ignore stored on the run, and said in the reader's words by lib/agents/words
-    await finishAgentRun(run.id, { state: "cancelled", error: "Canceled from Polaris." });
+    const reason = "Canceled from Polaris.";
+    if (run.execution === "server") await cancelServerRun(run.id, reason);
+    else await finishAgentRun(run.id, { state: "cancelled", error: reason });
     revalidatePath(`${AGENTS_PATH}/runs`);
     return {};
 }

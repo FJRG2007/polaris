@@ -39,6 +39,10 @@ import { CHANNELS, type TvControl, type TvControlRung, type TvInstallMode, type 
 const PACKAGE = "app.polaris.tv";
 const HOME_ACTIVITY = `${PACKAGE}/.MainActivity`;
 const ADB_PORT = 5555;
+/** Ports an Android TV answers on whether or not debugging is on: ADB, the remote and Cast. */
+const PRESENCE_PORTS = [ADB_PORT, 6466, 8008, 8009];
+/** A routed network is slower to answer than this computer's own. */
+const ROUTED_MS = 2_500;
 const TAG_PREFIX = "tv-v";
 const APK_NAME = "polaris-tv.apk";
 const REMOTE_APK = "/data/local/tmp/polaris-tv.apk";
@@ -104,6 +108,33 @@ function answersOn(host: string, port: number, timeoutMs: number): Promise<"open
         socket.once("connect", () => done("open"));
         socket.once("error", (error: NodeJS.ErrnoException) => done(error.code === "ECONNREFUSED" ? "refused" : "silent"));
     });
+}
+
+/** Whether an address is on one of this computer's own networks. */
+export function onOwnNetwork(host: string, interfaces: ReturnType<typeof networkInterfaces>): boolean {
+    const toNumber = (ip: string) => ip.split(".").reduce((sum, part) => sum * 256 + Number(part), 0);
+    return Object.values(interfaces)
+        .flatMap((list) => list ?? [])
+        .some((entry) => {
+            if (entry.family !== "IPv4" || entry.internal) return false;
+            const size = 2 ** 32 - toNumber(entry.netmask);
+            return Math.floor(toNumber(entry.address) / size) === Math.floor(toNumber(host) / size);
+        });
+}
+
+/**
+ * Whether an address on another network cannot be reached at all: nothing accepts
+ * or refuses on any port a TV listens on, which is what a router blocking the way
+ * looks like. On this computer's own network the install waits for the TV instead.
+ */
+export async function unreachableAcross(
+    host: string,
+    interfaces: ReturnType<typeof networkInterfaces>,
+    knock: (host: string, port: number) => Promise<"open" | "refused" | "silent">
+): Promise<boolean> {
+    if (onOwnNetwork(host, interfaces)) return false;
+    const answers = await Promise.all(PRESENCE_PORTS.map((port) => knock(host, port)));
+    return answers.every((answer) => answer === "silent");
 }
 
 /** Bumped by a cancel, so a search started before it stops taking addresses. */
@@ -493,7 +524,8 @@ let state: TvInstallState = {
     home: null,
     linking: null,
     named: {},
-    control: null
+    control: null,
+    blocked: null
 };
 
 function publish(next: Partial<TvInstallState>): void {
@@ -597,7 +629,7 @@ async function overWirelessDebugging(
 }
 
 async function install(target: TvTarget, mode: TvInstallMode, blockAds: boolean, code: string | null = null): Promise<void> {
-    publish({ phase: "download", outcome: null, backup: null, closed: null, waiting: null, home: null, linking: null, control: null });
+    publish({ phase: "download", outcome: null, backup: null, closed: null, waiting: null, home: null, linking: null, control: null, blocked: null });
     const makeHome = mode === "system";
     const release = await latestTvRelease().catch((caught: unknown) => {
         console.error("[tv]", caught);
@@ -617,6 +649,17 @@ async function install(target: TvTarget, mode: TvInstallMode, blockAds: boolean,
     }
 
     publish({ phase: "connecting" });
+    const asked = waitRun;
+    const blocked = target.kind === "network" && (await unreachableAcross(target.host, networkInterfaces(), (host, port) => answersOn(host, port, ROUTED_MS)));
+    // Stop pressed while the ports were being knocked.
+    if (asked !== waitRun) {
+        publish({ phase: "ready" });
+        return;
+    }
+    if (blocked && target.kind === "network") {
+        publish({ phase: "failed", outcome: "unreachable", blocked: target.host });
+        return;
+    }
     // A typed address nobody searched for is asked about here, so a pairing-only TV is known at once.
     const [adbOpen, heard] =
         target.kind === "network"

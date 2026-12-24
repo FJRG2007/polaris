@@ -30,6 +30,7 @@
     "dashboard/apps/web/src/app/(public)/legal/terms/page.tsx": "public legal text",
     "dashboard/apps/web/src/app/api/account-recovery/status/route.ts": "recovery page polls with its own ticket; no session exists yet",
     "dashboard/apps/web/src/app/api/account/device-accounts/[op]/route.ts": "account switcher, also used once the session has ended: only accounts this browser holds a signed cookie for, same-origin only",
+    "dashboard/apps/web/src/app/api/agents/badges/[badge]/route.ts": "fixed set of review badge images, fetched by GitHub's image proxy with no credential",
     "dashboard/apps/web/src/app/api/agents/native/bundle/route.ts": "public build artifact with a digest header; no secret in it",
     "dashboard/apps/web/src/app/api/agents/runtime/bundle/route.ts": "public build artifact with a digest header; no secret in it",
     "dashboard/apps/web/src/app/api/alerts/[id]/[token]/route.ts": "alert publish address: the address secret is the credential (resolveAddress)",
@@ -42,6 +43,7 @@
     "dashboard/apps/web/src/app/api/automations/hooks/[token]/route.ts": "automation webhook: capability URL, hashed token, trigger checks, delivery log",
     "dashboard/apps/web/src/app/api/bw/[...path]/route.ts": "Bitwarden-compatible surface: its route table authenticates each path with the vault token",
     "dashboard/apps/web/src/app/api/captcha/challenge/route.ts": "sign-in check handed out before anybody signs in: public site key and a fresh challenge, limited per address",
+    "dashboard/apps/web/src/app/api/cast/media/[token]/[name]/route.ts": "cast stream for a TV on the local network: a signed, short-lived grant ties it to one source and one cast session, GET and HEAD only, LAN addresses only at the edge",
     "dashboard/apps/web/src/app/api/chat/calls/[op]/route.ts": "call steps: signed-in steps run the action's own check, guest seats prove themselves with a ticket",
     "dashboard/apps/web/src/app/api/cli/authorize/claim/route.ts": "device sign-in: the code the person approves is the proof, limited per address",
     "dashboard/apps/web/src/app/api/cli/authorize/route.ts": "device sign-in: the code the person approves is the proof, limited per address",
@@ -66,6 +68,7 @@
     "dashboard/apps/web/src/app/api/notifications/attention/route.ts": "presence report: without a session it changes nothing and answers 204",
     "dashboard/apps/web/src/app/api/oauth/register/route.ts": "OAuth client registration for AI assistants: limited per address, nothing granted until a person approves",
     "dashboard/apps/web/src/app/api/openapi.json/route.ts": "API description for client generators: core routes to anybody, installed apps only to a signed-in reader or an API key",
+    "dashboard/apps/web/src/app/api/polaris/desktop/route.ts": "public release metadata of the desktop app, so an old copy can be offered the newest installer: limited per address",
     "dashboard/apps/web/src/app/api/polaris/extension/firefox/route.ts": "public release metadata and package of the browser extension: limited per address",
     "dashboard/apps/web/src/app/api/polaris/extension/route.ts": "public release metadata and package of the browser extension: limited per address",
     "dashboard/apps/web/src/app/api/polaris/identity/route.ts": "is-this-a-Polaris probe, no deployment detail: limited per address",
@@ -122,5 +125,6 @@
     "dashboard/apps/web/src/app/t/[token]/page.tsx": "share link page: token in the path is the credential",
     "dashboard/apps/web/src/app/tr/[token]/page.tsx": "share link page: token in the path is the credential",
     "dashboard/apps/web/src/app/vs/[id]/page.tsx": "visitor-sign page: id plus its own checks",
+    "dashboard/apps/web/src/app/w/[token]/page.tsx": "shared Wi-Fi page: token in the path is the credential, hashed at rest, limited per address",
     "dashboard/apps/web/src/app/wall/[[...path]]/page.tsx": "public wall display: display token"
 }

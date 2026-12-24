@@ -19,7 +19,7 @@ import { readNeighbors } from "./discovery/service";
 import { storedEquipment } from "./equipment/service";
 import { getSetting, setSetting, swapSetting } from "@/lib/setting-store";
 
-const MAX_PLANS = 64;
+const MAX_PLANS = 4096;
 /** Machines with root looked at for a plan: far more than a site has routers. */
 const MAX_ROOT_HOSTS = 500;
 const SWAP_TRIES = 5;

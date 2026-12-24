@@ -138,6 +138,9 @@ export async function POST(request: Request): Promise<NextResponse> {
             await recordVisitIdentify(common);
         } else if (beat.type === "vitals") {
             if (beat.vitals) await recordVisitVitals(common, beat.vitals);
+        } else if (beat.type === "ping") {
+            // Only keeps the visit alive: a tab being read is still online.
+            await recordVisitLeave({ ...common, durationMs: null, scroll: null });
         } else if (beat.type === "leave") {
             await recordVisitLeave({ ...common, durationMs: beat.durationMs ?? null, scroll: beat.scroll ?? null });
         } else {

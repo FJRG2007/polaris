@@ -419,8 +419,6 @@
         "from": "From",
         "to": "Until",
         "zone": "Time zone",
-        "zoneSearch": "Search time zones",
-        "zoneEmpty": "No time zone matches.",
         "everyDay": "Every day",
         "allDay": "the whole day",
         "notOn": "{name} (no list on)",

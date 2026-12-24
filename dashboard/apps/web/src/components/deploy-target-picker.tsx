@@ -11,6 +11,7 @@ import * as ui from "@polaris/ui";
 import { useCallback } from "react";
 import { usePaged } from "@/components/paged-picker";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import { pickedServer, useAddServerEntry } from "@/components/add-server";
 import {
     listDeployTargetOptionsAction,
     listServiceOptionsAction
@@ -39,6 +40,7 @@ export function DeployTargetPicker({
     projectId,
     localLabel,
     placeholder,
+    onValueChange,
     ...rest
 }: PickerProps<DeployTargetOption> & {
     scope: DeployTargetScope;
@@ -56,9 +58,12 @@ export function DeployTargetPicker({
             target.local && localLabel ? localLabel(target.name) : target.name,
         [localLabel]
     );
+    const create = useAddServerEntry(scope !== "project");
     return (
         <ui.AsyncSelect<DeployTargetOption>
             {...rest}
+            onValueChange={pickedServer(onValueChange)}
+            create={create}
             load={load}
             resolve={resolve}
             cacheKey={`deploy-targets:${key}`}

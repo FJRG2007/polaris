@@ -40,6 +40,7 @@ import { MATTER, matterDriver } from "./drivers/matter";
 import { PHILIPS_DYNALITE, philipsDynaliteDriver } from "./drivers/philips-dynalite";
 import { SHELLY_LOCAL, shellyLocalDriver } from "./drivers/shelly-local";
 import { GREE_LOCAL, greeLocalDriver } from "./drivers/gree-local";
+import { ANDROID_TV, ROKU_TV, androidTvDriver, rokuDriver } from "./drivers/tv";
 import { MIDEA_LAN, mideaLanDriver } from "./drivers/midea-lan";
 import { PHILIPS_COAP, philipsCoapDriver } from "./drivers/philips-coap";
 import { PHILIPS_CLOUD, philipsCloudDriver } from "./drivers/philips-cloud";
@@ -80,7 +81,9 @@ const BUILT: Readonly<Record<string, DeviceDriver>> = {
     [MIDEA_LAN]: mideaLanDriver,
     [PHILIPS_COAP]: philipsCoapDriver,
     [PHILIPS_CLOUD]: philipsCloudDriver,
-    [PHILIPS_DYNALITE]: philipsDynaliteDriver
+    [PHILIPS_DYNALITE]: philipsDynaliteDriver,
+    [ANDROID_TV]: androidTvDriver,
+    [ROKU_TV]: rokuDriver
 };
 
 /** The drivers as everything here uses them: an address field may hold a MAC,
@@ -347,6 +350,30 @@ export function mergeRenewal(
         if (value !== undefined) merged[key] = value;
     }
     return merged;
+}
+
+/** Where each connected account of an install is reached on the network: the value
+ *  of each address field, and the hardware address it was learned to answer as.
+ *  Given `accountIds`, only those accounts are read and opened. */
+export async function listAccountAddresses(
+    installedAppId: string,
+    accountIds?: readonly string[]
+): Promise<{ id: string; label: string; addresses: { value: string; mac: string | null }[] }[]> {
+    const rows = await prisma.placeDeviceAccount.findMany({
+        where: { installedAppId, ...(accountIds ? { id: { in: [...accountIds] } } : {}) },
+        select: { id: true, label: true, connection: true, secret: true }
+    });
+    return rows.flatMap((row) => {
+        const fields = registry.deviceConnection(row.connection)?.fields ?? [];
+        const addressed = fields.filter((field) => field.address === true);
+        if (addressed.length === 0) return [];
+        const stored = readCredentials(row.secret);
+        const addresses = addressed.flatMap((field) => {
+            const value = stored?.[field.key]?.trim();
+            return value ? [{ value, mac: stored?.[`${field.key}@mac`] ?? null }] : [];
+        });
+        return addresses.length ? [{ id: row.id, label: row.label, addresses }] : [];
+    });
 }
 
 /**

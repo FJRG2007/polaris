@@ -12,26 +12,31 @@
 
 import { Avatar } from "@/components/avatar";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { expectedTiles, type ExpectedPerson } from "./call-expected";
+import { knownMeeting } from "./call-known-roster";
 
 const FACE = 56;
 
 export function CallRoomFallback({
-    expected,
+    meetingId,
+    channelId,
     viewerId
 }: {
-    expected?: readonly ExpectedPerson[];
-    viewerId: string | null;
+    meetingId: string;
+    channelId: string;
+    viewerId: string;
 }) {
     const t = useTranslations("chat");
-    const others = expectedTiles(expected, [], viewerId, false);
-    const faces = [{ key: "self", userId: viewerId, name: t("callRoom.you") }, ...others];
+    const others = knownMeeting(meetingId, channelId, viewerId)?.participants ?? [];
+    const faces = [
+        { id: "self", userId: viewerId as string | null, name: t("callRoom.you") },
+        ...others
+    ];
     return (
         <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden p-3">
             <ul className="flex min-w-0 flex-wrap justify-center gap-3" aria-busy="true">
                 {faces.map((face) => (
                     <li
-                        key={face.key}
+                        key={face.id}
                         className="flex w-20 shrink-0 flex-col items-center gap-1"
                         data-call-tile="connecting"
                     >

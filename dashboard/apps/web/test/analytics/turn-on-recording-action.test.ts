@@ -9,7 +9,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const SITE = "0192f0aa-0000-7000-8000-0000000000f1";
 
-const state = vi.hoisted(() => ({ level: "edit" as "view" | "edit" | "own" | null, stored: "{}" }));
+const state = vi.hoisted(() => ({ level: "edit" as "view" | "edit" | "own" | null, stored: "{}", collecting: true }));
+const analyticsService = vi.hoisted(() => ({ setTrackerEnabled: vi.fn(async (_siteId: string, _on: boolean) => undefined) }));
 const db = vi.hoisted(() => ({
     queryRaw: vi.fn(async () => []),
     findUnique: vi.fn(async () => ({ trackerOptions: "{}" })),
@@ -31,6 +32,7 @@ vi.mock("@polaris/db", () => {
         }
     };
 });
+vi.mock("@/lib/analytics-service", () => analyticsService);
 vi.mock("@polaris/config", () => ({ loadEnv: () => ({ POLARIS_DB_PROVIDER: "postgresql" }) }));
 vi.mock("@/lib/session", () => ({ userHasManage: vi.fn(async () => false) }));
 vi.mock("@/lib/audit-service", () => audit);
@@ -45,7 +47,7 @@ vi.mock("@/app/(app)/analytics/site-access", () => {
             rank[level] >= rank[needed],
         siteAccess: vi.fn(async () =>
             state.level
-                ? { level: state.level, site: { id: SITE, hostnames: ["shop.test"] } }
+                ? { level: state.level, site: { id: SITE, hostnames: ["shop.test"], trackerEnabled: state.collecting } }
                 : null
         )
     };
@@ -65,6 +67,7 @@ beforeEach(() => {
     vi.clearAllMocks();
     state.level = "edit";
     state.stored = "{}";
+    state.collecting = true;
     db.findUnique.mockImplementation(async () => ({ trackerOptions: state.stored }));
 });
 
@@ -90,6 +93,25 @@ describe("turning heatmaps or recordings on from their own screen, on the server
                 targetId: SITE
             })
         );
+    });
+
+    it("also starts collecting when the site refuses the script's beats, so the feature can fill", async () => {
+        state.collecting = false;
+        expect(await actions.turnOnRecordingAction({ ...scope, feature: "replay" })).toEqual({});
+        expect(analyticsService.setTrackerEnabled).toHaveBeenCalledWith(SITE, true);
+        expect(written()).toMatchObject({ replay: true });
+    });
+
+    it("leaves collecting alone when it is on", async () => {
+        await actions.turnOnRecordingAction({ ...scope, feature: "replay" });
+        expect(analyticsService.setTrackerEnabled).not.toHaveBeenCalled();
+    });
+
+    it("reports whether the site is collecting, for the screen to say why nothing arrives", async () => {
+        state.collecting = false;
+        expect(await actions.getRecordingStateAction(scope)).toMatchObject({ state: { collecting: false } });
+        state.collecting = true;
+        expect(await actions.getRecordingStateAction(scope)).toMatchObject({ state: { collecting: true } });
     });
 
     it("writes and records nothing when the feature is on already", async () => {
@@ -122,5 +144,26 @@ describe("turning heatmaps or recordings on from their own screen, on the server
         });
         expect(db.update).not.toHaveBeenCalled();
         expect(audit.recordAudit).not.toHaveBeenCalled();
+    });
+});
+
+describe("turning collecting on from the same screens", () => {
+    it("starts accepting the script's beats and records it once", async () => {
+        state.collecting = false;
+        expect(await actions.turnOnCollectingAction(scope)).toEqual({});
+        expect(analyticsService.setTrackerEnabled).toHaveBeenCalledWith(SITE, true);
+        expect(audit.recordAudit).toHaveBeenCalledWith(expect.objectContaining({ action: "analytics.tracker.enable", targetId: SITE }));
+    });
+
+    it("does nothing when it is on already", async () => {
+        expect(await actions.turnOnCollectingAction(scope)).toEqual({});
+        expect(analyticsService.setTrackerEnabled).not.toHaveBeenCalled();
+    });
+
+    it("refuses somebody who can only view the site", async () => {
+        state.level = "view";
+        state.collecting = false;
+        expect(await actions.turnOnCollectingAction(scope)).toEqual({ error: "errors.notYoursToChange" });
+        expect(analyticsService.setTrackerEnabled).not.toHaveBeenCalled();
     });
 });

@@ -29,6 +29,8 @@
  * name is a promise about who is playing, not only where from.
  */
 
+import { GAME_ALERTS, tellGameOwner } from "../games-alerts";
+import { ownerWords } from "../owner-words";
 import { gameMessage } from "../game-message";
 import { prisma } from "@polaris/db";
 import { noteReachedFrom } from "./reach";
@@ -330,6 +332,29 @@ export async function noteRefusal(
     const kept = withRefusal(held, refusal, now);
     if (kept === held) return;
     await patchInstallConfig(installedAppId, { [REFUSALS_KEY]: kept }).catch(() => undefined);
+    // Only somebody the list does not hold yet: the same player trying again,
+    // from the same place or another, is the same request.
+    const name = refusal.player.toLowerCase();
+    if (!held.some((one) => one.player.toLowerCase() === name))
+        await tellAccessRequest(installedAppId, refusal.player).catch(() => undefined);
+}
+
+/** Tell the server's owner somebody was turned away and is waiting to be let in. */
+async function tellAccessRequest(installedAppId: string, player: string): Promise<void> {
+    const install = await prisma.installedApp.findUnique({
+        where: { id: installedAppId },
+        select: { ownerId: true, name: true }
+    });
+    if (!install) return;
+    const t = await ownerWords(install.ownerId, "games");
+    await tellGameOwner({
+        userId: install.ownerId,
+        event: GAME_ALERTS.accessRequest,
+        title: t("notify.accessRequestTitle", { player, server: install.name }),
+        body: t("notify.accessRequestBody"),
+        href: `/game-servers/${installedAppId}/players`,
+        actionRequired: true
+    });
 }
 
 /**

@@ -21,7 +21,7 @@ function joinWith(order: "in-order" | "out-of-order"): Seat[] {
     const gate = readGate();
     let shown: Seat[] = [];
     const apply = (ticket: number, roster: Seat[]) => {
-        if (gate.land(ticket)) shown = roster;
+        if (gate.accept(ticket)) shown = roster;
     };
     // Read before the seat was taken, then again once it was.
     const early = gate.next();
@@ -58,30 +58,26 @@ describe("joining a room where others already are", () => {
         let shown: Seat[] = [];
         const early = gate.next();
         const seated = gate.next();
-        if (gate.land(seated)) shown = [me, ana];
-        if (gate.land(early)) shown = [me];
+        if (gate.accept(seated)) shown = [me, ana];
+        if (gate.accept(early)) shown = [me];
         expect(shown).toEqual([me, ana]);
     });
 
-    it("keeps a read that answered when a newer one never does", () => {
-        // The regression behind BUG-0347 reopening: held to "the newest read
-        // started", a newer read that failed threw the good one away and the
-        // caller never got a tile.
-        const gate = readGate();
-        let shown: Seat[] = [];
-        const seated = gate.next();
-        gate.next(); // started on a roster frame, then timed out
-        if (gate.land(seated)) shown = [me, ana];
-        expect(shown).toEqual([me, ana]);
-    });
-
-    it("still applies a newer read after an older one landed", () => {
+    it("applies an answer while a newer read is still in flight", () => {
+        // Roster frames keep asking while somebody joins: an answer must not be
+        // thrown away for having a successor, or nothing lands until they stop.
         const gate = readGate();
         const first = gate.next();
-        const second = gate.next();
-        expect(gate.land(first)).toBe(true);
-        expect(gate.land(second)).toBe(true);
-        expect(gate.land(first)).toBe(false);
+        gate.next();
+        expect(gate.accept(first)).toBe(true);
+    });
+
+    it("refuses what was asked about the previous call", () => {
+        const gate = readGate();
+        const previous = gate.next();
+        gate.reset();
+        expect(gate.accept(previous)).toBe(false);
+        expect(gate.accept(gate.next())).toBe(true);
     });
 });
 

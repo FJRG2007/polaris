@@ -18,7 +18,6 @@
 
 import { createContext, useContext } from "react";
 import type { CallState } from "./call-state";
-import type { ExpectedPerson } from "./call-expected";
 import type { CallRecording } from "./call-recorder";
 
 /** The call this browser is sitting in. */
@@ -46,14 +45,11 @@ export interface CallSession {
     readonly placedAt?: number;
     /**
      * Still being joined: the seat has been asked for and not given yet. The
-     * room is drawn at once - the reader's own face and whoever is expected -
-     * and nothing is opened or connected until the seat exists. See
-     * `call-expected`.
+     * room is drawn at once - the reader's own face and whoever is known to be
+     * there - and nothing is opened or connected until the seat exists. See
+     * `call-known-roster`.
      */
     readonly pending?: boolean;
-    /** Who is known to be in the call before its roster says so: the caller
-     *  from the ring, the room from the line over the conversation. */
-    readonly expected?: readonly ExpectedPerson[];
 }
 
 export interface CallHold {

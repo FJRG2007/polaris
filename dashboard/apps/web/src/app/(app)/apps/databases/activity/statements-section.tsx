@@ -15,7 +15,7 @@ import * as fmt from "./format";
 import { Loader2 } from "lucide-react";
 import { useRegion } from "./use-region";
 import { useDataSource } from "../data-source";
-import { grouped } from "@/app/(app)/apps/firewall/grouped";
+import { grouped } from "@/app/(app)/firewall/grouped";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { StatementKind, StatementRow, StatementsReport } from "@/lib/data/analytics/types";
 import {

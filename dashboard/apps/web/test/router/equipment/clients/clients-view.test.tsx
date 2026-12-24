@@ -7,6 +7,7 @@
  */
 
 import { MessagesWrapper } from "../../../setup/i18n";
+import { rowMenuTrigger } from "@polaris/ui";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
@@ -18,6 +19,15 @@ const router = () => ({
     name: "Core router"
 });
 
+// The screen reads the link's router and network from the address.
+vi.mock("next/navigation", () => ({
+    useRouter: () => ({ push: () => undefined }),
+    useSearchParams: () => new URLSearchParams()
+}));
+
+vi.mock("@/app/(app)/router/reads", async () => ({
+    ...(await import("@/app/(app)/router/equipment/actions"))
+}));
 vi.mock("@/app/(app)/router/equipment/actions", () => ({
     listEquipmentAction: vi.fn(async () => ({ items: [router()] }))
 }));
@@ -149,6 +159,17 @@ afterEach(() => {
 
 const open = () => render(<ClientsSection />, { wrapper: MessagesWrapper });
 
+/**
+ * The screen draws the routers and the list kept from the test before, then
+ * swaps to this test's own router - a new key, so the whole list remounts. A row
+ * touched in between is gone with its menu, so wait for this router's own read.
+ */
+async function openListed() {
+    open();
+    await waitFor(() => expect(asked.some((url) => url.includes(router().id))).toBe(true));
+    return screen.findByText("Kitchen display");
+}
+
 describe("the list", () => {
     it("shows each device with its maker, address, network and how it is connected", async () => {
         open();
@@ -258,13 +279,55 @@ describe("the list", () => {
     });
 });
 
+describe("a row's menu", () => {
+    const menuOf = async (name: string) => {
+        const trigger = await screen.findByRole("button", { name: `Actions for ${name}` });
+        fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+        return screen.findByRole("menu");
+    };
+
+    it("sits on every row, so a right-click finds it", async () => {
+        await openListed();
+        const rows = screen.getAllByRole("listitem");
+        for (const row of rows) expect(row.querySelectorAll("[data-menu-trigger]")).toHaveLength(1);
+        expect(rowMenuTrigger(rows[0]!.querySelector("button")!)).toBe(
+            rows[0]!.querySelector("[data-menu-trigger]")
+        );
+    });
+
+    it("blocks after the same question the sheet asks", async () => {
+        await openListed();
+        const menu = await menuOf("Kitchen display");
+        fireEvent.click(within(menu).getByRole("menuitem", { name: "Block device" }));
+        await screen.findByText("Block this device?");
+        const confirmButtons = screen.getAllByRole("button", { name: "Block device" });
+        await act(async () => fireEvent.click(confirmButtons.at(-1)!));
+        expect(block).toHaveBeenCalledWith({
+            routerId: router().id,
+            mac: "AA:11:22:33:44:01",
+            blocked: true,
+            confirmSelf: false
+        });
+    });
+
+    it("opens the sheet for details", async () => {
+        await openListed();
+        const menu = await menuOf("Kitchen display");
+        fireEvent.click(within(menu).getByRole("menuitem", { name: "Open details" }));
+        expect(await screen.findByText("Identity")).toBeTruthy();
+    });
+
+    it("asks the server for the internet side only when switched on", async () => {
+        await openListed();
+        expect(asked.at(-1)).toContain("internet=false");
+        fireEvent.click(screen.getByRole("switch", { name: "Show internet side" }));
+        await waitFor(() => expect(asked.at(-1)).toContain("internet=true"));
+    });
+});
+
 describe("a device's sheet", () => {
     /** The routers kept from the test before are drawn first: wait for this one's own. */
-    async function listed() {
-        open();
-        await waitFor(() => expect(asked.some((url) => url.includes(router().id))).toBe(true));
-        return screen.findByText("Kitchen display");
-    }
+    const listed = openListed;
 
     async function opened() {
         fireEvent.click(await listed());

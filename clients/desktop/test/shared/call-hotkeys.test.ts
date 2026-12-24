@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { callAccelerators, callHotkeysSchema, toAccelerator } from "@/shared/call-hotkeys";
+import { PRESS_GAP_MS, callAccelerators, callHotkeysSchema, pressGate, toAccelerator } from "@/shared/call-hotkeys";
 
 describe("a call's keys held system-wide", () => {
     it("turns the dashboard's spelling into an accelerator", () => {
@@ -31,5 +31,22 @@ describe("a call's keys held system-wide", () => {
         expect(callHotkeysSchema.safeParse({ mic: ["F9"], deafen: [] }).success).toBe(true);
         expect(callHotkeysSchema.safeParse({ mic: ["F9"], deafen: [], camera: [] }).success).toBe(false);
         expect(callHotkeysSchema.safeParse({ mic: Array(5).fill("F9"), deafen: [] }).success).toBe(false);
+    });
+});
+
+describe("a held call key", () => {
+    it("counts as one press of its control, not a toggle per repeat", () => {
+        const allow = pressGate();
+        expect(allow("mic", 1000)).toBe(true);
+        expect(allow("mic", 1000 + 30)).toBe(false);
+        expect(allow("mic", 1000 + PRESS_GAP_MS - 1)).toBe(false);
+        expect(allow("mic", 1000 + PRESS_GAP_MS)).toBe(true);
+    });
+
+    it("keeps the two controls apart, and survives the clock stepping back", () => {
+        const allow = pressGate();
+        expect(allow("mic", 5000)).toBe(true);
+        expect(allow("deafen", 5001)).toBe(true);
+        expect(allow("mic", 4000)).toBe(true);
     });
 });

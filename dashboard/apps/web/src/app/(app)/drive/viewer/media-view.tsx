@@ -16,14 +16,21 @@ import { cn } from "@polaris/ui";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useZoomPan } from "@polaris/ui/use-zoom-pan";
 import { MediaPlayer } from "@/components/media-player";
+import { ClientMessages } from "@/components/i18n/client-namespaces";
+import { CastButton } from "@/components/cast/cast-button";
+import type { CastSource } from "@/lib/cast/grant";
 
 export function MediaView({
     src,
     kind,
-    download
+    download,
+    cast
 }: {
     src: string;
     kind: "video" | "audio";
+    /** What "play on a TV" would send, when this file can be: a Drive file the
+     *  reader owns or was shared, never a public link's. */
+    cast?: { source: CastSource; title: string };
     /** Where to save it from. The viewer's own chrome offers this too; the
      *  player carries it because somebody watching something is where the want
      *  arrives, not the toolbar above it. */
@@ -32,7 +39,16 @@ export function MediaView({
     const t = useTranslations("driveViewer");
     const look = useZoomPan();
     if (kind === "audio") {
-        return <MediaPlayer src={src} kind={kind} download={download} className="p-4" />;
+        return (
+            <div className="relative size-full">
+                <MediaPlayer src={src} kind={kind} download={download} className="p-4" />
+                {cast && (
+                    <ClientMessages namespaces={["cast"]} fallback={null}>
+                        <CastButton {...cast} className="absolute start-3 top-3 z-10" />
+                    </ClientMessages>
+                )}
+            </div>
+        );
     }
     return (
         <div
@@ -55,6 +71,9 @@ export function MediaView({
                     // The viewer's toolbar sits above it.
                     maxVideoHeight="calc(100dvh - 9rem)"
                     className="p-4"
+                    // A Drive file is cast as the file, never as the address
+                    // the viewer plays it from; none at all when it may not be.
+                    cast={cast ?? null}
                 />
             </div>
             {/* Only once the wheel has been used: a button that says 1.0x says

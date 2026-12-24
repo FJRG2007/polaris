@@ -94,7 +94,9 @@ locks, air conditioners, purifiers and more - and how: on your own network or
 from anywhere. A look on your own network also covers every other network or
 VLAN Polaris is connected to, such as the **Home network** below, so a device
 there is still found and named with that network. What it finds arrives as
-devices you name and place in a room. The steps for each brand are in
+devices you name and place in a room. A camera make, such as Tapo, is listed
+there too, but opens its add form on the Cameras screen instead of connecting
+from here. The steps for each brand are in
 [Setting up integrations](../integrations-setup.md#places-devices).
 
 Each device shows its state and the controls to work it, and its panel shows
@@ -108,6 +110,21 @@ its own app shares - nothing goes through the cloud. A remote's button
 presses show in its history and can start automations; a device that needs
 Thread rather than Wi-Fi needs a Thread border router already on your
 network, and the screen says so by name if none answers.
+
+**Open remote** on a TV opens its own full-screen remote, sized for a phone
+or a tablet and bookmarkable or addable to a home screen. It shows only the
+buttons that TV's protocol supports - a d-pad, a touchpad, numbers, color
+keys, volume and channel, text typed into whatever field the TV has focused,
+and the apps it has open - with haptics on each press and keyboard shortcuts
+when it is open on a desktop.
+
+Switching on a TV that has gone to sleep sends it a wake signal over the
+network first, then tries the switch-on again for a while before giving up.
+If the TV still does not come on, Places says which setting turns this on -
+usually called Network standby, Quick start or Wake on LAN, and Fast TV start
+on a Roku TV - so it can be switched on once by hand and reached from here
+after that. A TV that stops answering, such as after it loses power, is shown
+as off rather than left showing whatever it last reported.
 
 Rename a device in its maker's own app and Places follows, next time it syncs.
 Rename it here instead, and that name stays, whatever the maker's app calls it

@@ -57,9 +57,18 @@ const REFERENCES = [
 /** The tables that hold a device's history, with the columns that make a row
  *  the same row (what a move must not collide with). */
 const HISTORY = [
-    ["PlaceDeviceEvent", `"externalId" IS NOT NULL AND e."externalId" = "PlaceDeviceEvent"."externalId"`],
-    ["PlaceDeviceReading", `e."measure" = "PlaceDeviceReading"."measure" AND e."at" = "PlaceDeviceReading"."at"`],
-    ["PlaceDeviceReadingHour", `e."measure" = "PlaceDeviceReadingHour"."measure" AND e."hour" = "PlaceDeviceReadingHour"."hour"`]
+    [
+        "PlaceDeviceEvent",
+        `"externalId" IS NOT NULL AND e."externalId" = "PlaceDeviceEvent"."externalId"`
+    ],
+    [
+        "PlaceDeviceReading",
+        `e."measure" = "PlaceDeviceReading"."measure" AND e."at" = "PlaceDeviceReading"."at"`
+    ],
+    [
+        "PlaceDeviceReadingHour",
+        `e."measure" = "PlaceDeviceReadingHour"."measure" AND e."hour" = "PlaceDeviceReadingHour"."hour"`
+    ]
 ] as const;
 
 /** Move a device's history onto another, additively: nothing is deleted here. */
@@ -150,6 +159,14 @@ export async function replaceDevice(
             data: { subjectId: next.id }
         });
         await moveHistory(tx, old.id, next.id);
+        // Whoever kept the old one at the front keeps the new one there; whoever
+        // had both ends up with one.
+        const [from, to] = [`device:${old.id}`, `device:${next.id}`];
+        await tx.placeFavorite.updateMany({
+            where: { target: from, user: { placeFavorites: { none: { target: to } } } },
+            data: { target: to }
+        });
+        await tx.placeFavorite.deleteMany({ where: { target: from } });
         await tx.placeDevice.delete({ where: { id: old.id } });
     });
     // Nothing is left pointing at the old one, but a grant made while this ran

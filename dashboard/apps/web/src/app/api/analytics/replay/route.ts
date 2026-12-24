@@ -14,6 +14,7 @@ import { NextResponse } from "next/server";
 import { rateLimit } from "@/lib/rate-limit-service";
 import { recordRejection } from "@/lib/analytics-rejections";
 import { getAnalyticsSiteByKey } from "@/lib/analytics-service";
+import { isPrivatePath } from "@/lib/analytics-own-tracker";
 import { ingestReplayChunk } from "@/lib/analytics-replay";
 import { REPLAY_CAPS, replayQuerySchema } from "@/lib/analytics-replay-model";
 import { asksNotToTrack, readTrackerOptions } from "@/lib/analytics-tracker-options";
@@ -49,6 +50,7 @@ export async function POST(request: Request): Promise<NextResponse> {
 
     const site = await getAnalyticsSiteByKey(query.data.key);
     if (!site || !site.trackerEnabled) return accepted();
+    if (site.scopeType === "polaris" && isPrivatePath(query.data.u)) return accepted();
     const options = await readTrackerOptions(site.id);
     if (!options.replay) return accepted();
     if (options.doNotTrack && asksNotToTrack(request.headers)) {

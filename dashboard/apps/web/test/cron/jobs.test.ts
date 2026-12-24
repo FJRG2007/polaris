@@ -82,6 +82,8 @@ describe("the work Polaris runs on a schedule", () => {
             // Two runners would ask Spotify about everybody twice, and put every
             // listen-along song on twice.
             "activity-spotify",
+            // Two runners would each stop a run for the same overloaded minute.
+            "agent-pressure",
             // Two runners would ask GitHub about the same pull requests twice,
             // out of the same installation's quota.
             "agent-pull-facts",

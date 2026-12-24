@@ -316,19 +316,15 @@ describe("the Challenges tab", () => {
         expect((screen.getByLabelText("Challenges on") as HTMLButtonElement).disabled).toBe(true);
     });
 
-    it("refuses a time zone nobody can compute in, in words, before saving", async () => {
+    it("picks the time zone from a list instead of typing it", async () => {
         render(<MinecraftChallenges installedAppId={ID} canManage />);
         fireEvent.click(screen.getByText("Settings"));
         answerRead({ view });
-        const zone = await screen.findByDisplayValue("UTC");
-        fireEvent.change(zone, { target: { value: "Mars/Olympus" } });
-        expect(await screen.findByText(/That time zone is not one Polaris knows/)).toBeTruthy();
-        const save = screen.getByText("Save").closest("button") as HTMLButtonElement;
-        expect(save.disabled).toBe(true);
-        fireEvent.change(zone, { target: { value: "Europe/Madrid" } });
-        await waitFor(() =>
-            expect(screen.queryByText(/That time zone is not one Polaris knows/)).toBeNull()
-        );
+        const zone = await screen.findByRole("button", { name: "Time zone" });
+        expect(zone.textContent).toContain("UTC");
+        expect(screen.queryByDisplayValue("UTC")).toBeNull();
+        // Nothing is changed by looking at it.
+        expect(screen.queryByText("Save")).toBeNull();
     });
 
     it("lets somebody without the console look but not change anything", async () => {

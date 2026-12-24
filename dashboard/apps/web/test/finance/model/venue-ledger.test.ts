@@ -23,7 +23,9 @@ const read = (app: string) => readAppPackage(join(__dirname, `../../../../${app}
 describe("the venue-ledger contract", () => {
     it("is provided by Hospitality behind its reports permission and consumed by Finance", () => {
         expect(read("hospitality").polaris.catalog.feeds.provides).toEqual([
-            { contract: VENUE_LEDGER, permission: "hospitality.reports.read" }
+            { contract: VENUE_LEDGER, permission: "hospitality.reports.read" },
+            // The time spans bookings hold, for a network that wants to give access for exactly them.
+            { contract: "access-windows/1", permission: "hospitality.reservations.read" }
         ]);
         expect(read("finance").polaris.catalog.feeds.consumes).toEqual([VENUE_LEDGER]);
     });

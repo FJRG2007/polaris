@@ -12,6 +12,7 @@
 import { prisma } from "@polaris/db";
 import { createHash } from "node:crypto";
 import { distinctIdSchema, groupVisitPath, visitorEmailSchema } from "@polaris/core";
+import { mergedInto } from "@/lib/analytics-visitor-merge";
 
 /** Traits a visitor may carry in all. A call carries at most 50 of them. */
 export const TRAITS_MAX_TOTAL = 200;
@@ -37,6 +38,11 @@ const recent = new Map<string, { visitorId: string; at: number }>();
 function remember(siteId: string, visitorKey: string, visitorId: string, at: number): void {
     if (recent.size > 20_000) recent.clear();
     recent.set(`${siteId}:${visitorKey}`, { visitorId, at });
+}
+
+/** Drop the resolved browsers held in memory, after visitors were merged or split. */
+export function forgetRecentVisitors(): void {
+    recent.clear();
 }
 
 /** Parse a stored traits object; anything unreadable is nothing known. */
@@ -115,13 +121,17 @@ async function resolveOnce(facts: VisitorFacts, distinctId: string | null, visit
             : null
     ]);
 
-    let target = named ?? null;
+    // A site id that was merged into another visitor by hand is that visitor's now.
+    const merged = distinctId && !named ? await mergedInto(siteId, distinctId) : null;
+    const nameHolder = named ?? (merged ? await prisma.analyticsVisitor.findUnique({ where: { id: merged.id } }) : null);
+
+    let target = nameHolder;
     const anonymous = keyed?.visitor ?? null;
 
-    if (named && anonymous && named.id !== anonymous.id && !anonymous.distinctId) {
+    if (nameHolder && anonymous && nameHolder.id !== anonymous.id && !anonymous.distinctId) {
         // The anonymous browser is somebody the site has now named: one person.
-        await mergeInto(named.id, anonymous.id, siteId);
-    } else if (!named && anonymous && (!anonymous.distinctId || !distinctId)) {
+        await mergeInto(nameHolder.id, anonymous.id, siteId);
+    } else if (!nameHolder && anonymous && (!anonymous.distinctId || !distinctId)) {
         target = anonymous;
     }
 
@@ -152,7 +162,7 @@ async function resolveOnce(facts: VisitorFacts, distinctId: string | null, visit
         where: { id: target.id },
         data: {
             lastSeen: at > target.lastSeen ? at : target.lastSeen,
-            ...(distinctId && !target.distinctId ? { distinctId } : {}),
+            ...(distinctId && !target.distinctId && !merged ? { distinctId } : {}),
             ...(email ? { email } : {}),
             ...(traitsChanged ? { traits: JSON.stringify(traits) } : {}),
             ...(facts.country ? { country: facts.country } : {})

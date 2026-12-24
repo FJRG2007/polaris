@@ -38,7 +38,6 @@ import type { CallState } from "./use-call";
 import Link from "next/link";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { StreamPausedCover } from "./stream-paused-cover";
-import { expectedTiles, type ExpectedPerson } from "./call-expected";
 import * as actions from "./meeting-actions";
 import { useHeldCall } from "./call-session";
 import { Avatar } from "@/components/avatar";
@@ -233,8 +232,6 @@ export function CallRoom({
      *  person who happened to ring first is not the one who owns the call.
      *  Everybody is told while it runs either way - see `call-recorder`. */
     mayRecord = false,
-    /** Who to draw before the roster lists them - see `call-expected`. */
-    expected,
     hostSeat,
     moreItems
 }: {
@@ -269,7 +266,6 @@ export function CallRoom({
     viewerId?: string;
     mayInvite?: boolean;
     mayRecord?: boolean;
-    expected?: readonly ExpectedPerson[];
     /** What the host of a meeting may do to the person on a seat, on their
      *  right-click. Absent for anybody who is not hosting. */
     hostSeat?: (seatId: string) => SeatHosting | undefined;
@@ -331,9 +327,6 @@ export function CallRoom({
     const admitted = call.meeting?.participants.filter(
         (person) => person.admission === "admitted" && !call.departed.has(person.id)
     );
-    // Whoever is known to be here before the roster says so, drawn as
-    // connecting until it does - see `call-expected`.
-    const arriving = expectedTiles(expected, admitted, viewerId ?? null, call.rosterSettled);
     // The reader's own seat is not given yet.
     const selfConnecting = call.participantId === null;
     /** Whether the call is being written down, and by whom - this browser
@@ -591,9 +584,6 @@ export function CallRoom({
                         volumeKey={person.userId ?? person.id}
                     />
                 ))}
-            {arriving.map((person) => (
-                <Face key={person.key} name={person.name} personId={person.userId} connecting />
-            ))}
         </>
     );
     const cameraKeys = (admitted ?? []).map((person) => `camera:${person.id}`);
@@ -655,7 +645,6 @@ export function CallRoom({
     const tileCount =
         1 +
         (admitted ?? []).filter((person) => person.id !== call.participantId).length +
-        arriving.length +
         (offersInline ? putAway.length : 0);
     /** Gap between tiles, in pixels: `gap-2`. */
     const tiles = useTileFit<HTMLDivElement>(tileCount, 8);
@@ -1385,15 +1374,6 @@ export function CallRoom({
                                     volumeKey={person.userId ?? person.id}
                                 />
                             ))}
-                        {arriving.map((person) => (
-                            <Tile
-                                key={person.key}
-                                stream={null}
-                                name={person.name}
-                                personId={person.userId}
-                                connecting
-                            />
-                        ))}
                     </div>
                 )}
 
@@ -2543,7 +2523,7 @@ function Face({
     /** Who this face's volume is remembered against. Absent on your own, which
      *  has no volume to set - it is never played back. */
     volumeKey?: string;
-    /** Drawn ahead of the call saying so - see the tile's. */
+    /** The reader's own face before their seat is given. */
     connecting?: boolean;
 }) {
     const t = useTranslations("chat");
@@ -2788,9 +2768,7 @@ function Tile({
      *  the tile says "Stream paused" over the last frame instead of freezing on
      *  it or staying empty - see `call-share-pause`. */
     paused?: "own" | "theirs";
-    /** Drawn ahead of the call saying so: the reader before their seat is
-     *  given, somebody expected before the roster lists them - see
-     *  `call-expected`. */
+    /** The reader's own tile before their seat is given. */
     connecting?: boolean;
 }) {
     const t = useTranslations("chat");

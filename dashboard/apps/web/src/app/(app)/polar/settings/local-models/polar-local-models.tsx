@@ -15,6 +15,7 @@
  */
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import * as core from "@polaris/core";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -75,11 +76,11 @@ import {
     type ModelSettingInput
 } from "@/lib/polar/local-models/params";
 import { SERVER_MODELS_PROVIDER, serverModelId } from "@/lib/polar/server-models/rows";
-import { ServerModels } from "@/app/(app)/apps/servers/server-models";
+import { ServerModels } from "./server-models";
 import { InferenceFields, LoadFields } from "./local-model-fields";
 
 type Say = ReturnType<typeof useTranslations<"polar">>;
-type Tab = "models" | "downloads" | "server" | "presets";
+type Tab = "models" | "install" | "downloads" | "server" | "presets";
 
 const BUSY_MS = 3_000;
 const IDLE_MS = 20_000;
@@ -145,13 +146,20 @@ function busy(screen: LocalModelsScreen | null): boolean {
     );
 }
 
+const TABS: readonly Tab[] = ["models", "install", "downloads", "server", "presets"];
+
+function openingTab(value: string | null | undefined): Tab {
+    return TABS.find((entry) => entry === value) ?? "models";
+}
+
 export function PolarLocalModels() {
     const t = useTranslations("polar");
     const toast = useToast();
-    const [server, setServer] = useState<string | null>(null);
+    const params = useSearchParams();
+    const [server, setServer] = useState<string | null>(() => params?.get("server") || null);
     const [screen, setScreen] = useState<LocalModelsScreen | null>(null);
     const [failed, setFailed] = useState(false);
-    const [tab, setTab] = useState<Tab>("models");
+    const [tab, setTab] = useState<Tab>(() => openingTab(params?.get("tab")));
     const reading = useRef(0);
 
     const read = useCallback(() => {
@@ -208,6 +216,7 @@ export function PolarLocalModels() {
         { value: "models", label: t("localModels.studio.tabs.models") },
         ...(screen.admin
             ? ([
+                  { value: "install", label: t("localModels.studio.tabs.install") },
                   { value: "downloads", label: t("localModels.studio.tabs.downloads") },
                   { value: "server", label: t("localModels.studio.tabs.server") }
               ] as const)
@@ -282,6 +291,9 @@ export function PolarLocalModels() {
                             ) : null}
                             {shownTab === "models" && screen.admin && screen.serverId ? (
                                 <ServerModels serverId={screen.serverId} show="pending" />
+                            ) : null}
+                            {shownTab === "install" && screen.admin && screen.serverId ? (
+                                <ServerModels serverId={screen.serverId} />
                             ) : null}
                             {shownTab === "downloads" ? (
                                 <DownloadsTab t={t} downloads={screen.downloads} act={act} />

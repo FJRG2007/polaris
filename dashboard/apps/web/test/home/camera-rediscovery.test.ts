@@ -38,6 +38,8 @@ const updates = vi.fn(async (args: { where: { id: string }; data: Partial<Camera
     return row;
 });
 const published = vi.fn();
+/** What the relay says it serves; null when it cannot say. */
+let serving: Set<string> | null = null;
 const located = vi.fn();
 const talkEnded = vi.fn();
 
@@ -69,7 +71,7 @@ vi.mock("@polaris-app/places/src/lib/relay", () => ({
         reachVia.startsWith("server:") ? reachVia.slice("server:".length) : "local",
     streamName: (cameraId: string, quality: string) => `${cameraId}-${quality}`,
     relayEndpoint: async () => ({ baseUrl: "http://relay", installedAppId: "install" }),
-    publishedStreams: async () => null,
+    publishedStreams: async () => serving,
     keepsWarm: () => true,
     publishCamera: async (_endpoint: unknown, target: { id: string; address: string }) =>
         published(target.id, target.address),
@@ -138,6 +140,7 @@ function camera(overrides: Partial<CameraRow> = {}): CameraRow {
 }
 
 beforeEach(() => {
+    serving = null;
     cameras = [];
     answeringAt = new Map();
     neighbours = new Map();
@@ -186,6 +189,27 @@ describe("camera rediscovery by hardware address", () => {
         expect(talkEnded).toHaveBeenCalledWith("door");
         expect(cameras[0]!.offlineSince).toBeNull();
         expect(sweep.probed).toBe(1);
+    });
+
+    it("finds a moved camera the relay never started, since its old address was dead", async () => {
+        cameras = [camera({ hardwareAddress: MAC })];
+        serving = new Set();
+        answeringAt.set("door", "10.0.0.7");
+        neighbours.set("10.0.0.7", MAC);
+        await sweepCameraReachability();
+        expect(cameras[0]!.address).toBe("10.0.0.7");
+        expect(published).toHaveBeenCalledWith("door", "10.0.0.7");
+        serving = null;
+    });
+
+    it("still says nothing of a never-served camera that has not moved", async () => {
+        cameras = [camera({ hardwareAddress: MAC })];
+        serving = new Set();
+        const sweep = await sweepCameraReachability();
+        expect(cameras[0]!.address).toBe("192.168.50.20");
+        expect(cameras[0]!.offlineSince ?? null).toBeNull();
+        expect(sweep.probed).toBe(0);
+        serving = null;
     });
 
     it("remembers where a moved camera was, for the notice on it", async () => {

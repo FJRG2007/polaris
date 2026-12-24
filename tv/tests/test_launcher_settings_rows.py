@@ -32,7 +32,7 @@ def english_strings(text):
     """name -> value for every <string> in res/values/strings.xml (the English text Android shows)."""
     out = {}
     for match in re.finditer(r"<string name=\"([a-z_0-9]+)\"[^>]*>(.*?)</string>", text, re.S):
-        out[match.group(1)] = match.group(2).strip()
+        out[match.group(1)] = match.group(2).replace("&amp;", "&").strip()
     return out
 
 
@@ -53,9 +53,9 @@ def row_label(name, strings):
 def row_labels(layout_text, activity_text, strings):
     """Every label the settings screen shows, in screen order, as [(id, label)].
 
-    A row is a view with the settings-row style, or a group label (a 20sp caption naming the
-    numbered choices under it). A settings row with no android:text takes the string its own
-    `<id>.setText(getString(R.string.<name>` uses in the activity.
+    A row is a view with the settings-row style, or a group label (the SettingsCaption naming
+    the numbered choices beside it). A settings row with no android:text takes the string its own
+    `<id>.name(label(R.string.<name>` uses in the activity.
     """
     rows = []
     for view in ET.fromstring(layout_text).iter():
@@ -64,13 +64,13 @@ def row_labels(layout_text, activity_text, strings):
         if text.startswith("@string/"):
             # A row that carries its own label (a settings row), or the 20sp caption of a group of
             # numbered choices. The hints under a row are 14sp and the title is 34sp, so neither is a row.
-            if not (style.endswith("SettingsRow") or attr(view, "textSize") == "20sp"):
+            if not style.endswith(("SettingsRow", "SettingsCaption")):
                 continue
             name = text[len("@string/"):]
         elif style.endswith("SettingsRow"):
-            # A row whose label the code writes: `<id>.setText(getString(R.string.<name>` in the activity.
+            # A row whose label the code writes: `<id>.name(label(R.string.<name>` in the activity.
             view_id = attr(view, "id").split("/")[-1]
-            found = re.search(r"\b%s\.setText\(\s*getString\(R\.string\.([a-z_0-9]+)"
+            found = re.search(r"\b%s\.name\(\s*(?:label|getString)\(R\.string\.([a-z_0-9]+)"
                               % re.escape(view_id), activity_text) if view_id else None
             if not found:
                 continue
@@ -129,7 +129,8 @@ class ScreenRows(unittest.TestCase):
     def setUp(self):
         self.layout_text = LAYOUT.read_text(encoding="utf-8")
         self.activity_text = ACTIVITY.read_text(encoding="utf-8")
-        self.strings = english_strings(STRINGS.read_text(encoding="utf-8"))
+        self.strings = english_strings("\n".join(
+            path.read_text(encoding="utf-8") for path in sorted(STRINGS.parent.glob("*strings.xml"))))
         self.rows = row_labels(self.layout_text, self.activity_text, self.strings)
         self.section = detail_section(GUIDE.read_text(encoding="utf-8"), SUMMARY)
 

@@ -32,7 +32,7 @@ export default async function EventsPage() {
                     canManage={canManage}
                 />
             </div>
-            <EventsView canControl={canControl} />
+            <EventsView canControl={canControl} canManage={canManage} />
         </div>
     );
 }

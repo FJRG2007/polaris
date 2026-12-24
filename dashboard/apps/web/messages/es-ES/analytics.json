@@ -83,14 +83,15 @@
         "title": "Rastreador",
         "intro": "Las páginas vistas, los referentes y los dispositivos ya se cuentan desde el borde: este servicio no necesitó configuración para eso. El script añade las cuatro cosas que un registro del servidor no ve: cuánto duró una visita, la pantalla en que se leyó, los cambios de ruta de una sola página y tus propios eventos.",
         "introExternal": "Este sitio está en otro servidor, así que el script cuenta sus visitas: páginas, referentes y dispositivos, la duración, la pantalla, los cambios de ruta y tus eventos.",
-        "accept": "Aceptar latidos del rastreador",
-        "acceptHint": "Mientras esté desactivado, el endpoint ignora esta clave, así que un script que quede en una página tras desactivarlo no registra nada.",
+        "accept": "Recoger del script de la página",
+        "acceptHint": "Duración de visita, pantallas, clics y mapas de calor. Apagado: el script no registra nada.",
         "paste": "Pégalo en el head de la página",
         "copied": "Copiado",
         "copy": "Copiar",
         "noCookies": "Sin cookies y sin guardar nada en el equipo del visitante, así que aquí no hay nada para lo que pedir consentimiento.",
         "newKey": "Nueva clave",
-        "guide": "Cómo integrarlo"
+        "guide": "Cómo integrarlo",
+        "builtIn": "Polaris lo carga solo en sus propias pantallas. No hay nada que pegar. Bóveda, chat, cuenta e inicio de sesión nunca llegan a mapas de calor ni grabaciones."
     },
     "settings": {
         "title": "Recogida",
@@ -248,7 +249,11 @@
         "viewport": "Ventana",
         "deviceModel": "Equipo",
         "loadingMore": "Cargando más sesiones",
-        "tabRecordings": "Grabaciones"
+        "tabRecordings": "Grabaciones",
+        "selected": "{count, plural, one {# visita seleccionada} other {# visitas seleccionadas}}",
+        "select": "Seleccionar {id}",
+        "mergeNeedsTwo": "Selecciona visitas de al menos dos visitantes distintos.",
+        "noVisitorId": "Sin id de visitante - activa el reconocimiento de visitantes para fusionar."
     },
     "events": {
         "title": "Eventos",
@@ -794,12 +799,42 @@
         "devices": "Equipos",
         "events": "Actividad reciente",
         "noEvents": "No hay actividad guardada.",
-        "none": "Nada todavía."
+        "none": "Nada todavía.",
+        "merge": "Unir",
+        "selected": "{count, plural, one {# visitante seleccionado} other {# visitantes seleccionados}}",
+        "select": "Seleccionar {name}",
+        "clearSelection": "Quitar",
+        "mergeNeedsTwo": "Selecciona al menos dos visitantes distintos.",
+        "mergeTitle": "Unir {count, plural, one {# visitante} other {# visitantes}}",
+        "mergeIntro": "Elige el visitante que se queda. Las visitas, navegadores y datos de los demás pasan a él, y sus próximas visitas cuentan para él.",
+        "mergeKeep": "Visitante final",
+        "mergeUndo": "Puedes deshacerlo desde la página del visitante que se queda.",
+        "mergeCancel": "Cancelar",
+        "mergeConfirm": "Unir",
+        "merging": "Uniendo...",
+        "mergeFailed": "No se pudieron unir. Inténtalo de nuevo.",
+        "mergeInvalid": "Elige al menos dos visitantes de este sitio.",
+        "mergeRefused": {
+            "same": "Un visitante no se puede unir consigo mismo.",
+            "missing": "Uno de estos visitantes ya no existe. Recarga la lista.",
+            "tooMany": "Une hasta 50 visitantes a la vez.",
+            "none": "Elige al menos dos visitantes."
+        },
+        "merged": "Visitantes unidos",
+        "unmerge": "Separar",
+        "unmerging": "Separando...",
+        "unmergeFailed": "No se pudo deshacer. Inténtalo de nuevo.",
+        "unmergeRefused": {
+            "missing": "Esta unión ya se deshizo.",
+            "later": "Este visitante se unió después a otro. Separa primero esa unión.",
+            "gone": "El visitante al que se unió ya no existe.",
+            "unreadable": "Esta unión no se puede deshacer: su registro no se lee."
+        }
     },
     "heatmaps": {
         "pages": "Páginas",
         "pick": "Elige una página para ver dónde hicieron clic las visitas.",
-        "none": "Aún no hay datos. Aparecen cuando las visitas ven una página.",
+        "none": "Aún no hay datos. Las páginas aparecen cuando una visita se queda en ellas un momento.",
         "off": "Mapas de calor desactivados",
         "offHint": "Actívalos para contar clics y profundidad de scroll. No se guarda nada de lo que escriben las visitas.",
         "turnOn": "Activar",
@@ -825,7 +860,9 @@
     "recording": {
         "turningOn": "Activando...",
         "failed": "No se pudo activar. Inténtalo de nuevo.",
-        "askEditor": "Puede activarlo quien edite este sitio."
+        "askEditor": "Puede activarlo quien edite este sitio.",
+        "collectingOff": "La recogida está apagada, así que aquí no puede llegar nada. Enciéndela para que esta pantalla se llene.",
+        "turnOnCollecting": "Encender la recogida"
     },
     "replays": {
         "off": "La repetición de sesiones está desactivada en este sitio",
