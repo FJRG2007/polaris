@@ -1307,14 +1307,15 @@
         "code": "code",
         "validUntil": "until {date}",
         "revoke": "Revoke",
-        "revokeVoucherTitle": "Revoke this code?",
-        "revokeVoucherBody": "It stops working and anyone online with it is disconnected.",
+        "revokeVoucherTitle": "Revoke codes ({count})?",
+        "revokeVoucherBody": "They stop working and anyone online with them is disconnected.",
         "status": {
             "unused": "Unused",
-            "used": "Used",
+            "used": "In use",
             "expired": "Expired",
             "revoked": "Revoked",
-            "scheduled": "Not started"
+            "scheduled": "Not started",
+            "spent": "Used up"
         },
         "sessionsUnreachable": "The router did not answer, so who is online cannot be shown.",
         "noSessions": "Nobody is online through the portal.",
@@ -1335,7 +1336,9 @@
             "badDevices": "Use a whole number from 1 to {max}.",
             "badLength": "Use a length of at least 1 minute.",
             "sourceUnread": "That source could not be read. Try again in a moment.",
-            "badStart": "Pick a valid start."
+            "badStart": "Pick a valid start.",
+            "badContact": "Enter an email or a phone number.",
+            "badDays": "Use a whole number of days."
         },
         "access": "Who can get in",
         "accesses": {
@@ -1373,7 +1376,51 @@
         "startsOn": "from {date}",
         "slotsFrom": "Make a code for each upcoming time slot of {name}, valid from its start to its end.",
         "slotsMake": "Make codes",
-        "slotsMade": "{count, plural, one {# code made} other {# codes made}}"
+        "slotsMade": "{count, plural, one {# code made} other {# codes made}}",
+        "assignedTo": "Assigned to",
+        "contact": "Email or phone",
+        "back": "Back",
+        "save": "Save",
+        "edit": "Edit",
+        "search": "Search codes, people or notes",
+        "allStatuses": "All statuses",
+        "selectAll": "Select all",
+        "selectNamed": "Select {code}",
+        "selection": "Selected codes",
+        "noMatch": "No code matches.",
+        "exportCsv": "Export CSV",
+        "copy": "Copy",
+        "copied": "Codes copied: {count}.",
+        "nothingToPrint": "None of the chosen codes still works.",
+        "tooMany": "Choose at most {max} codes at a time.",
+        "extendDays": "Days to add",
+        "deleteVoucherTitle": "Delete codes ({count})?",
+        "deleteVoucherBody": "Their records are removed for good and anyone online with them is disconnected.",
+        "columns": {
+            "code": "Code",
+            "status": "Status",
+            "time": "Time",
+            "expires": "Valid until",
+            "created": "Created",
+            "actions": "Actions"
+        },
+        "csv": {
+            "usedMinutes": "Minutes used",
+            "limitMinutes": "Minute limit",
+            "usedMegabytes": "MB used",
+            "limitMegabytes": "MB limit"
+        },
+        "bulk": {
+            "extend": "Extend",
+            "note": "Set note",
+            "assign": "Assign"
+        },
+        "editTitle": {
+            "extend": "Extend codes ({count})",
+            "note": "Note for codes ({count})",
+            "assign": "Assign codes ({count})",
+            "edit": "Edit this code"
+        }
     },
     "ipServices": {
         "errors": {

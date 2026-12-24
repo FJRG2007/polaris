@@ -1307,14 +1307,15 @@
         "code": "código",
         "validUntil": "hasta {date}",
         "revoke": "Revocar",
-        "revokeVoucherTitle": "¿Revocar este código?",
-        "revokeVoucherBody": "Deja de funcionar y se desconecta a quien lo esté usando.",
+        "revokeVoucherTitle": "¿Revocar códigos ({count})?",
+        "revokeVoucherBody": "Dejan de funcionar y se desconecta a quien esté conectado con ellos.",
         "status": {
             "unused": "Sin usar",
-            "used": "Usado",
+            "used": "En uso",
             "expired": "Caducado",
             "revoked": "Revocado",
-            "scheduled": "No ha empezado"
+            "scheduled": "No ha empezado",
+            "spent": "Agotado"
         },
         "sessionsUnreachable": "El router no respondió, así que no se puede mostrar quién está conectado.",
         "noSessions": "Nadie está conectado por el portal.",
@@ -1335,7 +1336,9 @@
             "badDevices": "Usa un número entero de 1 a {max}.",
             "badLength": "Usa una duración de al menos 1 minuto.",
             "sourceUnread": "No se pudo leer esa fuente. Inténtalo de nuevo en un momento.",
-            "badStart": "Elige un inicio válido."
+            "badStart": "Elige un inicio válido.",
+            "badContact": "Escribe un correo o un teléfono.",
+            "badDays": "Usa un número entero de días."
         },
         "access": "Quién puede entrar",
         "accesses": {
@@ -1373,7 +1376,51 @@
         "startsOn": "desde {date}",
         "slotsFrom": "Crear un código por cada franja próxima de {name}, válido desde su inicio hasta su fin.",
         "slotsMake": "Crear códigos",
-        "slotsMade": "{count, plural, one {# código creado} other {# códigos creados}}"
+        "slotsMade": "{count, plural, one {# código creado} other {# códigos creados}}",
+        "assignedTo": "Asignado a",
+        "contact": "Correo o teléfono",
+        "back": "Volver",
+        "save": "Guardar",
+        "edit": "Editar",
+        "search": "Buscar códigos, personas o notas",
+        "allStatuses": "Todo estado",
+        "selectAll": "Elegir todos",
+        "selectNamed": "Elegir {code}",
+        "selection": "Códigos elegidos",
+        "noMatch": "Ningún código coincide.",
+        "exportCsv": "Exportar CSV",
+        "copy": "Copiar",
+        "copied": "Códigos copiados: {count}.",
+        "nothingToPrint": "Ningún código elegido sigue activo.",
+        "tooMany": "Elige como máximo {max} códigos a la vez.",
+        "extendDays": "Días a sumar",
+        "deleteVoucherTitle": "¿Eliminar códigos ({count})?",
+        "deleteVoucherBody": "Sus registros se borran para siempre y se desconecta a quien esté conectado con ellos.",
+        "columns": {
+            "code": "Código",
+            "status": "Estado",
+            "time": "Tiempo",
+            "expires": "Válido hasta",
+            "created": "Creado",
+            "actions": "Acciones"
+        },
+        "csv": {
+            "usedMinutes": "Minutos usados",
+            "limitMinutes": "Límite minutos",
+            "usedMegabytes": "MB usados",
+            "limitMegabytes": "Límite MB"
+        },
+        "bulk": {
+            "extend": "Ampliar",
+            "note": "Poner nota",
+            "assign": "Asignar"
+        },
+        "editTitle": {
+            "extend": "Ampliar códigos ({count})",
+            "note": "Nota para códigos ({count})",
+            "assign": "Asignar códigos ({count})",
+            "edit": "Editar código"
+        }
     },
     "ipServices": {
         "errors": {

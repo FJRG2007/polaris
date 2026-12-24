@@ -270,6 +270,81 @@ export const voucherBatchSchema = refSchema.extend({
         .trim()
         .max(40, "tooLong")
         .refine((value) => TEXT.test(value), "badText")
+        .default(""),
+    assignedName: z
+        .string()
+        .transform(normalizeName)
+        .refine((value) => value.length <= 80, "tooLong")
+        .refine((value) => TEXT.test(value), "badText")
+        .default(""),
+    /** An email or a phone, or nothing. */
+    assignedContact: z
+        .string()
+        .trim()
+        .max(254, "tooLong")
+        .refine((value) => value === "" || validContact(normalizeContact(value)), "badContact")
+        .transform((value) => (value === "" ? "" : normalizeContact(value).value))
         .default("")
 });
 export type VoucherBatch = z.infer<typeof voucherBatchSchema>;
+
+/* ------------------------------------------------------- managing codes */
+
+export const VOUCHER_STATUSES = [
+    "scheduled",
+    "unused",
+    "used",
+    "spent",
+    "expired",
+    "revoked"
+] as const;
+
+export const VOUCHER_SORTS = [
+    "code",
+    "assignedName",
+    "label",
+    "devices",
+    "usedSeconds",
+    "usedBytes",
+    "expiresAt",
+    "createdAt"
+] as const;
+export type VoucherSort = (typeof VOUCHER_SORTS)[number];
+
+/** How the list of codes is narrowed and ordered. */
+export const voucherCutSchema = z.object({
+    status: z.enum(["all", ...VOUCHER_STATUSES]).default("all"),
+    sort: z.enum(VOUCHER_SORTS).default("createdAt"),
+    direction: z.enum(["asc", "desc"]).default("desc")
+});
+export type VoucherCut = z.infer<typeof voucherCutSchema>;
+
+export const VOUCHER_PAGE = { default: 50, max: 200 } as const;
+
+export const voucherListSchema = refSchema.extend({
+    query: z.string().trim().max(120).default(""),
+    filter: voucherCutSchema.default({}),
+    cursor: z.string().max(1000).nullable().default(null),
+    limit: z.number().int().min(1).max(VOUCHER_PAGE.max).default(VOUCHER_PAGE.default)
+});
+
+/** Codes one action may touch at once. */
+export const MAX_BULK_VOUCHERS = 500;
+
+const bulk = refSchema.extend({
+    ids: z.array(z.string().uuid()).min(1, "badCount").max(MAX_BULK_VOUCHERS, "badCount")
+});
+const { label: noteField, assignedName, assignedContact } = voucherBatchSchema.shape;
+
+export const voucherBulkSchema = z.discriminatedUnion("op", [
+    bulk.extend({ op: z.literal("revoke") }),
+    bulk.extend({ op: z.literal("delete") }),
+    bulk.extend({
+        op: z.literal("extend"),
+        days: z.number().int().min(1, "badValidity").max(MAX_VALID_DAYS, "badValidity")
+    }),
+    bulk.extend({ op: z.literal("note"), label: noteField }),
+    bulk.extend({ op: z.literal("assign"), assignedName, assignedContact }),
+    bulk.extend({ op: z.literal("edit"), label: noteField, assignedName, assignedContact })
+]);
+export type VoucherBulk = z.infer<typeof voucherBulkSchema>;

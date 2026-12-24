@@ -143,6 +143,7 @@ vi.mock("@/lib/router/portal/sign-in-host", () => ({
 }));
 
 const service = await import("@/lib/router/portal/service");
+const { bulkVouchers } = await import("@/lib/router/portal/voucher-admin");
 
 function setPlan(portal: object | null) {
     plan = networkPlanSchema.parse({
@@ -308,10 +309,11 @@ describe("issuing and revoking", () => {
     });
 
     it("revokes a code: it stops working and its user and session leave the router", async () => {
-        db.vouchers = [voucher()];
+        const id = "00000000-0000-4000-8000-000000000001";
+        db.vouchers = [voucher({ id })];
         await redeem();
         hotspot.active.push({ ".id": "*A1", user: "ABCDEFGHJK", server: "polaris-guest1" });
-        await service.revokeVoucher("v1", NOW);
+        await bulkVouchers({ r: ROUTER, n: "guest1", op: "revoke", ids: [id] }, NOW);
         expect(db.vouchers[0]!.revokedAt).toEqual(NOW);
         expect(hotspot.users).toHaveLength(0);
         expect(hotspot.active).toHaveLength(0);
