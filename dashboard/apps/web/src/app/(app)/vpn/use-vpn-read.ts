@@ -7,6 +7,7 @@
  * people's machines and addresses.
  */
 
+import { KEPT_READ_PREFIX } from "@/lib/snapshot-cache";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 type Answer<T> = { error: string } | ({ error?: undefined } & T);
@@ -23,12 +24,11 @@ const pending = new Map<string, Promise<unknown>>();
  */
 const KEPT =
     /^router:(equipment($|:(reading|wan|networks):)|overview:|sites$|machines$|native-aps$)/;
-const STORE = "polaris.read:";
 
 function keep(key: string, value: unknown): void {
     if (!KEPT.test(key)) return;
     try {
-        window.sessionStorage.setItem(STORE + key, JSON.stringify(value));
+        window.sessionStorage.setItem(KEPT_READ_PREFIX + key, JSON.stringify(value));
     } catch {
         // Full or refused: the next reload waits for the router, nothing else.
     }
@@ -37,7 +37,7 @@ function keep(key: string, value: unknown): void {
 function kept(key: string): unknown {
     if (!KEPT.test(key)) return undefined;
     try {
-        const raw = window.sessionStorage.getItem(STORE + key);
+        const raw = window.sessionStorage.getItem(KEPT_READ_PREFIX + key);
         return raw === null ? undefined : JSON.parse(raw);
     } catch {
         return undefined;

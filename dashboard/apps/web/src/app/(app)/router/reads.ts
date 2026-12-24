@@ -6,6 +6,7 @@
  * every region behind it. These are the same functions, asked in parallel. Each is
  * named after the action it stands for; changes are still made with the actions.
  */
+import { openLockScreen } from "@/lib/router/locked-answer";
 import type * as equipment from "@/app/(app)/router/equipment/actions";
 import type * as ip from "@/app/(app)/router/equipment/ip-actions";
 import type * as system from "@/app/(app)/router/equipment/system-actions";
@@ -18,7 +19,9 @@ import type * as overview from "@/app/(app)/router/overview-actions";
 async function read<T>(name: string, input?: unknown): Promise<T> {
     const query = input === undefined ? "" : `?input=${encodeURIComponent(JSON.stringify(input))}`;
     const response = await fetch(`/api/router/reads/${name}${query}`, { cache: "no-store" });
-    return (await response.json()) as T;
+    const body = (await response.json()) as T;
+    openLockScreen(response.status, body);
+    return body;
 }
 
 type Ask<F extends (...args: never[]) => unknown> = (

@@ -6,6 +6,7 @@
 
 import { NextResponse } from "next/server";
 import { backgroundUser } from "@/lib/session";
+import { routerLockRefusal } from "@/lib/router/app-lock-gate";
 import { readerWords } from "@/lib/i18n/reader-words";
 import * as equipment from "@/app/(app)/router/equipment/actions";
 import * as ip from "@/app/(app)/router/equipment/ip-actions";
@@ -55,6 +56,8 @@ export async function GET(
             { error: (await readerWords("api"))("errors.forbidden") },
             { status: 403 }
         );
+    const locked = await routerLockRefusal();
+    if (locked) return locked;
     const { name } = await params;
     const run = Object.hasOwn(READS, name) ? READS[name] : undefined;
     let input: unknown;
