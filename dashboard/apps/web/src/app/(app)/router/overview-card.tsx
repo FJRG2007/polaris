@@ -22,7 +22,7 @@ import type {
     RouterCard
 } from "@/lib/router/overview";
 import { ReadFailure } from "./read-failure";
-import { readCardAction } from "./overview-actions";
+import { readCardAction } from "./reads";
 import { networkHref } from "./networks/network-links";
 import { PortalDialog } from "./equipment/portal-dialog";
 

@@ -8,6 +8,7 @@
  * own skeleton. With nothing set up it offers the two ways in.
  */
 
+import type { EquipmentList } from "./first-list";
 import * as reads from "./reads";
 import Link from "next/link";
 import * as ui from "@polaris/ui";
@@ -20,9 +21,14 @@ import { useVpnRead } from "@/app/(app)/vpn/use-vpn-read";
 import { onSite, useRouterSites } from "./sites/use-router-site";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 
-export function OverviewSection() {
+export function OverviewSection({ initial }: { initial?: EquipmentList }) {
     const t = useTranslations("router");
-    const list = useVpnRead("router:equipment", reads.listEquipmentAction, t("errors.generic"));
+    const list = useVpnRead(
+        "router:equipment",
+        reads.listEquipmentAction,
+        t("errors.generic"),
+        initial
+    );
     const sites = useRouterSites();
     const items =
         list.data?.items.filter(
@@ -36,12 +42,14 @@ export function OverviewSection() {
                 (sites.siteId === null || router.siteId === sites.siteId)
         ) ?? [];
     const empty = items !== null && items.length === 0 && machines.length === 0;
+    // The Linux machines come with the sites: nothing is not empty until they answer.
+    const unsettled = empty && sites.view === null && sites.error === null;
     return (
         <div className="flex flex-col gap-4">
             <p className="min-w-0 text-sm text-muted-foreground">{t("overview.intro")}</p>
             <SiteSwitcher sites={sites} />
             <ReadFailure error={list.error} onRetry={list.reload} />
-            {items === null ? (
+            {items === null || unsettled ? (
                 list.error ? null : (
                     <ui.Skeleton className="h-40 w-full" />
                 )

@@ -11,6 +11,10 @@ import * as equipment from "@/app/(app)/router/equipment/actions";
 import * as ip from "@/app/(app)/router/equipment/ip-actions";
 import * as system from "@/app/(app)/router/equipment/system-actions";
 import * as sites from "@/app/(app)/router/sites/actions";
+import * as machines from "@/app/(app)/router/actions";
+import * as access from "@/app/(app)/router/access-actions";
+import * as clients from "@/app/(app)/router/clients/actions";
+import * as overview from "@/app/(app)/router/overview-actions";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -31,7 +35,13 @@ const READS: Readonly<Record<string, (input: unknown) => Promise<unknown>>> = {
     readUsersAction: system.readUsersAction,
     readUpdateAction: system.readUpdateAction,
     listBackupsAction: system.listBackupsAction,
-    readSitesAction: sites.readSitesAction
+    readSitesAction: sites.readSitesAction,
+    readCardAction: overview.readCardAction,
+    listMachinesAction: machines.listMachinesAction,
+    readRouterAction: machines.readRouterAction,
+    readNetworkAccessAction: access.readNetworkAccessAction,
+    listGrantsAction: (input) => access.listGrantsAction(input as string),
+    listPoliciesAction: (input) => clients.listPoliciesAction(input as string)
 };
 
 export async function GET(

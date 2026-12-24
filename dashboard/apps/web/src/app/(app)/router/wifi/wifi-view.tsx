@@ -9,6 +9,7 @@
  * router's plan.
  */
 
+import type { EquipmentList } from "../first-list";
 import * as reads from "../reads";
 import Link from "next/link";
 import * as ui from "@polaris/ui";
@@ -55,9 +56,14 @@ const PortalDialog = lazy(() =>
     import("../equipment/portal-dialog").then((module) => ({ default: module.PortalDialog }))
 );
 
-export function WifiSection() {
+export function WifiSection({ initial }: { initial?: EquipmentList }) {
     const t = useTranslations("router");
-    const list = useVpnRead("router:equipment", reads.listEquipmentAction, t("errors.generic"));
+    const list = useVpnRead(
+        "router:equipment",
+        reads.listEquipmentAction,
+        t("errors.generic"),
+        initial
+    );
     const routers = useMemo(
         () => (list.data?.items ?? []).filter((one) => one.kind === "routeros"),
         [list.data]

@@ -10,7 +10,7 @@ import { z } from "zod";
 import { NextResponse } from "next/server";
 import { backgroundUser } from "@/lib/session";
 import { readerWords } from "@/lib/i18n/reader-words";
-import { readEquipment } from "@/lib/router/equipment/service";
+import { readEquipmentInTime } from "@/lib/router/equipment/service";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -34,7 +34,7 @@ export async function GET(
     }
     try {
         const started = Date.now();
-        const reading = await readEquipment(id.data);
+        const reading = await readEquipmentInTime(id.data);
         const took = Date.now() - started;
         if (took >= 250) console.info(`polaris: a network device was read in ${took} ms`);
         const t = await readerWords("router");

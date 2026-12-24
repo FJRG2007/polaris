@@ -10,6 +10,7 @@
  * fills in on its own, and is read again while the tab is open.
  */
 
+import type { EquipmentList } from "../first-list";
 import * as ui from "@polaris/ui";
 import * as actions from "./actions";
 import * as reads from "../reads";
@@ -65,9 +66,14 @@ const WIFI_SECURITY = {
 
 type Translate = ReturnType<typeof useTranslations>;
 
-export function EquipmentSection() {
+export function EquipmentSection({ initial }: { initial?: EquipmentList }) {
     const t = useTranslations("router");
-    const list = useVpnRead("router:equipment", reads.listEquipmentAction, t("errors.generic"));
+    const list = useVpnRead(
+        "router:equipment",
+        reads.listEquipmentAction,
+        t("errors.generic"),
+        initial
+    );
     const controller = useVpnRead(
         "router:controller",
         reads.controllerViewAction,
