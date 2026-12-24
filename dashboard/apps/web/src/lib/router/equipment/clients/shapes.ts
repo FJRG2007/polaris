@@ -7,6 +7,9 @@
 
 import { z } from "zod";
 
+/** The ranges that are the local network: what an "internet only" restriction leaves open. */
+export const PRIVATE_RANGES = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"] as const; // enigma:allow-private-value - RFC 1918 range
+
 /** A cap, in megabits a second, either way. */
 export const LIMIT_MBPS = { min: 1, max: 10_000 } as const;
 

@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { PRIVATE_RANGES } from "@/lib/router/equipment/clients/rules";
+import { PRIVATE_RANGES } from "@/lib/router/equipment/clients/shapes";
 import { prefixLine, prefixPool, wanIpv6Records } from "@/lib/router/equipment/ipv6";
 import { pppoeName, wanDesiredState, wanPlanSchema } from "@/lib/router/equipment/wan";
 import { desiredState, networkPlanSchema } from "@/lib/router/equipment/networks";

@@ -9,7 +9,7 @@
 import { z } from "zod";
 import { forwardSchema } from "../plan";
 import type { OwnedRecord } from "./reconcile";
-import { PRIVATE_RANGES } from "./clients/rules";
+import { PRIVATE_RANGES } from "./clients/shapes";
 
 export const MAX_ROS_FORWARDS = 64;
 
