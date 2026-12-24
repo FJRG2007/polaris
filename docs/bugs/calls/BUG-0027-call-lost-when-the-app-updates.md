@@ -1,7 +1,7 @@
 ---
 id: BUG-0027
 title: A call is lost when Polaris desktop or the phone app updates, instead of carrying on
-status: regressed
+status: fixed-watching
 area: calls / desktop / mobile
 location: dashboard/apps/web/src/app/(app)/chat/call-resume.ts
 related:
@@ -126,6 +126,13 @@ gives up, and ends nothing), the sweep (grace after start), an automatic reload
 - During a call, a request for another screen that gets no usable answer while
   `/api/version` does not answer either is held and asked again, so nothing
   loads over the call until Polaris is back (`hard-navigation-guard.ts`).
+
+- Review follow-ups: a load on a newer build rejoins only within the same
+  20 s window as a same-address load, so coming back later does not pull the
+  person into a call they left; the `/api/version` probe has a 5 s deadline
+  and honors cancellation; a held request is asked once more after the probe
+  answers.
+- Shipped in #1857 (merged 2026-12-24, dashboard image published the same day).
 
 ### Verified
 
