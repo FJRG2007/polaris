@@ -17,7 +17,12 @@ import {
     type ConsumptionOrder,
     type SortDirection
 } from "@/lib/watch/card-order";
-import { groupContainers, type ContainerGroup, type GroupableContainer } from "./container-groups";
+import {
+    sumRunning,
+    groupContainers,
+    type ContainerGroup,
+    type GroupableContainer
+} from "./container-groups";
 
 /** Whose containers: Polaris's own stack, everything else, or both. */
 export type OwnerFilter = "all" | "polaris" | "other";
@@ -104,8 +109,8 @@ export function opensByItself<T extends ListedContainer>(
  * matched before the cut so the screen can say there are more.
  *
  * A container and its helpers travel together: the service is listed when any of
- * them matches, sorts by its main container, and counts once. The rows come back
- * flat, each helper after the container it serves.
+ * them matches, sorts by its main container's name and state and by the CPU and
+ * memory of all of them added up, and counts once. The rows come back flat, each helper after the container it serves.
  */
 export function queryContainers<T extends ListedContainer>(
     rows: readonly T[],
@@ -120,13 +125,16 @@ export function queryContainers<T extends ListedContainer>(
         query.order === null
             ? matching
             : sortByConsumption(
-                  matching.map((group) => ({
-                      group,
-                      name: group.main.name,
-                      state: group.main.state,
-                      cpuPercent: group.main.cpuPercent,
-                      memUsedBytes: group.main.memUsage
-                  })),
+                  matching.map((group) => {
+                      const parts = [group.main, ...group.helpers];
+                      return {
+                          group,
+                          name: group.main.name,
+                          state: group.main.state,
+                          cpuPercent: sumRunning(parts, (part) => part.cpuPercent),
+                          memUsedBytes: sumRunning(parts, (part) => part.memUsage)
+                      };
+                  }),
                   query.order,
                   query.direction
               ).map((entry) => entry.group);

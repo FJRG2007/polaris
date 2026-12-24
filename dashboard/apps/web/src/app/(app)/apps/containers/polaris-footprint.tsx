@@ -319,7 +319,10 @@ function PartRow({
     toggle?: React.ReactNode;
     nested?: boolean;
 }) {
-    const volumes = totals.volumes.reduce((total, volume) => total + (volume.usedBytes ?? 0), 0);
+    // No volumes is nothing on disk; one nobody measured leaves the total unknown.
+    const volumes = totals.volumes.length
+        ? sumWhole(totals.volumes.map((volume) => volume.usedBytes))
+        : 0;
     const disk = sumWhole([totals.imageBytes, totals.writableBytes, volumes]);
     const t = useTranslations("components");
     const size = (bytes: number | null): string =>

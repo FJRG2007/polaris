@@ -91,6 +91,18 @@ describe("a grouped service's disk", () => {
         expect(disks().map((one) => one.textContent)).toEqual(["-", formatBytes(115 * MB), "-"]);
     });
 
+    it("is unknown while a volume has not been measured", () => {
+        const unread = [{ name: "cache", path: "/cache", usedBytes: null }];
+        const cell = serviceDisk(part("main"), part("side", { volumes: unread }));
+        expect(cell.textContent).toBe("-");
+        expect(cell.title).toContain("cache not measured");
+    });
+
+    it("is whole for a service with no volumes", () => {
+        const cell = serviceDisk(part("main", { volumes: [] }));
+        expect(cell.textContent).toBe(formatBytes(110 * MB));
+    });
+
     it("is unknown while an image of its own has no size", () => {
         const cell = serviceDisk(part("main"), part("side", { image: "socat", imageBytes: null }));
         expect(cell.textContent).toBe("-");

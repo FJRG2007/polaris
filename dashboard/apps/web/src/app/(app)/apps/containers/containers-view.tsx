@@ -28,7 +28,13 @@ import { formatAge, STALE_AFTER_MS } from "./freshness";
 import { useConfirm } from "@/components/confirm-dialog";
 import { PolarisFootprintCard } from "./polaris-footprint";
 import { containerStateLabel, helperLabel } from "./container-words";
-import { groupContainers, helperKind, isNetworkHolder, reopenFailed } from "./container-groups";
+import {
+    sumRunning,
+    groupContainers,
+    helperKind,
+    isNetworkHolder,
+    reopenFailed
+} from "./container-groups";
 import { containerMachineId, machineHref } from "@/lib/machines/machine-links";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useLiveResource } from "@/components/use-live-resource";
@@ -518,14 +524,20 @@ export function ContainersView({
         {
             nested = false,
             note = null,
-            toggle = null
+            toggle = null,
+            parts = [container]
         }: {
+            /** Whose CPU and memory the row shows, added up. */
+            parts?: readonly ContainerRow[];
             nested?: boolean;
             note?: string | null;
             toggle?: { open: boolean; count: number; flip: () => void } | null;
         }
     ) {
         const actions = rowActions(container);
+        const running = parts.some((part) => part.state === "running");
+        const cpuPercent = sumRunning(parts, (part) => part.cpuPercent);
+        const memUsage = sumRunning(parts, (part) => part.memUsage);
         return (
             <RowContextMenu key={container.id} title={container.name} actions={actions}>
                 <tr className="border-t border-border hover:bg-card-hover">
@@ -573,12 +585,12 @@ export function ContainersView({
                         </Badge>
                     </td>
                     <UsageCell
-                        running={container.state === "running"}
-                        value={container.cpuPercent === null ? null : `${container.cpuPercent}%`}
+                        running={running}
+                        value={cpuPercent === null ? null : `${cpuPercent}%`}
                     />
                     <UsageCell
-                        running={container.state === "running"}
-                        value={container.memUsage === null ? null : formatBytes(container.memUsage)}
+                        running={running}
+                        value={memUsage === null ? null : formatBytes(memUsage)}
                     />
                     <td className="w-12 px-3 py-2 text-end">
                         <RowActionsMenu
@@ -936,7 +948,12 @@ export function ContainersView({
                                                 : null;
                                             return (
                                                 <Fragment key={main.id}>
-                                                    {containerRow(main, { note, toggle })}
+                                                    {containerRow(main, {
+                                                        note,
+                                                        toggle,
+                                                        // Closed, the row stands for its helpers too.
+                                                        parts: open ? [main] : [main, ...helpers]
+                                                    })}
                                                     {open
                                                         ? helpers.map((helper) =>
                                                               containerRow(helper, {

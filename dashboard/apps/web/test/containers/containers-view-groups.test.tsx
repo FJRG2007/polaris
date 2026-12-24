@@ -104,6 +104,16 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("a service's helpers in the table", () => {
+    it("adds their load to the closed row, and shows the main one's own when open", () => {
+        render(view(), { wrapper: MessagesWrapper });
+        const cpu = () =>
+            (screen.getByRole("link", { name: "plan" }).closest("tr") as HTMLTableRowElement)
+                .cells[2]!.textContent;
+        expect(cpu()).toBe("2%");
+        fireEvent.click(toggle());
+        expect(cpu()).toBe("1%");
+    });
+
     it("opens and closes them, and reopens a closed service when one stops", () => {
         const { rerender } = render(view(), { wrapper: MessagesWrapper });
         expect(helper()).toBeNull();
