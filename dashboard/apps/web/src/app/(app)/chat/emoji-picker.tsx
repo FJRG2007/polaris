@@ -595,7 +595,7 @@ export function EmojiPicker({
                                     // being opened, so switching paints rather
                                     // than blanks - and never the other tab's
                                     // results while this one is still asking.
-                                    setResults(answers.get(answerKey(value, query)) ?? []);
+                                    setResults(answers.get(answerKey(value, query, season)) ?? []);
                                 }}
                                 className={cn(
                                     "flex-1 px-2 py-2 text-xs font-medium transition-colors",
