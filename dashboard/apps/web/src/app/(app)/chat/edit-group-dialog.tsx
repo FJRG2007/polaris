@@ -10,6 +10,7 @@
 
 import * as actions from "./actions";
 import * as core from "@polaris/core";
+import { useDecorationSeason } from "@/components/seasonal/season-context";
 import { runAction } from "@/lib/run-action";
 import { chatAvatarUrl } from "@/lib/avatar-url";
 import { useEffect, useRef, useState } from "react";
@@ -255,6 +256,7 @@ function ChangeIconDialog({
     const [gifsReady, setGifsReady] = useState<boolean | null>(null);
     const [trending, setTrending] = useState<TenorResult[]>([]);
     const [error, setError] = useState("");
+    const season = useDecorationSeason();
 
     useEffect(() => {
         let live = true;
@@ -264,14 +266,14 @@ function ChangeIconDialog({
                 if (!live) return;
                 setGifsReady(ready);
                 if (!ready) return;
-                const { results } = await actions.searchTenorAction("", "gif");
+                const { results } = await actions.searchTenorAction("", "gif", season);
                 if (live) setTrending(results);
             })
             .catch(() => live && setGifsReady(false));
         return () => {
             live = false;
         };
-    }, []);
+    }, [season]);
 
     return (
         <Dialog open onOpenChange={(next) => !next && onClose()}>
