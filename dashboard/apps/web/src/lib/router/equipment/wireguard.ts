@@ -15,7 +15,7 @@
 import { z } from "zod";
 import { durationSeconds } from "./firewall-time";
 import { isWireGuardKey } from "@/lib/vpn/wireguard";
-import { PRIVATE_RANGES } from "./clients/rules";
+import { PRIVATE_RANGES } from "./clients/shapes";
 
 export const INTERFACES = "/interface/wireguard";
 export const PEERS = "/interface/wireguard/peers";

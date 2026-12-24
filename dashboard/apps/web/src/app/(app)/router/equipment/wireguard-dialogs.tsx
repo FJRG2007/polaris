@@ -12,6 +12,7 @@ import * as ui from "@polaris/ui";
 import { Field } from "../router-field";
 import { QRCodeSVG } from "qrcode.react";
 import { findListed } from "@/lib/list-entry";
+import { CodeView } from "@/components/json-view";
 import { AlreadyListed } from "@/components/already-listed";
 import { Copy, Download } from "lucide-react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -406,9 +407,13 @@ export function DeviceDialog({
                         <div className="rounded-md bg-white p-3">
                             <QRCodeSVG value={config.text} size={208} level="M" />
                         </div>
-                        <pre className="max-h-40 w-full min-w-0 overflow-auto rounded-md border border-border p-2 text-xs">
-                            {config.text}
-                        </pre>
+                        <CodeView
+                            value={config.text}
+                            language="ini"
+                            className="max-h-40 w-full text-xs"
+                            copyable={false}
+                            label={t("wireguard.copy")}
+                        />
                         <div className="flex min-w-0 flex-wrap justify-center gap-2">
                             <ui.Button
                                 variant="outline"

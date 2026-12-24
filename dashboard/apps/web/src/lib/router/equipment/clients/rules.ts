@@ -24,7 +24,7 @@
  */
 
 import { macOf } from "./merge";
-import { DAYS, type Limit, type Restriction, type Schedule } from "./shapes";
+import { DAYS, PRIVATE_RANGES, type Limit, type Restriction, type Schedule } from "./shapes";
 import { accessOf, type PolicyStore } from "./policy-store";
 import { ACCESS_KEYS, NETWORK_DROP, SCHEDULER, SCHEDULER_WRITABLE, accessRecords } from "../access/records";
 import { clockText, parseFirewallTime, timeOf } from "../firewall-time";
@@ -68,7 +68,7 @@ export const MAX_RAW_RULES = 100_000;
 export const MAX_QUEUES = 50_000;
 
 /** The ranges that are the local network: what an "internet only" restriction leaves open. */
-export const PRIVATE_RANGES = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"] as const; // enigma:allow-private-value - RFC 1918 range
+export { PRIVATE_RANGES };
 const PREFIX = "client:";
 const blockKey = (mac: string) => `${PREFIX}block:${mac}`;
 const limitKey = (mac: string) => `${PREFIX}limit:${mac}`;

@@ -18,9 +18,8 @@
  */
 
 import { z } from "zod";
-import { timeOf } from "./clients/rules";
 import type { RosRecord } from "./routeros";
-import { parseFirewallTime, clockText } from "./firewall-time";
+import { parseFirewallTime, clockText, timeOf } from "./firewall-time";
 import { isDestination, scheduleSchema } from "./clients/shapes";
 import { ownedKey, type CurrentState, type DesiredState, type OwnedRecord } from "./reconcile";
 
