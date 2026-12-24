@@ -55,7 +55,7 @@ const sealed = await import("@/lib/chat/e2ee/sealed-chat");
 const { readableUpTo, sealedRowShell, unreadSealed } = await import("@/app/(app)/chat/sealed-receipts");
 const { refusalOf, EDIT_UNOPENED_REASON } = await import("@/lib/chat/e2ee/sealed-refusals");
 const { INSECURE_ORIGIN_REASON, insecureOriginError, sealedCryptoAvailable, secureAddressOf } = await import("@/lib/chat/e2ee/secure-origin");
-const { refusalWords } = await import("@/app/(app)/chat/refusal-words");
+const { cannotSealWords, refusalWords } = await import("@/app/(app)/chat/refusal-words");
 
 const FILE = { id: "f0000000-0000-4000-8000-000000000001", key: "A".repeat(43), sha256: "B".repeat(43), name: "plan.pdf", type: "application/pdf", size: 10 };
 
@@ -112,6 +112,14 @@ describe("a plain http page cannot seal, and says so at once (item 1)", () => {
         expect(refusalWords(INSECURE_ORIGIN_REASON, t)).toBe("t:sealedHere.insecureNotSent");
         expect(refusalWords(EDIT_UNOPENED_REASON, t)).toBe("t:sealedHere.editUnopened");
         expect(refusalWords("Slow mode: wait 5 s", t)).toBe("Slow mode: wait 5 s");
+    });
+
+    it("names the browser, not the address, when it is WebAssembly that is missing", () => {
+        const t = ((key: string) => `t:${key}`) as never;
+        expect(cannotSealWords(t)).toBe("t:sealedHere.insecureNotSent");
+        vi.stubGlobal("WebAssembly", undefined);
+        expect(cannotSealWords(t)).toBe("t:sealedHere.unsupportedNotSent");
+        expect(refusalWords(INSECURE_ORIGIN_REASON, t)).toBe("t:sealedHere.unsupportedNotSent");
     });
 });
 

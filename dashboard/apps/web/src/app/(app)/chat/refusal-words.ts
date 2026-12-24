@@ -11,8 +11,12 @@ import { EDIT_UNOPENED_REASON } from "@/lib/chat/e2ee/sealed-refusals";
 
 type Translate = ReturnType<typeof useTranslations<"chat">>;
 
+export function cannotSealWords(t: Translate): string {
+    return t(sealedRuntimeSupported() ? "sealedHere.insecureNotSent" : "sealedHere.unsupportedNotSent");
+}
+
 export function refusalWords(reason: string, t: Translate): string {
-    if (reason === INSECURE_ORIGIN_REASON) return t(sealedRuntimeSupported() ? "sealedHere.insecureNotSent" : "sealedHere.unsupportedNotSent");
+    if (reason === INSECURE_ORIGIN_REASON) return cannotSealWords(t);
     if (reason === EDIT_UNOPENED_REASON) return t("sealedHere.editUnopened");
     return reason;
 }

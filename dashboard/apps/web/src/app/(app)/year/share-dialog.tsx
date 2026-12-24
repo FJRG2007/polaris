@@ -14,6 +14,7 @@ import { drawCard, type CardContent } from "./share-card";
 import * as sealedChat from "@/lib/chat/e2ee/sealed-chat";
 import type { PickedPerson } from "@/components/people-picker";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import { cannotSealWords } from "@/app/(app)/chat/refusal-words";
 import { ChatPeoplePicker } from "@/app/(app)/chat/chat-people-picker";
 import { notUploadedSaid, sendWithFiles } from "@/app/(app)/chat/send-with-files";
 
@@ -85,7 +86,7 @@ export function ShareDialog({
                         notSent: chat("channelView.fileNotSent", { name })
                     }),
                 notSent: t("share.failed"),
-                cannotSeal: chat("sealedHere.insecureNotSent")
+                cannotSeal: cannotSealWords(chat)
             });
             if (answered !== "sent") {
                 setError(answered.error ?? t("share.failed"));
