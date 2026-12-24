@@ -1291,6 +1291,9 @@
         "count": "Cuántos",
         "timeLimit": "Tiempo de uso",
         "dataLimit": "Datos",
+        "devices": "Equipos",
+        "devicesHint": "Conectados a la vez con un mismo código.",
+        "upToDevices": "hasta {count} equipos",
         "noLimit": "Sin límite",
         "validFor": "Duración",
         "validForHint": "Días desde ahora en los que aún se puede introducir el código.",
@@ -1317,7 +1320,7 @@
         "noSessions": "Nadie está conectado por el portal.",
         "endSession": "Desconectar",
         "endSessionTitle": "¿Desconectar este dispositivo?",
-        "endSessionBody": "Se queda sin conexión y su código o registro deja de funcionar.",
+        "endSessionBody": "Se queda sin conexión y su código o registro deja de funcionar, en todos los equipos que lo usen.",
         "noGuests": "Nadie se ha registrado todavía.",
         "endGuest": "Cortar acceso",
         "endGuestTitle": "¿Terminar el acceso de este invitado?",
@@ -1329,6 +1332,7 @@
         "errors": {
             "invalid": "Revisa los campos marcados.",
             "gone": "Esa red ya no tiene portal. Recarga para ver la lista actual.",
+            "badDevices": "Usa un número entero de 1 a {max}.",
             "badLength": "Usa una duración de al menos 1 minuto.",
             "sourceUnread": "No se pudo leer esa fuente. Inténtalo de nuevo en un momento.",
             "badStart": "Elige un inicio válido."

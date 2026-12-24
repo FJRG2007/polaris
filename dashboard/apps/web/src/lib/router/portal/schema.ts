@@ -24,6 +24,8 @@ export const SESSION_MINUTES = { min: 5, max: MAX_ROUTER_MINUTES, default: 1440 
 export const RETENTION_DAYS = { min: 1, max: 365, default: 30 } as const;
 export const MAX_TERMS = 4000;
 export const MAX_VOUCHERS_PER_BATCH = 200;
+/** Devices one code may have online at once: far past any one event, short of nonsense. */
+export const MAX_VOUCHER_DEVICES = 10_000;
 /** Newlines and tabs are text; every other control character is not. */
 const TEXT = /^[^\p{Cc}]*$/u;
 const TERMS_LINE = /^[^\p{Cc}]*$/u;
@@ -245,6 +247,13 @@ export const voucherBatchSchema = refSchema.extend({
         .min(1, "badLimit")
         .max(1048576, "badLimit")
         .nullable(),
+    /** Devices that may be online with one code at the same time. */
+    devices: z
+        .number()
+        .int("badDevices")
+        .min(1, "badDevices")
+        .max(MAX_VOUCHER_DEVICES, "badDevices")
+        .default(1),
     /**
      * When the codes start working, as an instant; null is at once. The days below then
      * count from this start. A start in the past is the same as at once.

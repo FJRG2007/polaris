@@ -24116,6 +24116,8 @@ model RouterPortalVoucher {
     // Online time and data the code allows; null is no limit.
     limitMinutes   Int?
     limitMegabytes Int?
+    // Devices that may be online with the code at once.
+    devices        Int       @default(1)
     // A code made for a future time cannot be entered before this; null can be entered at once.
     startsAt       DateTime?
     expiresAt      DateTime

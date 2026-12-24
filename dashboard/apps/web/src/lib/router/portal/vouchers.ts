@@ -50,6 +50,7 @@ export interface NewVoucher {
     readonly label: string;
     readonly limitMinutes: number | null;
     readonly limitMegabytes: number | null;
+    readonly devices: number;
     readonly startsAt: Date | null;
     readonly expiresAt: Date;
     readonly sourceRef: string | null;
@@ -74,6 +75,7 @@ export function voucherBatch(
         label: batch.label,
         limitMinutes: batch.limitMinutes,
         limitMegabytes: batch.limitMegabytes,
+        devices: batch.devices,
         startsAt,
         expiresAt,
         sourceRef: null
@@ -118,6 +120,7 @@ export function slotVouchers(
             label: slot.label.slice(0, 40),
             limitMinutes: null,
             limitMegabytes: null,
+            devices: 1,
             startsAt: startsAt.getTime() > now.getTime() ? startsAt : null,
             expiresAt,
             sourceRef

@@ -25,6 +25,7 @@ const db = vi.hoisted(() => ({
 const hotspot = vi.hoisted(() => ({
     users: [] as Record<string, string>[],
     active: [] as Record<string, string>[],
+    profiles: [] as Record<string, string>[],
     hosts: [] as Record<string, string>[],
     garden: [] as Record<string, string>[],
     signInHost: "polaris.example.com" as string | null,
@@ -110,7 +111,9 @@ vi.mock("@/lib/router/equipment/service", () => ({
                 ? hotspot.users
                 : menu === "/ip/hotspot/active"
                   ? hotspot.active
-                  : menu === "/ip/hotspot/host"
+                  : menu === "/ip/hotspot/user/profile"
+                    ? hotspot.profiles
+                    : menu === "/ip/hotspot/host"
                     ? hotspot.hosts
                     : menu === "/ip/hotspot/walled-garden/ip"
                       ? hotspot.garden
@@ -121,6 +124,7 @@ vi.mock("@/lib/router/equipment/service", () => ({
         add: async (menu: string, fields: Record<string, string>) => {
             if (menu === "/ip/hotspot/walled-garden/ip")
                 hotspot.garden.push({ ".id": `*G${hotspot.garden.length}`, ...fields });
+            if (menu === "/ip/hotspot/user/profile") hotspot.profiles.push({ ...fields });
             if (menu === "/ip/hotspot/user")
                 hotspot.users.push({ ".id": `*${hotspot.users.length + 1}`, ...fields });
             return {};
@@ -170,6 +174,7 @@ const voucher = (extra: object = {}): Row => ({
     label: "",
     limitMinutes: 120,
     limitMegabytes: 500,
+    devices: 1,
     expiresAt: new Date("2030-01-17T12:00:00Z"),
     firstUsedAt: null,
     revokedAt: null,
@@ -188,6 +193,7 @@ beforeEach(() => {
     hotspot.active.length = 0;
     hotspot.removed.length = 0;
     hotspot.hosts.length = 0;
+    hotspot.profiles.length = 0;
     setPlan({ mode: "both", terms: "Rules", sessionMinutes: 60, retentionDays: 30 });
 });
 
@@ -238,6 +244,47 @@ describe("redeeming a code", () => {
         await expect(redeem()).rejects.toMatchObject({ code: "gone" });
         setPlan({ mode: "register" });
         await expect(redeem()).rejects.toMatchObject({ code: "mode" });
+    });
+});
+
+describe("devices per code", () => {
+    it("leaves a one-device code on the router's default profile", async () => {
+        db.vouchers = [voucher()];
+        await redeem();
+        expect(hotspot.users[0]).not.toHaveProperty("profile");
+        expect(hotspot.profiles).toHaveLength(0);
+    });
+
+    it("gives a shared code a profile that allows that many, made once", async () => {
+        db.vouchers = [voucher({ devices: 3 }), voucher({ id: "v2", code: "BCDEFGHJKL", devices: 3 })];
+        await redeem();
+        await redeem();
+        await redeem("BCDEFGHJKL");
+        expect(hotspot.profiles).toEqual([{ name: "polaris-d3", "shared-users": "3" }]);
+        expect(hotspot.users.map((one) => one.profile)).toEqual(["polaris-d3", "polaris-d3"]);
+    });
+
+    it.each(["anyone", "accounts"])("issues and takes codes with access %s", async (access) => {
+        for (const mode of ["voucher", "both"]) {
+            db.vouchers = [];
+            hotspot.users.length = 0;
+            setPlan({ mode, access, terms: "" });
+            const [made] = await service.issueVouchers(
+                {
+                    r: ROUTER,
+                    n: "guest1",
+                    count: 1,
+                    limitMinutes: 60,
+                    limitMegabytes: null,
+                    devices: 2,
+                    validDays: 1
+                },
+                null,
+                NOW
+            );
+            expect(made!.devices).toBe(2);
+            await expect(redeem(made!.code)).resolves.toContain("/login?");
+        }
     });
 });
 

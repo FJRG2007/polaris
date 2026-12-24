@@ -35,6 +35,7 @@ import {
     portalNames,
     readSessions,
     SIGN_IN_PATH,
+    sharedProfileName,
     signInRecord,
     USER_COMMENT,
     type PortalSession
@@ -166,6 +167,22 @@ async function supersede(target: PortalTarget, mac: string, keep: string, now: D
     });
 }
 
+/** The profile name for a code's device count, made on the router if missing. */
+async function sharedProfile(router: RouterOs, devices: number): Promise<string | undefined> {
+    if (devices <= 1) return undefined;
+    const menu = "/ip/hotspot/user/profile";
+    const name = sharedProfileName(devices);
+    const has = async () => (await router.list(menu)).some((one) => one.name === name);
+    if (await has()) return name;
+    try {
+        await router.add(menu, { name, "shared-users": String(devices) });
+    } catch (error) {
+        // Two guests at once: the second add finds it made.
+        if (!(await has())) throw error;
+    }
+    return name;
+}
+
 /** Lets in the guest who entered a valid code: the browser is sent to the Hotspot to log in. */
 export async function redeemVoucher(
     input: Extract<PortalSubmit, { action: "voucher" }>,
@@ -182,7 +199,8 @@ export async function redeemVoucher(
     if (!row || !redeemable(row, now)) throw new PortalRefusal("badCode");
     try {
         const users = await target.router.list("/ip/hotspot/user");
-        if (!users.some((one) => one.name === row.code))
+        if (!users.some((one) => one.name === row.code)) {
+            const profile = await sharedProfile(target.router, row.devices);
             await addUser(
                 target.router,
                 hotspotUser({
@@ -191,9 +209,11 @@ export async function redeemVoucher(
                     server: target.server,
                     limitMinutes: row.limitMinutes,
                     limitMegabytes: row.limitMegabytes,
-                    comment: `${USER_COMMENT}v:${row.id}`
+                    comment: `${USER_COMMENT}v:${row.id}`,
+                    profile
                 })
             );
+        }
     } catch (error) {
         console.error("polaris: a captive portal code could not be given to the router:", error);
         throw new PortalRefusal("router");
@@ -522,6 +542,7 @@ export interface VoucherView {
     readonly label: string;
     readonly limitMinutes: number | null;
     readonly limitMegabytes: number | null;
+    readonly devices: number;
     readonly status: VoucherStatus;
     readonly startsAt: string | null;
     readonly expiresAt: string;
@@ -573,6 +594,7 @@ function viewOf(
         label: string;
         limitMinutes: number | null;
         limitMegabytes: number | null;
+        devices: number;
         startsAt?: Date | null;
         expiresAt: Date;
         firstUsedAt: Date | null;
@@ -587,6 +609,7 @@ function viewOf(
         label: row.label,
         limitMinutes: row.limitMinutes,
         limitMegabytes: row.limitMegabytes,
+        devices: row.devices,
         status: voucherStatus(row, now),
         startsAt: row.startsAt?.toISOString() ?? null,
         expiresAt: row.expiresAt.toISOString(),

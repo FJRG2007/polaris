@@ -16,7 +16,7 @@ import { useVpnRead } from "@/app/(app)/vpn/use-vpn-read";
 import type { VoucherView } from "@/lib/router/portal/service";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { Printer, Plus, RefreshCw, Ticket, Trash2, Users, Wifi, Ban } from "lucide-react";
-import { formatCode, takesVouchers, voucherBatchSchema, type PortalMode } from "@/lib/router/portal/schema";
+import { formatCode, MAX_VOUCHER_DEVICES, takesVouchers, voucherBatchSchema, type PortalMode } from "@/lib/router/portal/schema";
 
 type Tab = "vouchers" | "sessions" | "guests";
 type Translate = ReturnType<typeof useTranslations>;
@@ -45,6 +45,10 @@ function bytesLabel(bytes: number): string {
     return `${index === 0 ? value : value.toFixed(1)} ${units[index]}`;
 }
 
+/** Said only when a code takes more than the one device everybody assumes. */
+const devicesLabel = (devices: number, t: Translate) =>
+    devices > 1 ? t("portal.upToDevices", { count: devices }) : "";
+
 const html = (value: string) =>
     value.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -56,6 +60,7 @@ function printVouchers(vouchers: readonly VoucherView[], network: string, t: Tra
                 `<div class="card"><b>${html(network)}</b><div class="code">${html(formatCode(one.code))}</div><small>${[
                     one.limitMinutes ? durationLabel(one.limitMinutes, t) : "",
                     one.limitMegabytes ? dataLabel(one.limitMegabytes, t) : "",
+                    devicesLabel(one.devices, t),
                     t("portal.validUntil", { date: new Date(one.expiresAt).toLocaleDateString() })
                 ]
                     .filter(Boolean)
@@ -108,6 +113,7 @@ export function PortalDialog({
     const [count, setCount] = useState("10");
     const [minutes, setMinutes] = useState<number | null>(null);
     const [megabytes, setMegabytes] = useState<number | null>(null);
+    const [devices, setDevices] = useState("1");
     const [validity, setValidity] = useState(7 * 1440);
     const [label, setLabel] = useState("");
     // When the codes start working, as typed (this browser's time zone); empty is at once.
@@ -126,6 +132,7 @@ export function PortalDialog({
         count: Number(count.replace(/\D/g, "")) || 0,
         limitMinutes: minutes,
         limitMegabytes: megabytes,
+        devices: Number(devices.replace(/\D/g, "")) || 0,
         validDays: Math.ceil(validity / 1440),
         startsAt: startsAt ? new Date(startsAt).toISOString() : null,
         label
@@ -253,6 +260,23 @@ export function PortalDialog({
                                         }))}
                                     />
                                 </Field>
+                                <Field
+                                    id="vc-devices"
+                                    label={t("portal.devices")}
+                                    hint={t("portal.devicesHint")}
+                                    error={
+                                        !batch.success && batch.error.issues.some((one) => one.path[0] === "devices")
+                                            ? t("portal.errors.badDevices", { max: MAX_VOUCHER_DEVICES })
+                                            : null
+                                    }
+                                >
+                                    <ui.Input
+                                        id="vc-devices"
+                                        inputMode="numeric"
+                                        value={devices}
+                                        onChange={(event) => setDevices(event.target.value)}
+                                    />
+                                </Field>
                                 <DurationField
                                     id="vc-days"
                                     label={t("portal.validFor")}
@@ -331,6 +355,7 @@ export function PortalDialog({
                                                     one.label,
                                                     one.limitMinutes ? durationLabel(one.limitMinutes, t) : "",
                                                     one.limitMegabytes ? dataLabel(one.limitMegabytes, t) : "",
+                                                    devicesLabel(one.devices, t),
                                                     one.startsAt ? t("portal.startsOn", { date: new Date(one.startsAt).toLocaleString() }) : "",
                                                     t("portal.validUntil", { date: new Date(one.expiresAt).toLocaleDateString() })
                                                 ]

@@ -107,10 +107,19 @@ the device's own reason, so "the device refused the request" on screen is not th
 sees of it. Passwords, passphrases, scripts and file contents never reach that log; a voucher's
 code, stored as the Hotspot user's name, is hidden the same way.
 
+## Devices per code
+
+A code takes a number of devices, 1 unless said otherwise (codes made before this are 1). The
+router enforces it: RouterOS `shared-users`, "the number of devices that can be logged in with
+the same user name at the same time", set on a user profile `polaris-d<N>` that Polaris adds
+when the first such code is entered. It limits devices online together, not how many different
+devices use the code over its life. The code's time and data limits are the user's, so they are
+spent by all its devices together. The portal runs on RouterOS only; other equipment has none.
+
 ## Staff
 
 Networks > a network with a portal > Guests: issue a batch of codes (count, time online,
-data, days valid, note), print the new ones as cards, revoke a code, see who is online and
+data, devices, days valid, note), print the new ones as cards, revoke a code, see who is online and
 disconnect a device (which also revokes the code or registration that let it in), and see the
 registered guests (end access, or delete the record).
 

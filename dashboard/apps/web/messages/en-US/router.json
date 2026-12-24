@@ -1291,6 +1291,9 @@
         "count": "How many",
         "timeLimit": "Time online",
         "dataLimit": "Data",
+        "devices": "Devices",
+        "devicesHint": "Online at the same time with one code.",
+        "upToDevices": "up to {count} devices",
         "noLimit": "No limit",
         "validFor": "Valid for",
         "validForHint": "Days from now the code can still be entered.",
@@ -1317,7 +1320,7 @@
         "noSessions": "Nobody is online through the portal.",
         "endSession": "Disconnect",
         "endSessionTitle": "Disconnect this device?",
-        "endSessionBody": "It goes offline and its code or registration stops working.",
+        "endSessionBody": "It goes offline and its code or registration stops working, on every device using it.",
         "noGuests": "Nobody has registered yet.",
         "endGuest": "End access",
         "endGuestTitle": "End this guest's access?",
@@ -1329,6 +1332,7 @@
         "errors": {
             "invalid": "Check the highlighted fields.",
             "gone": "That network no longer has a portal. Reload to see the current list.",
+            "badDevices": "Use a whole number from 1 to {max}.",
             "badLength": "Use a length of at least 1 minute.",
             "sourceUnread": "That source could not be read. Try again in a moment.",
             "badStart": "Pick a valid start."
