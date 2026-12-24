@@ -11,6 +11,7 @@
 
 import { z } from "zod";
 import { DNS_CHECK_NAME, normalizeDnsRule } from "./settings";
+import { FILTER_WATCH_NAME } from "@/lib/router/equipment/ros-dns";
 
 /** Where the engine writes its query log inside the container. */
 export const QUERY_LOG_DIR = "/logs";
@@ -210,6 +211,8 @@ export function parseQueryLine(line: string): QueryRow | null {
     const domain = question.replace(/\.$/, "").toLowerCase();
     // Polaris asking whether blocking is on: not a lookup anybody made.
     if (domain === DNS_CHECK_NAME) return null;
+    // A router's watch on the filter, asked every few seconds.
+    if (domain === FILTER_WATCH_NAME) return null;
     const name = (names ?? "").split(";")[0]?.trim().replace(/\.$/, "") ?? "";
     const response = responseType ?? "";
     const why = reason ?? "";

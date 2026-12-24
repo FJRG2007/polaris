@@ -340,6 +340,35 @@ async function writeFilterRules(
         await router.add(menu, anchor ? { ...rule, "place-before": anchor } : rule);
 }
 
+/** The address the router's filter rules send DNS to, when every chosen network already has them. */
+async function heldFilterAddress(
+    router: RouterOs,
+    networks: readonly dns.LanNetwork[]
+): Promise<string | null> {
+    const nat = await router.list("/ip/firewall/nat");
+    const { ids } = dns.filteredNetworks(nat);
+    if (!networks.every((one) => ids.includes(one.id))) return null;
+    const rule = nat.find(
+        (one) => one.action === "dst-nat" && (one.comment ?? "").startsWith(dns.FILTER_PREFIX)
+    );
+    return rule?.["to-addresses"] ?? null;
+}
+
+/** The address a watch keeps an eye on, whichever kind of probe it is. */
+const watchedAddress = (watch: RosRecord) => watch["dns-server"] ?? watch.host;
+
+/**
+ * The new watch goes in before the old one comes out, so a change cut halfway
+ * never leaves the rules with nothing to switch them off.
+ */
+async function replaceWatch(
+    router: RouterOs,
+    plan: { add: Record<string, string>[]; remove: string[] }
+): Promise<void> {
+    for (const watch of plan.add) await router.add("/tool/netwatch", watch);
+    for (const id of plan.remove) await router.remove("/tool/netwatch", id);
+}
+
 /**
  * Sends the chosen networks to the Polaris filter, or stops. The router's watch on
  * the filter goes in first and comes out last, so a change cut halfway never
@@ -351,10 +380,19 @@ async function setForceFilter(
     filter: FilterProbe
 ): Promise<void> {
     let wanted: dns.FilterForce = { nat: [], filter: [], watch: [] };
+    // The filter did not answer: what is written waits, off, for the watch.
+    let waiting = false;
     if (input.enabled) {
-        const address = await filter();
+        const networks = await chosenNetworks(router, input);
+        let address = await filter();
+        if (!address) {
+            // Taking networks out of the filter needs no answer from it.
+            address = await heldFilterAddress(router, networks);
+            waiting = true;
+        }
         if (!address) throw new IpRefusal("filterOff");
-        wanted = dns.filterRules(await chosenNetworks(router, input), address);
+        const { version = "" } = await router.one("/system/resource");
+        wanted = dns.filterRules(networks, address, version);
         await answerDevices(router);
     }
     const [nat, rules, watches] = await Promise.all([
@@ -363,11 +401,31 @@ async function setForceFilter(
         router.list("/tool/netwatch")
     ]);
     const watch = dns.planFilter(watches, wanted.watch);
-    const addWatch = () => writeFilterRules(router, "/tool/netwatch", [], watch);
-    if (input.enabled) await addWatch();
-    await writeFilterRules(router, "/ip/firewall/filter", rules, dns.planFilter(rules, wanted.filter));
-    await writeFilterRules(router, "/ip/firewall/nat", nat, dns.planFilter(nat, wanted.nat));
-    if (!input.enabled) await addWatch();
+    // A filter that moved: its old rules go first, so no step on the way leaves
+    // DNS sent to the old address with a watch on the new one.
+    const moved =
+        input.enabled &&
+        watches.some(
+            (one) =>
+                (one.comment ?? "").startsWith(dns.FILTER_PREFIX) &&
+                watchedAddress(one) !== watchedAddress(wanted.watch[0]!)
+        );
+    const menus = [
+        { menu: "/ip/firewall/filter", records: rules, wanted: wanted.filter },
+        { menu: "/ip/firewall/nat", records: nat, wanted: wanted.nat }
+    ].map((one) => ({ ...one, plan: dns.planFilter(one.records, one.wanted) }));
+    if (moved) {
+        for (const one of menus) {
+            await writeFilterRules(router, one.menu, one.records, dns.planFilter(one.records, []));
+            one.plan = { add: one.wanted, remove: [] };
+        }
+    }
+    if (input.enabled) await replaceWatch(router, watch);
+    for (const { menu, records, plan } of menus) {
+        const add = waiting ? plan.add.map((rule) => ({ ...rule, disabled: "yes" })) : plan.add;
+        await writeFilterRules(router, menu, records, { add, remove: plan.remove });
+    }
+    if (!input.enabled) await replaceWatch(router, watch);
 }
 
 /* ------------------------------------------------------- IP Cloud and UPnP */
