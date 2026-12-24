@@ -17,6 +17,7 @@ import type { RouterNetwork } from "../equipment/networks";
 import { createHash, createHmac, randomInt, randomUUID } from "node:crypto";
 import type { RouterOs, RosRecord } from "../equipment/routeros";
 import { findEquipment, routerOf, storedEquipment } from "../equipment/service";
+import { durationSeconds } from "../equipment/firewall-time";
 import {
     CODE_ALPHABET,
     normalizeMac,
@@ -35,6 +36,7 @@ import {
     portalNames,
     readSessions,
     SIGN_IN_PATH,
+    sharedProfileName,
     signInRecord,
     USER_COMMENT,
     type PortalSession
@@ -166,6 +168,96 @@ async function supersede(target: PortalTarget, mac: string, keep: string, now: D
     });
 }
 
+/** The profile name for a code's device count, made on the router if missing. */
+async function sharedProfile(router: RouterOs, devices: number): Promise<string | undefined> {
+    if (devices <= 1) return undefined;
+    const menu = "/ip/hotspot/user/profile";
+    const name = sharedProfileName(devices);
+    const has = async () => (await router.list(menu)).some((one) => one.name === name);
+    if (await has()) return name;
+    try {
+        await router.add(menu, { name, "shared-users": String(devices) });
+    } catch (error) {
+        // Two guests at once: the second add finds it made.
+        if (!(await has())) throw error;
+    }
+    return name;
+}
+
+const MEGABYTE = 1024 * 1024;
+
+/**
+ * The limits and comment of a code's user. A user made again (after an extended
+ * expiry, or a reset router) gets only what is left, and its comment carries what
+ * was already counted so the new counters add to it.
+ */
+function remaining(row: {
+    id: string;
+    limitMinutes: number | null;
+    limitMegabytes: number | null;
+    usedSeconds?: number | null;
+    usedBytes?: bigint | null;
+}) {
+    const seconds = row.usedSeconds ?? 0;
+    const bytes = Number(row.usedBytes ?? 0);
+    const left = (limit: number | null, used: number) =>
+        limit === null ? null : Math.max(1, limit - Math.floor(used));
+    return {
+        limitMinutes: left(row.limitMinutes, seconds / 60),
+        limitMegabytes: left(row.limitMegabytes, bytes / MEGABYTE),
+        comment: `${USER_COMMENT}v:${row.id}${seconds || bytes ? `:${seconds}:${bytes}` : ""}`
+    };
+}
+
+export interface UsageRow {
+    id: string;
+    limitMinutes: number | null;
+    limitMegabytes: number | null;
+    usedSeconds: number | null;
+    usedBytes: bigint | null;
+    spentAt: Date | null;
+}
+
+/**
+ * Keeps what the router counted for these codes, on the record and on `rows`.
+ * Usage only grows; a limit seen reached marks the code used up.
+ */
+export async function recordUsage(
+    rows: readonly UsageRow[],
+    users: readonly RosRecord[],
+    now: Date
+): Promise<void> {
+    const byId = new Map(rows.map((row) => [row.id, row] as const));
+    for (const user of users) {
+        const owner = ownerOf(user);
+        const row = owner?.kind === "v" ? byId.get(owner.id) : undefined;
+        if (!row) continue;
+        const [, , baseSeconds, baseBytes] = (user.comment ?? "").slice(USER_COMMENT.length).split(":");
+        const before = { seconds: row.usedSeconds ?? 0, bytes: Number(row.usedBytes ?? 0) };
+        const seconds = Math.max(
+            before.seconds,
+            (Number(baseSeconds) || 0) + (durationSeconds(user.uptime) ?? 0)
+        );
+        const bytes = Math.max(
+            before.bytes,
+            (Number(baseBytes) || 0) +
+                (Number(user["bytes-in"]) || 0) +
+                (Number(user["bytes-out"]) || 0)
+        );
+        if (seconds === before.seconds && bytes === before.bytes) continue;
+        const spent =
+            (row.limitMinutes !== null && seconds >= row.limitMinutes * 60) ||
+            (row.limitMegabytes !== null && bytes >= row.limitMegabytes * MEGABYTE);
+        row.usedSeconds = seconds;
+        row.usedBytes = BigInt(bytes);
+        row.spentAt = row.spentAt ?? (spent ? now : null);
+        await prisma.routerPortalVoucher.updateMany({
+            where: { id: row.id },
+            data: { usedSeconds: row.usedSeconds, usedBytes: row.usedBytes, spentAt: row.spentAt }
+        });
+    }
+}
+
 /** Lets in the guest who entered a valid code: the browser is sent to the Hotspot to log in. */
 export async function redeemVoucher(
     input: Extract<PortalSubmit, { action: "voucher" }>,
@@ -182,18 +274,19 @@ export async function redeemVoucher(
     if (!row || !redeemable(row, now)) throw new PortalRefusal("badCode");
     try {
         const users = await target.router.list("/ip/hotspot/user");
-        if (!users.some((one) => one.name === row.code))
+        if (!users.some((one) => one.name === row.code)) {
+            const profile = await sharedProfile(target.router, row.devices);
             await addUser(
                 target.router,
                 hotspotUser({
                     name: row.code,
                     password: "",
                     server: target.server,
-                    limitMinutes: row.limitMinutes,
-                    limitMegabytes: row.limitMegabytes,
-                    comment: `${USER_COMMENT}v:${row.id}`
+                    ...remaining(row),
+                    profile
                 })
             );
+        }
     } catch (error) {
         console.error("polaris: a captive portal code could not be given to the router:", error);
         throw new PortalRefusal("router");
@@ -522,10 +615,18 @@ export interface VoucherView {
     readonly label: string;
     readonly limitMinutes: number | null;
     readonly limitMegabytes: number | null;
+    readonly devices: number;
     readonly status: VoucherStatus;
     readonly startsAt: string | null;
     readonly expiresAt: string;
     readonly createdAt: string;
+    readonly assignedName: string;
+    readonly assignedContact: string;
+    /** What the router counted so far; null before the code was ever seen on it. */
+    readonly usedSeconds: number | null;
+    readonly usedBytes: number | null;
+    /** Devices online with it now; null when the router was not asked. */
+    readonly online: number | null;
 }
 
 export async function issueVouchers(
@@ -566,20 +667,27 @@ export async function issueSlotVouchers(
     return created.map((row) => viewOf(row, now));
 }
 
-function viewOf(
+export function viewOf(
     row: {
         id: string;
         code: string;
         label: string;
         limitMinutes: number | null;
         limitMegabytes: number | null;
+        devices: number;
         startsAt?: Date | null;
         expiresAt: Date;
         firstUsedAt: Date | null;
         revokedAt: Date | null;
         createdAt: Date;
+        assignedName?: string | null;
+        assignedContact?: string | null;
+        usedSeconds?: number | null;
+        usedBytes?: bigint | null;
+        spentAt?: Date | null;
     },
-    now: Date
+    now: Date,
+    online: number | null = null
 ): VoucherView {
     return {
         id: row.id,
@@ -587,24 +695,17 @@ function viewOf(
         label: row.label,
         limitMinutes: row.limitMinutes,
         limitMegabytes: row.limitMegabytes,
+        devices: row.devices,
         status: voucherStatus(row, now),
         startsAt: row.startsAt?.toISOString() ?? null,
         expiresAt: row.expiresAt.toISOString(),
-        createdAt: row.createdAt.toISOString()
+        createdAt: row.createdAt.toISOString(),
+        assignedName: row.assignedName ?? "",
+        assignedContact: row.assignedContact ?? "",
+        usedSeconds: row.usedSeconds ?? null,
+        usedBytes: row.usedBytes == null ? null : Number(row.usedBytes),
+        online
     };
-}
-
-export async function listVouchers(
-    routerId: string,
-    networkId: string,
-    now: Date = new Date()
-): Promise<VoucherView[]> {
-    const rows = await prisma.routerPortalVoucher.findMany({
-        where: { routerId, networkId },
-        orderBy: { createdAt: "desc" },
-        take: 500
-    });
-    return rows.map((row) => viewOf(row, now));
 }
 
 export interface GuestView {
@@ -638,31 +739,27 @@ export async function listGuests(routerId: string, networkId: string): Promise<G
     }));
 }
 
-/** Ends a user's sessions and removes it from the router. Nothing to do when it is not there. */
-async function dropUser(router: RouterOs, server: string, name: string): Promise<void> {
+/** Ends the sessions of these users and removes them from the router, reading it once. */
+export async function dropUsers(
+    router: RouterOs,
+    server: string,
+    names: ReadonlySet<string>,
+    known?: readonly RosRecord[]
+): Promise<void> {
     const [active, users] = await Promise.all([
         router.list("/ip/hotspot/active"),
-        router.list("/ip/hotspot/user")
+        known ?? router.list("/ip/hotspot/user")
     ]);
     for (const one of active)
-        if (one.user === name && one.server === server && one[".id"])
+        if (names.has(one.user ?? "") && one.server === server && one[".id"])
             await router.remove("/ip/hotspot/active", one[".id"]);
     for (const one of users)
-        if (one.name === name && one[".id"]) await router.remove("/ip/hotspot/user", one[".id"]);
+        if (names.has(one.name ?? "") && one[".id"])
+            await router.remove("/ip/hotspot/user", one[".id"]);
 }
 
-/** Takes a code back: it no longer works, and whoever is online with it is dropped. */
-export async function revokeVoucher(id: string, now: Date = new Date()): Promise<void> {
-    const row = await prisma.routerPortalVoucher.findUnique({ where: { id } });
-    if (!row) throw new PortalRefusal("gone");
-    await prisma.routerPortalVoucher.update({
-        where: { id },
-        data: { revokedAt: row.revokedAt ?? now }
-    });
-    const target = await portalTarget(row.routerId, row.networkId);
-    // The record is revoked either way; a router that cannot be reached is cleaned by the sweep.
-    if (target) await dropUser(target.router, target.server, row.code).catch(() => undefined);
-}
+const dropUser = (router: RouterOs, server: string, name: string) =>
+    dropUsers(router, server, new Set([name]));
 
 /** Drops a guest and, with `forget`, deletes what Polaris kept of them. */
 export async function revokeGuest(id: string, forget: boolean, now: Date = new Date()) {
@@ -706,7 +803,7 @@ export async function listSessions(
         }),
         prisma.routerPortalVoucher.findMany({
             where: { id: { in: owned("v") } },
-            select: { id: true, label: true }
+            select: { id: true, label: true, assignedName: true }
         })
     ]);
     const guestById = new Map(guests.map((one) => [one.id, one] as const));
@@ -717,7 +814,7 @@ export async function listSessions(
         const voucher = kind === "v" && id ? voucherById.get(id) : undefined;
         return {
             ...one,
-            who: guest?.name ?? voucher?.label ?? "",
+            who: guest?.name ?? (voucher?.assignedName || voucher?.label) ?? "",
             account: guest ? guest.userId !== null : false
         };
     });
@@ -809,13 +906,24 @@ async function sweepNetwork(target: PortalTarget, now: Date): Promise<void> {
     const [vouchers, guests] = await Promise.all([
         prisma.routerPortalVoucher.findMany({
             where: { id: { in: owned.filter((one) => one.owner.kind === "v").map((one) => one.owner.id) } },
-            select: { id: true, expiresAt: true, revokedAt: true }
+            select: {
+                id: true,
+                expiresAt: true,
+                revokedAt: true,
+                limitMinutes: true,
+                limitMegabytes: true,
+                usedSeconds: true,
+                usedBytes: true,
+                spentAt: true
+            }
         }),
         prisma.routerPortalGuest.findMany({
             where: { id: { in: owned.filter((one) => one.owner.kind === "g").map((one) => one.owner.id) } },
             select: { id: true, expiresAt: true, revokedAt: true, userId: true }
         })
     ]);
+    // Counted before any user is removed: the router forgets with the user.
+    await recordUsage(vouchers, users, now);
     // An account that was banned or deleted stops being let in, even with no end to its access.
     const accountIds = guests.flatMap((one) => (one.userId ? [one.userId] : []));
     const standing = accountIds.length

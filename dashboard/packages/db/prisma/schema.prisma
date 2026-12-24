@@ -24123,9 +24123,19 @@ model RouterPortalVoucher {
     networkId      String
     code           String    @unique
     label          String    @default("")
+    // Who the code was handed to, as staff wrote it down. Deleted with the code.
+    assignedName    String?
+    assignedContact String?
+    // What the router last counted for the code, kept after its user is gone.
+    usedSeconds    Int?
+    usedBytes      BigInt?
+    // When a time or data limit was first seen reached.
+    spentAt        DateTime?
     // Online time and data the code allows; null is no limit.
     limitMinutes   Int?
     limitMegabytes Int?
+    // Devices that may be online with the code at once.
+    devices        Int       @default(1)
     // A code made for a future time cannot be entered before this; null can be entered at once.
     startsAt       DateTime?
     expiresAt      DateTime
