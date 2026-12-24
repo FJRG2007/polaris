@@ -527,7 +527,7 @@ export interface AppExtension {
      *  chooses which messages go there is not offered. */
     readonly chatRelayReady?: (userId: string) => Promise<boolean>;
 
-    /** Whether a choice the app declared in its manifest (`notificationSettings`)
+    /** Whether a channel the app declared in its manifest (`notificationChannels`)
      *  can be made by this account yet. Absent, every one of its choices can. */
     readonly notificationSettingReady?: (settingId: string, userId: string) => Promise<boolean>;
 
@@ -554,6 +554,15 @@ export interface AppExtension {
 
     /** The televisions of this app that one account reaches, with their LAN addresses. */
     readonly tvsOnNetwork?: (viewer: import("@/lib/session").SessionUser) => Promise<AppTvs>;
+
+    /**
+     * Switch on one of those televisions as this account, by the app's own rules
+     * of who may. Null when the app cannot; `error` is a sentence for the reader.
+     */
+    readonly powerOnTv?: (
+        viewer: import("@/lib/session").SessionUser,
+        id: string
+    ) => Promise<{ readonly error?: string } | null>;
 
     /**
      * The televisions of this app the account can reach, by the app's own rules of
@@ -1071,7 +1080,12 @@ export interface AppApiRoute {
 
 /** What an app knows about televisions for one account. */
 export interface AppTvs {
-    readonly tvs: readonly { readonly name: string; readonly address: string }[];
+    /** `id` is what `powerOnTv` takes. Absent on an app older than that. */
+    readonly tvs: readonly {
+        readonly id?: string;
+        readonly name: string;
+        readonly address: string;
+    }[];
     /** Whether the account may also see TVs found by searching the network. */
     readonly network: boolean;
 }

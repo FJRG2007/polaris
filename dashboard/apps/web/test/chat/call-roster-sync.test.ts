@@ -21,7 +21,7 @@ function joinWith(order: "in-order" | "out-of-order"): Seat[] {
     const gate = readGate();
     let shown: Seat[] = [];
     const apply = (ticket: number, roster: Seat[]) => {
-        if (gate.current(ticket)) shown = roster;
+        if (gate.accept(ticket)) shown = roster;
     };
     // Read before the seat was taken, then again once it was.
     const early = gate.next();
@@ -58,9 +58,26 @@ describe("joining a room where others already are", () => {
         let shown: Seat[] = [];
         const early = gate.next();
         const seated = gate.next();
-        if (gate.current(seated)) shown = [me, ana];
-        if (gate.current(early)) shown = [me];
+        if (gate.accept(seated)) shown = [me, ana];
+        if (gate.accept(early)) shown = [me];
         expect(shown).toEqual([me, ana]);
+    });
+
+    it("applies an answer while a newer read is still in flight", () => {
+        // Roster frames keep asking while somebody joins: an answer must not be
+        // thrown away for having a successor, or nothing lands until they stop.
+        const gate = readGate();
+        const first = gate.next();
+        gate.next();
+        expect(gate.accept(first)).toBe(true);
+    });
+
+    it("refuses what was asked about the previous call", () => {
+        const gate = readGate();
+        const previous = gate.next();
+        gate.reset();
+        expect(gate.accept(previous)).toBe(false);
+        expect(gate.accept(gate.next())).toBe(true);
     });
 });
 

@@ -7,7 +7,7 @@
  */
 
 import { useCallback, useEffect, useState } from "react";
-import { MoreHorizontal, Pencil, Share2, SquareTerminal, Trash2, Eye } from "lucide-react";
+import { Download, MoreHorizontal, Pencil, Share2, SquareTerminal, Trash2, Eye } from "lucide-react";
 import {
     Badge,
     Button,
@@ -33,6 +33,7 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import { listTerminalsAction, renameTerminalAction, revokeTerminalAction } from "./actions";
 
 const POLL_LIST_MS = 30_000;
+const DOWNLOAD_URL = "https://github.com/FJRG2007/polaris/releases?q=terminal-v&expanded=true";
 const NAME_MAX = 60;
 
 type Lists = { owned: TerminalView[]; shared: TerminalView[] };
@@ -70,7 +71,9 @@ export function TerminalsView({ initial, openId }: { initial: Lists; openId: str
               ? t("terminals.list.unreachableHint")
               : terminal.lastSeenAt
                 ? t("terminals.list.offlineHint")
-                : t("terminals.list.neverConnectedHint");
+                : terminal.outdated
+                  ? t("terminals.list.outdatedHint")
+                  : t("terminals.list.neverConnectedHint");
 
     const revoke = async (terminal: TerminalView) => {
         const ok = await confirm({
@@ -152,6 +155,14 @@ export function TerminalsView({ initial, openId }: { initial: Lists; openId: str
                               ? t("terminals.list.sharedOfflineHint", { name: terminal.ownerName })
                               : t("terminals.list.sharedOfflineHintNoName")}
                     </p>
+                ) : null}
+                {!terminal.online && !terminal.lastSeenAt && terminal.access === "owner" ? (
+                    <Button asChild variant="outline" size="sm" className="self-start">
+                        <a href={DOWNLOAD_URL} target="_blank" rel="noreferrer noopener">
+                            <Download className="size-4" aria-hidden />
+                            {t("terminals.list.download")}
+                        </a>
+                    </Button>
                 ) : null}
             </div>
             <DropdownMenu>

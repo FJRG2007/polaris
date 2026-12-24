@@ -47,6 +47,8 @@ export interface AgentRunView {
     tokensIn: number | null;
     tokensOut: number | null;
     error: string | null;
+    /** The plan-limit reset a queued run waits for. */
+    heldUntil: Date | null;
     /** What the Enigma quality gate reported, in the order it worked through the
      *  steps. Empty until a run reaches its push. */
     gateSteps: GateStepReport[];
@@ -70,6 +72,7 @@ interface RunRow {
     tokensIn: number | null;
     tokensOut: number | null;
     error: string | null;
+    heldUntil: Date | null;
     gateSteps: string | null;
     createdAt: Date;
     repo: { repoFullName: string };
@@ -94,6 +97,7 @@ function toView(row: RunRow): AgentRunView {
         tokensIn: row.tokensIn,
         tokensOut: row.tokensOut,
         error: row.error,
+        heldUntil: row.state === "queued" ? row.heldUntil : null,
         gateSteps: parseGateSteps(row.gateSteps),
         createdAt: row.createdAt
     };
@@ -139,6 +143,8 @@ export interface CreateRunInput {
     mode?: string | null;
     issueNumber?: number | null;
     prNumber?: number | null;
+    /** The pull request's head commit at dispatch, when the caller knows it. */
+    headSha?: string | null;
     startedById?: string | null;
     /** What the agent is being asked to do, kept so a retry on the next model in
      *  the fallback chain asks the same thing. */
@@ -151,7 +157,12 @@ export interface CreateRunInput {
     parentRunId?: string | null;
     /** Unique among runs: a second run under the same key is refused. */
     dispatchKey?: string | null;
+    /** Refuse with `RunOpenError` while this pull request has a run not yet ended. */
+    onePerPull?: boolean;
 }
+
+/** The pull request already has a run queued or running. */
+export class RunOpenError extends Error {}
 
 /**
  * Open a run and mint the token it will authenticate its callbacks with.
@@ -164,7 +175,7 @@ export async function createAgentRun(
     input: CreateRunInput
 ): Promise<{ id: string; token: string }> {
     const token = generateToken();
-    const row = await prisma.agentRun.create({
+    const create = {
         data: {
             repoId: input.repoId,
             trigger: input.trigger,
@@ -173,6 +184,7 @@ export async function createAgentRun(
             mode: input.mode ?? null,
             issueNumber: input.issueNumber ?? null,
             prNumber: input.prNumber ?? null,
+            headSha: input.headSha ?? null,
             startedById: input.startedById ?? null,
             prompt: input.prompt ?? null,
             instructions: input.instructions ?? null,
@@ -183,7 +195,22 @@ export async function createAgentRun(
             state: "queued"
         },
         select: { id: true }
-    });
+    } as const;
+    const { repoId, prNumber } = input;
+    const row =
+        input.onePerPull && prNumber
+            ? // The repository row is the lock: two requests for one pull request
+              // take turns, and the second sees the first one's run.
+              await prisma.$transaction(async (tx) => {
+                  await tx.$queryRaw`SELECT "id" FROM "AgentRepo" WHERE "id" = ${repoId}::uuid FOR UPDATE`;
+                  const open = await tx.agentRun.findFirst({
+                      where: { repoId, prNumber, state: { in: ["queued", "running"] } },
+                      select: { id: true }
+                  });
+                  if (open) throw new RunOpenError();
+                  return tx.agentRun.create(create);
+              })
+            : await prisma.agentRun.create(create);
     if (input.execution === "server" && input.prNumber) void reportStatus(row.id);
     return { id: row.id, token };
 }
@@ -261,6 +288,18 @@ export interface FinishRunInput {
  * as the row exists.
  */
 export async function finishAgentRun(runId: string, input: FinishRunInput): Promise<boolean> {
+    // One a plan limit refused waits for the reset instead of failing.
+    if (input.state === "failed") {
+        const { holdRefusedRun } = await import("./limit-hold");
+        const held = await holdRefusedRun(runId, input).catch((error: unknown) => {
+            console.error(`[agent-runs] run ${runId}: could not hold it for the limit:`, error);
+            return false;
+        });
+        if (held) {
+            startNextServerRun();
+            return false;
+        }
+    }
     // A run the gateway found no plan to spend keeps that reason: what closes
     // it later only knows it went quiet.
     const limited = input.state === "failed" && (await notedRunLimit(runId));
@@ -288,14 +327,17 @@ export async function finishAgentRun(runId: string, input: FinishRunInput): Prom
     // over, so what it left behind is Polaris's own verdict.
     if (count > 0) void recheckRules(runId);
     if (count > 0) void reportStatus(runId);
-    // A server run that ended frees its slot for the next one waiting. Loaded
-    // here, not imported, because the slots close runs through this function.
-    if (count > 0) {
-        void import("./server-run-slots")
-            .then((slots) => slots.startWaitingServerRuns())
-            .catch(() => undefined);
-    }
+    if (count > 0) startNextServerRun();
     return count > 0;
+}
+
+/** A server run that ended, or went back to waiting, frees its slot for the next
+ *  one. Loaded here, not imported, because the slots close runs through
+ *  `finishAgentRun`. */
+function startNextServerRun(): void {
+    void import("./server-run-slots")
+        .then((slots) => slots.startWaitingServerRuns())
+        .catch(() => undefined);
 }
 
 /** Say on the pull request where its server review stands. Loaded when needed,
@@ -339,7 +381,12 @@ export async function sweepStaleRuns(): Promise<number> {
         where: {
             state: { in: ["queued", "running"] },
             OR: [
-                { execution: { not: "server" }, createdAt: { lt: cutoff } },
+                {
+                    execution: { not: "server" },
+                    createdAt: { lt: cutoff },
+                    heldUntil: null,
+                    OR: [{ startedAt: null }, { startedAt: { lt: cutoff } }]
+                },
                 { execution: "server", startedAt: { lt: cutoff } }
             ]
         },

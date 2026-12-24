@@ -16,7 +16,7 @@ import { appBaseUrl, publicAppUrl } from "@/lib/domain-service";
 import { githubAppInstallationToken } from "@/lib/github-service";
 import { withDeadline } from "@/lib/agents/session-start-deadline";
 import { startWaitingServerRuns } from "@/lib/agents/server-run-slots";
-import { createAgentRun, finishAgentRun } from "@/lib/agents/agent-run-service";
+import { createAgentRun, finishAgentRun, RunOpenError } from "@/lib/agents/agent-run-service";
 import { resolveRepoModel } from "@/lib/agents/repo-model-resolve";
 import { isInstanceModel } from "@/lib/agents/repo-model";
 import { checkUsageLimits } from "@/lib/agents/agent-usage-limits";
@@ -52,6 +52,8 @@ export interface DispatchInput {
     instructions?: string | null;
     issueNumber?: number | null;
     prNumber?: number | null;
+    /** The pull request's head commit, kept so a screen can say what was reviewed. */
+    headSha?: string | null;
     startedById?: string | null;
     /** Names the request, so it opens one run however often it arrives. */
     dispatchKey?: string;
@@ -59,6 +61,8 @@ export interface DispatchInput {
      *  on a first attempt, which is every run somebody asks for directly. */
     attempt?: number;
     parentRunId?: string | null;
+    /** Start nothing while this pull request has a run not yet ended. */
+    onePerPull?: boolean;
 }
 
 export interface DispatchResult {
@@ -66,6 +70,8 @@ export interface DispatchResult {
      *  there was one, which is not the same as a run that failed. */
     runId?: string;
     error?: string;
+    /** Nothing was opened: `onePerPull` found a run already going. */
+    busy?: boolean;
 }
 
 /**
@@ -115,7 +121,8 @@ export async function dispatchRun(input: DispatchInput): Promise<DispatchResult>
             "This model runs through Polaris, and GitHub's runners cannot reach this Polaris from the internet. Pick a model from an API key, or run this repository on your own runners.";
         return { error };
     }
-    const opened = await createAgentRun({
+    let duplicate = false;
+    const created = await createAgentRun({
         repoId: input.repo.id,
         trigger: input.trigger,
         execution,
@@ -127,15 +134,21 @@ export async function dispatchRun(input: DispatchInput): Promise<DispatchResult>
         parentRunId: input.parentRunId ?? null,
         issueNumber: input.issueNumber ?? null,
         prNumber: input.prNumber ?? null,
+        headSha: input.headSha ?? null,
         startedById: input.startedById ?? null,
-        dispatchKey: input.dispatchKey ?? null
-    }).catch((error: { code?: string }) => {
-        if (input.dispatchKey && error.code === "P2002") return null;
-        throw error;
+        dispatchKey: input.dispatchKey ?? null,
+        onePerPull: input.onePerPull
+    }).catch((caught: unknown) => {
+        if (input.onePerPull && caught instanceof RunOpenError) return null;
+        if (input.dispatchKey && (caught as { code?: string }).code === "P2002") {
+            duplicate = true;
+            return null;
+        }
+        throw caught;
     });
-    // Somebody else already opened the run for this request.
-    if (!opened) return {};
-    const runId = opened.id;
+    // A duplicate request: somebody else already opened the run for it.
+    if (!created) return duplicate ? {} : { busy: true };
+    const runId = created.id;
 
     try {
         if (execution === "server") {
@@ -151,11 +164,14 @@ export async function dispatchRun(input: DispatchInput): Promise<DispatchResult>
                 ).catch(() => null);
                 if (error) return { runId, error };
             }
-        } else {
+        } else if (!(await (await import("@/lib/agents/limit-hold")).holdNewWorkflowRun(runId))) {
             await dispatchWorkflow({ ...input, runId, execution });
             // An earlier dispatch's failure is over once one goes through.
             await prisma.agentRepo
-                .updateMany({ where: { id: input.repo.id, error: { not: null } }, data: { error: null } })
+                .updateMany({
+                    where: { id: input.repo.id, error: { not: null } },
+                    data: { error: null }
+                })
                 .catch(() => undefined);
         }
         return { runId };
@@ -182,6 +198,24 @@ async function reportRefusal(
         await reportRunRefused(input.repo.repoFullName, input.prNumber, refusal);
     } catch (error) {
         console.error(`[agent-runs] could not report a refused run:`, error);
+    }
+}
+
+/** Dispatch a workflow run that waited for a plan limit, from its own row. */
+export async function redispatchRun(runId: string): Promise<void> {
+    const run = await prisma.agentRun.findUnique({ where: { id: runId }, include: { repo: true } });
+    if (!run) return;
+    try {
+        await dispatchWorkflow({
+            repo: run.repo,
+            trigger: run.trigger as AgentTrigger,
+            prompt: run.prompt ?? "",
+            runId,
+            execution: run.execution as AgentExecution
+        });
+    } catch (caught) {
+        const message = caught instanceof Error ? caught.message : "The run could not be started";
+        await finishAgentRun(runId, { state: "failed", error: message });
     }
 }
 

@@ -955,14 +955,23 @@ export async function tenorReadyAction(): Promise<boolean> {
     return await tenorConfigured();
 }
 
+/** The season the reader's page is decorated for. The date is theirs, so the
+ *  page says which; anything that is not a season is none. */
+const gifSeasonSchema = z.enum(core.SEASONS).nullable().catch(null);
+
 /** What the GIF or sticker tab shows. */
 export async function searchTenorAction(
     query: string,
-    kind: "gif" | "sticker"
+    kind: "gif" | "sticker",
+    season?: core.Season | null
 ): Promise<{ results: TenorResult[] }> {
     await actor();
     return {
-        results: await searchTenor(String(query ?? ""), kind === "sticker" ? "sticker" : "gif")
+        results: await searchTenor(
+            String(query ?? ""),
+            kind === "sticker" ? "sticker" : "gif",
+            gifSeasonSchema.parse(season ?? null)
+        )
     };
 }
 

@@ -83,6 +83,7 @@ interface StatusRun {
     startedAt: Date | null;
     createdAt: Date;
     model: string;
+    heldUntil?: Date | null;
     error: string | null;
     failureKind: string | null;
     report: string | null;
@@ -156,6 +157,10 @@ async function statusText(run: StatusRun): Promise<string> {
         if (run.state === "failed" && why === RATE_LIMITED) return limitWarning(why);
         return why ? `${what} ${why}` : what;
     }
+    if (run.state === "queued" && run.heldUntil) {
+        const at = run.heldUntil.toISOString().slice(0, 16).replace("T", " ");
+        return `Waiting for the model plan limit. The review starts at ${at} UTC.`;
+    }
     // Claimed for a slot counts as started: the container can take minutes.
     if (run.state === "running" || run.startedAt)
         return task ? `${task}: in progress.` : `${asked ? "Request" : "Review"} in progress.`;
@@ -193,7 +198,8 @@ async function write(fullName: string, number: number): Promise<void> {
             model: true,
             error: true,
             failureKind: true,
-            report: true
+            report: true,
+            heldUntil: true
         }
     });
     const run = runs[0];

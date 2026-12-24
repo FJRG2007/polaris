@@ -80,6 +80,7 @@ import { liftExpiredSuspensions } from "@/lib/user-admin-service";
 import { sweepBadgeUnlocks } from "@/lib/badges/badge-service";
 import { sweepSilentSessions, sweepStalledStarts } from "@/lib/agents/session-runtime";
 import { sweepSessionQueue } from "@/lib/agents/session-queue";
+import { releaseHeldWorkflowRuns } from "@/lib/agents/limit-hold";
 import { resumeLimitedSessions } from "@/lib/agents/account-rotation";
 import { sweepCodexTurnEnds } from "@/lib/agents/codex-turn-failures";
 import { advanceActiveRuns } from "@/lib/agents/orchestration-service";
@@ -1435,6 +1436,9 @@ async function sweepAgentQueue(): Promise<void> {
     await sweepCodexTurnEnds().catch(() => 0);
     // Sessions that waited for an account to come back from its limit.
     await resumeLimitedSessions().catch(() => 0);
+    // Repository runs that waited for the same: held ones start at the reset.
+    await releaseHeldWorkflowRuns().catch(() => 0);
+    await startWaitingServerRuns().catch(() => 0);
 }
 
 async function sweepAgentLeftovers(): Promise<void> {

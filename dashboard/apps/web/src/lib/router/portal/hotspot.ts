@@ -16,6 +16,8 @@ import type { OwnedRecord } from "../equipment/reconcile";
 
 /** The path the edge answers on the guest network, on plain HTTP. */
 export const PORTAL_PATH = "/guest-portal";
+/** Where an account signs in: on Polaris's public HTTPS address, never the guest's plain HTTP. */
+export const SIGN_IN_PATH = "/api/router/portal/account";
 /** Prefix of every file Polaris writes, and so the only ones it removes. */
 export const PORTAL_DIR_PREFIX = "polaris-portal-";
 /** Comment on a Hotspot user Polaris made: `polaris-portal:v:<voucherId>` or `:g:<guestId>`. */
@@ -36,7 +38,14 @@ export const HOTSPOT_WRITABLE: Readonly<Record<string, readonly string[]>> = {
         "use-radius"
     ],
     "/ip/hotspot": ["name", "interface", "profile", "address-pool", "idle-timeout", "disabled"],
-    "/ip/hotspot/walled-garden/ip": ["action", "dst-address", "dst-port", "protocol", "server"]
+    "/ip/hotspot/walled-garden/ip": [
+        "action",
+        "dst-address",
+        "dst-host",
+        "dst-port",
+        "protocol",
+        "server"
+    ]
 };
 
 export interface PortalTarget {
@@ -55,11 +64,27 @@ export function portalNames(id: string, root = "") {
     };
 }
 
+/** Lets a guest who is not in yet reach the sign-in page: that one host, HTTPS only. */
+export function signInRecord(networkId: string, host: string): OwnedRecord {
+    return {
+        menu: "/ip/hotspot/walled-garden/ip",
+        key: `hs:${networkId}:signin`,
+        fields: {
+            action: "accept",
+            "dst-host": host,
+            "dst-port": "443",
+            protocol: "tcp",
+            server: portalNames(networkId).server
+        }
+    };
+}
+
 /** The Hotspot, its profile and the walled garden for one network. */
 export function portalRecords(
     network: PortalTarget,
     vlanInterface: string,
-    root = ""
+    root = "",
+    signInHost: string | null = null
 ): OwnedRecord[] {
     const names = portalNames(network.id, root);
     const key = `hs:${network.id}`;
@@ -98,7 +123,8 @@ export function portalRecords(
                 protocol: "tcp",
                 server: names.server
             }
-        }
+        },
+        ...(signInHost ? [signInRecord(network.id, signInHost)] : [])
     ];
 }
 

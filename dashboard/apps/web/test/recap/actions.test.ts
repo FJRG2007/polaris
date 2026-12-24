@@ -66,11 +66,14 @@ describe("the year's actions", () => {
         openDirect.mockResolvedValue("dm");
         can.mockImplementation(async (_id: string, held: string) => held === "chat.use");
         expect(await canSendRecap(user)).toBe(false);
-        expect(await actions.prepareRecapSendAction(person)).toEqual({ error: null });
+        expect(await actions.prepareRecapSendAction(person, 2026)).toEqual({ error: null });
         expect(openDirect).not.toHaveBeenCalled();
         can.mockResolvedValue(true);
         expect(await canSendRecap(user)).toBe(true);
-        expect(await actions.prepareRecapSendAction(person)).toMatchObject({ channelId: "dm" });
+        expect(await actions.prepareRecapSendAction(person, 2026)).toMatchObject({
+            channelId: "dm",
+            body: "[My Polaris 2026](polaris-year-recap:2026)"
+        });
         user.viewingAs = { id: "admin" };
         expect(await canSendRecap(user)).toBe(false);
     });

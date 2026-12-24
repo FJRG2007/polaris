@@ -17,7 +17,10 @@ queue, so a restart loses nothing - and starts when one ends.
   inside a transaction (`claimWaiting`), so two passes racing anywhere cannot
   both fill the same slot. A claim sets `startedAt`; a run whose owner is
   paused, or whose repository is disabled, is skipped and keeps its place in
-  line without holding up anybody else's.
+  line without holding up anybody else's. `startableRuns` (`run-startable.ts`)
+  puts that in the query, here and for the runs held by a plan limit
+  (`limit-hold.ts`), so runs that cannot start never fill a batch. One somebody
+  pressed Try now on (`holdForced`) starts through the pause.
 - **A start that fails closes the run with its reason** (`startClaimed`) and,
   for a run somebody started by hand, that reason comes back to them if it
   resolves within `START_ANSWER_MS` (5 s, `agent-dispatch.ts`) - otherwise the
@@ -31,7 +34,8 @@ queue, so a restart loses nothing - and starts when one ends.
   start happens outside the pass, so it holds up neither the next pass nor
   whoever asked for this one.
 - **Ending a run frees its slot right there.** `finishAgentRun`
-  (`agent-run-service.ts`) starts another pass the moment it closes one, and
+  (`agent-run-service.ts`) starts another pass the moment it closes one or puts
+  one a plan limit refused back to waiting, and
   the periodic sweep (`closeDeadServerRuns` + `startWaitingServerRuns` in
   `lib/cron/jobs.ts`) catches anything that ends with nobody listening.
 - **Canceling a server run** (`cancelServerRun`) stops its container, finishes

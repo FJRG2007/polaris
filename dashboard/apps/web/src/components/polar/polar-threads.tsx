@@ -57,6 +57,7 @@ import {
     Share2,
     SquareCheck,
     SquarePen,
+    GitPullRequest,
     Trash2,
     Copy,
     ExternalLink,
@@ -183,7 +184,8 @@ export function PolarThreads({
     onNew,
     hide,
     code,
-    newLabel
+    newLabel,
+    codeReview = false
 }: {
     sidebar: PolarSidebar;
     activeId: string;
@@ -198,6 +200,8 @@ export function PolarThreads({
     code?: PolarThreadsCode | null;
     /** The first row's words, when it starts something other than a chat. */
     newLabel?: string;
+    /** Whether the Code review section is open to them (`agents.read`). */
+    codeReview?: boolean;
 }) {
     const t = useTranslations("polar");
     const [deleting, setDeleting] = useState<PolarThreadRow | null>(null);
@@ -378,6 +382,16 @@ export function PolarThreads({
                 <NavRow icon={SquarePen} onClick={() => onNew(null)}>
                     {newLabel ?? t("actions.new")}
                 </NavRow>
+                {codeReview ? (
+                    <Link
+                        href="/polar/code-review"
+                        prefetch={false}
+                        className="flex w-full min-w-0 items-center gap-2.5 rounded-md px-2 py-1.5 text-[0.8125rem] leading-5 text-muted-foreground transition-colors hover:bg-card-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                        <GitPullRequest className="size-4 shrink-0 text-foreground-subtle" />
+                        <span className="min-w-0 truncate">{t("codeReview.nav")}</span>
+                    </Link>
+                ) : null}
                 <NavRow icon={Link2} onClick={() => setManagingShares(true)}>
                     {t("sharing.links")}
                 </NavRow>

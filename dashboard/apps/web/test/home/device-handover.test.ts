@@ -96,6 +96,7 @@ vi.mock("@polaris/db", () => ({
     prisma: {
         $transaction: async (run: (tx: unknown) => Promise<unknown>) =>
             run((await import("@polaris/db")).prisma),
+        placeFavorite: { deleteMany: async () => ({ count: 0 }) },
         placeDeviceAccount: {
             findFirst: async ({ where }: { where: Row }) =>
                 tables.accounts.find((row) => matches(row, where)) ?? null,
@@ -218,7 +219,10 @@ vi.mock("@polaris-app/places/src/lib/litter-alerts", () => ({
     previousLitter: async () => new Map(),
     tellLitter: async () => undefined
 }));
-vi.mock("@polaris-app/places/src/lib/automation-runtime", () => ({ observePresses: vi.fn(), observeDevices: vi.fn() }));
+vi.mock("@polaris-app/places/src/lib/automation-runtime", () => ({
+    observePresses: vi.fn(),
+    observeDevices: vi.fn()
+}));
 const dropGrantsFor = vi.fn(async () => undefined);
 vi.mock("@polaris/app-host", () => ({ host: { accessGrants: { dropGrantsFor } } }));
 

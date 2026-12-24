@@ -85,7 +85,7 @@ vi.mock("@polaris/app-host", () => ({
                 fake.tokens.get(applicationId) ?? null
         },
         rateLimitService: { rateLimit: async () => ({ ok: true }) },
-        notificationService: { createNotification: async () => undefined }
+        notificationsDispatch: { notify: async () => undefined }
     }
 }));
 

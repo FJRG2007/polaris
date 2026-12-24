@@ -1185,6 +1185,18 @@
         }
     },
     "notify": {
+        "updateFailedTitle": "No se pudo actualizar {name}",
+        "updateFailedBody": "No se pudo aplicar una versión o un ajuste nuevo. Abre el servidor para ver por qué.",
+        "updateFinishedTitle": "{name} se actualizó",
+        "updateFinishedBody": "La versión o los ajustes nuevos ya están en marcha.",
+        "backupFinishedTitle": "Copia de {name} hecha",
+        "diskFullTitle": "A {name} le queda poco disco",
+        "diskFullBody": "Su disco está al {percent}%. Borra mundos o copias antiguas, o libera espacio en la máquina.",
+        "outOfMemorySetByHand": "Se quedó sin memoria con {size}, fijada a mano. Súbela en Memoria y reinícialo.",
+        "accessRequestTitle": "{player} pidió entrar en {server}",
+        "accessRequestBody": "No se le dejó entrar. Permítele el acceso en Jugadores si quieres.",
+        "firstJoinTitle": "{player} entró por primera vez en {server}",
+        "firstJoinBody": "No había jugado antes en este servidor.",
         "playerAddedTitle": "{actor} te añadió a {server}",
         "joinAt": "Entra en {address} como {player}.",
         "joinAtAsk": "Entra como {player}; pide la dirección a {actor}.",

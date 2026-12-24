@@ -33,6 +33,7 @@ datasource db {
 
 model User {
     pushSubscriptions PushSubscription[]
+    placeFavorites    PlaceFavorite[]
     protectedSites    ProtectedSite[]
     modelMarketPicks  ModelMarketPick[]
     remoteNetworkPaths RemoteNetworkPath[]
@@ -9920,6 +9921,9 @@ model AgentRepo {
     // shape of `rulesSchema`. Null is none ever written; `[]` is written and
     // emptied, which still posts a passing check.
     rules         String?
+    // Pull request numbers nothing reviews on its own, paused from the Pull
+    // requests page. A mention or a review started by hand still runs.
+    skippedPrs    Int[]    @default([])
     // The tool that reviews every new head of a Code session's pull request
     // in this repository, read-only, in a container of its own: a catalog id
     // from AGENT_CLIS with a headless mode, or null for no reviewer (the
@@ -10572,6 +10576,8 @@ model AgentRun {
     // What the run was pointed at, when it was pointed at anything.
     issueNumber Int?
     prNumber    Int?
+    // The pull request's head commit at dispatch, when the trigger knew it.
+    headSha     String?
     // GitHub's workflow run id, for the two executions GitHub schedules. Null on
     // `server` runs and until the dispatch is acknowledged.
     githubRunId String?
@@ -10592,6 +10598,11 @@ model AgentRun {
     // be describing the chain as breakage.
     attempt     Int      @default(1)
     parentRunId String?  @db.Uuid
+    // A plan limit's reset the run waits for (`lib/agents/limit-hold.ts`), how
+    // many times its refusal put it back, and whether somebody forced it.
+    heldUntil   DateTime?
+    limitHolds  Int      @default(0)
+    holdForced  Boolean  @default(false)
     // Which classification the failure landed on, as a value rather than as the
     // prose in `error` - what decides whether the next candidate is tried.
     failureKind String?
@@ -14384,6 +14395,25 @@ model PlaceDeviceLabel {
 
     @@id([deviceId, labelId])
     @@index([labelId])
+}
+
+// A device, camera, UPS or NAS somebody keeps at the front of their own
+// devices screen. Per account: one person's favorites are not the household's.
+model PlaceFavorite {
+    userId         String @db.Uuid
+    // The Home install this belongs to, per the InstalledApp precedent of not
+    // linking installs by foreign key.
+    installedAppId String @db.Uuid
+    /// `<kind>:<id>` - device, camera, ups or nas. Not a foreign key, since it
+    /// names one of several tables.
+    target         String
+
+    createdAt DateTime @default(now())
+
+    user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    @@id([userId, installedAppId, target])
+    @@index([installedAppId])
 }
 
 // A room at a place, which devices can be put in.
@@ -24117,6 +24147,9 @@ model RouterPortalGuest {
     contactKind     String
     contact         String
     mac             String    @default("")
+    // The router reported this MAC at the address the guest asked from; only
+    // such a record lets the device back in unasked.
+    macSeen         Boolean   @default(false)
     termsHash       String    @default("")
     acceptedTermsAt DateTime  @default(now())
     // Null is no end: the guest stays online until removed by hand.

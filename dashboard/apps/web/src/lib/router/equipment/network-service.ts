@@ -285,7 +285,19 @@ export async function applyToRouter(
         clients
     );
     if (unready) throw new EquipmentRefusal("wanNoGateway", unready.name);
-    const context = { polarisAddress, hasLanList, controllerAddress, portalMenus, fileRoot };
+    const signInHost = plan.networks.some((one) => one.portal)
+        ? await import("../portal/sign-in-host")
+              .then((module) => module.signInHost())
+              .catch(() => null)
+        : null;
+    const context = {
+        polarisAddress,
+        hasLanList,
+        controllerAddress,
+        portalMenus,
+        fileRoot,
+        signInHost
+    };
     const stateOf = (plans: AppliedPlans) => {
         const lines = wanDesiredState(plans.wan, gateways, held, dns);
         return leaveNetworks

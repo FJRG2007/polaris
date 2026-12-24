@@ -11,8 +11,7 @@
  */
 
 import { prisma } from "@polaris/db";
-import { AGENT_TRIGGERS } from "@polaris/core";
-import { pauseStops, readAgentPause } from "@/lib/agents/agent-pause";
+import { startableRuns } from "@/lib/agents/run-startable";
 import { machineHasRoom } from "@/lib/agents/run-admission";
 import { START_TIMEOUT_MS } from "@/lib/agents/session-start-deadline";
 import { finishAgentRun, isRunOpen, issueRunToken } from "@/lib/agents/agent-run-service";
@@ -40,9 +39,6 @@ const OCCUPYING = {
 
 /** A run in the queue, not claimed yet. */
 const WAITING = { execution: "server", state: "queued", startedAt: null };
-
-/** The triggers a paused account still starts. */
-const UNPAUSED_TRIGGERS = AGENT_TRIGGERS.filter((trigger) => !pauseStops(trigger));
 
 /** The runs one pass claimed. Each start goes on after the pass and settles with
  *  why it failed, or null; it never rejects. */
@@ -93,23 +89,17 @@ async function recoverLostClaims(): Promise<void> {
     }
 }
 
-/** The owners with runs waiting whose automatic runs are paused. */
-async function pausedOwners(): Promise<string[]> {
-    const owners = await prisma.agentRepo.findMany({
-        where: { enabled: true, runs: { some: WAITING } },
-        distinct: ["ownerId"],
-        select: { ownerId: true }
-    });
-    const pauses = await Promise.all(owners.map((owner) => readAgentPause(owner.ownerId)));
-    return owners.filter((_, index) => pauses[index]).map((owner) => owner.ownerId);
-}
-
 /**
  * Claim the oldest runs that fit. A run held back by its owner's pause or a
  * disabled repository keeps its place and does not block anybody else's.
  */
 async function claimWaiting() {
-    const paused = await pausedOwners();
+    await import("@/lib/agents/limit-hold")
+        .then((holds) => holds.applyServerHolds())
+        .catch((error: unknown) => {
+            console.error("[agent-runs] could not check plan limits:", error);
+        });
+    const startable = await startableRuns({ ...WAITING, heldUntil: null });
     return prisma.$transaction(async (tx) => {
         await tx.$executeRawUnsafe(
             "SELECT pg_advisory_xact_lock(hashtext('polaris.agents.server-run-slots'))"
@@ -121,14 +111,7 @@ async function claimWaiting() {
         while (occupying + free < MAX_SERVER_RUNS && machineHasRoom(occupying + free)) free += 1;
         if (free <= 0) return [];
         const waiting = await tx.agentRun.findMany({
-            where: {
-                ...WAITING,
-                repo: { enabled: true },
-                OR: [
-                    { trigger: { in: UNPAUSED_TRIGGERS } },
-                    { repo: { ownerId: { notIn: paused } } }
-                ]
-            },
+            where: startable,
             orderBy: { createdAt: "asc" },
             take: free,
             select: {
@@ -143,7 +126,7 @@ async function claimWaiting() {
         for (const run of waiting) {
             const { count } = await tx.agentRun.updateMany({
                 where: { ...WAITING, id: run.id },
-                data: { startedAt: new Date() }
+                data: { startedAt: new Date(), error: null }
             });
             if (count === 1) claimed.push(run);
         }
