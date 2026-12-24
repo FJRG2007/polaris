@@ -287,7 +287,7 @@ export function RepoPicker({
                     <button
                         type="button"
                         onClick={() => onPickUrl(external)}
-                        className="flex w-full items-center gap-2 px-3 py-2 text-start text-sm transition-colors hover:bg-muted"
+                        className="flex w-full items-center gap-2 px-3 py-2 text-start text-[0.8125rem] transition-colors hover:bg-muted"
                     >
                         <Globe
                             className="size-4 shrink-0 text-muted-foreground"
@@ -296,16 +296,16 @@ export function RepoPicker({
                         <span className="min-w-0 flex-1 truncate" title={external}>
                             {external}
                         </span>
-                        <span className="min-w-0 max-w-full shrink-0 truncate text-xs text-muted-foreground" title={t("repoPicker.useUrl")}>
+                        <span className="min-w-0 max-w-full shrink-0 truncate text-[0.6875rem] text-muted-foreground" title={t("repoPicker.useUrl")}>
                             {t("repoPicker.useUrl")}
                         </span>
                     </button>
                 ) : loading && repos.length === 0 ? (
-                    <div className="flex items-center justify-center gap-2 py-8 text-sm text-muted-foreground">
+                    <div className="flex items-center justify-center gap-2 py-8 text-[0.8125rem] text-muted-foreground">
                         <Loader2 className="size-4 animate-spin" /> {t("repoPicker.loading")}
                     </div>
                 ) : empty ? (
-                    <p className="px-3 py-8 text-center text-sm text-muted-foreground">
+                    <p className="px-3 py-8 text-center text-[0.8125rem] text-muted-foreground">
                         {searching
                             ? t("repoPicker.searching")
                             : trimmed
@@ -362,7 +362,7 @@ function RepoGroup({
 }) {
     return (
         <div>
-            <p className="sticky top-0 bg-surface/95 px-3 py-1 text-xs font-medium uppercase tracking-wide text-muted-foreground backdrop-blur">
+            <p className="sticky top-0 bg-surface/95 px-3 py-1 text-[0.6875rem] font-medium uppercase tracking-wide text-muted-foreground backdrop-blur">
                 {label}
             </p>
             {repos.map((repo) => (
@@ -371,7 +371,7 @@ function RepoGroup({
                     type="button"
                     onClick={() => onPick(repo)}
                     aria-pressed={selected.includes(repo.fullName)}
-                    className={`flex w-full items-center gap-2 px-3 py-2 text-start text-sm transition-colors hover:bg-muted ${
+                    className={`flex w-full items-center gap-2 px-3 py-2 text-start text-[0.8125rem] transition-colors hover:bg-muted ${
                         selected.includes(repo.fullName) ? "bg-muted/60" : ""
                     }`}
                 >
@@ -379,7 +379,7 @@ function RepoGroup({
                     <span className="min-w-0 flex-1 truncate" title={repo.fullName}>
                         {repo.fullName}
                     </span>
-                    <span className="flex shrink-0 items-center gap-2 ps-2 text-xs text-muted-foreground">
+                    <span className="flex shrink-0 items-center gap-2 ps-2 text-[0.6875rem] text-muted-foreground">
                         {repo.private && <Lock className="size-3.5" />}
                         {repo.defaultBranch}
                     </span>

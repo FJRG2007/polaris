@@ -20,6 +20,15 @@ export const limitSchema = z.object({
 });
 export type Limit = z.infer<typeof limitSchema>;
 
+/** How long a device can be sent away for, in minutes: up to a year. */
+export const TIMEOUT_MINUTES = { min: 1, max: 525_600 } as const;
+
+export const timeoutSchema = z
+    .number()
+    .int("badTimeout")
+    .min(TIMEOUT_MINUTES.min, "badTimeout")
+    .max(TIMEOUT_MINUTES.max, "badTimeout");
+
 /** The most destinations one device can be kept from. */
 export const MAX_DESTINATIONS = 8;
 

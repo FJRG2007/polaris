@@ -14,11 +14,14 @@
  * unreachable.
  */
 
+import { formatBytes } from "@polaris/core";
 import { prisma } from "@polaris/db";
 import { Readable } from "node:stream";
 import type { Prisma } from "@polaris/db";
 import { createReadStream } from "node:fs";
 import { sealArtifact } from "./sealed-copies";
+import { expectedWork } from "./progress";
+import { previousSize, reporterFor, type RunReporter } from "./progress-store";
 import { BackupRunningError, closeAbandonedRuns, holdWork, inBootGrace, openRun } from "./runs";
 import { allSources, sourceFor } from "./sources/registry";
 import { createNotification } from "@/lib/notification-service";
@@ -190,13 +193,14 @@ export async function runBackup(
         actorUserId: options.actorUserId ?? null
     });
     const release = holdWork([jobId, pointId]);
+    const reporter = reporterFor(jobId, null);
 
     try {
         // Before the work as well as after it: this run counts as a failure until
         // it lands something, so one that takes the process down with it is
         // retried later and later instead of on every boot.
         await settleSchedule(row.id);
-        const outcome = await produceAndReplicate(row, pointId);
+        const outcome = await produceAndReplicate(row, pointId, reporter);
         await prisma.backupJob.update({
             where: { id: jobId },
             data: {
@@ -212,6 +216,8 @@ export async function runBackup(
         return outcome;
     } catch (error) {
         const reason = error instanceof Error ? error.message : "The backup failed";
+        reporter.step("failed");
+        await reporter.flush();
         await prisma.recoveryPoint.update({
             where: { id: pointId },
             data: { status: "failed", error: reason }
@@ -296,7 +302,8 @@ async function produceAndReplicate(
         config: string;
         planId: string | null;
     },
-    pointId: string
+    pointId: string,
+    reporter: RunReporter
 ): Promise<BackupOutcome> {
     const resource = toSourceResource(row);
     const source = sourceFor(resource.kind);
@@ -318,6 +325,12 @@ async function produceAndReplicate(
     // else is replicated from.
     const inPlaceTargets = destinations.filter(isSourceLocal);
     const remote = destinations.filter((destination) => !isSourceLocal(destination));
+    // What this run should weigh is what the last one did: the bar and the time
+    // left need a total, and nothing else knows one before the copy exists.
+    reporter.total(
+        remote.length > 0 ? expectedWork(await previousSize(row.id), remote.length) : null
+    );
+    reporter.step("started");
 
     for (const destination of inPlaceTargets) {
         if (!source.produceInPlace) {
@@ -351,13 +364,23 @@ async function produceAndReplicate(
     // so no destination ever holds it in the clear.
     let sealed: { artifact: StagedArtifact; keyId: string } | null = null;
     if (remote.length > 0) {
-        staged = await source.produce(resource);
+        reporter.step("reading", { name: resource.name });
+        staged = await source.produce(resource, { onBytes: (bytes) => reporter.bytes(bytes) });
         metadata = { ...staged.metadata, fileName: staged.fileName };
         sizeBytes = Math.max(sizeBytes, staged.sizeBytes);
+        // The real size replaces the last run's: from here the total is known.
+        reporter.endStage(staged.sizeBytes);
+        reporter.total(staged.sizeBytes * (2 + remote.length));
+        reporter.step("read", { size: formatBytes(BigInt(staged.sizeBytes)) });
     }
 
     try {
-        if (staged) sealed = await sealArtifact(staged, row.ownerId);
+        if (staged) {
+            reporter.step("sealing");
+            sealed = await sealArtifact(staged, row.ownerId, (bytes) => reporter.bytes(bytes));
+            reporter.endStage(staged.sizeBytes);
+            reporter.step("sealed");
+        }
         for (const destination of remote) {
             if (!sealed) break;
             const upload = sealed.artifact;
@@ -374,11 +397,14 @@ async function produceAndReplicate(
             });
             let handle;
             try {
+                reporter.step("copying", { destination: destination.name });
                 handle = await openDestination(destination, row.ownerId);
-                const body = Readable.toWeb(
-                    createReadStream(upload.path)
-                ) as ReadableStream<Uint8Array>;
+                const input = createReadStream(upload.path);
+                input.on("data", () => reporter.bytes(input.bytesRead));
+                const body = Readable.toWeb(input) as ReadableStream<Uint8Array>;
                 const written = await handle.put(copy.path, body, BigInt(upload.sizeBytes));
+                reporter.endStage(upload.sizeBytes);
+                reporter.step("copied", { destination: destination.name });
                 await prisma.recoveryPointCopy.update({
                     where: { id: copy.id },
                     data: { status: "available", sizeBytes: BigInt(written.sizeBytes) }
@@ -387,6 +413,8 @@ async function produceAndReplicate(
             } catch (error) {
                 const reason = reasonOf(error);
                 failures.push({ destination: destination.name, reason });
+                reporter.endStage(upload.sizeBytes);
+                reporter.step("copyFailed", { destination: destination.name });
                 await prisma.recoveryPointCopy.update({
                     where: { id: copy.id },
                     data: { status: "failed", error: reason }
@@ -426,11 +454,14 @@ async function produceAndReplicate(
         }
     });
 
+    reporter.step("pruning");
     const pruned = await pruneResource(row.id, policy);
     await refreshResourceCounters(row.id, {
         lastStatus: status === "available" ? "ok" : status,
         lastError: failures.length > 0 ? summarize(failures) : null
     });
+    reporter.step(status === "failed" ? "failed" : "finished");
+    await reporter.flush();
 
     return { pointId, status, sizeBytes, failures, pruned };
 }

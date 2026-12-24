@@ -127,3 +127,21 @@ describe("lengths as typed", () => {
         expect(digits("9999999999999")).toBe(999999999);
     });
 });
+
+describe("devices per code", () => {
+    const batch = {
+        r: "00000000-0000-4000-8000-000000000000",
+        n: "guest1",
+        count: 1,
+        limitMinutes: null,
+        limitMegabytes: null,
+        validDays: 1
+    };
+
+    it("is one unless said otherwise, and a positive whole number", () => {
+        expect(voucherBatchSchema.parse(batch).devices).toBe(1);
+        for (const devices of [0, 1.5, 100_000])
+            expect(voucherBatchSchema.safeParse({ ...batch, devices }).success).toBe(false);
+        expect(voucherBatchSchema.parse({ ...batch, devices: 25 }).devices).toBe(25);
+    });
+});

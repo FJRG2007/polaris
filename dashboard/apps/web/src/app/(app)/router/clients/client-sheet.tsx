@@ -16,6 +16,7 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import { ClientActions } from "./client-actions";
 import { DeviceIcon, deviceKindText } from "./device-icon";
 import { labelOf } from "@/lib/router/equipment/clients/label";
+import { isAway } from "@/lib/router/equipment/clients/away";
 import { networkLabel } from "@/lib/router/equipment/clients/network-label";
 import type { Client } from "@/lib/router/equipment/clients/merge";
 
@@ -130,6 +131,12 @@ function Body({
                     </ui.Badge>
                     {client.blocked ? (
                         <ui.Badge variant="danger">{t("devices.blockedBadge")}</ui.Badge>
+                    ) : isAway(client) ? (
+                        <ui.Badge variant="danger">
+                            {t("devices.timeout.until", {
+                                when: format.dateTime(client.timeoutUntil!)
+                            })}
+                        </ui.Badge>
                     ) : null}
                     {client.limit ? (
                         <ui.Badge variant="warning">{t("devices.limitedBadge")}</ui.Badge>

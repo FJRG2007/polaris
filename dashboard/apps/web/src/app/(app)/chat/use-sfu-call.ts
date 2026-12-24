@@ -44,6 +44,7 @@ import * as pressure from "./call-pressure";
 import { setStreamPrefs, streamShape, useStreamPrefs } from "./stream-shape";
 import * as shareHeal from "./call-share-heal";
 import * as sharePause from "./call-share-pause";
+import * as shareReport from "./call-share-report";
 import { volumeFor } from "./call-volumes";
 import { setMicDevice } from "./mic-device";
 import { callDeviceId } from "./call-device";
@@ -4561,6 +4562,47 @@ export function useSfuCall(
                 }
             })();
         }, SHARE_LOOK_MS);
+        return () => clearInterval(timer);
+    }, [meetingId]);
+
+    /**
+     * The figures of every shared screen this browser sends or watches, sent to
+     * the server's log while the share is up - see `call-share-report`.
+     */
+    useEffect(() => {
+        if (!meetingId) return;
+        const id = meetingId;
+        const totals = new Map<string, shareReport.ShareTotals>();
+        type Reported = { getRTCStatsReport?: () => Promise<RTCStatsReport | undefined> };
+        async function send(
+            key: string,
+            role: shareReport.ShareReport["role"],
+            track: Reported
+        ): Promise<void> {
+            const stats = await track.getRTCStatsReport?.().catch(() => undefined);
+            if (!stats) return;
+            const next = shareReport.shareReportFrom(
+                id,
+                role,
+                stats.values() as Iterable<shareReport.ShareStatEntry>,
+                totals.get(key),
+                Date.now()
+            );
+            totals.set(key, next.totals);
+            // A report that does not arrive costs its line and nothing else.
+            if (next.report) await callRequests.reportShare(next.report).catch(() => undefined);
+        }
+        const timer = setInterval(() => {
+            const current = room.current;
+            if (!current || current.state !== CONNECTED) return;
+            const own = current.localParticipant.getTrackPublication(SCREEN);
+            if (own?.track) void send(own.trackSid, "sharer", own.track as Reported);
+            for (const person of current.remoteParticipants.values()) {
+                const publication = person.getTrackPublication(SCREEN);
+                if (publication?.track && publication.track.attachedElements.length > 0)
+                    void send(publication.trackSid, "viewer", publication.track as Reported);
+            }
+        }, shareReport.SHARE_REPORT_EVERY_MS);
         return () => clearInterval(timer);
     }, [meetingId]);
 

@@ -107,12 +107,28 @@ the device's own reason, so "the device refused the request" on screen is not th
 sees of it. Passwords, passphrases, scripts and file contents never reach that log; a voucher's
 code, stored as the Hotspot user's name, is hidden the same way.
 
+## Devices per code
+
+A code takes a number of devices, 1 unless said otherwise (codes made before this are 1). The
+router enforces it: RouterOS `shared-users`, "the number of devices that can be logged in with
+the same user name at the same time", set on a user profile `polaris-d<N>` that Polaris adds
+when the first such code is entered. It limits devices online together, not how many different
+devices use the code over its life. The code's time and data limits are the user's, so they are
+spent by all its devices together. The portal runs on RouterOS only; other equipment has none.
+
 ## Staff
 
-Networks > a network with a portal > Guests: issue a batch of codes (count, time online,
-data, days valid, note), print the new ones as cards, revoke a code, see who is online and
-disconnect a device (which also revokes the code or registration that let it in), and see the
-registered guests (end access, or delete the record).
+Networks > a network with a portal > Guests. The Codes tab is a table read a page at a time
+from the server: search (code, assigned name or contact, note), filter by status (not started,
+unused, in use, used up, expired, revoked), sort by column. "Issue codes" opens the form (count,
+time online, data, devices, days valid, start, assigned to, contact, note). Chosen rows (500 at
+most) can be revoked, deleted, extended, noted, assigned, printed, exported as CSV or copied.
+The other tabs show who is online, with a disconnect that also revokes the code or registration
+that let the device in, and the registered guests.
+
+Time and data used are the router's counters for the code's user, kept on the record when the
+table is read and by the sweep, so they outlive the user. A limit seen reached marks the code
+used up. A user made again (extended code, reset router) gets only what is left.
 
 ## Data minimization
 

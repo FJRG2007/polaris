@@ -135,7 +135,7 @@ export function SectionForm({
     return (
         <div className="flex min-w-0 flex-col gap-4">
             <div className="flex min-w-0 flex-col gap-1">
-                <h2 className="text-sm font-semibold">{title}</h2>
+                <h2 className="text-[0.8125rem] font-semibold">{title}</h2>
                 {intro ? <p className={settingType.hint}>{intro}</p> : null}
             </div>
             {!canManage ? <p className={settingType.hint}>{t("repoPage.readOnly")}</p> : null}
