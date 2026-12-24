@@ -1253,7 +1253,7 @@
     },
     "portal": {
         "on": "Portal cautivo",
-        "onHint": "Los invitados ven primero una página web y solo tienen internet después de registrarse o introducir un código. Polaris tiene una dirección en esta red para la página.",
+        "onHint": "Los invitados ven primero una página web y solo tienen internet tras entrar, registrarse o usar un código. Polaris tiene una dirección en esta red para la página.",
         "mode": "Acceso con",
         "modes": {
             "register": "Registro",
@@ -1262,11 +1262,11 @@
         },
         "modeHints": {
             "register": "Nombre, correo o teléfono y aceptar las condiciones.",
-            "voucher": "Un código que reparte el personal, con su propio límite de tiempo y datos.",
+            "voucher": "Un código que reparte el personal, o una cuenta de este Polaris.",
             "both": "El invitado elige. Los códigos permiten al personal fijar límites propios."
         },
-        "session": "Tiempo conectado tras registrarse",
-        "sessionHint": "Tiempo total conectado. Cuando se acaba, el invitado se registra de nuevo.",
+        "session": "Tiempo conectado tras entrar",
+        "sessionHint": "Tiempo total conectado. Cuando se acaba, el invitado entra o se registra de nuevo.",
         "units": {
             "m": "{n} min",
             "h": "{n} h",
@@ -1339,9 +1339,11 @@
             "accounts": "Solo cuentas de este Polaris"
         },
         "accessHints": {
-            "anyone": "El invitado da un nombre y un correo o teléfono.",
-            "accounts": "El invitado entra con el correo y la contraseña de su cuenta, y un código si su cuenta lo pide. Las llaves de acceso no funcionan en la página del portal."
+            "anyone": "El invitado da nombre y correo o teléfono, o entra con su cuenta.",
+            "accounts": "Registrarse exige una cuenta de este Polaris. Los códigos siguen valiendo. Un equipo que ya entró vuelve sin preguntar."
         },
+        "signInAt": "Las cuentas entran en https://{host}. Debe abrirse desde esta Wi-Fi.",
+        "signInOff": "Entrar con cuenta está apagado: falta un dominio público. Añádelo en Admin > Dominios.",
         "sessionNoEnd": "Sin final: quien se registra sigue conectado hasta que lo quites.",
         "custom": {
             "option": "Duración exacta",

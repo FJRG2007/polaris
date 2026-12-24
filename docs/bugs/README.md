@@ -13,7 +13,7 @@ Security findings are not kept here; they live in
 To file a report, add one file and nothing else:
 
 1. Pick the folder it belongs to: `accounts-and-security`, `calls`, `chat`, `ci-and-releases`, `dashboard`, `desktop-and-clients`, `device-plugins`, `game-servers`, `hospitality`, `infrastructure`, `mail`, `polar`, `terminal-and-remote-desktops`. A report goes where its subject is, not where it was seen; with two areas, the first is the subject.
-2. Name it `docs/bugs/<folder>/BUG-NNNN-<slug>.md` with the next free number, which is **BUG-0445** on main. A pull request open at the same time may have taken it: look at the open ones first, and take the next if it did. A number is used once: a second report with the same one gets no row until it is renumbered.
+2. Name it `docs/bugs/<folder>/BUG-NNNN-<slug>.md` with the next free number, which is **BUG-0446** on main. A pull request open at the same time may have taken it: look at the open ones first, and take the next if it did. A number is used once: a second report with the same one gets no row until it is renumbered.
 3. Start it with the header the row is written from: `# BUG-NNNN: <title>`, then `- Area:`, `- Status:`, `- Reported:` and `- Where:` lines. A field left out is shown as `-`.
 
 The row is written once, on main. When a report's status changes, change its row by hand too.
@@ -436,6 +436,7 @@ A new folder is for a subject with several reports, never for one. A report left
 | [BUG-0437](ci-and-releases/BUG-0437-readme-media-check-failed-on-five-scenes.md) | The README media check failed on five scenes, so no picture was refreshed | ci-and-releases | CI, README media | Fixed, watching | dashboard/scripts/readme-media/scenes/settings.tsx, dashboard/scripts/readme-media/scenes/drive.tsx, dashboard/scripts/readme-media/scenes/polar.tsx, dashboard/scripts/readme-media/scenes/router.tsx, dashboard/scripts/readme-media/fixtures/settings.ts | 2026-12-21 |
 | [BUG-0443](dashboard/BUG-0443-camera-watch-resubscribes-every-minute.md) | A camera set to record on movement is reported as never recording | dashboard | Places | Partly fixed, watching | dashboard/apps/places/src/lib/watcher.ts | 2026-12-22 |
 | [BUG-0444](infrastructure/BUG-0444-review-runs-overload-the-server.md) | Code review runs overload the server Polaris runs on | infrastructure | Agents | Fixed, watching | dashboard/apps/web/src/lib/agents/run-admission.ts | 2026-12-22 |
+| [BUG-0445](accounts-and-security/BUG-0445-view-as-banner-stays-in-other-tabs.md) | Leaving "Using Polaris as" in one tab left the other tabs still showing it | accounts-and-security | Accounts | Fixed, watching | dashboard/apps/web/src/components/view-as-sync.tsx | 2026-12-24 |
 | [BUG-0447](dashboard/BUG-0447-router-pages-wait-on-live-probes.md) | Router shows a skeleton for seconds before the stored equipment | dashboard | Router | Fixed, watching | dashboard/apps/web/src/app/(app)/router | 2026-12-24 |
 | ID | Title | Category | Area | Status | Location | Reported |
 | -- | ----- | -------- | ---- | ------ | -------- | -------- |

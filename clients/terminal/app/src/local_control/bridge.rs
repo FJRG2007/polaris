@@ -109,6 +109,16 @@ impl LocalControlBridge {
         if let Err(error) = gate {
             return ResponseEnvelope::error(request.request_id, error);
         }
+        // Typing raw keys runs commands, which no local script may do.
+        if origin == Origin::Local && request.action.kind == ActionKind::InputKeys {
+            return ResponseEnvelope::error(
+                request.request_id,
+                ControlError::new(
+                    ErrorCode::UnsupportedAction,
+                    "input.keys is only taken from the Polaris relay",
+                ),
+            );
+        }
         if let Err(error) = ensure_protocol_version(request.protocol_version) {
             return ResponseEnvelope::error(request.request_id, error);
         }
@@ -165,6 +175,7 @@ impl LocalControlBridge {
             | ActionKind::SessionReopenClosed
             | ActionKind::InputInsert
             | ActionKind::InputReplace
+            | ActionKind::InputKeys
             | ActionKind::SurfaceSettingsOpen
             | ActionKind::SurfaceCommandPaletteOpen
             | ActionKind::SurfaceCommandSearchOpen

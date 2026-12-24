@@ -64,6 +64,10 @@ export const TERMINAL_LIMITS = Object.freeze({
     watches: 16,
     /** Sockets on one node watching the same pane. */
     watchers: 32,
+    /** The largest `input.keys` payload, as base64: 4096 bytes of keys. */
+    keysChars: 5464,
+    /** A remote control session with no keys for this long has ended. */
+    controlIdleMs: 5 * 60_000,
     /** A pane's output, in bytes of frame, refilled per second up to the burst. */
     outputBytesPerSecond: 256 * 1024,
     outputBurstBytes: 1024 * 1024
@@ -134,6 +138,31 @@ export function createTerminalRelay(deps) {
     const watches = new Map();
 
     const watchKey = (instanceId, pane) => `${instanceId}|${pane}`;
+
+    /** Tell the web app a remote control session started or ended, for the audit log. */
+    function auditControl(conn, instanceId, on) {
+        void deps
+            .app({
+                op: "control",
+                userId: conn.identity.userId,
+                keyId: conn.identity.keyId ?? null,
+                instanceId,
+                on
+            })
+            .catch(() => null);
+    }
+
+    /** Keys the terminal accepted: the first of them opens a session. */
+    function typed(conn, instanceId) {
+        if (conn.closed) return;
+        conn.controlling ??= new Map();
+        if (!conn.controlling.has(instanceId)) auditControl(conn, instanceId, true);
+        conn.controlling.set(instanceId, now());
+    }
+
+    function endControl(conn, instanceId) {
+        if (conn.controlling?.delete(instanceId)) auditControl(conn, instanceId, false);
+    }
 
     function watchEntry(instanceId, pane) {
         const key = watchKey(instanceId, pane);
@@ -240,11 +269,8 @@ export function createTerminalRelay(deps) {
         conn.closed = true;
         if (!connections.delete(conn)) return;
         for (const key of [...(conn.watching ?? [])]) unwatch(conn, key);
-        if (
-            conn.role === "instance" &&
-            conn.identity &&
-            instances.get(conn.identity.instanceId) === conn
-        ) {
+        for (const instanceId of [...(conn.controlling?.keys() ?? [])]) endControl(conn, instanceId);
+        if (conn.role === "instance" && conn.identity && instances.get(conn.identity.instanceId) === conn) {
             instances.delete(conn.identity.instanceId);
             for (const entry of [...watches.values()])
                 if (entry.instanceId === conn.identity.instanceId && !entry.holder)
@@ -280,6 +306,7 @@ export function createTerminalRelay(deps) {
         const request = requests.get(id);
         if (!request) return false;
         requests.delete(id);
+        if (request.keys && frame.envelope?.response?.status === "ok") typed(request.conn, request.instanceId);
         const out = { ...frame, instance: request.instanceId };
         if (request.requestId) out.request_id = request.requestId;
         send(request.conn, out);
@@ -483,13 +510,25 @@ export function createTerminalRelay(deps) {
         // Asked each time rather than cached: a grant withdrawn or a key revoked
         // stops the next request, not the next reconnect.
         const kind = frame.envelope?.action?.kind;
+        // Keystrokes are the one envelope the relay looks into: bounded, and
+        // the first ones that land are written to the audit log. Empty ones
+        // only ask whether typing is allowed.
+        let keys = false;
+        if (kind === "input.keys") {
+            const data = frame.envelope.action.params?.data;
+            if (typeof data !== "string" || data.length > TERMINAL_LIMITS.keysChars) return fail("invalid");
+            keys = data.length > 0;
+        }
         const route = await routeFor(conn, instanceId, VIEW_KINDS.has(kind) ? "view" : "control");
         if (conn.closed) return;
-        if (!route?.allowed) return fail("not_found");
+        if (!route?.allowed) {
+            endControl(conn, instanceId);
+            return fail("not_found");
+        }
         if (!route.node) return fail("offline");
 
         const id = randomUUID();
-        requests.set(id, { conn, instanceId, requestId, at: now() });
+        requests.set(id, { conn, instanceId, requestId, keys, at: now() });
         if (route.node === deps.node) {
             if (!deliver(instanceId, id, deps.node, frame.envelope ?? null)) {
                 requests.delete(id);
@@ -614,6 +653,8 @@ export function createTerminalRelay(deps) {
                 at - conn.openedAt > TERMINAL_LIMITS.helloMs
             )
                 close(conn, TERMINAL_CLOSE.protocol, "no hello");
+            for (const [instanceId, last] of conn.controlling ?? [])
+                if (at - last > TERMINAL_LIMITS.controlIdleMs) endControl(conn, instanceId);
         }
         for (const [id, request] of requests) {
             if (at - request.at <= TERMINAL_LIMITS.requestMs) continue;
