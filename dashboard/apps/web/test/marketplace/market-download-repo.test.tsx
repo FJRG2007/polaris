@@ -37,12 +37,12 @@ vi.mock("@polaris/db", () => ({ prisma: {} }));
 vi.mock("@/components/polar/computers/computer-actions", () => ({
     listComputersAction: async () => [],
     localInstallAction: async () => ({}),
-    modelCatalogueAction: async () => ({ models: [] }) // enigma: existing exported name, spelled as main has it
+    modelCatalogueAction: async () => ({ models: [] })
 }));
-vi.mock("@/app/(app)/apps/servers/server-models-actions", () => ({
+vi.mock("@/app/(app)/polar/settings/local-models/server-models-actions", () => ({
     serverModelsAction: async () => null,
     serverModelInstallAction: async () => ({}),
-    serverModelCatalogueAction: async () => ({ models: [] }) // enigma: existing exported name, spelled as main has it
+    serverModelCatalogueAction: async () => ({ models: [] })
 }));
 
 const { MarketSection } = await import("@/components/polar/model-market");
