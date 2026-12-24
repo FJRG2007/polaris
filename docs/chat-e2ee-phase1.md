@@ -8,7 +8,7 @@ Status of phase 1 of [chat-e2ee-proposal.md](chat-e2ee-proposal.md) (sections 3.
 
 | Module | Content |
 | --- | --- |
-| `account-key` | `AK` = 32 random bytes. Ed25519 signing pair and X-Wing (X25519 + ML-KEM-768) HPKE pair derived with HKDF-SHA256 under distinct versioned labels. Private signing key non-extractable |
+| `account-key` | `AK` = 32 random bytes. Ed25519 signing pair and X-Wing (X25519 + ML-KEM-768) HPKE pair derived with HKDF-SHA256 under distinct versioned labels. Private signing key a non-extractable `CryptoKey` where the platform has WebCrypto Ed25519, an in-memory key through `ed25519.ts` where it has not (`chat-e2ee-mls.md`) |
 | `locks` | One envelope format for every lock: `version \|\| kind \|\| salt(32) \|\| AES-256-GCM(AK)`. Key and nonce come from HKDF over a fresh 256-bit salt (never a bare random nonce). AAD = header + canonical(label, userId, kind, lockId, akVersion). Closed lists for version and kind. One coarse error for every failure |
 | `device-lock` | Non-extractable HKDF `CryptoKey` + envelope in IndexedDB, one database per account (`polaris-chat-keys:<userId>`); sign-out deletes only that database |
 | `password-lock` / `opaque-server` | OPAQUE (RFC 9807). `exportKey` imported straight into a non-extractable key and used as the lock secret. Argon2id profiles fixed in code (v1 128 MiB t=3, v2 19 MiB t=2 for new records; a registration never takes its profile from the server). Client identity = userId, so a record is bound to its account |
