@@ -26,12 +26,25 @@ export interface DeviceLockRecord {
     readonly key: CryptoKey;
     readonly envelope: Uint8Array;
     readonly akVersion: number;
+    /**
+     * The signing format this generation was published in, as this browser saw
+     * it while it was the account's current one. Absent on a record kept before
+     * it was noted.
+     */
+    readonly published?: PublishedFormat;
 }
+
+export type PublishedFormat = "ed25519" | "hybrid";
 
 /** Where device locks live. IndexedDB in a browser; tests may supply another. */
 export interface DeviceLockStore {
     read(userId: string): Promise<DeviceLockRecord | null>;
     write(userId: string, record: DeviceLockRecord): Promise<void>;
+    /**
+     * Add the published format to the record of `akVersion`, in one step with
+     * reading it: a lock swapped or forgotten meanwhile is left as it is.
+     */
+    note?(userId: string, akVersion: number, published: PublishedFormat): Promise<void>;
     forget(userId: string): Promise<void>;
 }
 
@@ -86,6 +99,26 @@ export function indexedDbDeviceLockStore(
                 db.close();
             }
         },
+        async note(userId, akVersion, published) {
+            const db = await open(factory, userId);
+            try {
+                const transaction = db.transaction(STORE, "readwrite");
+                const store = transaction.objectStore(STORE);
+                const read = store.get(RECORD);
+                read.onsuccess = () => {
+                    const record = read.result as DeviceLockRecord | undefined;
+                    if (record?.akVersion === akVersion)
+                        store.put({ ...record, published }, RECORD);
+                };
+                await new Promise<void>((resolve, reject) => {
+                    transaction.oncomplete = () => resolve();
+                    transaction.onerror = () => reject(transaction.error);
+                    transaction.onabort = () => reject(transaction.error);
+                });
+            } finally {
+                db.close();
+            }
+        },
         async forget(userId) {
             await requestDone(factory.deleteDatabase(databaseName(userId)));
         }
@@ -106,20 +139,26 @@ export async function createDeviceLock(
     store: DeviceLockStore,
     userId: string,
     accountKey: Uint8Array,
-    akVersion: number
+    akVersion: number,
+    published?: PublishedFormat
 ): Promise<void> {
     const secret = randomBytes(32);
     const key = await importLockSecret(secret);
     secret.fill(0);
     const envelope = await sealAccountKey(accountKey, key, bindingFor(userId, akVersion));
-    await store.write(userId, { key, envelope: owned(envelope), akVersion });
+    await store.write(userId, {
+        key,
+        envelope: owned(envelope),
+        akVersion,
+        ...(published ? { published } : {})
+    });
 }
 
 /** The account key from this browser's device lock, or null when it has none. */
 export async function openDeviceLock(
     store: DeviceLockStore,
     userId: string
-): Promise<{ accountKey: Uint8Array; akVersion: number } | null> {
+): Promise<{ accountKey: Uint8Array; akVersion: number; published?: PublishedFormat } | null> {
     const record = await store.read(userId);
     if (!record) return null;
     const accountKey = await openAccountKey(
@@ -127,7 +166,11 @@ export async function openDeviceLock(
         record.key,
         bindingFor(userId, record.akVersion)
     );
-    return { accountKey, akVersion: record.akVersion };
+    return {
+        accountKey,
+        akVersion: record.akVersion,
+        ...(record.published ? { published: record.published } : {})
+    };
 }
 
 /** Sign-out: this account's keys leave this browser; other accounts are untouched. */

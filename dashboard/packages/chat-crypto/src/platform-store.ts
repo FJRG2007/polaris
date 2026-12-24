@@ -54,7 +54,7 @@ export function platformSealedStore(inner: DeviceLockStore, wrap: PlatformKeyWra
         if (record.envelope.length > PLATFORM_WRAP_MAX_BYTES) throw new RangeError("A device lock envelope is too large");
         const envelope = await wrap.seal(record.envelope);
         if (!envelope || envelope.length === 0) throw new Error("The platform key store refused to seal");
-        return { key: record.key, akVersion: record.akVersion, envelope: Uint8Array.from(envelope), platform: wrap.name };
+        return { ...record, envelope: Uint8Array.from(envelope), platform: wrap.name };
     }
 
     return {
@@ -69,15 +69,19 @@ export function platformSealedStore(inner: DeviceLockStore, wrap: PlatformKeyWra
                 } catch {
                     // Still the plain record: read it as it is, move it next time.
                 }
-                return { key: record.key, envelope: record.envelope, akVersion: record.akVersion };
+                return record;
             }
             if (record.platform !== wrap.name) return null;
             const envelope = await wrap.open(record.envelope).catch(() => null);
             if (!envelope || envelope.length === 0) return null;
-            return { key: record.key, envelope: Uint8Array.from(envelope), akVersion: record.akVersion };
+            const { platform: _platform, ...kept } = record;
+            return { ...kept, envelope: Uint8Array.from(envelope) };
         },
         async write(userId, record) {
             await inner.write(userId, await sealed(record));
+        },
+        async note(userId, akVersion, published) {
+            await inner.note?.(userId, akVersion, published);
         },
         forget(userId) {
             return inner.forget(userId);

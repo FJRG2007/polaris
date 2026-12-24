@@ -13,11 +13,11 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { signOut } from "@/lib/auth-client";
 import { useStepUpGate } from "@/components/use-step-up-gate";
 import { useRef, useState, type FormEvent } from "react";
 import { QuickPinInput, pinReady } from "@/components/quick-pin-input";
 import { useConfirm } from "@/components/confirm-dialog";
+import { useSignOut } from "@/components/use-sign-out";
 import { Check, LogOut, ScanLine, X } from "lucide-react";
 import { RelativeTime } from "@/components/relative-time";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -133,6 +133,7 @@ export function SessionsView({
     const t = useTranslations("accountSecurity");
     const words = useTranslations("components");
     const [confirm, confirmElement] = useConfirm();
+    const [signOut, signOutDialog] = useSignOut();
     const gate = useStepUpGate("device-security");
     const [busyId, setBusyId] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
@@ -466,6 +467,7 @@ export function SessionsView({
             />
 
             {confirmElement}
+            {signOutDialog}
             {gate.dialog}
         </div>
     );

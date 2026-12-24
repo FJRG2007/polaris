@@ -27,7 +27,11 @@ import { listUserSessions } from "@/lib/session-directory";
 import { listDeviceSessions } from "@/lib/device-sessions/sessions";
 import { notifySessionsClosed } from "@/lib/notifications/session-events";
 import { listExtensionSessions, revokeExtensionSession } from "@/lib/extension/sessions";
-import { deviceMembers, groupByDevice, type DeviceGroup } from "@/lib/device-sessions/device-groups";
+import {
+    deviceMembers,
+    groupByDevice,
+    type DeviceGroup
+} from "@/lib/device-sessions/device-groups";
 
 export { DEVICE_KEY_PATTERN } from "@/lib/device-sessions/device-key";
 
@@ -120,6 +124,11 @@ export async function signOutDevice(
     const sessions = sessionIds.length
         ? await prisma.session.deleteMany({ where: { userId, id: { in: sessionIds } } })
         : { count: 0 };
+    // Right after the sessions, and whatever this run deleted: it looks for ended sessions itself,
+    // and a retry after a failure further down must still retire their devices.
+    await import("@/lib/chat/e2ee/device-handover")
+        .then((handover) => handover.sessionsEnded(userId))
+        .catch(() => undefined);
     const signIns = [
         ...(keys.length ? [{ clientDeviceKey: { in: keys } }] : []),
         ...(targets.deviceSessionIds.length ? [{ id: { in: [...targets.deviceSessionIds] } }] : [])
@@ -161,7 +170,11 @@ export async function blockDevice(
             update: {}
         });
     }
-    await recordAudit({ actorId: userId, action: "account.device.blocked", metadata: { device: label } });
+    await recordAudit({
+        actorId: userId,
+        action: "account.device.blocked",
+        metadata: { device: label }
+    });
     return signOutDevice(userId, targets, currentSessionId, label);
 }
 

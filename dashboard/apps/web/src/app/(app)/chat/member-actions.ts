@@ -33,6 +33,10 @@ export interface MemberActions {
     readonly transfer: boolean;
     /** Time out, remove, and - in a space - ban. */
     readonly moderate: boolean;
+    /** Take them out. Out of a server, or out of a group only once it is sealed:
+     *  removing from a group is what rotates its keys, and an unsealed group is
+     *  left by its members themselves (`removeChannelMember`). */
+    readonly remove: boolean;
     /** Whether removing is out of a server rather than out of a group, which is
      *  the same act with two different sentences. */
     readonly space: boolean;
@@ -62,6 +66,8 @@ export interface MemberRoom {
     /** Whether this reader may take somebody else's message down here, which is
      *  the same question as whether they may moderate the people in it. */
     readonly mayModerate: boolean;
+    /** Whether a group is sealed, as the server answers it; absent until known. */
+    readonly sealed?: boolean;
 }
 
 export function memberActions(input: {
@@ -82,6 +88,7 @@ export function memberActions(input: {
         reach: !you,
         transfer: !you && yours,
         moderate,
+        remove: moderate && (space || (group && input.room.sealed === true)),
         space,
         // Deliberately not "moderate && space": whether a ban exists here is a
         // fact about the room, and the menu needs it separately from whether

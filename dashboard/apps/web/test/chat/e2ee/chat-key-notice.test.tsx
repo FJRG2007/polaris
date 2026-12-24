@@ -69,8 +69,20 @@ vi.mock("@/components/i18n/i18n-provider", () => ({ useTranslations: () => (key:
 
 const { ChatKeyNotice } = await import("@/app/(app)/chat/chat-key-notice");
 
-const locks = (over: Partial<{ password: boolean; passkey: boolean; adopted: boolean }> = {}) => ({ password: false, passkey: false, adopted: true, ...over });
-const missing = (over: Partial<Extract<KitStatus, { kind: "missing" }>> = {}): KitStatus => ({ kind: "missing", userId: "u1", email: null, saved: false, locks: locks(), ...over });
+const locks = (over: Partial<{ password: boolean; passkey: boolean; adopted: boolean }> = {}) => ({
+    password: false,
+    passkey: false,
+    adopted: true,
+    ...over
+});
+const missing = (over: Partial<Extract<KitStatus, { kind: "missing" }>> = {}): KitStatus => ({
+    kind: "missing",
+    userId: "u1",
+    email: null,
+    saved: false,
+    locks: locks(),
+    ...over
+});
 
 async function settle(): Promise<void> {
     await act(async () => {
@@ -120,7 +132,9 @@ describe("the missing-key line (BUG-0295)", () => {
         await settle();
         const dialog = screen.getByRole("dialog");
         expect(dialog.textContent).toContain("chatKeyNotice.unlockTitle");
-        fireEvent.change(screen.getByLabelText("chatKeyNotice.codeLabel"), { target: { value: "ABCD-EFGH" } });
+        fireEvent.change(screen.getByLabelText("chatKeyNotice.codeLabel"), {
+            target: { value: "ABCD-EFGH" }
+        });
         fireEvent.click(screen.getAllByRole("button", { name: "chatKeyNotice.unlock" }).at(-1)!);
         await settle();
         expect(fake.restored).toEqual(["ABCD-EFGH"]);
@@ -134,7 +148,9 @@ describe("the missing-key line (BUG-0295)", () => {
         await settle();
         fireEvent.click(screen.getByRole("button", { name: "chatKeyNotice.unlock" }));
         await settle();
-        fireEvent.change(screen.getByLabelText("chatKeyNotice.passwordLabel"), { target: { value: "hunter2hunter2" } });
+        fireEvent.change(screen.getByLabelText("chatKeyNotice.passwordLabel"), {
+            target: { value: "hunter2hunter2" }
+        });
         fireEvent.click(screen.getAllByRole("button", { name: "chatKeyNotice.unlock" }).at(-1)!);
         await settle();
         expect(fake.unlocked).toEqual(["hunter2hunter2"]);
@@ -154,7 +170,12 @@ describe("the missing-key line (BUG-0295)", () => {
 });
 
 describe("a new device in convenient mode (BUG-0307)", () => {
-    const waiting = (otherSessions = 1, mode: "convenient" | "strict" = "convenient") => ({ kind: "waiting" as const, mode, code: "1234 5678 9012", otherSessions });
+    const waiting = (otherSessions = 1, mode: "convenient" | "strict" = "convenient") => ({
+        kind: "waiting" as const,
+        mode,
+        code: "1234 5678 9012",
+        otherSessions
+    });
 
     it("says the messages open by themselves while another device is asked, with nothing to press first", async () => {
         fake.request = waiting();
@@ -192,7 +213,9 @@ describe("a new device in convenient mode (BUG-0307)", () => {
         await settle();
         fireEvent.click(screen.getByRole("button", { name: "chatKeyNotice.otherWay" }));
         await settle();
-        fireEvent.change(screen.getByLabelText("chatKeyNotice.passwordLabel"), { target: { value: "hunter2hunter2" } });
+        fireEvent.change(screen.getByLabelText("chatKeyNotice.passwordLabel"), {
+            target: { value: "hunter2hunter2" }
+        });
         fireEvent.click(screen.getAllByRole("button", { name: "chatKeyNotice.unlock" }).at(-1)!);
         await settle();
         expect(fake.unlocked).toEqual(["hunter2hunter2"]);
@@ -207,12 +230,25 @@ describe("a new device in convenient mode (BUG-0307)", () => {
         expect(screen.queryByRole("button")).toBeNull();
     });
 
-    it("says to sign in elsewhere when no other device of the account is signed in", async () => {
+    it("says to sign in elsewhere when no other device of the account is signed in and nothing here opens the key", async () => {
         fake.request = waiting(0);
+        fake.status = missing();
         render(<ChatKeyNotice channelId="sealed-1" sealed />);
         await settle();
         expect(screen.getByText("chatKeyNotice.noDeviceBody")).toBeTruthy();
         expect(screen.getByRole("status").getAttribute("aria-busy")).toBeNull();
+    });
+
+    it("offers Unlock first, with the recovery code, when no other device is signed in and a kit is saved", async () => {
+        fake.request = waiting(0);
+        fake.status = missing({ saved: true });
+        render(<ChatKeyNotice channelId="sealed-1" sealed />);
+        await settle();
+        expect(screen.getByText("chatKeyNotice.noDeviceUnlockBody")).toBeTruthy();
+        expect(screen.queryByText("chatKeyNotice.noDeviceBody")).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "chatKeyNotice.unlock" }));
+        await settle();
+        expect(screen.getByLabelText("chatKeyNotice.codeLabel")).toBeTruthy();
     });
 
     it("keeps Unlock in strict mode, where the code is compared in its dialog", async () => {
@@ -232,15 +268,25 @@ describe("the device that holds the key (BUG-0295)", () => {
         expect(screen.getByText("chatKeyNotice.lockBody")).toBeTruthy();
         fireEvent.click(screen.getByRole("button", { name: "chatKeyNotice.lockAction" }));
         await settle();
-        fireEvent.change(screen.getByLabelText("chatKeyNotice.passwordLabel"), { target: { value: "hunter2hunter2" } });
-        fireEvent.click(screen.getAllByRole("button", { name: "chatKeyNotice.lockAction" }).at(-1)!);
+        fireEvent.change(screen.getByLabelText("chatKeyNotice.passwordLabel"), {
+            target: { value: "hunter2hunter2" }
+        });
+        fireEvent.click(
+            screen.getAllByRole("button", { name: "chatKeyNotice.lockAction" }).at(-1)!
+        );
         await settle();
         expect(fake.locked).toEqual(["hunter2hunter2"]);
         expect(screen.queryByText("chatKeyNotice.lockBody")).toBeNull();
     });
 
     it("asks nothing once a password lock exists and the kit is saved", async () => {
-        fake.status = { kind: "held", userId: "u1", email: null, saved: true, locks: locks({ password: true }) };
+        fake.status = {
+            kind: "held",
+            userId: "u1",
+            email: null,
+            saved: true,
+            locks: locks({ password: true })
+        };
         const { container } = render(<ChatKeyNotice channelId="sealed-1" sealed />);
         await settle();
         expect(container.textContent).toBe("");

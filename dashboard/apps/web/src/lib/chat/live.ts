@@ -64,6 +64,10 @@ export interface ChatChange {
      *  badge - somebody cleared Chat's badge from the app list. Sent to that
      *      person alone (`audience`), so the badge on their other screens counts
      *      again. Nothing inside Chat moves: no conversation was read.
+     *  devices - a device of this account was removed, signed out or had its
+     *      session ended: the account's other devices take its leaves out of
+     *      every sealed group at once (`sweepRemovals`). Sent to the account
+     *      alone (`audience`), and holds nothing about which device.
      *  device-key - a device of this account asked for the account's end-to-end
      *      key, or such a request was answered (`device-handover.ts`). Sent to the
      *      account alone (`audience`), never what the request holds: its devices
@@ -84,6 +88,7 @@ export interface ChatChange {
         | "badge"
         | "draft"
         | "keys"
+        | "devices"
         | "device-key";
     /** Only on `read`: the mark moved BACKWARDS - somebody put a conversation
      *  back to unread. The same fact changing, so it is the same frame, but the
@@ -336,7 +341,10 @@ export function setChatRelay(relay: ((change: ChatChange) => void) | null): void
 
 /** Listen until the returned function is called. With an interest, only the
  *  changes that can concern that account and those conversations arrive. */
-export function subscribeChatChanges(listener: Listener, interest?: ChatInterest): ChatSubscription {
+export function subscribeChatChanges(
+    listener: Listener,
+    interest?: ChatInterest
+): ChatSubscription {
     const state = registry();
     const entry: Entry = { listener, userId: interest?.userId ?? null, channels: new Set() };
     let open = true;

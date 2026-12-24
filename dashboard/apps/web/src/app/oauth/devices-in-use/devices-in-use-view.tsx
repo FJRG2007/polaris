@@ -10,7 +10,7 @@ import { takeOverAction } from "./actions";
 import { postLoginTarget } from "../login/post-login-target";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { signOut } from "@/lib/auth-client";
+import { useSignOut } from "@/components/use-sign-out";
 import { MonitorSmartphone } from "lucide-react";
 import type { SeatRow } from "@/lib/session-seat-gate";
 import { RelativeTime } from "@/components/relative-time";
@@ -31,6 +31,7 @@ const POLL_MS = 15_000;
 export function DevicesInUseView({ cap, devices }: { cap: number; devices: SeatRow[] }) {
     const router = useRouter();
     const t = useTranslations("auth");
+    const [signOut, signOutDialog] = useSignOut();
     const seatLabel = (row: SeatRow) =>
         row.host ? t("sessionLimit.onHost", { origin: row.origin, host: row.host }) : row.origin;
     const [busy, setBusy] = useState(false);
@@ -55,6 +56,7 @@ export function DevicesInUseView({ cap, devices }: { cap: number; devices: SeatR
 
     return (
         <main className="grid min-h-dvh grid-cols-[minmax(0,1fr)] place-items-center safe-p-4">
+            {signOutDialog}
             <Card className="w-full max-w-md">
                 <CardHeader className="items-center">
                     <PolarisMark className="mb-1" />

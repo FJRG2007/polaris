@@ -42,10 +42,15 @@ export interface VerifiedEntry {
  * signed (the server lost it: a master key change) - shown until the user
  * chooses to trust the new key (`trustLogReset`), never followed on its own.
  */
-export type LogProblem = "log-key" | "log-reset" | "signature" | "rollback" | "consistency" | "inclusion";
+export type LogProblem =
+    "log-key" | "log-reset" | "signature" | "rollback" | "consistency" | "inclusion";
 
 export type LogCheck =
-    | { readonly kind: "verified"; readonly entries: ReadonlyArray<VerifiedEntry>; readonly treeSize: number }
+    | {
+          readonly kind: "verified";
+          readonly entries: ReadonlyArray<VerifiedEntry>;
+          readonly treeSize: number;
+      }
     | { readonly kind: "failed"; readonly problem: LogProblem }
     /** `status`: the route's, when it answered with an error. */
     | { readonly kind: "unavailable"; readonly status?: number };
@@ -57,10 +62,18 @@ export interface SeenHead {
     readonly rootHash: string;
 }
 
-const b64 = z.string().regex(/^[A-Za-z0-9_-]*$/).max(4096);
+const b64 = z
+    .string()
+    .regex(/^[A-Za-z0-9_-]*$/)
+    .max(4096);
 const answerSchema = z.object({
     logKey: b64,
-    head: z.object({ treeSize: z.number().int().min(0), timestamp: z.number().int().min(0), rootHash: b64, signature: b64 }),
+    head: z.object({
+        treeSize: z.number().int().min(0),
+        timestamp: z.number().int().min(0),
+        rootHash: b64,
+        signature: b64
+    }),
     consistency: z.array(b64).max(64).nullable(),
     entries: z
         .array(
@@ -80,7 +93,11 @@ const answerSchema = z.object({
             z.object({
                 fromKey: b64,
                 toKey: b64,
-                head: z.object({ treeSize: z.number().int().min(0), timestamp: z.number().int().min(0), rootHash: b64 }),
+                head: z.object({
+                    treeSize: z.number().int().min(0),
+                    timestamp: z.number().int().min(0),
+                    rootHash: b64
+                }),
                 signature: b64.nullable(),
                 consistency: z.array(b64).max(64)
             })
@@ -92,14 +109,20 @@ const answerSchema = z.object({
 type Answer = z.input<typeof answerSchema>;
 
 /** What a browser asks the route: proofs in a conversation, for recovery, of itself, or its own entries. */
-type LogAsk = { op: "proofs"; userIds: string[]; channelId?: string; recovery?: true } | { op: "own" };
+type LogAsk =
+    { op: "proofs"; userIds: string[]; channelId?: string; recovery?: true } | { op: "own" };
 
 export function readSeen(ownId: string): SeenHead | null {
     try {
         const raw = window.localStorage.getItem(PREFIX + ownId);
         if (!raw) return null;
         const value = JSON.parse(raw) as Partial<SeenHead>;
-        if (typeof value.logKey !== "string" || typeof value.rootHash !== "string" || !Number.isSafeInteger(value.treeSize)) return null;
+        if (
+            typeof value.logKey !== "string" ||
+            typeof value.rootHash !== "string" ||
+            !Number.isSafeInteger(value.treeSize)
+        )
+            return null;
         return { logKey: value.logKey, treeSize: value.treeSize!, rootHash: value.rootHash };
     } catch {
         return null;
@@ -169,20 +192,29 @@ function report(ownId: string, problem: LogProblem): LogCheck {
  * prefix of the answer's head; a chain with a reset in it only when the user
  * already chose to trust exactly this key (`trustedReset`).
  */
-export async function checkAnswer(answer: Answer, seen: SeenHead | null, trustedReset: string | null = null): Promise<LogCheck & { seen?: SeenHead }> {
+export async function checkAnswer(
+    answer: Answer,
+    seen: SeenHead | null,
+    trustedReset: string | null = null
+): Promise<LogCheck & { seen?: SeenHead }> {
     const logKey = fromText(answer.logKey);
     const steps: Array<log.KeyHandover & { consistency: Uint8Array[] }> = [];
     if (seen && seen.logKey !== answer.logKey) {
         const chain = (answer.handovers ?? []).map((h) => ({
             fromKey: fromText(h.fromKey),
             toKey: fromText(h.toKey),
-            head: { treeSize: h.head.treeSize, timestamp: h.head.timestamp, rootHash: fromText(h.head.rootHash) },
+            head: {
+                treeSize: h.head.treeSize,
+                timestamp: h.head.timestamp,
+                rootHash: fromText(h.head.rootHash)
+            },
             signature: h.signature === null ? null : fromText(h.signature),
             consistency: h.consistency.map(fromText)
         }));
         const followed = await log.followHandovers(fromText(seen.logKey), logKey, chain);
         if (followed.kind === "broken") return { kind: "failed", problem: "log-key" };
-        if (followed.kind === "reset" && trustedReset !== answer.logKey) return { kind: "failed", problem: "log-reset" };
+        if (followed.kind === "reset" && trustedReset !== answer.logKey)
+            return { kind: "failed", problem: "log-reset" };
         steps.push(...(followed.links as typeof chain));
     }
     const head: log.TreeHead = {
@@ -194,14 +226,31 @@ export async function checkAnswer(answer: Answer, seen: SeenHead | null, trusted
     if (!(await log.verifyHead(head, logKey))) return { kind: "failed", problem: "signature" };
     // A hand-over to a log that does not extend the one it was signed over is a fork, signed or not.
     for (const step of steps) {
-        if (!(await log.verifyConsistency(step.head.treeSize, head.treeSize, step.head.rootHash, head.rootHash, step.consistency)))
+        if (
+            !(await log.verifyConsistency(
+                step.head.treeSize,
+                head.treeSize,
+                step.head.rootHash,
+                head.rootHash,
+                step.consistency
+            ))
+        )
             return { kind: "failed", problem: "consistency" };
     }
     if (seen) {
         if (head.treeSize < seen.treeSize) return { kind: "failed", problem: "rollback" };
         const proof = (answer.consistency ?? []).map(fromText);
-        if (!answer.consistency && head.treeSize !== seen.treeSize) return { kind: "failed", problem: "consistency" };
-        if (!(await log.verifyConsistency(seen.treeSize, head.treeSize, fromText(seen.rootHash), head.rootHash, proof)))
+        if (!answer.consistency && head.treeSize !== seen.treeSize)
+            return { kind: "failed", problem: "consistency" };
+        if (
+            !(await log.verifyConsistency(
+                seen.treeSize,
+                head.treeSize,
+                fromText(seen.rootHash),
+                head.rootHash,
+                proof
+            ))
+        )
             return { kind: "failed", problem: "consistency" };
     }
     const entries: VerifiedEntry[] = [];
@@ -214,7 +263,15 @@ export async function checkAnswer(answer: Answer, seen: SeenHead | null, trusted
             hpkePublicKey: fromText(raw.hpkePublicKey)
         };
         const leaf = await log.entryLeafHash(entry);
-        if (!(await log.verifyInclusion(entry.index, head.treeSize, leaf, raw.proof.map(fromText), head.rootHash)))
+        if (
+            !(await log.verifyInclusion(
+                entry.index,
+                head.treeSize,
+                leaf,
+                raw.proof.map(fromText),
+                head.rootHash
+            ))
+        )
             return { kind: "failed", problem: "inclusion" };
         entries.push(entry);
     }
@@ -254,7 +311,10 @@ async function askOnce(ownId: string, body: LogAsk): Promise<LogCheck> {
             method: "POST",
             headers: { "content-type": "application/json" },
             credentials: "same-origin",
-            body: JSON.stringify({ ...body, ...(seen ? { since: seen.treeSize, logKey: seen.logKey } : {}) })
+            body: JSON.stringify({
+                ...body,
+                ...(seen ? { since: seen.treeSize, logKey: seen.logKey } : {})
+            })
         });
         if (!response.ok) return { kind: "unavailable", status: response.status };
         const parsed = answerSchema.safeParse(await response.json());
@@ -273,19 +333,30 @@ async function askOnce(ownId: string, body: LogAsk): Promise<LogCheck> {
         writeSeen(ownId, checked.seen);
         if (trustedResets.get(ownId) === checked.seen.logKey) trustedResets.delete(ownId);
     }
-    return checked.kind === "verified" ? { kind: "verified", entries: checked.entries, treeSize: checked.treeSize } : checked;
+    return checked.kind === "verified"
+        ? { kind: "verified", entries: checked.entries, treeSize: checked.treeSize }
+        : checked;
 }
 
-const equal = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((byte, i) => byte === b[i]);
+const equal = (a: Uint8Array, b: Uint8Array) =>
+    a.length === b.length && a.every((byte, i) => byte === b[i]);
 
-/** Whether `entry` carries exactly these public keys at this version. */
+/**
+ * Whether `entry` carries exactly these public keys at this version. Keys derived
+ * from an account key carry both signing forms (`hybridSignPublicKey`): the entry
+ * may hold either, the Ed25519 one until the account's first rotation.
+ */
 export function entryMatches(
     entry: VerifiedEntry | undefined,
     akVersion: number | null,
-    keys: { signPublicKey: Uint8Array; hpkePublicKey: Uint8Array }
+    keys: { signPublicKey: Uint8Array; hpkePublicKey: Uint8Array; hybridSignPublicKey?: Uint8Array }
 ): boolean {
     if (!entry || (akVersion !== null && entry.akVersion !== akVersion)) return false;
-    return equal(entry.signPublicKey, keys.signPublicKey) && equal(entry.hpkePublicKey, keys.hpkePublicKey);
+    const signing =
+        equal(entry.signPublicKey, keys.signPublicKey) ||
+        (keys.hybridSignPublicKey !== undefined &&
+            equal(entry.signPublicKey, keys.hybridSignPublicKey));
+    return signing && equal(entry.hpkePublicKey, keys.hpkePublicKey);
 }
 
 /**
@@ -310,7 +381,11 @@ export async function vouchedAccounts(
     refetch?: (userIds: string[]) => Promise<ReadonlyArray<ServedKey> | null>
 ): Promise<Set<string> | null> {
     if (!served.length) return new Set();
-    const check = await askLog(ownId, { op: "proofs", channelId, userIds: served.map((s) => s.userId) });
+    const check = await askLog(ownId, {
+        op: "proofs",
+        channelId,
+        userIds: served.map((s) => s.userId)
+    });
     if (check.kind === "unavailable") return null;
     if (check.kind === "failed") return new Set();
     const byUser = new Map(check.entries.map((e) => [e.userId, e]));
@@ -332,7 +407,14 @@ export async function vouchedAccounts(
     const latest = new Map(again.entries.map((e) => [e.userId, e]));
     const freshByUser = new Map(fresh.map((key) => [key.userId, key]));
     // A key no longer served (they left, or removed it) is not a contradiction; one still served and still different is.
-    if (differing.some((userId) => freshByUser.has(userId) && !servedMatches(latest.get(userId), freshByUser.get(userId)!))) report(ownId, "inclusion");
+    if (
+        differing.some(
+            (userId) =>
+                freshByUser.has(userId) &&
+                !servedMatches(latest.get(userId), freshByUser.get(userId)!)
+        )
+    )
+        report(ownId, "inclusion");
     return vouched;
 }
 
@@ -350,13 +432,22 @@ export async function vouchedCustodians(
     custodians: ReadonlyArray<{ userId: string; akVersion: number; hpkePublicKey: Uint8Array }>
 ): Promise<boolean> {
     if (!custodians.length) return false;
-    const check = await askLog(ownId, { op: "proofs", recovery: true, userIds: custodians.map((c) => c.userId) });
+    const check = await askLog(ownId, {
+        op: "proofs",
+        recovery: true,
+        userIds: custodians.map((c) => c.userId)
+    });
     if (check.kind !== "verified") return false;
     const byUser = new Map(check.entries.map((e) => [e.userId, e]));
     let vouched = true;
     for (const custodian of custodians) {
         const entry = byUser.get(custodian.userId);
-        if (entry && entry.akVersion === custodian.akVersion && equal(entry.hpkePublicKey, custodian.hpkePublicKey)) continue;
+        if (
+            entry &&
+            entry.akVersion === custodian.akVersion &&
+            equal(entry.hpkePublicKey, custodian.hpkePublicKey)
+        )
+            continue;
         vouched = false;
         if (entry && entry.akVersion === custodian.akVersion) report(ownId, "inclusion");
     }
@@ -377,12 +468,21 @@ export async function vouchedRecoveryAccounts(
     const vouched = new Set<string>();
     for (let at = 0; at < keys.length; at += 100) {
         const page = keys.slice(at, at + 100);
-        const check = await askLog(ownId, { op: "proofs", recovery: true, userIds: page.map((k) => k.userId) });
+        const check = await askLog(ownId, {
+            op: "proofs",
+            recovery: true,
+            userIds: page.map((k) => k.userId)
+        });
         if (check.kind !== "verified") continue;
         const byUser = new Map(check.entries.map((e) => [e.userId, e]));
         for (const key of page) {
             const entry = byUser.get(key.userId);
-            if (entry && entry.akVersion === key.akVersion && equal(entry.hpkePublicKey, key.hpkePublicKey)) vouched.add(key.userId);
+            if (
+                entry &&
+                entry.akVersion === key.akVersion &&
+                equal(entry.hpkePublicKey, key.hpkePublicKey)
+            )
+                vouched.add(key.userId);
             else if (entry && entry.akVersion === key.akVersion) report(ownId, "inclusion");
         }
     }
@@ -397,7 +497,11 @@ export interface ServedKey {
 }
 
 function servedMatches(entry: VerifiedEntry | undefined, key: ServedKey): boolean {
-    return !!entry && equal(entry.hpkePublicKey, key.hpkePublicKey) && (!key.signPublicKey || equal(entry.signPublicKey, key.signPublicKey));
+    return (
+        !!entry &&
+        equal(entry.hpkePublicKey, key.hpkePublicKey) &&
+        (!key.signPublicKey || equal(entry.signPublicKey, key.signPublicKey))
+    );
 }
 
 /**
@@ -408,12 +512,19 @@ function servedMatches(entry: VerifiedEntry | undefined, key: ServedKey): boolea
  */
 export async function foreignOwnEntries(
     ownId: string,
-    held: { akVersion: number; signPublicKey: Uint8Array; hpkePublicKey: Uint8Array }
+    held: {
+        akVersion: number;
+        signPublicKey: Uint8Array;
+        hpkePublicKey: Uint8Array;
+        hybridSignPublicKey?: Uint8Array;
+    }
 ): Promise<VerifiedEntry[] | null> {
     const check = await askLog(ownId, { op: "own" });
     if (check.kind !== "verified") return null;
     // Older versions are the account's own history (rotation); the current one and anything newer must be this key.
     return check.entries.filter(
-        (entry) => entry.userId !== ownId || (entry.akVersion >= held.akVersion && !entryMatches(entry, held.akVersion, held))
+        (entry) =>
+            entry.userId !== ownId ||
+            (entry.akVersion >= held.akVersion && !entryMatches(entry, held.akVersion, held))
     );
 }

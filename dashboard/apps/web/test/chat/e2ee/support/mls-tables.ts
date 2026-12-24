@@ -162,6 +162,8 @@ export function memoryPrisma(state: MemoryTablesState) {
         // the same for two commits): run on the live tables, put the copy back
         // on a throw.
         // The array form takes operations that already ran (these are eager): it only waits for them.
+        // Advisory locks: the stand-in's transactions already run one at a time.
+        $executeRaw: async () => 0,
         $transaction: (fn: ((tx: unknown) => Promise<unknown>) | Promise<unknown>[]) => {
             if (Array.isArray(fn)) return Promise.all(fn);
             const run = queue.then(async () => {

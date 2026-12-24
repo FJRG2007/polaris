@@ -18,6 +18,11 @@
  */
 
 import * as qr from "@polaris/chat-crypto/qr-approval";
+import {
+    signAsAccount,
+    signingKeyFormat,
+    verifyAsAccount
+} from "@polaris/chat-crypto/hybrid-signature";
 import { fromText, toText } from "@/lib/chat/e2ee/base64url";
 import type { KeysBody } from "@/lib/chat/e2ee/schemas";
 import * as account from "@polaris/chat-crypto/account-key";
@@ -68,7 +73,11 @@ export interface KeyState {
         readonly signPublicKey: string;
         readonly hpkePublicKey: string;
         readonly hasPasswordLock: boolean;
-        readonly passkeyLocks: ReadonlyArray<{ lockId: string; akVersion: number; envelope: string }>;
+        readonly passkeyLocks: ReadonlyArray<{
+            lockId: string;
+            akVersion: number;
+            envelope: string;
+        }>;
     } | null;
     readonly adopted: boolean;
     /** Absent from a host that predates the password flows over OPAQUE. */
@@ -78,6 +87,7 @@ export interface KeyState {
 export interface HeldKey {
     readonly accountKey: Uint8Array;
     readonly akVersion: number;
+    readonly published?: deviceLock.PublishedFormat;
 }
 
 /** One replaced generation as `/api/e2ee/keys` answers `generations`. */
@@ -100,8 +110,15 @@ export interface ServedDriveGeneration {
     readonly sealedUnderNext: string;
 }
 
-export async function servedGenerations(): Promise<{ account: ServedGeneration[]; drive: ServedDriveGeneration[] } | null> {
-    return (await post<{ account: ServedGeneration[]; drive: ServedDriveGeneration[] }>({ op: "generations" })).data;
+export async function servedGenerations(): Promise<{
+    account: ServedGeneration[];
+    drive: ServedDriveGeneration[];
+} | null> {
+    return (
+        await post<{ account: ServedGeneration[]; drive: ServedDriveGeneration[] }>({
+            op: "generations"
+        })
+    ).data;
 }
 
 /**
@@ -110,7 +127,11 @@ export async function servedGenerations(): Promise<{ account: ServedGeneration[]
  * the ones the server lists for it, ends the walk: what is returned is only
  * what the chain proves. The caller zeroes every `accountKey`.
  */
-export async function previousAccountKeys(userId: string, held: HeldKey, served?: ServedGeneration[]): Promise<HeldKey[]> {
+export async function previousAccountKeys(
+    userId: string,
+    held: HeldKey,
+    served?: ServedGeneration[]
+): Promise<HeldKey[]> {
     if (held.akVersion <= FIRST_VERSION) return [];
     const rows = served ?? (await servedGenerations())?.account ?? [];
     const found: HeldKey[] = [];
@@ -119,9 +140,19 @@ export async function previousAccountKeys(userId: string, held: HeldKey, served?
         const row = rows.find((entry) => entry.akVersion === version);
         if (!row) break;
         try {
-            const accountKey = await generations.openPreviousGeneration(next.accountKey, fromText(row.sealedUnderNext), userId, version);
+            const accountKey = await generations.openPreviousGeneration(
+                next.accountKey,
+                fromText(row.sealedUnderNext),
+                userId,
+                version
+            );
             const keys = await account.accountPublicKeys(accountKey);
-            if (!account.samePublicKeys(keys, { signPublicKey: fromText(row.signPublicKey), hpkePublicKey: fromText(row.hpkePublicKey) })) {
+            if (
+                !account.samePublicKeys(keys, {
+                    signPublicKey: fromText(row.signPublicKey),
+                    hpkePublicKey: fromText(row.hpkePublicKey)
+                })
+            ) {
                 accountKey.fill(0);
                 break;
             }
@@ -140,13 +171,29 @@ export async function previousAccountKeys(userId: string, held: HeldKey, served?
  * holds. A browser left on an older generation by a rotation on another device
  * tells that from a key somebody substituted.
  */
-async function signedSuccessors(state: KeyState, held: { akVersion: number; signPublicKey: Uint8Array }): Promise<Map<number, account.AccountPublicKeys>> {
+async function signedSuccessors(
+    state: KeyState,
+    held: {
+        akVersion: number;
+        signPublicKey: Uint8Array;
+        hybridSignPublicKey?: Uint8Array;
+        published?: deviceLock.PublishedFormat;
+    }
+): Promise<Map<number, account.AccountPublicKeys>> {
     const proved = new Map<number, account.AccountPublicKeys>();
     const current = publishedOf(state);
     const currentVersion = state.accountKey?.akVersion ?? 0;
     if (!current || currentVersion <= held.akVersion) return proved;
     const rows = (await servedGenerations())?.account ?? [];
-    let signer = held.signPublicKey;
+    // The first hand-over is checked in the format the held generation was published in: one
+    // published hybrid is proved by both signatures only, never by the Ed25519 half alone. A
+    // record with no note predates hybrid keys, or never saw its generation published.
+    let signers =
+        held.published === "ed25519" || !held.hybridSignPublicKey
+            ? [held.signPublicKey]
+            : held.published === "hybrid"
+              ? [held.hybridSignPublicKey]
+              : [held.signPublicKey, held.hybridSignPublicKey];
     for (let version = held.akVersion; version < currentVersion; version++) {
         const row = rows.find((entry) => entry.akVersion === version);
         const nextRow = rows.find((entry) => entry.akVersion === version + 1);
@@ -154,18 +201,38 @@ async function signedSuccessors(state: KeyState, held: { akVersion: number; sign
             version + 1 === currentVersion
                 ? current
                 : nextRow
-                  ? { signPublicKey: fromText(nextRow.signPublicKey), hpkePublicKey: fromText(nextRow.hpkePublicKey) }
+                  ? {
+                        signPublicKey: fromText(nextRow.signPublicKey),
+                        hpkePublicKey: fromText(nextRow.hpkePublicKey)
+                    }
                   : null;
         if (!row || !next) break;
-        const statement = generations.rotationStatement({ userId: state.userId, fromVersion: version, toVersion: version + 1, next });
-        const key = await crypto.subtle.importKey("raw", new Uint8Array(signer), { name: "Ed25519" }, false, ["verify"]);
-        if (!(await crypto.subtle.verify({ name: "Ed25519" }, key, new Uint8Array(fromText(row.handoverSignature)), new Uint8Array(statement)))) break;
+        const statement = generations.rotationStatement({
+            userId: state.userId,
+            fromVersion: version,
+            toVersion: version + 1,
+            next
+        });
+        const signature = fromText(row.handoverSignature);
+        let signed = false;
+        for (const signer of signers) {
+            if (
+                await verifyAsAccount(
+                    new Uint8Array(signer),
+                    new Uint8Array(statement),
+                    new Uint8Array(signature)
+                )
+            ) {
+                signed = true;
+                break;
+            }
+        }
+        if (!signed) break;
         proved.set(version + 1, next);
-        signer = next.signPublicKey;
+        signers = [next.signPublicKey];
     }
     return proved;
 }
-
 
 async function post<T>(body: KeysBody): Promise<{ status: number; data: T | null }> {
     try {
@@ -175,7 +242,10 @@ async function post<T>(body: KeysBody): Promise<{ status: number; data: T | null
             credentials: "same-origin",
             body: JSON.stringify(body)
         });
-        return { status: response.status, data: response.ok ? ((await response.json()) as T) : null };
+        return {
+            status: response.status,
+            data: response.ok ? ((await response.json()) as T) : null
+        };
     } catch {
         return { status: 0, data: null };
     }
@@ -215,9 +285,20 @@ export function publishedKeyVerifier(): account.AccountKeyVerifier {
             const state = await keyState();
             const published = state ? publishedOf(state) : null;
             if (!state || !published || state.userId !== userId) return false;
-            if (state.accountKey?.akVersion !== akVersion || !account.samePublicKeys(published, keys)) return false;
+            if (
+                state.accountKey?.akVersion !== akVersion ||
+                !account.samePublicKeys(published, keys)
+            )
+                return false;
             const logged = await keyLog.askLog(userId, { op: "proofs", userIds: [userId] });
-            return logged.kind === "verified" && keyLog.entryMatches(logged.entries.find((e) => e.userId === userId), akVersion, keys);
+            return (
+                logged.kind === "verified" &&
+                keyLog.entryMatches(
+                    logged.entries.find((e) => e.userId === userId),
+                    akVersion,
+                    keys
+                )
+            );
         }
     };
 }
@@ -229,7 +310,10 @@ export function publishedKeyVerifier(): account.AccountKeyVerifier {
  * when all is well, null when there is nothing to compare with (no copy on
  * this browser) or the log could not be asked.
  */
-export async function ownKeyAlarm(): Promise<{ ownId: string; foreign: ReadonlyArray<keyLog.VerifiedEntry> } | null> {
+export async function ownKeyAlarm(): Promise<{
+    ownId: string;
+    foreign: ReadonlyArray<keyLog.VerifiedEntry>;
+} | null> {
     const state = await keyState();
     if (!state?.accountKey) return null;
     let held: HeldKey | null = null;
@@ -239,12 +323,23 @@ export async function ownKeyAlarm(): Promise<{ ownId: string; foreign: ReadonlyA
         held = await deviceLock.openDeviceLock(deviceStore(), state.userId);
         if (!held) return null;
         const mine = await account.accountPublicKeys(held.accountKey);
-        const foreign = await keyLog.foreignOwnEntries(state.userId, { akVersion: held.akVersion, ...mine });
+        const foreign = await keyLog.foreignOwnEntries(state.userId, {
+            akVersion: held.akVersion,
+            ...mine
+        });
         if (!foreign) return null;
         // A newer generation this browser's own key signed over to is a rotation, not a substitute.
-        const successors = foreign.length ? await signedSuccessors(state, { akVersion: held.akVersion, signPublicKey: mine.signPublicKey }) : new Map();
+        const successors = foreign.length
+            ? await signedSuccessors(state, {
+                  akVersion: held.akVersion,
+                  signPublicKey: mine.signPublicKey,
+                  hybridSignPublicKey: mine.hybridSignPublicKey,
+                  published: held.published
+              })
+            : new Map();
         const unexplained = foreign.filter((entry) => {
-            const signed = entry.userId === state.userId ? successors.get(entry.akVersion) : undefined;
+            const signed =
+                entry.userId === state.userId ? successors.get(entry.akVersion) : undefined;
             return !signed || !keyLog.entryMatches(entry, entry.akVersion, signed);
         });
         return { ownId: state.userId, foreign: unexplained };
@@ -258,7 +353,12 @@ export async function ownKeyAlarm(): Promise<{ ownId: string; foreign: ReadonlyA
 /** A conversation's safety number with one other person, or why there is none. */
 export type PairSafety =
     /** `ownId` and `peerFingerprint` are what the browser's key memory (`peer-keys.ts`) is keyed on. */
-    | { readonly kind: "ready"; readonly digits: string; readonly ownId: string; readonly peerFingerprint: string }
+    | {
+          readonly kind: "ready";
+          readonly digits: string;
+          readonly ownId: string;
+          readonly peerFingerprint: string;
+      }
     /** The other person has no account key yet: nothing has been sealed to them. */
     | { readonly kind: "no-key" }
     /** The key the server handed out is not the one its own key log vouches for. */
@@ -284,7 +384,10 @@ export function troubleOf(status: number | undefined): SafetyTrouble {
     return "failed";
 }
 
-const unavailable = (status?: number): PairSafety => ({ kind: "unavailable", reason: troubleOf(status) });
+const unavailable = (status?: number): PairSafety => ({
+    kind: "unavailable",
+    reason: troubleOf(status)
+});
 
 /**
  * The safety number (design 4.6) between this account and `peerId`, from the
@@ -308,11 +411,24 @@ export async function pairSafetyNumber(channelId: string, peerId: string): Promi
             const theirs = served.pair;
             if (!theirs) return unavailable(served.status);
             if (theirs === "none") return { kind: "no-key" };
-            const peerKeysBytes = { signPublicKey: fromText(theirs.signPublicKey), hpkePublicKey: fromText(theirs.hpkePublicKey) };
-            const logged = await keyLog.askLog(state.userId, { op: "proofs", channelId, userIds: [peerId] });
+            const peerKeysBytes = {
+                signPublicKey: fromText(theirs.signPublicKey),
+                hpkePublicKey: fromText(theirs.hpkePublicKey)
+            };
+            const logged = await keyLog.askLog(state.userId, {
+                op: "proofs",
+                channelId,
+                userIds: [peerId]
+            });
             if (logged.kind === "unavailable") return unavailable(logged.status);
             if (logged.kind === "failed") return { kind: "unlogged" };
-            if (!keyLog.entryMatches(logged.entries.find((e) => e.userId === peerId), null, peerKeysBytes)) {
+            if (
+                !keyLog.entryMatches(
+                    logged.entries.find((e) => e.userId === peerId),
+                    null,
+                    peerKeysBytes
+                )
+            ) {
                 if (attempt === 0) continue;
                 return { kind: "unlogged" };
             }
@@ -352,9 +468,17 @@ async function readyPair(
     theirs: { signPublicKey: string; hpkePublicKey: string },
     peerKeysBytes: { signPublicKey: Uint8Array; hpkePublicKey: Uint8Array }
 ): Promise<PairSafety> {
-    const digits = await safety.safetyNumber({ userId: ownId, keys: mine }, { userId: peerId, keys: peerKeysBytes });
-    const peerFingerprint = await peerKeys.keyFingerprint(theirs.signPublicKey, theirs.hpkePublicKey);
-    peerKeys.updateBook(ownId, (book) => peerKeys.observePeer(book, peerId, peerFingerprint, Date.now()));
+    const digits = await safety.safetyNumber(
+        { userId: ownId, keys: mine },
+        { userId: peerId, keys: peerKeysBytes }
+    );
+    const peerFingerprint = await peerKeys.keyFingerprint(
+        theirs.signPublicKey,
+        theirs.hpkePublicKey
+    );
+    peerKeys.updateBook(ownId, (book) =>
+        peerKeys.observePeer(book, peerId, peerFingerprint, Date.now())
+    );
     return { kind: "ready", digits, ownId, peerFingerprint };
 }
 
@@ -373,7 +497,11 @@ export function deviceStore(): deviceLock.DeviceLockStore {
  * device to seal and open history keys with; null when this browser holds no
  * copy of the account's published key. The key itself is not kept.
  */
-export async function deviceAccountHpke(): Promise<{ hpkePublicKey: Uint8Array; hpkePrivateKey: CryptoKey; previousPrivateKeys: CryptoKey[] } | null> {
+export async function deviceAccountHpke(): Promise<{
+    hpkePublicKey: Uint8Array;
+    hpkePrivateKey: CryptoKey;
+    previousPrivateKeys: CryptoKey[];
+} | null> {
     const state = await keyState();
     const held = state ? await fromDevice(state) : null;
     if (!state || !held) return null;
@@ -383,9 +511,15 @@ export async function deviceAccountHpke(): Promise<{ hpkePublicKey: Uint8Array; 
         const [published, pair, older] = await Promise.all([
             account.accountPublicKeys(held.accountKey),
             account.accountHpkeKeyPair(held.accountKey),
-            Promise.all(previous.map((generation) => account.accountHpkeKeyPair(generation.accountKey)))
+            Promise.all(
+                previous.map((generation) => account.accountHpkeKeyPair(generation.accountKey))
+            )
         ]);
-        return { hpkePublicKey: published.hpkePublicKey, hpkePrivateKey: pair.privateKey, previousPrivateKeys: older.map((entry) => entry.privateKey) };
+        return {
+            hpkePublicKey: published.hpkePublicKey,
+            hpkePrivateKey: pair.privateKey,
+            previousPrivateKeys: older.map((entry) => entry.privateKey)
+        };
     } finally {
         held.accountKey.fill(0);
         for (const generation of previous) generation.accountKey.fill(0);
@@ -397,21 +531,46 @@ export async function deviceAccountHpke(): Promise<{ hpkePublicKey: Uint8Array; 
  * (a space's moderation rules, `space-moderation-client.ts`); null when this
  * browser holds no copy of the published key. The key itself is not kept.
  */
-export async function signWithAccountKey(bytes: Uint8Array): Promise<{ userId: string; akVersion: number; signature: Uint8Array } | null> {
+export async function signWithAccountKey(
+    bytes: Uint8Array
+): Promise<{ userId: string; akVersion: number; signature: Uint8Array } | null> {
     const state = await keyState();
     const held = state ? await fromDevice(state) : null;
     if (!state || !held) return null;
     try {
-        const { privateKey } = await account.accountSigningKeyPair(held.accountKey);
-        const signature = new Uint8Array(await crypto.subtle.sign({ name: "Ed25519" }, privateKey, new Uint8Array(bytes)));
+        // Hybrid once the account's published key for this generation is (a rotation made it so).
+        const signature = await signAsAccount(
+            held.accountKey,
+            new Uint8Array(bytes),
+            state.accountKey ? fromText(state.accountKey.signPublicKey) : undefined
+        );
         return { userId: state.userId, akVersion: held.akVersion, signature };
     } finally {
         held.accountKey.fill(0);
     }
 }
 
-async function keepOnDevice(userId: string, held: HeldKey): Promise<void> {
-    await deviceLock.createDeviceLock(deviceStore(), userId, held.accountKey, held.akVersion);
+/** The format the server publishes `held`'s generation in now; undefined once it is not the current one. */
+function publishedFormat(
+    state: KeyState | null,
+    held: HeldKey
+): deviceLock.PublishedFormat | undefined {
+    if (!state?.accountKey || state.accountKey.akVersion !== held.akVersion) return undefined;
+    return signingKeyFormat(fromText(state.accountKey.signPublicKey)) ?? undefined;
+}
+
+async function keepOnDevice(
+    userId: string,
+    held: HeldKey,
+    state: KeyState | null
+): Promise<void> {
+    await deviceLock.createDeviceLock(
+        deviceStore(),
+        userId,
+        held.accountKey,
+        held.akVersion,
+        publishedFormat(state, held) ?? held.published
+    );
     for (const listener of keptListeners) listener(userId);
 }
 
@@ -471,13 +630,24 @@ export const releasedKeySlot = (userId: string) => `${userId}/password`;
  * envelope with this login's lock key, which stays in memory; nothing goes over
  * the network. Never throws.
  */
-export async function keepReleasedKey(userId: string, lockKey: CryptoKey, lock: ReleasedLock): Promise<boolean> {
+export async function keepReleasedKey(
+    userId: string,
+    lockKey: CryptoKey,
+    lock: ReleasedLock
+): Promise<boolean> {
     let accountKey: Uint8Array | null = null;
     try {
         const envelope = fromText(lock.envelope);
         if (envelope.length !== LOCK_ENVELOPE_BYTES) return false;
-        accountKey = await (await openPasswordLock()).openWithPassword(envelope, lockKey, userId, lock.akVersion);
-        await deviceLock.createDeviceLock(deviceStore(), releasedKeySlot(userId), accountKey, lock.akVersion);
+        accountKey = await (
+            await openPasswordLock()
+        ).openWithPassword(envelope, lockKey, userId, lock.akVersion);
+        await deviceLock.createDeviceLock(
+            deviceStore(),
+            releasedKeySlot(userId),
+            accountKey,
+            lock.akVersion
+        );
         return true;
     } catch {
         return false;
@@ -491,7 +661,11 @@ export async function keepReleasedKey(userId: string, lockKey: CryptoKey, lock: 
  * published key. `dropStale` forgets a kept key that is not, for a slot whose
  * key can never become the published one later.
  */
-async function promoteSlot(state: KeyState, slot: string, dropStale = false): Promise<HeldKey | null> {
+async function promoteSlot(
+    state: KeyState,
+    slot: string,
+    dropStale = false
+): Promise<HeldKey | null> {
     const store = deviceStore();
     const next = await deviceLock.openDeviceLock(store, slot).catch(() => null);
     if (!next) return null;
@@ -500,7 +674,7 @@ async function promoteSlot(state: KeyState, slot: string, dropStale = false): Pr
         if (dropStale) await deviceLock.forgetDeviceLock(store, slot).catch(() => undefined);
         return null;
     }
-    await keepOnDevice(state.userId, next);
+    await keepOnDevice(state.userId, next, state);
     await deviceLock.forgetDeviceLock(store, slot).catch(() => undefined);
     return next;
 }
@@ -510,10 +684,14 @@ async function promoteSlot(state: KeyState, slot: string, dropStale = false): Pr
  * only when it is the key the account published and logged, exactly the check
  * the QR hand-over makes. The caller zeroes `accountKey`.
  */
-export async function adoptRecoveredKey(userId: string, accountKey: Uint8Array, akVersion: number): Promise<boolean> {
+export async function adoptRecoveredKey(
+    userId: string,
+    accountKey: Uint8Array,
+    akVersion: number
+): Promise<boolean> {
     const keys = await account.accountPublicKeys(accountKey);
     if (!(await publishedKeyVerifier().verify(userId, akVersion, keys))) return false;
-    await keepOnDevice(userId, { accountKey, akVersion });
+    await keepOnDevice(userId, { accountKey, akVersion }, await keyState());
     return true;
 }
 
@@ -521,7 +699,15 @@ export async function adoptRecoveredKey(userId: string, accountKey: Uint8Array, 
 async function fromDevice(state: KeyState): Promise<HeldKey | null> {
     try {
         const held = await deviceLock.openDeviceLock(deviceStore(), state.userId);
-        if (held && (await isPublished(state, held))) return held;
+        if (held && (await isPublished(state, held))) {
+            // Noted while it is current: after a rotation elsewhere the server's word on it is not taken.
+            const format = publishedFormat(state, held);
+            if (format && format !== held.published)
+                await deviceStore()
+                    .note?.(state.userId, held.akVersion, format)
+                    .catch(() => undefined);
+            return held;
+        }
         held?.accountKey.fill(0);
         // A rotation from this browser that committed before it could swap its lock.
         if (held && state.accountKey && state.accountKey.akVersion > held.akVersion) {
@@ -568,7 +754,8 @@ async function createFirstKey(userId: string): Promise<HeldKey | null> {
     accountKey.fill(0);
     // Refused because another sign-in published first: this key is never the account's.
     // Any other failure leaves it, in case the publish went through after all.
-    if (created.status === 409) await deviceLock.forgetDeviceLock(store, slot).catch(() => undefined);
+    if (created.status === 409)
+        await deviceLock.forgetDeviceLock(store, slot).catch(() => undefined);
     return null;
 }
 
@@ -578,8 +765,11 @@ async function reachableKey(state: KeyState): Promise<HeldKey | null> {
     if (!state.accountKey) {
         const created = await createFirstKey(state.userId);
         if (created) {
-            await keepOnDevice(state.userId, created);
-            await deviceLock.forgetDeviceLock(deviceStore(), firstKeySlot(state.userId)).catch(() => undefined);
+            // Published by `createFirstKey` as every first key is: Ed25519.
+            await keepOnDevice(state.userId, { ...created, published: "ed25519" }, state);
+            await deviceLock
+                .forgetDeviceLock(deviceStore(), firstKeySlot(state.userId))
+                .catch(() => undefined);
         }
         return created;
     }
@@ -591,13 +781,17 @@ async function reachableKey(state: KeyState): Promise<HeldKey | null> {
  * passkey's lock, or seal that lock when it does not exist yet (creating `AK`
  * first when the account has none). A passkey without PRF never gets here.
  */
-export async function settleAfterPasskey(credentialId: string, prfOutput: Uint8Array): Promise<boolean> {
+export async function settleAfterPasskey(
+    credentialId: string,
+    prfOutput: Uint8Array
+): Promise<boolean> {
     let held: HeldKey | null = null;
     try {
         const state = await keyState();
         if (!state) return false;
         const lock = state.accountKey?.passkeyLocks.find(
-            (entry) => entry.lockId === credentialId && entry.akVersion === state.accountKey?.akVersion
+            (entry) =>
+                entry.lockId === credentialId && entry.akVersion === state.accountKey?.akVersion
         );
         if (lock) {
             const envelope = fromText(lock.envelope);
@@ -611,7 +805,7 @@ export async function settleAfterPasskey(credentialId: string, prfOutput: Uint8A
             );
             held = { accountKey, akVersion: lock.akVersion };
             if (!(await isPublished(state, held))) return false;
-            await keepOnDevice(state.userId, held);
+            await keepOnDevice(state.userId, held, state);
             return true;
         }
         held = await reachableKey(state);
@@ -663,9 +857,11 @@ export async function settleAfterPassword(
             const opened = await openReleased(state, released.lockKey, released.lock);
             if (opened) {
                 held = opened;
-                await keepOnDevice(state.userId, opened);
+                await keepOnDevice(state.userId, opened, state);
                 // Kept: the copy the sign-in put aside for a page that moved on is not needed.
-                await deviceLock.forgetDeviceLock(deviceStore(), releasedKeySlot(state.userId)).catch(() => undefined);
+                await deviceLock
+                    .forgetDeviceLock(deviceStore(), releasedKeySlot(state.userId))
+                    .catch(() => undefined);
                 return true;
             }
         }
@@ -676,7 +872,7 @@ export async function settleAfterPassword(
             const opened = await openWithUnlock(password, state);
             if (opened) {
                 held = opened;
-                await keepOnDevice(state.userId, opened);
+                await keepOnDevice(state.userId, opened, state);
                 return true;
             }
         }
@@ -719,11 +915,17 @@ async function openWithUnlock(password: string, state: KeyState): Promise<HeldKe
     return openReleased(state, finished.lockKey, done.data.passwordLock);
 }
 
-async function openReleased(state: KeyState, lockKey: CryptoKey, lock: ReleasedLock): Promise<HeldKey | null> {
+async function openReleased(
+    state: KeyState,
+    lockKey: CryptoKey,
+    lock: ReleasedLock
+): Promise<HeldKey | null> {
     try {
         const envelope = fromText(lock.envelope);
         if (envelope.length !== LOCK_ENVELOPE_BYTES) return null;
-        const accountKey = await (await openPasswordLock()).openWithPassword(envelope, lockKey, state.userId, lock.akVersion);
+        const accountKey = await (
+            await openPasswordLock()
+        ).openWithPassword(envelope, lockKey, state.userId, lock.akVersion);
         const held = { accountKey, akVersion: lock.akVersion };
         if (await isPublished(state, held)) return held;
         accountKey.fill(0);
@@ -757,12 +959,9 @@ export async function sealPasswordLock(password: string, held: HeldKey): Promise
         userId: step.data.userId,
         ksfVersion: step.data.ksfVersion
     });
-    const envelope = await (await openPasswordLock()).sealWithPassword(
-        held.accountKey,
-        finished.lockKey,
-        step.data.userId,
-        held.akVersion
-    );
+    const envelope = await (
+        await openPasswordLock()
+    ).sealWithPassword(held.accountKey, finished.lockKey, step.data.userId, held.akVersion);
     const done = await post<{ passwordLock: ReleasedLock | null }>({
         op: "unlock-finish",
         loginId: step.data.loginId,
@@ -775,7 +974,8 @@ export async function sealPasswordLock(password: string, held: HeldKey): Promise
 /** How an unlock asked for on a chat screen ended. */
 export type UnlockResult = "unlocked" | "wrong" | "cancelled" | "unavailable" | "failed";
 
-const passwordRejected = (caught: unknown): boolean => caught instanceof Error && caught.name === "PasswordRejectedError";
+const passwordRejected = (caught: unknown): boolean =>
+    caught instanceof Error && caught.name === "PasswordRejectedError";
 
 /**
  * Open the account key on this signed-in browser with the account's password,
@@ -793,7 +993,7 @@ export async function unlockWithPassword(password: string): Promise<UnlockResult
         if (!state.accountKey.hasPasswordLock) return "unavailable";
         held = await openWithUnlock(password, state);
         if (!held) return "failed";
-        await keepOnDevice(state.userId, held);
+        await keepOnDevice(state.userId, held, state);
         return "unlocked";
     } catch (caught) {
         return passwordRejected(caught) ? "wrong" : "failed";
@@ -812,19 +1012,26 @@ export async function unlockWithPasskey(): Promise<UnlockResult> {
     try {
         const state = await keyState();
         const version = state?.accountKey?.akVersion;
-        const ids = (state?.accountKey?.passkeyLocks ?? []).filter((lock) => lock.akVersion === version).map((lock) => lock.lockId);
+        const ids = (state?.accountKey?.passkeyLocks ?? [])
+            .filter((lock) => lock.akVersion === version)
+            .map((lock) => lock.lockId);
         if (!state || !ids.length) return "unavailable";
-        if (typeof navigator === "undefined" || typeof navigator.credentials?.get !== "function") return "unavailable";
+        if (typeof navigator === "undefined" || typeof navigator.credentials?.get !== "function")
+            return "unavailable";
         let assertion: Credential | null;
         try {
             assertion = await navigator.credentials.get({
                 publicKey: {
                     challenge: globalThis.crypto.getRandomValues(new Uint8Array(32)),
                     rpId: window.location.hostname,
-                    allowCredentials: ids.map((id) => ({ type: "public-key" as const, id: new Uint8Array(fromText(id)) })),
+                    allowCredentials: ids.map((id) => ({
+                        type: "public-key" as const,
+                        id: new Uint8Array(fromText(id))
+                    })),
                     userVerification: "required",
                     timeout: 120_000,
-                    extensions: (await passkeyLock.prfExtension()) as AuthenticationExtensionsClientInputs
+                    extensions:
+                        (await passkeyLock.prfExtension()) as AuthenticationExtensionsClientInputs
                 }
             });
         } catch (caught) {
@@ -835,7 +1042,9 @@ export async function unlockWithPasskey(): Promise<UnlockResult> {
         const key = assertion as PublicKeyCredential;
         const output = passkeyLock.prfOutputOf(key.getClientExtensionResults());
         if (!output) return "unavailable";
-        return (await settleAfterPasskey(toText(new Uint8Array(key.rawId)), output)) ? "unlocked" : "failed";
+        return (await settleAfterPasskey(toText(new Uint8Array(key.rawId)), output))
+            ? "unlocked"
+            : "failed";
     } catch {
         return "failed";
     }
@@ -879,7 +1088,11 @@ export async function offerLink(url: string, flowId: string, offer: qr.QrOffer):
 /** The new browser, once approved: open, verify and keep what was sealed for it. */
 export async function acceptKeyDelivery(
     offer: qr.QrOffer,
-    delivery: { userId: string; flowId: string; transfer: Parameters<typeof qr.decodeQrApproval>[0] }
+    delivery: {
+        userId: string;
+        flowId: string;
+        transfer: Parameters<typeof qr.decodeQrApproval>[0];
+    }
 ): Promise<boolean> {
     let held: HeldKey | null = null;
     try {
@@ -890,7 +1103,7 @@ export async function acceptKeyDelivery(
             approval: qr.decodeQrApproval(delivery.transfer),
             verifier: publishedKeyVerifier()
         });
-        await keepOnDevice(delivery.userId, held);
+        await keepOnDevice(delivery.userId, held, await keyState());
         return true;
     } catch {
         return false;

@@ -7,7 +7,7 @@
  */
 
 import { useRouter } from "next/navigation";
-import { signOut } from "@/lib/auth-client";
+import { useSignOut } from "@/components/use-sign-out";
 import { withReturn } from "@/lib/safe-redirect";
 import { postLoginTarget } from "../login/post-login-target";
 import { Mail, MessageSquare, Smartphone } from "lucide-react";
@@ -67,6 +67,7 @@ export function StepUpView({
 }) {
     const router = useRouter();
     const t = useTranslations("auth");
+    const [signOut, signOutDialog] = useSignOut();
     const [picked, setMethod] = useState<TwoFactorMethod | null>(methods[0]?.method ?? null);
     // A method answered a moment ago drops off the list on refresh; the next one
     // owed takes its place rather than leaving a field for something already done.
@@ -156,7 +157,11 @@ export function StepUpView({
 
     async function leave() {
         setPending(true);
-        await signOut().catch(() => undefined);
+        const outcome = await signOut().catch(() => undefined);
+        if (outcome === false) {
+            setPending(false);
+            return;
+        }
         router.replace(withReturn("/oauth/login", postLoginTarget()));
     }
 
@@ -166,6 +171,7 @@ export function StepUpView({
 
     return (
         <main className="grid min-h-dvh grid-cols-[minmax(0,1fr)] place-items-center safe-p-4">
+            {signOutDialog}
             <Card className="w-full max-w-sm">
                 <CardHeader className="items-center text-center">
                     <PolarisMark className="mb-1" />
