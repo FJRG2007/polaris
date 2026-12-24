@@ -33,7 +33,8 @@
  * So does a full load that lands on another build. A tab still on the old one
  * after a server update gets the screens it goes to as full loads, to an
  * address that is not the one it left - which read as leaving, and took people
- * out of their calls (BUG-0027). So the note says which build wrote it.
+ * out of their calls (BUG-0027). So the note says which build wrote it, and it
+ * counts only for a load that follows at once: coming back later is returning.
  *
  * Kept in this tab's own storage, which is the exact lifetime wanted: a reload
  * keeps it, closing the tab throws it away, and another tab never sees it. It
@@ -67,7 +68,8 @@ const KEY = "polaris.call.resume";
  */
 const WINDOW_MS = 90_000;
 
-/** How soon a page back at the same address counts as the same page reloaded. */
+/** How soon a load counts as the page being replaced: back at the same address,
+ *  or on another build. */
 const SAME_PAGE_MS = 20_000;
 
 /** Who wrote the note: the update banner, asked to reload, or the page as it was
@@ -267,11 +269,17 @@ function cameBack(note: Partial<Note>): boolean {
     );
 }
 
-/** Whether this page is on another build than the one that wrote the note: the
- *  load between them was the update replacing the page. */
+/** Whether this page is on another build than the one that wrote the note, at
+ *  once: the load between them was the update replacing the page. */
 function updatedUnder(note: Partial<Note>): boolean {
     const build = documentBuildId();
-    return typeof note.build === "string" && build !== null && note.build !== build;
+    return (
+        typeof note.build === "string" &&
+        build !== null &&
+        note.build !== build &&
+        typeof note.at === "number" &&
+        Date.now() - note.at <= SAME_PAGE_MS
+    );
 }
 
 /** Whether this page was loaded by reloading itself. */

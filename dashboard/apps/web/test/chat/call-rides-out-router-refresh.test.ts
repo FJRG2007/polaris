@@ -18,9 +18,11 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 const checkForNewBuild = vi.fn(async () => false);
 /** What `/api/version` says: undefined while nothing answers. */
 let version: string | undefined;
+/** The probe itself, for the cases that need a slow or a real one. */
+let probe: ((signal?: AbortSignal | null) => Promise<string | null | undefined>) | null = null;
 vi.mock("@/lib/new-build", () => ({
     checkForNewBuild: (...args: unknown[]) => checkForNewBuild(...(args as [])),
-    fetchCurrentBuild: async () => version
+    fetchCurrentBuild: async (signal?: AbortSignal | null) => (probe ? probe(signal) : version)
 }));
 
 const OWN = "build-own";
@@ -76,9 +78,13 @@ beforeAll(async () => {
         [0],
         [1, `1:"$Sreact.fragment"\n0:{"P":null,"b":"${OWN}","p":"","c":["",""],"i":false}\n`]
     ];
-    window.fetch = (async (input: RequestInfo | URL) => {
+    window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
         seen.push(String(input));
-        return answer();
+        const signal = init?.signal;
+        return new Promise<Response>((resolve, reject) => {
+            signal?.addEventListener("abort", () => reject(signal.reason));
+            answer().then(resolve, reject);
+        });
     }) as typeof fetch;
     const { setAppBuildId } = await import("next/dist/client/app-build-id");
     setAppBuildId(OWN);
@@ -172,6 +178,7 @@ describe("going to another screen during a call", () => {
         release = holdReload();
         (await import("@/lib/keep-call")).setCallLive(true);
         version = undefined;
+        probe = null;
     });
 
     afterEach(async () => {
@@ -201,8 +208,55 @@ describe("going to another screen during a call", () => {
         version = OWN;
         answer = async () => new Response("<html></html>", { headers: { "content-type": "text/html" } });
         expect(loadsPage(await refresh("/status"))).toBe(true);
+        // Once more after the probe answered, and no further.
+        expect(seen).toHaveLength(2);
+    });
+
+    it("asks again once Polaris answers, before the router loads the page", async () => {
+        version = OWN;
+        answer = async () => {
+            if (seen.length === 1) throw new TypeError("Failed to fetch");
+            return flight(OWN);
+        };
+        expect(loadsPage(await refresh("/tasks"))).toBe(false);
+        expect(seen).toHaveLength(2);
+    });
+
+    it("rejects a navigation given up on while the probe is pending", async () => {
+        let answerProbe: (build: string) => void = () => undefined;
+        const asked = vi.fn();
+        probe = (signal) => {
+            asked(signal);
+            return new Promise((resolve) => (answerProbe = resolve));
+        };
+        answer = async () => new Response("Bad Gateway", { status: 502 });
+        const gone = new AbortController();
+        const sent = window.fetch(`${location.origin}/tasks`, {
+            headers: { rsc: "1" },
+            signal: gone.signal
+        });
+        const outcome = expect(sent).rejects.toMatchObject({ name: "AbortError" });
+        await vi.waitFor(() => expect(asked).toHaveBeenCalledWith(gone.signal));
+        gone.abort();
+        answerProbe(OWN);
+        await outcome;
         expect(seen).toHaveLength(1);
     });
+
+    it("gives up on a probe that never answers and tries the screen again", async () => {
+        probe = (await vi.importActual<typeof import("@/lib/new-build")>("@/lib/new-build"))
+            .fetchCurrentBuild;
+        let screens = 0;
+        answer = async () => {
+            // The probe: left hanging until its own deadline aborts it.
+            if (seen.at(-1) === "/api/version") return new Promise<Response>(() => undefined);
+            screens++;
+            if (screens === 1) return new Response("Bad Gateway", { status: 502 });
+            return flight(OWN);
+        };
+        expect(loadsPage(await refresh("/tasks"))).toBe(false);
+        expect(screens).toBe(2);
+    }, 15_000);
 });
 
 describe("the build id this page was drawn with", () => {

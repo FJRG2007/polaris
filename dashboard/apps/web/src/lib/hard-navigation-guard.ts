@@ -22,7 +22,8 @@
  * through. What it cannot carry it through is a load while nothing answers: the
  * page becomes the edge's 404 or the vacant page, and the call goes with it
  * (BUG-0027). So during a call such a request is held, and asked again, until
- * Polaris answers.
+ * Polaris answers, and then sent once more: what answered was the probe, not yet
+ * the screen.
  */
 
 import { isCallLive } from "@/lib/keep-call";
@@ -104,6 +105,7 @@ function flightRequest(
 
 /** Resolves after `ms`, or as soon as the request is given up on. */
 function pause(ms: number, signal: AbortSignal | null | undefined): Promise<void> {
+    if (signal?.aborted) return Promise.resolve();
     return new Promise((resolve) => {
         const done = (): void => {
             clearTimeout(timer);
@@ -118,13 +120,16 @@ function pause(ms: number, signal: AbortSignal | null | undefined): Promise<void
 /**
  * A request for another screen made during a call. Whatever is not flight data
  * becomes a full load, so that is only let through once Polaris answers. Until
- * then the router keeps the screen it has, and the call with it.
+ * then the router keeps the screen it has, and the call with it. A request the
+ * router gives up on rejects with its abort reason, as a fetch would.
  */
 async function heldWhileAway(
     send: () => Promise<Response>,
     signal: AbortSignal | null | undefined
 ): Promise<Response> {
+    let again = false;
     for (let tries = 0; ; tries++) {
+        signal?.throwIfAborted();
         let response: Response | null = null;
         let failure: unknown;
         try {
@@ -135,17 +140,25 @@ async function heldWhileAway(
         const flight =
             response?.ok &&
             (response.headers.get("content-type") ?? "").startsWith(FLIGHT_TYPE);
-        const settled =
-            flight ||
-            signal?.aborted ||
-            !isCallLive() ||
-            (await fetchCurrentBuild()) !== undefined;
+        let settled = flight || !isCallLive();
+        let answered = false;
+        if (!settled && !signal?.aborted) {
+            answered = (await fetchCurrentBuild(signal)) !== undefined;
+            settled = answered && again;
+        }
+        if (signal?.aborted) {
+            void response?.body?.cancel().catch(() => undefined);
+            signal.throwIfAborted();
+        }
         if (settled) {
             if (response) return response;
             throw failure;
         }
         void response?.body?.cancel().catch(() => undefined);
-        await pause(Math.min(1_000 * 2 ** tries, HELD_MAX_MS), signal);
+        // Polaris answers, so this is asked once more at once: the failure may
+        // be the old server's, from just before the new one took over.
+        again = answered;
+        if (!answered) await pause(Math.min(1_000 * 2 ** tries, HELD_MAX_MS), signal);
     }
 }
 

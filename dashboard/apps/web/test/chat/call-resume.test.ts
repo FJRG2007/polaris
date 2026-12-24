@@ -94,6 +94,19 @@ describe("a full load after a server update (BUG-0027)", () => {
         });
     });
 
+    it("does not rejoin somebody who returns to the newer build later", () => {
+        const now = Date.now();
+        const clock = vi.spyOn(Date, "now").mockReturnValue(now);
+        const at = { pathname: "/chat/c/one", search: "" };
+        Object.assign((globalThis as { window: object }).window, { location: at });
+        drawnBy("old");
+        rememberCall(SESSION, true, VIEWER, "leaving");
+        clock.mockReturnValue(now + 30_000);
+        drawnBy("new");
+        loadedBy("navigate");
+        expect(takeCallNote(VIEWER)).toEqual({ kind: "lost", session: SESSION });
+    });
+
     it("still calls it lost when the same build loaded another address", () => {
         expect(go("/chat/c/one", "/tasks", "old", "old")?.kind).toBe("lost");
     });
