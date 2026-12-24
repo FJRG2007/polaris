@@ -5,11 +5,11 @@
  */
 
 import Link from "next/link";
-import { Badge, cn, settingType } from "@polaris/ui";
+import { cn, settingType } from "@polaris/ui";
 import { RepoNav } from "./repo-nav";
 import type { ReactNode } from "react";
 import { loadRepo } from "./repo-data";
-import { ChevronLeft } from "lucide-react";
+import { ChevronLeft, Lock } from "lucide-react";
 import { getTranslations } from "@/lib/i18n/request";
 import { Messages } from "@/components/i18n/messages";
 
@@ -46,9 +46,11 @@ export default async function RepoLayout({
                             {repo.repoFullName}
                         </h2>
                         {repo.isPrivate ? (
-                            <Badge variant="neutral" className="shrink-0">
-                                {t("repoPage.private")}
-                            </Badge>
+                            <Lock
+                                role="img"
+                                aria-label={t("repoPage.private")}
+                                className="size-3.5 shrink-0 text-muted-foreground"
+                            />
                         ) : null}
                     </div>
                 </div>
