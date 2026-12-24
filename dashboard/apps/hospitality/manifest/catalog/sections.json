@@ -1,0 +1,165 @@
+[
+    {
+        "label": "%catalog.sections.0.label%",
+        "path": "/hospitality",
+        "icon": "ConciergeBell",
+        "group": "Floor",
+        "keywords": [
+            "%catalog.sections.0.keywords.0%",
+            "%catalog.sections.0.keywords.1%",
+            "%catalog.sections.0.keywords.2%",
+            "%catalog.sections.0.keywords.3%"
+        ]
+    },
+    {
+        "label": "%catalog.sections.1.label%",
+        "path": "/hospitality/calling",
+        "icon": "Megaphone",
+        "group": "Floor",
+        "keywords": [
+            "%catalog.sections.1.keywords.0%",
+            "%catalog.sections.1.keywords.1%",
+            "%catalog.sections.1.keywords.2%"
+        ]
+    },
+    {
+        "label": "%catalog.sections.2.label%",
+        "path": "/hospitality/delivery",
+        "icon": "Bike",
+        "group": "Floor",
+        "keywords": ["%catalog.sections.2.keywords.0%", "%catalog.sections.2.keywords.1%"]
+    },
+    {
+        "label": "%catalog.sections.3.label%",
+        "path": "/hospitality/reservations",
+        "icon": "CalendarClock",
+        "group": "Floor",
+        "keywords": [
+            "%catalog.sections.3.keywords.0%",
+            "%catalog.sections.3.keywords.1%",
+            "%catalog.sections.3.keywords.2%"
+        ]
+    },
+    {
+        "label": "%catalog.sections.4.label%",
+        "path": "/hospitality/display",
+        "icon": "Monitor",
+        "group": "Floor",
+        "keywords": ["%catalog.sections.4.keywords.0%", "%catalog.sections.4.keywords.1%"]
+    },
+    {
+        "label": "%catalog.sections.5.label%",
+        "path": "/hospitality/kitchen",
+        "icon": "ChefHat",
+        "group": "Kitchen",
+        "keywords": [
+            "%catalog.sections.5.keywords.0%",
+            "%catalog.sections.5.keywords.1%",
+            "%catalog.sections.5.keywords.2%"
+        ]
+    },
+    {
+        "label": "%catalog.sections.6.label%",
+        "path": "/hospitality/pass",
+        "icon": "HandPlatter",
+        "group": "Kitchen",
+        "keywords": ["%catalog.sections.6.keywords.0%", "%catalog.sections.6.keywords.1%"]
+    },
+    {
+        "label": "%catalog.sections.7.label%",
+        "path": "/hospitality/till",
+        "icon": "CreditCard",
+        "group": "Sales",
+        "permission": "hospitality.cash.read",
+        "keywords": [
+            "%catalog.sections.7.keywords.0%",
+            "%catalog.sections.7.keywords.1%",
+            "%catalog.sections.7.keywords.2%",
+            "%catalog.sections.7.keywords.3%"
+        ]
+    },
+    {
+        "label": "%catalog.sections.8.label%",
+        "path": "/hospitality/reports",
+        "icon": "ChartColumn",
+        "group": "Sales",
+        "permission": "hospitality.reports.read",
+        "keywords": ["%catalog.sections.8.keywords.0%", "%catalog.sections.8.keywords.1%"]
+    },
+    {
+        "label": "%catalog.sections.9.label%",
+        "path": "/hospitality/customers",
+        "icon": "Users",
+        "group": "Sales",
+        "permission": "hospitality.customers.manage",
+        "keywords": [
+            "%catalog.sections.9.keywords.0%",
+            "%catalog.sections.9.keywords.1%",
+            "%catalog.sections.9.keywords.2%"
+        ]
+    },
+    {
+        "label": "%catalog.sections.10.label%",
+        "path": "/hospitality/menu",
+        "icon": "BookOpen",
+        "group": "Management",
+        "keywords": [
+            "%catalog.sections.10.keywords.0%",
+            "%catalog.sections.10.keywords.1%",
+            "%catalog.sections.10.keywords.2%",
+            "%catalog.sections.10.keywords.3%"
+        ]
+    },
+    {
+        "label": "%catalog.sections.11.label%",
+        "path": "/hospitality/stock",
+        "icon": "Boxes",
+        "group": "Management",
+        "permission": "hospitality.stock.read",
+        "keywords": [
+            "%catalog.sections.11.keywords.0%",
+            "%catalog.sections.11.keywords.1%",
+            "%catalog.sections.11.keywords.2%",
+            "%catalog.sections.11.keywords.3%"
+        ]
+    },
+    {
+        "label": "%catalog.sections.12.label%",
+        "path": "/hospitality/clock",
+        "icon": "Clock",
+        "group": "Management",
+        "keywords": [
+            "%catalog.sections.12.keywords.0%",
+            "%catalog.sections.12.keywords.1%",
+            "%catalog.sections.12.keywords.2%",
+            "%catalog.sections.12.keywords.3%"
+        ]
+    },
+    {
+        "label": "%catalog.sections.13.label%",
+        "path": "/hospitality/devices",
+        "icon": "TabletSmartphone",
+        "group": "Administration",
+        "permission": "hospitality.settings.read",
+        "keywords": [
+            "%catalog.sections.13.keywords.0%",
+            "%catalog.sections.13.keywords.1%",
+            "%catalog.sections.13.keywords.2%"
+        ]
+    },
+    {
+        "label": "%catalog.sections.14.label%",
+        "path": "/hospitality/settings",
+        "icon": "SlidersHorizontal",
+        "group": "Administration",
+        "permission": "hospitality.settings.read",
+        "keywords": [
+            "%catalog.sections.14.keywords.0%",
+            "%catalog.sections.14.keywords.1%",
+            "%catalog.sections.14.keywords.2%",
+            "%catalog.sections.14.keywords.3%",
+            "%catalog.sections.14.keywords.4%",
+            "%catalog.sections.14.keywords.5%"
+        ]
+    }
+]

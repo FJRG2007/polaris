@@ -50,9 +50,12 @@ export interface VaultClientRow {
  * the person reading the list, and a screen should not publish an id it has no use
  * for.
  */
-export async function listVaultClients(userId: string): Promise<VaultClientRow[]> {
+export async function listVaultClients(
+    userId: string,
+    only?: readonly string[]
+): Promise<VaultClientRow[]> {
     const rows = await prisma.vaultDevice.findMany({
-        where: { userId },
+        where: { userId, ...(only ? { id: { in: [...only] } } : {}) },
         orderBy: { revisionDate: "desc" },
         select: {
             id: true,

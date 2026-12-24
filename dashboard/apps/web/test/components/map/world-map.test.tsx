@@ -11,7 +11,7 @@ import type { Locale } from "@polaris/core";
 import { webCatalogs } from "../../../messages";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "@/components/i18n/i18n-provider";
-import { WorldMap, type MapPlace } from "@/components/map/world-map";
+import { WorldMap, type MapFocus, type MapPlace } from "@/components/map/world-map";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 afterEach(cleanup);
@@ -94,6 +94,36 @@ describe("the map with several places in one country", () => {
     });
 });
 
+describe("a place chosen outside the map (the panel's list)", () => {
+    function withFocus(focus: MapFocus | null) {
+        return (
+            <I18nProvider locale="en-US" messages={webCatalogs.pick("en-US", ["components"])}>
+                <WorldMap label="Exits" places={PLACES} focus={focus} />
+            </I18nProvider>
+        );
+    }
+
+    it("brings it into view, and brings it back if it is chosen again", async () => {
+        const { rerender } = render(withFocus(null));
+        await screen.findByRole("button", { name: /^4 places: / });
+        expect(screen.queryByRole("button", { name: "Whole map" })).toBeNull();
+
+        // Chosen from the list: the map zooms to it even though nothing on the
+        // map itself was pressed.
+        rerender(withFocus({ id: "mad", at: 1 }));
+        await screen.findByRole("button", { name: "Whole map" });
+
+        // The reader zooms back out by hand...
+        fireEvent.click(screen.getByRole("button", { name: "Whole map" }));
+        await waitFor(() => expect(screen.queryByRole("button", { name: "Whole map" })).toBeNull());
+
+        // ...and picks the very same place again: a new `at` still counts as a
+        // fresh choice, so the map returns to it instead of sitting still.
+        rerender(withFocus({ id: "mad", at: 2 }));
+        await screen.findByRole("button", { name: "Whole map" });
+    });
+});
+
 describe("pressing land", () => {
     it("says which country and where", async () => {
         const onPick = vi.fn();
@@ -115,5 +145,57 @@ describe("pressing land", () => {
         expect(pick.latitude).toBeLessThan(43);
         expect(pick.longitude).toBeGreaterThan(-10);
         expect(pick.longitude).toBeLessThan(-6);
+    });
+});
+
+describe("filling a screen", () => {
+    function drawIn(width: number, height: number) {
+        const callbacks: ResizeObserverCallback[] = [];
+        vi.stubGlobal(
+            "ResizeObserver",
+            class {
+                constructor(callback: ResizeObserverCallback) {
+                    callbacks.push(callback);
+                }
+                observe() {
+                    for (const callback of callbacks) callback([], this as never);
+                }
+                unobserve() {}
+                disconnect() {}
+            }
+        );
+        vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
+            width,
+            height,
+            top: 0,
+            left: 0,
+            right: width,
+            bottom: height,
+            x: 0,
+            y: 0,
+            toJSON: () => ({})
+        });
+        render(
+            <I18nProvider locale="en-US" messages={webCatalogs.pick("en-US", ["components"])}>
+                <WorldMap label="Exits" places={PLACES} fill />
+            </I18nProvider>
+        );
+    }
+
+    afterEach(() => {
+        vi.unstubAllGlobals();
+        vi.restoreAllMocks();
+    });
+
+    it("spans a wide screen with no bands beside the map", async () => {
+        drawIn(1920, 700);
+        const map = await screen.findByRole("group", { name: "Exits" });
+        await waitFor(() => expect(map.style.width).toBe("1920px"));
+    });
+
+    it("keeps the whole world on a narrow screen instead of cutting its sides", async () => {
+        drawIn(390, 750);
+        const map = await screen.findByRole("group", { name: "Exits" });
+        await waitFor(() => expect(map.style.width).toBe("390px"));
     });
 });

@@ -407,7 +407,29 @@
                 "title": "Historial de IP",
                 "empty": "Aún no se ha visto la IP pública.",
                 "changed": "{previous} -> {current}",
-                "first": "Vista primero: {current}"
+                "first": "Vista primero: {current}",
+                "starlink": {
+                    "why": "Starlink da a tu conexión una dirección pública que puede cambiar cada vez que la antena se reconecta: tras un corte, tras reiniciarse y a veces sin ninguna de las dos.",
+                    "outage": "Cambió durante un corte de Starlink ({duration}, por {cause})",
+                    "reboot": "Cambió tras reiniciarse la antena",
+                    "none": "Cambiado por Starlink sin ningún corte visto",
+                    "causes": {
+                        "unknown": "sin causa clara",
+                        "booting": "el arranque",
+                        "stowed": "antena recogida",
+                        "thermalShutdown": "calor",
+                        "noSchedule": "sin plan",
+                        "noSats": "sin satélites",
+                        "obstructed": "obstrucción",
+                        "noDownlink": "sin bajada",
+                        "noPings": "sin respuesta",
+                        "actuatorActivity": "movimiento",
+                        "cableTest": "prueba cable",
+                        "sleeping": "reposo",
+                        "skySearch": "búsqueda",
+                        "inhibitRf": "RF inhibida"
+                    }
+                }
             },
             "automate": "Recibe un aviso, llama a un webhook o lanza una acción de Places cuando cambie la línea:",
             "automations": "Reglas"

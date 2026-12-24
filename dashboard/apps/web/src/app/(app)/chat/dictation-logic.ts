@@ -28,7 +28,15 @@ export function dictationEngine(available: {
     private: boolean;
     /** The "Private dictation" switch. */
     preferPrivate: boolean;
+    /**
+     * Apps are off in this conversation (sealed, or advanced chat privacy):
+     * no dictation at all. Either engine hands the audio to somebody else -
+     * Polaris's transcription on the server, or the browser's recognizer to
+     * its vendor - which is what those conversations promise not to do.
+     */
+    appsOff?: boolean;
 }): DictationEngine | null {
+    if (available.appsOff) return null;
     if (available.private && (available.preferPrivate || !available.browser)) return "private";
     if (available.browser) return "browser";
     return null;

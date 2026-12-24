@@ -20,6 +20,7 @@ vi.mock("@polaris/db", () => ({
     }
 }));
 vi.mock("@/lib/privacy-service", () => ({ contactLines: async () => new Map() }));
+vi.mock("@/lib/contact-names", () => ({ nicknamesFor: async () => new Map() }));
 vi.mock("@/lib/follow/follow", () => ({ follow: async () => undefined }));
 vi.mock("@/lib/blocks", () => ({ blockedEitherWay: async () => false }));
 vi.mock("@/lib/notifications/dispatch", () => ({ notify: async () => undefined }));
@@ -42,6 +43,14 @@ describe("friends search", () => {
         expect(text).not.toContain("email");
     });
 
+    it("also finds a friend by the nickname this account gave them, and only this account's", async () => {
+        await listFriendsPage("viewer-1", { query: "dad" });
+        const text = JSON.stringify(calls.map((call) => call.where));
+        expect(text).toContain(
+            '"contactNamesReceived":{"some":{"ownerId":"viewer-1","nickname":{"contains":"dad","mode":"insensitive"}}}'
+        );
+    });
+
     it("reads the whole list when there is no search", async () => {
         await listFriendsPage("viewer-1");
         expect(JSON.stringify(calls.map((call) => call.where))).not.toContain("contains");
@@ -59,6 +68,18 @@ describe("friends search", () => {
         expect(friendMatches(friend, "FIXTURE")).toBe(true);
         expect(friendMatches(friend, "nobody")).toBe(false);
         expect(friendMatches(friend, "  ")).toBe(true);
+    });
+
+    it("filters what the screen holds by the nickname too", () => {
+        const friend = {
+            name: "Sample Person",
+            contact: "@fixture_handle",
+            nickname: "Fixture Nick"
+        };
+        expect(friendMatches(friend, "nick")).toBe(true);
+        expect(friendMatches({ name: "Sample Person", contact: "@fixture_handle" }, "nick")).toBe(
+            false
+        );
     });
 
     it("never matches an address shown as the contact line, as the server does not", () => {

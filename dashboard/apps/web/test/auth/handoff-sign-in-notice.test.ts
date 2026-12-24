@@ -61,6 +61,8 @@ vi.mock("@/lib/account-rules", () => ({
         ownVpnExcused: []
     }))
 }));
+// No security profile: the guard behaves as it did before profiles existed.
+vi.mock("@/lib/security-profile", () => ({ securityProfileOf: async () => null }));
 vi.mock("@/lib/instance-security", () => ({
     getInstanceSecurity: vi.fn(async () => ({
         requireSecondFactor: false,

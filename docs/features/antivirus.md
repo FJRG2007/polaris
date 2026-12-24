@@ -13,6 +13,8 @@ your own Polaris or from its official releases.
 - The desktop app does not open, or closes right after it opens.
 - An update downloads and then the app stays on the old version.
 - The antivirus shows a notification or lists a Polaris file in its quarantine.
+- A link does not open in your browser or mail app, or the app says "Game
+  detection is paused".
 
 ## What to exclude
 

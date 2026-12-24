@@ -30,7 +30,7 @@ import {
     type AccountRuleVerdict,
     type EffectiveAccessRules
 } from "@polaris/core";
-import { resolveGeo } from "@/lib/geo-service";
+import { locate } from "@/lib/ip-location";
 import { verifyIp } from "@/lib/integrations/dymo";
 import { evaluateNetworkRules } from "@/lib/network-rules";
 import { takeServedLookup } from "@/lib/integrations/provider-pause";
@@ -263,7 +263,7 @@ export async function resolveAccountRuleFacts(
         knownCountry !== undefined
             ? Promise.resolve(knownCountry)
             : needsPlace && ip
-              ? resolveGeo(ip).then((geo) => geo.countryCode)
+              ? locate(ip).then((geo) => geo.countryCode)
               : Promise.resolve(null),
         used.has("network") ? networkOf(ip) : Promise.resolve(null),
         groupsFor(userId, rules),
@@ -305,6 +305,11 @@ export interface AccountAccessDecision {
     /** The account's rules that stood aside because the request leaves through
      *  the account's own Polaris VPN, by name. Empty when none did. */
     readonly ownVpnExcused: readonly string[];
+    /** Set when the refusal rests on a country or continent alone (an administrator's
+     *  limit), which is an inference about where the address is and not a fact:
+     *  `corroborated` says whether a geofeed or two sources stand behind it. Absent
+     *  for every other verdict, and for an explicit address rule. */
+    readonly geo?: { readonly corroborated: boolean };
 }
 
 /**
@@ -332,7 +337,8 @@ export async function evaluateAccountRequest(
             ruleName: null,
             country: enforced.country,
             vpnExcused: [],
-            ownVpnExcused: []
+            ownVpnExcused: [],
+            ...(enforced.reason === "geo" ? { geo: { corroborated: enforced.corroborated } } : {})
         };
     }
     const own = rules ?? (await listAccountRules(userId));

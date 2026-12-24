@@ -61,7 +61,8 @@ export type PasskeyChangeResult =
 /** The account's sign-in passkeys, oldest first, with what the vault reads off them. */
 async function accountPasskeys(userId: string) {
     return prisma.passkey.findMany({
-        where: { userId },
+        // A turned-off passkey opens nothing until it is turned back on.
+        where: { userId, disabledAt: null },
         orderBy: { createdAt: "asc" },
         take: ACCOUNT_PASSKEYS_READ,
         select: {
@@ -147,7 +148,7 @@ export async function enrollVaultPasskey(
         return { ok: false, reason: "needs_proof" };
     }
     const owned = await prisma.passkey.findFirst({
-        where: { userId, credentialID: input.credentialId },
+        where: { userId, credentialID: input.credentialId, disabledAt: null },
         select: { id: true, name: true }
     });
     if (!owned) return { ok: false, reason: "not_your_passkey" };

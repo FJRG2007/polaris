@@ -75,7 +75,11 @@ type Tab = "protected" | "plans" | "destinations" | "keys" | "activity";
 /** The tabs, in order; each one's name is `tabs.<id>` in the catalog. */
 const TABS: readonly Tab[] = ["protected", "plans", "destinations", "keys", "activity"];
 
-export function BackupsView({ appKinds = [] }: { appKinds?: readonly { value: string; label: string }[] }) {
+export function BackupsView({
+    appKinds = []
+}: {
+    appKinds?: readonly { value: string; label: string }[];
+}) {
     const t = useTranslations("backups");
     const tc = useTranslations("components");
     const [tab, setTab] = useState<Tab>("protected");
@@ -391,6 +395,9 @@ function ProtectedTable({
                                     {t("summary.copies")}
                                 </th>
                                 <th className="px-3 py-2 text-end font-medium">
+                                    {t("table.columns.lastSize")}
+                                </th>
+                                <th className="px-3 py-2 text-end font-medium">
                                     {t("table.columns.size")}
                                 </th>
                                 <th className="px-3 py-2 font-medium">{t("tabs.destinations")}</th>
@@ -564,6 +571,9 @@ function ResourceLine({
                     </td>
                     <td className="px-3 py-2.5 text-end tabular-nums">{row.copyCount}</td>
                     <td className="px-3 py-2.5 text-end tabular-nums text-muted-foreground">
+                        {row.lastSizeBytes === null ? "-" : formatBytes(BigInt(row.lastSizeBytes))}
+                    </td>
+                    <td className="px-3 py-2.5 text-end tabular-nums text-muted-foreground">
                         {formatBytes(BigInt(row.sizeBytes))}
                     </td>
                     <td className="px-3 py-2.5 text-xs text-muted-foreground">
@@ -572,7 +582,7 @@ function ResourceLine({
                             : t("table.default")}
                     </td>
                     <td className="px-3 py-2.5">
-                        <div className="flex items-center justify-end gap-1">
+                        <div className="flex flex-nowrap items-center justify-end gap-1">
                             <Button
                                 size="icon"
                                 variant="ghost"

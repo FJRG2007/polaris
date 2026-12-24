@@ -29,7 +29,9 @@
 
 import { execFile, spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { readdir, readFile } from "node:fs/promises";
+import { isAmbientGame } from "@polaris/core/game-identity";
 import { KNOWN_GAMES, type KnownGame } from "./known-games";
+import { childCwd, freshEnvironment, reportDenied, reportWorking, spawnDenied } from "./spawn-guard";
 import { pluginProgramKey } from "@polaris/core/device-plugins";
 import { canonicalGameName, isGenericGameName, MOJANG_RUNTIME_FOLDERS } from "@polaris/core/generic-game-names";
 
@@ -89,6 +91,9 @@ export interface RunningGame {
     /** The store's id for it, when it was started from a store game's folder.
      *  An identity only: no picture ever leaves this computer. */
     readonly store?: string;
+    /** The other games running at the same moment, best first, for the dashboard
+     *  to choose among: it knows which of them its store calls software. */
+    readonly also?: readonly MatchedGame[];
 }
 
 /** A program's own name, lowercased, without its folder - the dashboard's key. */
@@ -255,6 +260,14 @@ export const NOT_PLAYING: ReadonlySet<string> = new Set([
     "steam.exe", "epicgameslauncher.exe", "galaxyclient.exe", "battle.net.exe", "ubisoftconnect.exe"
 ]);
 
+/** Folders of software that runs beside whatever somebody does (`isAmbientGame`). */
+const AMBIENT_FOLDERS = /\\(?:wallpaper_engine|steamvr)\\/i;
+
+/** Whether a running program is ambient software or one of its helpers: a live wallpaper, the VR runtime. */
+export function isAmbient(entry: RunningProcess): boolean {
+    return isAmbientGame({ key: programKey(entry.name) }) || (entry.path !== undefined && AMBIENT_FOLDERS.test(entry.path));
+}
+
 /**
  * The programs that may be a game being played: never a launcher, tray app or
  * crash handler (`NOT_PLAYING`), and on Windows never a program that shows no
@@ -269,6 +282,7 @@ export const NOT_PLAYING: ReadonlySet<string> = new Set([
 export function playable(seen: readonly RunningProcess[]): RunningProcess[] {
     return seen.filter((entry) => {
         if (NOT_PLAYING.has(programKey(entry.name))) return false;
+        if (isAmbient(entry)) return false;
         return entry.windowed !== false || (entry.path !== undefined && /\\windowsapps\\/i.test(entry.path));
     });
 }
@@ -303,26 +317,37 @@ export function inMojangRuntime(path: string | undefined): boolean {
     return folders.some((folder) => MOJANG_RUNTIME_FOLDERS.includes(folder));
 }
 
+/** One program taken for a game. */
+export interface MatchedGame {
+    readonly key: string;
+    readonly name: string;
+    readonly store?: string;
+}
+
+/** The most other games one report carries beside the first. */
+export const MAX_ALSO = 3;
+
 /**
- * The game running, out of these programs, or null.
+ * Every game running, out of these programs, best first (empty for none).
  *
  * Somebody's own additions come first, so a program they named themselves is
  * called what they called it, even when it is also on the built-in list. Then
  * the built-in list, then any program started from inside an installed store
- * game's folder, named the way its store names it. `folders` is
- * `storeGameFolders` output.
+ * game's folder, named the way its store names it - the one in front first,
+ * since that is the one being played, then in the order the system listed them.
+ * `folders` is `storeGameFolders` output.
  */
-export function matchGame(
+export function matchGames(
     running: Iterable<Seen>,
     custom: readonly CustomGame[] = [],
     known: readonly KnownGame[] = KNOWN_GAMES,
     folders: readonly StoreGame[] = []
-): { key: string; name: string; store?: string } | null {
+): MatchedGame[] {
     const seen = [...running].map((entry): RunningProcess => (typeof entry === "string" ? { name: entry } : entry));
     const names = new Set(seen.map((entry) => programKey(entry.name)));
     // A game known by name is still a store's game when it was started from
     // that store's folder, and the store's id is what its art is found by.
-    const storeOf = (key: string): { store?: string } => {
+    const storeOf = (key: string): { store?: string; } => {
         for (const entry of seen) {
             if (!entry.path || programKey(entry.name) !== key) continue;
             const store = storeGameOf(entry.path, folders)?.store;
@@ -330,32 +355,46 @@ export function matchGame(
         }
         return {};
     };
+    const found: MatchedGame[] = [];
+    const add = (game: MatchedGame): void => {
+        if (!found.some((entry) => entry.key === game.key || entry.name === game.name)) found.push(game);
+    };
     for (const game of custom) {
         // The dashboard refuses such a name; one saved before it did is skipped too.
         if (isGenericGameName(game.name)) continue;
         const key = programKey(game.executable);
-        if (names.has(key)) return { key, name: game.name, ...storeOf(key) };
+        if (names.has(key)) add({ key, name: game.name, ...storeOf(key) });
     }
     for (const game of known) {
         const program = game.programs.find((entry) => names.has(entry));
-        if (program) return { key: program, name: game.name, ...storeOf(program) };
+        if (program) add({ key: program, name: game.name, ...storeOf(program) });
     }
     // Java Edition: the key stays the Java program's own, since that is the
     // process whose sound the device plugin moves to the Games knob.
     const java = seen.find((entry) => entry.minecraft === true && JAVA_PROGRAMS.has(programKey(entry.name)));
-    if (java) return { key: programKey(java.name), name: "Minecraft" };
+    if (java) add({ key: programKey(java.name), name: "Minecraft" });
     // The same Java, run from the official launcher's own runtime folder: it
     // is Minecraft even when no command line or title could be read.
     const bundled = seen.find((entry) => JAVA_PROGRAMS.has(programKey(entry.name)) && inMojangRuntime(entry.path));
-    if (bundled) return { key: programKey(bundled.name), name: "Minecraft" };
-    if (folders.length === 0) return null;
-    for (const entry of seen) {
+    if (bundled) add({ key: programKey(bundled.name), name: "Minecraft" });
+    if (folders.length === 0) return found;
+    const inFront = [...seen.filter((entry) => entry.foreground !== undefined), ...seen.filter((entry) => entry.foreground === undefined)];
+    for (const entry of inFront) {
         const game = entry.path ? storeGameOf(entry.path, folders) : null;
-        if (game) return { key: programKey(entry.name), name: canonicalGameName(game.name), ...(game.store ? { store: game.store } : {}) };
+        if (game) add({ key: programKey(entry.name), name: canonicalGameName(game.name), ...(game.store ? { store: game.store } : {}) });
     }
-    return null;
+    return found;
 }
 
+/** The best of the games running, or null. */
+export function matchGame(
+    running: Iterable<Seen>,
+    custom: readonly CustomGame[] = [],
+    known: readonly KnownGame[] = KNOWN_GAMES,
+    folders: readonly StoreGame[] = []
+): MatchedGame | null {
+    return matchGames(running, custom, known, folders)[0] ?? null;
+}
 /** A listed program, as much of it as tells which file it runs and where it lives. */
 export interface ListedProgram {
     readonly label: string;
@@ -442,15 +481,20 @@ export function withoutApplications(seen: readonly RunningProcess[], rules: Game
     });
 }
 
+/** Run `command` and answer its output. A start the system refuses
+ *  (`spawnDenied`) is tried once more from a sure folder with a fresh
+ *  environment, see `spawn-guard`. */
 export function run(command: string, args: readonly string[]): Promise<string> {
-    return new Promise((resolve, reject) => {
-        execFile(
-            command,
-            [...args],
-            { windowsHide: true, maxBuffer: 8 * 1024 * 1024, timeout: 10_000 },
-            (error, stdout) => (error ? reject(error) : resolve(stdout))
-        );
-    });
+    const once = (fresh: boolean) =>
+        new Promise<string>((resolve, reject) => {
+            execFile(
+                command,
+                [...args],
+                { windowsHide: true, maxBuffer: 8 * 1024 * 1024, timeout: 10_000, cwd: childCwd(), ...(fresh ? { env: freshEnvironment() } : {}) },
+                (error, stdout) => (error ? reject(error) : resolve(stdout))
+            );
+        });
+    return once(false).catch((error: unknown) => (spawnDenied(error) ? once(true) : Promise.reject(error)));
 }
 
 /** Every program in `/proc`, and any Minecraft: Java Edition client among them,
@@ -493,8 +537,9 @@ async function programsElsewhere(platform: NodeJS.Platform): Promise<Seen[]> {
     return [...names, ...minecraft];
 }
 
-/** What a `WindowsLister` starts: PowerShell reading commands from its input. */
-export type SpawnLister = () => ChildProcessWithoutNullStreams;
+/** What a `WindowsLister` starts: PowerShell reading commands from its input.
+ *  `fresh` asks for the second try after a refused start: a fresh environment. */
+export type SpawnLister = (fresh: boolean) => ChildProcessWithoutNullStreams;
 
 /** The line PowerShell writes after each list, so a reply is known to be whole. */
 const LIST_END = "<<polaris-list-end>>";
@@ -734,10 +779,16 @@ export class WindowsLister {
     /** The shell answers one question at a time: each waits for the one before it. */
     private turn: Promise<unknown> = Promise.resolve();
     private fresh = false;
+    /** The last start was refused by the system: the next is the fresh one. */
+    private refused = false;
 
     constructor(
-        private readonly start: SpawnLister = () =>
-            spawn("powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", "-"], { windowsHide: true }),
+        private readonly start: SpawnLister = (fresh) =>
+            spawn("powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", "-"], {
+                windowsHide: true,
+                cwd: childCwd(),
+                ...(fresh ? { env: freshEnvironment() } : {})
+            }),
         private readonly fallback: () => Promise<string[]> = async () => parseTasklist(await run("tasklist", ["/fo", "csv", "/nh"]))
     ) {}
 
@@ -803,10 +854,12 @@ export class WindowsLister {
 
     private shell(): ChildProcessWithoutNullStreams {
         if (this.child && this.child.exitCode === null && !this.child.killed) return this.child;
-        const child = this.start();
+        const child = this.start(this.refused);
         child.stdout.setEncoding("utf8");
         child.stderr.resume();
         child.on("error", () => undefined);
+        // Writes into a shell that never started fail as well; heard here, not thrown.
+        child.stdin.on("error", () => undefined);
         child.on("exit", () => {
             if (this.child === child) this.child = null;
         });
@@ -821,8 +874,36 @@ export class WindowsLister {
         return child;
     }
 
+    /**
+     * One question, in turn. A shell the system refused to start
+     * (`spawnDenied`) is started once more with a fresh environment; refused
+     * again, the refusal is said on screen (`reportDenied`) and the question
+     * fails as any other that got no answer. An answer clears it.
+     */
     private ask<T>(command: string, parse: (text: string) => T): Promise<T> {
-        const asked = this.turn.then(() => this.askNow(command, parse));
+        const once = () => this.askNow(command, parse);
+        const asked = this.turn.then(() =>
+            once()
+                .catch((error: unknown) => {
+                    if (!spawnDenied(error)) throw error;
+                    const second = !this.refused;
+                    this.refused = true;
+                    this.child = null;
+                    if (!second) {
+                        reportDenied("games");
+                        throw error;
+                    }
+                    return once().catch((again: unknown) => {
+                        if (spawnDenied(again)) reportDenied("games");
+                        throw again;
+                    });
+                })
+                .then((answer) => {
+                    this.refused = false;
+                    reportWorking("games");
+                    return answer;
+                })
+        );
         this.turn = asked.catch(() => undefined);
         return asked;
     }
@@ -840,6 +921,7 @@ export class WindowsLister {
                 clearTimeout(timer);
                 child.stdout.off("data", heard);
                 child.off("exit", gone);
+                child.off("error", failed);
                 if (error) reject(error);
                 else resolve(parse(list));
             };
@@ -857,6 +939,9 @@ export class WindowsLister {
                 if (size > MAX_LIST_CHARS) done(new Error("The process list was too long."));
             };
             const gone = () => done(new Error("The process list stopped."));
+            // A shell that could not be started at all (`spawn EPERM`) says so at once, not after the timeout.
+            const failed = (error: Error) => done(error);
+            child.once("error", failed);
             const timer = setTimeout(() => done(new Error("The process list did not answer.")), timeout);
             child.stdout.on("data", heard);
             child.once("exit", gone);
@@ -977,16 +1062,22 @@ export class GameWatcher {
         }
         const rules = this.kindRules();
         const counted = withoutApplications(programs.map((entry): RunningProcess => (typeof entry === "string" ? { name: entry } : entry)), rules);
-        const found = matchGame(playable(counted), [...this.custom, ...rules.games], KNOWN_GAMES, this.storeFolders());
+        const matched = matchGames(playable(counted), [...this.custom, ...rules.games], KNOWN_GAMES, this.storeFolders());
+        const found = matched[0] ?? null;
+        const also = matched.slice(1, 1 + MAX_ALSO);
         this.followFront(counted, found?.key ?? null);
         const same = found && this.current && found.key === this.current.key && found.name === this.current.name && found.store === this.current.store;
-        if (same) {
+        if (same && this.current) {
+            // The others may have changed while this one kept running: the next
+            // heartbeat carries them.
+            const { also: _before, ...rest } = this.current;
+            this.current = { ...rest, ...(also.length > 0 ? { also } : {}) };
             if (now - this.said >= REPEAT_MS) this.say(this.current, now);
             return;
         }
         if (!found && !this.current && !this.first) return;
         this.first = false;
-        this.current = found ? { ...found, startedAt: new Date(now).toISOString() } : null;
+        this.current = found ? { ...found, startedAt: new Date(now).toISOString(), ...(also.length > 0 ? { also } : {}) } : null;
         this.say(this.current, now);
     }
 

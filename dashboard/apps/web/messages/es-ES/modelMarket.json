@@ -70,6 +70,30 @@
         "noRuntime": {
             "embedding": "Los modelos de embeddings no se usan en el chat.",
             "media": "Los modelos de voz e imagen necesitan un motor que Polaris aún no instala."
+        },
+        "local": {
+            "on": "Estimado en {place}",
+            "speed": "~{count} tokens/s",
+            "params": "Parámetros",
+            "price": "Precio",
+            "free": "Gratis",
+            "freeHint": "Se ejecuta en tu propio hardware: sin precio por token.",
+            "files": "{count} archivos ({range}), {sizes}",
+            "weights": "Solo pesos completos ({size}). Descarga una versión GGUF para ejecutarlo.",
+            "fit": "En {place}: {quant} ocupa {memory} de memoria y {disk} de disco.",
+            "fitBuild": "En {place}: una versión {quant} ocuparía unos {memory} de memoria y {disk} de disco.",
+            "picker": "Estimaciones para",
+            "why": {
+                "nowhere": "Todavía no hay dónde ejecutarlo. Conecta Polaris Desktop o enciende un servidor de modelos.",
+                "unmeasured": "Este equipo aún no ha informado de su memoria.",
+                "unread": "No se pudo leer Hugging Face ahora. Vuelve a abrir la página para intentarlo.",
+                "unsized": "Su editor no indica su tamaño, así que no hay estimación."
+            },
+            "missing": {
+                "gated": "El repositorio es restringido: su editor lo comparte solo tras aceptar sus términos.",
+                "unpublished": "Su editor no lo indica."
+            },
+            "engine": "Más rápido allí con {engine}."
         }
     },
     "empty": "Ningún modelo coincide con estos filtros.",
@@ -156,7 +180,7 @@
         "noFiles": "Este repositorio no tiene archivos GGUF para descargar.",
         "findBuilds": "Buscar versiones descargables",
         "nowhere": "Aún no hay dónde descargarlo. Conecta Polaris Desktop en tu ordenador o enciende un servidor de modelos.",
-        "setUp": "Abrir Modelos locales",
+        "setUp": "Abrir Modelos instalados",
         "target": "Descargar en",
         "context": "Contexto",
         "contextOption": "{tokens} tokens",
@@ -170,7 +194,7 @@
             "update-desktop": "hay que actualizar"
         },
         "reasonHint": {
-            "engine-off": "Su servidor de modelos está apagado. Enciéndelo en Modelos locales.",
+            "engine-off": "Su servidor de modelos está apagado. Enciéndelo en Modelos instalados.",
             "offline": "Este ordenador no está conectado. Abre Polaris Desktop en él.",
             "update-desktop": "Actualiza Polaris Desktop en este ordenador para descargar modelos desde aquí."
         },
@@ -243,5 +267,53 @@
             "unreachable": "No se pudo contactar con ese servidor.",
             "unavailable": "No se pudo contactar con Hugging Face. Inténtalo de nuevo."
         }
+    },
+    "table": {
+        "caption": "Modelos",
+        "unknown": "No publicado",
+        "sortBy": "Ordenar por {column}",
+        "open": "Abrir {name}",
+        "added": "Añadido",
+        "loadingMore": "Cargando más modelos",
+        "columns": {
+            "model": "Modelo",
+            "maker": "Creador",
+            "providers": "Proveedores",
+            "context": "Contexto",
+            "maxOutput": "Salida máx.",
+            "maxInput": "Entrada máx.",
+            "priceIn": "Entrada $/M",
+            "priceCachedIn": "En caché $/M",
+            "priceOut": "Salida $/M",
+            "speed": "Ritmo",
+            "modalities": "Entradas -> salidas",
+            "license": "Licencia",
+            "score": "Nota",
+            "added": "Añadido",
+            "actions": "Acciones"
+        },
+        "tokensPerSec": "{count}/s",
+        "download": "Descargar {name}",
+        "downloaded": "{name} ya está descargado. Descargar otra versión"
+    },
+    "drawer": {
+        "providers": "Proveedores",
+        "providersHint": "Precios y límites que publica cada proveedor. El éxito y la latencia son lo que Polar midió en los últimos 7 días.",
+        "providersEmpty": "Ningún proveedor ofrece este modelo.",
+        "providersFailed": "No se pudieron cargar los proveedores.",
+        "measured": "{rate} de éxito en {calls} llamadas",
+        "latency": "{seconds} s de media",
+        "unmeasured": "Sin llamadas aún",
+        "context": "Contexto",
+        "maxOutput": "Salida máx.",
+        "priceIn": "Entrada",
+        "priceCachedIn": "En caché",
+        "priceOut": "Salida"
+    },
+    "picks": {
+        "title": "Seleccionados para {place}",
+        "hint": "Modelos escogidos a mano en el tamaño que le va a esta máquina. Instala uno para usarlo ahí; Modelos instalados guarda lo que tiene.",
+        "empty": "Todos los modelos seleccionados ya están instalados aquí.",
+        "unread": "No se pudo leer {place}. Puede que no esté en línea."
     }
 }

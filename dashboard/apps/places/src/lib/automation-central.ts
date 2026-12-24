@@ -26,7 +26,12 @@ import { parseTarget } from "./privacy-kinds";
 import { targetScope } from "./automation-scope";
 import { host, type AppHostTypes } from "@polaris/app-host";
 import { automationEngine, mayOperate } from "./automation-runtime";
-import { MAX_DEPTH, RECHECK_MS, type AutomationRecord } from "./automation-engine";
+import {
+    MAX_DEPTH,
+    RECHECK_MS,
+    type AutomationRecord,
+    type CentralBurst
+} from "./automation-engine";
 
 type AnyServerNode = Awaited<
     ReturnType<NonNullable<AppHostTypes["AppExtension"]["automationNodes"]>>
@@ -124,7 +129,8 @@ export async function fireCentral(
     automation: AutomationRecord,
     firingKey: string,
     cause: auto.RunCause,
-    depth: number
+    depth: number,
+    burst?: CentralBurst
 ): Promise<boolean> {
     const central = automation.central;
     if (!central) return false;
@@ -140,7 +146,8 @@ export async function fireCentral(
         nodeId: cause.triggerId,
         firingKey,
         cause: { ...cause },
-        depth
+        depth,
+        ...(burst ? { burst } : {})
     });
 }
 
@@ -193,11 +200,46 @@ async function requireRight(actorId: string, right: "run" | "control"): Promise<
 
 const TRIGGER_META = { role: "trigger", ports: [], idempotent: true } as const;
 
+const SAMPLE_AT = "2026-01-15T08:00:00.000Z";
+const SAMPLE_DEVICE = "00000000-0000-4000-8000-000000000001";
+
+/** What each trigger kind hands the run (`causeOf` of the Places engine's firing), for "Run test". */
+const TRIGGER_SAMPLES: Record<nodes.TriggerNodeKind, Record<string, unknown>> = {
+    time: { kind: "time", at: SAMPLE_AT },
+    sun: { kind: "sun", event: "sunset", at: SAMPLE_AT },
+    interval: { kind: "interval", minutes: 15, at: SAMPLE_AT },
+    change: {
+        kind: "change",
+        deviceId: SAMPLE_DEVICE,
+        attribute: "on",
+        from: false,
+        to: true,
+        at: SAMPLE_AT
+    },
+    stays: {
+        kind: "stays",
+        deviceId: SAMPLE_DEVICE,
+        attribute: "on",
+        to: true,
+        minutes: 10,
+        at: SAMPLE_AT
+    },
+    threshold: {
+        kind: "threshold",
+        deviceId: SAMPLE_DEVICE,
+        attribute: "reading",
+        from: 21,
+        to: 26,
+        at: SAMPLE_AT
+    }
+};
+
 function triggerNode(kind: nodes.TriggerNodeKind): ServerNode {
     return {
         type: nodes.triggerNodeType(kind),
         meta: TRIGGER_META as never,
-        config: nodes.triggerNodeConfig(kind)
+        config: nodes.triggerNodeConfig(kind),
+        sample: TRIGGER_SAMPLES[kind]
     };
 }
 
@@ -241,7 +283,12 @@ const deviceNode: ServerNode<DeviceConfig> = {
             await placeScope(record)
         );
         io.recordInput({ do: step.do, devices: auto.deviceTargets(step) });
-        const outcome = await automationEngine().actFor(record, io.depth, step);
+        const outcome = await automationEngine().actFor(
+            record,
+            io.depth,
+            step,
+            causeOf(context.trigger)
+        );
         if (outcome.outcome === "refused") throw new StepRefusal(outcome.code ?? "placesOwner");
         if (outcome.outcome !== "ok")
             throw new StepError(outcome.code ?? "placesDeviceRefused", {

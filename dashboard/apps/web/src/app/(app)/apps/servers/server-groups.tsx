@@ -232,11 +232,21 @@ export function ServerGroups({
                             onChange={(event) => setDraftName(event.target.value)}
                         />
                         {error ? <p className="text-xs text-danger">{error}</p> : null}
-                        <div className="flex justify-end gap-2">
-                            <Button type="button" variant="ghost" disabled={saving} onClick={() => setCreating(false)}>
+                        <div className="flex flex-wrap justify-end gap-2">
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                disabled={saving}
+                                onClick={() => setCreating(false)}
+                            >
                                 {tcommon("actions.cancel")}
                             </Button>
-                            <Button type="submit" aria-disabled={draftName.trim() === ""} disabled={saving} aria-busy={saving}>
+                            <Button
+                                type="submit"
+                                aria-disabled={draftName.trim() === ""}
+                                disabled={saving}
+                                aria-busy={saving}
+                            >
                                 {t("groups.create")}
                             </Button>
                         </div>

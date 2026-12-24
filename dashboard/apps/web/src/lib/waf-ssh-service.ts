@@ -151,6 +151,9 @@ async function unblockAtHost(client: Client, sudo: boolean, ip: string): Promise
     }
 }
 
+/** How long one machine gets to lift a block before it is reported as not reached. */
+const HOST_LIFT_TIMEOUT_MS = 10_000;
+
 /**
  * Take an address out of every enrolled machine's firewall.
  *
@@ -166,24 +169,48 @@ async function unblockAtHost(client: Client, sudo: boolean, ip: string): Promise
  * stop the ban being lifted everywhere else, and the sweep re-applies a block that is
  * genuinely still earned.
  */
-export async function liftHostBlocks(ip: string): Promise<{ hosts: number; lifted: number }> {
+export async function liftHostBlocks(
+    ip: string,
+    options: { timeoutMs?: number } = {}
+): Promise<{ hosts: number; lifted: number; unreached: number }> {
+    const timeoutMs = options.timeoutMs ?? HOST_LIFT_TIMEOUT_MS;
     const hosts = await prisma.host.findMany({ select: { id: true, ownerId: true, sudo: true } });
-    let lifted = 0;
-    for (const host of hosts) {
-        if (!host.sudo) continue;
-        let client: Client;
-        try {
-            client = await connect(host.id, host.ownerId);
-        } catch {
-            continue;
-        }
-        try {
-            if (await unblockAtHost(client, host.sudo, ip)) lifted += 1;
-        } finally {
-            client.end();
-        }
-    }
-    return { hosts: hosts.length, lifted };
+    // In parallel, each against its own clock: serially, one machine that accepts the
+    // connection and then never answers held every other one, and the request that
+    // asked for the lift, behind it.
+    const outcomes = await Promise.all(
+        hosts.map(async (host): Promise<"lifted" | "skipped" | "unreached"> => {
+            if (!host.sudo) return "skipped";
+            let client: Client | null = null;
+            const work = (async () => {
+                client = await connect(host.id, host.ownerId);
+                return (await unblockAtHost(client, host.sudo, ip)) ? "lifted" : "skipped";
+            })();
+            let timer: ReturnType<typeof setTimeout> | undefined;
+            try {
+                return await Promise.race([
+                    work,
+                    new Promise<"unreached">((resolve) => {
+                        timer = setTimeout(() => resolve("unreached"), timeoutMs);
+                    })
+                ]);
+            } catch {
+                return "unreached";
+            } finally {
+                clearTimeout(timer);
+                // A late connection must still be closed, or the timeout leaks it.
+                void work.then(
+                    () => (client as Client | null)?.end(),
+                    () => undefined
+                );
+            }
+        })
+    );
+    return {
+        hosts: hosts.length,
+        lifted: outcomes.filter((outcome) => outcome === "lifted").length,
+        unreached: outcomes.filter((outcome) => outcome === "unreached").length
+    };
 }
 
 /**

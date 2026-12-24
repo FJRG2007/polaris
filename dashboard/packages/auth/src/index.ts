@@ -13,6 +13,8 @@ export {
     SESSION_UPDATE_AGE,
     TRUST_DEVICE_COOKIE_NAMES,
     type Auth,
+    type PasskeyHere,
+    type RelatedOrigins,
     type RequestAuth
 } from "./auth.js";
 export { seedDefaultRoles, getUserPermissions, userHasPermission, assignRole } from "./roles.js";
@@ -80,6 +82,8 @@ export {
     emailLinkSignInAllowed,
     advancedProtectionEnrolled,
     advancedProtectionOwesKey,
+    securityProfileOwesKey,
+    securityProfileRequiresKey,
     sessionOpenedWithPasskey,
     sessionMeetsKeyRequirement,
     keyRecoveryOpen,
@@ -87,6 +91,8 @@ export {
     setAdvancedProtection,
     ADVANCED_PROTECTION_MIN_PASSKEYS,
     removePasskeyAboveFloor,
+    setPasskeyDisabled,
+    type PasskeyToggle,
     type FlooredPasskeyRemoval,
     polarLockdownOn,
     setPolarLockdown,
@@ -181,9 +187,12 @@ export {
     countTrustedDevices,
     currentTrustedDevice,
     listTrustedDevices,
+    trustedDevicesPage,
     revokeTrustedDevice,
     revokeTrustedDevices,
+    revokeEveryTrustedDevice,
     type DeviceOrigin,
+    type TrustedDevicePageQuery,
     type TrustedDeviceView
 } from "./two-factor.js";
 export {
@@ -208,7 +217,7 @@ export {
     type UserPhoneView
 } from "./phone.js";
 export { issueStepUpCode, verifyStepUpCode, discardStepUpCode } from "./step-up.js";
-export { verifyTotpForUser } from "./totp.js";
+export { spendRecoveryCodeForUser, verifyTotpForUser } from "./totp.js";
 export {
     listAccessGroups,
     createAccessGroup,
@@ -249,3 +258,25 @@ export {
     type PolicySummary
 } from "./policies.js";
 export { PROVEN_PASSWORD_LIFETIME_MS, withProvenPassword } from "./proven-password.js";
+export {
+    alwaysAskSecondStepFor,
+    readAccountAlwaysAsk,
+    readAccountSecurityProfile,
+    readInstanceAlwaysAsk,
+    readInstanceSecurityProfile,
+    refusesRememberedDevice,
+    securityProfileFor,
+    setAccountAlwaysAsk,
+    setAccountSecurityProfile,
+    spendOutlivedTrustedPass
+} from "./security-profile.js";
+export {
+    issuePasskeyStepUp,
+    passkeysUsableHere,
+    verifyPasskeyStepUp,
+    PASSKEY_STEP_UP_TTL_MS,
+    type PasskeyCeremony,
+    type PasskeyRequestOptions,
+    type PasskeyStepUpOutcome,
+    type PasskeyStepUpScope
+} from "./passkey-step-up.js";

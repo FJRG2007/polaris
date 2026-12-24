@@ -13,7 +13,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 
 const state = vi.hoisted(() => ({ mesh: false }));
-const vpnAppDevicesAction = vi.fn();
+const listVpnAppDevicesAction = vi.fn();
 const listVpnDevicesAction = vi.fn();
 
 vi.mock("@/lib/session", () => ({
@@ -22,7 +22,7 @@ vi.mock("@/lib/session", () => ({
 vi.mock("@/lib/vpn/mesh", () => ({ vpnMeshOn: async () => state.mesh }));
 vi.mock("@/lib/i18n/request", () => ({ getTranslations: async () => (key: string) => key }));
 vi.mock("@/app/(app)/vpn/connect-actions", () => ({
-    vpnAppDevicesAction,
+    listVpnAppDevicesAction,
     removeVpnDeviceAction: vi.fn()
 }));
 vi.mock("@/app/(app)/vpn/actions", () => ({
@@ -46,7 +46,7 @@ const DEVICE = {
 
 afterEach(() => {
     cleanup();
-    vpnAppDevicesAction.mockReset();
+    listVpnAppDevicesAction.mockReset();
     listVpnDevicesAction.mockReset();
     state.mesh = false;
 });
@@ -57,7 +57,7 @@ async function draw(locale: "en-US" | "es-ES" = "en-US") {
 
 describe("VPN devices page, device mesh off", () => {
     it.each(["en-US", "es-ES"] as const)("names no third-party client (%s)", async (locale) => {
-        vpnAppDevicesAction.mockResolvedValue({ devices: [] });
+        listVpnAppDevicesAction.mockResolvedValue({ items: [], next: null });
         await draw(locale);
         await screen.findByText(locale === "en-US" ? "No devices yet" : "Sin dispositivos");
         expect(document.body.textContent).not.toMatch(/tailscale|headscale/i);
@@ -65,9 +65,15 @@ describe("VPN devices page, device mesh off", () => {
     });
 
     it("lists the devices that connect from the Polaris apps, and how to get them", async () => {
-        vpnAppDevicesAction.mockResolvedValue({ devices: [DEVICE] });
+        listVpnAppDevicesAction.mockResolvedValue({ items: [DEVICE], next: null });
         await draw();
         expect(await screen.findByText("fixture-laptop")).toBeTruthy();
+        // Asked a page at a time, from the top, under no search or cut.
+        expect(listVpnAppDevicesAction).toHaveBeenCalledWith(
+            null,
+            { query: "", filter: "all" },
+            undefined
+        );
         expect(screen.getByText("Fixture Person")).toBeTruthy();
         const link = screen.getByRole("link", { name: "Get the apps" });
         expect(link.getAttribute("href")).toBe("/account/downloads");
@@ -78,7 +84,7 @@ describe("VPN devices page, device mesh off", () => {
 describe("VPN devices page, device mesh on", () => {
     it("adds the mesh's own list", async () => {
         state.mesh = true;
-        vpnAppDevicesAction.mockResolvedValue({ devices: [] });
+        listVpnAppDevicesAction.mockResolvedValue({ items: [], next: null });
         listVpnDevicesAction.mockResolvedValue({ devices: [], mayJoin: true });
         await draw();
         expect(screen.getByText("mesh.devicesTitle")).toBeTruthy();

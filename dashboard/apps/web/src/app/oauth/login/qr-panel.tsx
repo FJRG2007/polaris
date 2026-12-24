@@ -319,7 +319,7 @@ export function QrSignInPanel({
             </div>
             {state === "error" ? (
                 <div className="flex flex-col items-center gap-2">
-                    <p className="max-w-[15rem] text-xs text-danger">{error}</p>
+                    <p role="alert" className="max-w-[15rem] text-xs text-danger">{error}</p>
                     <Button size="sm" variant="outline" onClick={() => void open()}>
                         {t("qr.newCode")}
                     </Button>

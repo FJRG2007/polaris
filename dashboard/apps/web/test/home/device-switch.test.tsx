@@ -67,11 +67,14 @@ vi.mock("next/navigation", async (original) => ({
 
 vi.mock("@polaris-app/places/src/screens/actions", () => ({
     listRoomsAction: async () => ({ rooms: [] }),
+    listFavoritesAction: async () => ({ keys: [] }),
+    setFavoriteAction: async () => ({}),
     listPlaceHardwareAction: async () => ({ hardware: [] }),
     readingHistoryAction: async (input: { measure: string; range: string }) => ({
         history: { ...input, from: 0, to: 0, points: [], stats: null }
     }),
     listDevicesAction: async () => ({ devices: listed, accounts: [ACCOUNT] }),
+    listLightGroupsAction: async () => ({ groups: [] }),
     syncDevicesAction: async () => ({}),
     deviceHistoryAction: async () => ({ events: [] }),
     deviceUsageAction: async () => ({ used: [] }),

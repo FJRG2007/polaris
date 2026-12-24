@@ -28,6 +28,28 @@ export async function messagesBy(channelId: string, userId: string): Promise<num
     return prisma.chatMessage.count({ where: { channelId, authorId: userId } });
 }
 
+/** What the server holds of one stored message: whether its words are only ciphertext, and when it disappears. */
+export interface StoredMessage {
+    readonly sealed: boolean;
+    readonly plainBody: string;
+    readonly expiresAt: Date | null;
+}
+
+/**
+ * The messages `userId` stored in a conversation since `since`, oldest first,
+ * as the server keeps them: a sealed one has ciphertext and an empty body, so
+ * the server never held the words.
+ */
+export async function storedBy(channelId: string, userId: string, since: Date): Promise<StoredMessage[]> {
+    const rows = await prisma.chatMessage.findMany({
+        where: { channelId, authorId: userId, createdAt: { gte: since } },
+        orderBy: { createdAt: "asc" },
+        select: { body: true, e2eeCiphertext: true, expiresAt: true },
+        take: 200
+    });
+    return rows.map((row) => ({ sealed: row.e2eeCiphertext !== null && row.e2eeCiphertext.length > 0, plainBody: row.body, expiresAt: row.expiresAt }));
+}
+
 /** How many key packages the devices of `userId` have published: none, and no one can add the account to a group yet. */
 export async function keyPackagesOf(userId: string): Promise<number> {
     return prisma.mlsKeyPackage.count({ where: { userId } });

@@ -12,6 +12,7 @@
  */
 
 import type { NamespaceKey } from "@/lib/i18n/types";
+import { RouterBrandMark } from "@/components/router-brand-mark";
 import { ExternalLink, Loader2, RefreshCw } from "lucide-react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { Button, CopyButton, Select, Skeleton } from "@polaris/ui";
@@ -125,7 +126,11 @@ export function RouterDnsGuide({
                             setBrand(value as RouterBrand);
                             saveBrand(value as RouterBrand);
                         }}
-                        options={brands}
+                        searchable
+                        options={brands.map((option) => ({
+                            ...option,
+                            icon: <RouterBrandMark brand={option.value} />
+                        }))}
                     />
                 </label>
                 {adminUrl ? (

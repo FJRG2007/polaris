@@ -21,6 +21,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const pwnedRange = vi.fn();
 
 vi.mock("@/lib/pwned-passwords", () => ({ pwnedRange }));
+vi.mock("@/lib/public-limit", () => ({ publicLimit: async () => null }));
 
 const route = await import("../../src/app/api/polaris/pwned/[prefix]/route");
 

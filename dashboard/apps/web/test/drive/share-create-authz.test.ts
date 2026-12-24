@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => {
         DriveAccessError,
         DriveLockedError,
         authorizeDrive: vi.fn(),
+        authorizeDriveChange: vi.fn(),
         createShare: vi.fn(async () => ({
             id: "33333333-3333-4333-8333-333333333333",
             token: "tok"
@@ -45,7 +46,8 @@ vi.mock("@/lib/request-context", () => ({ clientIp: vi.fn(), hashForLog: vi.fn()
 vi.mock("@/lib/drive-authz", () => ({
     DriveAccessError: mocks.DriveAccessError,
     DriveLockedError: mocks.DriveLockedError,
-    authorizeDrive: mocks.authorizeDrive
+    authorizeDrive: mocks.authorizeDrive,
+    authorizeDriveChange: mocks.authorizeDriveChange
 }));
 
 const { createShareAction, updateShareAction } = await import("@/app/(app)/drive/share-actions");
@@ -66,6 +68,25 @@ describe("createShareAction", () => {
             kind: "public"
         });
         expect(result).toEqual({ error: "errors.locationDenied" });
+        expect(mocks.createShare).not.toHaveBeenCalled();
+    });
+
+    it("refuses a link that may overwrite to somebody who may only add files", async () => {
+        mocks.authorizeDriveChange.mockRejectedValueOnce(new mocks.DriveAccessError("no"));
+        const result = await createShareAction({
+            connectionId: CONNECTION,
+            path: "/inbox",
+            kind: "public",
+            allowUpload: true,
+            allowOverwrite: true
+        });
+        expect(result).toEqual({ error: "errors.locationDenied" });
+        expect(mocks.authorizeDriveChange).toHaveBeenCalledWith(
+            "user-1",
+            CONNECTION,
+            expect.any(String),
+            { anyone: true }
+        );
         expect(mocks.createShare).not.toHaveBeenCalled();
     });
 

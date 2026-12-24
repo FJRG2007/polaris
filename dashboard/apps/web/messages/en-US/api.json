@@ -102,6 +102,7 @@
         "sayExport": "Say what to export",
         "exportFailed": "That could not be exported",
         "notAnOrganization": "That is not an organization.",
+        "presentationPartsSkipped": "{count, plural, one {# object on the slides could not be brought in} other {# objects on the slides could not be brought in}}",
         "fileOpenFailed": "That file could not be opened.",
         "rangeBackwards": "The start of the range is after its end.",
         "fileLargerThan": "That file is larger than {megabytes} MB.",
@@ -187,6 +188,7 @@
             "cannotPreview": "This session cannot preview a role."
         },
         "aiKeys": {
+            "audienceUnknown": "One of the groups, roles or teams is gone or belongs elsewhere. Pick them again.",
             "cloudForm": "Add this connection from its own sign-in form, with the method and region it needs.",
             "catalogUnreachable": "The catalog could not be reached.",
             "catalogEmpty": "The catalog listed no usable models.",
@@ -241,6 +243,7 @@
             "unavailable": "VirusTotal is unavailable ({status})"
         },
         "mailChannels": {
+            "taken": "Already on your list as {name}.",
             "enterSecret": "Enter the key or password for this provider.",
             "nameIt": "Give the channel a name.",
             "storeFailed": "Could not store the channel.",

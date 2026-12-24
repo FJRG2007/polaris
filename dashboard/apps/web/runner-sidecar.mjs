@@ -237,7 +237,10 @@ export function createRunnerSidecar(options) {
                         void ordered({ type: "terminal.resize", sessionId, cols, rows });
                         return;
                     }
-                    if (msg && msg.ping) return;
+                    // The panel's pacing. A computer's terminal is paced by
+                    // its runner, so there is nothing here to hold - but the
+                    // frame is not typed input either.
+                    if (msg && (msg.ping || msg.flow)) return;
                 } catch {
                     // Not JSON: typed input.
                 }

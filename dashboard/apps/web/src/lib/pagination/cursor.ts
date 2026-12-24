@@ -40,7 +40,9 @@ export function encodeCursor(keyset: Keyset): string {
 export function decodeCursor(raw: string | null | undefined): Keyset | null {
     if (!raw || raw.length > 200) return null;
     try {
-        const parsed = keysetSchema.safeParse(JSON.parse(Buffer.from(raw, "base64url").toString("utf8")));
+        const parsed = keysetSchema.safeParse(
+            JSON.parse(Buffer.from(raw, "base64url").toString("utf8"))
+        );
         return parsed.success ? { at: new Date(parsed.data[0]), id: parsed.data[1] } : null;
     } catch {
         return null;
@@ -52,6 +54,19 @@ export function after(field: string, keyset: Keyset | null): Record<string, unkn
     if (!keyset) return {};
     return {
         OR: [{ [field]: { gt: keyset.at } }, { [field]: keyset.at, id: { gt: keyset.id } }]
+    };
+}
+
+/** The rows after a keyset, for a list ordered descending on `field` then on
+ *  `idField` (newest first). */
+export function before(
+    field: string,
+    keyset: Keyset | null,
+    idField = "id"
+): Record<string, unknown> {
+    if (!keyset) return {};
+    return {
+        OR: [{ [field]: { lt: keyset.at } }, { [field]: keyset.at, [idField]: { lt: keyset.id } }]
     };
 }
 

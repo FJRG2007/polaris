@@ -33,7 +33,8 @@ function workflowWebFilter(): string {
     // an app-only push apart), or inline where an older workflow wrote it.
     const rest = text.match(/WEB_CORE='([^']+)'/) ?? text.match(/ships '([^']+)' && web=true/);
     const excluded = text.match(/grep -qvE '\^dashboard\/apps\/\(([\w|-]+)\)\/' && web=true/);
-    if (!rest || !excluded) throw new Error("the web filter was not found in dashboard-publish.yml");
+    if (!rest || !excluded)
+        throw new Error("the web filter was not found in dashboard-publish.yml");
     return `^dashboard/apps/(?!(?:${excluded[1]})/)|${rest[1]}`;
 }
 
@@ -53,7 +54,9 @@ describe("WEB_IMAGE_PATHS", () => {
     });
 
     it("counts every app package but those that ship on their own", () => {
-        expect(WEB_IMAGE_PATHS.test("dashboard/apps/places/src/lib/places-extension.ts")).toBe(true);
+        expect(WEB_IMAGE_PATHS.test("dashboard/apps/places/src/lib/places-extension.ts")).toBe(
+            true
+        );
         expect(WEB_IMAGE_PATHS.test("dashboard/apps/game-servers/package.json")).toBe(true);
         expect(WEB_IMAGE_PATHS.test("dashboard/apps/extension/src/popup.tsx")).toBe(false);
         // The public website, the companion and the Stream Deck plugin: none is
@@ -67,7 +70,12 @@ describe("WEB_IMAGE_PATHS", () => {
     it("counts nothing a device plugin release changes", () => {
         // A plugin installs and updates from the desktop app; its package, its
         // native crate and the shared Cargo.lock bump are no dashboard update.
-        for (const file of ["clients/device-plugins/hercules-stream100/manifest.json", "crates/polaris-stream100/Cargo.toml", "crates/polaris-stream100-node/src/lib.rs", "Cargo.lock"])
+        for (const file of [
+            "clients/device-plugins/hercules-stream100/manifest.json",
+            "crates/polaris-stream100/Cargo.toml",
+            "crates/polaris-stream100-node/src/lib.rs",
+            "Cargo.lock"
+        ])
             expect(WEB_IMAGE_PATHS.test(file)).toBe(false);
     });
 
@@ -91,7 +99,8 @@ describe("WEB_IMAGE_PATHS", () => {
         expect(text).toMatch(/npm_lock && web=true/);
         const gates = text.split("\n").filter((line) => /&& out (guard|vision) true/.test(line));
         expect(gates).toHaveLength(2);
-        for (const gate of gates) expect(gate).toMatch(/\|\| npm_lock; \}/);
+        // Still rebuilt when the published image is over a week old (`stale`).
+        for (const gate of gates) expect(gate).toMatch(/\|\| npm_lock( \|\| stale \S+)?; \}/);
     });
 });
 

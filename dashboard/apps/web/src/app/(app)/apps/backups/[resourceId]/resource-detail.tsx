@@ -8,31 +8,25 @@
  * only "partial" would leave somebody guessing which half they still have.
  *
  * Restoring is destructive and says so before it runs. Downloading is not, so it
- * is a plain link - the one thing somebody reaching for a backup at 3am should
- * not have to think about.
+ * is one press - the one thing somebody reaching for a backup at 3am should not
+ * have to think about. The copies themselves are `CopiesTable`.
  */
 
-import { saveFile } from "@/components/transfers/move-file";
 import Link from "next/link";
 import { readJson, readReasonText } from "@/lib/read-json";
 import { kindLabel } from "@/lib/backups/words";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import type { NamespaceKey } from "@/lib/i18n/types";
-
-/** A copy's own status, said as `detail.copyStatuses.<status>`. */
-const COPY_STATUSES = new Set(["available", "failed", "pending", "creating", "deleted", "missing"]);
-import { formatBytes } from "@polaris/core";
-import { useCallback, useEffect, useState } from "react";
-import type { PointRow, ResourceDetail } from "../types";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { ResourceDetail } from "../types";
 import { useDisplayFormat } from "@/components/display-format";
-import { backUpNowAction, deletePointAction, restoreAction } from "../actions";
-import { ArrowLeft, Download, HardDriveDownload, Loader2, Lock, LockOpen, RotateCcw, Trash2 } from "lucide-react";
+import { CopiesTable } from "./copies-table";
+import { BackupRunProgress } from "../backup-run-progress";
+import { backUpNowAction, restoreAction } from "../actions";
+import { ArrowLeft, HardDriveDownload, Loader2 } from "lucide-react";
 import {
-    Badge,
     Button,
     Card,
     CardBody,
-    ConfirmDeleteDialog,
     Dialog,
     DialogClose,
     DialogContent,
@@ -42,6 +36,12 @@ import {
     Skeleton
 } from "@polaris/ui";
 
+/** How often the page is read again while a backup is in progress. */
+const POLL_MS = 2_000;
+
+/** How long after it ends a run stays on the page, for a reload that comes late. */
+const LINGER_MS = 10 * 60_000;
+
 export function ResourceDetailView({ resourceId }: { resourceId: string }) {
     const t = useTranslations("backups");
     const tc = useTranslations("components");
@@ -50,9 +50,10 @@ export function ResourceDetailView({ resourceId }: { resourceId: string }) {
     const [detail, setDetail] = useState<ResourceDetail | null>(null);
     const [missing, setMissing] = useState(false);
     const [busy, setBusy] = useState(false);
+    /** Runs that ended here: the copies table reads itself again after each. */
+    const [runs, setRuns] = useState(0);
     const [error, setError] = useState<string | null>(null);
     const [restoring, setRestoring] = useState<{ copyId: string; where: string } | null>(null);
-    const [deleting, setDeleting] = useState<PointRow | null>(null);
 
     // Read the way the console reads: a session that has run out is answered with
     // the sign-in page, which `json()` throws on - and a throw inside this effect
@@ -73,13 +74,31 @@ export function ResourceDetailView({ resourceId }: { resourceId: string }) {
         void load();
     }, [load]);
 
+    const latest = detail?.jobs.find((job) => job.type === "backup") ?? null;
+    const running = latest?.status === "running";
+
+    // While a backup runs - started here, in another tab or by the schedule - the
+    // page reads itself again every few seconds, so the bar moves and the end of
+    // the run shows without a reload. When it ends the copies are read once more.
+    useEffect(() => {
+        if (!running && !busy) return;
+        const timer = setInterval(() => void load(), POLL_MS);
+        return () => clearInterval(timer);
+    }, [running, busy, load]);
+    const wasRunning = useRef(false);
+    useEffect(() => {
+        if (wasRunning.current && !running) setRuns((count) => count + 1);
+        wasRunning.current = running;
+    }, [running]);
+
     async function onBackUpNow() {
         setBusy(true);
         setError(null);
         const result = await backUpNowAction(resourceId);
         setBusy(false);
-        if (result.error) setError(result.error);
+        setRuns((count) => count + 1);
         await load();
+        if (result.error) setError(result.error);
     }
 
     async function onRestore() {
@@ -90,19 +109,9 @@ export function ResourceDetailView({ resourceId }: { resourceId: string }) {
         setError(null);
         const result = await restoreAction({ copyId: target.copyId, confirm: true });
         setBusy(false);
-        if (result.error) setError(result.error);
+        setRuns((count) => count + 1);
         await load();
-    }
-
-    async function onDeletePoint() {
-        if (!deleting) return;
-        const target = deleting;
-        setDeleting(null);
-        setBusy(true);
-        const result = await deletePointAction(target.id);
-        setBusy(false);
         if (result.error) setError(result.error);
-        await load();
     }
 
     if (missing) {
@@ -129,11 +138,20 @@ export function ResourceDetailView({ resourceId }: { resourceId: string }) {
                 <div className="min-w-0">
                     {resource ? (
                         <>
-                            <h1 className="truncate text-[1.0625rem] font-semibold tracking-tight" title={resource.name}>{resource.name}</h1>
+                            <h1
+                                className="truncate text-[1.0625rem] font-semibold tracking-tight"
+                                title={resource.name}
+                            >
+                                {resource.name}
+                            </h1>
                             <p className="text-xs text-muted-foreground">
                                 {kindLabel(t, resource.kind, resource.kindLabel)}
-                                {resource.planName ? ` - ${resource.planName}` : ` - ${t("detail.onDemand")}`}
-                                {resource.nextDueAt ? ` - ${t("detail.next", { when: format.dateTime(resource.nextDueAt) })}` : ""}
+                                {resource.planName
+                                    ? ` - ${resource.planName}`
+                                    : ` - ${t("detail.onDemand")}`}
+                                {resource.nextDueAt
+                                    ? ` - ${t("detail.next", { when: format.dateTime(resource.nextDueAt) })}`
+                                    : ""}
                             </p>
                         </>
                     ) : (
@@ -147,7 +165,11 @@ export function ResourceDetailView({ resourceId }: { resourceId: string }) {
                             {t("detail.back")}
                         </Link>
                     </Button>
-                    <Button size="sm" onClick={() => void onBackUpNow()} disabled={busy || !resource}>
+                    <Button
+                        size="sm"
+                        onClick={() => void onBackUpNow()}
+                        disabled={busy || !resource}
+                    >
                         {busy ? (
                             <Loader2 className="size-4 animate-spin" />
                         ) : (
@@ -165,149 +187,35 @@ export function ResourceDetailView({ resourceId }: { resourceId: string }) {
                 </p>
             ) : null}
 
-            <Card>
-                <div className="overflow-x-auto">
-                    <table className="w-full text-sm">
-                        <thead className="border-b border-border text-start text-xs text-muted-foreground">
-                            <tr>
-                                <th className="px-3 py-2 font-medium">{t("detail.columns.taken")}</th>
-                                <th className="px-3 py-2 text-end font-medium">{t("table.columns.size")}</th>
-                                <th className="px-3 py-2 font-medium">{t("detail.columns.where")}</th>
-                                <th className="px-3 py-2 font-medium">{t("detail.columns.expires")}</th>
-                                <th className="px-3 py-2" />
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {detail === null ? (
-                                Array.from({ length: 4 }, (_, index) => (
-                                    <tr key={index} className="border-b border-border last:border-0">
-                                        <td colSpan={5} className="px-3 py-2.5">
-                                            <Skeleton className="h-5 w-full" />
-                                        </td>
-                                    </tr>
-                                ))
-                            ) : detail.points.length === 0 ? (
-                                <tr>
-                                    <td colSpan={5} className="px-3 py-10 text-center text-sm text-muted-foreground">
-                                        {t("detail.none")}
-                                    </td>
-                                </tr>
-                            ) : (
-                                detail.points.map((point) => (
-                                    <tr key={point.id} className="border-b border-border last:border-0 align-top">
-                                        <td className="px-3 py-2.5">
-                                            {format.dateTime(point.takenAt)}
-                                            {point.status === "partial" ? (
-                                                <Badge variant="warning" className="ms-2">
-                                                    {t("detail.partialBadge")}
-                                                </Badge>
-                                            ) : null}
-                                            {point.error ? (
-                                                <p className="text-xs text-danger">{point.error}</p>
-                                            ) : null}
-                                        </td>
-                                        <td className="px-3 py-2.5 text-end tabular-nums text-muted-foreground">
-                                            {formatBytes(BigInt(point.sizeBytes))}
-                                        </td>
-                                        <td className="px-3 py-2.5">
-                                            <ul className="flex flex-col gap-1">
-                                                {point.copies.map((copy) => (
-                                                    <li key={copy.id} className="flex items-center gap-2 text-xs">
-                                                        <span
-                                                            className={
-                                                                copy.status === "available"
-                                                                    ? "text-foreground"
-                                                                    : "text-danger"
-                                                            }
-                                                        >
-                                                            {copy.destinationName}
-                                                        </span>
-                                                        {copy.status === "available" ? (
-                                                            copy.sealed ? (
-                                                                <Lock
-                                                                    className="size-3.5 text-muted-foreground"
-                                                                    aria-label={t("detail.encrypted")}
-                                                                >
-                                                                    <title>{t("detail.encryptedHint")}</title>
-                                                                </Lock>
-                                                            ) : (
-                                                                <LockOpen
-                                                                    className="size-3.5 text-muted-foreground"
-                                                                    aria-label={t("detail.plain")}
-                                                                >
-                                                                    <title>{t("detail.plainHint")}</title>
-                                                                </LockOpen>
-                                                            )
-                                                        ) : null}
-                                                        {copy.status !== "available" ? (
-                                                            <span className="text-danger" title={copy.error ?? ""}>
-                                                                {COPY_STATUSES.has(copy.status)
-                                                                    ? t(`detail.copyStatuses.${copy.status}` as NamespaceKey<"backups">)
-                                                                    : copy.status}
-                                                            </span>
-                                                        ) : null}
-                                                        {copy.downloadable ? (
-                                                            <a
-                                                                href={`/api/backups/copies/${copy.id}/download`}
-                                                                onClick={(event) => {
-                                                                    event.preventDefault();
-                                                                    saveFile(
-                                                                        `/api/backups/copies/${copy.id}/download`,
-                                                                        `backup-${copy.id}`
-                                                                    );
-                                                                }}
-                                                                download
-                                                                className="text-primary hover:underline"
-                                                                aria-label={t("detail.download", { where: copy.destinationName })}
-                                                            >
-                                                                <Download className="size-3.5" />
-                                                            </a>
-                                                        ) : null}
-                                                        {copy.downloadable && resource?.canRestore ? (
-                                                            <button
-                                                                type="button"
-                                                                className="text-primary hover:underline"
-                                                                aria-label={t("detail.restoreFrom", { where: copy.destinationName })}
-                                                                title={t("detail.putBack")}
-                                                                onClick={() =>
-                                                                    setRestoring({
-                                                                        copyId: copy.id,
-                                                                        where: copy.destinationName
-                                                                    })
-                                                                }
-                                                            >
-                                                                <RotateCcw className="size-3.5" />
-                                                            </button>
-                                                        ) : null}
-                                                    </li>
-                                                ))}
-                                            </ul>
-                                        </td>
-                                        <td className="px-3 py-2.5 text-xs text-muted-foreground">
-                                            {point.expiresAt ? format.dateTime(point.expiresAt) : t("detail.kept")}
-                                        </td>
-                                        <td className="px-3 py-2.5">
-                                            <Button
-                                                size="icon"
-                                                variant="ghost"
-                                                aria-label={t("detail.delete")}
-                                                title={t("detail.deleteEverywhere")}
-                                                onClick={() => setDeleting(point)}
-                                            >
-                                                <Trash2 className="size-4" />
-                                            </Button>
-                                        </td>
-                                    </tr>
-                                ))
-                            )}
-                        </tbody>
-                    </table>
-                </div>
-            </Card>
+            {latest &&
+            (running ||
+                (latest.finishedAt &&
+                    Date.now() - new Date(latest.finishedAt).getTime() < LINGER_MS)) ? (
+                <Card>
+                    <CardBody>
+                        <BackupRunProgress job={latest} />
+                    </CardBody>
+                </Card>
+            ) : null}
+
+            {resource ? (
+                <CopiesTable
+                    resourceId={resourceId}
+                    resourceName={resource.name}
+                    runs={runs}
+                    canRestore={resource.canRestore}
+                    onRestore={(copyId, where) => setRestoring({ copyId, where })}
+                    onChanged={load}
+                />
+            ) : (
+                <Skeleton className="h-40 w-full" />
+            )}
 
             {resource && !resource.canRestore ? (
                 <p className="text-xs text-muted-foreground">
-                    {resource.kind === "polaris-database" ? t("detail.noRestorePolaris") : t("detail.noRestore")}
+                    {resource.kind === "polaris-database"
+                        ? t("detail.noRestorePolaris")
+                        : t("detail.noRestore")}
                 </p>
             ) : null}
 
@@ -325,7 +233,7 @@ export function ResourceDetailView({ resourceId }: { resourceId: string }) {
                                       : t("detail.restoreReplace")}
                             </DialogDescription>
                         </DialogHeader>
-                        <div className="flex justify-end gap-2">
+                        <div className="flex flex-wrap justify-end gap-2">
                             <DialogClose asChild>
                                 <Button variant="ghost">{tcommon("actions.cancel")}</Button>
                             </DialogClose>
@@ -335,23 +243,6 @@ export function ResourceDetailView({ resourceId }: { resourceId: string }) {
                         </div>
                     </DialogContent>
                 </Dialog>
-            ) : null}
-
-            {deleting ? (
-                <ConfirmDeleteDialog
-                    open
-                    onOpenChange={(open) => !open && setDeleting(null)}
-                    name={format.dateTime(deleting.takenAt)}
-                    kind={t("detail.kind")}
-                    requireTyping={false}
-                    description={
-                        deleting.copies.length === 1
-                            ? t("detail.deleteOne", { where: deleting.copies[0]?.destinationName ?? "" })
-                            : t("detail.deleteAll", { count: deleting.copies.length })
-                    }
-                    confirmLabel={t("detail.deleteConfirm")}
-                    onConfirm={() => void onDeletePoint()}
-                />
             ) : null}
         </div>
     );

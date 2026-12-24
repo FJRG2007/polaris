@@ -141,7 +141,10 @@ export async function commitRotation(userId: string, input: { toVersion: number;
     if (!(await verifiesAs(pending.signPublicKey, statementOf(userId, pending), input.confirmation))) return "bad-signature";
     // An account that opens with its password must be able to after the rotation too.
     if (passwordLock && !pending.passwordEnvelope) return "password-needed";
-    const drive = await prisma.driveE2eeAccount.findUnique({ where: { userId }, select: { dkVersion: true, signPublicKey: true, hpkePublicKey: true, rootEnvelope: true } });
+    const drive = await prisma.driveE2eeAccount.findUnique({
+        where: { userId },
+        select: { dkVersion: true, signPublicKey: true, hpkePublicKey: true, rootEnvelope: true, rootSignature: true }
+    });
     const driveReady = pending.driveVersion !== null && pending.driveSignPublicKey && pending.driveHpkePublicKey && pending.driveEnvelope && pending.driveRootEnvelope && pending.driveSealedUnderNext;
     // A Drive key made or rotated since the start would be left sealed under the old generation.
     if (drive ? !driveReady || drive.dkVersion + 1 !== pending.driveVersion : driveReady) return "drive-stale";
@@ -180,7 +183,10 @@ export async function commitRotation(userId: string, input: { toVersion: number;
                     signPublicKey: pending.driveSignPublicKey!,
                     hpkePublicKey: pending.driveHpkePublicKey!,
                     envelope: pending.driveEnvelope!,
-                    rootEnvelope: pending.driveRootEnvelope!
+                    rootEnvelope: pending.driveRootEnvelope!,
+                    // The new root envelope carries no signature yet: the next device to open Drive proves
+                    // the carried-over root by the old generation's signature (kept below) and signs it.
+                    rootSignature: null
                 }
             });
             if (movedDrive.count !== 1) throw new Error("the Drive key moved while it was being rotated");
@@ -192,6 +198,7 @@ export async function commitRotation(userId: string, input: { toVersion: number;
                     signPublicKey: drive.signPublicKey,
                     hpkePublicKey: drive.hpkePublicKey,
                     rootEnvelope: drive.rootEnvelope,
+                    rootSignature: drive.rootSignature,
                     sealedUnderNext: pending.driveSealedUnderNext!
                 },
                 update: { sealedUnderNext: pending.driveSealedUnderNext! }
@@ -219,7 +226,7 @@ export async function generations(userId: string) {
             where: { userId },
             orderBy: { dkVersion: "desc" },
             take: MAX_GENERATIONS,
-            select: { dkVersion: true, signPublicKey: true, hpkePublicKey: true, rootEnvelope: true, sealedUnderNext: true }
+            select: { dkVersion: true, signPublicKey: true, hpkePublicKey: true, rootEnvelope: true, rootSignature: true, sealedUnderNext: true }
         })
     ]);
     return { account, drive };

@@ -14,6 +14,7 @@
 
 import * as recycleBin from "@/lib/deploy/recycle-bin";
 import { firstIssue, reply } from "./reply";
+import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { requirePermission } from "@/lib/session";
 import type { NamespaceKey } from "@/lib/i18n/types";
@@ -462,12 +463,41 @@ export async function listProjectWebhooksAction(
     });
 }
 
+const webhookTakenSchema = z.object({
+    projectId: z.string().uuid(),
+    url: z.string().trim().min(1).max(2048)
+});
+
+/**
+ * The project's webhook already posting to this URL, asked as it is typed: the URL
+ * is stored encrypted, so only the server can compare it. Null when it is new, or
+ * when the reader may not change this project's webhooks.
+ */
+export async function projectWebhookTakenAction(
+    input: unknown
+): Promise<{ id: string; name: string } | null> {
+    const parsed = webhookTakenSchema.safeParse(input);
+    if (!parsed.success) return null;
+    try {
+        const user = await requirePermission("deploy.manage");
+        await requireProjectAccess(parsed.data.projectId, user.id, "project.settings");
+        return await projectService.projectWebhookWithUrl(parsed.data.projectId, parsed.data.url);
+    } catch {
+        return null;
+    }
+}
+
 export async function createProjectWebhookAction(input: ProjectWebhookInput): Promise<Result> {
     return attempt("webhooks.addFailed", async () => {
         const user = await requirePermission("deploy.manage");
         const parsed = projectWebhookInputSchema.safeParse(input);
         if (!parsed.success) return { error: await firstIssue(parsed.error, "common.checkForm") };
         await requireProjectAccess(parsed.data.projectId, user.id, "project.settings");
+        const taken = await projectService.projectWebhookWithUrl(
+            parsed.data.projectId,
+            parsed.data.url
+        );
+        if (taken !== null) return { error: await reply("webhooks.taken", { name: taken.name }) };
         await projectService.createProjectWebhook(parsed.data);
         await recordDeployAudit({
             actorId: user.id,

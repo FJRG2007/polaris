@@ -446,7 +446,7 @@ function MoveDialog({
                         />
                     </div>
                     {error ? <p className="text-sm text-danger">{error}</p> : null}
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         <DialogClose asChild>
                             <Button variant="ghost">{tcommon("actions.cancel")}</Button>
                         </DialogClose>
@@ -632,15 +632,14 @@ function DestinationDialog({
                             <span className="font-medium">{t("destinations.server")}</span>
                             {hosts === null ? (
                                 <Skeleton className="h-9 w-full" />
-                            ) : hosts.length === 0 ? (
-                                <span className="rounded-md border border-dashed border-border px-3 py-2 text-xs text-muted-foreground">
-                                    {t("destinations.noServers")}
-                                </span>
                             ) : (
                                 <ServerPicker
                                     value={hostId || null}
                                     onValueChange={(id) => setHostId(id)}
                                     selectedLabel={hosts.find((entry) => entry.id === hostId)?.name}
+                                    placeholder={
+                                        hosts.length === 0 ? t("destinations.noServers") : undefined
+                                    }
                                     aria-label={t("destinations.server")}
                                 />
                             )}
@@ -700,7 +699,7 @@ function DestinationDialog({
 
                     {error ? <p className="text-sm text-danger">{error}</p> : null}
 
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         <DialogClose asChild>
                             <Button variant="ghost">{tcommon("actions.cancel")}</Button>
                         </DialogClose>

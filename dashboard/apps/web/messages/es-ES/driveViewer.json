@@ -29,6 +29,7 @@
         "notConnected": "No conectado."
     },
     "pptx": {
+        "viewOnlyLocal": "Solo lectura: el editor guarda únicamente el texto y borraría el diseño del archivo.",
         "thisPresentationHasNoSlides": "Esta presentación no tiene diapositivas.",
         "previousSlide": "Anterior",
         "nextSlide": "Siguiente",
@@ -160,7 +161,10 @@
             "unavailable": "Este archivo no se puede guardar desde aquí.",
             "denied": "No se pudo guardar; puede que no tengas permiso de escritura aquí.",
             "locked": "Este archivo está bloqueado.",
+            "changedOnDisk": "El archivo cambió en disco desde que se abrió. Ábrelo otra vez o descarga tu versión.",
             "nameTaken": "Acaban de añadir aquí un archivo con ese nombre. Elige otro nombre.",
+            "fileTooLarge": "Este archivo supera tu límite de subida.",
+            "storageFull": "Tu almacenamiento de Drive está lleno. Borra archivos y vacía la papelera, o pide más espacio a un administrador.",
             "failed": "No se pudo guardar este archivo.",
             "prepareFailed": "No se pudo preparar este archivo.",
             "nameEmpty": "Pon un nombre",

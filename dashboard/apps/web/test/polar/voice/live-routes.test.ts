@@ -232,7 +232,7 @@ describe("POST /api/polar/voice/live/turn", () => {
                 parents: ["m0", "u1"]
             }
         ]);
-        expect(state.ensured[0]).toEqual([OWNER, THREAD, "Hi", null, null, false, null, null, { orgId: "org-a" }]);
+        expect(state.ensured[0]).toEqual([OWNER, THREAD, "Hi", null, null, false, null, null, { orgId: "org-a" }, true]);
     });
     it("files a new chat under the current project", async () => {
         const project = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";

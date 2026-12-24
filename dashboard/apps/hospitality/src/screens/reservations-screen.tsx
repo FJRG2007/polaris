@@ -643,7 +643,7 @@ function PartyDialog(props: {
                             onChange={(e) => setNote(e.target.value)}
                         />
                     </label>
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         <Button type="button" variant="outline" onClick={props.onClose}>
                             {t("actions.cancel")}
                         </Button>

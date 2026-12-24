@@ -48,3 +48,14 @@ jobs:
           tag_name: ${{ github.ref_name }}
           name: ${{ github.ref_name }}
           files: ${{ runner.temp }}/hostd/polaris-hostd-*
+
+  # Once this release is out, the older dashboard releases nothing reads any
+  # more go, with their tags (docs/release-retention.md). Never gating.
+  prune:
+    needs: hostd
+    if: ${{ !cancelled() && needs.hostd.result == 'success' }}
+    permissions:
+      contents: write
+    uses: ./.github/workflows/prune-releases.yml
+    with:
+      product: dashboard

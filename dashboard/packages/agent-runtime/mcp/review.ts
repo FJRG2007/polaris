@@ -9,6 +9,17 @@ import { countLinesInRanges, getDiffCoverageBreakdown } from "../utils/diffCover
 import { fixDoubleEscapedString } from "../utils/fixDoubleEscapedString.ts";
 import { isPolaris } from "../utils/isPolaris.ts";
 import { patchWorkflowRunFields } from "../utils/patchWorkflowRunFields.ts";
+import {
+  ACTIONS_MARKER,
+  badgeOrigin,
+  CATEGORIES,
+  EFFORTS,
+  type Finding,
+  renderActionsComment,
+  renderFindingBody,
+  renderReviewBody,
+  SEVERITIES,
+} from "../utils/reviewRender.ts";
 import * as yes from "../yes/index.ts";
 import { deleteProgressComment } from "./comment.ts";
 import type { ToolContext } from "./server.ts";
@@ -260,7 +271,6 @@ export async function approveAfterFix(ctx: ToolContext): Promise<void> {
   const result = await createAndSubmitWithFooter(ctx, params, {
     body,
     approved: true,
-    hasComments: false,
   });
   // record the verdict so the opt-in `polaris-agent-approval` status check (posted
   // right after this in finalizeSuccessRun) reports success on the reviewed sha.
@@ -560,6 +570,35 @@ export const CreatePullRequestReview = type({
       "Optional SHA of the commit being reviewed. Defaults to latest. Must be the FULL 40-character SHA - abbreviated SHAs are rejected by GitHub with `422 Unprocessable Entity`. The PR-synchronize event payload's `head_sha` is already full-length."
     )
     .optional(),
+  risk: type.number
+    .describe(
+      "Merge risk of this pull request as it stands, 1 (minimal) to 5 (critical). Drawn as a badge; omit it rather than guess."
+    )
+    .optional(),
+  review_effort: type.number
+    .describe("How much effort a human needs to review this diff, 1 (trivial) to 5 (very complex).")
+    .optional(),
+  walkthrough: type({
+    path: type.string.describe("File (or group of files) changed"),
+    summary: type.string.describe("One sentence on what changed there"),
+  })
+    .array()
+    .describe("Per-file summary of the change, shown as a collapsible table.")
+    .optional(),
+  change_summary: type.string
+    .describe("One or two sentences on what this pull request changes, for its status comment.")
+    .optional(),
+  title_check: type({ passed: type.boolean, explanation: type.string })
+    .describe("Whether the pull request's title says what the change does. Omit if not judged.")
+    .optional(),
+  description_check: type({ passed: type.boolean, explanation: type.string })
+    .describe("Whether the pull request's description matches the change. Omit if not judged.")
+    .optional(),
+  diagram: type.string
+    .describe(
+      "Mermaid source (no fences), e.g. a sequenceDiagram of the runtime flow the change alters. Only when it explains something prose does not."
+    )
+    .optional(),
   comments: type({
     path: type.string.describe(
       "The file path to comment on (relative to repo root). Must be a file that appears in the PR diff."
@@ -572,6 +611,20 @@ export const CreatePullRequestReview = type({
       .describe(
         "Side of the diff: LEFT (old code, lines starting with -) or RIGHT (new code, lines starting with + or unchanged). Defaults to RIGHT."
       )
+      .optional(),
+    severity: type
+      .enumerated(...SEVERITIES)
+      .describe(
+        "critical: data loss, security or broken core flow. major: must be fixed before merging. minor: worth fixing, mergeable without. nit: taste. ALWAYS set it."
+      )
+      .optional(),
+    category: type.enumerated(...CATEGORIES).describe("What kind of problem it is.").optional(),
+    effort: type
+      .enumerated(...EFFORTS)
+      .describe("quick: a local fix. heavy: spans files or needs design.")
+      .optional(),
+    title: type.string
+      .describe("One line naming the problem; the body then explains it without repeating it.")
       .optional(),
     body: type.string
       .describe("Explanatory comment text (optional if suggestion is provided)")
@@ -614,7 +667,21 @@ export function CreatePullRequestReviewTool(ctx: ToolContext) {
       " Comments anchored outside a diff hunk are dropped automatically (with a note appended to the review body) - the rest of the review still posts.",
     parameters: CreatePullRequestReview,
     execute: execute(
-      async ({ pull_number, body, approved, request_changes, commit_id, comments = [] }) => {
+      async ({
+        pull_number,
+        body,
+        approved,
+        request_changes,
+        commit_id,
+        comments = [],
+        risk,
+        review_effort,
+        walkthrough,
+        diagram,
+        change_summary,
+        title_check,
+        description_check,
+      }) => {
         if (approved && request_changes) {
           throw new Error(
             "approved and request_changes are mutually exclusive - set at most one. an approval cannot also block."
@@ -785,23 +852,33 @@ export function CreatePullRequestReviewTool(ctx: ToolContext) {
         runDiffCoveragePreflight({ ctx });
 
         type ReviewComment = NonNullable<typeof params.comments>[number];
+        const origin = badgeOrigin(instanceUrl());
+        const findings = new Map<ReviewComment, Finding>();
         const reviewComments = comments.map((comment) => {
-          let commentBody = fixDoubleEscapedString(comment.body || "");
-          if (comment.suggestion !== undefined) {
-            const suggestionBlock = "```suggestion\n" + comment.suggestion + "\n```";
-            commentBody = commentBody ? commentBody + "\n\n" + suggestionBlock : suggestionBlock;
-          }
           const side = comment.side || "RIGHT";
+          const finding: Finding = {
+            path: comment.path,
+            line: comment.line,
+            startLine: comment.start_line,
+            side,
+            severity: comment.severity,
+            category: comment.category,
+            effort: comment.effort,
+            title: comment.title,
+            body: fixDoubleEscapedString(comment.body || ""),
+            suggestion: comment.suggestion,
+          };
           const reviewComment: ReviewComment = {
             path: comment.path,
             line: comment.line,
-            body: commentBody,
+            body: renderFindingBody(finding, origin),
             side,
           };
           if (comment.start_line != null && comment.start_line !== comment.line) {
             reviewComment.start_line = comment.start_line;
             reviewComment.start_side = side;
           }
+          findings.set(reviewComment, finding);
           return reviewComment;
         });
 
@@ -841,6 +918,21 @@ export function CreatePullRequestReviewTool(ctx: ToolContext) {
           };
         }
 
+        // the sections drawn from the structured fields, over the findings that
+        // actually anchored. A bare approval stays bare.
+        if (body) {
+          body = renderReviewBody({
+            body,
+            findings: (params.comments ?? []).flatMap((c) => findings.get(c) ?? []),
+            risk,
+            reviewEffort: review_effort,
+            walkthrough,
+            diagram,
+            blobUrl: `https://github.com/${ctx.repo.owner}/${ctx.repo.name}/blob/${params.commit_id}`,
+            origin,
+          });
+        }
+
         // no body → single-step createReview (no footer needed)
         // has body → pending + submit so we can build footer with Fix links using review ID
         //
@@ -859,7 +951,6 @@ export function CreatePullRequestReviewTool(ctx: ToolContext) {
                 ? createAndSubmitWithFooter(ctx, params, {
                     body,
                     approved: approved ?? false,
-                    hasComments: (params.comments?.length ?? 0) > 0,
                   })
                 : createReviewWithStrandedRecovery(ctx, params),
             {
@@ -957,6 +1048,33 @@ export function CreatePullRequestReviewTool(ctx: ToolContext) {
         await deleteProgressComment(ctx).catch((err) => {
           log.debug(`progress comment cleanup after review failed: ${err}`);
         });
+
+        if (process.env.POLARIS_STATUS_COMMENT === "1") {
+          // the boxes and the walkthrough live in the status comment.
+          await patchWorkflowRunFields(ctx, {
+            report: JSON.stringify({
+              review: {
+                reviewId,
+                commit: actuallyReviewedSha,
+                hasFindings: (params.comments?.length ?? 0) > 0,
+                summary: change_summary,
+                walkthrough,
+                effort: review_effort,
+                risk,
+                titleCheck: title_check,
+                descriptionCheck: description_check,
+              },
+            }),
+          });
+        } else if (!approved && body) {
+          await upsertActionsComment(ctx, {
+            pullNumber: pull_number,
+            reviewId,
+            hasFindings: (params.comments?.length ?? 0) > 0,
+          }).catch((err) => {
+            log.info(`» could not post the review actions comment: ${err}`);
+          });
+        }
 
         // detect commits pushed since checkout and guide the agent to review them
         // inline instead of dispatching a separate workflow run
@@ -1057,7 +1175,46 @@ function runDiffCoveragePreflight(params: { ctx: ToolContext }): void {
   );
 }
 
-type FooterOpts = { body: string; approved: boolean; hasComments: boolean };
+/** The instance's address, or null: a review must still post without one. */
+function instanceUrl(): string | null {
+  try {
+    return getApiUrl();
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Post the action checkboxes, or rewrite the ones already on the pull request
+ * so each review leaves them unticked. Only a bot's comment is reused: anybody
+ * can type the marker.
+ */
+async function upsertActionsComment(
+  ctx: ToolContext,
+  params: { pullNumber: number; reviewId: number; hasFindings: boolean }
+): Promise<void> {
+  const target = { owner: ctx.repo.owner, repo: ctx.repo.name };
+  const comments = await ctx.octokit.paginate(ctx.octokit.rest.issues.listComments, {
+    ...target,
+    issue_number: params.pullNumber,
+    per_page: 100,
+  });
+  const existing = comments.find(
+    (c) => c.user?.type === "Bot" && c.body?.startsWith(ACTIONS_MARKER)
+  );
+  const body = renderActionsComment(params);
+  if (existing) {
+    await ctx.octokit.rest.issues.updateComment({ ...target, comment_id: existing.id, body });
+    return;
+  }
+  await ctx.octokit.rest.issues.createComment({
+    ...target,
+    issue_number: params.pullNumber,
+    body,
+  });
+}
+
+type FooterOpts = { body: string; approved: boolean };
 
 /**
  * clear a pending review draft stranded on the PR by a prior hard-killed run
@@ -1181,31 +1338,12 @@ export async function createAndSubmitWithFooter(
 
   // once the pending draft exists, GitHub only allows one pending review per
   // user per PR - so ANY failure between here and successful submit must
-  // clean up, not just a submitReview throw. getApiUrl() can throw if
-  // API_URL is misconfigured, and future footer-building changes could
-  // introduce new throw paths. keep the whole body wrapped.
+  // clean up, not just a submitReview throw. keep the whole body wrapped.
   try {
-    // Fix buttons are suppressed on approving reviews - those are mergeable
-    // by definition (the `> ✅ No new issues found.` tier, with no inline
-    // comments), so dispatching a fix run would be a UX trap.
-    const customParts: string[] = [];
-    if (!opts.approved) {
-      const apiUrl = getApiUrl();
-      if (opts.hasComments) {
-        const fixAllUrl = `${apiUrl}/trigger/${ctx.repo.owner}/${ctx.repo.name}/${params.pull_number}?action=fix&review_id=${pending.data.id}`;
-        const fixApprovedUrl = `${apiUrl}/trigger/${ctx.repo.owner}/${ctx.repo.name}/${params.pull_number}?action=fix-approved&review_id=${pending.data.id}`;
-        customParts.push(`[Fix all ➔](${fixAllUrl})`, `[Fix 👍s ➔](${fixApprovedUrl})`);
-      } else {
-        const fixUrl = `${apiUrl}/trigger/${ctx.repo.owner}/${ctx.repo.name}/${params.pull_number}?action=fix&review_id=${pending.data.id}`;
-        customParts.push(`[Fix it ➔](${fixUrl})`);
-      }
-    }
-
     const footer = buildPolarisFooter({
       workflowRun: ctx.runId
         ? { owner: ctx.repo.owner, repo: ctx.repo.name, runId: ctx.runId, jobId: ctx.jobId }
         : undefined,
-      customParts,
       model: ctx.toolState.model,
       fallbackFrom: ctx.toolState.modelFallback?.from,
     });

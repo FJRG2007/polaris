@@ -35,6 +35,11 @@ type CursorValues = (string | null)[];
 
 export interface ListScope {
     readonly manager: boolean;
+    /** The caller's role sees every computer on the open shelf; a manager's does. */
+    readonly seesAll?: boolean;
+    /** On the personal shelf: organizations' computers handed to this person
+     *  while they are not on that organization's roster. */
+    readonly guestIds?: readonly string[];
     readonly userId: string;
     /** The open shelf's organization; null is the caller's personal shelf. */
     readonly orgId: string | null;
@@ -54,7 +59,10 @@ export function effectiveQuery(query: ComputerQuery, manager: boolean): Computer
 export function computerWhere(query: ComputerQuery, scope: ListScope): Where {
     // Only the open shelf's computers: null is personal, and every computer
     // added before shelves existed.
-    const and: Where[] = [{ orgId: scope.orgId }];
+    const and: Where[] =
+        scope.orgId === null && scope.guestIds && scope.guestIds.length > 0
+            ? [{ OR: [{ orgId: null }, { id: { in: [...scope.guestIds] } }] }]
+            : [{ orgId: scope.orgId }];
     const search = query.search.trim();
     if (search) {
         const term = search.toLowerCase();
@@ -79,7 +87,7 @@ export function computerWhere(query: ComputerQuery, scope: ListScope): Where {
     if (scope.manager && query.access === "mine") and.push({ createdById: scope.userId });
     const where: Where = {};
     // Someone who is not an administrator sees only what is shared with them.
-    if (!scope.manager || query.access === "shared") where.id = { in: [...scope.sharedIds] };
+    if (!(scope.seesAll ?? scope.manager) || query.access === "shared") where.id = { in: [...scope.sharedIds] };
     if (and.length > 0) where.AND = and;
     return where;
 }

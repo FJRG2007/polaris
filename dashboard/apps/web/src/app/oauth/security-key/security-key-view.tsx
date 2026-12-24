@@ -32,9 +32,12 @@ import {
     noteKeyAddedAction,
     spendBackupCodeForKeyAction
 } from "./actions";
+import { postLoginTarget } from "../login/post-login-target";
 import { SlowSubmitLabel } from "@/components/slow-submit-label";
 import { gatePasswordToSend } from "@/lib/password-proof-client";
 import { signInWithPasskeys, type PasskeyDescriptor } from "@/lib/passkey-sign-in";
+import { PasskeyElsewhere } from "@/components/passkey-elsewhere";
+import { settlePasskeyHost, type PasskeyHost } from "@/lib/passkey-relying-party";
 import { Button, Card, CardBody, CardHeader, CardTitle, Input, PolarisMark } from "@polaris/ui";
 
 export function SecurityKeyView({
@@ -61,6 +64,7 @@ export function SecurityKeyView({
     const ts = useTranslations("accountSecurity");
     const tv = useTranslations("validation");
     const [supported, setSupported] = useState<boolean | null>(null);
+    const [place, setPlace] = useState<PasskeyHost | null>(null);
     const [allow, setAllow] = useState(keys);
     const [label, setLabel] = useState("");
     const [busy, setBusy] = useState(false);
@@ -79,6 +83,7 @@ export function SecurityKeyView({
                 typeof window.PublicKeyCredential === "function" &&
                 passkeyRelyingPartyId(window.location.hostname) !== null
         );
+        void settlePasskeyHost().then(setPlace);
     }, []);
 
     const trimmed = label.trim();
@@ -95,7 +100,7 @@ export function SecurityKeyView({
             return;
         }
         // A full load, so the dashboard is asked for with the new session's cookie.
-        window.location.assign("/");
+        window.location.assign(postLoginTarget());
     }
 
     async function register(event: FormEvent<HTMLFormElement>) {
@@ -174,7 +179,9 @@ export function SecurityKeyView({
                     </p>
                     <DesktopBrowserSignIn primary />
                     {supported === false ? (
-                        <p className="text-sm text-danger">{t("securityKey.unsupported")}</p>
+                        <p role="alert" className="text-sm text-danger">
+                            {t("securityKey.unsupported")}
+                        </p>
                     ) : !registering ? (
                         <>
                             {added ? (
@@ -301,7 +308,12 @@ export function SecurityKeyView({
                             </div>
                         </div>
                     ) : null}
-                    {error ? <p className="text-sm text-danger">{error}</p> : null}
+                    {error ? (
+                        <p role="alert" className="text-sm text-danger">
+                            {error}
+                        </p>
+                    ) : null}
+                    <PasskeyElsewhere host={place} />
                     <button
                         type="button"
                         className="text-center text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground"

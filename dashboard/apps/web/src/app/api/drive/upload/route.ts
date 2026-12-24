@@ -27,6 +27,9 @@ import { storageRefusal } from "@/lib/storage-refusal";
 import type { StorageDriver } from "@polaris/storage";
 import { getDriverForConnection } from "@/lib/storage-service";
 import { recordItemCreator } from "@/lib/drive-meta-service";
+import { cappedStream, TOO_LARGE } from "@/lib/stream-cap";
+import { reserveUpload } from "@/lib/drive/limits-service";
+import type { UploadRefusal } from "@/lib/drive/limits";
 import { invalidateFolderSizes } from "@/lib/drive-folder-size";
 import { announceUpload } from "@/lib/automations/drive-events";
 import { hasTrash, trashWithDriver } from "@/lib/trash-service";
@@ -34,7 +37,12 @@ import { baseName, normalizeRelPath, parentPath } from "@polaris/core";
 import { assertMayReplace, clashView } from "@/lib/drive/clash-view";
 import { isUnreachable, StorageRefused } from "@/lib/storage-target";
 import type { NameConflictAnswer } from "@/lib/drive/conflict-types";
-import { authorizeDrive, DriveAccessError, DriveLockedError } from "@/lib/drive-authz";
+import {
+    authorizeDrive,
+    authorizeDriveChange,
+    DriveAccessError,
+    DriveLockedError
+} from "@/lib/drive-authz";
 import {
     claimFileName,
     findClash,
@@ -92,12 +100,35 @@ export async function PUT(request: Request): Promise<Response> {
         // named: a `name` carrying `../` or a nested path moves the write out of
         // `p`, past the access rules and locks that were checked there.
         await authorizeDrive(user.id, connectionId, parentPath(target), "write");
-        if (writesInPlace) await authorizeDrive(user.id, connectionId, target, "write");
+        if (writesInPlace) await authorizeDriveChange(user.id, connectionId, target);
     } catch (caught) {
         if (caught instanceof DriveLockedError) return new Response("Locked", { status: 423 });
         if (caught instanceof DriveAccessError) return new Response("Forbidden", { status: 403 });
         throw caught;
     }
+    // The uploader's Drive limits: the file's own cap and the room left in their
+    // storage, held for this upload while its bytes arrive so uploads running at
+    // once cannot each take the same room. A resumed or chunked upload continues
+    // at `offset`, so what it already wrote counts towards the file's cap; a file
+    // overwritten in place gives back what it counted for, while one replaced
+    // goes to the bin and still counts there. Checked on the declared size
+    // first, then enforced on the bytes as they arrive, so nothing over the cap
+    // is stored.
+    const declared = Number(request.headers.get("content-length") ?? "");
+    const reservation = await reserveUpload(user.id, {
+        ...(conflict === "overwrite" && (offset ?? 0) === 0 ? { connectionId, path: target } : {}),
+        writtenBefore: offset ?? 0,
+        declared:
+            request.headers.has("content-length") && Number.isFinite(declared) && declared >= 0
+                ? declared
+                : null
+    });
+    if (reservation.refused) return tooLarge(reservation.reason);
+    const body =
+        reservation.maxBytes === null
+            ? request.body
+            : cappedStream(request.body, reservation.maxBytes);
+
     let driver;
     try {
         driver = await getDriverForConnection(connectionId, { userId: user.id });
@@ -106,6 +137,7 @@ export async function PUT(request: Request): Promise<Response> {
         // by its name rather than as the framework's bare 500, which is all the
         // uploader used to get.
         console.error("drive: upload could not open the location:", caught);
+        await reservation.release();
         return unreachable(connectionId, caught, user.isAdmin);
     }
     try {
@@ -124,12 +156,14 @@ export async function PUT(request: Request): Promise<Response> {
             }
         }
         const written = writesInPlace
-            ? await driver.writeStream(target, request.body, { offset })
+            ? conflict === "overwrite" && (offset ?? 0) === 0 && reservation.maxBytes !== null
+                ? await stagedOverwrite(driver, target, body)
+                : await driver.writeStream(target, body, { offset })
             : conflict === "replace"
-              ? await replaceUpload(driver, user.id, connectionId, target, request.body)
-              : await newUpload(driver, target, request.body, conflict);
+              ? await replaceUpload(driver, user.id, connectionId, target, body)
+              : await newUpload(driver, target, body, conflict);
         const landed = normalizeRelPath(written.path || target);
-        await recordItemCreator(connectionId, landed, user.id);
+        await recordItemCreator(connectionId, landed, user.id, written.size);
         await invalidateFolderSizes(connectionId, landed);
         await recordAudit({
             actorId: user.id,
@@ -154,6 +188,9 @@ export async function PUT(request: Request): Promise<Response> {
             size: written.size.toString()
         });
     } catch (error) {
+        if (error instanceof Error && error.message === TOO_LARGE) {
+            return tooLarge(reservation.reason);
+        }
         if (error instanceof NameConflictError) {
             return conflictAnswer(user.id, connectionId, base, error.clash);
         }
@@ -163,12 +200,18 @@ export async function PUT(request: Request): Promise<Response> {
             console.error("drive: upload stopped, the location went away:", error);
             return unreachable(connectionId, error, user.isAdmin);
         }
-        return new Response(error instanceof Error ? error.message : "Upload failed", {
-            status: 500
-        });
+        // Anything not worded for the sender stays in the log.
+        console.error("drive: upload failed:", error);
+        return new Response("Upload failed", { status: 500 });
     } finally {
+        await reservation.release();
         await driver.dispose();
     }
+}
+
+/** The refusal for an upload over a Drive limit, naming which one. */
+function tooLarge(reason: UploadRefusal | null): Response {
+    return Response.json({ error: reason }, { status: 413 });
 }
 
 /**
@@ -218,6 +261,28 @@ async function replaceUpload(
                 ? (existingPath) => trashWithDriver(driver, userId, connectionId, existingPath)
                 : null
         });
+    } catch (error) {
+        await driver.delete(staged).catch(() => undefined);
+        throw error;
+    }
+    return { path: target, size };
+}
+
+/**
+ * An editor's save held to a Drive limit. The bytes land on a hidden name first
+ * and only a complete write takes the file's place, so a save refused partway
+ * leaves the file as it was.
+ */
+async function stagedOverwrite(
+    driver: StorageDriver,
+    target: string,
+    body: ReadableStream<Uint8Array>
+): Promise<{ path: string; size: bigint }> {
+    const staged = stagingPath(target);
+    let size: bigint;
+    try {
+        size = (await driver.writeStream(staged, body, {})).size;
+        await replaceWith(driver, staged, target, { trash: null });
     } catch (error) {
         await driver.delete(staged).catch(() => undefined);
         throw error;

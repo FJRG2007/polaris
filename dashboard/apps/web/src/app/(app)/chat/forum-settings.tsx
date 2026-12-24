@@ -186,7 +186,9 @@ export function ForumSettings({ channelId }: { channelId: string }) {
             <label className="flex items-start justify-between gap-3">
                 <span className="flex min-w-0 flex-col">
                     <span className="text-sm font-medium">{t("forum.requireTag")}</span>
-                    <span className="text-xs text-muted-foreground">{t("forum.requireTagHint")}</span>
+                    <span className="text-xs text-muted-foreground">
+                        {t("forum.requireTagHint")}
+                    </span>
                 </span>
                 <Switch
                     checked={forum.requireTag}
@@ -204,7 +206,11 @@ export function ForumSettings({ channelId }: { channelId: string }) {
                     <Button
                         size="sm"
                         disabled={forum.tags.length >= core.MAX_FORUM_TAGS}
-                        title={forum.tags.length >= core.MAX_FORUM_TAGS ? t("forum.tagsFull") : undefined}
+                        title={
+                            forum.tags.length >= core.MAX_FORUM_TAGS
+                                ? t("forum.tagsFull")
+                                : undefined
+                        }
                         onClick={() => setAddingTag(true)}
                     >
                         <Plus className="size-4" />
@@ -224,22 +230,37 @@ export function ForumSettings({ channelId }: { channelId: string }) {
                                         maxLength={core.MAX_FORUM_TAG}
                                         aria-label={t("forum.tagName")}
                                         autoFocus
-                                        onChange={(event) => setEditing({ id: tag.id, name: event.target.value })}
+                                        onChange={(event) =>
+                                            setEditing({ id: tag.id, name: event.target.value })
+                                        }
                                         onKeyDown={(event) => {
                                             if (event.key === "Enter") void rename();
                                             if (event.key === "Escape") setEditing(null);
                                         }}
                                     />
-                                    <Button size="icon" variant="ghost" aria-label={t("forum.saveTag")} onClick={() => void rename()}>
+                                    <Button
+                                        size="icon"
+                                        variant="ghost"
+                                        aria-label={t("forum.saveTag")}
+                                        onClick={() => void rename()}
+                                    >
                                         <Check className="size-4" />
                                     </Button>
-                                    <Button size="icon" variant="ghost" aria-label={t("newChannel.cancel")} onClick={() => setEditing(null)}>
+                                    <Button
+                                        size="icon"
+                                        variant="ghost"
+                                        aria-label={t("newChannel.cancel")}
+                                        onClick={() => setEditing(null)}
+                                    >
                                         <X className="size-4" />
                                     </Button>
                                 </>
                             ) : (
                                 <>
-                                    <span className="min-w-0 flex-1 truncate text-sm" title={tag.name}>
+                                    <span
+                                        className="min-w-0 flex-1 truncate text-sm"
+                                        title={tag.name}
+                                    >
                                         {tag.name}
                                     </span>
                                     <Button
@@ -294,8 +315,12 @@ export function ForumSettings({ channelId }: { channelId: string }) {
                             aria-label={t("forum.newTag")}
                             onChange={(event) => setNewTag(event.target.value)}
                         />
-                        <div className="flex justify-end gap-2">
-                            <Button type="button" variant="ghost" onClick={() => setAddingTag(false)}>
+                        <div className="flex flex-wrap justify-end gap-2">
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                onClick={() => setAddingTag(false)}
+                            >
                                 {t("newChannel.cancel")}
                             </Button>
                             <Button type="submit" aria-disabled={!newTagName}>

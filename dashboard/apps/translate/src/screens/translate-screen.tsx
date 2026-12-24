@@ -20,10 +20,13 @@
  */
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { DeepLMark, GoogleTranslateMark } from "@polaris/ui/account-downloads/brand-icons";
+import { LibreTranslateMark } from "@polaris/ui/account-downloads/service-marks";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
     ArrowLeftRight,
     Camera,
+    Cpu,
     Globe,
     Languages,
     MessagesSquare,
@@ -32,6 +35,7 @@ import {
     Mic,
     Paperclip,
     Settings2,
+    Sparkles,
     Square,
     Trash2,
     Upload,
@@ -129,6 +133,16 @@ const NO_SERVER: Record<ServerEngineId, boolean> = {
     google: false,
     polar: false
 };
+
+/** Each engine's mark: the vendor's own logo for a translation service, a plain icon for the rest. */
+const ENGINE_ICON = {
+    browser: <Globe className="size-4 text-muted-foreground" />,
+    local: <Cpu className="size-4 text-muted-foreground" />,
+    polar: <Sparkles className="size-4 text-primary" />,
+    libretranslate: <LibreTranslateMark className="size-4" />,
+    deepl: <DeepLMark className="size-4" />,
+    google: <GoogleTranslateMark className="size-4" />
+} as const satisfies Record<EngineId, ReactNode>;
 
 const ENGINE_KEY = {
     browser: "engine.browser",
@@ -701,8 +715,12 @@ export function TranslateScreen({ manager }: { manager: boolean }) {
         ...languages
     ];
     const engineOptions = [
-        { value: "auto", label: t("engine.automatic") },
-        ...usable.map((id) => ({ value: id, label: t(ENGINE_KEY[id]) }))
+        {
+            value: "auto",
+            label: t("engine.automatic"),
+            icon: <Languages className="size-4 text-muted-foreground" />
+        },
+        ...usable.map((id) => ({ value: id, label: t(ENGINE_KEY[id]), icon: ENGINE_ICON[id] }))
     ];
     // Until the server has said, a mode is offered: the notice would only flash.
     const reads: Reads = {
@@ -777,7 +795,9 @@ export function TranslateScreen({ manager }: { manager: boolean }) {
                                     </Link>
                                 </Button>
                                 <Button asChild size="sm" variant="outline">
-                                    <Link href="/admin/apps/polar/settings/providers">{t("none.polar")}</Link>
+                                    <Link href="/admin/apps/polar/settings/providers">
+                                        {t("none.polar")}
+                                    </Link>
                                 </Button>
                             </div>
                         ) : undefined
@@ -822,6 +842,7 @@ export function TranslateScreen({ manager }: { manager: boolean }) {
                     <Select
                         className="w-full min-w-0 sm:ms-auto sm:w-48"
                         aria-label={t("engine.label")}
+                        searchable
                         value={chosen ?? "auto"}
                         onValueChange={(value) =>
                             setChosen(value === "auto" ? null : (value as EngineId))

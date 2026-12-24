@@ -29,6 +29,9 @@ import {
     DEVICE_SESSION_KINDS,
     type DeviceSessionKind
 } from "@/lib/device-sessions/kinds";
+import { cliOs } from "@/lib/device-sessions/client-os";
+
+const UNKNOWN_OS = "Unknown OS"; // i18n-ignore the parser's own word for it
 
 /** A device's sign-in, as a row on a sessions screen. */
 export interface DeviceSessionView {
@@ -84,7 +87,7 @@ export function devicePinned(
     row: { readonly os: string | null; readonly pinToAddress: boolean | null },
     scope: string | null | undefined
 ): boolean {
-    const os = row.os ?? "Unknown OS"; // i18n-ignore the parser's own word for it
+    const os = row.os ?? UNKNOWN_OS;
     return addressPinned(
         {
             bindClient: false,
@@ -98,7 +101,8 @@ export function devicePinned(
 /** Every live device sign-in an account has, most recently used first. */
 export async function listDeviceSessions(
     userId: string,
-    now = new Date()
+    now = new Date(),
+    only?: { ids: readonly string[]; deviceKeys: readonly string[] }
 ): Promise<DeviceSessionView[]> {
     const [security, rows] = await Promise.all([
         prisma.userSecurity.findUnique({
@@ -106,7 +110,21 @@ export async function listDeviceSessions(
             select: { pinSessionsToAddress: true }
         }),
         prisma.apiKey.findMany({
-            where: liveWhere(userId, now),
+            where: {
+                ...liveWhere(userId, now),
+                ...(only
+                    ? {
+                          AND: [
+                              {
+                                  OR: [
+                                      { id: { in: [...only.ids] } },
+                                      { clientDeviceKey: { in: [...only.deviceKeys] } }
+                                  ]
+                              }
+                          ]
+                      }
+                    : {})
+            },
             orderBy: [{ lastUsedAt: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }],
             take: 200,
             select: {
@@ -118,6 +136,7 @@ export async function listDeviceSessions(
                 clientOs: true,
                 clientVersion: true,
                 clientOsVersion: true,
+                lastUsedUserAgent: true,
                 clientDeviceKey: true,
                 clientHost: true,
                 signedInIp: true,
@@ -129,32 +148,37 @@ export async function listDeviceSessions(
             }
         })
     ]);
-    return rows.map((row) => ({
-        id: row.id,
-        kind: row.kind as DeviceSessionKind,
-        client: row.description === COMPANION_KEY_DESCRIPTION ? "companion" : null,
-        // A sign-in made before the computer was recorded still has the key's
-        // own name, which carries it ("CLI - laptop").
-        name: row.clientName ?? row.name,
-        hostname: DEVICE_SESSION_KINDS[row.kind as DeviceSessionKind].namesMachine
-            ? row.clientName
-            : null,
-        os: row.clientOs ?? "Unknown OS", // i18n-ignore the parser's own word for it
-        osVersion: row.clientOsVersion,
-        version: row.clientVersion,
-        deviceKey: row.clientDeviceKey,
-        host: row.clientHost,
-        signedInIp: row.signedInIp,
-        createdAt: row.createdAt.toISOString(),
-        lastUsedAt: row.lastUsedAt?.toISOString() ?? null,
-        lastUsedIp: row.lastUsedIp,
-        expiresAt: row.expiresAt?.toISOString() ?? null,
-        pinToAddress: row.pinToAddress,
-        pinnedByRule: devicePinned(
-            { os: row.clientOs, pinToAddress: null },
-            security?.pinSessionsToAddress
-        )
-    }));
+    return rows.map((row) => {
+        // A sign-in that recorded no system - Polaris Terminal's, before its
+        // Rust platform names were read - is read again from what it last sent.
+        const os =
+            row.clientOs && row.clientOs !== UNKNOWN_OS
+                ? row.clientOs
+                : cliOs(row.lastUsedUserAgent);
+        return {
+            id: row.id,
+            kind: row.kind as DeviceSessionKind,
+            client: row.description === COMPANION_KEY_DESCRIPTION ? "companion" : null,
+            // A sign-in made before the computer was recorded still has the key's
+            // own name, which carries it ("CLI - laptop").
+            name: row.clientName ?? row.name,
+            hostname: DEVICE_SESSION_KINDS[row.kind as DeviceSessionKind].namesMachine
+                ? row.clientName
+                : null,
+            os,
+            osVersion: row.clientOsVersion,
+            version: row.clientVersion,
+            deviceKey: row.clientDeviceKey,
+            host: row.clientHost,
+            signedInIp: row.signedInIp,
+            createdAt: row.createdAt.toISOString(),
+            lastUsedAt: row.lastUsedAt?.toISOString() ?? null,
+            lastUsedIp: row.lastUsedIp,
+            expiresAt: row.expiresAt?.toISOString() ?? null,
+            pinToAddress: row.pinToAddress,
+            pinnedByRule: devicePinned({ os, pinToAddress: null }, security?.pinSessionsToAddress)
+        };
+    });
 }
 
 /** Sign one out. Scoped to the owner and to device keys, so an id from another

@@ -24,6 +24,15 @@ const recording = new Set<string>();
  *  index that stops fitting in memory. */
 const EVENT_DAYS = 90;
 
+/** A clip that covers this instant: started before it, not ended before it. A
+ *  segment still being written has no end and covers everything after its start. */
+function holds(at: Date) {
+    return {
+        startedAt: { lte: at },
+        OR: [{ endedAt: null }, { endedAt: { gte: at } }]
+    };
+}
+
 /**
  * Keep the cameras that record continuously recording.
  *
@@ -70,8 +79,23 @@ export async function sweepHomeRetention(): Promise<{ clips: number; events: num
         // Bounded per pass. A house coming back from a month of downtime should
         // catch up over a few passes rather than in one transaction that holds
         // the storage open for an hour.
+        // What a favorite event sits inside is kept, whether the event points at
+        // its clip or only falls inside a segment of one.
+        const favorites = await prisma.cameraEvent.findMany({
+            where: { cameraId: camera.id, favorite: true },
+            select: { at: true },
+            take: 500
+        });
         const due = await prisma.cameraClip.findMany({
-            where: { cameraId: camera.id, pinned: false, startedAt: { lt: cutoff } },
+            where: {
+                cameraId: camera.id,
+                pinned: false,
+                startedAt: { lt: cutoff },
+                events: { none: { favorite: true } },
+                ...(favorites.length > 0
+                    ? { NOT: favorites.map((event) => holds(event.at)) }
+                    : {})
+            },
             orderBy: { startedAt: "asc" },
             take: 200,
             select: { id: true, path: true }
@@ -93,7 +117,7 @@ export async function sweepHomeRetention(): Promise<{ clips: number; events: num
     // door on the 3rd is worth having after the video of it has gone.
     const eventCutoff = new Date(Date.now() - EVENT_DAYS * 24 * 60 * 60 * 1000);
     const oldEvents = await prisma.cameraEvent.findMany({
-        where: { at: { lt: eventCutoff } },
+        where: { at: { lt: eventCutoff }, favorite: false },
         orderBy: { at: "asc" },
         take: 500,
         select: { id: true, stillKey: true }

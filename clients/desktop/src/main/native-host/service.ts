@@ -15,7 +15,7 @@ import { listen } from "./ipc-server";
 import { app, dialog, session } from "electron";
 import { runReg } from "../mail-handler";
 import { presentNonce } from "./pairing";
-import { answerTerminalSignIn, type PendingTerminal } from "./terminal-sign-in";
+import { answerTerminalSignIn, type PendingTerminal, abilityLines } from "./terminal-sign-in";
 import { homedir, userInfo } from "node:os";
 import { endpointFor, socketDir } from "./ipc-path";
 import { deviceHeadersFor } from "../device-headers";
@@ -173,13 +173,6 @@ async function postWithSession(origin: string, path: string, body: unknown): Pro
     }
 }
 
-/** What a terminal's scopes let it do, in the words the approval page uses. */
-const SCOPE_WORDS: Record<string, string> = {
-    "polar.use": "Talk to Polar",
-    "polar.spend": "Use this Polaris's AI keys",
-    "terminal.control": "Be reached and controlled from your other devices"
-};
-
 /** Ask before a terminal is signed in. No is the default: anything on this computer can ask. */
 async function confirmTerminal(pending: PendingTerminal, server: string): Promise<boolean> {
     const code = `${pending.userCode.slice(0, 4)}-${pending.userCode.slice(4)}`;
@@ -192,8 +185,7 @@ async function confirmTerminal(pending: PendingTerminal, server: string): Promis
         detail: [
             `${pending.device ?? "A terminal"}${pending.os ? ` (${pending.os})` : ""} asked with the code ${code}. Check that the terminal shows the same code.`,
             "",
-            "It will be able to:",
-            ...pending.scopes.map((scope) => `- ${SCOPE_WORDS[scope] ?? scope}`)
+            ...abilityLines(pending.scopes)
         ].join("\n")
     });
     return response === 0;

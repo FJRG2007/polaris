@@ -2,7 +2,7 @@
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#FF101419"
+    android:background="@drawable/settings_screen_bg"
     android:fillViewport="true">
 
     <LinearLayout
@@ -18,8 +18,9 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="@string/polaris_title"
+            android:fontFamily="@string/font_light"
             android:textColor="#FFFFFFFF"
-            android:textSize="34sp" />
+            android:textSize="30sp" />
 
         <TextView
             android:id="@+id/polarisMessage"
@@ -27,7 +28,8 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="14dp"
             android:textColor="#FFFFD60A"
-            android:textSize="18sp"
+            android:fontFamily="@string/font_regular"
+                android:textSize="18sp"
             android:visibility="gone" />
 
         <LinearLayout
@@ -43,6 +45,7 @@
                 android:layout_marginTop="14dp"
                 android:text="@string/polaris_intro"
                 android:textColor="#B3FFFFFF"
+                android:fontFamily="@string/font_regular"
                 android:textSize="18sp" />
 
             <EditText
@@ -50,13 +53,17 @@
                 android:layout_width="match_parent"
                 android:layout_height="60dp"
                 android:layout_marginTop="24dp"
+                android:background="@drawable/settings_field_bg"
                 android:hint="@string/polaris_address_hint"
+                android:paddingStart="18dp"
+                android:paddingEnd="18dp"
                 android:imeOptions="actionGo"
                 android:importantForAutofill="no"
                 android:inputType="textUri"
                 android:singleLine="true"
                 android:textColor="#FFFFFFFF"
                 android:textColorHint="#80FFFFFF"
+                android:fontFamily="@string/font_regular"
                 android:textSize="20sp" />
 
             <TextView
@@ -92,7 +99,8 @@
                     android:layout_height="wrap_content"
                     android:text="@string/polaris_pair_hint"
                     android:textColor="#B3FFFFFF"
-                    android:textSize="18sp" />
+                    android:fontFamily="@string/font_regular"
+                android:textSize="18sp" />
 
                 <TextView
                     android:id="@+id/polarisVerifyAddress"
@@ -100,7 +108,8 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
                     android:textColor="#FFFFFFFF"
-                    android:textSize="20sp" />
+                    android:fontFamily="@string/font_regular"
+                android:textSize="20sp" />
 
                 <TextView
                     android:id="@+id/polarisCode"
@@ -108,7 +117,8 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
                     android:textColor="#FFFFFFFF"
-                    android:textSize="44sp" />
+                    android:fontFamily="@string/font_regular"
+                android:textSize="44sp" />
 
                 <TextView
                     android:id="@+id/polarisCancel"
@@ -131,6 +141,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:textColor="#FFFFFFFF"
+                android:fontFamily="@string/font_regular"
                 android:textSize="26sp" />
 
             <TextView
@@ -139,6 +150,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
                 android:textColor="#B3FFFFFF"
+                android:fontFamily="@string/font_regular"
                 android:textSize="18sp" />
 
             <TextView
@@ -147,6 +159,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="14dp"
                 android:textColor="#FFFFFFFF"
+                android:fontFamily="@string/font_regular"
                 android:textSize="20sp" />
 
             <TextView
@@ -155,6 +168,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
                 android:textColor="#B3FFFFFF"
+                android:fontFamily="@string/font_regular"
                 android:textSize="18sp" />
 
             <TextView

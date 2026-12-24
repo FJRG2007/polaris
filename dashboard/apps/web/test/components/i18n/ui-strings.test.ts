@@ -20,6 +20,8 @@ describe("the shared components' own words", () => {
         expect(english("ui.close")).toBe(words.close);
         expect(english("ui.showPassword")).toBe(words.showPassword);
         expect(english("ui.hidePassword")).toBe(words.hidePassword);
+        expect(english("ui.generatePassword")).toBe(words.generatePassword);
+        expect(english("ui.passwordGenerated")).toBe(words.passwordGenerated);
         expect(english("ui.noData")).toBe(words.noData);
         expect(english("ui.noDataInRange")).toBe(words.noDataInRange);
         expect(english("ui.hexColour")).toBe(words.hexColour);
@@ -35,7 +37,15 @@ describe("the shared components' own words", () => {
         expect(english("ui.navigation")).toBe(words.navigation);
         expect(english("ui.resetToDefault")).toBe(words.resetToDefault);
         expect(english("ui.resetLayout")).toBe(words.resetLayout);
-        for (const key of ["type", "name", "content", "status", "done", "waiting", "conflict"] as const) {
+        for (const key of [
+            "type",
+            "name",
+            "content",
+            "status",
+            "done",
+            "waiting",
+            "conflict"
+        ] as const) {
             expect(english(`ui.dns.${key}`)).toBe(words.dns[key]);
         }
         expect(english("ui.dns.nameOf", { name: "www" })).toBe(words.dns.nameOf("www"));

@@ -16,15 +16,21 @@
  */
 
 import { Prisma, prisma } from "@polaris/db";
+import { createHash } from "node:crypto";
 import * as live from "./device-live";
 import * as kinds from "./device-kinds";
 import { HomeError } from "./home-error";
+import { dropFavoritesOf } from "./favorites";
 import * as rooms from "./rooms";
 import * as labels from "./labels";
+import * as names from "./device-names";
 import * as accounts from "./device-accounts";
 import * as handover from "./device-handover";
 import * as litterAlerts from "./litter-alerts";
-import { DriverError, type DeviceHistoryEntry } from "./drivers/contract";
+import * as absence from "./device-absence";
+import { accountHolds } from "./account-holds";
+import { DriverError, type DeviceHistoryEntry, type DeviceSnapshot } from "./drivers/contract";
+import { parsePressWord } from "./matter-devices";
 import { host } from "@polaris/app-host";
 
 const { dropGrantsFor } = host.accessGrants;
@@ -53,12 +59,18 @@ const USAGE_CEILING = 5000;
  *  and is what makes a missed sync heal itself. */
 const HISTORY_PAGE = 200;
 
+/** How old a press may be when it is first read and still start an automation:
+ *  a press from before Polaris was last listening is history, not a request. */
+const PRESS_FRESH_MS = 5 * 60 * 1000;
+
 const DEVICE_FIELDS = {
     id: true,
     accountId: true,
+    externalId: true,
     vendor: true,
     kind: true,
     name: true,
+    sourceName: true,
     zone: true,
     placeId: true,
     roomId: true,
@@ -79,6 +91,7 @@ const DEVICE_FIELDS = {
     appliance: true,
     litter: true,
     switchSettings: true,
+    profile: true,
     reach: true,
     stateAt: true,
     goneAt: true,
@@ -90,9 +103,11 @@ const DEVICE_FIELDS = {
 type DeviceRow = {
     id: string;
     accountId: string | null;
+    externalId?: string;
     vendor: string;
     kind: string;
     name: string;
+    sourceName: string | null;
     zone: string | null;
     placeId: string | null;
     roomId: string | null;
@@ -113,6 +128,8 @@ type DeviceRow = {
     appliance: Prisma.JsonValue | null;
     litter: Prisma.JsonValue | null;
     switchSettings: Prisma.JsonValue | null;
+    /** Absent on a row read by a query from before profiles. */
+    profile?: Prisma.JsonValue | null;
     reach: string | null;
     stateAt: Date | null;
     goneAt?: Date | null;
@@ -197,10 +214,34 @@ function switchSettingsColumn(
     return parsed ? (parsed as Prisma.InputJsonValue) : Prisma.DbNull;
 }
 
+/** What a profiled appliance reports and accepts, as stored. Null for every
+ *  other kind. */
+function profileOf(row: Pick<DeviceRow, "kind" | "profile">): kinds.ProfileView | null {
+    return kinds.isProfileKind(kinds.deviceKind(row.kind)) ? kinds.profileView(row.profile) : null;
+}
+
+function profileColumn(
+    view: kinds.ProfileView | null | undefined
+): Prisma.InputJsonValue | typeof Prisma.DbNull {
+    const parsed = view ? kinds.profileView(view) : null;
+    return parsed ? (parsed as Prisma.InputJsonValue) : Prisma.DbNull;
+}
+
 function climateOf(row: DeviceRow): kinds.ClimateView | null {
     if (kinds.deviceKind(row.kind) !== "climate") return null;
     const settings = kinds.climateSettings(row.climate);
     return settings ? { ...settings, current: kinds.readingNumber(row.value) } : null;
+}
+
+/** The unit a `<unit>#<part>` row belongs to, hashed so the vendor's id stays
+ *  here. */
+function unitKey(row: { accountId: string | null; externalId?: string }): string | null {
+    const hash = row.externalId?.lastIndexOf("#") ?? -1;
+    if (hash <= 0 || !row.accountId) return null;
+    return createHash("sha256")
+        .update(`${row.accountId}:${row.externalId?.slice(0, hash)}`)
+        .digest("hex")
+        .slice(0, 16);
 }
 
 function toView(row: DeviceRow): kinds.DeviceView {
@@ -209,6 +250,7 @@ function toView(row: DeviceRow): kinds.DeviceView {
         vendor: row.vendor,
         kind: row.kind,
         name: row.name,
+        sourceName: row.sourceName && row.sourceName !== row.name ? row.sourceName : null,
         zone: row.zone ?? "",
         placeId: row.placeId,
         roomId: row.roomId,
@@ -232,8 +274,10 @@ function toView(row: DeviceRow): kinds.DeviceView {
         appliance: applianceOf(row),
         litter: litterOf(row),
         switchSettings: switchSettingsOf(row),
+        profile: profileOf(row),
         reach: kinds.deviceReach(row.reach),
         accountId: row.accountId,
+        unit: unitKey(row),
         gone: row.goneAt ? (row.returnedAt ? "back" : "away") : null,
         readingsOff: row.readingsOff ?? []
     };
@@ -282,6 +326,22 @@ export async function getDevice(installedAppId: string, id: string): Promise<kin
     return toView(await requireDevice(installedAppId, id));
 }
 
+/** Several devices of this install at once, as they read now. Ids that are not
+ *  this install's are left out rather than refused, so a group whose light was
+ *  removed still reads. */
+export async function getDevices(
+    installedAppId: string,
+    ids: readonly string[]
+): Promise<kinds.DeviceView[]> {
+    if (ids.length === 0) return [];
+    const rows = await prisma.placeDevice.findMany({
+        where: { installedAppId, id: { in: [...ids] } },
+        orderBy: { name: "asc" },
+        select: DEVICE_FIELDS
+    });
+    return rows.map(toView);
+}
+
 /** What somebody can change about a device from here. Everything else about it
  *  belongs to the account it came from and is read back by every sync. */
 export interface DeviceEdit {
@@ -322,7 +382,7 @@ export async function updateDevice(
         return tx.placeDevice.update({
             where: { id },
             data: {
-                name: edit.name,
+                ...names.renamedHere(current, edit.name),
                 zone: edit.zone || null,
                 placeId: edit.placeId,
                 controllable: edit.controllable,
@@ -342,36 +402,53 @@ export async function updateDevice(
 }
 
 /**
- * Do something to a device.
- *
- * Four refusals before anything leaves the building, and each of them is a
- * different mistake: an action this kind of device does not have, a device
- * somebody has deliberately taken off the controls, a device whose account is no
- * longer here, and a device that was not answering when it was last asked. The
- * last one is a refusal rather than an attempt because a command sent into
- * silence looks exactly like one that worked, and the door being open is the
- * wrong thing to be unsure about.
- *
- * A lock told to lock is set to moving rather than to locked: it is a lock that
- * is turning, and whether it got there comes back from the account, in the log,
- * which is also where the history entry comes from - so the record says what the
- * door did rather than what Polaris wanted. A socket has no such gap, so it is
- * written as what it was told to be.
+ * A gone device that is online and answers on this network is back: it returns
+ * on its own when it was marked within the week, so a press after an outage
+ * works without a visit to the Restore button. A device that is still gone is
+ * refused by `checkAction`, in words.
  */
-export async function actOnDevice(
+async function returnIfSeen<T extends DeviceRow & { externalId: string }>(
     installedAppId: string,
-    id: string,
+    device: T
+): Promise<T> {
+    if (
+        !device.goneAt ||
+        !device.online ||
+        device.reach !== "local" ||
+        !absence.returnsAlone(device.goneAt)
+    )
+        return device;
+    const { count } = await prisma.placeDevice.updateMany({
+        where: { id: device.id, installedAppId, goneAt: { not: null } },
+        data: { goneAt: null, returnedAt: null }
+    });
+    if (count === 0) return device;
+    const back = { ...device, goneAt: null, returnedAt: null };
+    live.announceDevices(installedAppId, [toView(back)], []);
+    return back;
+}
+
+/** What a device that left or came back is told, in words for the person. */
+function goneSentence(device: DeviceRow): string {
+    return device.returnedAt
+        ? `${device.name} is back - restore it in Places > Devices to use it again`
+        : `${device.name} has not been seen on any of this house's connections for days`;
+}
+
+/**
+ * Every reason a command is refused before anything is sent, in a sentence, and
+ * the device's kind-checked command target when it is not.
+ */
+function checkAction(
+    device: DeviceRow & { externalId: string },
     action: kinds.DeviceAction,
-    actor: string = "",
-    command?: kinds.DeviceCommand
-): Promise<kinds.DeviceView> {
-    const device = await requireDevice(installedAppId, id);
+    command: kinds.DeviceCommand | undefined
+): { target: kinds.CommandTarget; accountId: string } {
     if (!kinds.acceptsAction(device.kind, action)) {
         const what = kinds.DEVICE_KIND_LABELS[kinds.deviceKind(device.kind)].toLowerCase();
         throw new HomeError(`A ${what} cannot be told to ${kinds.DEVICE_ACTION_VERBS[action]}`);
     }
-    if (device.goneAt)
-        throw new HomeError(`${device.name} is no longer on any of this house's connections`);
+    if (device.goneAt) throw new HomeError(goneSentence(device));
     if (!device.controllable)
         throw new HomeError(`${device.name} is set to be watched, not operated`);
     if (!device.accountId) throw new HomeError(`${device.name} is not connected to anything`);
@@ -392,7 +469,8 @@ export async function actOnDevice(
         air: airOf(device),
         light: lightOf(device),
         litter: litterOf(device),
-        switchSettings: switchSettingsOf(device)
+        switchSettings: switchSettingsOf(device),
+        profile: profileOf(device)
     };
     if (kinds.needsCommand(action)) {
         if (!command || command.action !== action) throw new HomeError("Say what to set it to");
@@ -401,11 +479,63 @@ export async function actOnDevice(
     } else if (command) {
         throw new HomeError("Say what to set it to");
     }
+    return { target, accountId: device.accountId };
+}
 
-    const { view, credentials } = await accounts.accountWithCredentials(
-        installedAppId,
-        device.accountId
-    );
+/**
+ * Do something to a device.
+ *
+ * Four refusals before anything leaves the building, and each of them is a
+ * different mistake: an action this kind of device does not have, a device
+ * somebody has deliberately taken off the controls, a device whose account is no
+ * longer here, and a device that was not answering when it was last asked. The
+ * last one is a refusal rather than an attempt because a command sent into
+ * silence looks exactly like one that worked, and the door being open is the
+ * wrong thing to be unsure about.
+ *
+ * A lock told to lock is set to moving rather than to locked: it is a lock that
+ * is turning, and whether it got there comes back from the account, in the log,
+ * which is also where the history entry comes from - so the record says what the
+ * door did rather than what Polaris wanted. A socket has no such gap, so it is
+ * written as what it was told to be.
+ */
+/** How an act is carried out beyond what was asked of the device. */
+export interface ActOptions {
+    /** Whether lights kept in sync with this one are told to follow. Off for a
+     *  command that is itself a copy, or that already went to the whole group. */
+    readonly mirror?: boolean;
+}
+
+export async function actOnDevice(
+    installedAppId: string,
+    id: string,
+    action: kinds.DeviceAction,
+    actor: string = "",
+    command?: kinds.DeviceCommand,
+    options: ActOptions = {}
+): Promise<kinds.DeviceView> {
+    const device = await returnIfSeen(installedAppId, await requireDevice(installedAppId, id));
+    let checked: { target: kinds.CommandTarget; accountId: string };
+    try {
+        checked = checkAction(device, action, command);
+    } catch (caught) {
+        // Written down like a press the device refused: a key that did
+        // nothing is what somebody comes to this history to understand.
+        await prisma.placeDeviceEvent.create({
+            data: {
+                deviceId: device.id,
+                action,
+                via: "polaris",
+                outcome: "failed",
+                note: caught instanceof Error ? caught.message : null,
+                at: new Date()
+            }
+        });
+        throw caught;
+    }
+    const { target, accountId } = checked;
+
+    const { view, credentials } = await accounts.accountWithCredentials(installedAppId, accountId);
     const driver = accounts.driverFor(view.connection);
     try {
         await driver.act(
@@ -431,9 +561,13 @@ export async function actOnDevice(
         if (!(caught instanceof DriverError)) throw caught;
         // A revoked key or a lapsed plan is the account's, not this press's: the
         // banner and the bell have to say so now, not at the next read.
-        await accounts.accountFailed(device.accountId, caught, true);
+        await accounts.accountFailed(accountId, caught, true);
         throw new HomeError(caught.message);
     }
+
+    // A remote's key changes nothing that is stored, and a history row per
+    // arrow would bury everything that did happen to the TV.
+    if (action === "press") return toView(device);
 
     // Where the make keeps a log of its own, the entry comes from there on the
     // next sync - which is better, because it says what the device did rather
@@ -466,7 +600,9 @@ export async function actOnDevice(
                 ? { litter: litterColumn(applied.litter) }
                 : "switchSettings" in applied
                   ? { switchSettings: switchSettingsColumn(applied.switchSettings) }
-                  : { air: airColumn(applied.air) }
+                  : "profile" in applied
+                    ? { profile: profileColumn(applied.profile) }
+                    : { air: airColumn(applied.air) }
         : kinds.needsCommand(action) ||
             action === "stop" ||
             kinds.deviceKind(device.kind) === "litter"
@@ -488,7 +624,13 @@ export async function actOnDevice(
     await tellAutomations(installedAppId, [row, ...unit]);
     const acted = toView(row);
     live.announceDevices(installedAppId, [acted, ...unit.map(toView)]);
-    await followUp(installedAppId, device.accountId, device.id);
+    await followUp(
+        installedAppId,
+        accountId,
+        device.id,
+        action === "unlatch" || action === "unlock"
+    );
+    if (options.mirror !== false) await mirrorLight(installedAppId, toView(device), acted);
     return acted;
 }
 
@@ -538,6 +680,50 @@ async function settleUnitSwitches(
 }
 
 /**
+ * Tell the lights kept in sync with this one what it just did. Loaded when it is
+ * needed, as the automations are, and never a reason for a press or a sync to
+ * fail: the light moved whether or not another one was told to follow.
+ */
+async function mirrorLight(
+    installedAppId: string,
+    before: kinds.DeviceView,
+    after: kinds.DeviceView
+): Promise<void> {
+    if (kinds.deviceKind(after.kind) !== "light") return;
+    try {
+        await (await import("./light-sync")).mirrorChange(installedAppId, before, after);
+    } catch (error) {
+        console.error("places: a light could not be mirrored:", error);
+    }
+}
+
+/**
+ * The lights a read found changed since the last one - somebody at the wall, in
+ * the maker's own app - passed on to the ones kept in sync with them. Detached,
+ * so a slow bulb never holds up the read of its account.
+ */
+function mirrorSynced(
+    installedAppId: string,
+    before: ReadonlyMap<string, Pick<DeviceRow, "state" | "light">>,
+    read: readonly DeviceRow[]
+): void {
+    const changed = read.filter(
+        (row) => before.has(row.id) && kinds.deviceKind(row.kind) === "light"
+    );
+    if (changed.length === 0) return;
+    void (async () => {
+        for (const row of changed) {
+            const was = before.get(row.id)!;
+            await mirrorLight(
+                installedAppId,
+                toView({ ...row, state: was.state, light: was.light }),
+                toView(row)
+            );
+        }
+    })();
+}
+
+/**
  * Read the account again shortly, so what the device got to is known within
  * seconds rather than at the next turn of the timer - whoever pressed: the
  * panel, an automation, an assistant. Never a reason for a press to fail: the
@@ -546,10 +732,13 @@ async function settleUnitSwitches(
 async function followUp(
     installedAppId: string,
     accountId: string,
-    deviceId: string
+    deviceId: string,
+    untilLocked = false
 ): Promise<void> {
     try {
-        (await import("./device-watch")).requestFollowUps(installedAppId, accountId, deviceId);
+        (await import("./device-watch")).requestFollowUps(installedAppId, accountId, deviceId, {
+            untilLocked
+        });
     } catch (error) {
         console.error("places: a device could not be read again after a command:", error);
     }
@@ -563,12 +752,19 @@ async function followUp(
  * Never a reason for a sync or a press to fail: the door moved whether or not an
  * automation heard about it.
  */
-async function tellAutomations(installedAppId: string, rows: readonly DeviceRow[]): Promise<void> {
-    if (rows.length === 0) return;
+async function tellAutomations(
+    installedAppId: string,
+    rows: readonly DeviceRow[],
+    presses: readonly NewPress[] = []
+): Promise<void> {
+    if (rows.length === 0 && presses.length === 0) return;
     // The history hears every read too, from the same rows; it never throws.
-    await (await import("./readings")).recordReadings(rows);
+    if (rows.length > 0) await (await import("./readings")).recordReadings(rows);
     try {
-        await (await import("./automation-runtime")).observeDevices(installedAppId, rows);
+        const runtime = await import("./automation-runtime");
+        // Before the read, so each press is a change from what came before it.
+        await runtime.observePresses(installedAppId, presses);
+        await runtime.observeDevices(installedAppId, rows);
     } catch (error) {
         console.error("places: the automations could not be told about a device:", error);
     }
@@ -598,6 +794,9 @@ export async function syncDevices(
     for (const account of connected) {
         if (!accounts.isConnectable(account.connection)) continue;
         if (options.only && !options.only.includes(account.id)) continue;
+        // Replaced by another connection that holds its devices now: asking it
+        // again would only put back the refusal that was cleared.
+        if (account.status === handover.REPLACED) continue;
         read = true;
         try {
             devices += await syncAccount(installedAppId, account.id, options);
@@ -616,6 +815,61 @@ export async function syncDevices(
 }
 
 /** One account: what it holds now, and what has happened on it. */
+/** Whether a device's state was written (by a command) after a list began:
+ *  the list then holds an older state than the one stored. */
+export function overtaken(stateAt: Date | null, listedFrom: Date): boolean {
+    return stateAt !== null && stateAt.getTime() > listedFrom.getTime();
+}
+
+/** A reading with what a command sets left out, so the newer state stands. */
+export function withoutState<T extends Record<string, unknown>>(
+    reading: T
+): Omit<T, "state" | "light" | "climate" | "air" | "appliance" | "doorState" | "stateAt"> {
+    const {
+        state: _state,
+        light: _light,
+        climate: _climate,
+        air: _air,
+        appliance: _appliance,
+        doorState: _door,
+        stateAt: _at,
+        ...rest
+    } = reading;
+    return rest;
+}
+
+/** How long a device has to have been silent before it is written as off. */
+const SILENT_FOR_MS = 15_000;
+
+/**
+ * The devices of an account that stop answering when they are switched off,
+ * written as off. Called from the second missed read in a row, which the
+ * account's stored status tells, so one dropped read runs no automation and a
+ * restart forgets nothing. A device read or commanded moments ago is left alone.
+ */
+async function writeSilentAsOff(installedAppId: string, accountId: string): Promise<void> {
+    const silent = {
+        accountId,
+        goneAt: null,
+        state: { not: "off" },
+        OR: [{ stateAt: null }, { stateAt: { lt: new Date(Date.now() - SILENT_FOR_MS) } }]
+    };
+    const held = await prisma.placeDevice.findMany({ where: silent, select: { id: true } });
+    if (held.length === 0) return;
+    const ids = held.map((row) => row.id);
+    const stateAt = new Date();
+    await prisma.placeDevice.updateMany({
+        where: { ...silent, id: { in: ids } },
+        data: { state: "off", stateAt }
+    });
+    const rows = await prisma.placeDevice.findMany({
+        where: { id: { in: ids }, state: "off", stateAt },
+        select: DEVICE_FIELDS
+    });
+    live.announceDevices(installedAppId, rows.map(toView), []);
+    await tellAutomations(installedAppId, rows);
+}
+
 async function syncAccount(
     installedAppId: string,
     accountId: string,
@@ -635,18 +889,67 @@ async function syncAccount(
             );
         }
 
-        const snapshots = await driver.list(credentials);
+        // An account its maker refused whose devices still answered another way
+        // (on this network): those are written as read, and the account is
+        // still marked with the refusal below.
+        let snapshots: readonly DeviceSnapshot[];
+        let refused: DriverError | null = null;
+        // A list takes seconds, and a command sent meanwhile writes the state
+        // it set: what the list read before that is older, and must not be
+        // written back over it (BUG-0440).
+        const listedFrom = new Date();
+        try {
+            snapshots = await driver.list(credentials);
+        } catch (caught) {
+            if (!(caught instanceof DriverError) || !caught.reached) throw caught;
+            refused = caught;
+            // Only what it already holds is refreshed: a failing account
+            // neither adds devices nor takes one from another connection, or
+            // one that came back through it.
+            const own = await prisma.placeDevice.findMany({
+                where: {
+                    installedAppId,
+                    accountId,
+                    externalId: { in: caught.reached.map((each) => each.externalId) }
+                },
+                select: { externalId: true }
+            });
+            const ids = new Set(own.map((row) => row.externalId));
+            snapshots = caught.reached.filter((snapshot) => ids.has(snapshot.externalId));
+        }
         const listed = snapshots.map((snapshot) => snapshot.externalId);
         // The same devices another of this house's connections holds: moved onto
         // this one, or left with the other while it still works.
         const held = await handover.claimTwins(installedAppId, accountId, listed);
-        await markReturned(installedAppId, accountId, view.connection, listed);
+        await markReturned(
+            installedAppId,
+            accountId,
+            view.connection,
+            listed,
+            snapshots.filter((snapshot) => snapshot.online).map((snapshot) => snapshot.externalId),
+            refused !== null
+        );
         const vendor = view.brand.toLowerCase();
         // What each litter box said last time, so what has just started needing
         // somebody (a full bin, a fault) is told once rather than every minute.
         const litterBefore = await litterAlerts.previousLitter(accountId, snapshots);
         const read: DeviceRow[] = [];
         const shown: DeviceRow[] = [];
+        const named = new Map(
+            (
+                await prisma.placeDevice.findMany({
+                    where: { accountId, externalId: { in: listed } },
+                    select: { externalId: true, name: true, sourceName: true, stateAt: true }
+                })
+            ).map((row) => [row.externalId, row])
+        );
+        // What each light read as before this pass, for the ones kept in sync.
+        const lightsBefore = new Map<string, Pick<DeviceRow, "state" | "light">>();
+        for (const row of await prisma.placeDevice.findMany({
+            where: { accountId, kind: "light", externalId: { in: listed } },
+            select: { id: true, state: true, light: true }
+        }))
+            lightsBefore.set(row.id, { state: row.state, light: row.light });
         for (const snapshot of snapshots) {
             if (held.has(snapshot.externalId)) continue;
             const reading = {
@@ -666,23 +969,42 @@ async function syncAccount(
                 appliance: applianceColumn(snapshot.appliance),
                 litter: litterColumn(snapshot.litter),
                 switchSettings: switchSettingsColumn(snapshot.switchSettings),
+                profile: profileColumn(snapshot.profile),
                 reach: snapshot.reach ?? null,
                 stateAt: new Date()
             };
+            const existing = named.get(snapshot.externalId);
+            const update = overtaken(existing?.stateAt ?? null, listedFrom)
+                ? withoutState(reading)
+                : reading;
+            const next = existing ? names.followSourceName(existing, snapshot.name) : null;
+            if (existing && next && !names.sameNames(existing, next))
+                await prisma.placeDevice.updateMany({
+                    where: {
+                        accountId,
+                        externalId: snapshot.externalId,
+                        name: existing.name,
+                        sourceName: existing.sourceName
+                    },
+                    data: next
+                });
             const saved = await prisma.placeDevice.upsert({
                 where: { accountId_externalId: { accountId, externalId: snapshot.externalId } },
-                // The name, the place and the zone are not overwritten on the way
-                // in: a door renamed here is renamed for a reason, and a sync that
-                // put "Smart Lock 4" back over "Warehouse side door" every minute
-                // would make the field pointless.
-                update: reading,
+                // The place and the zone are not overwritten on the way in. The
+                // name follows its maker's unless it was renamed here (see
+                // `device-names`): a sync that put "Smart Lock 4" back over
+                // "Warehouse side door" every minute would make the field
+                // pointless, and one that never took a rename made at the source
+                // would leave the device under a name nobody uses any more.
+                update,
                 create: {
                     ...reading,
                     installedAppId,
                     accountId,
                     vendor,
                     externalId: snapshot.externalId,
-                    name: snapshot.name
+                    name: snapshot.name,
+                    sourceName: snapshot.name
                 },
                 select: DEVICE_FIELDS
             });
@@ -704,28 +1026,53 @@ async function syncAccount(
         // limits, rather than deleted - removing it is its owner's call, and its
         // history, automations and shares are still theirs if it comes back. A
         // new owner who connects it gets a device of their own, on their install.
+        // Only from a listing that is whole, and only for a device unseen for
+        // days (`device-absence`): a refused or partial list, a power cut or a
+        // maker's outage lacks devices that are still here.
         const now = new Date();
-        await prisma.placeDevice.updateMany({
-            where: { accountId, goneAt: null, externalId: { notIn: listed } },
-            data: { goneAt: now, returnedAt: null, online: false }
-        });
-        await prisma.placeDevice.updateMany({
-            where: { accountId, returnedAt: { not: null }, externalId: { notIn: listed } },
-            data: { returnedAt: null }
-        });
+        if (refused === null && listed.length > 0) {
+            const held = await prisma.placeDevice.findMany({
+                where: { accountId, goneAt: null },
+                select: { id: true, externalId: true, stateAt: true }
+            });
+            const leaving = absence.goneIds(held, new Set(listed), now.getTime());
+            if (leaving.length > 0)
+                await prisma.placeDevice.updateMany({
+                    where: { id: { in: leaving }, goneAt: null },
+                    data: { goneAt: now, returnedAt: null, online: false }
+                });
+            await prisma.placeDevice.updateMany({
+                where: { accountId, returnedAt: { not: null }, externalId: { notIn: listed } },
+                data: { returnedAt: null }
+            });
+        }
         const gone = await prisma.placeDevice.findMany({
             where: { accountId, goneAt: { gte: now } },
             select: DEVICE_FIELDS
         });
         live.announceDevices(installedAppId, [...shown, ...gone].map(toView), []);
 
-        if (driver.history)
-            await ingestHistory(accountId, await driver.history(credentials, HISTORY_PAGE));
+        mirrorSynced(installedAppId, lightsBefore, read);
+        if (refused) {
+            await tellAutomations(installedAppId, read);
+            throw refused;
+        }
+        const presses = driver.history
+            ? await ingestHistory(accountId, await driver.history(credentials, HISTORY_PAGE))
+            : [];
         await accounts.markSynced(accountId);
-        await tellAutomations(installedAppId, read);
+        accountHolds().delete(accountId);
+        await tellAutomations(installedAppId, read, presses);
         return snapshots.length;
     } catch (caught) {
         if (caught instanceof DriverError) {
+            if (
+                driver.silentWhenOff &&
+                caught.kind === "unreachable" &&
+                view.status === "unreachable"
+            )
+                await writeSilentAsOff(installedAppId, accountId);
+            if (caught.retryAt !== null) accountHolds().set(accountId, caught.retryAt);
             await accounts.accountFailed(accountId, caught);
             throw new HomeError(caught.message);
         }
@@ -735,42 +1082,76 @@ async function syncAccount(
 
 /**
  * A gone device listed again by one of this install's connections: it came back
- * to the house it left. Not restored on its own - it could have spent the time
- * with somebody else - but marked, so the screen offers to restore its settings
- * and history or to start it afresh. One that came back through another
- * connection with the same ids is moved onto that one as it is marked.
+ * to the house it left. One of this account's own that answers within a week of
+ * being marked (`device-absence`) returns by itself - it was an outage, not a
+ * sale. Any other is marked, so the screen offers to restore its settings and
+ * history or to start it afresh: it could have spent the time with somebody
+ * else. One that came back through another connection with the same ids is
+ * moved onto that one as it is marked.
+ *
+ * `seen` is what answered, which a listing of last-known devices (a refused
+ * account's) is not: only a device that answered comes back by itself.
  */
 async function markReturned(
     installedAppId: string,
     accountId: string,
     connection: string,
-    listed: readonly string[]
+    listed: readonly string[],
+    seen: readonly string[],
+    refused: boolean
 ): Promise<void> {
     if (listed.length === 0) return;
-    const sharing = handover.connectionsSharingIds(connection);
+    const sharing = refused ? [] : handover.connectionsSharingIds(connection);
     const back = await prisma.placeDevice.findMany({
         where: {
             installedAppId,
             externalId: { in: [...listed] },
             goneAt: { not: null },
-            returnedAt: null,
-            OR: [{ accountId }, ...(sharing.length > 0 ? [{ account: { connection: { in: sharing } } }] : [])]
+            OR: [
+                { accountId },
+                ...(sharing.length > 0 ? [{ account: { connection: { in: sharing } } }] : [])
+            ]
         },
         orderBy: { goneAt: "desc" },
-        select: { id: true, accountId: true, externalId: true }
+        select: { id: true, accountId: true, externalId: true, goneAt: true, returnedAt: true }
     });
     const taken = new Set(
         (
             await prisma.placeDevice.findMany({
-                where: { accountId, goneAt: null, externalId: { in: back.map((row) => row.externalId) } },
+                where: {
+                    accountId,
+                    goneAt: null,
+                    externalId: { in: back.map((row) => row.externalId) }
+                },
                 select: { externalId: true }
             })
         ).map((row) => row.externalId)
     );
     const now = new Date();
+    const answered = new Set(seen);
+    const restored: string[] = [];
     for (const row of back) {
         // Already here as a device of its own (started afresh): nothing to offer.
         if (taken.has(row.externalId)) continue;
+        if (
+            row.accountId === accountId &&
+            row.goneAt &&
+            answered.has(row.externalId) &&
+            absence.returnsAlone(row.goneAt, now.getTime())
+        ) {
+            const returned = await prisma.placeDevice
+                .updateMany({
+                    where: { id: row.id, goneAt: { not: null } },
+                    data: { goneAt: null, returnedAt: null }
+                })
+                .catch(() => ({ count: 0 }));
+            if (returned.count > 0) {
+                taken.add(row.externalId);
+                restored.push(row.id);
+            }
+            continue;
+        }
+        if (row.returnedAt) continue;
         const marked = await prisma.placeDevice
             .updateMany({
                 where: { id: row.id, returnedAt: null },
@@ -779,6 +1160,8 @@ async function markReturned(
             .catch(() => ({ count: 0 }));
         if (marked.count > 0) taken.add(row.externalId);
     }
+    if (restored.length > 0)
+        live.announceDevices(installedAppId, await getDevices(installedAppId, restored), []);
 }
 
 /** `restore` or `forget` a gone device, as a screen asked; anything else is
@@ -820,6 +1203,7 @@ export async function forgetDevice(installedAppId: string, id: string): Promise<
     // The shares are addressed by kind and id rather than by foreign key, so
     // nothing drops them on the device's behalf.
     await dropGrantsFor("place.device", row.id);
+    await dropFavoritesOf("device", row.id);
     await prisma.placeDevice.deleteMany({ where: { id: row.id, goneAt: { not: null } } });
     live.announceDevices(installedAppId, [], [row.id]);
 }
@@ -834,13 +1218,19 @@ export async function forgetDevice(installedAppId: string, id: string): Promise<
 async function ingestHistory(
     accountId: string,
     entries: readonly DeviceHistoryEntry[]
-): Promise<void> {
-    if (entries.length === 0) return;
+): Promise<NewPress[]> {
+    if (entries.length === 0) return [];
     const devices = await prisma.placeDevice.findMany({
         where: { accountId },
-        select: { id: true, externalId: true }
+        select: { id: true, externalId: true, kind: true, goneAt: true }
     });
     const byExternal = new Map(devices.map((device) => [device.externalId, device.id]));
+    // A gone device starts nothing until somebody says it is theirs again.
+    const remotes = new Set(
+        devices
+            .filter((device) => device.kind === "remote" && !device.goneAt)
+            .map((device) => device.id)
+    );
 
     const rows = entries.flatMap((entry) => {
         const deviceId = byExternal.get(entry.deviceExternalId);
@@ -858,8 +1248,42 @@ async function ingestHistory(
             }
         ];
     });
-    if (rows.length === 0) return;
+    if (rows.length === 0) return [];
+    const fresh = Date.now() - PRESS_FRESH_MS;
+    const asked = rows.filter(
+        (row) =>
+            remotes.has(row.deviceId) &&
+            parsePressWord(row.action) !== null &&
+            row.at.getTime() >= fresh
+    );
+    const known = asked.length
+        ? await prisma.placeDeviceEvent.findMany({
+              where: {
+                  OR: asked.map((row) => ({ deviceId: row.deviceId, externalId: row.externalId }))
+              },
+              select: { deviceId: true, externalId: true }
+          })
+        : [];
     await prisma.placeDeviceEvent.createMany({ data: rows, skipDuplicates: true });
+    const had = new Set(known.map((row) => `${row.deviceId}|${row.externalId}`));
+    return asked
+        .filter((row) => !had.has(`${row.deviceId}|${row.externalId}`))
+        .sort((a, b) => a.at.getTime() - b.at.getTime())
+        .map((row) => ({
+            deviceId: row.deviceId,
+            key: row.externalId,
+            word: row.action,
+            at: row.at
+        }));
+}
+
+/** A press written to the history for the first time, for the automations. */
+export interface NewPress {
+    readonly deviceId: string;
+    /** The entry's own id: the same press read again carries the same one. */
+    readonly key: string;
+    readonly word: string;
+    readonly at: Date;
 }
 
 /**

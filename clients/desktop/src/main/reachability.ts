@@ -52,9 +52,19 @@ export function isOfflinePage(title: string): boolean {
     return OFFLINE_TITLES.has(title.trim());
 }
 
-/** What a finished load means, given whether the last one ended on that page. */
-export function finishedLoad(title: string, wasOffline: boolean): "offline" | "recovered" | "online" {
-    if (isOfflinePage(title)) return "offline";
+/**
+ * The answers the edge in front of Polaris gives while the dashboard behind it
+ * restarts (an update): the load succeeds, with a "Bad Gateway" page instead of
+ * Polaris, and no failure event reports it.
+ */
+export function isRestartStatus(status: number): boolean {
+    return status === 502 || status === 503 || status === 504;
+}
+
+/** What a finished load means, given whether the last one ended on that page,
+ *  and the main frame's HTTP status (0 when unknown). */
+export function finishedLoad(title: string, wasOffline: boolean, status = 0): "offline" | "recovered" | "online" {
+    if (isOfflinePage(title) || isRestartStatus(status)) return "offline";
     return wasOffline ? "recovered" : "online";
 }
 

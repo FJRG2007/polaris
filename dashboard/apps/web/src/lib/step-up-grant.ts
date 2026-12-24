@@ -29,6 +29,8 @@
  */
 
 import { prisma } from "@polaris/db";
+import { profileWindowMs, riskAdjustedWindowMs } from "@polaris/core";
+import { securityProfileOf } from "@/lib/security-profile";
 
 /**
  * How long a proof stands.
@@ -59,24 +61,50 @@ export const STEP_UP_PURPOSES = [
     "ownership-transfer",
     // An administrator lowering one of the instance's security defaults: the
     // second step, sign-in checks, automatic updates or security fixes.
-    "lower-security"
+    "lower-security",
+    // An account lowering, or turning off, the security profile it holds itself to.
+    "account-profile",
+    // Router > Wi-Fi: showing a network's password, or making a link to it.
+    "router-wifi"
 ] as const;
 
 export type StepUpPurpose = (typeof STEP_UP_PURPOSES)[number];
+
+/** What the risk engine multiplies this session's step-up window by, or null.
+ *  An unreadable answer is no change: the profile's window stands. */
+async function riskStepUpFactor(sessionId: string): Promise<number | null> {
+    try {
+        const risk = await prisma.sessionRisk.findUnique({
+            where: { sessionId },
+            select: { stepUpFactor: true }
+        });
+        return risk?.stepUpFactor ?? null;
+    } catch {
+        return null;
+    }
+}
 
 /**
  * Record that this session proved itself for this purpose.
  *
  * Called only after a proof was actually checked. It is an upsert rather than an
  * insert: proving again inside the window restarts it, which is what somebody
- * who has just typed a code expects.
+ * who has just typed a code expects. A security profile can shorten the window,
+ * never lengthen it.
  */
 export async function grantStepUp(
     userId: string,
     sessionId: string,
     purpose: StepUpPurpose
 ): Promise<void> {
-    const expiresAt = new Date(Date.now() + STEP_UP_GRANT_MS);
+    const profile = await securityProfileOf(userId);
+    // Shortened, never lengthened, by what the risk engine thinks of this
+    // session (lib/session-risk): a risky session proves itself more often.
+    const window = riskAdjustedWindowMs(
+        profileWindowMs(profile, "stepUpGrantMs", STEP_UP_GRANT_MS),
+        await riskStepUpFactor(sessionId)
+    );
+    const expiresAt = new Date(Date.now() + window);
     await prisma.stepUpGrant.upsert({
         where: { sessionId_purpose: { sessionId, purpose } },
         create: { userId, sessionId, purpose, expiresAt },

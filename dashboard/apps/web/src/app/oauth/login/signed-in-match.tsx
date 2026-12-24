@@ -104,7 +104,7 @@ export function SignedInNotice({ account, back }: { account: SignedInHere; back:
             <Button type="button" variant="secondary" disabled={busy} onClick={() => void go()}>
                 {account.active ? t("login.signedInHere.back") : t("login.signedInHere.switch")}
             </Button>
-            {error ? <p className="text-xs text-danger">{error}</p> : null}
+            {error ? <p role="alert" className="text-xs text-danger">{error}</p> : null}
         </div>
     );
 }

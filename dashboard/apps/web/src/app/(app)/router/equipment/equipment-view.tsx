@@ -1,28 +1,58 @@
 "use client";
 
 /**
- * The router and the access points' controller, each with its live state: the
- * router's ports (SFP cages marked), its internet lines and which one carries
- * traffic now; the controller's devices with their state and clients, and
- * its Wi-Fi networks. The list paints from the last answer at once; each
- * device's state fills in on its own, and is read again while the tab is open.
+ * The router, the access points and switches it manages natively, and the
+ * UniFi controller when the operator still runs one - each with its live
+ * state: the router's ports as a front panel, its internet lines and which
+ * one carries traffic now; the natively managed devices' adoption and clients;
+ * the controller's devices with their state and clients, and its Wi-Fi
+ * networks. The list paints from the last answer at once; each device's state
+ * fills in on its own, and is read again while the tab is open.
  */
 
 import * as ui from "@polaris/ui";
 import * as actions from "./actions";
-import { formatBytes } from "@polaris/core";
+import * as reads from "../reads";
+import { fetchReading, readingKey } from "./equipment-reading";
 import { useVpnRead } from "@/app/(app)/vpn/use-vpn-read";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useConfirm } from "@/components/confirm-dialog";
-import { WanPanel } from "./wan-panel";
-import { NetworksPanel } from "./networks-panel";
+import Link from "next/link";
+import { CutNote, ShowMore, useVisible } from "../port-filter";
+import { RouterStatusView } from "./router-status";
+import { ROUTER_SECTIONS, routerPath } from "./sections";
+import { ReadFailure } from "../read-failure";
+import { forgetPlanDrafts } from "./plan-draft";
 import { AddEquipmentDialog } from "./add-equipment-dialog";
+import { AccessPointsPanel } from "./access-points-panel";
+import { LISTED_ROW_FOCUS, listedRowId } from "@/components/already-listed";
+import { StarlinkPanel } from "./starlink-panel";
+import { ControllerPanel, controllerLink } from "./controller-panel";
+import type { ControllerView } from "@/lib/router/equipment/controller-service";
 import type { UnifiStatus } from "@/lib/router/equipment/unifi";
-import type { RosStatus } from "@/lib/router/equipment/routeros";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { Plus, RefreshCw, Router, Trash2, Wifi } from "lucide-react";
+import {
+    ExternalLink,
+    KeyRound,
+    Loader2,
+    Plus,
+    RefreshCw,
+    Router,
+    Server,
+    Trash2,
+    Wifi
+} from "lucide-react";
 import type { EquipmentReading } from "@/lib/router/equipment/service";
-import type { EquipmentKind, EquipmentSummary } from "@/lib/router/equipment/schema";
+import { providerOf } from "@/lib/router/equipment/providers";
+import { useRouter, useSearchParams } from "next/navigation";
+import { isIpv4 } from "@polaris/core";
+import { equipmentRef } from "@/lib/router/sites";
+import { SiteSwitcher } from "../sites/site-switcher";
+import { onSite, useRouterSites } from "../sites/use-router-site";
+import type { EquipmentSummary } from "@/lib/router/equipment/schema";
+
+/** Where the access points Polaris manages itself are, for the add dialog to point at. */
+const NATIVE_PANEL_ID = "router-native-access-points";
 
 /** How often a device's state is read again while the page is in view. */
 const REFRESH_MS = 30_000;
@@ -38,36 +68,130 @@ type Translate = ReturnType<typeof useTranslations>;
 
 export function EquipmentSection() {
     const t = useTranslations("router");
-    const list = useVpnRead("router:equipment", actions.listEquipmentAction, t("errors.generic"));
-    const [adding, setAdding] = useState<EquipmentKind | null>(null);
-    const items = list.data?.items ?? null;
-    const hasRouter = items?.some((one) => one.kind === "routeros") ?? false;
-    const hasUnifi = items?.some((one) => one.kind === "unifi") ?? false;
+    const list = useVpnRead("router:equipment", reads.listEquipmentAction, t("errors.generic"));
+    const controller = useVpnRead(
+        "router:controller",
+        reads.controllerViewAction,
+        t("errors.generic")
+    );
+    const [confirm, confirmElement] = useConfirm();
+    const [starting, setStarting] = useState(false);
+    const sites = useRouterSites();
+    // A gateway offered from the sites list arrives as `?add=<address>`.
+    const params = useSearchParams();
+    const offered = params?.get("add") ?? "";
+    // A device opened from the sites list arrives as `?item=<id>`.
+    const opened = params?.get("item") ?? "";
+    const [adding, setAdding] = useState(() => isIpv4(offered));
+    /** An access point picked in the search, waiting for the adopt dialog to open on it. */
+    const [adoptAddress, setAdoptAddress] = useState<string | null>(null);
+    const allItems = list.data?.items ?? null;
+    // The controller Polaris runs serves every site, so it shows on each.
+    const items =
+        allItems?.filter(
+            (item) => item.managed || onSite(sites.view, sites.siteId, equipmentRef(item.id))
+        ) ?? null;
+    const view = controller.data?.view ?? null;
+    const revealed = useRef("");
+    const openedShown = items?.some((item) => item.id === opened) ?? false;
+    const openedRouter = items?.find(
+        (item) => item.id === opened && providerOf(item.kind).role === "router"
+    );
+    const navigate = useRouter();
+    useEffect(() => {
+        // A router has pages of its own: an old link to it lands on its overview.
+        if (openedRouter) navigate.replace(routerPath(openedRouter.id));
+    }, [openedRouter, navigate]);
+    useEffect(() => {
+        if (!opened || !openedShown || openedRouter || revealed.current === opened) return;
+        const row = document.getElementById(listedRowId("equipment", opened));
+        if (!row) return;
+        revealed.current = opened;
+        row.scrollIntoView({ block: "nearest" });
+        row.focus();
+    }, [opened, openedShown, openedRouter]);
+    const reloadList = list.reload;
+    const setController = controller.set;
+    const onView = useCallback(
+        (next: ControllerView) => {
+            // Ready is the moment it joined the list.
+            if (next.phase === "ready" && view?.phase !== "ready") reloadList();
+            setController({ view: next });
+        },
+        [reloadList, setController, view?.phase]
+    );
+
+    async function runController() {
+        const yes = await confirm({
+            title: t("equipment.controller.startTitle"),
+            description: t("equipment.controller.startBody"),
+            confirmLabel: t("equipment.controller.start")
+        });
+        if (!yes) return;
+        setStarting(true);
+        const answer = await actions
+            .startControllerAction()
+            .catch(() => ({ error: t("errors.generic") }));
+        setStarting(false);
+        if (answer.error !== undefined) await confirm({ title: answer.error, alert: true });
+        else onView(answer.view);
+    }
 
     return (
         <div className="flex flex-col gap-4">
             <p className="min-w-0 text-sm text-muted-foreground">{t("equipment.intro")}</p>
+            <SiteSwitcher sites={sites} />
             <div className="flex min-w-0 flex-wrap gap-2">
                 <ui.Button
                     size="sm"
-                    variant={hasRouter ? "outline" : "primary"}
-                    onClick={() => setAdding("routeros")}
+                    variant={items && items.length > 0 ? "outline" : "primary"}
+                    onClick={() => setAdding(true)}
                 >
                     <Plus className="size-4" aria-hidden />
-                    {t("equipment.addRouter")}
+                    {t("equipment.addEquipment")}
                 </ui.Button>
-                <ui.Button
-                    size="sm"
-                    variant={hasUnifi ? "outline" : "primary"}
-                    onClick={() => setAdding("unifi")}
-                >
-                    <Plus className="size-4" aria-hidden />
-                    {t("equipment.addUnifi")}
-                </ui.Button>
+                {view?.phase === "off" ? (
+                    <ui.Button
+                        size="sm"
+                        variant="outline"
+                        aria-disabled={starting || !view.canRun}
+                        title={view.canRun ? undefined : t("equipment.errors.noDaemon")}
+                        onClick={() =>
+                            view.canRun
+                                ? !starting && void runController()
+                                : void confirm({
+                                      title: t("equipment.errors.noDaemon"),
+                                      alert: true
+                                  })
+                        }
+                    >
+                        {starting ? (
+                            <Loader2 className="size-4 animate-spin" aria-hidden />
+                        ) : (
+                            <Server className="size-4" aria-hidden />
+                        )}
+                        {t("equipment.controller.run")}
+                    </ui.Button>
+                ) : null}
             </div>
-            {list.error ? <p className="text-sm text-danger">{list.error}</p> : null}
+            <div id={NATIVE_PANEL_ID} className="flex min-w-0 flex-col">
+                <AccessPointsPanel
+                    controller={view}
+                    adoptAddress={adoptAddress}
+                    onAdoptAddressTaken={() => setAdoptAddress(null)}
+                    onControllerStopped={() => {
+                        controller.reload();
+                        reloadList();
+                    }}
+                />
+            </div>
+            {view ? <ControllerPanel view={view} onView={onView} /> : null}
+            <StarlinkPanel />
+            <ReadFailure error={list.error} onRetry={list.reload} />
             {items === null ? (
-                <ui.Skeleton className="h-40 w-full" />
+                list.error ? null : (
+                    <ui.Skeleton className="h-40 w-full" />
+                )
             ) : items.length === 0 ? (
                 <ui.EmptyState
                     title={t("equipment.emptyTitle")}
@@ -78,76 +202,98 @@ export function EquipmentSection() {
                     <EquipmentCard
                         key={item.id}
                         item={item}
-                        onRemoved={() =>
-                            list.set({ items: items.filter((one) => one.id !== item.id) })
-                        }
+                        controller={item.managed ? view : null}
+                        onRemoved={() => {
+                            list.set({
+                                items: (allItems ?? []).filter((one) => one.id !== item.id)
+                            });
+                            if (item.managed) controller.reload();
+                        }}
                         onRestore={() => list.reload()}
                     />
                 ))
             )}
             {adding ? (
                 <AddEquipmentDialog
-                    kind={adding}
-                    onClose={() => setAdding(null)}
+                    existing={allItems ?? []}
+                    siteId={sites.siteId}
+                    initialHost={isIpv4(offered) ? offered : ""}
+                    onClose={() => setAdding(false)}
                     onAdded={(item) => {
-                        setAdding(null);
-                        list.set({ items: [...(items ?? []), item] });
+                        setAdding(false);
+                        list.set({ items: [...(allItems ?? []), item] });
+                        sites.reload();
                     }}
+                    onManageNatively={(address) => {
+                        setAdding(false);
+                        if (address) setAdoptAddress(address);
+                        document
+                            .getElementById(NATIVE_PANEL_ID)
+                            ?.scrollIntoView({ behavior: "smooth", block: "start" });
+                    }}
+                    onRunController={
+                        view?.phase === "off" && view.canRun
+                            ? () => {
+                                  setAdding(false);
+                                  void runController();
+                              }
+                            : null
+                    }
                 />
             ) : null}
+            {confirmElement}
         </div>
     );
 }
 
 function EquipmentCard({
     item,
+    controller,
     onRemoved,
     onRestore
 }: {
     item: EquipmentSummary;
+    /** The controller Polaris runs, when this is it. */
+    controller: ControllerView | null;
     onRemoved: () => void;
     onRestore: () => void;
 }) {
     const t = useTranslations("router");
     const [confirm, confirmElement] = useConfirm();
-    const [reading, setReading] = useState<EquipmentReading | null>(null);
-    const [message, setMessage] = useState<string | null>(null);
-    const [loading, setLoading] = useState(false);
+    // What went wrong with something asked of this card, over the reading's own.
+    const [failure, setMessage] = useState<string | null>(null);
+    const [signIn, setSignIn] = useState<{ username: string; password: string } | null>(null);
 
-    const load = useCallback(async () => {
-        setLoading(true);
-        try {
-            const response = await fetch(`/api/router/equipment/${encodeURIComponent(item.id)}`, {
-                cache: "no-store"
-            });
-            const answer = (await response.json()) as
-                | { error: string }
-                | { error?: undefined; reading: EquipmentReading; message: string | null };
-            if (answer.error !== undefined) {
-                setMessage(answer.error);
-                return;
-            }
-            setReading(answer.reading);
-            setMessage(answer.message);
-        } catch {
-            setMessage(t("errors.generic"));
-        } finally {
-            setLoading(false);
-        }
-    }, [item.id, t]);
+    const read = useVpnRead<{ reading: EquipmentReading; message: string | null }>(
+        readingKey(item.id),
+        () => fetchReading(item.id),
+        t("errors.generic")
+    );
+    const reading = read.data?.reading ?? null;
+    const message = failure ?? read.error ?? read.data?.message ?? null;
+    const [asked, setAsked] = useState(false);
+    const loading = !read.confirmed && read.error === null ? true : asked;
+    const { reload, poll } = read;
+    const load = useCallback(() => {
+        setMessage(null);
+        setAsked(true);
+        reload();
+    }, [reload]);
+    useEffect(() => setAsked(false), [read.data, read.error, read.confirmed]);
 
     useEffect(() => {
-        void load();
         const timer = setInterval(() => {
-            if (document.visibilityState === "visible") void load();
+            if (document.visibilityState === "visible") poll();
         }, REFRESH_MS);
         return () => clearInterval(timer);
-    }, [load]);
+    }, [poll]);
 
     async function remove() {
         const yes = await confirm({
             title: t("equipment.removeTitle", { name: item.name }),
-            description: t("equipment.removeBody"),
+            description: item.managed
+                ? t("equipment.controller.removeBody")
+                : t("equipment.removeBody"),
             confirmLabel: t("remove"),
             danger: true
         });
@@ -159,16 +305,40 @@ function EquipmentCard({
         if (answer.error !== undefined) {
             onRestore();
             await confirm({ title: answer.error, alert: true });
+            return;
         }
+        forgetPlanDrafts(item.id);
     }
 
-    const Icon = item.kind === "routeros" ? Router : Wifi;
+    async function reveal() {
+        if (signIn) {
+            setSignIn(null);
+            return;
+        }
+        const answer = await actions
+            .revealControllerPasswordAction()
+            .catch(() => ({ error: t("errors.generic") }));
+        if (answer.error !== undefined) {
+            setMessage(answer.error);
+            return;
+        }
+        setSignIn({ username: answer.username, password: answer.password });
+    }
+
+    const provider = providerOf(item.kind);
+    const Icon = provider.role === "router" ? Router : Wifi;
     return (
-        <ui.Card>
+        <ui.Card id={listedRowId("equipment", item.id)} tabIndex={-1} className={LISTED_ROW_FOCUS}>
             <ui.CardHeader className="flex min-w-0 flex-row flex-wrap items-center gap-2">
                 <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                 <ui.CardTitle className="min-w-0 truncate" title={item.name}>
-                    {item.name}
+                    {provider.role === "router" ? (
+                        <Link className="hover:underline" href={routerPath(item.id)}>
+                            {item.name}
+                        </Link>
+                    ) : (
+                        item.name
+                    )}
                 </ui.CardTitle>
                 <span
                     className="min-w-0 truncate font-mono text-xs text-muted-foreground"
@@ -176,15 +346,42 @@ function EquipmentCard({
                 >
                     {item.host}:{item.port}
                 </span>
-                <ui.Badge>{t(`equipment.kinds.${item.kind}`)}</ui.Badge>
+                <ui.Badge>{`${provider.brand} ${provider.product}`}</ui.Badge>
+                {item.managed ? (
+                    <ui.Badge variant="primary">{t("equipment.controller.managed")}</ui.Badge>
+                ) : null}
                 <div className="ms-auto flex shrink-0 gap-1">
+                    {item.managed && controller ? (
+                        <>
+                            <ui.Button variant="ghost" size="icon" asChild>
+                                <a
+                                    href={controllerLink(controller)}
+                                    target="_blank"
+                                    rel="noreferrer noopener"
+                                    aria-label={t("equipment.controller.open")}
+                                    title={t("equipment.controller.open")}
+                                >
+                                    <ExternalLink className="size-4" aria-hidden />
+                                </a>
+                            </ui.Button>
+                            <ui.Button
+                                variant="ghost"
+                                size="icon"
+                                aria-label={t("equipment.controller.signIn")}
+                                title={t("equipment.controller.signIn")}
+                                onClick={() => void reveal()}
+                            >
+                                <KeyRound className="size-4" aria-hidden />
+                            </ui.Button>
+                        </>
+                    ) : null}
                     <ui.Button
                         variant="ghost"
                         size="icon"
                         aria-label={t("refresh")}
                         title={t("refresh")}
                         aria-disabled={loading}
-                        onClick={() => !loading && void load()}
+                        onClick={() => !loading && load()}
                     >
                         <RefreshCw
                             className={ui.cn("size-4", loading && "animate-spin")}
@@ -203,6 +400,28 @@ function EquipmentCard({
                 </div>
             </ui.CardHeader>
             <ui.CardBody className="flex min-w-0 flex-col gap-3">
+                {signIn ? (
+                    <dl className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1 rounded-md border border-border p-2 text-sm">
+                        <dt className="text-xs text-muted-foreground">{t("equipment.username")}</dt>
+                        <dd className="flex min-w-0 items-center gap-2">
+                            <span className="truncate font-mono">{signIn.username}</span>
+                            <ui.CopyButton
+                                value={signIn.username}
+                                label={t("equipment.username")}
+                            />
+                        </dd>
+                        <dt className="text-xs text-muted-foreground">{t("equipment.password")}</dt>
+                        <dd className="flex min-w-0 items-center gap-2">
+                            <span className="truncate font-mono" title={signIn.password}>
+                                {signIn.password}
+                            </span>
+                            <ui.CopyButton
+                                value={signIn.password}
+                                label={t("equipment.password")}
+                            />
+                        </dd>
+                    </dl>
+                ) : null}
                 {message ? (
                     <p role="alert" className="text-sm text-danger">
                         {message}
@@ -216,13 +435,7 @@ function EquipmentCard({
                     reading.reading.kind === "routeros" ? (
                         <>
                             <RouterStatusView status={reading.reading.status} t={t} />
-                            <WanPanel routerId={item.id} status={reading.reading.status} />
-                            <NetworksPanel
-                                routerId={item.id}
-                                ports={reading.reading.status.ports
-                                    .filter((port) => !port.disabled)
-                                    .map((port) => port.name)}
-                            />
+                            <RouterSectionLinks routerId={item.id} t={t} />
                         </>
                     ) : (
                         <UnifiStatusView status={reading.reading.status} t={t} />
@@ -234,112 +447,44 @@ function EquipmentCard({
     );
 }
 
-function Fact({ label, value }: { label: string; value: string }) {
+/** The pages of a router, one link each: the list opens a router, it does not hold it. */
+function RouterSectionLinks({ routerId, t }: { routerId: string; t: Translate }) {
     return (
-        <div className="flex min-w-0 flex-col">
-            <span className="text-xs text-muted-foreground">{label}</span>
-            <span className="truncate text-sm" title={value}>
-                {value || "-"}
-            </span>
-        </div>
-    );
-}
-
-function RouterStatusView({ status, t }: { status: RosStatus; t: Translate }) {
-    const memory =
-        status.memoryUsed !== null && status.memoryTotal
-            ? `${formatBytes(status.memoryUsed)} / ${formatBytes(status.memoryTotal)}`
-            : "";
-    return (
-        <>
-            <div className="grid min-w-0 grid-cols-2 gap-3 sm:grid-cols-5">
-                <Fact label={t("equipment.model")} value={status.board} />
-                <Fact label={t("equipment.version")} value={status.version} />
-                <Fact label={t("equipment.uptime")} value={status.uptime} />
-                <Fact
-                    label={t("equipment.cpu")}
-                    value={status.cpuLoad === null ? "" : `${status.cpuLoad}%`}
-                />
-                <Fact label={t("equipment.memory")} value={memory} />
-            </div>
-            <section className="flex min-w-0 flex-col gap-2">
-                <h3 className="text-sm font-medium">{t("equipment.lines")}</h3>
-                {status.wans.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">{t("equipment.noLines")}</p>
-                ) : (
-                    <ul className="flex min-w-0 flex-col gap-1">
-                        {status.wans.map((wan) => (
-                            <li
-                                key={`${wan.interface}-${wan.gateway}`}
-                                className="flex min-w-0 flex-wrap items-center gap-2 text-sm"
-                            >
-                                <span className="font-mono">{wan.interface || "-"}</span>
-                                <span className="min-w-0 truncate font-mono text-xs text-muted-foreground">
-                                    {wan.address ?? ""} {wan.gateway ? `-> ${wan.gateway}` : ""}
-                                </span>
-                                <ui.Badge variant={wan.active ? "success" : "neutral"}>
-                                    {wan.active
-                                        ? t("equipment.lineActive")
-                                        : wan.status || t("equipment.lineStandby")}
-                                </ui.Badge>
-                            </li>
-                        ))}
-                    </ul>
-                )}
-            </section>
-            <section className="flex min-w-0 flex-col gap-2">
-                <h3 className="text-sm font-medium">{t("ports")}</h3>
-                <ul className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-6">
-                    {status.ports.map((port) => (
-                        <li
-                            key={port.name}
-                            className="flex min-w-0 flex-col gap-0.5 rounded-md border border-border p-2"
-                            title={port.comment || port.name}
-                        >
-                            <span className="flex min-w-0 items-center gap-1.5">
-                                <span
-                                    aria-hidden
-                                    className={ui.cn(
-                                        "size-2 shrink-0 rounded-full",
-                                        port.disabled
-                                            ? "bg-muted"
-                                            : port.running
-                                              ? "bg-success"
-                                              : "bg-muted-foreground"
-                                    )}
-                                />
-                                <span className="truncate font-mono text-xs" title={port.name}>
-                                    {port.name}
-                                </span>
-                                {port.cage ? <ui.Badge>{port.cage}</ui.Badge> : null}
-                            </span>
-                            <span className="truncate text-xs text-muted-foreground">
-                                {port.disabled
-                                    ? t("equipment.portDisabled")
-                                    : port.running
-                                      ? port.addresses.join(", ") || t("connected")
-                                      : t("noCable")}
-                            </span>
-                        </li>
-                    ))}
-                </ul>
-            </section>
-        </>
+        <nav className="flex min-w-0 flex-wrap gap-2" aria-label={t("equipment.sections.label")}>
+            {ROUTER_SECTIONS.map((section) => (
+                <ui.Button
+                    key={section.id}
+                    size="sm"
+                    variant={section.id === "overview" ? "primary" : "outline"}
+                    asChild
+                >
+                    <Link href={routerPath(routerId, section.id)}>
+                        {t(`equipment.sections.${section.id}`)}
+                    </Link>
+                </ui.Button>
+            ))}
+        </nav>
     );
 }
 
 function UnifiStatusView({ status, t }: { status: UnifiStatus; t: Translate }) {
-    const networkName = (id: string | null) =>
-        status.networks.find((one) => one.id === id)?.name ?? "";
+    const names = useMemo(
+        () => new Map(status.networks.map((one) => [one.id, one.name])),
+        [status.networks]
+    );
+    const networkName = (id: string | null) => (id ? (names.get(id) ?? "") : "");
+    const devices = useVisible("devices");
+    const wlans = useVisible("wlans");
     return (
         <>
             <section className="flex min-w-0 flex-col gap-2">
                 <h3 className="text-sm font-medium">{t("equipment.accessPoints")}</h3>
+                <CutNote shown={status.devices.length} total={status.totals.devices} />
                 {status.devices.length === 0 ? (
                     <p className="text-sm text-muted-foreground">{t("equipment.noAccessPoints")}</p>
                 ) : (
                     <ul className="flex min-w-0 flex-col gap-1">
-                        {status.devices.map((device) => (
+                        {status.devices.slice(0, devices.visible).map((device) => (
                             <li
                                 key={device.mac}
                                 className="flex min-w-0 flex-wrap items-center gap-2 text-sm"
@@ -376,14 +521,19 @@ function UnifiStatusView({ status, t }: { status: UnifiStatus; t: Translate }) {
                         ))}
                     </ul>
                 )}
+                <ShowMore
+                    remaining={status.devices.length - devices.visible}
+                    onMore={devices.more}
+                />
             </section>
             <section className="flex min-w-0 flex-col gap-2">
                 <h3 className="text-sm font-medium">{t("equipment.wifiNetworks")}</h3>
+                <CutNote shown={status.wlans.length} total={status.totals.wlans} />
                 {status.wlans.length === 0 ? (
                     <p className="text-sm text-muted-foreground">{t("equipment.noWifi")}</p>
                 ) : (
                     <ul className="flex min-w-0 flex-col gap-1">
-                        {status.wlans.map((wlan) => (
+                        {status.wlans.slice(0, wlans.visible).map((wlan) => (
                             <li
                                 key={wlan.id}
                                 className="flex min-w-0 flex-wrap items-center gap-2 text-sm"
@@ -410,6 +560,7 @@ function UnifiStatusView({ status, t }: { status: UnifiStatus; t: Translate }) {
                         ))}
                     </ul>
                 )}
+                <ShowMore remaining={status.wlans.length - wlans.visible} onMore={wlans.more} />
             </section>
         </>
     );

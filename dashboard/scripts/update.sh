@@ -306,11 +306,12 @@ ROLLING_SERVICES="edge-guard"
 # and 443 or 25565, one media server on the host's network. Replacing one is an
 # interruption however it is done, so an update replaces it only when the release
 # changed its definition - which cannot be put off, because the dashboard of the
-# same release may depend on that change - and never merely because the moving tag
-# it was created from (`traefik:v3.7`, `postgres:16-alpine3.24`) was patched upstream.
-# Such a patch is pulled, named in the update log, and goes in with the next
-# release that changes that service. A restart does not apply it: a container
-# keeps the image it was created from.
+# same release may depend on that change - and never merely because a moving tag
+# it was created from was patched upstream. Such a patch is pulled, named in the
+# update log, and goes in with the next release that changes that service. A
+# restart does not apply it: a container keeps the image it was created from. So
+# the compose file pins these to a patch release (`traefik:v3.7.22`), and a
+# security fix ships by moving that line, which changes the definition.
 SINGLE_INSTANCE_SERVICES="postgres traefik livekit mc-router caddy"
 
 # HANDOFF_SERVICES run on the dashboard's image but take their code from a volume
@@ -370,8 +371,8 @@ replace_service() {
 #     key, because the dashboard was never recreated to mount the volume the
 #     release had added.
 #   - Its IMAGE, as the reference the running container was created from resolves
-#     to right now, after the pull above. `livekit/livekit-server:v1.13` and
-#     `traefik:v3.7` are moving tags: upstream rewrites them with patches. When
+#     to right now, after the pull above. A moving tag (`caddy:2-alpine`, or an
+#     image an operator set) is rewritten upstream with patches. When
 #     one has genuinely moved, a service that can roll over or is in no request
 #     path is replaced; one of SINGLE_INSTANCE_SERVICES is left running, because
 #     an update must not interrupt what it carries for a patch nobody asked for.

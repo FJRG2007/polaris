@@ -31,11 +31,17 @@ import { isAppInstalled } from "@/lib/apps/install-presence";
 import { sessionHref } from "@/lib/chat/activity-card";
 import { MAX_PLAYERS, PASS_TTL_MS } from "@/lib/chat/call-activity";
 import { isGameAway } from "@/lib/chat/game-away";
-import { activitySettingsFor, activitySettingsOf, rememberSeenGame } from "./settings";
-import { artRefOfReport, warmPicture } from "./game-art";
+import {
+    activitySettingsFor,
+    activitySettingsOf,
+    customKeysOf,
+    rememberSeenGame
+} from "./settings";
+import { artRefsOfReports, warmPicture } from "./game-art";
 import { activityKindOf, artRoute, refOfArtRoute } from "./game-art-sources";
 import { nameRefOf } from "./game-art-lookup";
 import { genericGameNameSql } from "./generic-games-sql";
+import { pickGame } from "./game-choice";
 import { LOCAL_KEY_PREFIX, isLastfmKey, isLocalKey } from "@/lib/connections/spotify-search";
 import { findSpotifyCover } from "@/lib/connections/spotify";
 
@@ -54,11 +60,22 @@ async function gameKindsOf(
                 .filter((ref): ref is string => ref !== null)
         )
     ];
+    return kindsOfRefs(refs);
+}
+
+/** The kind each store id was kept as, in one query. */
+async function kindsOfRefs(refs: readonly string[]): Promise<Map<string, string | null>> {
     if (refs.length === 0) return new Map();
-    const kept = await prisma.gameArt
-        .findMany({ where: { ref: { in: refs } }, select: { ref: true, kind: true } })
-        .catch(() => []);
-    return new Map(kept.map((row) => [row.ref, row.kind]));
+    try {
+        const kept = await prisma.gameArt.findMany({
+            where: { ref: { in: [...refs] } },
+            select: { ref: true, kind: true }
+        });
+        return new Map(kept.map((row) => [row.ref, row.kind]));
+    } catch {
+        // No classification is a game: nothing is lost by not knowing.
+        return new Map();
+    }
 }
 
 function kindOf(kinds: ReadonlyMap<string, string | null>, imageUrl: string | null) {
@@ -228,40 +245,91 @@ export async function reportGame(
     now: Date = new Date()
 ): Promise<GameReportOutcome> {
     // A folder's or a runtime's name ("bin") is nothing running; the schema
-    // already reads it so, and this holds for a caller that skipped it.
-    const game = report.game && !core.isGenericGameName(report.game.name) ? report.game : null;
-    if (!game) {
+    // already reads it so, and this holds for a caller that skipped it. So is
+    // software that only runs beside what somebody does (a live wallpaper).
+    const running = (report.game ? [report.game, ...(report.game.also ?? [])] : []).filter(
+        (entry) => !core.isGenericGameName(entry.name) && !core.isAmbientGame(entry)
+    );
+    if (running.length === 0) {
         await clearActivity(userId, "game", now);
         return { shown: false, reason: "none" };
     }
-    const { settings } = await activitySettingsOf(userId);
+    const { settings, seenGames } = await activitySettingsOf(userId);
     if (!core.activitySourceOn(settings, "game")) {
         await clearActivity(userId, "game", now);
         return { shown: false, reason: "off" };
     }
-    await rememberSeenGame(userId, game, now);
-    if (settings.hiddenGames.includes(game.key)) {
+    // One game is one key and one name, whichever of its programs or names this
+    // desktop app sent - an older one sends whatever it saw - so it is listed,
+    // hidden and timed as one.
+    const custom = customKeysOf(settings);
+    const known = running.map((entry) => ({
+        entry,
+        identity: core.identifyGame(entry, seenGames, custom)
+    }));
+    const reportedArts = await artRefsOfReports(
+        known.map(({ entry, identity }) => ({ key: identity.key, reported: entry.store }))
+    ).catch(() => known.map(() => null));
+    const arts = await Promise.all(
+        known.map(async ({ identity }, index) => reportedArts[index] ?? nameRefOf(identity.name))
+    );
+    const kinds = await kindsOfRefs(arts.filter((art): art is string => art !== null));
+    const options = known.map((one, index) => ({
+        ...one,
+        art: arts[index] ?? null,
+        hidden: core.isGameHidden(settings.hiddenGames, one.entry, one.identity)
+    }));
+    const chosen = pickGame(
+        options.map((one) => ({
+            game: one,
+            hidden: one.hidden,
+            kind: activityKindOf(one.art, one.art ? kinds.get(one.art) : null)
+        }))
+    );
+    // What is shown is remembered, and so is a game hidden by name (the first
+    // running), so it can be shown again from settings after it has closed.
+    const first = options[0];
+    if (chosen) await rememberSeenGame(userId, chosen.identity, now);
+    else if (first) await rememberSeenGame(userId, first.identity, now);
+    if (!chosen) {
         await clearActivity(userId, "game", now);
         return { shown: false, reason: "hidden" };
     }
-    const claimed = Date.parse(game.startedAt);
+    const { entry: game, identity, art } = chosen;
+    // The app dates the program it put first. Another one it listed beside it
+    // keeps the time it was first shown here, or starts now.
+    const primary = report.game !== null && game === report.game;
+    const shownBefore = primary
+        ? null
+        : await prisma.userActivity.findUnique({
+              where: { userId_source: { userId, source: "game" } },
+              select: { key: true, startedAt: true, expiresAt: true }
+          });
+    const claimed = primary
+        ? Date.parse(report.game?.startedAt ?? "")
+        : shownBefore?.key === identity.key && shownBefore.expiresAt > now
+          ? shownBefore.startedAt.getTime()
+          : now.getTime();
     const startedAt = new Date(
         Math.min(now.getTime(), Math.max(now.getTime() - OLDEST_START_MS, claimed))
     );
     // The picture is the store's, fetched by this server: the report names the
     // game's store id at most, never an image.
-    // A game with no store id this server asks is looked up by its name.
-    const art = (await artRefOfReport(game.key, game.store).catch(() => null)) ?? nameRefOf(game.name);
     if (art) warmPicture(art);
     await Promise.all([
         putActivity(
             userId,
             "game",
-            { key: game.key, name: game.name, startedAt, imageUrl: art ? artRoute(art) : null },
+            {
+                key: identity.key,
+                name: identity.name,
+                startedAt,
+                imageUrl: art ? artRoute(art) : null
+            },
             new Date(now.getTime() + GAME_REPORT_TTL_MS),
             now
         ),
-        addPlaytime(userId, game.key, game.name, now)
+        addPlaytime(userId, identity.key, identity.name, now)
     ]);
     return { shown: true };
 }
@@ -332,7 +400,11 @@ export async function reportLocalMusic(
               ? track.positionMs
               : Math.min(track.positionMs, duration);
     const startedAt = new Date(now.getTime() - position);
-    const key = `${LOCAL_KEY_PREFIX}${track.artist.toLowerCase()}|${track.title.toLowerCase()}`.slice(0, 500);
+    const key =
+        `${LOCAL_KEY_PREFIX}${track.artist.toLowerCase()}|${track.title.toLowerCase()}`.slice(
+            0,
+            500
+        );
     // The report carries no cover: keep the one stored for this same song, else
     // look it up by title and artist.
     const imageUrl =
@@ -384,6 +456,9 @@ export async function purgeGenericGames(): Promise<{ activities: number }> {
  * A gap longer than a report's lapse is the game having been closed and opened
  * again - or the computer asleep - so it adds nothing; the first report of a
  * session only starts the clock. A clock that went backwards adds nothing either.
+ *
+ * The first report of a new year also notes what the total was when the old one
+ * ended, by which the year in review tells years apart (`playtime-years.ts`).
  */
 export async function addPlaytime(
     userId: string,
@@ -401,6 +476,11 @@ export async function addPlaytime(
                  AND EXTRACT(EPOCH FROM (EXCLUDED."lastReportAt" - "UserGameTime"."lastReportAt")) <= ${lapse}
                 THEN FLOOR(EXTRACT(EPOCH FROM (EXCLUDED."lastReportAt" - "UserGameTime"."lastReportAt")))::int
                 ELSE 0
+            END,
+            "closings" = "UserGameTime"."closings" || CASE
+                WHEN EXTRACT(YEAR FROM EXCLUDED."lastReportAt") > EXTRACT(YEAR FROM "UserGameTime"."lastReportAt")
+                THEN jsonb_build_object(EXTRACT(YEAR FROM "UserGameTime"."lastReportAt")::int::text, "UserGameTime"."seconds")
+                ELSE '{}'::jsonb
             END,
             "lastReportAt" = GREATEST(EXCLUDED."lastReportAt", "UserGameTime"."lastReportAt"),
             "name" = EXCLUDED."name"`;
@@ -486,9 +566,15 @@ export async function activitiesFor(
         if (source !== "spotify" && source !== "game") continue;
         const own = settings.get(row.userId) ?? core.DEFAULT_ACTIVITY_SETTINGS;
         if (!core.activitySourceOn(own, source)) continue;
-        if (source === "game" && own.hiddenGames.includes(row.key)) continue;
+        if (source === "game" && core.isGameHidden(own.hiddenGames, row)) continue;
         // Stored by an older desktop app before such names were refused.
         if (source === "game" && core.isGenericGameName(row.name)) continue;
+        // Stored before ambient software (a live wallpaper) stopped being reported.
+        if (
+            source === "game" &&
+            core.isAmbientGame({ key: row.key, name: row.name, store: refOfArtRoute(row.imageUrl) })
+        )
+            continue;
         push(answer, row.userId, {
             source,
             key: row.key,
@@ -499,7 +585,9 @@ export async function activitiesFor(
             linkUrl: row.linkUrl,
             startedAt: row.startedAt.toISOString(),
             endsAt: row.endsAt?.toISOString() ?? null,
-            ...(source === "game" && kindOf(kinds, row.imageUrl) === "app" ? { kind: "app" as const } : {})
+            ...(source === "game" && kindOf(kinds, row.imageUrl) === "app"
+                ? { kind: "app" as const }
+                : {})
         });
     }
     for (const [userId, visit] of playing) {

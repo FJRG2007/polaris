@@ -144,6 +144,7 @@ describe("a network plan", () => {
         expect(
             networkPlanSchema.safeParse({
                 ...plan,
+                serverPort: "ether8",
                 networks: [
                     ...plan.networks.map((one) => ({ ...one, homeAutomation: false })),
                     suggested
@@ -250,7 +251,7 @@ describe("the records a plan needs", () => {
 
     it("gives a dedicated port back to the bridge's default once its network is gone", () => {
         const after = applied(ROUTER, diff(desired, ROUTER));
-        const next = desiredState({ ...plan, networks: [guest] }, context);
+        const next = desiredState({ ...plan, networks: [plan.networks[1]!] }, context);
         const ops = diff(
             { ...next, foreign: [...next.foreign, ...released(desired, next)] },
             after
@@ -324,6 +325,32 @@ describe("the records a plan needs", () => {
         expect(ops).toEqual([
             expect.objectContaining({ kind: "remove", menu: "/interface/vlan", id: "*9" })
         ]);
+    });
+});
+
+describe("a Wi-Fi network with no port of its own", () => {
+    const tagged = {
+        ...plan,
+        networks: plan.networks.map((one) => ({ ...one, accessPorts: [] }))
+    };
+
+    it("never touches the bridge or its ports, so nothing connected is interrupted", () => {
+        const ops = diff(desiredState(tagged, context), ROUTER);
+        expect(ops.length).toBeGreaterThan(0);
+        const touched = ops.map((op) => op.menu);
+        expect(touched).not.toContain("/interface/bridge");
+        expect(touched).not.toContain("/interface/bridge/port");
+        expect(ops.every((op) => op.kind === "add" || op.menu === "/ip/dns")).toBe(true);
+    });
+
+    it("leaves filtering on where the router already had it", () => {
+        const filtering = current({
+            ...Object.fromEntries(ROUTER),
+            "/interface/bridge": [{ ".id": "*20", name: "bridge", "vlan-filtering": "true" }]
+        } as never);
+        const ops = diff(desiredState(tagged, context), filtering);
+        expect(ops.map((op) => op.menu)).not.toContain("/interface/bridge");
+        expect(ops.map((op) => op.menu)).toContain("/interface/bridge/vlan");
     });
 });
 

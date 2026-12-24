@@ -196,12 +196,26 @@ export function KeysPanel() {
                             className="font-mono text-xs"
                         />
                         {pastedProblem && <p className="text-xs text-danger">{pastedProblem}</p>}
-                        {error && <p className="text-xs text-danger" role="alert">{error}</p>}
-                        <div className="flex justify-end gap-2">
-                            <Button type="button" variant="ghost" disabled={adding} onClick={() => setAddOpen(false)}>
+                        {error && (
+                            <p className="text-xs text-danger" role="alert">
+                                {error}
+                            </p>
+                        )}
+                        <div className="flex flex-wrap justify-end gap-2">
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                disabled={adding}
+                                onClick={() => setAddOpen(false)}
+                            >
                                 {t("keys.cancel")}
                             </Button>
-                            <Button type="submit" aria-disabled={!trimmed || pastedProblem !== null} disabled={adding} aria-busy={adding}>
+                            <Button
+                                type="submit"
+                                aria-disabled={!trimmed || pastedProblem !== null}
+                                disabled={adding}
+                                aria-busy={adding}
+                            >
                                 {adding && <Loader2 className="size-4 animate-spin" />}
                                 {t("destinations.addShort")}
                             </Button>

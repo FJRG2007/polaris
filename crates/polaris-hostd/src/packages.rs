@@ -1,9 +1,10 @@
 //! Host tools installed the first time a feature uses them, not shipped in the
 //! image.
 //!
-//! NUT and cifs-utils each pull in libraries with open advisories and no fixed
-//! release (libmodbus and net-snmp for NUT, libwbclient for cifs-utils), and
-//! most hosts never drive a UPS or mount an SMB share. So the image leaves them
+//! NUT, cifs-utils and nfs-utils each pull in libraries with open advisories
+//! (libmodbus and net-snmp for NUT, libwbclient for cifs-utils, python3 and
+//! sqlite for nfs-utils), and most hosts never drive a UPS or mount a network
+//! share. So the image leaves them
 //! out and this module installs one with `apk` the first time it is needed. The
 //! repositories are the image's own `/etc/apk/repositories`, so what lands is
 //! always from the Alpine branch the image is built on.
@@ -43,6 +44,14 @@ pub enum Tool {
     /// credentials file. Only the unix mount path asks for it.
     #[cfg_attr(not(unix), allow(dead_code))]
     Cifs,
+    /// `mount.nfs`, which NFS mounts need. Only the unix mount path asks for it.
+    #[cfg_attr(not(unix), allow(dead_code))]
+    Nfs,
+    /// `iptables`, which the legs' firewall policy is written with.
+    Iptables,
+    /// The full `ip`, which VLAN links and addresses are managed with; the
+    /// image's busybox one lacks parts of it.
+    Iproute,
 }
 
 impl Tool {
@@ -50,6 +59,9 @@ impl Tool {
         match self {
             Tool::Nut => "nut",
             Tool::Cifs => "cifs-utils",
+            Tool::Nfs => "nfs-utils",
+            Tool::Iptables => "iptables",
+            Tool::Iproute => "iproute2-minimal",
         }
     }
 
@@ -58,6 +70,11 @@ impl Tool {
         match self {
             Tool::Nut => "/usr/sbin/upsd",
             Tool::Cifs => "/usr/sbin/mount.cifs",
+            Tool::Nfs => "/sbin/mount.nfs",
+            Tool::Iptables => "/usr/sbin/iptables",
+            // Not the binary: it lands on /sbin/ip, where the image's busybox
+            // already has its own, so that path says nothing about the package.
+            Tool::Iproute => "/usr/share/iproute2/rt_protos",
         }
     }
 
@@ -66,6 +83,9 @@ impl Tool {
         match self {
             Tool::Nut => "The UPS service",
             Tool::Cifs => "SMB support",
+            Tool::Nfs => "NFS support",
+            Tool::Iptables => "The network firewall tool",
+            Tool::Iproute => "The network interface tool",
         }
     }
 
@@ -315,6 +335,14 @@ mod tests {
     fn probes_are_the_binaries_the_features_run() {
         assert_eq!(Tool::Nut.probe(), "/usr/sbin/upsd");
         assert_eq!(Tool::Cifs.probe(), "/usr/sbin/mount.cifs");
+        assert_eq!(Tool::Nfs.probe(), "/sbin/mount.nfs");
+        assert_eq!(Tool::Iptables.probe(), "/usr/sbin/iptables");
+    }
+
+    #[test]
+    fn the_interface_tool_is_not_told_by_a_path_busybox_has() {
+        let probe = Tool::Iproute.probe();
+        assert!(probe.starts_with("/usr/share/iproute2/"), "{probe}");
     }
 
     #[test]

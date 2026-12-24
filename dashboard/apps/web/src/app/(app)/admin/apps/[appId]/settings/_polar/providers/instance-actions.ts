@@ -21,7 +21,8 @@ export const INSTANCE_ACTIONS = {
         limit: keys.limitInstanceModelKeyAction,
         cloudRead: clouds.readCloudKeyAction,
         cloudSave: clouds.editCloudKeyAction,
-        revive: keys.reviveInstanceModelKeyAction
+        revive: keys.reviveInstanceModelKeyAction,
+        audience: keys.audienceInstanceModelKeyAction
     },
     // Plain objects of action references: a module namespace is not something
     // a client component's props can carry.

@@ -18,18 +18,20 @@
  */
 
 import { notify } from "./dispatch";
-import { resolveGeo } from "@/lib/geo-service";
+import { locate } from "@/lib/ip-location";
 import { describeClient } from "@polaris/core";
-import type { BindingBreach } from "@polaris/core";
+import type { BindingBreach, SessionRiskBreach } from "@polaris/core";
 import { wordsFor } from "./notice-words";
 
 const SESSIONS_HREF = "/account/sessions";
+const RISK_HREF = "/account/security#sign-in-risk";
 
 export interface BreachReport {
     /** What the session was, in the owner's terms: the device they know. */
     readonly device: string;
-    /** Which binding it broke. */
-    readonly breach: BindingBreach;
+    /** Which binding it broke, or which of the risk engine's proofs of a
+     *  second copy it gave (lib/session-risk). */
+    readonly breach: BindingBreach | SessionRiskBreach;
     /** Whoever turned up with it. */
     readonly ip: string | null;
     readonly userAgent: string | null;
@@ -80,7 +82,7 @@ export async function notifySessionCompromised(input: {
     try {
         const { report } = input;
         const client = describeClient(report.userAgent, report.brands, report.platform);
-        const geo = report.ip ? await resolveGeo(report.ip).catch(() => null) : null;
+        const geo = report.ip ? await locate(report.ip).catch(() => null) : null;
 
         const place = [geo?.city, geo?.region, geo?.country].filter(Boolean).join(", ");
         // In the words of the account it happened to, not of the request that noticed.
@@ -109,7 +111,12 @@ export async function notifySessionCompromised(input: {
             event: "account.session.compromised",
             title: t("breach.title"),
             body,
-            href: SESSIONS_HREF,
+            // A risk-engine revocation is explained, with its reasons and a way
+            // to sign in again, on Account > Security.
+            href:
+                report.breach === "client" || report.breach === "address"
+                    ? SESSIONS_HREF
+                    : RISK_HREF,
             actionRequired: true,
             metadata: {
                 breach: report.breach,

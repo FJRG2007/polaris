@@ -463,7 +463,7 @@ function SubjectDialog({
                             onChange={(event) => setDoes(event.target.value)}
                         />
                     </label>
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         <Button variant="secondary" onClick={onClose}>
                             {t("comparison.cancel")}
                         </Button>
@@ -542,7 +542,7 @@ function CellDialog({
                             onChange={(event) => setSource(event.target.value)}
                         />
                     </label>
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         <Button variant="ghost" onClick={onClose}>
                             {t("comparison.cancel")}
                         </Button>

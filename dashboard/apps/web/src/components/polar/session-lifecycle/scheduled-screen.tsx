@@ -8,6 +8,7 @@
  * switch it on or off, run it now, read its history, change it or remove it.
  */
 
+import { AgentLogo } from "@/components/logos";
 import Link from "next/link";
 import * as ui from "@polaris/ui";
 import { AGENT_CLIS } from "@polaris/core";
@@ -512,13 +513,10 @@ function ScheduleEditor({
                                     onChange={(event) => set({ runAt: event.target.value })}
                                     aria-label={t("sessionLifecycle.scheduled.runAt")}
                                 />
-                                <ui.Input
+                                <ui.TimeZoneSelect
                                     value={draft.timezone}
-                                    onChange={(event) => set({ timezone: event.target.value })}
-                                    spellCheck={false}
+                                    onValueChange={(timezone) => set({ timezone })}
                                     aria-label={t("sessionLifecycle.scheduled.timezone")}
-                                    // i18n-ignore: a time zone name
-                                    placeholder="UTC"
                                 />
                                 {issue("runAt") || issue("timezone") ? (
                                     <span className="text-xs text-danger">
@@ -558,11 +556,19 @@ function ScheduleEditor({
                         {draft.target === "new" ? (
                             <div className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2">
                                 <ui.Select
+                                    searchable
                                     value={draft.cli}
                                     onValueChange={(cli) => set({ cli })}
                                     options={agents.map((agent) => ({
                                         value: agent.id,
-                                        label: agent.label
+                                        label: agent.label,
+                                        icon: (
+                                            <AgentLogo
+                                                id={agent.id}
+                                                label={agent.label}
+                                                className="size-4"
+                                            />
+                                        )
                                     }))}
                                     aria-label={t("sessionLifecycle.scheduled.agent")}
                                 />

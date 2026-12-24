@@ -53,6 +53,7 @@ import {
     CatalogPicked,
     ChoiceCard,
     cn,
+    CountryFlag,
     Dialog,
     DialogContent,
     DialogDescription,
@@ -63,15 +64,18 @@ import {
     Input,
     SearchField,
     Select,
-    type CatalogEntry
+    type CatalogEntry,
+    CodeInput,
+    justCompleted
 } from "@polaris/ui";
+import { FoundUnits } from "./found-units";
 import { usePlacesT } from "../use-places-t";
+import { MatterScan } from "../matter-scan";
+import { AddressInput } from "./address-input";
 import { hostUi } from "@polaris/app-host/client";
 import { englishPlaces } from "../../../messages";
-import { FoundUnits } from "./found-units";
-import { AddressInput } from "./address-input";
-import type { DiscoveredUnit } from "../../lib/drivers/contract";
 import type { PlacesTranslator } from "../../lib/i18n";
+import type { DiscoveredUnit } from "../../lib/drivers/contract";
 import { philipsCountryGuess } from "../../lib/integrations/philips-regions";
 import type { PairingAsked, PairingFoundIn, PairingLookup } from "../../lib/drivers/contract";
 
@@ -105,6 +109,7 @@ interface FileStep {
 interface PollAnswer {
     readonly error?: string;
     readonly waiting?: boolean;
+    readonly confirmed?: boolean;
     readonly next?: FileStep;
     readonly unsupported?: string[];
     readonly foundIn?: PairingFoundIn;
@@ -162,17 +167,20 @@ function brandWords(brand: string, t: PlacesTranslator): string {
 }
 
 /** What comes back once something is connected: everything the screen behind this
- *  has to redraw, so it never has to go and ask again. */
+ *  has to redraw, so it never has to go and ask again. Either can be missing -
+ *  the sign-in went through but reading its devices failed - and the next
+ *  background read fills in what is missing. */
 export interface Connected {
-    readonly devices: DeviceView[];
-    readonly accounts: DeviceAccountView[];
+    readonly devices?: DeviceView[];
+    readonly accounts?: DeviceAccountView[];
 }
 
 /** What a make brings in, as one line. Written once because the card shows it and
  *  carries the same words as its own title, and two of those drifting apart is a
  *  tooltip that says something the row does not. */
 function kindsOf(entry: registry.DeviceBrand, t: PlacesTranslator): string {
-    return entry.kinds.map((kind) => kinds.kindText(kind, t).toLowerCase()).join(", ");
+    const named = entry.kinds.map((kind) => kinds.kindText(kind, t).toLowerCase());
+    return [...named, ...(entry.cameras ? [t("connect.cameras")] : [])].join(", ");
 }
 
 /** The names a make is also sold under and the apps people set it up with, as
@@ -251,7 +259,7 @@ function Field({
     // A MAC half typed is unfinished while the box has the caret, and its
     // digits are counted in it; it is only called short once it is left.
     const shownIssue = asMac && typing && issue === t("connections.macShort") ? null : issue;
-    const Wrapper = field.address === true ? "div" : "label";
+    const Wrapper = field.address === true || field.format === "matter" ? "div" : "label";
     return (
         <Wrapper className="flex flex-col gap-1.5">
             <span className="text-xs text-muted-foreground">
@@ -278,7 +286,8 @@ function Field({
                     onValueChange={onChange}
                     options={(words.choices ?? []).map((choice) => ({
                         value: choice.value,
-                        label: choice.label
+                        label: choice.label,
+                        icon: field.countries ? <CountryFlag code={choice.value} /> : undefined
                     }))}
                     aria-label={words.label}
                 />
@@ -303,6 +312,7 @@ function Field({
                     aria-label={words.label}
                 />
             )}
+            {field.format === "matter" ? <MatterScan onCode={onChange} /> : null}
             {asMac ? (
                 <span className="text-xs text-foreground-subtle">
                     {t("connect.address.macHint")}
@@ -318,10 +328,14 @@ function Field({
 export function ConnectDialog({
     open,
     reconnect,
+    start = null,
     onClose,
     onConnected
 }: {
     open: boolean;
+    /** The way in to open on rather than the list of makes: the one a failing
+     *  account is being switched to. */
+    start?: string | null;
     /** The account being given a new credential, where that is what this is. Its
      *  connection cannot change: a token is replaced, a way in is not. */
     reconnect: DeviceAccountView | null;
@@ -340,7 +354,12 @@ export function ConnectDialog({
         () =>
             shown.map((entry) => ({
                 key: entry.brand,
-                logo: <IntegrationLogo slug={entry.logo} className="size-6 w-8 shrink-0 object-contain" />,
+                logo: (
+                    <IntegrationLogo
+                        slug={entry.logo}
+                        className="size-6 w-8 shrink-0 object-contain"
+                    />
+                ),
                 title: brandWords(entry.brand, t),
                 lines: [kindsOf(entry, t), knownAs(entry, t)].filter(Boolean)
             })),
@@ -354,10 +373,32 @@ export function ConnectDialog({
     /** The address fields being given a MAC rather than an IP or a name. */
     const [macKeys, setMacKeys] = useState<readonly string[]>([]);
     const [saving, setSaving] = useState(false);
+    // Each press is one attempt. Cancel ends the wait at once - finding a device
+    // on the network can take a couple of minutes - and an answer that arrives
+    // after it is dropped, rather than landing on a dialog that has moved on.
+    const attempt = useRef(0);
+    const act = async <T,>(
+        call: () => Promise<T>,
+        onError: (message: string) => void
+    ): Promise<T | null> => {
+        const mine = attempt.current;
+        const result = await runAction(call, (message: string) => {
+            if (attempt.current === mine) onError(message);
+        });
+        return attempt.current === mine ? result : null;
+    };
+    const cancel = () => {
+        attempt.current += 1;
+        setSaving(false);
+        onClose();
+    };
     const [error, setError] = useState("");
     /** The attempt being waited on, for a connection made by pairing. */
     const [pairing, setPairing] = useState<Pairing | null>(null);
     const [expired, setExpired] = useState(false);
+    /** Where a scanned code stands once the other side said yes: the sign-in
+     *  is stored and the devices are being read and taken over. */
+    const [confirming, setConfirming] = useState(false);
     /** The code typed for a pairing that is emailed one. */
     const [code, setCode] = useState("");
     /** The addresses a code was sent to while this dialog is open, so an
@@ -414,10 +455,25 @@ export function ConnectDialog({
         if (!guess) return;
         setFields((current) => {
             const next = { ...current };
-            for (const field of missing) if (!next[field.key]) next[field.key] = guess;
+            for (const field of missing) {
+                // A guess the field does not list is no help: it would only
+                // open the form on a complaint.
+                const listed = !field.choices || field.choices.some((c) => c.value === guess);
+                if (!next[field.key] && listed) next[field.key] = guess;
+            }
             return next;
         });
     }, [connection, fields, zone, t.locale]);
+
+    // Opened to switch a failing account over: straight to the way in it is
+    // being switched to, with the make still changeable.
+    useEffect(() => {
+        if (!open || reconnect || !start) return;
+        const way = registry.deviceConnection(start);
+        if (!way) return;
+        setBrand(way.brand);
+        setChosen(way.id);
+    }, [open, reconnect, start]);
 
     // A closed dialog is waiting for nothing.
     useEffect(() => {
@@ -427,6 +483,7 @@ export function ConnectDialog({
         setQuery("");
         setPairing(null);
         setExpired(false);
+        setConfirming(false);
         setCode("");
         setTriedEmails([]);
         setFinished(null);
@@ -457,7 +514,8 @@ export function ConnectDialog({
                         label: now.label,
                         fields: now.fields,
                         state: pairing.state,
-                        accountId: now.reconnect?.id
+                        accountId: now.reconnect?.id,
+                        defer: true
                     }),
                 setError
             );
@@ -465,6 +523,31 @@ export function ConnectDialog({
             // A poll that did not get through is asked again on the next tick;
             // the code on the screen is still good.
             if (!result) return;
+            if (!result.error && result.confirmed) {
+                // Accepted and stored: no more asking, and no running out while
+                // the devices are read and moved over.
+                if (stopped) return;
+                stopped = true;
+                window.clearInterval(timer);
+                window.clearTimeout(lapse);
+                setConfirming(true);
+                const finished = await runAction(
+                    () => actions.finishDevicePairingAction(),
+                    setError
+                );
+                setConfirming(false);
+                setPairing(null);
+                setExpired(false);
+                // The connection is made either way; devices a failed read
+                // missed come with the next background read.
+                setFields({});
+                setLabel("");
+                latest.current.onConnected({
+                    devices: finished?.devices,
+                    accounts: finished?.accounts
+                });
+                return;
+            }
             if (!result.error && !result.waiting) {
                 stopped = true;
                 setPairing(null);
@@ -557,7 +640,7 @@ export function ConnectDialog({
         if (!connection || !complete || saving) return;
         setSaving(true);
         setError("");
-        const result = await runAction(
+        const result = await act(
             () => actions.startDevicePairingAction({ connection: connection.id, label, fields }),
             setError
         );
@@ -616,7 +699,7 @@ export function ConnectDialog({
     /** Poll once with a state, for a step that sends something. */
     const pollWith = async (state: Record<string, string>) => {
         if (!connection) return;
-        const result = await runAction(
+        const result = await act(
             () =>
                 actions.pollDevicePairingAction({
                     connection: connection.id,
@@ -700,12 +783,12 @@ export function ConnectDialog({
 
     /** Send the emailed code. A wrong one leaves the box where it is, saying why,
      *  so it can be typed again or a new one asked for. */
-    const sendCode = async () => {
-        const typed = code.replace(/\s+/g, "");
+    const sendCode = async (entered: string = code) => {
+        const typed = entered.replace(/\s+/g, "");
         if (!connection || !pairing || !typed || saving || expired) return;
         setSaving(true);
         setError("");
-        const result = await runAction(
+        const result = await act(
             () =>
                 actions.pollDevicePairingAction({
                     connection: connection.id,
@@ -726,7 +809,7 @@ export function ConnectDialog({
         setSaving(true);
         setError("");
         const payload = { connection: connection.id, label, fields };
-        const result = await runAction(
+        const result = await act(
             () =>
                 reconnect
                     ? actions.reconnectDeviceAccountAction(reconnect.id, payload)
@@ -757,7 +840,7 @@ export function ConnectDialog({
                     onConnected(done);
                     return;
                 }
-                onClose();
+                cancel();
             }}
         >
             <DialogContent className="max-w-lg">
@@ -839,7 +922,11 @@ export function ConnectDialog({
                                     title={brandWords(picked.brand, t)}
                                     lines={[kindsOf(picked, t), knownAs(picked, t)].filter(Boolean)}
                                     action={
-                                        <Button variant="ghost" size="sm" onClick={() => pickBrand("")}>
+                                        <Button
+                                            variant="ghost"
+                                            size="sm"
+                                            onClick={() => pickBrand("")}
+                                        >
                                             {t("connect.change")}
                                         </Button>
                                     }
@@ -873,6 +960,11 @@ export function ConnectDialog({
                                                         {entry.recommended === true && (
                                                             <Badge className="border-accent/30 bg-accent/10 text-accent">
                                                                 {t("connect.recommended")}
+                                                            </Badge>
+                                                        )}
+                                                        {entry.advanced === true && (
+                                                            <Badge className="border-border bg-muted text-muted-foreground">
+                                                                {t("connect.advanced")}
                                                             </Badge>
                                                         )}
                                                     </>
@@ -937,6 +1029,30 @@ export function ConnectDialog({
                                 </ol>
                             )}
 
+                            {/* A link no step names (its label is not in the
+                                first step's words) is still offered, as a
+                                button under the steps: otherwise the page the
+                                steps send the person to is nowhere to be found. */}
+                            {!pairing &&
+                                said?.link &&
+                                !said.steps[0]?.includes(said.link.label) && (
+                                    <Button
+                                        asChild
+                                        variant="outline"
+                                        size="sm"
+                                        className="self-start"
+                                    >
+                                        <Link
+                                            href={said.link.href}
+                                            target="_blank"
+                                            rel="noreferrer"
+                                        >
+                                            {said.link.label}
+                                            <ExternalLink className="size-3.5 shrink-0" />
+                                        </Link>
+                                    </Button>
+                                )}
+
                             {pairing && !fileStep && connection?.pairing?.kind === "code" && (
                                 <div className="flex flex-col gap-3">
                                     {said?.pairingPrompt && (
@@ -946,22 +1062,50 @@ export function ConnectDialog({
                                     )}
                                     <label className="flex flex-col gap-1.5">
                                         <span className="text-xs text-muted-foreground">
-                                            {t("connect.pair.codeField")}
+                                            {t(
+                                                connection.pairing.screenCode
+                                                    ? "connect.pair.screenCode"
+                                                    : "connect.pair.codeField"
+                                            )}
                                             <span className="text-danger"> *</span>
                                         </span>
-                                        <Input
-                                            value={code}
-                                            maxLength={32}
-                                            spellCheck={false}
-                                            autoComplete="one-time-code"
-                                            autoFocus
-                                            disabled={expired}
-                                            onChange={(event) => setCode(event.target.value)}
-                                            onKeyDown={(event) => {
-                                                if (event.key === "Enter") void sendCode();
-                                            }}
-                                            aria-label={t("connect.pair.codeField")}
-                                        />
+                                        {connection.pairing.screenCode ? (
+                                            <CodeInput
+                                                length={connection.pairing.screenCode.length}
+                                                alphabet={connection.pairing.screenCode.alphabet}
+                                                value={code}
+                                                disabled={expired}
+                                                aria-label={t("connect.pair.screenCode")}
+                                                onValueChange={(next) => {
+                                                    setCode(next);
+                                                    if (
+                                                        justCompleted(
+                                                            code,
+                                                            next,
+                                                            connection.pairing?.screenCode?.length
+                                                        )
+                                                    )
+                                                        void sendCode(next);
+                                                }}
+                                                onKeyDown={(event) => {
+                                                    if (event.key === "Enter") void sendCode();
+                                                }}
+                                            />
+                                        ) : (
+                                            <Input
+                                                value={code}
+                                                maxLength={32}
+                                                spellCheck={false}
+                                                autoComplete="one-time-code"
+                                                autoFocus
+                                                disabled={expired}
+                                                onChange={(event) => setCode(event.target.value)}
+                                                onKeyDown={(event) => {
+                                                    if (event.key === "Enter") void sendCode();
+                                                }}
+                                                aria-label={t("connect.pair.codeField")}
+                                            />
+                                        )}
                                     </label>
                                     {expired && (
                                         <p className="text-xs text-muted-foreground">
@@ -976,7 +1120,11 @@ export function ConnectDialog({
                                         disabled={saving}
                                     >
                                         <RefreshCw className="size-4" />
-                                        {t("connect.pair.resend")}
+                                        {t(
+                                            connection.pairing.screenCode
+                                                ? "connect.pair.screenResend"
+                                                : "connect.pair.resend"
+                                        )}
                                     </Button>
                                 </div>
                             )}
@@ -1200,7 +1348,15 @@ export function ConnectDialog({
                                                 {said.pairingPrompt}
                                             </p>
                                         )}
-                                        {expired ? (
+                                        {confirming ? (
+                                            <p
+                                                className="flex items-center gap-2 text-xs text-foreground-subtle"
+                                                aria-live="polite"
+                                            >
+                                                <Loader2 className="size-3.5 animate-spin" />
+                                                {t("connect.pair.confirming")}
+                                            </p>
+                                        ) : expired ? (
                                             <Button
                                                 size="sm"
                                                 variant="outline"
@@ -1261,26 +1417,29 @@ export function ConnectDialog({
                                     />
                                 ))}
 
-                            {!pairing && !choosing && !connection?.unavailable && (
-                                <label className="flex flex-col gap-1.5">
-                                    <span className="text-xs text-muted-foreground">
-                                        {t("connect.label")}{" "}
-                                        <span className="text-foreground-subtle">
-                                            {t("deviceDialog.optional")}
+                            {!pairing &&
+                                !choosing &&
+                                !connection?.unavailable &&
+                                !connection?.camera && (
+                                    <label className="flex flex-col gap-1.5">
+                                        <span className="text-xs text-muted-foreground">
+                                            {t("connect.label")}{" "}
+                                            <span className="text-foreground-subtle">
+                                                {t("deviceDialog.optional")}
+                                            </span>
                                         </span>
-                                    </span>
-                                    <Input
-                                        value={label}
-                                        maxLength={60}
-                                        placeholder={
-                                            reconnect?.label ??
-                                            (connection ? brandWords(connection.brand, t) : "")
-                                        }
-                                        onChange={(event) => setLabel(event.target.value)}
-                                        aria-label={t("connect.label")}
-                                    />
-                                </label>
-                            )}
+                                        <Input
+                                            value={label}
+                                            maxLength={60}
+                                            placeholder={
+                                                reconnect?.label ??
+                                                (connection ? brandWords(connection.brand, t) : "")
+                                            }
+                                            onChange={(event) => setLabel(event.target.value)}
+                                            aria-label={t("connect.label")}
+                                        />
+                                    </label>
+                                )}
 
                             {error && (
                                 <p
@@ -1293,7 +1452,7 @@ export function ConnectDialog({
                         </div>
 
                         <DialogFooter>
-                            <Button variant="ghost" onClick={onClose} disabled={saving}>
+                            <Button variant="ghost" onClick={cancel}>
                                 {t("common.cancel")}
                             </Button>
                             {pairing ? (
@@ -1347,7 +1506,18 @@ export function ConnectDialog({
                                         </Button>
                                     )}
                                 </>
-                            ) : choosing || connection?.unavailable ? null : (
+                            ) : choosing || connection?.unavailable ? null : connection?.camera ? (
+                                // A camera is added on the cameras screen, whose
+                                // form this opens on the make's profile.
+                                <Button asChild>
+                                    <Link
+                                        href={`/places/cameras?add=${encodeURIComponent(connection.camera)}`}
+                                        onClick={onClose}
+                                    >
+                                        {t("connect.addCamera")}
+                                    </Link>
+                                </Button>
+                            ) : (
                                 <Button
                                     onClick={() =>
                                         void (connection?.pairing ? startPairing() : submit())
@@ -1362,7 +1532,11 @@ export function ConnectDialog({
                                           ? connection.pairing.kind === "qr"
                                               ? t("connect.pair.showCode")
                                               : connection.pairing.kind === "code"
-                                                ? t("connect.pair.getCode")
+                                                ? t(
+                                                      connection.pairing.screenCode
+                                                          ? "connect.pair.screenShow"
+                                                          : "connect.pair.getCode"
+                                                  )
                                                 : t("connect.pair.start")
                                           : t("connect.connect")}
                                 </Button>

@@ -59,7 +59,10 @@ authenticator app, codes by email or WhatsApp, passkeys, backup codes, a quick
 unlock PIN, trusted devices, sign-in with a connected account, idle lock and
 session limits, and a successor for your organizations. The account also has
 its profile, badges earned from activity across the apps, privacy,
-notifications, sessions, API keys and the AI assistants that may act as you.
+notifications, sessions, API keys, the AI assistants that may act as you, a
+way to paste the receipt off a message claiming to be from Polaris and learn
+whether it really was, and a year in review at `/year`, shareable into a chat
+and with a profile decoration of its own.
 
 Access rules decide where and on what the account may be used: a country, a
 saved address list, a browser, a time of day. A location rule can make an
@@ -87,4 +90,6 @@ address proper is judged like any other. An administrator's limits still apply.
 Chat has [rules for the whole instance](chat.md#rules-for-the-whole-instance),
 [settings per channel](chat.md#channel-settings) and
 [your own privacy](chat.md#your-privacy); Mail has
-[its own settings](mail.md#settings).
+[its own settings](mail.md#settings); Drive has
+[storage limits](drive.md#storage-limits) and
+[how far sharing can go](drive.md#how-far-sharing-can-go).

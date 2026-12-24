@@ -26,11 +26,40 @@ const ANSWER_TOKENS = 2_048;
 /** How often the caller is asked to show Polar writing. */
 const TYPING_EVERY_MS = 2_500;
 
+export interface MentionTurnMessage {
+    readonly role: "user" | "assistant";
+    readonly content: string;
+}
+
+/**
+ * What a turn sends as its input: the prompt alone, or the earlier turns
+ * followed by the prompt as the last user turn. A user turn right before it
+ * is joined into it, so roles keep alternating. Pure.
+ */
+export function turnInput(
+    prompt: string,
+    earlier: readonly MentionTurnMessage[] = []
+): { prompt: string } | { messages: MentionTurnMessage[] } {
+    if (earlier.length === 0) return { prompt };
+    const last = earlier.at(-1)!;
+    return last.role === "user"
+        ? {
+              messages: [
+                  ...earlier.slice(0, -1),
+                  { role: "user", content: `${last.content}\n\n${prompt}` }
+              ]
+          }
+        : { messages: [...earlier, { role: "user", content: prompt }] };
+}
+
 export interface MentionTurn {
     readonly userId: string;
     readonly words: Words;
     readonly system: string;
     readonly prompt: string;
+    /** The exchange the prompt continues, as earlier turns of the conversation
+     *  with the model (Polar's own answers as `assistant`); `prompt` follows them. */
+    readonly earlier?: readonly MentionTurnMessage[];
     /** Where it is recorded and named in a log line. */
     readonly where: string;
     /** Shown while it writes, repeated until it is done. */
@@ -63,17 +92,13 @@ export function noProviderText(words: Words, spendsShared: boolean): string {
  *  `providersRefused`: every model the turn could use refused for a reason
  *  asking again does not change - no credit, a key refused, a model gone. */
 export type MentionProblem =
-    | "notAvailable"
-    | "tooFast"
-    | "noProvider"
-    | "limitReached"
-    | "providersRefused"
-    | "failed";
+    "notAvailable" | "tooFast" | "noProvider" | "limitReached" | "providersRefused" | "failed";
 
 /** The refusals that are the person's set-up rather than a bad moment. */
 const SETTLED_KINDS = ["credit", "paid", "key", "model"] as const;
 type SettledKind = (typeof SETTLED_KINDS)[number];
-const isSettled = (kind: string): kind is SettledKind => (SETTLED_KINDS as readonly string[]).includes(kind);
+const isSettled = (kind: string): kind is SettledKind =>
+    (SETTLED_KINDS as readonly string[]).includes(kind);
 
 /** The providers of a failed turn by why they refused, when every refusal was
  *  settled; null when any was a rate limit, an outage or unexplained, since
@@ -147,21 +172,27 @@ export async function answerMentionWithReason(turn: MentionTurn): Promise<Mentio
         usage,
         { echoesPrompt },
         plan
-    ] =
-        await Promise.all([
-            import("@/lib/polar/models"),
-            import("@/lib/polar/shared"),
-            import("@/lib/polar/automatic"),
-            import("@/lib/polar/usage"),
-            import("@/lib/polar/mention-echo"),
-            import("@/lib/polar/turn-plan")
-        ]);
+    ] = await Promise.all([
+        import("@/lib/polar/models"),
+        import("@/lib/polar/shared"),
+        import("@/lib/polar/automatic"),
+        import("@/lib/polar/usage"),
+        import("@/lib/polar/mention-echo"),
+        import("@/lib/polar/turn-plan")
+    ]);
     const { withoutPseudoToolCalls } = await import("@/lib/polar/pseudo-tools");
-    const echo = { prompt: turn.prompt, question: turn.echo?.question ?? "", names: turn.echo?.names ?? [] };
+    const echo = {
+        prompt: turn.prompt,
+        question: turn.echo?.question ?? "",
+        names: turn.echo?.names ?? []
+    };
 
     const signals = {
         ...PLAIN_TURN,
-        contextChars: turn.system.length + turn.prompt.length,
+        contextChars:
+            turn.system.length +
+            turn.prompt.length +
+            (turn.earlier ?? []).reduce((sum, m) => sum + m.content.length, 0),
         lastChars: turn.prompt.length,
         agentic: !!turn.toolkit
     };
@@ -183,7 +214,10 @@ export async function answerMentionWithReason(turn: MentionTurn): Promise<Mentio
                     ? fail("noProvider", noProviderText(words, access.spend))
                     : fail("failed", words("polar.failed"));
             }
-            if (resolved.credential.source === "instance" && (await usage.polarLimitReached(userId))) {
+            if (
+                resolved.credential.source === "instance" &&
+                (await usage.polarLimitReached(userId))
+            ) {
                 return fail("limitReached", words("polar.limitReached"));
             }
             let text: string;
@@ -197,16 +231,27 @@ export async function answerMentionWithReason(turn: MentionTurn): Promise<Mentio
                     model: resolved.model,
                     maxOutputTokens: ANSWER_TOKENS,
                     system: turn.system,
-                    prompt: turn.prompt,
+                    ...turnInput(turn.prompt, turn.earlier),
                     ...(kit
                         ? {
                               tools: kit.tools,
                               activeTools: kit.first,
                               // What discovery found is sent from the next
                               // step on, and the last step has to answer.
-                              prepareStep: async ({ stepNumber, steps }: { stepNumber: number; steps: readonly unknown[] }) => {
+                              prepareStep: async ({
+                                  stepNumber,
+                                  steps
+                              }: {
+                                  stepNumber: number;
+                                  steps: readonly unknown[];
+                              }) => {
                                   const { nextStep } = await import("@/lib/polar/tool-relevance");
-                                  return nextStep(stepNumber, stepMax, steps as never, kit.activeFor);
+                                  return nextStep(
+                                      stepNumber,
+                                      stepMax,
+                                      steps as never,
+                                      kit.activeFor
+                                  );
                               },
                               // A change asked for ends the turn: it waits for
                               // the asker, not for the model.
@@ -223,12 +268,14 @@ export async function answerMentionWithReason(turn: MentionTurn): Promise<Mentio
                 spent = answer.totalUsage;
             } catch (error) {
                 turn.draft?.("");
-                const { classifyProviderFailure, failureLogLine } = await import("@/lib/polar/provider-failure");
+                const { classifyProviderFailure, failureLogLine } =
+                    await import("@/lib/polar/provider-failure");
                 const failure = classifyProviderFailure(error);
                 const refusals = resolved.routed?.refusals() ?? [];
                 // Named for the step that refused last, not the one chosen: a
                 // walk that ended on Cerebras's refusal must not say Mistral.
-                const last = refusals.at(-1)?.step.option.providerName ?? resolved.option.providerName;
+                const last =
+                    refusals.at(-1)?.step.option.providerName ?? resolved.option.providerName;
                 console.warn(failureLogLine(turn.where, last, failure, error));
                 const refused = settledRefusals(
                     refusals.length > 0 ? refusals : [{ step: resolved, kind: failure.kind }],
@@ -261,7 +308,9 @@ export async function answerMentionWithReason(turn: MentionTurn): Promise<Mentio
             // nothing ran. Kept off turns with tools for a while, as the panel
             // does, and the next model is asked.
             if (toolMarkupIn(text)) {
-                console.warn(`polar: ${who} wrote its tool calls as text for ${turn.where}; asking the next model`);
+                console.warn(
+                    `polar: ${who} wrote its tool calls as text for ${turn.where}; asking the next model`
+                );
                 noteToolMarkup(userId, answered.option.provider, answered.option.model);
                 turn.draft?.("");
                 continue;
@@ -269,15 +318,23 @@ export async function answerMentionWithReason(turn: MentionTurn): Promise<Mentio
             const said = withoutPseudoToolCalls(text).trim();
             const pending = kit?.pending() ?? null;
             if (pending) {
-                console.info(`polar: ${turn.where} answered by ${who} (${payer}), asking to run ${pending.tool}`);
-                return { text: said && !echoesPrompt(said, echo) ? said : "", problem: null, pending };
+                console.info(
+                    `polar: ${turn.where} answered by ${who} (${payer}), asking to run ${pending.tool}`
+                );
+                return {
+                    text: said && !echoesPrompt(said, echo) ? said : "",
+                    problem: null,
+                    pending
+                };
             }
             if (said && !echoesPrompt(said, echo)) {
                 console.info(`polar: ${turn.where} answered by ${who} (${payer})`);
                 return { text: said, problem: null };
             }
             // Nothing, or the prompt handed back: that model failed this turn.
-            console.warn(`polar: ${who} ${said ? "echoed its prompt" : "answered nothing"} for ${turn.where}; asking the next model`);
+            console.warn(
+                `polar: ${who} ${said ? "echoed its prompt" : "answered nothing"} for ${turn.where}; asking the next model`
+            );
             noteModelEchoed(userId, answered.option.provider, answered.option.model);
             turn.draft?.("");
         }

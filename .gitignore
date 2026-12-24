@@ -149,3 +149,6 @@ Thumbs.db
 /dashboard/tsc-out.txt
 # What the desktop launcher ranks by use; written beside the app when run from the checkout.
 clients/desktop/launcher-usage.json
+
+# The backup thread, bundled by docker/Dockerfile (never committed).
+dashboard/apps/web/backup-snapshot-worker.bundle.cjs

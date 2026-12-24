@@ -8,7 +8,7 @@
  * keys the install by the package id. Renaming any of these - the id, the
  * executable, the setup's name, the tag, the files the release attaches -
  * leaves every install in the world on its version, with nothing it can do
- * about it (docs/bugs/BUG-0042-desktop-windows-update-not-applied.md).
+ * about it (docs/bugs/desktop-and-clients/BUG-0042-desktop-windows-update-not-applied.md).
  */
 
 import { join } from "node:path";

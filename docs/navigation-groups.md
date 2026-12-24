@@ -63,8 +63,7 @@ appear only once installed.
 | Security scans | `/apps/servers/security` | Machines | Machines |
 | Cloud servers | `/apps/servers/cloud` | Machines | Machines |
 | Containers | `/apps/containers` | Machines | Machines |
-| Tunnels | `/apps/tunnels` | Machines | Network |
-| Firewall | `/apps/firewall` | Operations | Network |
+| Tunnels | `/apps/tunnels` | Machines | Machines |
 | Network filter | `/network-filter` | Operations | Network |
 | Databases | `/apps/databases` | Operations | Data & services |
 | Backups | `/apps/backups` | Operations | Data & services |

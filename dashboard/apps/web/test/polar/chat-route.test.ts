@@ -221,6 +221,11 @@ vi.mock("@/lib/polar/goal-store", () => ({
     },
     savePolarGoal: async () => false
 }));
+// Today's rules: the gate leaves every call to the tool's own approval.
+vi.mock("@/lib/polar/permission-store", () => ({
+    permissionState: vi.fn(async () => ({ mode: "ask", categories: [], rules: [] })),
+    saveDomainRule: vi.fn(async () => "invalid")
+}));
 vi.mock("@/lib/polar/titles", () => ({
     startPolarTitle: (...args: unknown[]) => void state.titled.push(args)
 }));
@@ -839,6 +844,71 @@ describe("tools", () => {
     });
 });
 
+describe("an answered approval", () => {
+    /** The turn that stopped at the card, as the chat sends it back once answered. */
+    async function answered(approved: boolean): Promise<UIMessage[]> {
+        state.parts = calls("delete_task", { id: "T-1" });
+        await (await post(body({ messages: LOADED }))).text();
+        const reply = savedTurn().at(-1)!;
+        const parts = reply.parts.map((part) =>
+            part.type === "tool-delete_task"
+                ? {
+                      ...part,
+                      state: "approval-responded",
+                      approval: { ...(part as { approval: { id: string } }).approval, approved }
+                  }
+                : part
+        );
+        state.parts = says("Done.");
+        state.saved = [];
+        state.prompts = [];
+        return [...LOADED, { ...reply, parts }] as UIMessage[];
+    }
+
+    /** The results the model was handed for the call. */
+    const results = () =>
+        (state.prompts[0] as { role: string; content: { type: string; toolCallId?: string }[] }[])
+            .filter((message) => message.role === "tool")
+            .flatMap((message) => message.content)
+            .filter((part) => part.type === "tool-result" && part.toolCallId === "call-1");
+
+    it("runs an approved call once, and not again on the next turn", async () => {
+        const messages = await answered(true);
+        expect(state.executed).toEqual([]);
+        await (await post(body({ messages }))).text();
+        expect(state.executed).toEqual(["delete_task"]);
+        expect(results()).toEqual([
+            expect.objectContaining({ output: { type: "json", value: { ok: true, text: "deleted" } } })
+        ]);
+        const reply = savedTurn().at(-1)!;
+        expect(reply.parts).toContainEqual(
+            expect.objectContaining({ type: "tool-delete_task", state: "output-available" })
+        );
+
+        const next = { id: "u2", role: "user", parts: [{ type: "text", text: "Thanks" }] };
+        await (await post(body({ messages: [...LOADED, reply, next] }))).text();
+        expect(state.executed).toEqual(["delete_task"]);
+    });
+
+    it("never runs a denied call, and tells the model it was denied", async () => {
+        const messages = await answered(false);
+        await (await post(body({ messages }))).text();
+        expect(state.executed).toEqual([]);
+        expect(results()).toEqual([
+            expect.objectContaining({
+                output: expect.objectContaining({ type: "execution-denied" })
+            })
+        ]);
+    });
+
+    it("does not run a call approved on a card the person wrote past", async () => {
+        const next = { id: "u2", role: "user", parts: [{ type: "text", text: "Never mind" }] };
+        const messages = [...(await answered(true)), next];
+        await (await post(body({ messages }))).text();
+        expect(state.executed).toEqual([]);
+    });
+});
+
 describe("connector tools", () => {
     const STRIPE = {
         row: {
@@ -1326,21 +1396,32 @@ describe("questions and forms put to the person", () => {
 // The fast path (`lib/polar/intents`): the reader's formats, the exchange
 // rates and the translation engines, without a database or the network.
 vi.mock("@/lib/display-prefs-service", () => ({
-    resolveDisplayPreferencesFor: async () => ({ language: "en-US", timeZone: "Europe/Madrid", temperature: "c" })
+    resolveDisplayPreferencesFor: async () => ({
+        language: "en-US",
+        timeZone: "Europe/Madrid",
+        temperature: "c"
+    })
 }));
 vi.mock("@/lib/search/currency-rates", () => ({
     currencyRates: async () => ({ base: "EUR", date: "2026-12-10", rates: { EUR: 1, USD: 1.08 } })
 }));
 vi.mock("@/lib/translate/server-engines", () => ({
     serverEngineStatus: async () => ({ polar: false, deepl: true, google: false }),
-    serverTranslate: async (_engine: string, _user: string, texts: string[], _from: string | null, to: string) => ({
+    serverTranslate: async (
+        _engine: string,
+        _user: string,
+        texts: string[],
+        _from: string | null,
+        to: string
+    ) => ({
         texts: texts.map((text) => `[${to}] ${text}`),
         detected: "en"
     })
 }));
 
 describe("questions a widget answers", () => {
-    const ask = (text: string) => body({ messages: [{ id: "u1", role: "user", parts: [{ type: "text", text }] }] });
+    const ask = (text: string) =>
+        body({ messages: [{ id: "u1", role: "user", parts: [{ type: "text", text }] }] });
 
     it.each([
         ["a sum", "what is 15% of 200?", "calculator"],
@@ -1391,8 +1472,16 @@ describe("questions a widget answers", () => {
         const answer = await post(
             body({
                 messages: [
-                    { id: "u0", role: "user", parts: [{ type: "text", text: "Convert my budget" }] },
-                    { id: "a0", role: "assistant", parts: [{ type: "text", text: "How much is it?" }] },
+                    {
+                        id: "u0",
+                        role: "user",
+                        parts: [{ type: "text", text: "Convert my budget" }]
+                    },
+                    {
+                        id: "a0",
+                        role: "assistant",
+                        parts: [{ type: "text", text: "How much is it?" }]
+                    },
                     { id: "u1", role: "user", parts: [{ type: "text", text: "100 usd in eur" }] }
                 ]
             })

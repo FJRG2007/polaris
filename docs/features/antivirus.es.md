@@ -13,6 +13,8 @@ propio Polaris o de sus versiones oficiales.
 - La app de escritorio no se abre, o se cierra nada más abrirse.
 - Una actualización se descarga y la app sigue en la versión anterior.
 - El antivirus muestra un aviso o tiene un archivo de Polaris en cuarentena.
+- Un enlace no se abre en tu navegador o app de correo, o la app muestra "La
+  detección de juegos está en pausa".
 
 ## Qué excluir
 

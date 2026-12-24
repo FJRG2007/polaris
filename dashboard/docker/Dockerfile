@@ -188,6 +188,14 @@ RUN node_modules/.bin/esbuild apps/web/ws-server.mjs --bundle --platform=node \
 # own so a desktop session outlives the web container; the dashboard copies this
 # bundle onto the gateway's volume so an update reaches it without a restart.
 RUN node_modules/.bin/esbuild apps/web/desktop-gateway-service.mjs --bundle --platform=node     --format=cjs --external:bufferutil --external:utf-8-validate --external:ssh2     --outfile=apps/web/desktop-gateway-service.bundle.cjs
+# The thread that writes the Polaris database copy (lib/backups/sources/
+# polaris-snapshot-worker.ts), so a backup's reading, JSON and compression never
+# run on the server's event loop. The Next bundle cannot follow a worker file, so
+# it is built here and sits beside server.js; the Prisma client it loads is the
+# one copied to apps/web/generated below. Without this file the dashboard still
+# backs up, on the server's own thread, and says so in its log.
+RUN node_modules/.bin/esbuild apps/web/src/lib/backups/sources/polaris-snapshot-worker.ts --bundle --platform=node \
+    --format=cjs --outfile=apps/web/backup-snapshot-worker.bundle.cjs
 
 # The standalone tracer omits an app that ships no public/ dir; guarantee the
 # directory exists so the runtime COPY below never fails.
@@ -365,8 +373,19 @@ ENV NODE_ENV=production \
 # needs it. Removed through dpkg so the package list the scanners read agrees
 # they are gone; nothing installs a package in this image afterwards. libcurl
 # (git's https transport) and smbclient's libraries stay: cloning and listing
-# shares run on them.
-RUN apt-get update \
+# shares run on them. Most of what the scans still report on this image (libcurl,
+# krb5, libsasl2, libxml2, libldap) arrives with those two, and Debian has no fix
+# for it yet; neither has a replacement that clones a pinned commit or lists a
+# server's shares, so the fixes come in through the upgrade below when Debian
+# ships them.
+#
+# POLARIS_OS_REFRESH is changed by CI once a week (dashboard-publish.yml). It is
+# what makes this layer run again: CI keeps it in a registry layer cache, and
+# without a new value the upgrade stayed whatever it was the day the base image
+# last moved.
+ARG POLARIS_OS_REFRESH=""
+RUN echo "packages as of ${POLARIS_OS_REFRESH:-this build}" \
+    && apt-get update \
     && apt-get upgrade -y \
     && apt-get install -y --no-install-recommends openssl ca-certificates smbclient git tar \
     && dpkg --purge --force-depends git-man liberror-perl perl libperl5.40 perl-modules-5.40 \
@@ -430,6 +449,7 @@ COPY --from=builder --chown=node:node /build/apps/web/public ./apps/web/public
 # it; the bundle inlines every dependency, so no node_modules copy is needed.
 COPY --from=builder --chown=node:node /build/apps/web/ws-server.bundle.cjs ./apps/web/ws-server.bundle.cjs
 COPY --from=builder --chown=node:node /build/apps/web/desktop-gateway-service.bundle.cjs ./apps/web/desktop-gateway-service.bundle.cjs
+COPY --from=builder --chown=node:node /build/apps/web/backup-snapshot-worker.bundle.cjs ./apps/web/backup-snapshot-worker.bundle.cjs
 
 # Which app bundle belongs to this build (and, built here, the bundles themselves).
 COPY --from=app-bundles-build --chown=node:node /build/app-bundles-image ./app-bundles

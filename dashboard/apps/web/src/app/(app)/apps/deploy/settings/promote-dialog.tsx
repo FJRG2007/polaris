@@ -272,7 +272,7 @@ export function PromoteDialog({
                         <p className={cn(settingType.body, "text-muted-foreground")}>{blocked}</p>
                     )}
                     {error && <p className={settingType.error}>{error}</p>}
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         <Button variant="ghost" onClick={onClose}>
                             {t("environments.cancel")}
                         </Button>

@@ -24,7 +24,9 @@ const state = vi.hoisted(() => ({
     rows: [] as Row[],
     central: new Map<string, string>(),
     imports: [] as Record<string, unknown>[],
-    failNext: false
+    failNext: false,
+    access: [] as string[],
+    failAccessFor: null as string | null
 }));
 
 vi.mock("@polaris/db", () => ({
@@ -46,11 +48,21 @@ vi.mock("@polaris/db", () => ({
         placeAutomation: {
             findMany: async (args: {
                 where: {
-                    movedToId: null;
+                    movedToId: null | { not: null };
+                    id?: { gt: string };
                     OR?: [{ createdAt: { gt: Date } }, { createdAt: Date; id: { gt: string } }];
                 };
                 take: number;
             }) => {
+                if (args.where.movedToId !== null) {
+                    // The access backfill: the moved rows, by id.
+                    const past = args.where.id?.gt;
+                    return state.rows
+                        .filter((row) => row.movedToId !== null && (!past || row.id > past))
+                        .sort((a, b) => a.id.localeCompare(b.id))
+                        .slice(0, args.take)
+                        .map((row) => ({ id: row.id, movedToId: row.movedToId }));
+                }
                 const after = args.where.OR?.[1];
                 return state.rows
                     .filter((row) => row.movedToId === null)
@@ -104,7 +116,12 @@ vi.mock("@polaris/app-host", async (original) => {
             state.central.set(input.legacyRef, id);
             return id;
         },
-        automationForLegacy: async (ref: string) => state.central.get(ref) ?? null
+        automationForLegacy: async (ref: string) => state.central.get(ref) ?? null,
+        ensureLegacyOwnerAccess: async (id: string) => {
+            if (state.failAccessFor === id) throw new Error("grant store went away");
+            state.access.push(id);
+            return true;
+        }
     };
     return {
         ...real,
@@ -117,7 +134,7 @@ vi.mock("@polaris/app-host", async (original) => {
     };
 });
 
-const move = await import("@polaris-app/places/src/lib/automation-move");
+let move: typeof import("@polaris-app/places/src/lib/automation-move");
 
 function definition(extra: Record<string, unknown> = {}) {
     return {
@@ -152,12 +169,18 @@ function row(id: string, minute: number, extra: Partial<Row> = {}): Row {
     };
 }
 
-beforeEach(() => {
+beforeEach(async () => {
     state.rows = [];
     state.central = new Map();
     state.imports = [];
     state.failNext = false;
+    state.access = [];
+    state.failAccessFor = null;
+    vi.resetModules();
     vi.spyOn(console, "error").mockImplementation(() => undefined);
+    vi.mocked(console.error).mockClear();
+    // Fresh module state: the scan that gives moved rows their owner's access starts over.
+    move = await import("@polaris-app/places/src/lib/automation-move");
 });
 
 describe("moveAutomationNow", () => {
@@ -332,6 +355,42 @@ describe("movePlaceAutomations", () => {
         ]);
         expect(await move.legacyRuns("place:other")).toEqual([]);
         expect(await move.legacyRuns("crm:a1")).toEqual([]);
+    });
+});
+
+describe("the owner's access to what moved", () => {
+    const TWIN = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+
+    it("is given for rows that moved before it existed, once", async () => {
+        state.rows = [row("a1", 1, { movedToId: TWIN(1) }), row("a2", 2, { movedToId: TWIN(2) })];
+        await move.movePlaceAutomations();
+        expect(state.access).toEqual([TWIN(1), TWIN(2)]);
+        // Done: later passes do not walk them again.
+        await move.movePlaceAutomations();
+        expect(state.access).toEqual([TWIN(1), TWIN(2)]);
+    });
+
+    it("takes a batch at a time and reaches every row", async () => {
+        state.rows = Array.from({ length: 30 }, (_, index) =>
+            row(`r${String(index).padStart(2, "0")}`, index, { movedToId: TWIN(index + 1) })
+        );
+        expect(await move.backfillMovedAccess()).toBe(25);
+        expect(await move.backfillMovedAccess()).toBe(5);
+        expect(await move.backfillMovedAccess()).toBe(0);
+        expect(new Set(state.access).size).toBe(30);
+    });
+
+    it("skips a row it cannot give access to now, and still gives the rest", async () => {
+        state.rows = [row("a1", 1, { movedToId: TWIN(1) }), row("a2", 2, { movedToId: TWIN(2) })];
+        state.failAccessFor = TWIN(1);
+        expect(await move.backfillMovedAccess()).toBe(1);
+        expect(state.access).toEqual([TWIN(2)]);
+    });
+
+    it("is never asked about a row that has not moved", async () => {
+        state.rows = [row("a1", 1)];
+        await move.backfillMovedAccess();
+        expect(state.access).toEqual([]);
     });
 });
 

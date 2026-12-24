@@ -125,7 +125,7 @@ vi.mock("@polaris/auth", () => ({
 vi.mock("@/lib/auth", () => ({ auth: {} }));
 vi.mock("@/lib/session-device", () => ({ sessionDeviceLabels: async () => new Map() }));
 vi.mock("@/lib/audit-service", () => ({ recordAudit: async () => undefined }));
-vi.mock("@/lib/geo-service", () => ({ resolveGeo: async () => ({ countryCode: "ES" }) }));
+vi.mock("@/lib/ip-location", () => ({ locate: async () => ({ countryCode: "ES" }) }));
 vi.mock("@/lib/domain-service", () => ({ appBaseUrl: async () => "https://polaris.example.com" }));
 vi.mock("@/lib/rate-limit-service", () => ({
     rateLimit: async () => ({ ok: true, retryAfterMs: 0 })

@@ -18,6 +18,7 @@
  */
 
 import { follow, safeUrl } from "@/lib/safe-fetch";
+import { withReceiptLine } from "@/lib/receipts/seal";
 import { telegramTarget, type NotificationLevel, type WebhookFormat } from "@polaris/core";
 
 /** What every format renders from. */
@@ -32,6 +33,14 @@ export interface WebhookPayload {
     /** The link's words, in the recipient's language. Optional so a caller with
      *  no reader - a project webhook - still gets a label. */
     openLabel?: string;
+    /** The message receipt, for an alert to one of the account's own
+     *  destinations: the token, and the line a person reads it in. */
+    receipt?: { token: string; line: string };
+}
+
+/** The receipt line under the alert, for the formats a person reads. */
+function receiptText(payload: WebhookPayload): string | null {
+    return payload.receipt?.line ?? null;
 }
 
 /** The link's words when nobody's language is known. */
@@ -54,7 +63,9 @@ function discordBody(payload: WebhookPayload): unknown {
                 url: payload.url ?? undefined,
                 color: COLORS[payload.level],
                 timestamp: payload.at,
-                footer: { text: "Polaris" }
+                footer: {
+                    text: receiptText(payload) ? `Polaris - ${receiptText(payload)}` : "Polaris"
+                }
             }
         ]
     };
@@ -78,6 +89,9 @@ function slackBody(payload: WebhookPayload): unknown {
             ]
         });
     }
+    const receipt = receiptText(payload);
+    if (receipt)
+        blocks.push({ type: "context", elements: [{ type: "plain_text", text: receipt }] });
     return {
         text: payload.title,
         attachments: [{ color: `#${COLORS[payload.level].toString(16).padStart(6, "0")}`, blocks }]
@@ -91,7 +105,18 @@ function slackBody(payload: WebhookPayload): unknown {
 function teamsBody(payload: WebhookPayload): unknown {
     const body: unknown[] = [
         { type: "TextBlock", text: payload.title, weight: "Bolder", size: "Medium", wrap: true },
-        ...(payload.body ? [{ type: "TextBlock", text: payload.body, wrap: true }] : [])
+        ...(payload.body ? [{ type: "TextBlock", text: payload.body, wrap: true }] : []),
+        ...(payload.receipt
+            ? [
+                  {
+                      type: "TextBlock",
+                      text: payload.receipt.line,
+                      size: "Small",
+                      isSubtle: true,
+                      wrap: true
+                  }
+              ]
+            : [])
     ];
     return {
         type: "message",
@@ -123,14 +148,18 @@ function teamsBody(payload: WebhookPayload): unknown {
 
 /** Plain text, so nothing in a title has to be escaped for Telegram's markup. */
 function telegramText(payload: WebhookPayload): string {
-    return [payload.title, payload.body, payload.url].filter(Boolean).join("\n\n").slice(0, 4096);
+    const text = [payload.title, payload.body, payload.url].filter(Boolean).join("\n\n");
+    const receipt = receiptText(payload);
+    return receipt ? withReceiptLine(text, receipt, 4096) : text.slice(0, 4096);
 }
 
 export function bodyFor(format: WebhookFormat, payload: WebhookPayload): unknown {
     if (format === "discord") return discordBody(payload);
     if (format === "slack") return slackBody(payload);
     if (format === "teams") return teamsBody(payload);
-    return payload;
+    // A script reads the token alone; the line is for people.
+    const { receipt, ...rest } = payload;
+    return receipt ? { ...rest, receipt: receipt.token } : rest;
 }
 
 /**

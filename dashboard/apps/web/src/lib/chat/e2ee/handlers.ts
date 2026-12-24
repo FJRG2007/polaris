@@ -8,7 +8,7 @@
  * signed-in account's own rows.
  *
  * Both answer 404 while their switch is off (`passwordLockEnabled()` for the
- * password lock, `sealedChatServed()` for the passkey locks) - nothing about
+ * password lock, `accountKeysServed()` for the passkey locks) - nothing about
  * them exists then - with one exception that keeps the kill switch from ever
  * locking anybody out: an account already on OPAQUE (a verified record for its
  * current password) keeps signing in, proving and setting its password over
@@ -22,7 +22,9 @@ import { auth } from "@/lib/auth";
 import * as keys from "./account-keys";
 import * as rotation from "./account-key-rotation";
 import * as handover from "./device-handover";
-import { passwordLockEnabled, sealedChatServed } from "./flag";
+import { passwordLockEnabled } from "./flag";
+// Served while sealed chat is, and while encrypted Drive is: its key is sealed under the account key.
+import { accountKeysServed } from "@/lib/drive/e2ee/service";
 import { NextResponse } from "next/server";
 import { setOwnedResponseCookie, stemmedHeaders, transportOf } from "@/lib/host-cookies";
 import * as opaque from "./opaque-service";
@@ -276,8 +278,8 @@ async function opEnabled(op: KeysBody["op"], onOpaque: boolean): Promise<boolean
         op === "device-trust" ||
         op === "set-device-trust"
     )
-        return await sealedChatServed();
-    return passwordLockEnabled() || (await sealedChatServed()) || onOpaque;
+        return await accountKeysServed();
+    return passwordLockEnabled() || (await accountKeysServed()) || onOpaque;
 }
 
 type HandoverBody = Extract<KeysBody, { op: `handover-${string}` | "device-trust" | "set-device-trust" }>;
@@ -352,7 +354,7 @@ async function trustView(userId: string): Promise<{ mode: string; revision: numb
 }
 
 export async function handleKeys(request: Request): Promise<Response> {
-    const switchedOn = passwordLockEnabled() || (await sealedChatServed());
+    const switchedOn = passwordLockEnabled() || (await accountKeysServed());
     const user = await backgroundUser();
     // With every switch off, the route exists only for an account already on
     // OPAQUE (its password may live nowhere else); the rest get the 404 as before.
@@ -475,6 +477,7 @@ export async function handleKeys(request: Request): Promise<Response> {
                         signPublicKey: text(g.signPublicKey),
                         hpkePublicKey: text(g.hpkePublicKey),
                         rootEnvelope: text(g.rootEnvelope),
+                        rootSignature: g.rootSignature ? text(g.rootSignature) : null,
                         sealedUnderNext: text(g.sealedUnderNext)
                     }))
                 });

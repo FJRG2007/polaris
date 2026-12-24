@@ -45,6 +45,7 @@ import {
     type RelayEndpoint
 } from "./relay";
 import { host } from "@polaris/app-host";
+import { activeOf, onBestRoute, reportOutcome } from "./route-manager";
 
 const { notify } = host.notificationsDispatch;
 const { ruleFor } = host.notificationsPreferences;
@@ -65,6 +66,9 @@ interface Watched extends FollowedCamera {
     readonly placeId: string | null;
     readonly offlineSince: Date | null;
     readonly offlineReportedAt: Date | null;
+    readonly activeRoute: string | null;
+    readonly routeChangedAt: Date | null;
+    readonly rtspPort: number;
 }
 
 /** What one pass did, for the scheduler's log and for the tests. */
@@ -120,7 +124,9 @@ interface Relay {
  * asked for, on a timer.
  */
 async function relaysFor(cameras: readonly Watched[]): Promise<Map<string, Relay>> {
-    const servers = [...new Set(cameras.map((camera) => relayServerFor(camera.reachVia)))];
+    const servers = [
+        ...new Set(cameras.map((camera) => relayServerFor(camera.reachVia, camera.activeRoute)))
+    ];
     const found = new Map<string, Relay>();
     await Promise.all(
         servers.map(async (server) => {
@@ -358,6 +364,10 @@ export async function sweepCameraReachability(): Promise<ReachabilitySweep> {
             placeId: true,
             installedAppId: true,
             reachVia: true,
+            activeRoute: true,
+            routeChangedAt: true,
+            rtspPort: true,
+            onvifPort: true,
             offlineSince: true,
             offlineReportedAt: true,
             address: true,
@@ -378,7 +388,7 @@ export async function sweepCameraReachability(): Promise<ReachabilitySweep> {
     // another, and the pass runs every minute.
     const results = await Promise.all(
         cameras.map(async (camera) => {
-            const relay = relays.get(relayServerFor(camera.reachVia));
+            const relay = relays.get(relayServerFor(camera.reachVia, camera.activeRoute));
             // No relay for this camera's network yet, so nothing here has ever
             // reached it and its silence says nothing.
             if (!relay) return { camera, reachable: null as boolean | null };
@@ -388,8 +398,15 @@ export async function sweepCameraReachability(): Promise<ReachabilitySweep> {
             // same reason it would for a camera that had gone dark - and telling
             // somebody a camera they have never seen a picture from has "stopped
             // answering" is both wrong and the thing they can least act on.
-            if (relay.serving && !relay.serving.has(streamName(camera.id, PROBE_QUALITY)))
-                return { camera, reachable: null as boolean | null };
+            if (relay.serving && !relay.serving.has(streamName(camera.id, PROBE_QUALITY))) {
+                // Except a camera that moved: the relay could not start it at
+                // the address it was stored with, so it was never served, and
+                // without looking for it by its hardware address it would never
+                // be served again. Found somewhere new, it is moved and asked.
+                const moved = await relocateCamera(relay.endpoint, camera);
+                if (!moved) return { camera, reachable: null as boolean | null };
+                return { camera, reachable: await withTimeout(answers(relay.endpoint, camera.id)) };
+            }
             const reachable = await withTimeout(answers(relay.endpoint, camera.id));
             if (reachable) return { camera, reachable };
             // Quiet at the address it was stored with. If the network handed it
@@ -397,7 +414,7 @@ export async function sweepCameraReachability(): Promise<ReachabilitySweep> {
             // and asked once more - a camera that only changed address is not
             // an outage.
             const moved = await relocateCamera(relay.endpoint, camera);
-            if (!moved) return { camera, reachable };
+            if (!moved) return { camera, reachable: await anotherRoute(camera) };
             return { camera, reachable: await withTimeout(answers(relay.endpoint, camera.id)) };
         })
     );
@@ -484,6 +501,23 @@ async function namesOf(placeIds: readonly string[]): Promise<Map<string, string>
         select: { id: true, name: true }
     });
     return new Map(rows.map((row) => [row.id, row.name]));
+}
+
+/**
+ * Whether the camera answers through any route other than the one that just
+ * failed. A camera that only lost the route it was on has not gone dark: it is
+ * moved onto the one that works (which the viewer, recording and detection then
+ * all follow) instead of being reported.
+ */
+async function anotherRoute(camera: Watched): Promise<boolean> {
+    const active = activeOf(camera).id;
+    reportOutcome(camera.id, active, { ok: false, latencyMs: null });
+    const found = await onBestRoute(
+        camera,
+        async (endpoint) => ((await withTimeout(answers(endpoint, camera.id))) ? true : null),
+        { exclude: active }
+    ).catch(() => null);
+    return found !== null;
 }
 
 /** A probe that cannot hang the pass. The relay has its own timeout on getting a

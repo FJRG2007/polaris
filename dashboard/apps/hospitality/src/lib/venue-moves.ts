@@ -36,6 +36,7 @@ const CARRIED = {
     prepStep: true,
     passStep: true,
     prepMode: true,
+    fireByPrep: true,
     freeAfterPaying: true,
     voidReasons: true,
     compReasons: true,
@@ -821,9 +822,9 @@ export async function unarchiveVenue(venueId: string, actor: Actor): Promise<voi
 }
 
 /** The archived venues, newest first, to bring one back. */
-export function listArchivedVenues(shelf: Prisma.HospitalityVenueWhereInput = {}): Promise<
-    Array<{ id: string; name: string; archivedAt: Date | null }>
-> {
+export function listArchivedVenues(
+    shelf: Prisma.HospitalityVenueWhereInput = {}
+): Promise<Array<{ id: string; name: string; archivedAt: Date | null }>> {
     return prisma.hospitalityVenue.findMany({
         where: { AND: [{ archivedAt: { not: null } }, shelf] },
         select: { id: true, name: true, archivedAt: true },

@@ -157,11 +157,14 @@ export async function mailResetLink(actorId: string, userId: string): Promise<{ 
         return refusal(mailBlocker === "noChannel" ? "mailNoChannel" : "mailUnverified");
     const { url } = await writeTicket(actorId, userId);
     const t = await wordsFor(userId, "notices");
-    const sent = await sendAuthEmail({
-        to: checked.target.email,
-        subject: t("accountAdmin.resetMail.subject"),
-        text: t("accountAdmin.resetMail.body", { url, minutes: RESET_LINK_TTL_MINUTES })
-    });
+    const sent = await sendAuthEmail(
+        {
+            to: checked.target.email,
+            subject: t("accountAdmin.resetMail.subject"),
+            text: t("accountAdmin.resetMail.body", { url, minutes: RESET_LINK_TTL_MINUTES })
+        },
+        { accountId: userId, kind: "password" }
+    );
     await recordAudit({
         actorId,
         action: sent.error ? "user.password.reset-mail-failed" : "user.password.reset-mail",
@@ -244,11 +247,14 @@ export async function changeAccountEmail(
     // place the owner looks if this was not something they asked for.
     const mail = await getAuthMailStatus();
     if (mail.channelId && checked.target.emailVerified) {
-        await sendAuthEmail({
-            to: from,
-            subject: t("accountAdmin.emailChanged.title"),
-            text: t("accountAdmin.emailChanged.body", { from, to })
-        }).catch(() => undefined);
+        await sendAuthEmail(
+            {
+                to: from,
+                subject: t("accountAdmin.emailChanged.title"),
+                text: t("accountAdmin.emailChanged.body", { from, to })
+            },
+            { accountId: userId, kind: "security" }
+        ).catch(() => undefined);
     }
     await recordAudit({
         actorId,

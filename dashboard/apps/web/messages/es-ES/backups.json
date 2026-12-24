@@ -25,7 +25,8 @@
             "plan": "Plan",
             "lastCopy": "Última copia",
             "next": "Próxima",
-            "size": "Tamaño"
+            "lastSize": "Tamaño copia",
+            "size": "Guardado"
         },
         "noMatch": "Nada coincide con eso.",
         "empty": "Todavía no se hace copia de nada. Añade un recurso para empezar.",
@@ -47,7 +48,8 @@
         "pause": "Pausar la programación",
         "open": "Abrir",
         "onDemandOnly": "Solo a demanda",
-        "noPlans": "Aún no hay planes: crea uno en Planes"
+        "noPlans": "Aún no hay planes: crea uno en Planes",
+        "actions": "Acciones"
     },
     "kinds": {
         "polarisDatabase": {
@@ -267,7 +269,7 @@
         "download": "Descargar la copia de {where}",
         "restoreFrom": "Restaurar desde {where}",
         "putBack": "Restaurar esta copia",
-        "kept": "Nunca",
+        "kept": "Sin fecha",
         "delete": "Eliminar esta copia",
         "deleteEverywhere": "Eliminar esta copia en todas partes",
         "noRestorePolaris": "Polaris funciona sobre esta base de datos, así que no se puede reescribir desde aquí. Descarga la copia y cárgala con Polaris parado.",
@@ -280,7 +282,34 @@
         "kind": "copia",
         "deleteOne": "Se borran todas sus copias: la de {where}. No se puede deshacer.",
         "deleteAll": "Se borran todas sus copias: las {count}. No se puede deshacer.",
-        "deleteConfirm": "Eliminar de todos"
+        "deleteNone": "Este intento no dejó ninguna copia. Se quita de la lista.",
+        "deleteConfirm": "Eliminar de todos",
+        "where": {
+            "local": "Este servidor",
+            "sourceLocal": "Junto al original"
+        },
+        "searchCopies": "Busca por dónde se guarda",
+        "filterCopies": "Filtrar copias",
+        "cuts": {
+            "all": "Todas",
+            "restorable": "Restaurables",
+            "partial": "Parciales",
+            "failed": "Fallidas",
+            "kept": "Sin fecha"
+        },
+        "noMatch": "Ninguna copia coincide.",
+        "selection": "Copias elegidas",
+        "selectAll": "Elegir todas las mostradas",
+        "selectNamed": "Elegir la copia del {when}",
+        "unfinished": "Escribiéndose",
+        "deleting": "Eliminándose",
+        "unfinishedHint": "Aún se está escribiendo y no se puede borrar todavía",
+        "downloadTitle": "Descargar esta copia",
+        "downloadFrom": "Descargar de {where}",
+        "bulkTitle": "¿Borrar {count, plural, one {# copia} other {# copias}}?",
+        "bulkBody": "Las {count} se quitan de todos los sitios donde se guardan. No se puede deshacer.",
+        "lastWarning": "Incluye la única copia que aún se puede restaurar. No quedará nada desde lo que restaurar.",
+        "skipped": "{count, plural, one {# copia aún se está escribiendo y se conservó.} other {# copias aún se están escribiendo y se conservaron.}}"
     },
     "page": {
         "title": "Copias",
@@ -379,6 +408,47 @@
         "besideSourceMove": "Las copias junto al origen no se pueden mover",
         "moveSameDestination": "Elige otro destino al que mover las copias",
         "alreadyMoving": "Esas copias ya se están moviendo",
-        "nothingToMove": "Ese destino no tiene copias que mover"
+        "alreadyRunning": "Ya se está haciendo una copia de esto",
+        "nothingToMove": "Ese destino no tiene copias que mover",
+        "lastRestorable": "Eso borraría la última copia que se puede restaurar",
+        "stoppedEarly": "Se detuvo antes de terminar"
+    },
+    "progress": {
+        "label": "Progreso de copia",
+        "log": "Pasos",
+        "logEmpty": "Esperando el primer paso...",
+        "running": "Copiando",
+        "succeeded": "Copia terminada",
+        "failed": "La copia falló",
+        "left": "Faltan unos {minutes, plural, one {# minuto} other {# minutos}}",
+        "almost": "Falta menos de un minuto",
+        "longer": "Tarda más de lo normal",
+        "unknown": "Calculando cuánto tardará",
+        "done": "{done} de {total}",
+        "doneOnly": "{done} hasta ahora",
+        "detail": "Detalles",
+        "steps": {
+            "started": "Copia iniciada",
+            "reading": "Leyendo {name}",
+            "read": "Copia de los datos lista ({size})",
+            "sealing": "Cifrando la copia",
+            "sealed": "Copia cifrada",
+            "copying": "Enviando a {destination}",
+            "copied": "Guardada en {destination}",
+            "copyFailed": "No se pudo guardar en {destination}",
+            "pruning": "Quitando copias que superan la retención",
+            "finished": "Copia terminada",
+            "failed": "La copia se detuvo"
+        },
+        "failure": {
+            "stopped": "Polaris se reinició o se quedó sin corriente mientras se hacía esta copia, así que quedó a medias. La siguiente empieza de cero.",
+            "disk": "No quedaba espacio para guardar la copia. Libera espacio o elige un destino con más sitio y vuelve a hacerla.",
+            "memory": "Los datos eran demasiado grandes para el servidor de una vez. Vuelve a hacerla; si sigue fallando, actualiza Polaris.",
+            "network": "Polaris no pudo llegar al lugar donde iba la copia o se cortó la conexión. Revisa ese destino en la pestaña Destinos y vuelve a hacerla.",
+            "networkSource": "Polaris no pudo llegar a lo que estaba copiando o se cortó la conexión. Comprueba que está en marcha y vuelve a hacerla.",
+            "denied": "El destino rechazó el acceso de Polaris. Revisa sus datos de acceso en la pestaña Destinos y vuelve a hacerla.",
+            "deniedSource": "Polaris no tuvo acceso al leer o preparar la copia. Vuelve a hacerla; los detalles de abajo dicen qué lo rechazó.",
+            "other": "Algo falló y la copia no pudo terminar. Vuelve a hacerla; los detalles de abajo dicen qué se informó."
+        }
     }
 }

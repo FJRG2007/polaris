@@ -12,12 +12,11 @@
  * mistake can still find their own - and found by typing its English name too.
  */
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { runAction } from "@/lib/run-action";
-import { Card, CardBody, cn, LanguageSelect, settingType } from "@polaris/ui";
+import { Card, CardBody, cn, LocaleSelect, settingType } from "@polaris/ui";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { isLocale, type Locale } from "@polaris/core";
-import { localeChoices } from "@/lib/i18n/language-choices";
 
 export function LanguageCard({
     current,
@@ -29,7 +28,6 @@ export function LanguageCard({
 }) {
     const t = useTranslations("account");
     const common = useTranslations("common");
-    const languages = useMemo(() => localeChoices(common("languagePicker.partial")), [common]);
     const [chosen, setChosen] = useState<Locale>(current);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState("");
@@ -58,11 +56,10 @@ export function LanguageCard({
                     <p className={cn(settingType.hint, "mt-0.5")}>{t("language.hint")}</p>
                     {error ? <p className={cn(settingType.error, "mt-1")}>{error}</p> : null}
                 </div>
-                <LanguageSelect
+                <LocaleSelect
                     value={chosen}
                     onValueChange={(value) => void pick(value)}
-                    languages={languages}
-                    readerLocale={chosen}
+                    partialText={common("languagePicker.partial")}
                     searchPlaceholder={common("languagePicker.search")}
                     emptyText={common("languagePicker.empty")}
                     disabled={saving}

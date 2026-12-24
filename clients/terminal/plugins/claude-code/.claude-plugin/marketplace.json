@@ -10,7 +10,7 @@
       "name": "polaris-terminal",
       "description": "Native Polaris Terminal notifications when Claude completes tasks or needs input",
       "source": "./plugins/polaris-terminal",
-      "version": "2.2.0",
+      "version": "2.2.1",
       "category": "productivity",
       "tags": ["notifications", "terminal", "polaris-terminal"]
     },

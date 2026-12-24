@@ -16,6 +16,7 @@ const taskStatus = {
     updateMany: vi.fn(),
     deleteMany: vi.fn(),
     findFirst: vi.fn(),
+    findMany: vi.fn(),
     count: vi.fn()
 };
 const taskTag = { updateMany: vi.fn(), deleteMany: vi.fn() };
@@ -29,7 +30,11 @@ vi.mock("@polaris/db", () => ({
         taskTag,
         taskCustomField,
         task,
-        $transaction: async (operations: unknown[]) => Promise.all(operations)
+        $executeRaw: vi.fn(async () => 0),
+        $transaction: async (operations: unknown) =>
+            typeof operations === "function"
+                ? operations({ taskStatus, $executeRaw: vi.fn(async () => 0) })
+                : Promise.all(operations as unknown[])
     }
 }));
 
@@ -47,6 +52,7 @@ beforeEach(() => {
     taskStatus.updateMany.mockResolvedValue({ count: 1 });
     taskStatus.deleteMany.mockResolvedValue({ count: 1 });
     taskStatus.count.mockResolvedValue(3);
+    taskStatus.findMany.mockResolvedValue([]);
     taskStatus.findFirst.mockResolvedValue({ id: "st1" });
     taskTag.updateMany.mockResolvedValue({ count: 1 });
     taskTag.deleteMany.mockResolvedValue({ count: 1 });
@@ -55,11 +61,21 @@ beforeEach(() => {
     task.updateMany.mockResolvedValue({ count: 0 });
 });
 
-const field = { name: "Impact", type: "text" as const, config: {}, required: false, showOnCard: false };
+const field = {
+    name: "Impact",
+    type: "text" as const,
+    config: {},
+    required: false,
+    showOnCard: false
+};
 
 describe("a status", () => {
     it("is renamed only inside the space that was authorized", async () => {
-        await spaces.updateStatus(SPACE, "st1", { name: "Doing", type: "active", color: "#3b82f6" });
+        await spaces.updateStatus(SPACE, "st1", {
+            name: "Doing",
+            type: "active",
+            color: "#3b82f6"
+        });
         expect(taskStatus.updateMany).toHaveBeenCalledWith(
             expect.objectContaining({ where: { id: "st1", spaceId: SPACE } })
         );
@@ -77,7 +93,9 @@ describe("a status", () => {
         expect(task.updateMany).toHaveBeenCalledWith(
             expect.objectContaining({ where: { statusId: "st1", spaceId: SPACE } })
         );
-        expect(taskStatus.deleteMany).toHaveBeenCalledWith({ where: { id: "st1", spaceId: SPACE } });
+        expect(taskStatus.deleteMany).toHaveBeenCalledWith({
+            where: { id: "st1", spaceId: SPACE }
+        });
     });
 
     it("takes the work with the column when that is what was asked for", async () => {
@@ -89,7 +107,9 @@ describe("a status", () => {
             where: { statusId: "st1", spaceId: SPACE }
         });
         expect(task.updateMany).not.toHaveBeenCalled();
-        expect(taskStatus.deleteMany).toHaveBeenCalledWith({ where: { id: "st1", spaceId: SPACE } });
+        expect(taskStatus.deleteMany).toHaveBeenCalledWith({
+            where: { id: "st1", spaceId: SPACE }
+        });
         // What names those tasks by id - grants, history, discussion - goes too.
         expect(forgetSubject).toHaveBeenCalledWith("task.task", ["t1", "t2"]);
     });

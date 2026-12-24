@@ -107,7 +107,8 @@ export function useSharedMedia(channelId: string): SharedMedia {
         for (const message of opened) {
             const files = sealedChat.openedContent(message.id, message.sealedEditedAt)?.files ?? [];
             for (const ref of files.filter(galleryRef))
-                if (!sealedFiles.openedFileUrl(ref.id) && !sealedFiles.fileFailed(ref.id))
+                // Never one let go for room: fetching it back would let go another, and so on in a loop.
+                if (!sealedFiles.openedFileUrl(ref.id) && !sealedFiles.fileFailed(ref.id) && !sealedFiles.fileEvicted(ref.id))
                     void sealedFiles.openSealedFile(ref).then(() => {
                         if (live) setSettled((count) => count + 1);
                     });

@@ -1,6 +1,7 @@
 /**
  * `/api/e2ee/key-log`, as a plain function over a Request so tests drive what
- * the route serves. 404 only while sealed chat is off (`sealedChatServed()`):
+ * the route serves. 404 only while sealed chat is off (`sealedChatServed()`) and
+ * encrypted Drive with it (`accountKeysServed()`):
  * a pilot and a held rollout serve it too, since a conversation already sealed
  * keeps sealing while held, and its safety number and key checks need the log.
  *
@@ -21,7 +22,7 @@
 
 import { z } from "zod";
 import * as keyLog from "./key-log";
-import { sealedChatServed } from "./flag";
+import { accountKeysServed } from "@/lib/drive/e2ee/service";
 import { NextResponse } from "next/server";
 import { backgroundUser } from "@/lib/session";
 import { channelAccess } from "@/lib/chat/access";
@@ -96,7 +97,7 @@ export function encodeAnswer(answer: keyLog.LogAnswer) {
 }
 
 export async function handleKeyLog(request: Request): Promise<Response> {
-    if (!(await sealedChatServed())) return json({ error: "Not found" }, 404);
+    if (!(await accountKeysServed())) return json({ error: "Not found" }, 404);
     const user = await backgroundUser();
     // i18n-ignore: a status body no screen shows
     if (!user) return json({ error: "Unauthorized" }, 401);

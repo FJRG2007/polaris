@@ -26,8 +26,16 @@ interface SecurityRow {
 
 let users: UserRow[] = [];
 let security: SecurityRow[] = [];
+/** The instance's setting rows: its security profile, when a case sets one. */
+const settings = new Map<string, string>();
 
 const prisma = {
+    setting: {
+        findUnique: async ({ where }: { where: { key: string } }) => {
+            const value = settings.get(where.key);
+            return value === undefined ? null : { value };
+        }
+    },
     user: {
         findUnique: async ({ where }: { where: { email?: string; id?: string } }) => {
             const row = users.find((entry) => entry.email === where.email || entry.id === where.id);
@@ -53,7 +61,11 @@ const prisma = {
                 Object.assign(row, update);
                 return { ...row };
             }
-            const created: SecurityRow = { userId: where.userId, emailLinkSignIn: false, ...create };
+            const created: SecurityRow = {
+                userId: where.userId,
+                emailLinkSignIn: false,
+                ...create
+            };
             security.push(created);
             return { ...created };
         }
@@ -70,6 +82,7 @@ const { emailLinkSignInAllowed, setEmailLinkSignIn } = await import("../../src/s
 beforeEach(() => {
     users = [{ id: USER, email: "ada@example.com", bannedAt: null }];
     security = [];
+    settings.clear();
 });
 
 describe("an emailed sign-in link", () => {
@@ -104,6 +117,20 @@ describe("an emailed sign-in link", () => {
     it("ignores the case and spacing the address was typed with", async () => {
         await setEmailLinkSignIn(USER, true);
         expect(await emailLinkSignInAllowed("  Ada@Example.com ")).toBe(true);
+    });
+
+    it("is refused under the instance's Lockdown, which turns advanced protection on", async () => {
+        await setEmailLinkSignIn(USER, true);
+        settings.set(
+            "security.profile",
+            JSON.stringify({ level: "lockdown", since: new Date(0).toISOString() })
+        );
+        expect(await emailLinkSignInAllowed("ada@example.com")).toBe(false);
+        settings.set(
+            "security.profile",
+            JSON.stringify({ level: "hardened", since: new Date(0).toISOString() })
+        );
+        expect(await emailLinkSignInAllowed("ada@example.com")).toBe(true);
     });
 
     it("is refused for a suspended account that had turned it on", async () => {

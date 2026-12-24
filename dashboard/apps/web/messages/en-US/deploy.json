@@ -725,5 +725,12 @@
         "crashed": "It should be running, and it has not been seen running for a few minutes.",
         "sleeping": "Asleep for being idle. It starts again on the next visit.",
         "stopped": "Stopped on purpose. Its addresses show a not-running page until it is started."
+    },
+    "shareMissing": {
+        "unreachable": "{storage}, where this service keeps its volumes, is not reachable, so nothing was deployed: the volumes would bind to an empty folder on this server. Deploy again once the storage answers.",
+        "unreachableRunning": "{storage}, where this service keeps its volumes, is not reachable, so nothing was deployed: the volumes would bind to an empty folder on this server. The running release starts again on its own as soon as the storage answers; deploy again then.",
+        "notConfirmed": "{storage} answers at its address, but now calls itself {device}, so Polaris did not send it the password and nothing was deployed. If it is your device, an administrator can confirm it under Uploads.",
+        "unknownDevice": "another device",
+        "noShare": "{storage} has no network share set to mount, so this service cannot use it for volumes. An administrator can set its share in the storage settings."
     }
 }

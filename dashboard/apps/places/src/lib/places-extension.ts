@@ -6,6 +6,7 @@
  * this is what is registered there.
  */
 
+import "./org-permissions";
 import type { AppHostTypes } from "@polaris/app-host";
 
 type AppExtension = AppHostTypes["AppExtension"];
@@ -15,11 +16,21 @@ type AppExtension = AppHostTypes["AppExtension"];
 // container runtime.
 const sweeps = () => import("./sweeps");
 const overviewCards = () => import("./overview-widgets");
+const lanDeviceLookup = () => import("./lan-devices");
+const tvLookup = () => import("./tv-addresses");
 
 const MINUTE = 60 * 1000;
 
 export const placesExtension: AppExtension = {
     id: "home",
+
+    lanDevices: async (addresses) => (await lanDeviceLookup()).lanDevices(addresses),
+
+    tvsOnNetwork: async (viewer) => (await tvLookup()).tvsOnNetwork(viewer),
+
+    powerOnTv: async (viewer, id) => (await tvLookup()).powerOnTv(viewer, id),
+
+    televisions: async (user) => (await import("./televisions")).televisions(user),
 
     jobs: () => [
         {
@@ -97,6 +108,9 @@ export const placesExtension: AppExtension = {
     // What a moved automation ran before the move, read from the Places tables.
     automationHistory: async (legacyRef) =>
         (await import("./automation-move")).legacyRuns(legacyRef),
+    // A ring of automations that would keep setting each other off, said in the editor.
+    automationWarnings: async (input) =>
+        (await import("./automation-loop-check")).loopWarnings(input),
     // The central list narrowed to its automations: the chips' names, its New
     // menu and what has not moved yet.
     automationsFilter: async (ref) => (await import("./automation-filter")).automationsFilter(ref),
@@ -153,6 +167,9 @@ export const placesExtension: AppExtension = {
     // to a door has an app to open.
     reaches: async (userId) => (await import("./sharing")).reachesPlaces(userId),
 
+    // The weather outside their home, for a connected TV's Home screen.
+    outsideWeather: async (user) => (await import("./outside-weather")).outsideWeather(user),
+
     // What a connected assistant may do in the house: see the devices, and -
     // on the scopes that say so - operate them and run its routines, by the
     // same rules as the screens.
@@ -163,7 +180,8 @@ export const placesExtension: AppExtension = {
 
     // What a person reads for each of those tools, in their language.
     mcpToolLabels: async (locale) =>
-        (await import("../../messages")).placesCatalogs.pick(locale, ["mcpTools"]).mcpTools as Readonly<Record<string, string>>,
+        (await import("../../messages")).placesCatalogs.pick(locale, ["mcpTools"])
+            .mcpTools as Readonly<Record<string, string>>,
 
     // How `polaris_search` finds its devices, cameras, places, rooms and
     // routines, by the same rules.

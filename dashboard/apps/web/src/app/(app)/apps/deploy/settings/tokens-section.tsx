@@ -121,7 +121,9 @@ export function TokensSection({ projectId, canManage }: { projectId: string; can
                     ) : tokens.length === 0 ? (
                         <div className="flex flex-col items-center gap-1 px-3 py-8 text-center">
                             <KeyRound className="size-5 text-muted-foreground" />
-                            <p className={cn(settingType.body, "text-muted-foreground")}>{t("tokens.empty")}</p>
+                            <p className={cn(settingType.body, "text-muted-foreground")}>
+                                {t("tokens.empty")}
+                            </p>
                         </div>
                     ) : (
                         tokens.map((token) => {
@@ -132,7 +134,9 @@ export function TokensSection({ projectId, canManage }: { projectId: string; can
                                     className="flex flex-wrap items-center justify-between gap-3 border-b border-border/40 px-3 py-2.5 last:border-0"
                                 >
                                     <div className="min-w-0 flex-[1_1_16rem]">
-                                        <p className={cn(settingType.body, "truncate font-medium")}>{token.name}</p>
+                                        <p className={cn(settingType.body, "truncate font-medium")}>
+                                            {token.name}
+                                        </p>
                                         <p className="truncate font-mono text-xs text-muted-foreground">
                                             {token.prefix}...
                                         </p>
@@ -313,7 +317,7 @@ function CreateTokenDialog({
                         </span>
                     </label>
                     {error && <p className={settingType.error}>{error}</p>}
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         <Button variant="ghost" onClick={() => onOpenChange(false)}>
                             {t("tokens.cancel")}
                         </Button>

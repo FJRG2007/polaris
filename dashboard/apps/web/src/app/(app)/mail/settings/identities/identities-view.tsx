@@ -11,6 +11,8 @@
 import { useRouter } from "next/navigation";
 import { Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
+import { sameAddress } from "@polaris/core";
+import { AlreadyListed, LISTED_ROW_FOCUS, listedRowId } from "@/components/already-listed";
 import { useBusy } from "@/app/(app)/mail/use-busy";
 import { AccountPicker } from "../account-picker";
 import { refusalOf } from "@/app/(app)/mail/refusal";
@@ -54,7 +56,12 @@ export function IdentitiesView({
             </div>
 
             {mine.length === 0 && !adding ? (
-                <p className={cn(settingType.body, "rounded-md border border-dashed border-border px-4 py-6 text-center text-muted-foreground")}>
+                <p
+                    className={cn(
+                        settingType.body,
+                        "rounded-md border border-dashed border-border px-4 py-6 text-center text-muted-foreground"
+                    )}
+                >
                     {t("identities.empty", { address: account.address })}
                 </p>
             ) : null}
@@ -63,7 +70,12 @@ export function IdentitiesView({
                 {mine.map((identity) => (
                     <li
                         key={identity.id}
-                        className="rounded-md border border-border bg-card px-3 py-2"
+                        id={listedRowId("mail-identity", identity.id)}
+                        tabIndex={-1}
+                        className={cn(
+                            "rounded-md border border-border bg-card px-3 py-2",
+                            LISTED_ROW_FOCUS
+                        )}
                     >
                         <div className="flex items-center gap-3">
                             <div className="min-w-0 flex-1">
@@ -112,6 +124,12 @@ export function IdentitiesView({
                     // included: adding the mailbox's own address as a send-as is
                     // the same duplicate, and it is the one somebody types first.
                     taken={[account.address, ...mine.map((identity) => identity.address)]}
+                    takenRowId={(address) => {
+                        const held = mine.find((identity) =>
+                            sameAddress(identity.address, address)
+                        );
+                        return held ? listedRowId("mail-identity", held.id) : null;
+                    }}
                     onDone={() => {
                         setAdding(false);
                         router.refresh();
@@ -126,6 +144,7 @@ export function IdentitiesView({
 function IdentityForm({
     accountId,
     taken,
+    takenRowId,
     onDone,
     onCancel
 }: {
@@ -134,6 +153,8 @@ function IdentityForm({
      *  in the same words - see `saveIdentity` - and this says so while it is
      *  being typed rather than after Add it. */
     taken: readonly string[];
+    /** The DOM id of the identity a taken address is, for "Show it"; null for the mailbox's own. */
+    takenRowId: (address: string) => string | null;
     onDone: () => void;
     onCancel: () => void;
 }) {
@@ -176,17 +197,35 @@ function IdentityForm({
                 <span
                     id="identity-address"
                     className={cn(
-                        settingType.small, "mt-1 block",
+                        settingType.small,
+                        "mt-1 block",
                         wrong ? "text-danger" : "text-foreground-subtle"
                     )}
                 >
-                    {wrong || t("identities.addressHint")}
+                    {state === "taken" ? (
+                        <AlreadyListed
+                            name={address.trim()}
+                            message={wrong}
+                            onShow={(() => {
+                                const row = takenRowId(address.trim());
+                                return row
+                                    ? () => {
+                                          onCancel();
+                                          // The form closes; the identity it repeats takes the focus.
+                                          window.requestAnimationFrame(() =>
+                                              document.getElementById(row)?.focus()
+                                          );
+                                      }
+                                    : undefined;
+                            })()}
+                        />
+                    ) : (
+                        wrong || t("identities.addressHint")
+                    )}
                 </span>
             </label>
             <label className="block">
-                <span className={cn(settingType.hint, "mb-1 block")}>
-                    {t("identities.name")}
-                </span>
+                <span className={cn(settingType.hint, "mb-1 block")}>{t("identities.name")}</span>
                 <Input
                     value={displayName}
                     onChange={(event) => setDisplayName(event.target.value)}

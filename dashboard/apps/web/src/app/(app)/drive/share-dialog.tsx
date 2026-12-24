@@ -213,7 +213,7 @@ export function ShareDialog({
                                 </div>
                             ))}
                         </div>
-                        <div className="flex justify-end gap-2">
+                        <div className="flex flex-wrap justify-end gap-2">
                             {links.length > 1 ? (
                                 <Button
                                     type="button"
@@ -283,7 +283,7 @@ export function ShareDialog({
                             ) : null}
                         </div>
                         {error ? <p className="text-sm text-danger">{error}</p> : null}
-                        <div className="mt-1 flex justify-end gap-2">
+                        <div className="mt-1 flex flex-wrap justify-end gap-2">
                             <Button
                                 type="submit"
                                 disabled={pending || linkHoursIncomplete(advanced)}

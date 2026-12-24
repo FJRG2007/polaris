@@ -476,7 +476,7 @@ function CronForm({
                 />
             </div>
             {problem && <p className="text-sm text-danger">{problem}</p>}
-            <div className="flex justify-end gap-2">
+            <div className="flex flex-wrap justify-end gap-2">
                 <Button variant="ghost" onClick={onCancel}>
                     {t("cron.cancel")}
                 </Button>

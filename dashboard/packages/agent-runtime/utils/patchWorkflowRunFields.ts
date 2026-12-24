@@ -29,6 +29,13 @@ const STRING_KEYS = [
   // runner, and would have to read the prose for phrases to find out.
   "failure",
   "failureKind",
+  // Polaris-only, server runs: progress and review findings for the pull
+  // request's status comment, as JSON.
+  "report",
+  // Polaris-only. What the run turned out to be: the mode the agent chose, and
+  // the commit it checked out, which may be newer than the one it was sent for.
+  "mode",
+  "headSha",
 ] as const;
 
 /**
@@ -43,6 +50,8 @@ const NUMBER_KEYS = [
   "cacheReadTokens",
   "cacheWriteTokens",
   "costUsd",
+  // The pull request `headSha` was checked out of.
+  "headPr",
 ] as const;
 
 export type WorkflowRunPatch = Partial<Record<(typeof STRING_KEYS)[number], string>> &
@@ -53,7 +62,9 @@ export async function patchWorkflowRunFields(
   ctx: ToolContext,
   fields: WorkflowRunPatch
 ): Promise<void> {
-  if (ctx.runId === undefined || !ctx.apiToken) return;
+  // a server run has no GitHub run id; Polaris knows it by its own.
+  const runId = ctx.runId ?? process.env.POLARIS_RUN_ID;
+  if (!runId || !ctx.apiToken) return;
   const body: Record<string, string | number> = {};
   for (const key of STRING_KEYS) {
     const value = fields[key];
@@ -72,7 +83,7 @@ export async function patchWorkflowRunFields(
     await yes.op(
       async () => {
         const response = await apiFetch({
-          path: `/api/workflow-run/${ctx.runId}`,
+          path: `/api/workflow-run/${runId}`,
           method: "PATCH",
           headers: {
             authorization: `Bearer ${ctx.apiToken}`,

@@ -13,11 +13,17 @@
  * here revokes that key, and the app's next request says it was signed out.
  */
 
-import { Badge, Button, cn } from "@polaris/ui";
+import { Badge, Button, cn, PolarisStar } from "@polaris/ui";
 import { LogOut } from "lucide-react";
 import { SystemMark } from "@/components/client-marks";
 import { DeviceAddress } from "@/components/device-address";
-import { ActivityLink, FoldedColumns, HostName, MachineBadge, PinButton } from "@/components/sessions-table";
+import {
+    ActivityLink,
+    FoldedColumns,
+    HostName,
+    MachineBadge,
+    PinButton
+} from "@/components/sessions-table";
 import type { Machine } from "@/lib/device-sessions/machines";
 import { DEVICE_SESSION_KINDS, deviceSessionLabel } from "@/lib/device-sessions/kinds";
 import type { DeviceSessionView } from "@/lib/device-sessions/sessions";
@@ -136,7 +142,10 @@ export function DeviceSessionRows({
                                                           address ??
                                                           t("sessionsTable.addressNotRecorded"),
                                                       time: () => (
-                                                          <RelativeTime key="time" iso={lastUsedAt} />
+                                                          <RelativeTime
+                                                              key="time"
+                                                              iso={lastUsedAt}
+                                                          />
                                                       )
                                                   })
                                                 : t("sessionsTable.appSignIn.notUsedYet")
@@ -151,6 +160,12 @@ export function DeviceSessionRows({
                             <>
                                 <td className="hidden whitespace-nowrap px-3 py-2 text-xs xl:table-cell">
                                     <span className="flex items-center gap-2">
+                                        {/* Polaris' own app, so Polaris' mark, as a
+                                            Polaris Desktop row's browser column
+                                            wears it. Companion is somebody else's. */}
+                                        {session.client === "companion" ? null : (
+                                            <PolarisStar className="size-4 shrink-0 text-primary" />
+                                        )}
                                         {app}
                                         {session.version ? (
                                             <span className="tabular-nums text-muted-foreground">
@@ -188,7 +203,7 @@ export function DeviceSessionRows({
                             </>
                         )}
                         <td className="px-3 py-2">
-                            <div className="flex justify-end gap-1">
+                            <div className="flex flex-nowrap justify-end gap-1">
                                 {activityHref ? (
                                     <ActivityLink href={activityHref(session)} device={named} />
                                 ) : null}

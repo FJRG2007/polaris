@@ -201,6 +201,7 @@ async function viewOf(
                 required: field.required,
                 ...(field.min === undefined ? {} : { min: field.min }),
                 ...(field.max === undefined ? {} : { max: field.max }),
+                ...(field.multiple ? { multiple: true } : {}),
                 ...(choices ? { choices } : {})
             };
         })

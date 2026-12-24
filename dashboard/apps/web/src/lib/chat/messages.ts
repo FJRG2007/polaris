@@ -12,7 +12,12 @@
  */
 
 import { AUTHOR_SELECT, authorNameOf } from "./author-name";
-import { readComponents, type MessageComponent } from "./message-components";
+import {
+    readComponents,
+    storedComponents as checkedComponents,
+    type MessageComponent,
+    type MessageComponentInput
+} from "./message-components";
 import { viewOnceSpent } from "@/lib/chat/view-once";
 import {
     inviteCards,
@@ -45,7 +50,7 @@ import {
 } from "./references";
 import { pollsFor, type ChatPollView } from "./polls";
 import { locationsFor, type ChatLocationView } from "./locations";
-import { mentionsReader, readerTeams } from "./notify";
+import { mentionsReader, readerTeams, sealedNamesReader } from "./notify";
 import {
     noticeExcerpt,
     noticeParts,
@@ -788,9 +793,17 @@ async function sendUnguarded(
      * (`lib/chat/e2ee/sealed-messages`): stored beside an empty body, which
      * is all the server ever sees of it.
      */
-    sealed: SealedColumns | null = null
+    sealed: SealedColumns | null = null,
+    /**
+     * What is drawn under the message (see `message-components`), written in the
+     * same transaction so a reader never gets the message without it. A sealed
+     * conversation takes none: the server would be holding its content in clear.
+     */
+    components: readonly MessageComponentInput[] = []
 ): Promise<string> {
     const access = await requirePostable(actor, input.channelId);
+    const withComponents = checkedComponents(components);
+    if (sealed && withComponents.length) throw new ChatRuleError({ key: "errors.sealedOnly" });
     if (!sealed) await refusePlainIfSealed(input.channelId);
     // A space's emoji only inside that space: anything else the text names is
     // written down as its name - see `confineCustomEmoji`.
@@ -937,6 +950,7 @@ async function sendUnguarded(
                       }
                     : {}),
                 ...(location ? { location: { create: { ...location } } } : {}),
+                ...(withComponents.length ? { components: withComponents } : {}),
                 ...(sealed ?? {})
             },
             select: { id: true, createdAt: true }
@@ -2625,7 +2639,10 @@ export const MESSAGE_SELECT = {
     components: true,
     audience: true,
     // Whether the row is sealed (docs/chat-e2ee-mls.md); the sealed bytes are read apart, by `read-sealed`.
-    e2eeEpoch: true
+    e2eeEpoch: true,
+    // Who a sealed one names, said by its device beside the seal (`sealed-mentions.ts`): for the reader's mark.
+    e2eeMentions: true,
+    e2eeRoomMention: true
 } as const;
 
 interface Row {
@@ -2668,6 +2685,9 @@ interface Row {
     audience?: readonly string[];
     /** Set on a sealed message (the epoch it was sealed in). */
     e2eeEpoch?: bigint | null;
+    /** Who a sealed message names, and the room mention - see `sealed-mentions.ts`. Optional as above. */
+    e2eeMentions?: readonly string[];
+    e2eeRoomMention?: string | null;
 }
 
 /** The buttons and forms a message carries; none once it is deleted. */
@@ -3020,7 +3040,8 @@ export async function decorateMessages(
             .filter(
                 (row) =>
                     row.deletedAt === null &&
-                    mentionsReader(row.body, actor.id, teams, row.authorId === actor.id)
+                    (mentionsReader(row.body, actor.id, teams, row.authorId === actor.id) ||
+                        sealedNamesReader(row, actor.id, row.authorId === actor.id))
             )
             .map((row) => row.id)
     );

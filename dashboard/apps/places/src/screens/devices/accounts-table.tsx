@@ -44,30 +44,46 @@ const { useDisplayFormat } = hostUi.displayFormat;
 const { IntegrationLogo } = hostUi.logos;
 
 /** The states an account is shown in. Anything the server reports that is not
- *  one of the first three is shown as not answering, as the cards did. */
-export const ACCOUNT_STATES = ["unauthorized", "lapsed", "unreachable", "ok"] as const;
+ *  one of the others is shown as not answering, as the cards did. */
+export const ACCOUNT_STATES = ["unauthorized", "lapsed", "unreachable", "ok", "replaced"] as const;
 export type AccountState = (typeof ACCOUNT_STATES)[number];
 
 export function accountState(account: DeviceAccountView): AccountState {
     return account.status === "ok" ||
         account.status === "unauthorized" ||
-        account.status === "lapsed"
+        account.status === "lapsed" ||
+        account.status === "replaced"
         ? account.status
         : "unreachable";
+}
+
+/**
+ * Why a connection that answers brought nothing in, where its make says
+ * (`connections.<id>.empty`): a sign-in that works and lists no devices is
+ * otherwise a row reading "Working, 0 devices" with no way forward. Only once a
+ * sync has run, so a connection still on its first read says nothing yet.
+ */
+export function emptyReason(account: DeviceAccountView, t: PlacesTranslator): string {
+    if (accountState(account) !== "ok" || account.deviceCount > 0 || !account.lastSyncedAt)
+        return "";
+    const key = `connections.${account.connection}.empty`;
+    return t.has(key) ? t(key as PlacesKey) : "";
 }
 
 const STATE_WORDS: Record<AccountState, PlacesKey> = {
     ok: "devicesView.statusOk",
     unauthorized: "devicesView.statusUnauthorized",
     lapsed: "devicesView.statusLapsed",
-    unreachable: "devicesView.statusUnreachable"
+    unreachable: "devicesView.statusUnreachable",
+    replaced: "devicesView.statusReplaced"
 };
 
-const STATE_TONE: Record<AccountState, "success" | "warning" | "danger"> = {
+const STATE_TONE: Record<AccountState, "success" | "warning" | "danger" | "neutral"> = {
     ok: "success",
     unauthorized: "danger",
     lapsed: "warning",
-    unreachable: "danger"
+    unreachable: "danger",
+    replaced: "neutral"
 };
 
 export type AccountSortKey = "name" | "integration" | "status" | "devices" | "lastSync";
@@ -131,8 +147,8 @@ export interface AccountsTableProps {
     shownAccountId: string | null;
     onShowDevices: (accountId: string | null) => void;
     onReconnect: (account: DeviceAccountView) => void;
-    /** Open the connect dialog, for another way into a make whose plan ran out. */
-    onConnect: () => void;
+    /** Open the connect dialog on another way into a make whose plan ran out. */
+    onConnect: (start: string) => void;
     onLink: (account: DeviceAccountView) => void;
     onAdjust: (accountId: string) => void;
     onDisconnect: (account: DeviceAccountView) => void;
@@ -314,7 +330,14 @@ function AccountRow({
     const t = usePlacesT();
     const state = accountState(account);
     const connection = registry.deviceConnection(account.connection);
-    const reason = account.statusNote ? placesRefusalText(t, account.statusNote) : "";
+    const reason =
+        state === "replaced"
+            ? account.movedOut
+                ? t("devicesView.replacedBy", { to: account.movedOut.to })
+                : ""
+            : account.statusNote
+              ? placesRefusalText(t, account.statusNote)
+              : emptyReason(account, t);
     const stateWords = t(STATE_WORDS[state]);
     const devices = t("devicesView.deviceCount", { count: account.deviceCount });
     return (
@@ -449,7 +472,10 @@ function AccountMenu({
                 <DropdownMenuItem onSelect={onToggle}>
                     {shown ? t("devicesView.showAllDevices") : t("devicesView.showDevices")}
                 </DropdownMenuItem>
-                {canManage && account.status === "unauthorized" && (
+                {/* Always offered: a sign-in can need changing while the account
+                    still reads as merely unreachable (a session the service
+                    ended, a password changed elsewhere). */}
+                {canManage && account.status !== "replaced" && (
                     <DropdownMenuItem onSelect={() => onReconnect(account)}>
                         {t("devicesView.reconnect")}
                     </DropdownMenuItem>
@@ -465,9 +491,9 @@ function AccountMenu({
                     </DropdownMenuItem>
                 )}
                 {offerInstead && instead && (
-                    <DropdownMenuItem onSelect={onConnect}>
+                    <DropdownMenuItem onSelect={() => onConnect(instead.id)}>
                         <Plus className="size-4 shrink-0" />
-                        {t("devicesView.connectInstead", {
+                        {t("devicesView.switchTo", {
                             label: registry.connectionWords(t, instead).label
                         })}
                     </DropdownMenuItem>

@@ -36,6 +36,8 @@ import { execFileSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { catalogEntry } from "../../../scripts/app-catalog.mjs";
+import { appPackages, readAppPackage } from "../../../scripts/app-package.mjs";
+import { assertManifest } from "../../../scripts/app-manifest-rules.mjs";
 import {
     existsSync,
     mkdirSync,
@@ -68,7 +70,14 @@ export const BUNDLE_FORMAT = 1;
  * Lowered, a lookbehind becomes `new RegExp(...)`, which only the code that
  * uses it can fail on. A test holds this to Next's list.
  */
-export const BROWSER_TARGET = ["chrome64", "edge79", "firefox67", "opera51", "safari14.1", "ios14.5"];
+export const BROWSER_TARGET = [
+    "chrome64",
+    "edge79",
+    "firefox67",
+    "opera51",
+    "safari14.1",
+    "ios14.5"
+];
 
 /** A zip's entries carry a date; a fixed one keeps two builds byte-identical. */
 const ZIP_DATE = new Date("2000-01-01T00:00:00Z");
@@ -132,7 +141,7 @@ function integrationsOf(name, value) {
 
 /** What an app says about itself, in its package.json under `polaris`. */
 function readApp(dir) {
-    const pkg = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
+    const pkg = readAppPackage(dir);
     const app = pkg.polaris;
     if (!app || typeof app.id !== "string" || typeof app.extension !== "string") {
         throw new Error(
@@ -307,6 +316,9 @@ async function exportsOf(file) {
 /** Build one app. Writes `<out>/<id>/...` and `<out>/<id>.zip`, returns the manifest. */
 export async function buildAppBundle(dir, out, build = "") {
     const app = readApp(dir);
+    // Every surface declared in its manifest, its API routes held to the ones it
+    // serves; a missing key stops the build and names the guide's section.
+    assertManifest(readAppPackage(dir), dir);
     // What the app stages for its bundle besides code (its icons, say).
     if (app.prepare) execFileSync(process.execPath, [app.prepare], { cwd: dir, stdio: "inherit" });
     const src = join(dir, "src");
@@ -458,7 +470,9 @@ export async function buildAppBundle(dir, out, build = "") {
             ? {
                   prefetch: app.prefetch.map((file) => {
                       if (!clients.has(file))
-                          throw new Error(`${app.name}: prefetch names ${file}, which is no "use client" module`);
+                          throw new Error(
+                              `${app.name}: prefetch names ${file}, which is no "use client" module`
+                          );
                       return moduleId(src, file);
                   })
               }
@@ -518,20 +532,7 @@ export function changeLine(dir) {
         : undefined;
 }
 
-/** The app packages in this workspace: every one with a `polaris` section. */
-export function appPackages(dashboard) {
-    const apps = join(dashboard, "apps");
-    return readdirSync(apps)
-        .map((name) => join(apps, name))
-        .filter((dir) => {
-            try {
-                return Boolean(JSON.parse(readFileSync(join(dir, "package.json"), "utf8")).polaris);
-            } catch {
-                return false;
-            }
-        })
-        .sort();
-}
+export { appPackages };
 
 /** The empty JSON object an OCI artifact carries as its config. */
 const EMPTY_CONFIG = {
@@ -596,7 +597,11 @@ async function main() {
     const dashboard = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
     const index = { format: BUNDLE_FORMAT, build, apps: {} };
     for (const dir of dirs.length > 0 ? dirs : appPackages(dashboard)) {
-        const { manifest, digest, size, permissions } = await buildAppBundle(dir, resolve(out), build);
+        const { manifest, digest, size, permissions } = await buildAppBundle(
+            dir,
+            resolve(out),
+            build
+        );
         const oci = ociManifest(manifest.id, digest, size, {
             version: manifest.version,
             hostApi: manifest.hostApi,
@@ -608,12 +613,7 @@ async function main() {
         const ref = { file: `${manifest.id}.zip`, digest, size };
         // The app's catalog entry rides in the index, so the image registers the
         // apps it carries from their own manifests without the published catalog.
-        const catalog = catalogEntry(
-            JSON.parse(readFileSync(join(dir, "package.json"), "utf8")),
-            ref,
-            manifest.hostApi,
-            IMAGE_PUBLISHED
-        );
+        const catalog = catalogEntry(readAppPackage(dir), ref, manifest.hostApi, IMAGE_PUBLISHED);
         index.apps[manifest.id] = { ...ref, manifest: oci.digest, ...(catalog ? { catalog } : {}) };
         process.stdout.write(
             `[app-bundles] ${manifest.id}: ${(size / 1024).toFixed(0)} KiB ${digest}\n`

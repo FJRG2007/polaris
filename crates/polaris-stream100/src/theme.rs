@@ -558,7 +558,7 @@ pub fn mix(a: (u8, u8, u8), b: (u8, u8, u8), amount: u8) -> (u8, u8, u8) {
 }
 
 /// RGB565 back to the RGB the panel shows.
-fn shown_color(color: u16) -> (u8, u8, u8) {
+pub fn shown_color(color: u16) -> (u8, u8, u8) {
     let red = ((color >> 11) & 0x1f) as u8;
     let green = ((color >> 5) & 0x3f) as u8;
     let blue = (color & 0x1f) as u8;

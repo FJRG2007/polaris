@@ -48,5 +48,24 @@
         "reportUnreadable": "The scanner's report could not be read. Update Polaris from Settings, then scan again.",
         "daemonOutdated": "This needs a newer Polaris. Update from Settings, then try again.",
         "noDaemon": "This Polaris runs without its host service, so it cannot scan images here."
+    },
+    "export": {
+        "button": "Export",
+        "all": "Export all",
+        "markdown": "Copy as Markdown",
+        "json": "Download JSON",
+        "csv": "Download CSV",
+        "allLabel": "Export the findings of every image",
+        "imageLabel": "Export the findings of {image}",
+        "copied": "Copied as Markdown.",
+        "copyFailed": "Could not copy. Download the JSON or CSV instead.",
+        "saved": "Download started.",
+        "partial": "Some findings could not be read. Those images are marked in the export.",
+        "title": "Security scans",
+        "exportedAt": "Exported {when}.",
+        "filters": "Filters: {list}.",
+        "noFilters": "No filters.",
+        "installed": "Installed",
+        "unavailable": "No findings: the scan has not finished, or its findings could not be read."
     }
 }

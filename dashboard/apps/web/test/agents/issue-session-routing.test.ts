@@ -4,7 +4,7 @@
  * mention away from the run it would otherwise start.
  */
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
     dispatchRun: vi.fn(),
@@ -17,7 +17,8 @@ vi.mock("@polaris/db", () => ({ prisma: {} }));
 vi.mock("@/lib/automations/code-events", () => ({ announceRepoEvent: async () => false }));
 vi.mock("@/lib/agents/agent-run-service", () => ({
     finishAgentRun: vi.fn(),
-    sweepStaleRuns: vi.fn(async () => 0)
+    sweepStaleRuns: vi.fn(async () => 0),
+    closeDeadServerRuns: vi.fn(async () => 0)
 }));
 vi.mock("@/lib/agents/agent-dispatch", () => ({ dispatchRun: mocks.dispatchRun }));
 vi.mock("@/lib/agents/agent-fallback", () => ({ considerFallback: vi.fn(async () => undefined) }));
@@ -44,7 +45,9 @@ vi.mock("@/lib/agents/review-gate", async () => {
 });
 
 import { ALWAYS_ON_TRIGGER } from "@polaris/core";
+import { githubAppInstallationToken } from "@/lib/github-service";
 import { handleAgentWebhook } from "@/lib/agents/agent-webhook";
+import { actionBoxes } from "@/lib/agents/review-actions";
 
 function rule(trigger: string, target: string, instructions = "") {
     return { trigger, target, instructions, condition: "{}", mode: null, enabled: true };
@@ -104,5 +107,152 @@ describe("automation target", () => {
         mocks.agentRepoByFullName.mockResolvedValue(repoWith([rule("issue.opened", "session")]));
         mocks.startIssueSession.mockResolvedValue(null);
         expect(await issueOpened()).toEqual([]);
+    });
+});
+
+describe("the review's action checkboxes", () => {
+    const box = (mark: string) =>
+        `<!-- polaris:actions -->\n- [${mark}] <!-- polaris:action=fix review=42 --> **Fix all findings**`;
+
+    function edited(sender: { login: string; type: string }, before: string, after: string) {
+        return handleAgentWebhook({
+            event: "issue_comment",
+            appHandle: "polaris",
+            payload: {
+                action: "edited",
+                repository: { full_name: "acme/app" },
+                sender,
+                issue: { number: 7, pull_request: {} },
+                comment: { body: after, user: { login: "polaris[bot]", type: "Bot" } },
+                changes: { body: { from: before } }
+            }
+        });
+    }
+
+    function permission(value: string, head = "acme/app") {
+        vi.mocked(githubAppInstallationToken).mockResolvedValue("token");
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(async (url: string) =>
+                Response.json(
+                    url.includes("/pulls/")
+                        ? { head: { repo: { full_name: head } } }
+                        : { permission: value }
+                )
+            )
+        );
+    }
+
+    beforeEach(() => mocks.agentRepoByFullName.mockResolvedValue(repoWith([])));
+    afterEach(() => vi.unstubAllGlobals());
+
+    it("starts a run when somebody who can write ticks a box", async () => {
+        permission("write");
+        const started = await edited({ login: "dana", type: "User" }, box(" "), box("x"));
+        expect(started).toEqual(["run-1"]);
+        expect(mocks.dispatchRun).toHaveBeenCalledWith(
+            expect.objectContaining({ mode: "AddressReviews", prNumber: 7 })
+        );
+    });
+
+    it("starts nothing for somebody who cannot write", async () => {
+        permission("read");
+        expect(await edited({ login: "eve", type: "User" }, box(" "), box("x"))).toEqual([]);
+        expect(mocks.dispatchRun).not.toHaveBeenCalled();
+    });
+
+    it("starts nothing for a pull request from a fork", async () => {
+        permission("write", "eve/app");
+        expect(await edited({ login: "dana", type: "User" }, box(" "), box("x"))).toEqual([]);
+        expect(mocks.dispatchRun).not.toHaveBeenCalled();
+    });
+
+    it("keys an edit with no delivery id by the edit itself", async () => {
+        permission("write");
+        const twice = () => edited({ login: "dana", type: "User" }, box(" "), box("x"));
+        await Promise.all([twice(), twice()]);
+        const keys = mocks.dispatchRun.mock.calls.map(([input]) => input.dispatchKey);
+        expect(keys).toHaveLength(2);
+        expect(keys[0]).toBe(keys[1]);
+    });
+
+    it("reads the boxes of the status comment", async () => {
+        permission("write");
+        const status = (mark: string) =>
+            `<!-- polaris-run-status -->\n- [${mark}] <!-- polaris:action=tests-pr review=0 --> Open one`;
+        await edited({ login: "dana", type: "User" }, status(" "), status("x"));
+        expect(mocks.dispatchRun).toHaveBeenCalledWith(
+            expect.objectContaining({ mode: "Build", prNumber: 7 })
+        );
+    });
+
+    it("starts nothing when the app rewrites its own comment", async () => {
+        permission("admin");
+        await edited({ login: "polaris[bot]", type: "Bot" }, box(" "), box("x"));
+        expect(mocks.dispatchRun).not.toHaveBeenCalled();
+    });
+});
+
+describe("comments on a pull request's conversation", () => {
+    function comment(event: Record<string, unknown>, delivery: string) {
+        return handleAgentWebhook({
+            event: "issue_comment",
+            appHandle: "polaris",
+            delivery,
+            payload: {
+                repository: { full_name: "acme/app" },
+                issue: { number: 7, pull_request: {}, labels: [] },
+                ...event
+            }
+        });
+    }
+
+    beforeEach(() => {
+        mocks.agentRepoByFullName.mockResolvedValue(repoWith([]));
+        vi.mocked(githubAppInstallationToken).mockResolvedValue("token");
+        vi.stubGlobal("fetch", async (url: string) =>
+            Response.json(
+                url.includes("/collaborators/")
+                    ? { permission: "write" }
+                    : { head: { repo: { full_name: "acme/app" } } }
+            )
+        );
+    });
+    afterEach(() => vi.unstubAllGlobals());
+
+    it("records the pull request of a mention", async () => {
+        await comment(
+            { action: "created", sender: { login: "dana", type: "User" }, comment: { body: "@polaris look" } },
+            "d0"
+        );
+        expect(mocks.dispatchRun).toHaveBeenCalledWith(expect.objectContaining({ prNumber: 7 }));
+    });
+
+    it("keys a ticked box by its delivery, not by what it asks", async () => {
+        const boxes = actionBoxes({ reviewId: 1, running: null });
+        const tick = (delivery: string) =>
+            comment(
+                {
+                    action: "edited",
+                    sender: { login: "dana", type: "User" },
+                    changes: { body: { from: `<!-- polaris-run-status -->\n${boxes}` } },
+                    comment: {
+                        id: 3,
+                        user: { login: "polaris[bot]", type: "Bot" },
+                        body: `<!-- polaris-run-status -->\n${boxes.replace("- [ ]", "- [x]")}`
+                    }
+                },
+                delivery
+            );
+        await tick("d1");
+        await tick("d1");
+        await tick("d2");
+        const asked = mocks.dispatchRun.mock.calls.map(([input]) => input);
+        expect(asked.map((input) => input.dispatchKey)).toEqual([
+            "repo-1:d1:review",
+            "repo-1:d1:review",
+            "repo-1:d2:review"
+        ]);
+        expect(new Set(asked.map((input) => input.prompt)).size).toBe(1);
     });
 });

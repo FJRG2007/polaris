@@ -15,7 +15,7 @@ import { prisma, VISIBLE_USER } from "@polaris/db";
 import * as core from "@polaris/core";
 import { blockedBy } from "@/lib/blocks";
 import type { Prisma } from "@polaris/db";
-import { loadEnv } from "@polaris/config";
+import { like } from "@/lib/db-like";
 import * as access from "@/lib/tasks/access";
 import { spaceGrantees } from "@/lib/tasks/space-service";
 import { allowedBy } from "@/lib/privacy-service";
@@ -65,19 +65,8 @@ const PER_KIND = 6;
 /** "PLR-42" and "42" both mean a number, which is how people quote a task. */
 const REFERENCE_QUERY = /^([a-z]+)?-?(\d+)$/i;
 
-/**
- * A case-insensitive "contains", spelled the way the engine underneath wants it.
- *
- * Postgres has to be told; SQLite's LIKE already ignores case for ASCII and
- * rejects being told, and the container-free local setup runs on SQLite. Typing
- * "ana" and being shown nothing because the account is called "Ana" is the whole
- * reason this is not just `{ contains }`.
- */
-export function like(term: string) {
-    return loadEnv().POLARIS_DB_PROVIDER === "sqlite"
-        ? { contains: term }
-        : { contains: term, mode: "insensitive" as const };
-}
+/** Kept here as well: callers and their tests have always reached it through this module. */
+export { like };
 
 /**
  * Search everything one trigger offers.
@@ -237,13 +226,14 @@ function handle(username: string | null): string {
  *
  * A drop point's allowlist, a successor, somebody being given a server: all of
  * them are matched later by username or email, so the picker has to hand back
- * the identity and not the id. The reach is the one above plus the two ways the
- * friend search finds somebody: a friend, by part of their name or handle, and
- * anybody else by what the operator's discovery policy allows - by default their
- * whole username. Both of those pass the person's own "who can find me" and
- * every block, exactly as they do there (`people-search.ts`). Naming an account
- * in a field does not make it visible, and a picker that offered the whole
- * instance would be a user directory nobody agreed to publish.
+ * the identity and not the id. The reach is the one above plus the ways the
+ * friend search finds somebody: a friend, by part of their name or handle;
+ * anybody with a nickname the caller gave them, by part of it; and anybody
+ * else by what the operator's discovery policy allows - by default their whole
+ * username. All three pass the person's own "who can find me" and every
+ * block, exactly as they do there (`people-search.ts`). Naming an account in a
+ * field does not make it visible, and a picker that offered the whole instance
+ * would be a user directory nobody agreed to publish.
  *
  * @param actor - The caller, already past the permission check.
  * @param query - What has been typed. Empty offers the first names in reach.
@@ -261,14 +251,25 @@ export async function searchAccounts(
         actor,
         {
             colleagues: contains
-                ? { OR: [{ name: contains }, { email: contains }, { username: contains }] }
+                ? {
+                      OR: [
+                          { name: contains },
+                          { email: contains },
+                          { username: contains },
+                          {
+                              contactNamesReceived: {
+                                  some: { ownerId: actor.id, nickname: contains }
+                              }
+                          }
+                      ]
+                  }
                 : {},
             term,
             // An empty box offers friends: they are the people this account
             // already chose, and the reason somebody opens a field like this.
             others: (friends, policy) => {
                 if (!term) return friends.length > 0 ? { id: { in: friends } } : null;
-                const matches = search.matchingPeople(term, friends, policy);
+                const matches = search.matchingPeople(term, friends, policy, actor.id);
                 return matches.OR.length > 0 ? matches : null;
             }
         },
@@ -373,7 +374,9 @@ async function accountsInReach(
             found.filter((user) => colleagues.has(user.id))
         );
         users = found
-            .filter((user) => (colleagues.has(user.id) && !hidden.has(user.id)) || findable.has(user.id))
+            .filter(
+                (user) => (colleagues.has(user.id) && !hidden.has(user.id)) || findable.has(user.id)
+            )
             .slice(0, limit);
     }
 
@@ -414,11 +417,7 @@ async function reachablePeople(actor: access.TaskActor): Promise<string[]> {
             select: { userId: true }
         })
     ]);
-    return [
-        actor.id,
-        ...granted,
-        ...roster.map((row) => row.userId)
-    ];
+    return [actor.id, ...granted, ...roster.map((row) => row.userId)];
 }
 
 /** Teams are an organization's groups, so the roster is the boundary. */

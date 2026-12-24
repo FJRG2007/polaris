@@ -19,6 +19,12 @@ import type { LocalPath } from "@/lib/server-local-path";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { TerminalView, type TerminalTransport } from "./terminal-view";
 
+/** Bytes received and not yet drawn, past which the far end is asked to stop
+ *  sending and below which it is asked to go on. Wide apart, so a busy stream
+ *  is not a pause and a resume on every chunk. */
+const FLOW_HIGH = 512 * 1024;
+const FLOW_LOW = 64 * 1024;
+
 /** What to attach to: a container on a deploy target, a container on a
  *  Containers connection, a registered server - as the Polaris login, or as root
  *  where that server granted it - or the terminal a coding-agent session is
@@ -287,6 +293,18 @@ export function TerminalPanel({
                 sink.refit();
                 sendSize();
             };
+            // The viewer's half of the pacing (`viewerFlow` in
+            // terminal-sessions.mjs): the socket hands over everything as it
+            // arrives, and xterm queues what it has not drawn without a limit.
+            // Past the high mark the far end stops reading the shell until this
+            // is drawn down - what waits then waits in the pty, as it would in
+            // a desktop terminal, and what is typed is never behind a backlog.
+            let undrawn = 0;
+            let paused = false;
+            const flow = (state: "pause" | "resume"): void => {
+                paused = state === "pause";
+                if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ flow: state }));
+            };
             ws.onmessage = (event) => {
                 const frame = target.kind === "host" ? sessionFrame(event.data) : null;
                 if (frame) {
@@ -294,7 +312,13 @@ export function TerminalPanel({
                     callbacks.current.onSession?.(frame.id, frame.number);
                     return;
                 }
-                sink.write(event.data instanceof ArrayBuffer ? new Uint8Array(event.data) : (event.data as string));
+                const chunk = event.data instanceof ArrayBuffer ? new Uint8Array(event.data) : (event.data as string);
+                undrawn += chunk.length;
+                sink.write(chunk, () => {
+                    undrawn = Math.max(0, undrawn - chunk.length);
+                    if (paused && undrawn < FLOW_LOW) flow("resume");
+                });
+                if (!paused && undrawn > FLOW_HIGH) flow("pause");
             };
             // A session that ran and ended is just over. One that never opened is a
             // failure, and which of the two it is decides what there is to say: the
@@ -311,8 +335,12 @@ export function TerminalPanel({
             // handler has the code and reason, so this only avoids a silent gap.
             ws.onerror = () => !opened && !disposed && setStatus({ kind: "couldNotConnect" });
 
+            // As bytes: text frames are this panel's control messages, and
+            // pasting `{"flow":"pause"}` would otherwise have stopped the
+            // terminal it was pasted into.
+            const encoder = new TextEncoder();
             sink.input((data) => {
-                if (ws.readyState === WebSocket.OPEN) ws.send(data);
+                if (ws.readyState === WebSocket.OPEN) ws.send(encoder.encode(data));
             });
             undo.push(() => sink.input(null));
             // Every size change is told to the shell.

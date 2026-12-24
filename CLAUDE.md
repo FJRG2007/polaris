@@ -104,9 +104,14 @@ developer API's own hostname (`api-host-edge.ts`: above the host-less prefixes s
 they do not answer on it, which its one-host rule keeps from reaching any other
 name), 102 the desktop-gateway service's `/api/deploy/ws/desktop` (present only
 while that container is healthy, so desktop sessions fall back to the 100 below
-when it is not), 100 path prefixes with no host of their own (`/api/deploy/ws`, `/livekit`), 60 the tailnet app paths
+when it is not), 100 path prefixes with no host of their own (`/api/deploy/ws`, `/livekit`,
+the router app's `/inform` for an access point or switch it manages natively), 60 the tailnet app paths
 (`/.polaris-ts/<port>/` on the machine's ts.net name), 50 the dashboard's public hostnames and an
-installed app's own custom-domain routes, 10 the compose-label catch-all.
+installed app's own custom-domain routes, 20-45 a deployed app's routers (40 for
+a hostname, +5 under a path prefix, -20 for a wildcard, +1 for a path-scoped
+limit; 100 instead of 40 when pushed onto a server's edge) with each one's
+exposure deny router 8 above it (`exposure-deny.ts`, so at most 53 here and 113
+there), 10 the compose-label catch-all.
 
 One malformed file in Traefik's dynamic directory freezes the whole edge on its
 last good configuration, silently. Generated route files are rendered by a pure
@@ -143,6 +148,18 @@ trust a shared bridge's range: a public IPv6 visitor reaches a published port
 from that bridge's gateway and could forge any address, and so could every
 deployed app on `polaris-proxy`.
 
+**The `/inform` router's own IP allowlist is not enough**, for the same reason:
+a sibling container on `polaris-proxy` can also source from a private address.
+The dashboard is not on that network and cannot list its subnet, so "private
+minus my own bridges" is not enough either. `informSource()`
+(`lib/router/equipment/inform/source.ts`) takes the one hop the edge wrote
+(X-Forwarded-For equal to X-Real-Ip) and accepts it only inside the /24 of a host
+LAN address the mDNS responder published: Docker never allocates a network that
+overlaps a route the host has, so no container address can be in it. The
+dashboard's own subnets and the relay network are refused on top. Adopting a
+waiting device also needs the operator to confirm its MAC and address, and the
+server refuses if the entry's address changed since.
+
 ## The browser bundle never carries this machine's paths
 
 Webpack compiles a bare `import.meta.url` to the module's absolute `file://`
@@ -172,6 +189,97 @@ thousands. Never lay such a list out as buttons, chips or tabs: use `Select` fro
 `@polaris/ui`, which turns into a search from 12 options and draws at most 200
 rows. Query it with a `take`. A set with no sane upper bound needs a search on the
 server, because a picker only searches what it was sent.
+
+A picker whose options name a brand passes `searchable` and gives each option a
+sourced mark instead of a redrawn icon - see `docs/notes/brand-pickers.md`.
+
+## An add dialog refuses a repeat, not just its own save
+
+Every "add" screen that keeps a list - hosts, servers, router equipment,
+router sites, VPN servers, email senders, mail-server domains, NAS shares,
+network-filter devices, external analytics sites, notification destinations,
+task statuses, project and signed webhooks, and Drive limit overrides -
+shares one comparison instead of each writing its own:
+`listEntryKey`/`emailEntryKey`/`findListed` in `apps/web/src/lib/list-entry.ts`.
+An address compares with its scheme, host case, a trailing dot or slash and the
+scheme's default port ignored (`https://x/`, `x` and `http://x:80` are one
+entry); its path and query keep their case, since a webhook's token lives
+there. An email compares trimmed and lowercased.
+
+- **The dialog checks the list it already holds, as the value is typed**, and
+  keeps Add disabled on a match; `AlreadyListed`
+  (`apps/web/src/components/already-listed.tsx`) names the existing entry with
+  a "Show it" link that closes the dialog with focus on that entry's own row
+  (`listedRowId` plus `useRevealListed`), never back on the Add button.
+- **A list whose values the page never holds asks the server instead, while
+  typing.** Notification destinations and both kinds of webhooks store their
+  target encrypted, so the dialog has nothing local to compare against;
+  `useServerListed` (same file) asks once typing pauses (350 ms), keyed by the
+  typed value, and drops an answer that arrives for a value already changed.
+  A failed ask reads as "not listed", since the save checks again regardless.
+  A passkey's name asks the same way for a different reason: the passkeys
+  table reads a page at a time from the server, so the dialog never holds
+  every name to compare against either - `passkeyNameTakenAction`
+  (`passkey-actions.ts`) answers it with `findPasskeyNamed`
+  (`lib/passkey-directory.ts`), which narrows by the name's longest word
+  before comparing whole (`passkeyNameKey`), bounded by the same
+  `LISTED_SCAN_LIMIT`, rather than going through `listEntryKey`/`findListed`.
+  A Drive limit override asks the server for the same reason - the admin
+  table reads a page at a time, filtered by a search, so the dialog never
+  holds the full list either - but its scope and subject already form a
+  unique key, so `driveOverrideListedAction` (`drive/settings/limits-actions.ts`)
+  answers with a direct lookup (`findOverride`, `lib/drive/limits-service.ts`)
+  instead of a scan.
+- **The server checks again on save**, because the dialog's list can be stale,
+  and for notification destinations and both kinds of webhooks it is the only
+  place a repeat can be caught at all - their URL is stored encrypted, so the
+  page never holds it. A check the database cannot do itself (the value is
+  encrypted, or the comparison is loose) reads the newest `LISTED_SCAN_LIMIT`
+  (500) rows instead of every one. A passkey's name is checked again by the
+  registration ceremony itself (`assertPasskeyNameFree`, `packages/auth/src/auth.ts`).
+  A Drive limit override's add path (`saveOverride`'s `adding` option,
+  `lib/drive/limits-service.ts`) inserts instead of upserting, and leans on
+  the scope/subject unique index itself - a clash raises
+  `DriveLimitRefused("listed")` from the constraint (Prisma code `P2002`),
+  never a scan.
+- **Adding or renaming an external analytics site runs inside a transaction
+  under a per-owner `pg_advisory_xact_lock`** (`analytics-service.ts`), with
+  the hostname check inside that lock, so two requests racing at once cannot
+  both pass.
+- **A task status's name is checked the same way, for the same loose-comparison
+  reason.** `refuseTakenStatusName` (`lib/tasks/space-service.ts`) takes a
+  per-space `pg_advisory_xact_lock` inside the create/update transaction, then
+  reads every status in the space - never `LISTED_SCAN_LIMIT`, since a space
+  holds only a handful - and compares by `statusNameKey`
+  (`lib/tasks/status-name.ts`: trimmed, case-folded), the same key the dialog's
+  `findListed` call uses. Renaming a status to the name it already has is not a
+  clash with itself, and an existing pair of statuses that already shared a
+  name from before this check existed is left alone until one of them is
+  renamed.
+- A new add dialog with a list of its own reuses this pair instead of writing
+  another comparison; `findListed` takes the entry's own `keyOf`, so a list of
+  objects - not bare strings - still compares through the same key.
+
+## A password field fills itself in, one way
+
+A new password field's "Generate" button, what each context generates, and the
+Wi-Fi breach check on top - see `docs/notes/password-generate.md`.
+
+## The network never depends on Polaris
+
+Restarting, updating or losing Polaris must not take down the internet, the LAN
+or the Wi-Fi, not even for a moment.
+
+- **The router and the access points hold everything they need to run alone**:
+  addresses, DHCP, DNS, routes, line checks, Wi-Fi keys. Nothing a device needs to
+  get online may be answered only by a Polaris container.
+- **Boot and update code never writes to a router or an access point.** Only an
+  Apply somebody pressed does.
+- **An Apply leaves alone what would interrupt a connected device**, and where it
+  cannot, the confirmation says so before anything is sent. `vlan-filtering` is the
+  known one: MikroTik warns it can reset the switch chip and drop every Ethernet
+  port, so it is set only for a network with a port of its own
+  (`needsVlanFiltering` in `lib/router/equipment/networks.ts`).
 
 ## Agent session environment
 
@@ -318,7 +426,7 @@ unstyled in Electron and does not match the theme anywhere.
   standalone surface - another desktop window
   (`clients/desktop/src/renderer/*.html`), a kiosk, a future mobile web view -
   does not, and needs its own call to `listenForTitles` (or `<TitleTooltips
-  />` where Tailwind is loaded) before a `title` on it shows anything on
+/>` where Tailwind is loaded) before a `title` on it shows anything on
   hover.
 - No test greps for a missing one, the way `shell-scrolls-its-content.test.ts`
   does for the window-scroll rule: a surface that forgets this still works,
@@ -333,6 +441,15 @@ coming and makes the region jump once it does. `RowSkeletons`
 list of rows waiting on data; reach for it, or compose `Skeleton` from
 `@polaris/ui` directly, instead of a bare spinner - the chrome around the
 region still renders at once, only the data-shaped area gets the placeholder.
+A single picture's own equivalent is `ReservedImage`
+(`apps/web/src/components/reserved-image.tsx`): it reserves the picture's own
+aspect ratio once a size is known (the caller's box otherwise), pulses while it
+loads, and leaves the frame in place with its exported `ImageFailedMark`
+instead of the browser's broken-image icon when it cannot be fetched - used by
+chat's link cards and meeting attachments. `KeepableImage`
+(`chat/message-list.tsx`) keeps its own `<img>`, since it also drives a
+pending-send overlay and a local-copy swap, but imports the same
+`ImageFailedMark` so a sent picture that failed to load reads the same way.
 
 - A spinner next to a label (a button, a status line) is unaffected - this
   only refuses a loading branch that is a box holding a spinner and nothing
@@ -346,6 +463,26 @@ region still renders at once, only the data-shaped area gets the placeholder.
   renders outside the shell) and fails on the first lone spinner it finds - a
   new app added under `dashboard/apps/` is covered the moment it exists, no
   separate opt-in needed.
+
+## A button row wraps, never spills
+
+An end-aligned row of buttons (`flex justify-end gap-*`) or a spread footer
+that holds buttons without `flex-wrap` keeps every button on one line: at a
+narrow width, a larger text size, zoom or a longer translation the buttons run
+past the dialog's edge and under whatever sits beside them. The share dialog's
+Cancel/Share row and its Copy link/History group did exactly that, and the
+group's own `min-w-0` let it shrink below its buttons' width on top of it
+(`docs/bugs/dashboard/BUG-0380-dialog-footer-buttons-spill.md`).
+
+- **Every row of buttons wraps.** An end-aligned row whose first child is a
+  button, or a spread footer ruled off with `border-t` that opens with a
+  button, a button group or a labeled switch, gets `flex-wrap`. A group of
+  buttons inside such a row does not also get `min-w-0` - that lets it shrink
+  under its own content instead of wrapping the row.
+- `dashboard/apps/web/test/design/action-rows-wrap.test.ts` scans every app
+  and package for a row or footer matching that shape without `flex-wrap`,
+  and fails on the first one it finds - a new dialog footer is covered the
+  moment it exists, no separate opt-in needed.
 
 ## Minecraft events
 
@@ -375,10 +512,23 @@ modded content never sets back, kicks or freezes a player.
   `roomClosed()` (`chat/call-diagnosis.ts`); only a real loss may say "lost the
   call server". A notice that blames the server for something this page did is
   the bug, however the timing looks next to an update.
-- **Anything a long-lived tab calls on a timer is a route, never a server
-  action** - an update renames every action under an open tab. The seat
-  heartbeat (`chat/call-seat.ts`) is the model, and a 410 from it re-seats the
-  tab instead of giving up.
+- **Anything a long-lived tab calls, on a timer or on a press, is a route,
+  never a server action** - an update renames every action under an open tab,
+  so a server-action call from a page open since before it fails, and keeps
+  failing after "Try again" too, since the id it asks for no longer exists.
+  The seat heartbeat (`chat/call-seat.ts`) is the model, and the account
+  switcher (`lib/device-account-requests.ts`, routed through
+  `api/account/device-accounts/[op]`) followed it for the same reason. A seat
+  found `gone` is asked for back (`takeSeatBack`) before the call ends; only
+  the server's refusal (410) of that retry ends it - no answer, a 502, or the
+  seat route's own 503 while the call server or the database is away is left
+  to the next heartbeat, and somebody who hangs up mid-retry is not put back.
+- **An `EventSource` that gives up does not reconnect itself** - it closes for
+  good on a non-stream answer, such as the edge's 502 during a roll-over, and a
+  tab with a dead stream never hears the roster move, a call end, or its own
+  seat being taken. Follow a long-lived stream through `followCallStream`
+  (`chat/call-stream.ts`), which reopens it on a backoff until the caller says
+  the call is over, rather than a bare `new EventSource`.
 
 ## A service billed per request
 
@@ -423,6 +573,18 @@ own daily screen, its own access decision and real weight. Settings only, a
 capability that produces another app's object, or something Polar answers is not
 an app - the doc's table says where each goes.
 
+## An app brings everything through its manifest
+
+Creating or changing an app under `dashboard/apps/*`: follow
+`docs/building-apps.md` (the `polaris-app` skill points at it). Every surface -
+permissions, automations, MCP tools, API routes, launcher, chat, settings,
+widgets, export sections, words in en-US and es-ES - is a required key in the
+app's `polaris.catalog`, empty when unused; the bundler fails on a missing one.
+Core (`apps/web/src`, `packages/*` except `app-host`) never names an optional
+app: `test/build/app-boundaries.test.ts` fails on its id, route prefix,
+permission or i18n namespace. Move the thing into the manifest; never grow the
+allowlist.
+
 ## Every app is a permission
 
 Who may open an app is managed in one place: roles, group policies and one
@@ -447,7 +609,7 @@ it off did nothing.
   grants nothing: whoever holds the permission and has no row gets the app's
   defaults, and its screen offers the row only for people who hold it.
 - A new permission is also listed in every table typed over `Permission` (API
-  key scopes, MCP categories, the minors presets) and labelled in both locales.
+  key scopes, MCP categories, the minors presets) and labeled in both locales.
 - `apps/web/test/access/app-route-guards.test.ts` fails for an app closed per
   person whose permission is missing or never read.
 - A surface outside the dashboard (the browser extension, desktop, TV) offers
@@ -455,24 +617,19 @@ it off did nothing.
 
 ## The desktop app
 
-Each of these cost a release to find, and none shows up in the browser, where
-the same dashboard runs fine.
+Electron-specific performance pitfalls (process bursts, GPU compositing, shortcut syncing, zip inflation, IPC blocking, release tagging) - see `docs/notes/desktop-app.md`.
 
-- **Nothing on a timer may start a process.** The game check ran `tasklist`
-  every 15 s: 1.2-1.5 s of processor and ~3 s of wall time a run, for as long as
-  the app was open, and the window stuttered with it. Windows now asks one
-  PowerShell that stays open (`WindowsLister` in `clients/desktop/src/main/game-detect.ts`).
-- **No `ipcRenderer.sendSync`, and preloads stay small.** A preload runs before
-  every load of the dashboard; the full zod build made it ~1 MB. Preloads and the
-  schemas they import use `zod/mini`. `clients/desktop/test/build/page-weight.test.ts`
-  fails on a preload over its ceiling or any `sendSync` in `src`.
-- **Never listen on a network address.** Binding `0.0.0.0` or joining a
-  multicast group is what raises Windows' "allow on private/public networks"
-  prompt, again for every binary and install path. TV discovery asks with mDNS
-  QU queries from a port the system picks (`clients/desktop/src/main/tv-mdns.ts`); the
-  only listener left is the VPN helper on loopback.
-- **A release is the pushed `desktop-v<version>` tag**, after the version bump
-  is on main. Without the tag nobody gets the change.
+**The Desktop workflow (`.github/workflows/desktop.yml`) starts for every
+dashboard file the app is built from**, not only the directories someone
+remembered to list - a dashboard package the app compiles once changed
+without starting this check, and main stayed broken for everyone else's
+change. `clients/desktop/test/build/workflow-paths.test.ts` asks `tsc
+--listFilesOnly` for the compiler's own file list and fails, naming the
+missing path, when one of those files is not covered by the workflow's
+`push`/`pull_request` path filters (read with
+`.github/scripts/workflow-triggers.mjs`, GitHub's own glob rules). Add a new
+dashboard source the desktop build reaches by letting this test name the path
+to add, not by guessing the filter by hand.
 
 ## Code sessions
 
@@ -485,42 +642,71 @@ idle sessions first (`makeRoom` in `apps/web/src/lib/agents/session-queue.ts`),
 and a session that still has to wait says why, where it stands, and offers
 Cancel.
 
+A session `makeRoom` stops this way is marked `retiredAt`, never a plain
+`stopped` - the one state a person's own Stop also lands on. The distinction
+matters because a session somebody stopped never starts again on its own: a
+webhook, a schedule, another session, or a tool call from Polar's chat all
+refuse a message into it (`deliverIntoSession` in `session-deliver.ts`,
+`DeliveryRefusal: "stopped"`), and only the person sending from a Polaris
+screen can revive it. A session Polaris retired to free a slot has no such
+person behind its stop, so the same automatic delivery is allowed to start it
+again - `retiredAt` is cleared the moment it does (`reopenSessionRecord`).
+
 ## Polar's two account-level locks
 
-Account > Security carries two switches an owner turns on for themselves, and
-every door onto Polar or a passkey has to honor both - the first commit missed
-a couple of those doors, and review had to close them after.
+Account > Security carries two switches an owner turns on for themselves -
+Lockdown mode and advanced protection (now the top level of the account's
+"New sign-ins" rule) - and every door onto Polar or a passkey, and every
+passkey-floor operation, has to honor both. See
+`docs/notes/polar-account-locks.md`.
 
-- **Lockdown mode** (`polarLockdown` on `UserSecurity`) means nothing that
-  reaches outside the account runs: no web search, no reading a page, no
-  connector, no command on a server, nothing sent (mail, chat, a share link),
-  no steering or starting an agent session, none of an installed app's own
-  tools. A tool stays in only when `withheldUnderLockdown`
-  (`apps/web/src/lib/polar/lockdown.ts`) says so - a short allowlist of writes
-  that stay inside the account (notes, tasks, alarms, session labels).
-  **`polarLockdownOn` has to be checked at every entry into Polar's tools, not
-  only the chat route**: the chat route itself
-  (`app/api/polar/chat/route.ts`), a room's `@mention` and its approved call
-  (`lib/chat/polar-calls.ts`, through `lockdownSwitches`), and an agent
-  session's own web calls (`app/api/agents/sessions/[id]/web/route.ts`, keyed
-  off the session's starter, not the caller) each ask on their own, because
-  each is its own path into the account.
-- **Advanced protection** (`advancedProtectionAt` on `UserSecurity`) means
-  every session has to have opened with a passkey or a security key once it is
-  on: `advancedProtectionOwesKey` folds into `owesKeySignIn`
-  (`packages/auth/src/auth.ts`) ahead of the instance-wide policy, and an
-  emailed sign-in link is refused outright (`emailLinkSignInAllowed`). It also
-  keeps a floor of `ADVANCED_PROTECTION_MIN_PASSKEYS` (2) passkeys, and
-  **leaving it needs a session already opened with a passkey**, not just the
-  dialog's own proof - proof only shows who is at the keyboard, not what
-  unlocked this session.
-- **Removing a passkey under that floor is one atomic step**,
-  `removePasskeyAboveFloor` (`packages/auth/src/security.ts`, a `Serializable`
-  transaction), never a count-then-delete: two removals racing over the last
-  spare would otherwise both see one and both succeed. Both doors that can
-  delete a passkey - the account page's own action and better-auth's
-  `/passkey/delete-passkey` (`refuseProtectedEndpoint` in `auth.ts`) - call it,
-  so neither can be used to go around the other's floor.
+## Session limits and the new-device rule
+
+How many sessions an account may hold, how many devices may be in use at once,
+and what a sign-in from a device the account has never used has to do - set on
+Admin > Security (the instance), an organization's own Settings, and Account >
+Access (the account), and stacked. The rules themselves are pure and live in
+`@polaris/core` (`session-limits.ts`); the dashboard reads the three layers and
+holds a session to them in `apps/web/src/lib/session-limits.ts` and
+`lib/session-guard.ts`.
+
+- **A layer can only tighten, never loosen, what the layer above it chose.**
+  Stacking (`stackSessionLimits`) takes the smallest signed-in and in-use cap
+  any layer set, the longest "still in use" window, and the strictest
+  new-device rule (`off` < `notify` < `second-step` < `passkey` < `block`);
+  what to do over the signed-in cap (ask, or end the oldest) is not a
+  restriction either way, so the most specific layer that chose wins instead.
+  An organization's own screen and the account's own screen both refuse a save
+  that would read as looser than what is inherited
+  (`looserThanInherited`/`lowersSessionLimits`).
+- **Nothing set anywhere is exactly the behavior before any of this
+  existed**: every field defaults to null/"no limit", `NO_SESSION_LIMITS` is a
+  no-op, and a seat check costs no query at all until an administrator, an
+  organization owner, or the account itself opens one of the three screens.
+- **An instance administrator answers only to the instance and to their own
+  account, never to an organization's layer** (`sessionLimitLayersFor`) - an
+  organization they belong to cannot lock the person who runs the deployment
+  out of it, so their organization layers are not even read.
+- **The new-device rule never strands a sign-in with no way through**
+  (`newDeviceAction` in `@polaris/core`): a step nobody can answer (no passkey
+  for the `passkey` rule, no way to deliver a code for `second-step`) degrades
+  to the next weaker one that can be, and `block` only ever refuses outright
+  when the rule came from above the account, no other live session exists to
+  approve it, and the account is not an instance administrator - otherwise it
+  falls back to `passkey`/a second step. A read that fails (a corrupted layer,
+  a database hiccup) is treated as "no rule", not a lockout.
+- **Counting signed-in seats and in-use devices is a race**, so
+  `signedInSeat` takes a per-account `pg_advisory_xact_lock` before counting
+  and ending the excess, and `sessionsToEnd`/`devicesToPause` break ties by id
+  so two requests racing for the same sign-in agree on which sessions they end
+  or pause rather than each taking a different one. A device over the in-use
+  cap is not "in use" again until it explicitly takes a seat back
+  (`/oauth/devices-in-use`) - its session stays signed in throughout.
+- A session held by either cap or by the new-device rule is sent to
+  `/oauth/session-limit` or `/oauth/devices-in-use`
+  (`apps/web/src/lib/session-seat-gate.ts`); both screens re-ask the guard
+  itself before rendering, so a session the guard would hold for any other
+  reason (a lock, a pending approval) is never shown one of these instead.
 
 ## A passkey or key sign-in only proves itself once
 

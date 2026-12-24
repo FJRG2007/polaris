@@ -17,6 +17,20 @@ import { rm } from "node:fs/promises";
 import { Readable } from "node:stream";
 import { createGzip } from "node:zlib";
 import { buildSelector } from "../schemas";
+import {
+    snapshotChunks,
+    type SnapshotClient,
+    type SnapshotModel,
+    type SnapshotStats
+} from "./polaris-snapshot";
+import {
+    locateWorker,
+    runSnapshotThread,
+    SnapshotThreadUnavailable,
+    threadUrl,
+    type SnapshotResult,
+    type WorkerFiles
+} from "./polaris-snapshot-run";
 import { createWriteStream } from "node:fs";
 import { prisma, Prisma } from "@polaris/db";
 import { pipeline } from "node:stream/promises";
@@ -34,6 +48,7 @@ import {
     stamp,
     type BackupSource,
     type DiscoveredTarget,
+    type ProduceHooks,
     type SourceResource,
     type StagedArtifact
 } from "./types";
@@ -115,7 +130,7 @@ function isEngine(value: unknown): value is Engine {
 /**
  * Polaris' own database.
  *
- * A gzipped JSON snapshot of every table read through Prisma, which needs no
+ * A gzipped JSON snapshot of every table read through Prisma, a page at a time, which needs no
  * external tool and works the same on Postgres and on the SQLite dev database.
  * BigInt columns are tagged so they round-trip; Bytes keep Prisma's Buffer JSON
  * shape.
@@ -139,34 +154,85 @@ export const polarisDatabaseSource: BackupSource = {
         return "Polaris database";
     },
 
-    async produce(): Promise<StagedArtifact> {
+    async produce(_resource, hooks): Promise<StagedArtifact> {
         const dir = await stageDir();
         const at = new Date();
         const fileName = `polaris-${stamp(at)}.json.gz`;
         const target = join(dir, fileName);
 
-        const client = prisma as unknown as Record<
-            string,
-            { findMany?: (args?: unknown) => Promise<unknown[]> }
-        >;
-        const tables: Record<string, unknown[]> = {};
-        for (const model of Prisma.dmmf.datamodel.models) {
-            const key = model.name.charAt(0).toLowerCase() + model.name.slice(1);
-            const delegate = client[key];
-            if (delegate?.findMany) tables[model.name] = await delegate.findMany();
-        }
-        const payload = JSON.stringify(
-            { format: "polaris-backup", version: 1, createdAt: at.toISOString(), tables },
-            (_key, value) => (typeof value === "bigint" ? `__bigint__${value.toString()}` : value)
-        );
-        await pipeline(Readable.from([payload]), createGzip(), createWriteStream(target));
+        // The reading, the JSON and the compression are most of a core for the
+        // minutes a large database takes, so they run on a thread of their own
+        // and the dashboard keeps answering. Without the thread's file (a
+        // checkout, an older image) the same copy runs here, as it did before.
+        const files = locateWorker();
+        const written = files
+            ? await snapshotOnThread(files, target, at, hooks)
+            : await snapshotHere(target, at, hooks);
         return stagedFrom(dir, target, fileName, {
             format: "polaris-backup",
             version: 1,
-            models: Object.keys(tables).length
+            models: written.models,
+            rows: written.rows
         });
     }
 };
+
+/** The copy on its own thread, or here when the thread could not start it. */
+async function snapshotOnThread(
+    files: WorkerFiles,
+    target: string,
+    at: Date,
+    hooks: ProduceHooks | undefined
+): Promise<SnapshotResult> {
+    try {
+        return await runSnapshotThread(
+            files,
+            { url: threadUrl(process.env.POLARIS_DATABASE_URL), target, at },
+            (bytes) => hooks?.onBytes(bytes)
+        );
+    } catch (error) {
+        if (!(error instanceof SnapshotThreadUnavailable)) throw error;
+        console.warn(
+            `polaris: the backup thread could not start (${error.message}); copying the database on the server's thread`
+        );
+        return snapshotHere(target, at, hooks, false);
+    }
+}
+
+/** The copy on the server's own thread: the fallback when there is no worker file. */
+async function snapshotHere(
+    target: string,
+    at: Date,
+    hooks: ProduceHooks | undefined,
+    warn = true
+): Promise<SnapshotResult> {
+    if (warn)
+        console.warn(
+            "polaris: the backup thread is not installed; copying the database on the server's thread"
+        );
+    const stats: SnapshotStats = { models: 0, rows: 0 };
+    const file = createWriteStream(target);
+    const timer = setInterval(() => hooks?.onBytes(file.bytesWritten), 1_000);
+    try {
+        // Written a page at a time through gzip into the file: the database is
+        // far larger than a string can be, and than the process should hold.
+        await pipeline(
+            Readable.from(
+                snapshotChunks(
+                    prisma as unknown as SnapshotClient,
+                    Prisma.dmmf.datamodel.models as unknown as SnapshotModel[],
+                    at,
+                    stats
+                )
+            ),
+            createGzip(),
+            file
+        );
+    } finally {
+        clearInterval(timer);
+    }
+    return { bytes: file.bytesWritten, rows: stats.rows, models: stats.models };
+}
 
 /** A database Polaris runs for one of your services. */
 export const managedDatabaseSource: BackupSource = {

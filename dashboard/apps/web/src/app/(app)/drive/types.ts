@@ -10,6 +10,13 @@ import type { StorageProviderKind } from "@polaris/core";
  * rules, editing or removing the connection itself - has nothing to attach to, so
  * it is not offered rather than offered and then failing.
  */
+/**
+ * The account's end-to-end encrypted Drive, as a location of the explorer.
+ * Its paths are chains of folder ids, never names: the names are sealed and
+ * only this browser opens them.
+ */
+export const ENCRYPTED_SOURCE = "encrypted:drive";
+
 export function isSavedConnection(connectionId: string): boolean {
     return !connectionId.includes(":");
 }

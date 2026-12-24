@@ -11,7 +11,11 @@
  */
 
 import { useState, type FormEvent } from "react";
-import { SECURITY_QUESTION_COUNT, SECURITY_QUESTION_SUGGESTIONS, securityQuestionsSchema } from "@polaris/core";
+import {
+    SECURITY_QUESTION_COUNT,
+    SECURITY_QUESTION_SUGGESTIONS,
+    securityQuestionsSchema
+} from "@polaris/core";
 import {
     Button,
     cn,
@@ -38,7 +42,10 @@ const CUSTOM = "__custom__";
  *  wording, which is what is stored and what a stored question is matched by. */
 function suggestionOptions(t: NamespaceTranslator<"accountSecurity">) {
     return [
-        ...SECURITY_QUESTION_SUGGESTIONS.map((question) => ({ value: question, label: questionLabel(t, question) })),
+        ...SECURITY_QUESTION_SUGGESTIONS.map((question) => ({
+            value: question,
+            label: questionLabel(t, question)
+        })),
         { value: CUSTOM, label: t("questions.writeOwn") }
     ];
 }
@@ -78,13 +85,18 @@ export function SecurityQuestionsDialog({
     const [error, setError] = useState<string | null>(null);
 
     function update(index: number, patch: Partial<Entry>) {
-        setEntries((prev) => prev.map((entry, position) => (position === index ? { ...entry, ...patch } : entry)));
+        setEntries((prev) =>
+            prev.map((entry, position) => (position === index ? { ...entry, ...patch } : entry))
+        );
     }
 
     async function onSubmit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
         const password = String(new FormData(event.currentTarget).get("password") ?? "");
-        const answers = entries.map((entry) => ({ question: entry.question, answer: entry.answer }));
+        const answers = entries.map((entry) => ({
+            question: entry.question,
+            answer: entry.answer
+        }));
         const parsed = securityQuestionsSchema.safeParse({ answers });
         if (!parsed.success) {
             const issue = parsed.error.issues[0]?.message;
@@ -123,7 +135,9 @@ export function SecurityQuestionsDialog({
             <DialogContent className="max-w-lg">
                 <DialogHeader>
                     <DialogTitle>{t("view.questions.title")}</DialogTitle>
-                    <DialogDescription>{t("questions.description", { count: SECURITY_QUESTION_COUNT })}</DialogDescription>
+                    <DialogDescription>
+                        {t("questions.description", { count: SECURITY_QUESTION_COUNT })}
+                    </DialogDescription>
                 </DialogHeader>
                 <form onSubmit={onSubmit} className="flex flex-col gap-4">
                     {entries.map((entry, index) => (
@@ -144,7 +158,9 @@ export function SecurityQuestionsDialog({
                                     value={entry.question}
                                     placeholder={t("questions.yourQuestion")}
                                     autoComplete="off"
-                                    onChange={(event) => update(index, { question: event.target.value })}
+                                    onChange={(event) =>
+                                        update(index, { question: event.target.value })
+                                    }
                                 />
                             ) : null}
                             <Input
@@ -158,16 +174,24 @@ export function SecurityQuestionsDialog({
                     ))}
                     <label className={cn(settingType.body, "flex flex-col gap-1")}>
                         {t("dialog.accountPassword")}
-                        <Input name="password" type="password" required autoComplete="current-password" />
+                        <Input
+                            name="password"
+                            type="password"
+                            required
+                            autoComplete="current-password"
+                        />
                     </label>
                     <Feedback error={error} />
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
                             {tc("actions.cancel")}
                         </Button>
                         <Button type="submit" disabled={busy}>
                             {busy ? (
-                                <SlowSubmitLabel busyLabel={tc("actions.saving")} protecting={protecting} />
+                                <SlowSubmitLabel
+                                    busyLabel={tc("actions.saving")}
+                                    protecting={protecting}
+                                />
                             ) : (
                                 t("questions.save")
                             )}
@@ -198,7 +222,9 @@ export function ClearQuestionsDialog({
         setError(null);
         const password = String(new FormData(event.currentTarget).get("password") ?? "");
         setProtecting(false);
-        const result = await clearSecurityQuestionsAction(await passwordToSend(password, () => setProtecting(true)));
+        const result = await clearSecurityQuestionsAction(
+            await passwordToSend(password, () => setProtecting(true))
+        );
         setBusy(false);
         if (result.error) {
             setError(result.error);
@@ -217,16 +243,24 @@ export function ClearQuestionsDialog({
                 <form onSubmit={onSubmit} className="flex flex-col gap-3">
                     <label className={cn(settingType.body, "flex flex-col gap-1")}>
                         {t("dialog.accountPassword")}
-                        <Input name="password" type="password" required autoComplete="current-password" />
+                        <Input
+                            name="password"
+                            type="password"
+                            required
+                            autoComplete="current-password"
+                        />
                     </label>
                     <Feedback error={error} />
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
                             {tc("actions.cancel")}
                         </Button>
                         <Button type="submit" variant="danger" disabled={busy}>
                             {busy ? (
-                                <SlowSubmitLabel busyLabel={t("dialog.removing")} protecting={protecting} />
+                                <SlowSubmitLabel
+                                    busyLabel={t("dialog.removing")}
+                                    protecting={protecting}
+                                />
                             ) : (
                                 t("passkeys.remove")
                             )}

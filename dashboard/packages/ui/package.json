@@ -159,6 +159,10 @@
             "types": "./src/downloads/account/model-marks.tsx",
             "import": "./src/downloads/account/model-marks.tsx"
         },
+        "./account-downloads/service-marks": {
+            "types": "./src/downloads/account/service-marks.tsx",
+            "import": "./src/downloads/account/service-marks.tsx"
+        },
         "./account-downloads/brand-icons": {
             "types": "./src/downloads/account/brand-icons.tsx",
             "import": "./src/downloads/account/brand-icons.tsx"

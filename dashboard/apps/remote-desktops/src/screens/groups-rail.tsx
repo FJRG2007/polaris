@@ -115,7 +115,7 @@ export function GroupsRail({ list, selected, manager, onSelect, onCreate, onRena
                             {extra.group.parentId ? null : <DropdownMenuItem onSelect={() => onCreate(extra.group)}>{t("groups.newInside")}</DropdownMenuItem>}
                             <DropdownMenuItem onSelect={() => onRename(extra.group)}>{t("groups.rename")}</DropdownMenuItem>
                             {extra.group.parentId ? null : <DropdownMenuItem onSelect={() => onTransfer(extra.group)}>{t("actions.transfer")}</DropdownMenuItem>}
-                            <DropdownMenuItem onSelect={() => onDelete(extra.group)}>{t("groups.delete")}</DropdownMenuItem>
+                            <DropdownMenuItem variant="danger" onSelect={() => onDelete(extra.group)}>{t("groups.delete")}</DropdownMenuItem>
                         </DropdownMenuContent>
                     </DropdownMenu>
                 ) : null}

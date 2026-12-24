@@ -344,6 +344,7 @@
         "agentBudgetNone": "Polar will use no agents"
     },
     "picker": {
+        "tryUnavailable": "This provider has no key you can test here.",
         "automatic": "Automatic",
         "automaticHint": "Picks a fast or a reasoning model for each message",
         "answeredBy": "Answered by {model}",
@@ -371,7 +372,9 @@
         "moveDown": "Move {name} down",
         "zenFree": "Free, no account (OpenCode Zen)",
         "zenFreeNote": "These free models may keep your prompts to improve the model.",
-        "bedrockListUnreadable": "This key cannot list its models, so this list may include some your account cannot call. Allow bedrock:ListFoundationModels and bedrock:ListInferenceProfiles for it."
+        "bedrockListUnreadable": "This key cannot list its models, so this list may include some your account cannot call. Allow bedrock:ListFoundationModels and bedrock:ListInferenceProfiles for it.",
+        "onlyProvider": "Only {name}",
+        "showAll": "Show all"
     },
     "intelligence": {
         "fast": "Fast",
@@ -407,7 +410,69 @@
         "serverCwd": "In {cwd}",
         "serverCommand": "The command",
         "serverAlways": "Always in this chat",
-        "serverAlwaysHint": "Run commands on {server} without asking, until this chat ends"
+        "serverAlwaysHint": "Run commands on {server} without asking, until this chat ends",
+        "siteReadAsk": "Polar wants to read {site}.",
+        "optionYes": "Yes",
+        "optionAlwaysSite": "Yes, and don't ask again for {site}",
+        "optionAlwaysSubdomains": "Yes, and don't ask again for {site} and its subdomains",
+        "optionNo": "No",
+        "optionsHint": "Press 1-{count} to answer",
+        "acceptedAlways": "Approved - won't ask again for {site}",
+        "acceptedAlwaysSubdomains": "Approved - won't ask again for {site} and its subdomains",
+        "failedAfter": "Approved, but it failed: {reason}",
+        "batchQuestion": "{count, plural, one {Allow reading this site?} other {Allow reading these # sites?}}",
+        "batchAll": "Allow all",
+        "batchAlways": "Always for these sites",
+        "batchDeny": "Deny all"
+    },
+    "permissionMode": {
+        "label": "Permission mode",
+        "switch": "Change permission mode (Shift+Tab)",
+        "modes": {
+            "ask": "Ask",
+            "auto": "Auto",
+            "bypass": "Bypass"
+        },
+        "hints": {
+            "ask": "Asks before every change and each new site.",
+            "auto": "Asks only before risky steps: changes, sending, buying, commands and new sites in your browser.",
+            "bypass": "Never asks. Polar acts as you without checking first."
+        },
+        "capped": "Your administrator allows up to {mode}.",
+        "bypassTitle": "Turn off every question?",
+        "bypassBody": "Polar will send, change, delete and run commands as you without asking first. Sites you blocked stay blocked. Switch back any time with Shift+Tab.",
+        "bypassConfirm": "Turn on Bypass",
+        "cancel": "Cancel",
+        "failed": "Couldn't change the mode. Try again.",
+        "settingsTitle": "How much Polar does without asking",
+        "categoriesTitle": "Always allow",
+        "categoriesHint": "These run without asking in Ask and Auto.",
+        "categories": {
+            "read_web": "Read web pages",
+            "open_browser": "Open and read sites in your browser",
+            "file_read": "Read files",
+            "file_write": "Change files",
+            "run_commands": "Run commands on servers",
+            "send_messages": "Send messages and mail"
+        },
+        "sitesTitle": "Sites",
+        "sitesHint": "Trusted sites run without asking; blocked ones are refused. A block always wins.",
+        "sitesEmpty": "No site yet. Pick \"don't ask again\" on a question, or add one here.",
+        "sitePlaceholder": "example.com or *.example.com",
+        "siteAllow": "Trust",
+        "siteDeny": "Block",
+        "siteInvalid": "Type a site like example.com, or *.example.com for it and its subdomains.",
+        "siteLimit": "You have as many sites as Polar keeps. Remove one first.",
+        "trusted": "Trusted",
+        "blocked": "Blocked",
+        "withSubdomains": "{site} and its subdomains",
+        "remove": "Remove",
+        "removeLabel": "Remove the rule for {site}",
+        "saveFailed": "Couldn't save that. Try again.",
+        "trustCapped": "Your administrator's limit turns these off: Polar asks for them as the mode says.",
+        "loadFailed": "Couldn't load your permissions.",
+        "retry": "Try again",
+        "trustedRead": "Trusted for reading"
     },
     "page": {
         "title": "Polar"
@@ -2060,12 +2125,14 @@
         "search": "Search sessions",
         "deleteTitle": "Remove from history",
         "deleteQuestion": "\"{title}\" leaves this list. The session itself is kept.",
-        "deleteLive": "Stop it to delete",
+        "deleteLive": "Stop and delete",
+        "deleteLiveQuestion": "\"{title}\" is still running. It stops and leaves this list; its work is kept.",
         "deleteFailed": "Couldn't remove the session. Try again.",
         "select": "Select session",
         "bulkDeleteTitle": "Remove {count, plural, one {# session} other {# sessions}} from history?",
         "bulkDeleteQuestion": "{count, plural, one {# session leaves} other {# sessions leave}} this list. The sessions themselves are kept.",
-        "bulkDeleteKeepsLive": "{count, plural, one {# still running stays} other {# still running stay}}.",
+        "bulkDeleteStopsLive": "The ones still running are stopped first; their work is kept.",
+        "bulkDeleteKeepsLive": "{count, plural, one {# still running stays: only someone who can manage sessions can stop it} other {# still running stay: only someone who can manage sessions can stop them}}.",
         "where": "Where the agent works",
         "workspaceHint": "An empty workspace",
         "searchRepos": "Search repositories",
@@ -2569,31 +2636,10 @@
                 "removeBody": "It stops being offered for new keys.",
                 "removeKeys": "{count, plural, one {# stored key belongs to it and stops working until the provider is added back.} other {# stored keys belong to it and stop working until the provider is added back.}}",
                 "keys": "{count, plural, one {# key} other {# keys}}",
-                "dialog": {
-                    "title": "Add a provider",
-                    "intro": "Keys for it are added like any other, and runs and Polar call it at this address.",
-                    "name": "Name",
-                    "baseUrl": "Base URL",
-                    "wire": "API format",
-                    "wireOpenai": "OpenAI-compatible",
-                    "wireAnthropic": "Anthropic-compatible",
-                    "envVar": "Key variable",
-                    "defaultModel": "Default model",
-                    "probe": "Key check URL",
-                    "docsUrl": "Docs URL",
-                    "optional": "(optional)",
-                    "save": "Add provider",
-                    "cancel": "Cancel"
-                },
                 "errors": {
                     "taken": "A provider with this name already exists.",
                     "envTaken": "Another provider already reads this variable.",
                     "invalid": "Check this value.",
-                    "name": "Use 2 to 60 characters.",
-                    "publicHttps": "Use a public https:// address.",
-                    "envVar": "Use capitals, digits and _, starting with a letter.",
-                    "envVarReserved": "This variable is reserved by Polaris.",
-                    "model": "Use the model id, with no spaces.",
                     "failed": "Could not save it. Try again."
                 }
             }
@@ -2764,6 +2810,7 @@
             "busy": "Model busy",
             "down": "Provider down",
             "model": "Model unavailable",
+            "signin": "Sign-in expired",
             "other": "Failed"
         },
         "admin": {
@@ -2950,6 +2997,27 @@
             "no_signal": "No signal"
         }
     },
+    "sourceProblems": {
+        "line": "{source}: {reason}",
+        "accountLine": "{account}: {reason}",
+        "reconnect": "Reconnect",
+        "sources": {
+            "chatgpt-plan": "ChatGPT plan",
+            "claude-subscription": "Claude subscription",
+            "provider-keys": "Your provider keys",
+            "agent-models": "Coding tools"
+        },
+        "reasons": {
+            "signed-out": "not signed in",
+            "expired": "sign-in expired",
+            "unreachable": "could not be reached",
+            "failed": "models could not be read"
+        }
+    },
+    "chatgptPlan": {
+        "label": "ChatGPT (your plan)",
+        "note": "Runs on your ChatGPT plan, the sign-in Codex uses."
+    },
     "claudeSubscription": {
         "label": "Claude (your subscription)",
         "note": "Anthropic does not officially support using your subscription in other apps.",
@@ -3059,10 +3127,10 @@
                     "ports": "This server has no port left for another llama.cpp model."
                 }
             },
-            "nav": "Local models",
-            "title": "Local models",
-            "intro": "The open models on this deployment's own servers. See what is loaded and how fast it answers, and choose a preset of yours for each model.",
-            "introAdmin": "Run open models on your own servers, as LM Studio does on one computer: find them on Hugging Face, see whether each size fits, download, load and tune them. Everything stays on your servers.",
+            "nav": "Installed models",
+            "title": "Installed models",
+            "intro": "The open models installed on this deployment's own servers. See what is loaded and how fast it answers, and choose a preset of yours for each model.",
+            "introAdmin": "The open models installed on your own servers: load, unload and tune them, follow their downloads and set up the model server. Find new ones in the Model marketplace.",
             "unread": "The local models could not be read. Try again in a moment.",
             "noServers": "No models on your servers yet",
             "noServersHint": "Your administrators decide which servers run models. Once one does, its models show here.",
@@ -3072,10 +3140,10 @@
             "notAnswering": "The model server on this server is not answering. It may be restarting; this page tries again by itself.",
             "tabs": {
                 "models": "Models",
-                "discover": "Discover",
                 "downloads": "Downloads",
                 "server": "Server",
-                "presets": "Presets"
+                "presets": "Presets",
+                "install": "Install"
             },
             "engine": {
                 "none": "No model server",
@@ -3093,7 +3161,7 @@
             "memory": "{count, plural, =0 {Nothing loaded} one {# loaded, {size} in memory, {gpu} on the GPU} other {# loaded, {size} in memory, {gpu} on the GPU}}",
             "empty": "No models downloaded",
             "emptyHint": "Your administrators have not offered a model on this server yet.",
-            "emptyAdmin": "Find one under Discover and download it.",
+            "emptyAdmin": "Find one in the Model marketplace and download it.",
             "capability": {
                 "vision": "Vision",
                 "tools": "Uses tools",
@@ -3196,10 +3264,9 @@
             "sorts": {
                 "likes": "Most liked"
             },
-            "staffPicks": "Staff picks",
             "find": {
                 "title": "Find models",
-                "hint": "Search every model, uncensored and open-weight ones included, in the Model marketplace and download it to a server or your computer.",
+                "hint": "Search every model, open-weight and uncensored ones included, see whether it fits and how fast it runs, and download it to a server or your computer.",
                 "open": "Find models"
             },
             "uses": {
@@ -3208,7 +3275,7 @@
             "params": "{count}B parameters",
             "checked": "Checked",
             "noDownloads": "No downloads",
-            "noDownloadsHint": "Models you download from Discover show here while they arrive.",
+            "noDownloadsHint": "Models you download from the Model marketplace show here while they arrive.",
             "phase": {
                 "queued": "Waiting",
                 "downloading": "Downloading",
@@ -3287,6 +3354,14 @@
                 "swarm": "This server runs a swarm, which would publish the model server on every address.",
                 "view-as": "You are viewing as somebody else, so nothing is saved.",
                 "too-large-body": "That is too much to save at once."
+            },
+            "notAnsweringTitle": "The model server is not answering",
+            "restart": "Restart model server",
+            "restarting": "Restarting the model server. Your models are kept.",
+            "install": {
+                "heading": "Model server and catalog",
+                "hint": "Models downloaded here answer in Polar for people allowed to use this deployment's servers.",
+                "unread": "This server's models could not be read. Try again in a moment."
             }
         },
         "errors": {
@@ -3294,7 +3369,7 @@
             "unreachable": "{server} is not answering on your computer. Start it and try again.",
             "model-missing": "{server} does not have this model loaded. Load it there and try again.",
             "rate-limited": "{server} is busy right now. Try again in a moment.",
-            "not-allowed": "Your computer no longer allows this address. Add it again under Local models.",
+            "not-allowed": "Your computer no longer allows this address. Add it again under Installed models.",
             "failed": "{server} stopped before answering. Try again."
         }
     },
@@ -3311,6 +3386,8 @@
             "rotated": "{agent} hit a limit and moved to another account",
             "waiting": "{agent} hit a limit and waited for an account"
         },
+        "tryNow": "Try now",
+        "tryNowFailed": "Couldn't try this session. Reload the page to see where it stands.",
         "resets": "Lifts",
         "error": "Couldn't load Code session usage. Reload the page to try again."
     },
@@ -3593,6 +3670,7 @@
         },
         "command": {
             "exit": "Exit code {code}",
+            "exitShort": "exit {code}",
             "stderr": "Errors"
         },
         "output": {
@@ -4199,6 +4277,7 @@
                 "gone": "That session no longer exists.",
                 "kept": "That session's work is held in its container, so it cannot start again yet.",
                 "queueFull": "That session already has as many messages waiting as it holds.",
+                "stopped": "That session was stopped. Open it and send the message yourself to start it again.",
                 "failed": "The session did not take the message. Try again."
             },
             "schedule": {
@@ -4521,13 +4600,14 @@
             }
         },
         "local": {
-            "button": "Local models",
+            "button": "Installed models",
             "title": "Local models on {name}",
             "intro": "Models served on this computer by Ollama, LM Studio, vLLM or llama.cpp show up in Polar while it is online.",
             "none": "No model server found on this computer yet.",
             "models": "{count, plural, one {# model} other {# models}}",
             "lanLabel": "Also look on these network addresses",
             "lanHint": "Private addresses only, such as 192.168.1.20. Nothing else on your network is reached.",
+            "full": "That is the most addresses Polaris looks on. Remove one to add another.",
             "add": "Add",
             "remove": "Remove {host}",
             "invalid": "Enter a private IP address, such as 192.168.1.20.",
@@ -4647,6 +4727,203 @@
                     "disk": "Not enough free disk on this server.",
                     "unreachable": "The model server is not answering. Try again in a moment."
                 }
+            },
+            "findEmpty": "Nothing is installed here yet. Find a model in the Model marketplace and install it."
+        }
+    },
+    "codeReview": {
+        "nav": "Code review",
+        "title": "Code review",
+        "intro": "The repositories Polar reviews on its own.",
+        "noModel": "Connect an <link>AI provider</link> so Polar has a model to review with.",
+        "readOnly": "You can see these settings but not change them: changing them needs permission to manage the code review agent.",
+        "repos": {
+            "on": "On",
+            "off": "Off",
+            "provider": "Code host",
+            "search": "Search repositories",
+            "noMatch": "No repositories match your search.",
+            "private": "Private",
+            "turnOn": "Review {name}",
+            "turnOff": "Stop reviewing {name}",
+            "settings": "Repository settings"
+        },
+        "prefs": {
+            "title": "Personal preferences",
+            "autoReview": "Automatic review",
+            "autoReviewHint": "Review pull requests without being asked. A repository's own switch above wins over this default.",
+            "trigger": "Review trigger",
+            "triggerHint": "When a pull request is reviewed: once when it opens, or again after new commits.",
+            "smartHint": "Experimental. Reviews again only when new commits change enough code; lockfiles, docs and small edits wait for the next push.",
+            "triggers": {
+                "open": "On PR open",
+                "push": "On every push",
+                "smart": "Smart detect (experimental)"
+            },
+            "exhaustive": "Exhaustive review",
+            "exhaustiveHint": "Besides defects, point out style, naming, missing tests and simpler alternatives.",
+            "more": "More review settings"
+        },
+        "errors": {
+            "checkRequest": "That request could not be read. Reload the page and try again.",
+            "checkSettings": "Those settings could not be read. Reload the page and try again.",
+            "listFailed": "The repositories could not be loaded. Check that the account is still connected, then try again.",
+            "saveFailed": "That change could not be saved. Try again.",
+            "notConnected": "Connect a GitLab account first.",
+            "unreachable": "Your GitLab account cannot reach that project any more. Check its access on GitLab, then try again.",
+            "hookFailed": "GitLab refused the webhook reviews arrive through. Adding one needs the Maintainer role on the project, and Polaris must be reachable from the internet.",
+            "adminOnly": "Only an administrator can change the App's webhook.",
+            "webhookFailed": "GitHub did not accept the new address. Check that the App is still connected, then try again.",
+            "noAgent": "Connect an AI provider first, so there is an agent to run the analysis.",
+            "tooManySchedules": "This repository already has the most schedules it can keep.",
+            "noAccess": "Your account cannot use Polar."
+        },
+        "health": {
+            "title": "Code review may not be reaching you",
+            "noModel": "No model to review with. Connect an <link>AI provider</link>.",
+            "pausedCredits": "Reviews are paused since <time></time> because the provider ran out of credit. Add credit or pick another model, then resume.",
+            "pausedManual": "Automatic reviews have been paused since <time></time>.",
+            "resume": "Resume reviews",
+            "webhookUrl": "GitHub sends events to {current}, not to this instance ({expected}), so no review can start.",
+            "fixWebhook": "Fix the address",
+            "webhookFailing": "This instance answered GitHub's latest event with error {code}, <time></time>. Reviews cannot start until it answers normally.",
+            "silentSince": "No events from GitHub since <time></time>. Check the App's webhook address and that it can reach this instance.",
+            "silentEver": "No event from GitHub has arrived yet. Check the App's webhook address and that it can reach this instance.",
+            "silentSinceMember": "No events from GitHub since <time></time>. An administrator can check the App's webhook.",
+            "silentEverMember": "No event from GitHub has arrived yet. An administrator can check the App's webhook.",
+            "providerCredit": "The last reviews failed because {model} is out of credit. Add credit or pick another model in <link>AI providers</link>.",
+            "runsFailing": "The last {count} reviews failed. <link>See the runs</link> for the reason.",
+            "runsFailingBecause": "The last {count} reviews failed. {reason} <link>See the runs</link>."
+        },
+        "security": {
+            "title": "Security analysis",
+            "intro": "Polar checks each repository for security problems on a schedule and keeps the findings in one GitHub issue.",
+            "empty": "Turn on review for a repository to schedule its analysis.",
+            "off": "Off",
+            "daily": "Every day",
+            "weekly": "Every week",
+            "monthly": "Every month",
+            "cadence": "Security analysis for {name}",
+            "custom": "A custom schedule is set in the repository's settings.",
+            "last": "Last analysis <time></time>.",
+            "issue": "Open the security issue on GitHub"
+        },
+        "setup": {
+            "title": "Models and how it reviews",
+            "runsTitle": "Where reviews run",
+            "runsHint": "A repository set to GitHub Actions runs on this server instead while its Actions queue has five or more runs waiting.",
+            "private": "Private",
+            "public": "Public"
+        },
+        "add": {
+            "button": "Add repository",
+            "title": "Add a repository",
+            "body": "Pick one. It starts on your defaults, and everything else is on its own page.",
+            "adding": "Adding {name}...",
+            "added": "{name} added.",
+            "notListed": "Not in the list? Check your {provider} connection under <link>Connections</link>.",
+            "close": "Close",
+            "open": "Open its settings"
+        },
+        "table": {
+            "repository": "Repository",
+            "reviews": "Reviews",
+            "lastRun": "Last run",
+            "runsOn": "Runs on",
+            "model": "Model",
+            "actions": "Actions",
+            "never": "Never"
+        },
+        "empty": {
+            "title": "No repositories yet",
+            "body": "Add a repository and Polar reviews its pull requests."
+        },
+        "advanced": {
+            "title": "Defaults and security",
+            "body": "These apply to every repository unless it sets its own."
+        },
+        "pages": {
+            "overview": "Overview",
+            "pulls": "Pull requests",
+            "repositories": "Repositories",
+            "agent": "Agent",
+            "usage": "Usage"
+        },
+        "overview": {
+            "repos": "Repositories reviewed",
+            "runs": "Runs, last 30 days",
+            "posted": "Completed",
+            "failed": "Failed",
+            "openPulls": "See open pull requests",
+            "noRepos": "No repository is reviewed yet. <link>Add one</link>."
+        },
+        "agent": {
+            "perRepo": "Rules and what the agent has learned are set <link>per repository</link>."
+        },
+        "usage": {
+            "intro": "Pull request runs in the last {days} days.",
+            "empty": "No runs in this period",
+            "repository": "Repository",
+            "runs": "Runs",
+            "posted": "Completed",
+            "failed": "Failed",
+            "tokens": "Tokens",
+            "all": "Usage of every repository"
+        },
+        "pulls": {
+            "repository": "Repository",
+            "allRepositories": "All repositories",
+            "empty": "No open pull requests",
+            "noRepos": "No repository is reviewed yet",
+            "unreachable": "GitHub did not list: {names}.",
+            "openOnGithub": "Open on GitHub",
+            "openRun": "Open run",
+            "draft": "Draft",
+            "paused": "Paused",
+            "pause": "Pause",
+            "resume": "Resume",
+            "reviewNow": "Review now",
+            "reviewAgain": "Review again",
+            "fullReview": "Full review",
+            "resolve": "Resolve threads",
+            "resolved": "{count, plural, one {# thread resolved} other {# threads resolved}}",
+            "resolvedSome": "{resolved} of {total} threads resolved. Try again for the rest.",
+            "reviewedLatest": "Reviewed at {sha}, up to date",
+            "reviewedOlder": "Reviewed at {sha}, newer commits",
+            "states": {
+                "none": "Not reviewed",
+                "queued": "Queued",
+                "running": "Running",
+                "succeeded": "Completed",
+                "failed": "Failed",
+                "cancelled": "Canceled"
+            },
+            "errors": {
+                "notStarted": "The review could not be started. Try again in a moment.",
+                "request": "That request was not valid.",
+                "notConnected": "This repository is not reviewed.",
+                "unreachable": "GitHub did not answer. Try again.",
+                "closed": "This pull request is closed.",
+                "fork": "Forks are not run, for safety.",
+                "running": "A run is already in progress.",
+                "resolve": "GitHub could not resolve the threads.",
+                "failed": "Something went wrong. Try again."
+            },
+            "column": "Pull request",
+            "search": "Search title, number, author",
+            "noMatch": "No pull request matches",
+            "reviewedAt": "Reviewed at {sha}",
+            "findings": "{count, plural, =0 {No open findings} one {# open finding} other {# open findings}}",
+            "findingsMore": "{count}+ open findings",
+            "filters": {
+                "state": "Review state",
+                "anyState": "Any state",
+                "reviewed": "Reviewed",
+                "reviewing": "Reviewing now",
+                "findings": "Findings",
+                "anyFindings": "Any findings",
+                "openFindings": "With open findings",
+                "author": "Author"
             }
         }
     }

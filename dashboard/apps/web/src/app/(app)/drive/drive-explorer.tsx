@@ -20,7 +20,11 @@
  */
 
 import Link from "next/link";
+import { GUARD_ANSWER_HEADER, isGatewayFailure } from "@polaris/core/instance-fallback";
+import { desktopBridge } from "@/lib/desktop-bridge";
 import { FilesView } from "./files-view";
+import { EncryptedView } from "./encrypted/encrypted-view";
+import { useEncryptedLocation } from "./encrypted/use-encrypted-location";
 import { ConflictDialog } from "./conflict-dialog";
 import * as conflictActions from "./conflict-actions";
 import type { UploadItem } from "@/lib/drop-items";
@@ -55,7 +59,16 @@ import { RequestDialog, type RequestTarget } from "./request-dialog";
 import { ConnectionDialog, EditConnectionDialog } from "./connection-dialog";
 import { AccessDialog, UnlockPanel, type AccessTarget } from "./access-dialog";
 import { PeopleShareDialog, type PeopleShareTarget } from "./people-share-dialog";
-import { useCallback, useEffect, useMemo, useRef, useState, useTransition, type FormEvent } from "react";
+import { uploadRefusalOf } from "@/lib/drive/limits";
+import {
+    useCallback,
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
+    useTransition,
+    type FormEvent
+} from "react";
 import {
     abortPrefetchesOutside,
     dropDriveSnapshots,
@@ -64,6 +77,7 @@ import {
     writeListing
 } from "./listing-cache";
 import {
+    ENCRYPTED_SOURCE,
     isSavedConnection,
     isServerSource,
     mayBeUnreachable,
@@ -80,9 +94,11 @@ import {
     Info,
     KeyRound,
     Loader2,
+    Lock,
     Pencil,
     Radar,
     RefreshCw,
+    Share2,
     ShieldCheck,
     Trash2,
     X
@@ -109,7 +125,12 @@ import {
 import * as polls from "./drive-reads";
 import { canKeepForLater } from "@/lib/offline/try-now";
 import { KeptDriveChanges } from "./kept-changes";
-import { keepDriveChange, useDriveChanges, withDriveChanges, type DriveChange } from "./offline-changes";
+import {
+    keepDriveChange,
+    useDriveChanges,
+    withDriveChanges,
+    type DriveChange
+} from "./offline-changes";
 
 /** How often the machines behind the sources are re-checked. One short-lived
  *  socket per source, and a device going down is worth noticing while the
@@ -158,6 +179,8 @@ function listingsEqual(a: DriveEntry[], b: DriveEntry[]): boolean {
     return true;
 }
 
+/** How long a batch upload waits after a file lands before reading the folder again. */
+const UPLOAD_REFRESH_MS = 700;
 export function DriveExplorer({
     connections,
     connectionId,
@@ -166,7 +189,8 @@ export function DriveExplorer({
     abilities,
     confirmTrash: askBeforeTrash,
     serverFolders = false,
-    share
+    share,
+    sharedWithOrg = null
 }: {
     connections: ConnectionSummary[];
     connectionId: string | null;
@@ -185,6 +209,8 @@ export function DriveExplorer({
     serverFolders?: boolean;
     /** The name of an item in this folder to open Share on once it is listed. */
     share?: string;
+    /** On a company shelf, what was shared with the organization as a whole. */
+    sharedWithOrg?: { orgId: string; name: string; count: number } | null;
 }) {
     const router = useRouter();
     const t = useTranslations("drive");
@@ -202,10 +228,18 @@ export function DriveExplorer({
      *  drawn as it will be once they are made. */
     const driveChanges = useDriveChanges(connectionId ?? null);
     const shownEntries = useMemo(
-        () => (connectionId ? withDriveChanges(entries, connectionId, path, driveChanges) : entries),
+        () =>
+            connectionId ? withDriveChanges(entries, connectionId, path, driveChanges) : entries,
         [entries, connectionId, path, driveChanges]
     );
     const [loading, setLoading] = useState(false);
+    /** The encrypted location: listed, sealed and opened in this tab, never by the routes below. */
+    const sealedSource = connectionId === ENCRYPTED_SOURCE;
+    const encryptedOn = useEncryptedLocation();
+    // The encrypted view writes its open folder with replaceState, which the
+    // page's `path` never sees, so a click on the location can land on the
+    // same `path` it already had; the count is what changes.
+    const [encryptedVisit, setEncryptedVisit] = useState(0);
     /** Why the listing did not arrive, as the panel draws it: the sentence, what
      *  to do about it, and - for somebody who administers this connection - what
      *  the device actually said. */
@@ -215,8 +249,12 @@ export function DriveExplorer({
     const [accessTarget, setAccessTarget] = useState<AccessTarget | null>(null);
     const [newFolderOpen, setNewFolderOpen] = useState(false);
     const [newFolderName, setNewFolderName] = useState("");
+    // Open the share dialog on the folder once it exists: the one path to a folder
+    // somebody else, or another organization, can use.
+    const [shareNewFolder, setShareNewFolder] = useState(false);
     useResetOnOpen(newFolderOpen, () => {
         setNewFolderName("");
+        setShareNewFolder(false);
     });
     const [newFileOpen, setNewFileOpen] = useState(false);
     const [newFileName, setNewFileName] = useState("Untitled.txt");
@@ -239,11 +277,17 @@ export function DriveExplorer({
     // Share asked for from the launcher: opened once, when the item is listed.
     const shareAsked = useRef<string | null>(null);
     useEffect(() => {
-        if (!share || !connectionId || shareAsked.current === `${connectionId}:${path}:${share}`) return;
+        if (!share || !connectionId || shareAsked.current === `${connectionId}:${path}:${share}`)
+            return;
         const entry = entries.find((one) => one.name === share);
         if (!entry) return;
         shareAsked.current = `${connectionId}:${path}:${share}`;
-        setPeopleTarget({ connectionId, path: entry.path, name: entry.name, isDir: entry.kind === "dir" });
+        setPeopleTarget({
+            connectionId,
+            path: entry.path,
+            name: entry.name,
+            isDir: entry.kind === "dir"
+        });
     }, [share, connectionId, path, entries]);
     // What is being handed over, if anything. One item, because the dialog
     // names it and an offer of "seven things" is not something to answer.
@@ -296,7 +340,10 @@ export function DriveExplorer({
      * reached - it is made when Polaris answers (`offline-changes`). Anything
      * else that goes wrong is left to the caller, as before.
      */
-    async function orKeep<T extends object>(change: DriveChange, ask: () => Promise<T>): Promise<T | object> {
+    async function orKeep<T extends object>(
+        change: DriveChange,
+        ask: () => Promise<T>
+    ): Promise<T | object> {
         try {
             return await ask();
         } catch (caught) {
@@ -442,7 +489,7 @@ export function DriveExplorer({
             listing.current = controller;
             const { signal } = controller;
             setError(null);
-            if (!connectionId) {
+            if (!connectionId || connectionId === ENCRYPTED_SOURCE) {
                 setEntries([]);
                 setLoading(false);
                 return;
@@ -475,8 +522,28 @@ export function DriveExplorer({
                     signal,
                     cache: "no-store"
                 });
-                const body = await res.json();
+                // An answer that is not the listing - the edge's own browser check
+                // or block page, a proxy's error - is an answer, not a dropped
+                // connection: said as what it is, so the reader reloads rather
+                // than hunting for a network fault (BUG-0401).
+                const body = await res.json().catch(() => null);
                 if (signal.aborted) return;
+                if (body === null) {
+                    const guard = res.headers.get(GUARD_ANSWER_HEADER);
+                    if (isGatewayFailure(res.status, guard)) throw new Error(`HTTP ${res.status}`);
+                    setEntries([]);
+                    setError({
+                        reason: guard
+                            ? t("explorer.guardAnswered", {
+                                  surface: desktopBridge() ? "app" : "browser"
+                              })
+                            : t("explorer.readFailed"),
+                        hint: null,
+                        detail: `HTTP ${res.status}`,
+                        retryable: true
+                    });
+                    return;
+                }
                 if (body.needsSmbShare) {
                     setEntries([]);
                     setNeedsSmbShare(true);
@@ -629,6 +696,24 @@ export function DriveExplorer({
         return planUploads(items, decisions, renamed);
     }
 
+    // Several files are sent one after another; each lands in the listing as it
+    // finishes rather than all at once when the last one does. Throttled, so a
+    // folder of a thousand small files is a refresh a moment, not one per file.
+    const uploadRefresh = useRef<ReturnType<typeof setTimeout> | null>(null);
+    function refreshDuringUpload() {
+        if (uploadRefresh.current) return;
+        uploadRefresh.current = setTimeout(() => {
+            uploadRefresh.current = null;
+            void latestLoad.current();
+        }, UPLOAD_REFRESH_MS);
+    }
+    useEffect(
+        () => () => {
+            if (uploadRefresh.current) clearTimeout(uploadRefresh.current);
+        },
+        []
+    );
+
     async function onUpload(items: UploadItem[]) {
         if (!connectionId || items.length === 0) return;
         setUploading(true);
@@ -644,7 +729,11 @@ export function DriveExplorer({
         } finally {
             setUploading(false);
             if (fileInput.current) fileInput.current.value = "";
-            void load();
+            if (uploadRefresh.current) {
+                clearTimeout(uploadRefresh.current);
+                uploadRefresh.current = null;
+            }
+            void latestLoad.current();
         }
     }
 
@@ -667,7 +756,11 @@ export function DriveExplorer({
             const sent = await sendFile(`/api/drive/upload?${query.toString()}`, step.file, {
                 name: step.relPath
             });
-            if (sent.ok || sent.problem === "stopped") return true;
+            if (sent.ok) {
+                if (batch) refreshDuringUpload();
+                return true;
+            }
+            if (sent.problem === "stopped") return true;
             const clash = sent.status === 409 ? conflictIn(sent.body) : null;
             if (clash) {
                 const answers = await conflicts.ask({ clashes: [clash], batch, late: true });
@@ -676,6 +769,11 @@ export function DriveExplorer({
                 if (choice === "skip") return true;
                 conflict = uploadConflictFor(choice);
                 continue;
+            }
+            // Over a Drive limit: said in words, with which limit it was.
+            if (sent.status === 413) {
+                setOpError(t(`limits.refused.${uploadRefusalOf(sent.body)}`));
+                return true;
             }
             // No answer to read a reason from: the connection dropped, or every
             // byte went and the server never said what became of them. Said here
@@ -694,13 +792,28 @@ export function DriveExplorer({
         event.preventDefault();
         const name = newFolderName.trim();
         if (!connectionId || !name) return;
+        const openShare = shareNewFolder && selectedConnection?.canManageAccess === true;
         setNewFolderOpen(false);
         setNewFolderName("");
-        runOp(t("explorer.ops.creating", { name }), () =>
-            orKeep({ op: "mkdir", connectionId, path, name }, () =>
-                driveActions.mkdirAction(connectionId, path, name)
-            )
-        );
+        runOp(t("explorer.ops.creating", { name }), async () => {
+            let answered = false;
+            const result = await orKeep({ op: "mkdir", connectionId, path, name }, async () => {
+                const made = await driveActions.mkdirAction(connectionId, path, name);
+                answered = true;
+                return made;
+            });
+            // Only once it was made: a refused folder has nothing to share, and one
+            // kept until Polaris answers is not there yet.
+            if (openShare && answered && !(result && "error" in result && result.error)) {
+                setPeopleTarget({
+                    connectionId,
+                    path: path ? `${path}/${name}` : name,
+                    name,
+                    isDir: true
+                });
+            }
+            return result;
+        });
     }
 
     function onRename(entry: DriveEntry, nextName: string) {
@@ -715,8 +828,9 @@ export function DriveExplorer({
         setOpError(null);
         startTransition(async () => {
             try {
-                const result = await orKeep({ op: "rename", connectionId, from: entry.path, to }, () =>
-                    driveActions.renameAction(connectionId, entry.path, to)
+                const result = await orKeep(
+                    { op: "rename", connectionId, from: entry.path, to },
+                    () => driveActions.renameAction(connectionId, entry.path, to)
                 );
                 if ("error" in result && result.error) setOpError(String(result.error));
             } catch {
@@ -931,7 +1045,9 @@ export function DriveExplorer({
                 kind === "trash" && canKeepForLater(caught)
                     ? (
                           await Promise.all(
-                              targets.map((entry) => keepDriveChange({ op: "trash", connectionId, path: entry.path }))
+                              targets.map((entry) =>
+                                  keepDriveChange({ op: "trash", connectionId, path: entry.path })
+                              )
                           )
                       ).every(Boolean)
                     : false;
@@ -1071,7 +1187,32 @@ export function DriveExplorer({
                             </div>
                         ))
                     )}
+                    {encryptedOn || sealedSource ? (
+                        <Link
+                            href={href(ENCRYPTED_SOURCE, "")}
+                            onClick={() => setEncryptedVisit((visit) => visit + 1)}
+                            className={cn(
+                                "flex items-center gap-2 rounded-md px-2 py-1.5 text-sm transition-colors hover:bg-muted",
+                                sealedSource && "bg-muted font-medium"
+                            )}
+                        >
+                            <Lock className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                            <span className="min-w-0 truncate">{t("explorer.encrypted")}</span>
+                        </Link>
+                    ) : null}
                 </nav>
+                {sharedWithOrg ? (
+                    <Link
+                        href={`/drive/shared?org=${encodeURIComponent(sharedWithOrg.orgId)}`}
+                        className="flex min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-sm text-muted-foreground hover:bg-muted"
+                    >
+                        <Share2 className="size-4 shrink-0" />
+                        <span className="min-w-0 flex-1 truncate">
+                            {t("explorer.sharedWithOrg", { org: sharedWithOrg.name })}
+                        </span>
+                        <Badge variant="neutral">{sharedWithOrg.count}</Badge>
+                    </Link>
+                ) : null}
             </aside>
 
             <section className="min-w-0 space-y-4">
@@ -1083,6 +1224,21 @@ export function DriveExplorer({
                     <div className="rounded-md border border-border bg-card p-8 text-center text-sm text-muted-foreground">
                         {t("explorer.addConnection")}
                     </div>
+                ) : sealedSource ? (
+                    <EncryptedView
+                        write={abilities.write}
+                        path={path}
+                        visit={encryptedVisit}
+                        // The open folder by id, for a reload; no history entry,
+                        // and no request: the folder is already open here.
+                        onPathChange={(next) =>
+                            window.history.replaceState(
+                                window.history.state,
+                                "",
+                                href(ENCRYPTED_SOURCE, next)
+                            )
+                        }
+                    />
                 ) : unreachable ? (
                     <UnreachableServer
                         name={selectedConnection?.name ?? t("explorer.thisServer")}
@@ -1412,7 +1568,26 @@ export function DriveExplorer({
                             onChange={(event) => setNewFolderName(event.target.value)}
                             placeholder={t("explorer.newFolder.placeholder")}
                         />
-                        <div className="flex justify-end gap-2">
+                        {selectedConnection?.canManageAccess ? (
+                            <label className="flex items-start gap-2 text-sm">
+                                <Checkbox
+                                    className="mt-0.5"
+                                    checked={shareNewFolder}
+                                    onChange={(event) => setShareNewFolder(event.target.checked)}
+                                    aria-describedby="drive-new-folder-share-hint"
+                                />
+                                <span className="min-w-0">
+                                    {t("explorer.newFolder.shareAfter")}
+                                    <span
+                                        id="drive-new-folder-share-hint"
+                                        className="block text-xs text-muted-foreground"
+                                    >
+                                        {t("explorer.newFolder.shareAfterHint")}
+                                    </span>
+                                </span>
+                            </label>
+                        ) : null}
+                        <div className="flex flex-wrap justify-end gap-2">
                             <DialogClose asChild>
                                 <Button type="button" variant="ghost">
                                     {t("explorer.cancel")}
@@ -1440,7 +1615,7 @@ export function DriveExplorer({
                             // i18n-ignore: an example file name
                             placeholder="Untitled.txt"
                         />
-                        <div className="flex justify-end gap-2">
+                        <div className="flex flex-wrap justify-end gap-2">
                             <DialogClose asChild>
                                 <Button type="button" variant="ghost">
                                     {t("explorer.cancel")}
@@ -1484,7 +1659,7 @@ export function DriveExplorer({
                     <p id="drive-trash-ask-hint" className="text-xs text-muted-foreground">
                         {t("explorer.trash.dontAskAgainHint")}
                     </p>
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         <Button
                             type="button"
                             variant="ghost"
@@ -1522,7 +1697,7 @@ export function DriveExplorer({
                                 : ""}
                         </DialogDescription>
                     </DialogHeader>
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         <Button type="button" variant="ghost" onClick={() => setEmptyTarget(null)}>
                             {t("explorer.cancel")}
                         </Button>
@@ -1554,7 +1729,7 @@ export function DriveExplorer({
                                 : t("explorer.delete.bodyMany")}
                         </DialogDescription>
                     </DialogHeader>
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         <Button
                             type="button"
                             variant="ghost"
@@ -1739,7 +1914,7 @@ function ScheduleDeleteDialog({
                     </label>
                     <p className="text-xs text-muted-foreground">{t("explorer.schedule.hint")}</p>
                     {error ? <p className="text-sm text-danger">{error}</p> : null}
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         <DialogClose asChild>
                             <Button type="button" variant="ghost">
                                 {t("explorer.cancel")}

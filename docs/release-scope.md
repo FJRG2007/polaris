@@ -111,10 +111,14 @@ benches, examples and docs that `cargo build` never compiles.
 ### Host
 
 The Update card offers whatever commit `latest` was built from, and
-`dashboard-publish.yml` moves `latest` only when an image's sources changed.
-Those sources are matched against the changed files after `NOT_SHIPPED` is taken
-out: a package's or crate's own test folder, `*.test.*` files and the test
-runner's config are in the build context but in no image anybody runs. The
+`dashboard-publish.yml` moves `latest` when an image's sources changed, or -
+the one deliberate exception to the rule above - when its published `latest`
+has gone more than eight days without a rebuild (`stale` in the `changes` job),
+so a missed or replaced scheduled run still gets that week's OS-package fixes
+onto every image rather than waiting for the next Monday. Sources are matched
+against the changed files after `NOT_SHIPPED` is taken out: a package's or
+crate's own test folder, `*.test.*` files and the test runner's config are in
+the build context but in no image anybody runs. The
 dashboard's `update-service.ts` holds the same two patterns (`WEB_IMAGE_PATHS`,
 `NOT_SHIPPED`), so the card never says a build is on its way for a commit that
 publishes none; `test/updates/web-image-paths.test.ts` fails when either copy

@@ -1,4 +1,9 @@
 {
+    "passkeyElsewhere": {
+        "browser": "{surface, select, app {Esta app no puede usar en esta dirección las llaves de acceso de {host}.} other {Este navegador no puede usar en esta dirección las llaves de acceso de {host}.}}",
+        "host": "Las llaves de acceso de {host} no funcionan en esta dirección.",
+        "continue": "Continuar en {host}"
+    },
     "polarBot": {
         "badge": "IA",
         "badgeHint": "Un asistente, no una persona",
@@ -42,7 +47,11 @@
     "activityTable": {
         "when": "Cuándo",
         "action": "Acción",
-        "details": "Detalles"
+        "details": "Detalles",
+        "technical": "Detalles técnicos",
+        "run": "x{count}, {from}-{to}",
+        "runToggle": "Mostrar las {count} veces",
+        "runMore": "y {count} más"
     },
     "appBundles": {
         "partFailed": "Una parte de esta página no se ha cargado.",
@@ -129,6 +138,19 @@
     "errors": {
         "unreachable": "Servidor inaccesible"
     },
+    "wifiShare": {
+        "name": "Nombre de red",
+        "password": "Contraseña",
+        "qrLabel": "Código QR para unirse a {name}",
+        "qrHint": "Apunta la cámara del móvil al código para unirte.",
+        "public": {
+            "title": "Red Wi-Fi",
+            "gone": "Este enlace ha caducado o se ha revocado.",
+            "busy": "Demasiados intentos. Inténtalo de nuevo en un minuto.",
+            "oneTime": "Este enlace funciona una vez. Muestra la red solo cuando estés listo para unirte.",
+            "show": "Mostrar red"
+        }
+    },
     "publicShell": {
         "open": "Abrir Polaris",
         "signIn": "Entrar",
@@ -146,6 +168,8 @@
         "close": "Cerrar",
         "showPassword": "Mostrar clave",
         "hidePassword": "Ocultar clave",
+        "generatePassword": "Generar clave",
+        "passwordGenerated": "Clave generada y visible",
         "noData": "Sin datos",
         "noDataInRange": "Sin datos en este intervalo",
         "seriesAverage": "media",
@@ -1010,6 +1034,9 @@
         "zoom": "Zoom",
         "save": "Guardar"
     },
+    "reservedImage": {
+        "failed": "Esta imagen no se ha cargado"
+    },
     "viewer": {
         "watchingNamed": "Viendo {name}",
         "watching": "Viendo un vídeo",
@@ -1431,7 +1458,7 @@
         "app": "App",
         "system": "Sistema",
         "address": "Dirección",
-        "domain": "Dominio",
+        "domain": "Host",
         "lastActive": "Última vez",
         "locked": "Bloqueada",
         "sessionLockedHint": "Esta sesión solo funciona desde la dirección en la que se abrió",
@@ -1488,6 +1515,26 @@
             "block": "Bloquear este equipo",
             "blockHere": "Estás usando este dispositivo, así que no se puede bloquear desde aquí",
             "blockNamed": "Bloquear {device}"
+        },
+        "risk": {
+            "elevated": "Riesgo elevado",
+            "high": "Riesgo alto",
+            "flagged": "Equipo marcado",
+            "reasons": {
+                "private-mode": "Ventana privada",
+                "new-device": "Equipo nuevo",
+                "flagged-device": "Dispositivo marcado tras un robo",
+                "geo-jump": "País distinto al del último inicio de sesión",
+                "network-jump": "Cambió a otra red",
+                "fingerprint-drift": "El navegador parece distinto al de cuando inició sesión",
+                "concurrent-use": "Se usó desde dos lugares a la vez",
+                "rotor-missing": "Falta la cookie de sesión rotatoria",
+                "extension-attested": "{surface, select, app {La extensión de Polaris respaldó esta app} other {La extensión de Polaris respaldó este navegador}}",
+                "token-reuse": "Se usó una copia antigua de la cookie de sesión",
+                "platform": "Cambió el sistema operativo",
+                "device-key": "La clave del dispositivo respondió mal",
+                "device-key-lost": "{surface, select, app {La clave del dispositivo ya no estaba en esta app} other {La clave del dispositivo ya no estaba en este navegador}}"
+            }
         }
     },
     "modelKeys": {
@@ -1515,14 +1562,16 @@
                 "login": "Usa un plan que ya pagas",
                 "cloud": "Usa modelos con tu cuenta de nube",
                 "account": "Una cuenta con la que entra un agente",
-                "home": "Inicia sesión del agente en la máquina de tus sesiones"
+                "home": "Inicia sesión del agente en la máquina de tus sesiones",
+                "custom": "Cualquier API, por su dirección"
             },
             "short": {
                 "key": "Clave",
                 "login": "Plan",
                 "cloud": "Nube",
                 "account": "Cuenta",
-                "home": "Sesión"
+                "home": "Sesión",
+                "custom": "Propio"
             },
             "ways": {
                 "key": "Clave de API de {name}",
@@ -1540,6 +1589,11 @@
                 "subscriptions": "Suscripciones",
                 "clouds": "Nubes",
                 "agents": "Agentes"
+            },
+            "custom": {
+                "title": "Proveedor propio",
+                "hint": "Cualquier API de IA que Polaris no lista, añadida por su dirección.",
+                "typed": "Añadir {address}"
             }
         },
         "provider": "Proveedor",
@@ -1548,8 +1602,7 @@
         "expires": "Caduca",
         "lastUsed": "Último uso",
         "never": "Nunca",
-        "moveUp": "Subir",
-        "moveDown": "Bajar",
+        "reorder": "Reordenar {name} con las flechas",
         "editNamed": "Editar {name}",
         "more": "Más",
         "moreNamed": "Más para {name}",
@@ -1627,6 +1680,7 @@
         "signoutBody": "Ejecuta el cierre de sesión de {tool} en la máquina de tus sesiones. Dejan de tener sesión hasta que vuelvas a entrar.",
         "signoutOffer": "Eliminada. {tool} puede seguir con sesión en la máquina de tus sesiones.",
         "signoutKeep": "Dejarla",
+        "signInAgain": "Volver a entrar",
         "homeSignin": "Entrar",
         "machineLoginName": "Sesión de {tool}",
         "statusOut": "Sin sesión",
@@ -1688,7 +1742,62 @@
             }
         },
         "editHintCloud": "Cambia cómo se conecta, o deja un campo vacío para conservar lo guardado.",
-        "cloudRaw": "Esta clave se guardó sin método ni región y aún no puede funcionar. Elige su método y rellena los campos."
+        "cloudRaw": "Esta clave se guardó sin método ni región y aún no puede funcionar. Elige su método y rellena los campos.",
+        "audience": {
+            "action": "Disponible para",
+            "title": "Quién puede usar {name}",
+            "hint": "Todos los que pueden acceder a esta clave, o solo las personas que elijas.",
+            "everyone": "Todos",
+            "only": "Solo estos",
+            "kinds": {
+                "groups": "Grupos",
+                "roles": "Roles",
+                "teams": "Equipos",
+                "orgRoles": "Roles de miembro"
+            },
+            "placeholder": "Elige",
+            "search": "Buscar",
+            "empty": "Sin resultados",
+            "pickOne": "Elige al menos una opción arriba, o elige Todos.",
+            "restricted": "Limitada",
+            "restrictedHint": "Solo algunas personas pueden usar esta clave",
+            "unreadable": "No se pudo leer la lista guardada, así que nadie puede usar esta clave. Guarda una nueva.",
+            "failed": "No se pudo guardar quién puede usar esta clave. Inténtalo de nuevo."
+        },
+        "providersTable": {
+            "title": "Proveedores",
+            "hint": "Una fila por proveedor. Abre una fila para editar su primera clave.",
+            "search": "Buscar proveedores",
+            "sortBy": "Ordenar",
+            "columns": {
+                "provider": "Proveedor",
+                "keys": "Claves",
+                "enabled": "Activas",
+                "probe": "Estado",
+                "cooling": "En pausa hasta",
+                "lastUsed": "Último uso",
+                "spend": "Este mes",
+                "actions": "Acciones"
+            },
+            "probe": {
+                "ready": "listas",
+                "refused": "rechazadas",
+                "unknown": "sin comprobar"
+            },
+            "never": "Nunca",
+            "empty": "Aún no hay claves de proveedores.",
+            "noMatch": "Ningún proveedor coincide con la búsqueda.",
+            "failed": "No se pudieron cargar los proveedores.",
+            "retry": "Reintentar",
+            "open": "Editar las claves de {name}",
+            "editNamed": "Editar {name}",
+            "addNamed": "Añadir una clave de {name}",
+            "test": "Probar",
+            "testNamed": "Probar {name} en Polar",
+            "testUnavailable": "Activa una clave que no haya caducado para probar este proveedor.",
+            "testNotForYou": "Ninguna de estas claves está disponible para ti en Polar.",
+            "testFailed": "No se pudo abrir Polar para esta organización. Inténtalo de nuevo."
+        }
     },
     "signinDialog": {
         "title": "Iniciar sesión en {tool}",
@@ -1798,7 +1907,8 @@
             "whatsapp": "Código por WhatsApp",
             "sms": "Código por SMS",
             "telegram": "Cód. Telegram",
-            "password": "Tu contraseña"
+            "password": "Tu contraseña",
+            "passkey": "Llave de acceso"
         },
         "optionsFailed": "No se pudo averiguar cómo confirmar esto.",
         "working": "Averiguando cómo confirmar esto",
@@ -1815,21 +1925,33 @@
         "gate": {
             "deviceSecurity": {
                 "title": "Confirma que eres tú",
-                "description": "Cerrar sesión en dispositivos y quitar llaves de acceso pide una prueba reciente, para que un dispositivo con sesión abierta no te deje fuera. Vale dos minutos."
+                "description": "Cerrar sesión en dispositivos y quitar llaves de acceso pide una prueba reciente, para que un dispositivo con sesión abierta no te deje fuera. Vale hasta dos minutos."
             },
             "breachResponse": {
                 "title": "Confirma que eres tú",
-                "description": "Esto cierra sesiones en toda la instancia, así que pide una prueba reciente. Vale dos minutos."
+                "description": "Esto cierra sesiones en toda la instancia, así que pide una prueba reciente. Vale hasta dos minutos."
             },
             "ownershipTransfer": {
                 "title": "Confirma que eres tú",
-                "description": "Al moverlo dejas de controlarlo, así que una transferencia pide una prueba reciente. Vale dos minutos."
+                "description": "Al moverlo dejas de controlarlo, así que una transferencia pide una prueba reciente. Vale hasta dos minutos."
             },
             "lowerSecurity": {
                 "title": "Confirma que eres tú",
-                "description": "Esto rebaja una protección de toda la instancia, así que pide una prueba reciente. Vale dos minutos."
+                "description": "Esto rebaja una protección de toda la instancia, así que pide una prueba reciente. Vale hasta dos minutos."
+            },
+            "accountProfile": {
+                "title": "Confirma que eres tú",
+                "description": "Esto rebaja la protección de tu cuenta, así que pide una prueba reciente. Vale hasta dos minutos."
+            },
+            "routerWifi": {
+                "title": "Confirma que eres tú",
+                "description": "Esto muestra o comparte una contraseña de Wi-Fi, así que necesita una prueba reciente. Vale hasta dos minutos."
             }
-        }
+        },
+        "usePasskey": "Usar llave",
+        "passkeyWaiting": "Esperando a tu dispositivo...",
+        "passkeyCancelled": "Cancelado, o tu dispositivo dejó de esperar. Inténtalo de nuevo.",
+        "passkeyUnsupported": "{surface, select, app {Esta aplicación no puede usar llaves de acceso aquí.} other {Este navegador no puede usar llaves de acceso aquí.}}"
     },
     "desktop": {
         "logsTitle": "Registros - {label}",
@@ -2178,7 +2300,12 @@
         "typeName": "Escribe el nombre de un repositorio o pega su URL.",
         "yours": "Tus repositorios",
         "repositories": "Repositorios",
-        "public": "Públicos en GitHub"
+        "public": "Públicos en GitHub",
+        "allAccounts": "Todas tus cuentas",
+        "account": "Cuenta",
+        "searchAccounts": "Buscar cuentas",
+        "noAccount": "Ninguna cuenta coincide.",
+        "recent": "Recientes"
     },
     "metrics": {
         "labels": {
@@ -2364,6 +2491,16 @@
         "body": "La dirección de este servidor en tu red cambió desde {from}. Los enlaces a la dirección anterior ya no funcionan; usa uno de estos.",
         "copy": "Copiar",
         "dismiss": "Descartar"
+    },
+    "diskHealth": {
+        "copy": "Copiar ahora",
+        "copying": "Copiando",
+        "copied": "Polaris está copiando sus propios datos fuera de esta máquina.",
+        "copiedLocal": "Polaris está copiando sus propios datos, pero solo a este mismo disco. Añade un NAS en Copias para guardar una copia fuera de él.",
+        "copyFailed": "Polaris no pudo iniciar la copia. Abre Copias para ver el motivo.",
+        "backups": "Abrir Copias",
+        "details": "Detalles",
+        "dismiss": "Ocultar"
     },
     "diskAlert": {
         "low": "{name} se está quedando sin disco: {free} libres ({percent}% usado)",
@@ -2593,7 +2730,8 @@
         "placeholder": "Elige un servidor",
         "placeholderMany": "Elige servidores",
         "search": "Busca por nombre o dirección",
-        "empty": "Sin servidores así"
+        "empty": "Sin servidores así",
+        "add": "Añadir servidor"
     },
     "servicePicker": {
         "placeholder": "Elige un servicio",
@@ -2677,6 +2815,11 @@
         "selected": "{count} seleccionados",
         "delete": "Eliminar {count}",
         "clear": "Quitar la selección"
+    },
+    "timeZoneSelect": {
+        "label": "Zona horaria",
+        "search": "Busca por ciudad, país o desfase",
+        "empty": "Ninguna zona horaria coincide."
     },
     "phoneInput": {
         "country": "País o región",
@@ -2777,9 +2920,280 @@
         "title": "Elige qué mostrar",
         "open": "Cambiar lo que se muestra: {current}"
     },
+    "recentPlayed": "{time} de juego",
     "recentServers": {
         "seeAll": "Ver servidores",
         "hide": "Ocultarlos",
         "local": "Jugado en local"
+    },
+    "securityProfile": {
+        "levels": {
+            "off": "Sin perfil",
+            "basic": "Básico",
+            "reinforced": "Reforzado",
+            "maximum": "Máximo",
+            "hardened": "Blindado",
+            "lockdown": "Hermético",
+            "custom": "A medida"
+        },
+        "summaries": {
+            "basic": "Pide un segundo paso en cada inicio de sesión, con los plazos habituales.",
+            "reinforced": "Vuelves a entrar más a menudo, y los dispositivos recordados piden el código antes.",
+            "maximum": "Inicio de sesión con llave de acceso o llave de seguridad, con los plazos más cortos.",
+            "hardened": "Inicio de sesión con llave de acceso, y los dispositivos recordados vuelven a pedir el segundo paso a las pocas horas.",
+            "lockdown": "Pide el segundo paso en cada inicio de sesión, y solo una llave de acceso lo abre, sin enlaces de inicio por email.",
+            "custom": "Ajusta cada regla tú mismo, nunca más flexible de lo que permite esta instancia."
+        },
+        "rows": {
+            "newSignIns": "Inicios nuevos",
+            "secondFactor": "Segundo paso al entrar",
+            "trustedDevice": "Un dispositivo recordado se salta el segundo paso durante",
+            "session": "Volver a entrar tras",
+            "stepUp": "Las acciones delicadas vuelven a preguntar tras",
+            "reauth": "Contraseña pedida de nuevo tras"
+        },
+        "hints": {
+            "newSignIns": "Qué puede abrir un inicio de sesión nuevo. \"Solo con llave\" es una llave de acceso o de seguridad en lugar de contraseña y código, así que una página de acceso falsa no consigue nada. El último nivel además deja de enviar enlaces de inicio de sesión por email y conserva al menos dos llaves de acceso, para que perder una nunca te deje fuera. Los dispositivos con la sesión ya iniciada la mantienen, y salir de él requiere entrar con una llave de acceso.",
+            "secondFactor": "Después de la contraseña, Polaris pide un código del móvil o una llave de seguridad. Quien sepa tu contraseña sigue sin poder entrar.",
+            "trustedDevice": "Si marcas \"Recordar este dispositivo\" al entrar, ese dispositivo se salta el segundo paso durante este tiempo. Los demás lo siguen pidiendo siempre.",
+            "session": "Cuánto tiempo sigues con la sesión iniciada en un dispositivo antes de que Polaris te pida entrar de nuevo. Menos tiempo es entrar más a menudo, pero un dispositivo perdido queda abierto menos rato.",
+            "stepUp": "Las acciones delicadas son cosas como cambiar tu contraseña, quitar una llave de acceso o hacer una transferencia. Tras confirmar que eres tú para una, Polaris no vuelve a preguntar durante este tiempo.",
+            "reauth": "Algunas acciones te piden escribir de nuevo tu contraseña. Después, sirve durante este tiempo antes de que Polaris la vuelva a pedir.",
+            "alwaysAsk": "Conviene donde los dispositivos se comparten o se pierden con facilidad: un dispositivo recordado deja que quien lo tenga se salte el segundo paso solo con la contraseña."
+        },
+        "required": "Obligatoria",
+        "notRequired": "No obligatoria",
+        "noLimit": "Sin límite",
+        "duration": {
+            "days": "{count, plural, one {# día} other {# días}}",
+            "hours": "{count, plural, one {# hora} other {# horas}}",
+            "minutes": "{count, plural, one {# minuto} other {# minutos}}",
+            "seconds": "{count, plural, one {# segundo} other {# segundos}}"
+        },
+        "never": "Nunca",
+        "alwaysAsk": "Pedir siempre el segundo paso",
+        "infoLabel": "Qué significa \"{row}\"",
+        "custom": {
+            "title": "Tus reglas",
+            "hint": "Elige cada regla. No se ofrece nada más flexible de lo que permite esta instancia.",
+            "atMost": "Limitado a {value}. {reason}",
+            "invalid": "Estas reglas no encajan entre sí. Revísalas e inténtalo de nuevo."
+        },
+        "newSignIns": {
+            "any": "Contraseña o llave",
+            "passkey": "Solo con llave",
+            "advanced": "Solo llave, sin enlaces ({count} llaves)"
+        },
+        "passkeyCovers": "Cubierto por la llave",
+        "passkeyCoversHint": "Entrar con llave de acceso cuenta como los dos pasos, así que siempre se cumple.",
+        "details": "Detalles"
+    },
+    "customProvider": {
+        "title": "Añadir proveedor",
+        "intro": "Sus claves se añaden como las demás, y las ejecuciones y Polar lo llaman aquí.",
+        "optional": "(opcional)",
+        "save": "Añadir",
+        "cancel": "Cancelar",
+        "back": "Atrás",
+        "wireHint": "Las ejecuciones envían la clave como espera este formato.",
+        "fields": {
+            "name": "Nombre",
+            "slug": "Slug",
+            "baseUrl": "URL base",
+            "wire": "Formato API",
+            "envVar": "Variable",
+            "defaultModel": "Modelo base",
+            "probe": "URL de prueba",
+            "docsUrl": "URL de docs"
+        },
+        "wire": {
+            "openai": "Compatible OpenAI (Authorization: Bearer)",
+            "anthropic": "Compatible Anthropic (x-api-key)"
+        },
+        "find": {
+            "intro": "Escribe dónde está su API. Polaris averigua qué habla y rellena el resto.",
+            "address": "Dirección",
+            "key": "Clave",
+            "keyHint": "Solo para mirar, por si su lista pide clave. La guardas en el siguiente paso.",
+            "keyHintOnly": "Solo para mirar, por si su lista pide clave. No se guarda.",
+            "look": "Buscar",
+            "looking": "Buscando...",
+            "byHand": "Rellenar a mano",
+            "errors": {
+                "invalid": "Usa una dirección https:// pública.",
+                "limited": "Demasiadas búsquedas en un minuto. Espera un momento.",
+                "failed": "No se pudo mirar. Reinténtalo o rellénalo a mano."
+            }
+        },
+        "found": {
+            "title": "Encontrado",
+            "manualTitle": "Rellénalo a mano",
+            "unknown": "Respondió, pero en un formato que Polaris no reconoce.",
+            "unreachable": "Nada respondió en esta dirección.",
+            "refused": "Esta dirección está en una red privada y Polaris no puede llegar.",
+            "models": "{count, plural, =0 {Sin modelos listados} one {# modelo listado} other {# modelos listados}}",
+            "keyAccepted": "Tu clave fue aceptada.",
+            "keyRefused": "Tu clave fue rechazada. Revísala antes de guardarla.",
+            "oauth": "Inicia sesión con OAuth en {issuer}. Las ejecuciones envían una clave: añade como clave un token que acepte.",
+            "format": {
+                "openai": "API compatible con OpenAI",
+                "anthropic": "API de Anthropic",
+                "gemini": "API de Gemini, usada por su endpoint compatible con OpenAI",
+                "ollama": "API de Ollama, usada por su endpoint compatible con OpenAI"
+            },
+            "auth": {
+                "none": "No necesita clave",
+                "bearer": "Clave como token Bearer",
+                "x-api-key": "Clave en x-api-key",
+                "query-key": "Clave de Google (x-goog-api-key)",
+                "oauth": "Inicia sesión con OAuth",
+                "unknown": "No indica cómo quiere la clave"
+            }
+        },
+        "errors": {
+            "taken": "Ya existe un proveedor con este slug.",
+            "invalid": "Revisa este valor.",
+            "name": "Usa de 2 a 60 caracteres.",
+            "slug": "Minúsculas, dígitos y -, de 2 a 48 caracteres.",
+            "publicHttps": "Usa una dirección https:// pública.",
+            "envVar": "Mayúsculas, dígitos y _, empezando por letra.",
+            "envVarReserved": "Polaris reserva esta variable.",
+            "model": "Usa el id del modelo, sin espacios."
+        },
+        "refused": {
+            "taken": "Ya existe un proveedor con este slug.",
+            "envTaken": "Otro proveedor ya lee esta variable.",
+            "invalid": "Revisa los valores y reinténtalo.",
+            "failed": "No se pudo guardar. Inténtalo otra vez."
+        }
+    },
+    "sessionLimits": {
+        "title": "Sesiones y dispositivos",
+        "intro": {
+            "instance": "Límites para todas las cuentas de este Polaris. Las organizaciones y las personas solo pueden hacerlos más estrictos.",
+            "organization": "Límites para los miembros de esta organización, dentro de los de este Polaris. Los miembros solo pueden hacerlos más estrictos. Nunca se aplican a los administradores.",
+            "account": "Límites para tu propia cuenta, dentro de lo que fijan este Polaris y tus organizaciones."
+        },
+        "fields": {
+            "maxSignedIn": {
+                "label": "Sesiones iniciadas",
+                "hint": "Cuántas sesiones pueden estar iniciadas a la vez. Vacío significa sin límite."
+            },
+            "overflow": {
+                "label": "Si un nuevo acceso lo supera",
+                "hint": "Qué pasa con un inicio de sesión por encima del límite."
+            },
+            "maxActive": {
+                "label": "Dispositivos en uso a la vez",
+                "hint": "Cuántos dispositivos se pueden usar al mismo tiempo. Los demás siguen con la sesión iniciada. Vacío significa sin límite."
+            },
+            "newDevice": {
+                "label": "Accesos desde dispositivo nuevo",
+                "hint": "Un dispositivo es nuevo hasta que un inicio de sesión en él se completa una vez."
+            },
+            "activeWindowMinutes": {
+                "label": "En uso durante",
+                "hint": "Cuánto tiempo después de su última acción un dispositivo sigue contando como en uso. 15 minutos por defecto."
+            },
+            "newDeviceSessionMinutes": {
+                "label": "Duración en dispositivo nuevo",
+                "hint": "Una sesión en un dispositivo nuevo termina pasado este tiempo. Vacío significa la duración habitual."
+            }
+        },
+        "overflow": {
+            "choose": "Preguntar qué sesión cerrar",
+            "end-oldest": "Cerrar la usada hace más tiempo"
+        },
+        "rules": {
+            "off": "Permitir",
+            "notify": "Permitir y avisar",
+            "second-step": "Pedir el segundo paso",
+            "passkey": "Pedir llave de acceso",
+            "block": "Solo dispositivos ya usados"
+        },
+        "sources": {
+            "instance": "este Polaris",
+            "organization": "tu organización",
+            "account": "ti"
+        },
+        "units": {
+            "sessions": "máx.",
+            "minutes": "min"
+        },
+        "noLimit": "Sin límite",
+        "inheritedCap": "Como mucho {value}, fijado por {source}.",
+        "inheritedWindow": "Al menos {value} min, fijado por {source}.",
+        "inheritedRule": "Al menos \"{rule}\", fijado por {source}.",
+        "showAdvanced": "Ajustes avanzados",
+        "hideAdvanced": "Ocultar ajustes avanzados",
+        "saved": "Guardado",
+        "errors": {
+            "range": "Escribe un número entero de {min} a {max}, o déjalo vacío.",
+            "overCap": "No puede ser más de {value}, fijado por {source}.",
+            "windowShorter": "No puede ser menos de {value} min, fijado por {source}.",
+            "looser": "Algunos valores son menos estrictos que los límites por encima.",
+            "checkForm": "Revisa los valores marcados.",
+            "saveFailed": "No se pudo guardar. Inténtalo de nuevo."
+        }
+    },
+    "pagedTable": {
+        "failed": "No se pudo cargar esta lista.",
+        "retry": "Reintentar",
+        "loadingMore": "Cargando más..."
+    },
+    "accountLists": {
+        "noMatch": "Nada coincide con esta búsqueda o filtro.",
+        "used": {
+            "label": "Último uso",
+            "any": "Cualquiera",
+            "week": "7 días",
+            "month": "Último mes",
+            "quarter": "Últimos 3 meses",
+            "never": "Nunca usado",
+            "stale": "Sin uso en 3+ meses"
+        },
+        "seen": {
+            "label": "Visto",
+            "any": "Cualquiera",
+            "week": "7 días",
+            "month": "Último mes",
+            "quarter": "Últimos 3 meses",
+            "never": "Nunca visto",
+            "stale": "Sin ver en 3+ meses"
+        },
+        "platform": {
+            "label": "Sistema",
+            "all": "Todos",
+            "windows": "Windows",
+            "macos": "macOS",
+            "ios": "iOS",
+            "android": "Android",
+            "chromeos": "ChromeOS",
+            "linux": "Linux"
+        }
+    },
+    "player": {
+        "adjust": "Ajustes de imagen",
+        "brightness": "Brillo",
+        "contrast": "Contraste",
+        "gain": "Exposición",
+        "saturation": "Saturación",
+        "sharpness": "Nitidez",
+        "zoomIn": "Acercar",
+        "zoomOut": "Alejar",
+        "reset": "Restablecer imagen",
+        "play": "Ver",
+        "pause": "Pausar",
+        "mute": "Callar",
+        "unmute": "Con voz",
+        "settings": "Ajustes",
+        "speed": "Rapidez",
+        "normal": "Normal",
+        "menuBack": "Volver",
+        "download": "Descargar",
+        "enterFullscreen": "Ampliar",
+        "exitFullscreen": "Reducir",
+        "seek": "Buscar",
+        "volume": "Volumen"
     }
 }

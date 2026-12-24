@@ -41,6 +41,8 @@ import { useStaleRecovery } from "@/lib/use-stale-recovery";
 import { reportClientError } from "@/lib/client-error";
 import { RouteSkeleton } from "@/components/route-skeleton";
 import { resetNetworkStreak, useNetworkRetry } from "@/lib/network-retry";
+import { useRestartRecovery } from "@/lib/use-restart-recovery";
+import { RestartNotice } from "@/components/restart-notice";
 
 export default function AppError({
     error,
@@ -59,6 +61,8 @@ export default function AppError({
     // Settled as an ordinary failure: not stale-looking, or a blip on the same build.
     const ordinary = recovery === "none" || recovery === "transient";
     const network = useNetworkRetry(error, retry);
+    // Polaris restarting under the page (an update): wait for it and reload.
+    const restart = useRestartRecovery(error);
 
     useEffect(() => {
         console.error(error);
@@ -69,8 +73,8 @@ export default function AppError({
     }, [error]);
 
     useEffect(() => {
-        if (ordinary) reportClientError(error, "app");
-    }, [error, ordinary]);
+        if (ordinary && restart.state === "none") reportClientError(error, "app");
+    }, [error, ordinary, restart.state]);
 
     /** Ask the server for this route again, then re-render the subtree against the
      *  answer. Only `reset()` and the same payload comes back. */
@@ -90,6 +94,16 @@ export default function AppError({
     // Still finding out, or already reloading: the page keeps its shape. So does
     // a blip, which the retries answer rather than a card.
     if (recovery === "checking" || recovery === "reloading") return <RouteSkeleton />;
+    if (restart.state !== "none") {
+        return (
+            <div className="mx-auto flex max-w-lg flex-col gap-4 py-10">
+                <RestartNotice
+                    title={restart.updating ? t("pages.restart.updatingTitle") : t("pages.restart.reconnectingTitle")}
+                    body={t("pages.restart.body")}
+                />
+            </div>
+        );
+    }
     if (network === "retrying" && ordinary) return <RouteSkeleton />;
 
     if (network === "offline" && ordinary) {
@@ -100,11 +114,15 @@ export default function AppError({
                         <div className="flex items-start gap-3">
                             <WifiOff className="mt-0.5 size-5 shrink-0 text-muted-foreground" />
                             <div className="flex min-w-0 flex-col gap-1">
-                                <h1 className="text-sm font-medium">{t("pages.error.offlineTitle")}</h1>
-                                <p className="text-sm text-muted-foreground">{t("pages.error.offlineBody")}</p>
+                                <h1 className="text-sm font-medium">
+                                    {t("pages.error.offlineTitle")}
+                                </h1>
+                                <p className="text-sm text-muted-foreground">
+                                    {t("pages.error.offlineBody")}
+                                </p>
                             </div>
                         </div>
-                        <div className="flex justify-end gap-2">
+                        <div className="flex flex-wrap justify-end gap-2">
                             <Button variant="ghost" onClick={() => window.location.reload()}>
                                 {t("pages.error.reload")}
                             </Button>
@@ -127,7 +145,9 @@ export default function AppError({
                         <TriangleAlert className="mt-0.5 size-5 shrink-0 text-danger" />
                         <div className="flex flex-col gap-1">
                             <h1 className="text-sm font-medium">
-                                {staleBuild ? t("pages.error.updatedTitle") : t("pages.error.brokeTitle")}
+                                {staleBuild
+                                    ? t("pages.error.updatedTitle")
+                                    : t("pages.error.brokeTitle")}
                             </h1>
                             <p className="text-sm text-muted-foreground">
                                 {staleBuild
@@ -151,7 +171,7 @@ export default function AppError({
                             {t("pages.error.reference", { digest: error.digest })}
                         </p>
                     ) : null}
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         {staleBuild ? (
                             <Button onClick={reloadNow}>
                                 <RotateCcw className="size-4" /> {t("pages.error.reload")}

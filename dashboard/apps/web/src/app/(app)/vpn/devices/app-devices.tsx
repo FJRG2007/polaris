@@ -6,35 +6,43 @@
  * is. A device appears the first time it connects, so adding one is getting the
  * apps; there is nothing to install from anybody else.
  *
- * Only the list waits on the server; the heading and the link paint first.
+ * A table read a page at a time, searched and cut by the database (see
+ * `vpn-table.tsx`); only the rows wait on the server, the heading and the link
+ * paint first.
  */
 
 import Link from "next/link";
 import * as ui from "@polaris/ui";
 import { Trash2 } from "lucide-react";
-import { useVpnRead } from "../use-vpn-read";
 import { useState, useTransition } from "react";
 import * as actions from "../connect-actions";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type * as service from "@/lib/vpn/wireguard-service";
+import { DEVICE_FILTERS, ONLINE_MS, type DeviceFilter } from "@/lib/vpn/list-query";
+import {
+    ACTIONS_CELL,
+    ACTIONS_ROW,
+    CELL,
+    useVpnTable,
+    VpnTable,
+    VpnTableToolbar
+} from "../vpn-table";
 
-/** A device counts as online while its last handshake is this recent. */
-const ONLINE_MS = 3 * 60_000;
+type Device = service.DeviceRowView;
 
-type Answer = { devices: Device[] };
-type Device = Awaited<ReturnType<typeof service.devicesFor>>[number];
+/** A row's height before it is measured: one line of text and a badge. */
+const ROW_ESTIMATE = 45;
 
 export function AppDevicesSection({ isAdmin }: { isAdmin: boolean }) {
     const t = useTranslations("vpn");
-    const read = useVpnRead<Answer>(
-        "app-devices",
-        actions.vpnAppDevicesAction,
-        t("errors.generic")
-    );
+    const table = useVpnTable<Device, DeviceFilter>({
+        cacheKey: "app-devices",
+        load: actions.listVpnAppDevicesAction,
+        filter: "all"
+    });
     const [removing, setRemoving] = useState<Device | null>(null);
     const [pending, startTransition] = useTransition();
     const [error, setError] = useState<string | null>(null);
-    const devices = read.data?.devices ?? null;
 
     function remove(device: Device): void {
         setError(null);
@@ -47,8 +55,7 @@ export function AppDevicesSection({ isAdmin }: { isAdmin: boolean }) {
                 return;
             }
             setRemoving(null);
-            if (read.data)
-                read.set({ devices: read.data.devices.filter((one) => one.id !== device.id) });
+            await table.list.refresh();
         });
     }
 
@@ -57,6 +64,15 @@ export function AppDevicesSection({ isAdmin }: { isAdmin: boolean }) {
             <Link href="/account/downloads">{t("appDevices.add")}</Link>
         </ui.Button>
     );
+    const columns = [
+        { label: t("table.devices.columns.device"), className: "w-full max-w-0" },
+        { label: t("table.devices.columns.status") },
+        { label: t("table.devices.columns.server"), className: "hidden sm:table-cell" },
+        ...(isAdmin
+            ? [{ label: t("table.devices.columns.owner"), className: "hidden md:table-cell" }]
+            : []),
+        { label: t("table.actions"), className: "sr-only" }
+    ];
 
     return (
         <section className="flex min-w-0 flex-col gap-3">
@@ -66,83 +82,87 @@ export function AppDevicesSection({ isAdmin }: { isAdmin: boolean }) {
                 </p>
                 {addDevice}
             </div>
-            {devices === null ? (
-                read.error ? (
-                    <div className="flex flex-wrap items-center gap-2">
-                        <p role="alert" className="text-sm text-danger">
-                            {read.error}
-                        </p>
-                        <ui.Button size="sm" variant="ghost" onClick={read.reload}>
-                            {t("actions.retry")}
-                        </ui.Button>
-                    </div>
-                ) : (
-                    <ul className="flex flex-col gap-2" aria-busy="true">
-                        {[0, 1, 2].map((row) => (
-                            <li key={row}>
-                                <ui.Skeleton className="h-12 w-full" />
-                            </li>
-                        ))}
-                    </ul>
-                )
-            ) : devices.length === 0 ? (
-                <ui.EmptyState
-                    title={t("appDevices.emptyTitle")}
-                    description={t("appDevices.emptyBody")}
-                    action={addDevice}
-                />
-            ) : (
-                <ul className="flex flex-col gap-2">
-                    {devices.map((device) => {
-                        const seen = device.lastHandshake
-                            ? new Date(device.lastHandshake).getTime()
-                            : 0;
-                        const online = Date.now() - seen < ONLINE_MS;
-                        const owner = device.user.name || device.user.email;
-                        return (
-                            <li
-                                key={device.id}
-                                className="flex min-w-0 flex-wrap items-center gap-2 rounded-md border px-3 py-2 text-sm"
-                            >
-                                <span className="min-w-0 truncate font-medium" title={device.name}>
+            <VpnTableToolbar
+                state={table}
+                searchLabel={t("table.devices.search")}
+                filterLabel={t("table.filter")}
+                filters={DEVICE_FILTERS.map((value) => ({
+                    value,
+                    label: t(`table.devices.filters.${value}`)
+                }))}
+            />
+            <VpnTable
+                state={table}
+                columns={columns}
+                estimate={ROW_ESTIMATE}
+                getKey={(device) => device.id}
+                noMatch={t("table.noMatch")}
+                empty={
+                    <ui.EmptyState
+                        title={t("appDevices.emptyTitle")}
+                        description={t("appDevices.emptyBody")}
+                        action={addDevice}
+                    />
+                }
+                renderRow={(device, row) => {
+                    const seen = device.lastHandshake
+                        ? new Date(device.lastHandshake).getTime()
+                        : 0;
+                    const online = Date.now() - seen < ONLINE_MS;
+                    const owner = device.user.name || device.user.email;
+                    return (
+                        <tr key={device.id} {...row} className="border-t border-border">
+                            <td className={ui.cn(CELL, "w-full max-w-0")}>
+                                <span className="block truncate font-medium" title={device.name}>
                                     {device.name}
                                 </span>
+                            </td>
+                            <td className={ui.cn(CELL, "whitespace-nowrap")}>
                                 <ui.Badge variant={online ? "success" : "neutral"}>
                                     {online ? t("connect.online") : t("connect.offline")}
                                 </ui.Badge>
-                                <span
-                                    className="min-w-0 truncate text-muted-foreground"
-                                    title={device.node.name}
-                                >
-                                    {device.node.name}
-                                </span>
-                                {device.node.exit === "tor" ? (
-                                    <ui.Badge variant="neutral">{t("connect.tor")}</ui.Badge>
-                                ) : null}
-                                {isAdmin ? (
+                            </td>
+                            <td className={ui.cn(CELL, "hidden max-w-48 sm:table-cell")}>
+                                <span className="flex min-w-0 items-center gap-2">
                                     <span
-                                        className="min-w-0 truncate text-xs text-muted-foreground"
-                                        title={owner}
+                                        className="min-w-0 truncate text-muted-foreground"
+                                        title={device.node.name}
+                                    >
+                                        {device.node.name}
+                                    </span>
+                                    {device.node.exit === "tor" ? (
+                                        <ui.Badge variant="neutral">{t("connect.tor")}</ui.Badge>
+                                    ) : null}
+                                </span>
+                            </td>
+                            {isAdmin ? (
+                                <td className={ui.cn(CELL, "hidden max-w-56 md:table-cell")}>
+                                    <span
+                                        className="block truncate text-xs text-muted-foreground"
+                                        title={device.user.email}
                                     >
                                         {owner}
                                     </span>
-                                ) : null}
-                                <ui.Button
-                                    size="icon"
-                                    variant="ghost"
-                                    className="ms-auto"
-                                    aria-label={t("connect.remove")}
-                                    title={t("connect.remove")}
-                                    disabled={pending}
-                                    onClick={() => setRemoving(device)}
-                                >
-                                    <Trash2 />
-                                </ui.Button>
-                            </li>
-                        );
-                    })}
-                </ul>
-            )}
+                                </td>
+                            ) : null}
+                            <td className={ACTIONS_CELL}>
+                                <div className={ACTIONS_ROW}>
+                                    <ui.Button
+                                        size="icon"
+                                        variant="ghost"
+                                        aria-label={t("connect.remove")}
+                                        title={t("connect.remove")}
+                                        disabled={pending}
+                                        onClick={() => setRemoving(device)}
+                                    >
+                                        <Trash2 />
+                                    </ui.Button>
+                                </div>
+                            </td>
+                        </tr>
+                    );
+                }}
+            />
             <ui.ConfirmDeleteDialog
                 open={removing !== null}
                 onOpenChange={(open) => !open && setRemoving(null)}

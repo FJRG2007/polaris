@@ -5,6 +5,7 @@
  * suggestions are asserted in tests; nothing here changes what reaches a machine.
  */
 
+import { isPublicIpv4 } from "@polaris/core";
 import { isHostOf, isUsableCidr, normalizeCidr } from "@/lib/vpn/networks";
 import { deviceOf, type RouterLan, type RouterPlan, type RouterWan } from "./plan";
 
@@ -133,4 +134,15 @@ export function vlanTakenBy(
                     deviceOf({ interface: port, vlan })
         ) ?? null
     );
+}
+
+/**
+ * Whether a machine is a public server rather than something inside a network: every
+ * port it has carries a public address, so there is no port left for a local network
+ * and nothing to put devices on. Making it a router would only cut its own access.
+ */
+export function looksLikePublicServer(
+    ports: readonly { readonly addresses: readonly string[] }[]
+): boolean {
+    return ports.length > 0 && ports.every((port) => port.addresses.some((one) => isPublicIpv4(one.split("/")[0] ?? "")));
 }

@@ -59,10 +59,15 @@ vi.mock("@polaris/db", () => ({
     }
 }));
 
+/** The security profile the account is held to, if any. */
+let profile: { level: "basic" | "reinforced" | "maximum"; since: Date } | null = null;
+vi.mock("@/lib/security-profile", () => ({ securityProfileOf: async () => profile }));
+
 const grants = await import("@/lib/step-up-grant");
 
 beforeEach(() => {
     rows = new Map();
+    profile = null;
     vi.useRealTimers();
 });
 
@@ -135,5 +140,28 @@ describe("when the ground moves", () => {
         expect(await grants.stepUpGranted("ada", "s2", "lockdown")).toBe(false);
         // And leaves everybody else alone.
         expect(await grants.stepUpGranted("grace", "s3", "lockdown")).toBe(true);
+    });
+});
+
+describe("under a security profile", () => {
+    const left = async () => grants.stepUpRemainingMs("ada", "s1", "lockdown");
+
+    it("stands for the default two minutes without one", async () => {
+        await grants.grantStepUp("ada", "s1", "lockdown");
+        expect(await left()).toBeGreaterThan(110_000);
+    });
+
+    it("stands only as long as Maximum allows", async () => {
+        profile = { level: "maximum", since: new Date() };
+        await grants.grantStepUp("ada", "s1", "lockdown");
+        const remaining = await left();
+        expect(remaining).toBeGreaterThan(50_000);
+        expect(remaining).toBeLessThanOrEqual(60_000);
+    });
+
+    it("is never lengthened by Basic", async () => {
+        profile = { level: "basic", since: new Date() };
+        await grants.grantStepUp("ada", "s1", "lockdown");
+        expect(await left()).toBeLessThanOrEqual(grants.STEP_UP_GRANT_MS);
     });
 });

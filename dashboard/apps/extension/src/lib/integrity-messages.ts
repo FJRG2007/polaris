@@ -19,3 +19,15 @@ export type IntegrityReply =
           readonly outdated: OutdatedWords;
       }
     | { readonly ok: false };
+
+/**
+ * The Polaris page asking whether this extension vouches for the browser
+ * (the session risk engine's positive signal). Answered with a short-lived
+ * statement the server signed, only for the page of the server this extension is
+ * connected to; no vault data either way.
+ */
+export const SESSION_ATTEST = "sessionAttest";
+
+export interface SessionAttestReply {
+    readonly attestation: string | null;
+}

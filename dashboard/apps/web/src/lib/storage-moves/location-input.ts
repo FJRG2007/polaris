@@ -4,6 +4,7 @@
  */
 
 import { z } from "zod";
+import { listEntryKey } from "@/lib/list-entry";
 
 /** A host name, an IPv4 address or a bracketless IPv6 address. */
 const HOST = /^[A-Za-z0-9](?:[A-Za-z0-9.:-]{0,251}[A-Za-z0-9])?$/;
@@ -33,6 +34,19 @@ export const locationInputSchema = z
     });
 
 export type LocationInput = z.infer<typeof locationInputSchema>;
+
+/**
+ * What makes two NAS locations the same share: the host compared as every add
+ * list compares one (`listEntryKey`), an SMB share name in any case (SMB ignores
+ * it), and an NFS export path as written, without a trailing slash.
+ */
+export function locationKey(protocol: "smb" | "nfs", host: string, path: string): string {
+    const machine = listEntryKey(host);
+    const where = path.trim();
+    return protocol === "smb"
+        ? `smb://${machine}/${where.toLowerCase()}`
+        : `nfs://${machine}:${where.replace(/\/+$/, "") || "/"}`;
+}
 
 /** Every reason the schema gives, which is also its translation key. */
 export const LOCATION_ERRORS = [

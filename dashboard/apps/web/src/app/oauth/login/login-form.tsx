@@ -13,10 +13,10 @@ import { landAfterSignIn, postLoginTarget } from "./post-login-target";
 import { refusalMessage, signInRefusal } from "@/app/oauth/sign-in-refusal";
 import { authClient, signIn } from "@/lib/auth-client";
 import { CAPTCHA_REFUSED } from "@/lib/captcha/shared";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { EnrollView } from "@/app/oauth/enroll/enroll-view";
 import type { NamespaceKey } from "@/lib/i18n/types";
-import { useTranslations } from "@/components/i18n/i18n-provider";
+import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
 import { validationMessage } from "@/components/i18n/validation-message";
 import { DesktopBrowserSignIn } from "@/components/desktop-browser-sign-in";
 import {
@@ -25,6 +25,8 @@ import {
     type PasskeySignInResult
 } from "@/lib/passkey-sign-in";
 import * as localPasskeys from "@/lib/local-passkeys";
+import { PasskeyElsewhere } from "@/components/passkey-elsewhere";
+import { settlePasskeyHost, type PasskeyHost } from "@/lib/passkey-relying-party";
 import {
     accountHasPasskey,
     automaticPasskeys,
@@ -66,7 +68,10 @@ const SESSION_NOTICES: Readonly<Record<string, NamespaceKey<"auth">>> = {
     desktop: "login.sessionNotices.desktop",
     desktopBusy: "login.sessionNotices.desktopBusy",
     desktopSignedOut: "login.sessionNotices.desktopSignedOut",
-    desktopSso: "login.sessionNotices.desktopSso"
+    desktopSso: "login.sessionNotices.desktopSso",
+    // A device the account has never used, under a rule that accepts known
+    // devices only. Says what to do, since the owner is usually who reads it.
+    newdevice: "login.sessionNotices.newDevice"
 };
 
 /**
@@ -99,6 +104,16 @@ function sessionNotice(): NamespaceKey<"auth"> | null {
     return Object.hasOwn(CONNECTION_NOTICES, outcome) ? CONNECTION_NOTICES[outcome]! : null;
 }
 
+/** A country's name in the reader's language, or its code, or a plain "an unknown place". */
+function countryName(code: string | null, locale: string): string {
+    if (!code) return "?";
+    try {
+        return new Intl.DisplayNames([locale], { type: "region" }).of(code) ?? code;
+    } catch {
+        return code;
+    }
+}
+
 /** An outside service this deployment can sign somebody in with. */
 export interface SignInProvider {
     slug: string;
@@ -118,6 +133,7 @@ export interface AddingAccount {
 }
 
 export function LoginForm({
+    blockedFrom = null,
     awaitingSetup,
     providers,
     add = null,
@@ -126,7 +142,8 @@ export function LoginForm({
     signedIn = [],
     phoneCountry = null,
     opaqueSignIn = false,
-    chatKeys = false
+    chatKeys = false,
+    riskStatus = null
 }: {
     awaitingSetup: boolean;
     /** The password lock (`passwordLockEnabled()`): prove the password over
@@ -152,16 +169,30 @@ export function LoginForm({
     signedIn?: SignedInHere[];
     /** The country a phone number typed without its code is read in. */
     phoneCountry?: PhoneCountry | null;
+    /** The session-security status icon (components/session-risk). */
+    riskStatus?: ReactNode;
+    /** After a refusal over location: the address this request came from and the
+     *  country it was read as, so a wrong reading can be seen and reported. */
+    blockedFrom?: { ip: string; countryCode: string | null } | null;
 }) {
     const router = useRouter();
     const t = useTranslations("auth");
+    const locale = useLocale();
     const tv = useTranslations("validation");
     const form = useZodForm(loginSchema);
     const [values, setValues] = useState({ identifier: "", password: "" });
     const [error, setError] = useState<string | null>(null);
+    const [passkeyHost, setPasskeyHost] = useState<PasskeyHost | null>(null);
+
+    // Which relying party this browser's prompts run under here, settled before
+    // any of them is raised (`lib/passkey-relying-party`).
+    useEffect(() => {
+        void settlePasskeyHost().then(setPasskeyHost);
+    }, []);
     const [notice, setNotice] = useState<NamespaceKey<"auth"> | null>(null);
     const [pending, setPending] = useState(false);
     const passwordRef = useRef<HTMLInputElement>(null);
+    const identifierRef = useRef<HTMLInputElement>(null);
     // Whether this submit is running the password key stretching right now:
     // it picks the line a slow submit shows (components/slow-submit-label.tsx).
     const [protecting, setProtecting] = useState(false);
@@ -324,7 +355,11 @@ export function LoginForm({
                 setError(t("login.ssoRequired"));
                 return;
             }
-            setError(t("login.passkeyFailed"));
+            setError(
+                result.error.code === "PASSKEY_DISABLED"
+                    ? t("login.passkeyDisabled")
+                    : t("login.passkeyFailed")
+            );
             return;
         }
         if (identifier) window.localStorage.setItem(LAST_IDENTIFIER_KEY, identifier);
@@ -343,6 +378,7 @@ export function LoginForm({
         if (ids.length === 0) return;
         const controller = new AbortController();
         void (async () => {
+            await settlePasskeyHost();
             const allow = await automaticPasskeys(ids).catch(() => []);
             if (allow.length === 0 || controller.signal.aborted) return;
             const attended = await localPasskeys.whenAttended(controller.signal);
@@ -402,11 +438,23 @@ export function LoginForm({
         form.revalidate(next);
     }
 
-    async function onSubmit(event: FormEvent) {
+    async function onSubmit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
-        if (blocked) return;
+        // The button says it is not live with aria-disabled, never `disabled`:
+        // a disabled default button makes the browser drop Enter without a word.
+        // Enter lands here instead, and what is in the way gets the focus.
+        if (pending) return;
+        if (blocked) {
+            event.currentTarget
+                .querySelector<HTMLElement>("[data-testid='signed-in-match'] button")
+                ?.focus();
+            return;
+        }
         const parsed = form.submit(values);
-        if (!parsed) return;
+        if (!parsed) {
+            (values.identifier.trim() ? passwordRef : identifierRef).current?.focus();
+            return;
+        }
         setPending(true);
         setProtecting(false);
         setSecuring(false);
@@ -416,6 +464,7 @@ export function LoginForm({
         if (!email) {
             setPending(false);
             setError(t("login.invalid"));
+            passwordRef.current?.focus();
             return;
         }
         // With the password lock on: the OPAQUE sign-in first (one Argon2id, in a
@@ -476,6 +525,7 @@ export function LoginForm({
                 return;
             }
             setError(await refusalMessage(signInRefusal(signInError) ?? "credentials", t));
+            passwordRef.current?.focus();
             return;
         }
         // The password was just accepted the old way: move the account onto
@@ -544,7 +594,8 @@ export function LoginForm({
     return (
         <main className="grid min-h-dvh grid-cols-[minmax(0,1fr)] place-items-center safe-p-4">
             <Card className="w-full max-w-sm sm:max-w-2xl">
-                <CardHeader className="items-center">
+                <CardHeader className="relative items-center">
+                    {riskStatus ? <div className="absolute end-3 top-3">{riskStatus}</div> : null}
                     <PolarisMark className="mb-1" />
                     <CardTitle>{add ? t("login.addTitle") : t("login.title")}</CardTitle>
                     {add ? (
@@ -571,7 +622,12 @@ export function LoginForm({
                         ) : null}
                         {notice ? (
                             <p className="mb-3 rounded-md border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
-                                {t(notice)}
+                                {notice === "login.sessionNotices.blocked" && blockedFrom
+                                    ? t("login.sessionNotices.blockedFrom", {
+                                          country: countryName(blockedFrom.countryCode, locale),
+                                          ip: blockedFrom.ip
+                                      })
+                                    : t(notice)}
                             </p>
                         ) : null}
                         <form
@@ -581,7 +637,14 @@ export function LoginForm({
                         >
                             <div className="flex flex-col gap-1">
                                 <Input
+                                    ref={identifierRef}
+                                    name="identifier"
                                     placeholder={t("login.identifier")}
+                                    aria-label={t("login.identifier")}
+                                    aria-required
+                                    aria-describedby={
+                                        form.error("identifier") ? "login-identifier-error" : undefined
+                                    }
                                     autoComplete="username"
                                     value={values.identifier}
                                     onChange={(event) => update("identifier", event.target.value)}
@@ -591,7 +654,11 @@ export function LoginForm({
                                     aria-invalid={Boolean(form.error("identifier"))}
                                 />
                                 {form.error("identifier") ? (
-                                    <p className="text-xs text-danger">
+                                    <p
+                                        id="login-identifier-error"
+                                        role="alert"
+                                        className="text-xs text-danger"
+                                    >
                                         {validationMessage(tv, form.error("identifier"))}
                                     </p>
                                 ) : null}
@@ -603,7 +670,18 @@ export function LoginForm({
                                 <Input
                                     ref={passwordRef}
                                     type="password"
+                                    name="password"
                                     placeholder={t("login.password")}
+                                    aria-label={t("login.password")}
+                                    aria-required
+                                    aria-describedby={
+                                        [
+                                            form.error("password") ? "login-password-error" : null,
+                                            error ? "login-error" : null
+                                        ]
+                                            .filter(Boolean)
+                                            .join(" ") || undefined
+                                    }
                                     autoComplete="current-password"
                                     value={values.password}
                                     onChange={(event) => update("password", event.target.value)}
@@ -611,17 +689,25 @@ export function LoginForm({
                                     aria-invalid={Boolean(form.error("password"))}
                                 />
                                 {form.error("password") ? (
-                                    <p className="text-xs text-danger">
+                                    <p
+                                        id="login-password-error"
+                                        role="alert"
+                                        className="text-xs text-danger"
+                                    >
                                         {validationMessage(tv, form.error("password"))}
                                     </p>
                                 ) : null}
                             </div>
-                            {error ? <p className="text-sm text-danger">{error}</p> : null}
+                            {error ? (
+                                <p id="login-error" role="alert" className="text-sm text-danger">
+                                    {error}
+                                </p>
+                            ) : null}
                             <Button
                                 type="submit"
-                                disabled={pending || blocked}
+                                aria-disabled={pending || blocked}
                                 aria-busy={pending}
-                                className={pending ? "disabled:opacity-100" : undefined}
+                                className={pending ? "aria-disabled:opacity-100" : undefined}
                             >
                                 {pending ? (
                                     <SlowSubmitLabel
@@ -656,6 +742,7 @@ export function LoginForm({
                                     {t("login.passkey")}
                                 </Button>
                             ) : null}
+                            <PasskeyElsewhere host={passkeyHost} className="text-center" />
                             {providers.length > 0 ? (
                                 <div className="flex flex-col gap-2">
                                     <span className="text-center text-xs text-muted-foreground">

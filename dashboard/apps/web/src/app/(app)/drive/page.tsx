@@ -2,11 +2,12 @@ import { PageHeader } from "@polaris/ui";
 import { getTranslations } from "@/lib/i18n/request";
 import { scopeOrgIdFor } from "@/lib/workspace-scope";
 import { DriveExplorer } from "./drive-explorer";
-import { requirePermission } from "@/lib/session";
+import { requirePermission, sessionCan } from "@/lib/session";
 import { managesServers } from "@/lib/drive-root";
 import { driveAbilities } from "@/lib/drive-authz";
 import { loadDrivePreferences } from "@/lib/drive-preferences";
-import { isSavedConnection, type ConnectionSummary } from "./types";
+import { sharedWithOrgSummary } from "@/lib/drive-sharing";
+import { ENCRYPTED_SOURCE, isSavedConnection, type ConnectionSummary } from "./types";
 import { isPersonalKind, type StorageProviderKind } from "@polaris/core";
 import { ensurePersonalDrive, PERSONAL_DRIVE_TAKEN } from "@/lib/personal-drive";
 import {
@@ -162,12 +163,23 @@ export default async function DrivePage({
     // which reads as Polaris being broken rather than as a permission they do not
     // have.
     const [abilities, preferences, serverFolders] = await Promise.all([
-        connectionId
-            ? driveAbilities(user.id, connectionId, path)
-            : { read: true, write: false, remove: false },
+        connectionId === ENCRYPTED_SOURCE
+            ? // The encrypted tree is this account's alone: what it may do there is its Drive permission.
+              sessionCan(user, "drive.write").then((write) => ({
+                  read: true,
+                  write,
+                  remove: write
+              }))
+            : connectionId
+              ? driveAbilities(user.id, connectionId, path)
+              : { read: true, write: false, remove: false },
         loadDrivePreferences(user.id),
         managesServers(user.id)
     ]);
+
+    // On a company shelf: what other organizations and people gave to this one as a
+    // whole, so the receiving side finds it from where it works.
+    const sharedWithOrg = orgId ? await sharedWithOrgSummary(orgId) : null;
 
     return (
         <>
@@ -181,6 +193,7 @@ export default async function DrivePage({
                 confirmTrash={preferences.confirmTrash}
                 serverFolders={serverFolders}
                 share={share}
+                sharedWithOrg={sharedWithOrg ? { ...sharedWithOrg, orgId: orgId ?? "" } : null}
             />
         </>
     );

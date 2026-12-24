@@ -6,7 +6,11 @@
  * (`@polaris/core/host-cookies`); everything on the server reads the stem, so the
  * Cookie header is translated here, before any of it runs. A `__Host-` cookie
  * outranks the same stem under an old name, which is what keeps a cookie tossed
- * in from a sibling domain from shadowing the real one.
+ * in from a sibling domain from shadowing the real one. The few cookies the
+ * server believes only under their `__Host-` name (`HELD_AS_SENT`: the browser's
+ * mark, the session rotor, the DBSC cookie) are handed on as the browser sent
+ * them: stemmed, they read as missing, and the session is asked for its second
+ * step again on every screen (docs/bugs/accounts-and-security/BUG-0388).
  *
  * The API is not matched, and must not be: a request through middleware has its
  * body cut at `middlewareClientMaxBodySize`, and uploads go through the API. Its
@@ -30,10 +34,11 @@
 import { NextResponse, type NextRequest } from "next/server";
 import {
     cookieStem,
-    cookieTransport,
-    readWireCookies,
+    wireCookies,
+    HELD_AS_SENT,
     wireCookieName,
-    wireCookies
+    cookieTransport,
+    readWireCookies
 } from "@polaris/core/host-cookies";
 import {
     BROWSER_MARK_COOKIE,
@@ -62,6 +67,10 @@ import {
 } from "@/lib/public-ip-access-token";
 
 const PATH_HEADER = "x-polaris-path";
+/** The query of that path, kept apart: readers of the path compare it bare, and
+ *  only the sign-in return address needs the rest. Always set, so one sent by
+ *  the browser never survives. */
+const QUERY_HEADER = "x-polaris-query";
 
 export function middleware(request: NextRequest) {
     if (request.headers.get(API_HOST_HEADER) === "1") return apiHost(request);
@@ -269,9 +278,15 @@ function pass(request: NextRequest): NextResponse {
     const minted = held ? null : mark;
     headers.set(
         "cookie",
-        withBrowserMark(read.header, wireCookieName(BROWSER_MARK_COOKIE, transport), mark)
+        forwardedCookies(
+            read.header,
+            request.headers.get("cookie"),
+            wireCookieName(BROWSER_MARK_COOKIE, transport),
+            mark
+        )
     );
     headers.set(PATH_HEADER, request.nextUrl.pathname);
+    headers.set(QUERY_HEADER, request.nextUrl.search);
     // The strict script policy, report-only (lib/integrity/csp). On the request
     // too, which is where Next.js reads the nonce it puts on its own scripts.
     const policy = strictCsp(cspNonce());
@@ -295,17 +310,38 @@ function pass(request: NextRequest): NextResponse {
     return response;
 }
 
-/** The header with any mark it carried replaced by this one, under this name. */
-function withBrowserMark(header: string | null, name: string, mark: string): string {
-    const others = (header ?? "")
+/** A Cookie header's parts, each with the stem of its name ("" for a part with no name). */
+function cookieParts(header: string | null): { part: string; stem: string }[] {
+    return (header ?? "")
         .split(";")
         .map((part) => part.trim())
-        .filter(
-            (part) =>
-                part !== "" &&
-                cookieStem(part.slice(0, part.indexOf("=")).trim()) !== BROWSER_MARK_COOKIE
-        );
-    return [...others, `${name}=${mark}`].join("; ");
+        .filter((part) => part !== "")
+        .map((part) => {
+            const eq = part.indexOf("=");
+            return { part, stem: eq > 0 ? cookieStem(part.slice(0, eq).trim()) : "" };
+        });
+}
+
+/**
+ * The Cookie header the server is handed: every Polaris cookie under its stem,
+ * except the ones it believes only under their prefixed name (`HELD_AS_SENT`:
+ * the session rotor and the DBSC cookie), which go on exactly as the browser
+ * sent them; and the browser's mark, replaced by this one under this name.
+ */
+function forwardedCookies(
+    stemmed: string | null,
+    sent: string | null,
+    markName: string,
+    mark: string
+): string {
+    const others = cookieParts(stemmed).filter(({ stem }) => !HELD_AS_SENT.has(stem));
+    const held = cookieParts(sent).filter(
+        ({ stem }) => stem !== BROWSER_MARK_COOKIE && HELD_AS_SENT.has(stem)
+    );
+    return [...others, ...held]
+        .map(({ part }) => part)
+        .concat(`${markName}=${mark}`)
+        .join("; ");
 }
 
 /**

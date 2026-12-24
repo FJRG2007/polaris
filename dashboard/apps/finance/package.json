@@ -889,6 +889,10 @@
                 "overviewCards": [
                     "money"
                 ],
+                "deckActions": [],
+                "automationNodes": [],
+                "backupSources": [],
+                "favorites": false,
                 "searchRecords": true
             },
             "icon": "PiggyBank",
@@ -896,7 +900,21 @@
             "store": {
                 "released": "2026-12-02",
                 "rank": 9
-            }
+            },
+            "keywords": [],
+            "automationNodes": [],
+            "mcpResources": [],
+            "mcpPrompts": [],
+            "polarTools": [],
+            "launcherCommands": [],
+            "chatCommands": [],
+            "chatComponents": [],
+            "deepLinks": [],
+            "auditTypes": [],
+            "userSettingsAt": null,
+            "apiRoutes": [
+                "/api/finance"
+            ]
         },
         "orgPermissionDefs": [
             {

@@ -42,7 +42,10 @@ export async function GET(
     // When there is one it still has to hold the app's own permission.
     const session = await backgroundUser();
     if (session && !(await sessionCan(session, "office.use"))) {
-        return Response.json({ error: (await readerWords("api"))("errors.forbidden") }, { status: 403 });
+        return Response.json(
+            { error: (await readerWords("api"))("errors.forbidden") },
+            { status: 403 }
+        );
     }
 
     const { id } = await params;
@@ -53,7 +56,11 @@ export async function GET(
     const reader = await officeReader(id, session?.id ?? null);
     if (!reader) {
         return Response.json(
-            { error: session ? (await readerWords("api"))("errors.forbidden") : (await readerWords("api"))("errors.unauthorized") },
+            {
+                error: session
+                    ? (await readerWords("api"))("errors.forbidden")
+                    : (await readerWords("api"))("errors.unauthorized")
+            },
             {
                 status: session ? 403 : 401
             }
@@ -110,7 +117,7 @@ export async function GET(
             });
 
             heartbeat = setInterval(() => write(": ping\n\n"), HEARTBEAT_MS);
-            untilShutdown(request.signal).addEventListener("abort", stop);
+            untilShutdown(request.signal, session?.sessionId).addEventListener("abort", stop);
         },
         cancel() {
             stop();

@@ -41,6 +41,7 @@ import { DEFAULT_LOCALE } from "@polaris/core";
 import { recordAudit } from "@/lib/audit-service";
 import { translatorFor } from "@/lib/i18n/translate";
 import { accountTunnelWanted } from "@/lib/tunnel-service";
+import { unifiControllerWanted } from "@/lib/router/equipment/controller-service";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
 import { notifyOperators } from "@/lib/notifications/operators";
 import { ImageStoreBusy, LOCAL_MACHINE, withImagePrune } from "./image-store-lock";
@@ -62,6 +63,9 @@ export interface ReaperOwners {
     readonly appProjects: ReadonlySet<string> | null;
     /** Whether a provider is switched on for the account tunnel. */
     readonly accountTunnel: boolean | null;
+    /** Whether a UniFi controller Polaris runs is still on the equipment list.
+     *  Absent is not read, like null. */
+    readonly unifiController?: boolean | null;
 }
 
 export type DeadReason = "owner-gone" | "feature-off";
@@ -86,6 +90,10 @@ function deathOf(feature: SidecarFeature, appProject: string | undefined, owners
         case "tunnel-ngrok":
         case "tunnel-cloudflare":
             return owners.accountTunnel === false ? ("feature-off" as const) : null;
+        case "unifi-controller":
+            // Removing the device takes it down; this catches a removal whose
+            // take-down never reached the daemon. Its data volumes stay.
+            return owners.unifiController === false ? ("feature-off" as const) : null;
         default:
             // The share and backup tunnels: their own passes decide.
             return null;
@@ -151,7 +159,8 @@ async function pass(now: Date): Promise<ReaperPass> {
     if (!containers) return NOTHING;
     const owners: ReaperOwners = {
         appProjects: await knownAppProjects().catch(() => null),
-        accountTunnel: await accountTunnelWanted().catch(() => null)
+        accountTunnel: await accountTunnelWanted().catch(() => null),
+        unifiController: await unifiControllerWanted().catch(() => null)
     };
 
     const removed: DeadContainer[] = [];
