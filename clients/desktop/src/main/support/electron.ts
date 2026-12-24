@@ -53,6 +53,9 @@ let stream: { window: BrowserWindow; heard: (event: StreamEvent) => void; } | nu
 /** The indicator, by the display it is on. */
 let bars = new Map<number, BrowserWindow>();
 let barLost: (() => void) | null = null;
+/** Whether each bar got on screen: what it is still waiting for, and the ones that did. */
+const drawing = new WeakMap<BrowserWindow, Promise<boolean>>();
+const drawn = new WeakSet<BrowserWindow>();
 let displayId = "";
 let watch: ReturnType<typeof setInterval> | null = null;
 let prepared = false;
@@ -100,7 +103,7 @@ const onSleep = () => ended("The session ended because this computer went to sle
 const onDisplays = () => {
     if (!help?.mayCapture) return;
     const unplugged = !screen.getAllDisplays().some((each) => String(each.id) === displayId);
-    void fitBars().then((shown) => {
+    void everyBar().then((shown) => {
         if (!help?.mayCapture) return;
         if (!shown) return ended("Polaris could not keep the sharing indicator on screen, so the session ended.");
         command({ type: "displays", displays: displays() });
@@ -169,17 +172,29 @@ function fitBars(): Promise<boolean> {
             bars.delete(id);
             if (!bar.isDestroyed()) bar.destroy();
         }
-        const opening: Promise<boolean>[] = [];
         for (const display of shown) {
             const bar = bars.get(display.id);
             if (bar) bar.setBounds(barBounds(display));
-            else opening.push(openBar(display));
+            else openBar(display);
         }
-        return Promise.all(opening).then((drawn) => bars.size > 0 && drawn.every(Boolean));
+        // Bars an earlier call opened may still be loading. One taken down since, for an unplugged display, does not count.
+        const waiting = [...bars].map(async ([id, bar]) => (await drawing.get(bar)) === true || bars.get(id) !== bar);
+        return Promise.all(waiting).then((results) => bars.size > 0 && results.every(Boolean));
     } catch {
         closeBars();
         return Promise.resolve(false);
     }
+}
+
+/** Resolves true only once every display there is by then has its bar on screen. */
+async function everyBar(): Promise<boolean> {
+    do {
+        if (!(await fitBars())) return false;
+    } while (!screen.getAllDisplays().every((display) => {
+        const bar = bars.get(display.id);
+        return bar !== undefined && drawn.has(bar);
+    }));
+    return true;
 }
 
 /** The account's text size changed: the bars take the room it needs. */
@@ -187,11 +202,11 @@ export function followSupportTextSize(): void {
     if (help?.mayCapture) onDisplays();
 }
 
-/** One bar on one display; resolves once it has drawn. */
-function openBar(display: Electron.Display): Promise<boolean> {
+/** One bar on one display; `drawing` resolves once it is visible. */
+function openBar(display: Electron.Display): void {
     const bar = openSupportBar(barBounds(display));
     bars.set(display.id, bar);
-    return new Promise((resolve) => {
+    drawing.set(bar, new Promise((resolve) => {
         const gone = () => {
             resolve(false);
             if (bars.get(display.id) !== bar) return;
@@ -201,6 +216,9 @@ function openBar(display: Electron.Display): Promise<boolean> {
         const late = setTimeout(gone, BAR_MS);
         bar.once("ready-to-show", () => {
             clearTimeout(late);
+            // `openSupportBar` listens first and shows the window.
+            if (!bar.isVisible()) return gone();
+            drawn.add(bar);
             resolve(true);
         });
         bar.on("closed", () => {
@@ -209,14 +227,14 @@ function openBar(display: Electron.Display): Promise<boolean> {
         });
         bar.webContents.on("render-process-gone", gone);
         bar.webContents.on("did-fail-load", gone);
-    });
+    }));
 }
 
 const indicator: SupportIndicator = {
     show(_helper, lost) {
         barLost = lost;
         closeBars();
-        return fitBars();
+        return everyBar();
     },
     pause() {
         // The bars follow the view (`changed`).
@@ -269,9 +287,11 @@ function command(payload: StreamCommand): void {
     send(stream?.window, SUPPORT_IPC.command, payload);
 }
 
-function capture(): Promise<void> {
+/** Every start and switch of the capture goes through here, so none of them outruns a bar. */
+async function capture(): Promise<void> {
+    if (!(await everyBar()) || !help?.mayCapture) throw new Error("No sharing indicator");
     const window = stream?.window;
-    if (!window || window.isDestroyed()) return Promise.reject(new Error("No capture page"));
+    if (!window || window.isDestroyed()) throw new Error("No capture page");
     // As a user gesture: the screen is only handed to a page somebody acted on.
     return window.webContents.executeJavaScript(`window.startCapture(${JSON.stringify(displayId)})`, true) as Promise<void>;
 }

@@ -11,6 +11,7 @@ const fake = vi.hoisted(() => ({
     displays: [] as { id: number; workArea: { x: number; y: number; width: number; height: number; }; }[],
     textSize: 16,
     barsFail: false,
+    barsSlow: false,
     bars: [] as unknown[],
     help: null as unknown,
     stream: null as unknown,
@@ -20,6 +21,8 @@ const fake = vi.hoisted(() => ({
 
 class FakeWindow extends EventEmitter {
     dead = false;
+    visible = false;
+    isVisible = () => this.visible;
     onTop = false;
     bounds: unknown;
     webContents = Object.assign(new EventEmitter(), { kind: "", send: vi.fn(), mainFrame: {}, executeJavaScript: vi.fn(async () => undefined) });
@@ -85,7 +88,9 @@ vi.mock("../../src/main/windows", () => ({
         if (fake.barsFail) throw new Error("no window");
         const bar = new FakeWindow("support-bar", bounds);
         fake.bars.push(bar);
-        queueMicrotask(() => bar.emit("ready-to-show"));
+        // As `openSupportBar` does: shown first, then whoever else listens hears it.
+        bar.once("ready-to-show", () => void (bar.visible = true));
+        if (!fake.barsSlow) queueMicrotask(() => bar.emit("ready-to-show"));
         return bar;
     }
 }));
@@ -108,7 +113,7 @@ async function asking() {
 
 beforeEach(() => {
     vi.resetModules();
-    Object.assign(fake, { displays: [display(1)], textSize: 16, barsFail: false, bars: [], help: null, stream: null });
+    Object.assign(fake, { displays: [display(1)], textSize: 16, barsFail: false, barsSlow: false, bars: [], help: null, stream: null });
 });
 
 describe("the prompt", () => {
@@ -170,8 +175,99 @@ describe("the indicator", () => {
         say(page, SUPPORT_IPC.event, { type: "display", id: "2" });
         fake.displays = [display(1)];
         say(page, SUPPORT_IPC.event, { type: "capture-failed" });
-        expect(page.webContents.executeJavaScript).toHaveBeenLastCalledWith('window.startCapture("1")', true);
+        await vi.waitFor(() => expect(page.webContents.executeJavaScript).toHaveBeenLastCalledWith('window.startCapture("1")', true));
         expect(support.supportActive()).toBe(true);
         support.stopSupport();
+    });
+});
+
+describe("capture and a bar that is still loading", () => {
+    const page = () => fake.stream as FakeWindow;
+    const captured = () => page().webContents.executeJavaScript;
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+    async function allowing() {
+        const support = await asking();
+        fake.barsSlow = true;
+        say(help(), SUPPORT_IPC.allow);
+        return support;
+    }
+
+    it("waits until the bar of every display is visible", async () => {
+        fake.displays = [display(1), display(2)];
+        const support = await allowing();
+        live()[0]!.emit("ready-to-show");
+        await settle();
+        expect(captured()).not.toHaveBeenCalled();
+        live()[1]!.emit("ready-to-show");
+        await vi.waitFor(() => expect(captured()).toHaveBeenCalled());
+        support.stopSupport();
+    });
+
+    it("waits for a display plugged in while the first bars were loading", async () => {
+        const support = await allowing();
+        fake.displays = [display(1), display(2)];
+        (fake.screen as EventEmitter).emit("display-added");
+        live()[0]!.emit("ready-to-show");
+        await settle();
+        expect(live()).toHaveLength(2);
+        expect(captured()).not.toHaveBeenCalled();
+        live()[1]!.emit("ready-to-show");
+        await vi.waitFor(() => expect(captured()).toHaveBeenCalled());
+        support.stopSupport();
+    });
+
+    it("keeps the bars there are, and does not switch to a new display before its bar", async () => {
+        const support = await allowing();
+        live()[0]!.emit("ready-to-show");
+        await vi.waitFor(() => expect(captured()).toHaveBeenCalledTimes(1));
+        const first = live()[0]!;
+        page().webContents.send.mockClear();
+        fake.displays = [display(1), display(2)];
+        (fake.screen as EventEmitter).emit("display-added");
+        (fake.screen as EventEmitter).emit("display-metrics-changed");
+        say(page(), SUPPORT_IPC.event, { type: "display", id: "2" });
+        await settle();
+        expect(first.dead).toBe(false);
+        expect(captured()).toHaveBeenCalledTimes(1);
+        expect(page().webContents.send).not.toHaveBeenCalled();
+        live()[1]!.emit("ready-to-show");
+        await vi.waitFor(() => expect(captured()).toHaveBeenLastCalledWith('window.startCapture("2")', true));
+        support.stopSupport();
+    });
+
+    it("is not ended by a display unplugged before its bar had drawn", async () => {
+        const support = await allowing();
+        live()[0]!.emit("ready-to-show");
+        await vi.waitFor(() => expect(captured()).toHaveBeenCalled());
+        fake.displays = [display(1), display(2)];
+        (fake.screen as EventEmitter).emit("display-added");
+        fake.displays = [display(1)];
+        (fake.screen as EventEmitter).emit("display-removed");
+        await settle();
+        expect(support.supportActive()).toBe(true);
+        support.stopSupport();
+    });
+
+    it("never starts when a bar fails to load", async () => {
+        const support = await allowing();
+        live()[0]!.webContents.emit("did-fail-load");
+        await vi.waitFor(() => expect(support.supportActive()).toBe(false));
+        expect(captured()).not.toHaveBeenCalled();
+        expect(live()).toHaveLength(0);
+    });
+
+    it("never starts when a bar does not draw in time", async () => {
+        const support = await asking();
+        vi.useFakeTimers();
+        try {
+            fake.barsSlow = true;
+            say(help(), SUPPORT_IPC.allow);
+            await vi.advanceTimersByTimeAsync(5_000);
+            expect(support.supportActive()).toBe(false);
+            expect(captured()).not.toHaveBeenCalled();
+        } finally {
+            vi.useRealTimers();
+        }
     });
 });
