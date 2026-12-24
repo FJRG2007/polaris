@@ -703,7 +703,9 @@ async function fromDevice(state: KeyState): Promise<HeldKey | null> {
             // Noted while it is current: after a rotation elsewhere the server's word on it is not taken.
             const format = publishedFormat(state, held);
             if (format && format !== held.published)
-                await keepOnDevice(state.userId, held, state).catch(() => undefined);
+                await deviceStore()
+                    .note?.(state.userId, held.akVersion, format)
+                    .catch(() => undefined);
             return held;
         }
         held?.accountKey.fill(0);

@@ -1518,18 +1518,23 @@ const ANNOUNCED_NOTE = "polaris-e2ee-removal-swept";
  * do. A sweep that left a conversation behind is not counted, so the next tab
  * tries. Without the browser's locks every tab sweeps.
  */
-export async function sweepAnnouncedRemoval(): Promise<void> {
+export async function sweepAnnouncedRemoval(
+    sweep: () => Promise<SweepResult> = () => sweepSealedGroups()
+): Promise<void> {
     const locks = typeof navigator === "undefined" ? undefined : navigator.locks;
     if (!locks || typeof localStorage === "undefined") {
-        await sweepSealedGroups();
+        await sweep();
         return;
     }
     const heard = Date.now();
-    const key = `${ANNOUNCED_NOTE}/${viewer}`;
+    const owner = viewer;
+    const key = `${ANNOUNCED_NOTE}/${owner}`;
     await locks.request(key, async () => {
+        // Left chat, or changed account, while waiting for its turn: nothing would run here.
+        if (owner === null || viewer !== owner) return;
         if (Number(localStorage.getItem(key) ?? 0) > heard) return;
         const started = Date.now();
-        const swept = await sweepSealedGroups();
+        const swept = await sweep();
         if (!swept.failed.length) localStorage.setItem(key, String(started));
     });
 }

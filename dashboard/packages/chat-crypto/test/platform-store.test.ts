@@ -75,6 +75,16 @@ describe("platform-sealed device lock", () => {
         expect((await device.openDeviceLock(store, moved))?.published).toBe("ed25519");
     });
 
+    it("notes a format on the lock it was read from, never over one swapped meanwhile", async () => {
+        const store = platform.platformSealedStore(inner, await fakeWrap());
+        const userId = account();
+        await device.createDeviceLock(store, userId, AK, 3);
+        await store.note!(userId, 2, "ed25519");
+        expect(await device.openDeviceLock(store, userId)).toEqual({ accountKey: AK, akVersion: 3 });
+        await store.note!(userId, 3, "hybrid");
+        expect((await device.openDeviceLock(store, userId))?.published).toBe("hybrid");
+    });
+
     it("moves a record kept before the app offered a wrap under it on first read", async () => {
         const wrap = await fakeWrap();
         const userId = account();

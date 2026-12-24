@@ -1514,6 +1514,8 @@
         "web/src/app/not-found.tsx",
         "web/src/app/o/[slug]/org-profile-card.tsx",
         "web/src/app/o/[slug]/page.tsx",
+        "web/src/app/oauth/security-key/security-key-view.tsx",
+        "web/src/app/oauth/step-up/step-up-view.tsx",
         "web/src/app/oauth/2fa/two-factor-view.tsx",
         "web/src/app/oauth/accept-invite/accept-invite-form.tsx",
         "web/src/app/oauth/accept-invite/actions.ts",

@@ -40,6 +40,11 @@ export type PublishedFormat = "ed25519" | "hybrid";
 export interface DeviceLockStore {
     read(userId: string): Promise<DeviceLockRecord | null>;
     write(userId: string, record: DeviceLockRecord): Promise<void>;
+    /**
+     * Add the published format to the record of `akVersion`, in one step with
+     * reading it: a lock swapped or forgotten meanwhile is left as it is.
+     */
+    note?(userId: string, akVersion: number, published: PublishedFormat): Promise<void>;
     forget(userId: string): Promise<void>;
 }
 
@@ -85,6 +90,26 @@ export function indexedDbDeviceLockStore(
             try {
                 const transaction = db.transaction(STORE, "readwrite");
                 transaction.objectStore(STORE).put(record, RECORD);
+                await new Promise<void>((resolve, reject) => {
+                    transaction.oncomplete = () => resolve();
+                    transaction.onerror = () => reject(transaction.error);
+                    transaction.onabort = () => reject(transaction.error);
+                });
+            } finally {
+                db.close();
+            }
+        },
+        async note(userId, akVersion, published) {
+            const db = await open(factory, userId);
+            try {
+                const transaction = db.transaction(STORE, "readwrite");
+                const store = transaction.objectStore(STORE);
+                const read = store.get(RECORD);
+                read.onsuccess = () => {
+                    const record = read.result as DeviceLockRecord | undefined;
+                    if (record?.akVersion === akVersion)
+                        store.put({ ...record, published }, RECORD);
+                };
                 await new Promise<void>((resolve, reject) => {
                     transaction.oncomplete = () => resolve();
                     transaction.onerror = () => reject(transaction.error);

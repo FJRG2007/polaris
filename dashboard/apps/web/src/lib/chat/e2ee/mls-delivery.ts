@@ -279,7 +279,8 @@ export async function signOutRisk(
     leaving = false,
     now = Date.now()
 ): Promise<{ otherDevices: number; sealedGroups: boolean }> {
-    const [rows, cutoffs, groups] = await Promise.all([
+    const cutoffs = await inactiveCutoffs([userId], now);
+    const [rows, groups] = await Promise.all([
         prisma.$transaction(async (tx) => {
             if (leaving) {
                 await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`mls-sign-out:${userId}`}))`;
@@ -293,19 +294,19 @@ export async function signOutRisk(
                     userId,
                     device: { not: device },
                     holdsAccountKey: true,
+                    lastSeenAt: { gte: cutoffs.get(userId)! },
                     OR: [{ leavingAt: null }, { leavingAt: { lt: new Date(now - LEAVING_MS) } }]
                 },
-                select: { lastSeenAt: true, sessionId: true },
+                select: { sessionId: true },
+                orderBy: { lastSeenAt: "desc" },
                 take: 100
             });
         }),
-        inactiveCutoffs([userId], now),
         memberGroups(userId)
     ]);
     const signedIn = await liveSessions(rows, now);
-    const cutoff = cutoffs.get(userId)!;
     return {
-        otherDevices: rows.filter((row) => row.lastSeenAt >= cutoff && signedIn(row)).length,
+        otherDevices: rows.filter(signedIn).length,
         sealedGroups:
             groups.channelIds.length > 0 || groups.next !== null || (await cutOver(userId))
     };

@@ -5,6 +5,7 @@
 
 import { describe, expect, it, vi } from "vitest";
 import {
+    configureSealedChat,
     mergeSweepAsks,
     scheduleSweep,
     sweepAnnouncedRemoval,
@@ -98,15 +99,21 @@ describe("an announced removal heard by several tabs", () => {
             }
         });
         try {
-            await sweepAnnouncedRemoval();
+            // With sealed chat off nothing sweeps, so nothing is stamped as swept.
+            await sweepAnnouncedRemoval(swept);
+            expect(memory.held.size).toBe(0);
+            asked.length = 0;
+            configureSealedChat(USER);
+            await sweepAnnouncedRemoval(swept);
             expect(asked).toHaveLength(1);
             expect(memory.held.size).toBe(1);
             const [key] = [...memory.held.keys()];
             const later = String(Date.now() + 60_000);
             memory.setItem(key!, later);
-            await sweepAnnouncedRemoval();
+            await sweepAnnouncedRemoval(swept);
             expect(memory.held.get(key!)).toBe(later);
         } finally {
+            configureSealedChat(null);
             vi.unstubAllGlobals();
         }
     });

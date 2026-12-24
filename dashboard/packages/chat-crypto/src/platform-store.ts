@@ -80,6 +80,9 @@ export function platformSealedStore(inner: DeviceLockStore, wrap: PlatformKeyWra
         async write(userId, record) {
             await inner.write(userId, await sealed(record));
         },
+        async note(userId, akVersion, published) {
+            await inner.note?.(userId, akVersion, published);
+        },
         forget(userId) {
             return inner.forget(userId);
         }

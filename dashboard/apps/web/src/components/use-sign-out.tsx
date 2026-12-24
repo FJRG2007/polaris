@@ -24,7 +24,8 @@ export function useSignOut(): [() => Promise<string | null | false>, ReactNode] 
         const risk = account
             ? await import("@/lib/chat/e2ee/sign-out-risk")
                   .then((module) => module.signOutRisk(account))
-                  .catch(() => "none" as const)
+                  // A check that could not run is not a safe answer: the reader is asked.
+                  .catch(() => "unknown" as const)
             : "none";
         if (risk !== "none") {
             const known = risk === "loses";
