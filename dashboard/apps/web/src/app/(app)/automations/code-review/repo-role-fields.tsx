@@ -52,8 +52,8 @@ export function RepoRoleFields({
     return (
         <section className="flex min-w-0 flex-col gap-3">
             <div className="min-w-0">
-                <p className="text-sm font-medium">{t("repoRoles.title")}</p>
-                <p className="text-xs text-muted-foreground">{t("repoRoles.intro")}</p>
+                <p className="text-[0.8125rem] font-medium">{t("repoRoles.title")}</p>
+                <p className="text-[0.6875rem] text-muted-foreground">{t("repoRoles.intro")}</p>
             </div>
             {AGENT_ROLES.map((role) => {
                 const saved = value[role];
@@ -61,7 +61,7 @@ export function RepoRoleFields({
                 const fallback = agentCliById(ROLE_DEFAULTS[role].agent)?.label ?? ROLE_DEFAULTS[role].agent;
                 return (
                     <div key={role} className="grid min-w-0 gap-2 sm:grid-cols-[8rem_minmax(0,1fr)_minmax(0,1fr)] sm:items-start">
-                        <span className="truncate pt-1.5 text-sm">{t(`repoRoles.roles.${role}`)}</span>
+                        <span className="truncate pt-1.5 text-[0.8125rem]">{t(`repoRoles.roles.${role}`)}</span>
                         <Select
                             aria-label={t("repoRoles.agent", { role: t(`repoRoles.roles.${role}`) })}
                             value={saved?.agent ?? INHERIT}

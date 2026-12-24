@@ -29,6 +29,9 @@ import { listConnectedReposAction, setCodeReviewRepoAction } from "./actions";
 
 const ROW_ESTIMATE = 53;
 
+/** The last run states the page has a word for. */
+const RUN_STATES = ["queued", "running", "succeeded", "failed", "cancelled"] as const;
+
 const HOSTS = {
     github: "https://github.com",
     gitlab: "https://gitlab.com"
@@ -208,7 +211,25 @@ export function ConnectedRepos({
                                 )}
                             >
                                 {row.lastRunAt ? (
-                                    <RelativeTime iso={row.lastRunAt} />
+                                    <span className="flex items-center gap-1.5">
+                                        {RUN_STATES.map((state) =>
+                                            state === row.lastRunState ? (
+                                                <Badge
+                                                    key={state}
+                                                    variant={
+                                                        state === "failed"
+                                                            ? "danger"
+                                                            : state === "succeeded"
+                                                              ? "success"
+                                                              : "neutral"
+                                                    }
+                                                >
+                                                    {t(`codeReview.pulls.states.${state}`)}
+                                                </Badge>
+                                            ) : null
+                                        )}
+                                        <RelativeTime iso={row.lastRunAt} />
+                                    </span>
                                 ) : (
                                     t("codeReview.table.never")
                                 )}
