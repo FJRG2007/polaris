@@ -26,6 +26,7 @@
  * finds it too.
  */
 
+import { wifiCardSchema } from "@/lib/chat/message-components";
 import { z } from "zod";
 import type { ViewOnceChoice } from "@/lib/chat/view-once-choice";
 import * as core from "@polaris/core";
@@ -135,7 +136,9 @@ const sealedContent = z
          * the forwarder's page made, drawn under "Forwarded" and naming nobody, as
          * Signal and WhatsApp do. A reader from before this ignores it.
          */
-        forwarded: z.literal(true).optional()
+        forwarded: z.literal(true).optional(),
+        /** A Wi-Fi network sent as a card (router share dialog): the password never leaves the seal. */
+        wifi: wifiCardSchema.optional()
     })
     .refine((content) => content.body !== "" || (content.files?.length ?? 0) > 0, {
         // i18n-ignore: a decode refusal no screen shows (`decodeSealedContent` answers null)
@@ -1006,7 +1009,8 @@ function contentOf(input: SealedContent): SealedContent {
         ...(input.poll ? { poll: input.poll } : {}),
         ...(input.title ? { title: input.title } : {}),
         ...(input.link ? { link: input.link } : {}),
-        ...(input.forwarded ? { forwarded: true as const } : {})
+        ...(input.forwarded ? { forwarded: true as const } : {}),
+        ...(input.wifi ? { wifi: input.wifi } : {})
     };
 }
 

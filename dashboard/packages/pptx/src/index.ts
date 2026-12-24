@@ -692,8 +692,8 @@ export async function savePptx(opened: OpenedPptx): Promise<Uint8Array> {
  * throw escapes as an uncaught exception and takes the process down.
  */
 export async function savePptxToFile(opened: OpenedPptx, filePath: string): Promise<void> {
-    const { createWriteStream } = await import("node:fs");
-    const { pipeline } = await import("node:stream/promises");
+    const { createWriteStream } = await import(/* webpackIgnore: true */ "node:fs");
+    const { pipeline } = await import(/* webpackIgnore: true */ "node:stream/promises");
     const source = buildZip(opened).generateNodeStream({
         type: "nodebuffer",
         compression: "DEFLATE",

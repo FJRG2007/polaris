@@ -18,6 +18,7 @@ import * as core from "@polaris/core";
 import type { NoteActor } from "./access";
 import { contactLines } from "@/lib/privacy-service";
 import { forgetSubject } from "@/lib/access/forget";
+import { movedNoteGrants } from "@/lib/notes/moved-grants";
 
 /** A folder as the sidebar draws it. */
 export interface FolderSummary {
@@ -229,7 +230,10 @@ export async function deleteSpace(spaceId: string): Promise<void> {
     const notes = await prisma.note.findMany({ where: { spaceId }, select: { id: true } });
     await prisma.noteSpace.delete({ where: { id: spaceId } });
     // The notes cascade; what was lent of them, and of the space, does not.
-    await forgetSubject("note.note", notes.map((note) => note.id));
+    await forgetSubject(
+        "note.note",
+        notes.map((note) => note.id)
+    );
     await forgetSubject("note.space", spaceId);
 }
 
@@ -423,6 +427,14 @@ export async function moveFolder(
         _max: { order: true }
     });
 
+    const notes =
+        (folder.spaceId ?? null) === (input.spaceId ?? null)
+            ? []
+            : await prisma.note.findMany({
+                  where: { folderId: { in: [...branch] } },
+                  select: { id: true }
+              });
+
     await prisma.$transaction([
         prisma.noteFolder.update({
             where: { id: input.folderId },
@@ -441,7 +453,12 @@ export async function moveFolder(
         prisma.note.updateMany({
             where: { folderId: { in: [...branch] } },
             data: { spaceId: input.spaceId }
-        })
+        }),
+        ...(await movedNoteGrants(
+            notes.map((note) => note.id),
+            folder.spaceId ?? null,
+            input.spaceId ?? null
+        ))
     ]);
     return null;
 }

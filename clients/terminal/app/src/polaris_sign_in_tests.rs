@@ -189,3 +189,10 @@ fn a_late_answer_without_a_photo_keeps_the_one_already_shown() {
         HostStatus::Unreachable
     ));
 }
+
+#[test]
+fn the_code_is_shown_in_two_groups() {
+    assert_eq!(super::grouped_code("BCDFGHJK"), "BCDF-GHJK");
+    assert_eq!(super::grouped_code("BCDF-GHJK"), "BCDF-GHJK");
+    assert_eq!(super::grouped_code("abc"), "abc");
+}

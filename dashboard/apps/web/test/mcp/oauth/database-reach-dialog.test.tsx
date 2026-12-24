@@ -104,10 +104,11 @@ describe("the databases an app may reach", () => {
     it("starts at every database, and saves the ones ticked without touching the permissions", async () => {
         draw(app(["databases.read"]));
         expect(screen.getByText("Databases it may reach")).toBeTruthy();
-        expect(screen.getByRole("radio", { name: "Every database you can open" })).toHaveProperty(
-            "checked",
-            true
-        );
+        expect(
+            screen
+                .getByRole("radio", { name: "Every database you can open" })
+                .getAttribute("aria-checked")
+        ).toBe("true");
         const save = screen.getByRole("button", { name: "Save changes" });
         expect(save).toHaveProperty("disabled", true);
 

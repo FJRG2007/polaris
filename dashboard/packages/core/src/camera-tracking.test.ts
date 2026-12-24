@@ -240,3 +240,38 @@ describe("zones follow the thing, not the frame", () => {
         expect(state.objects[0]!.zones.entered).toEqual(["Drive"]);
     });
 });
+
+describe("a shape the detector only half recognizes", () => {
+    /** A power strip on the floor, scored as a car every frame. */
+    const strip: RelativeBox = { x1: 0.48, y1: 0.42, x2: 0.99, y2: 0.99 };
+
+    function still(label: string, scores: number[]) {
+        let state = tracking.NO_TRACKING;
+        let appeared = 0;
+        scores.forEach((score, frame) => {
+            const update = tracking.trackFrame(state, [{ label, score, box: strip }], {
+                now: 1000 + frame * 200,
+                minHits: 3
+            });
+            appeared += update.appeared.length;
+            state = tracking.markReported(update.state, update.appeared.map((object) => object.id));
+        });
+        return appeared;
+    }
+
+    it("is followed but never reported as a vehicle in the fifties", () => {
+        expect(still("vehicle", [0.51, 0.55, 0.52, 0.53, 0.55, 0.51, 0.52, 0.54])).toBe(0);
+    });
+
+    it("is reported once the detector is actually sure", () => {
+        expect(still("vehicle", [0.72, 0.8, 0.75, 0.78])).toBe(1);
+    });
+
+    it("still reports a person scored in the sixties", () => {
+        expect(still("person", [0.64, 0.67, 0.69, 0.71])).toBe(1);
+    });
+
+    it("waits out one confident frame among doubtful ones", () => {
+        expect(still("vehicle", [0.95, 0.52, 0.53, 0.51])).toBe(0);
+    });
+});

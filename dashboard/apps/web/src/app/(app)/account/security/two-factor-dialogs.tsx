@@ -129,7 +129,13 @@ export function EnableTwoFactorDialog({
 
     async function onVerify(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
-        if (!isWholeCode(code)) return;
+        if (busy) return;
+        // aria-disabled, never `disabled`: a disabled default button makes the
+        // browser drop Enter without a word.
+        if (!isWholeCode(code)) {
+            setError(t("errors.checkForm"));
+            return;
+        }
         setBusy(true);
         setError(null);
         // Arming the factor replaces this session; claim the continuation first.
@@ -285,7 +291,7 @@ export function EnableTwoFactorDialog({
                             >
                                 {tc("actions.cancel")}
                             </Button>
-                            <Button type="submit" disabled={busy || !isWholeCode(code)}>
+                            <Button type="submit" disabled={busy} aria-disabled={!isWholeCode(code)}>
                                 {busy ? t("authenticator.verifying") : t("authenticator.turnOn")}
                             </Button>
                         </div>

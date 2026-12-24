@@ -6,6 +6,7 @@
 export {
     CODE_LENGTH,
     CodeInput,
+    codeClean,
     codeDigits,
     exampleCode,
     isWholeCode,

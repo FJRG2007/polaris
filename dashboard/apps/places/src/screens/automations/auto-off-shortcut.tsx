@@ -8,7 +8,8 @@
  * behind the automations screen: the minutes and one button, and the result is
  * an ordinary automation that can be opened, changed or switched off like any
  * other. A lock gets the same thing the other way round - lock again after it
- * has been left unlocked.
+ * has been left unlocked. Something that turns off can also be turned off by a
+ * temperature: its own (an air conditioner's room) or any thermometer here.
  *
  * Its own component so the panel carries one line for it.
  */
@@ -16,7 +17,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import * as actions from "./actions";
-import { Button, Select } from "@polaris/ui";
+import { Button, Input, Select } from "@polaris/ui";
 import { usePlacesT } from "../use-places-t";
 import { Loader2, Timer } from "lucide-react";
 import { hostUi } from "@polaris/app-host/client";
@@ -31,10 +32,13 @@ const MINUTES = [5, 10, 15, 30, 60, 120, 240];
 
 export function AutoOffShortcut({
     device,
+    devices = [],
     canManage,
     canControl
 }: {
     device: DeviceView;
+    /** The place's other devices, for a thermometer to watch. */
+    devices?: readonly DeviceView[];
     canManage: boolean;
     canControl: boolean;
 }) {
@@ -44,9 +48,41 @@ export function AutoOffShortcut({
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
     const [made, setMade] = useState<auto.AutomationView | null>(null);
+    const sources = auto.temperatureSources(device, devices);
+    const [sourceId, setSourceId] = useState(sources[0]?.deviceId ?? "");
+    const [direction, setDirection] = useState<"above" | "below">("below");
+    const [degrees, setDegrees] = useState("");
     const plan = auto.autoOffPlan(device.kind);
     if (!canManage || !canControl || !plan || !device.controllable) return null;
     const locks = plan.do === "lock";
+    const value = Number(degrees.trim().replace(",", "."));
+    const valid = degrees.trim() !== "" && Number.isFinite(value) && value >= -100 && value <= 200;
+    const source = sources.find((one) => one.deviceId === sourceId) ?? sources[0];
+
+    const addTemperature = async () => {
+        if (!valid || !source) return;
+        setBusy(true);
+        setError("");
+        const result = await runAction(
+            () =>
+                actions.addTemperatureOffAction({
+                    deviceId: device.id,
+                    sourceId: source.deviceId,
+                    direction,
+                    value,
+                    timeZone: auto.readerZone(format.preferences.timeZone)
+                }),
+            setError
+        );
+        setBusy(false);
+        if (!result) return;
+        if (result.error || !result.automation) {
+            setError(result.error ?? t("refusals.failed"));
+            return;
+        }
+        dropAutomationsCache();
+        setMade(result.automation);
+    };
 
     const add = async () => {
         setBusy(true);
@@ -120,6 +156,59 @@ export function AutoOffShortcut({
                     </Button>
                 </div>
             )}
+            {!made && !locks && source ? (
+                <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs text-muted-foreground">{t("automations.shortcut.orWhen")}</span>
+                    {sources.length > 1 ? (
+                        <Select
+                            value={source.deviceId}
+                            className="w-44 min-w-0"
+                            aria-label={t("automations.shortcut.source")}
+                            options={sources.map((one) => ({ value: one.deviceId, label: one.name }))}
+                            onValueChange={setSourceId}
+                        />
+                    ) : (
+                        <span className="min-w-0 truncate text-xs font-medium" title={source.name}>
+                            {source.name}
+                        </span>
+                    )}
+                    <Select
+                        value={direction}
+                        className="w-32"
+                        aria-label={t("automations.shortcut.direction")}
+                        options={(["below", "above"] as const).map((one) => ({
+                            value: one,
+                            label: t(`automations.shortcut.${one}`)
+                        }))}
+                        onValueChange={(next) => setDirection(next === "above" ? "above" : "below")}
+                    />
+                    <span className="flex items-center gap-1">
+                        <Input
+                            type="number"
+                            inputMode="decimal"
+                            step="0.5"
+                            min={-100}
+                            max={200}
+                            value={degrees}
+                            className="w-20"
+                            aria-label={t("automations.shortcut.value")}
+                            onChange={(event) => setDegrees(event.target.value)}
+                        />
+                        <span className="text-xs text-muted-foreground" aria-hidden="true">
+                            °
+                        </span>
+                    </span>
+                    <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={busy || !valid}
+                        onClick={() => void addTemperature()}
+                    >
+                        {busy && <Loader2 className="size-4 animate-spin" />}
+                        {t("automations.shortcut.add")}
+                    </Button>
+                </div>
+            ) : null}
             {error && (
                 <p role="alert" className="text-xs text-danger">
                     {error}

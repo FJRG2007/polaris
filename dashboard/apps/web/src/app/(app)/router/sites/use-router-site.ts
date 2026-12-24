@@ -6,7 +6,7 @@
  * at; "all" shows every router. A chosen site that has since gone reads as all.
  */
 
-import * as actions from "./actions";
+import * as reads from "../reads";
 import { useCallback, useEffect, useState } from "react";
 import { useVpnRead } from "@/app/(app)/vpn/use-vpn-read";
 import type { SitesView } from "@/lib/router/sites-service";
@@ -38,7 +38,7 @@ export interface RouterSites {
 
 export function useRouterSites(): RouterSites {
     const t = useTranslations("router");
-    const read = useVpnRead("router:sites", actions.readSitesAction, t("errors.generic"));
+    const read = useVpnRead("router:sites", reads.readSitesAction, t("errors.generic"));
     const [chosen, setChosen] = useState(ALL_SITES);
 
     useEffect(() => {

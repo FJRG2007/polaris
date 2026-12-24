@@ -52,20 +52,32 @@ export const browserKeys = z
     .min(1)
     .max(60)
     .regex(/^[A-Za-z0-9+ ]+$/, 'Keys like "Enter", "PageDown" or "Control+a".');
-/** The grant the chat's card already asked for, so the extension's own
- *  question opens on the same answer. The extension still asks: the server can
- *  never grant itself a site. */
+/** The answer the chat's card gave for the site, once or always. */
 export const browserGrantHint = z.enum(["once", "always"]);
+/** Polar's own gate let this command through (a card, a trusted site, the
+ *  mode), so an extension that knows the field asks no second time for the
+ *  site. A new field rather than a default `grant`: an extension from before
+ *  it strips it and keeps asking, and keeps judging every change it makes. */
+export const browserApproved = z.literal(true);
 
 /** The tab an action is on: one Polar opened or adopted, or left out for the
  *  tab the person has in front. */
-const onTab = { tab: browserTab.optional(), grant: browserGrantHint.optional() };
+const onTab = {
+    tab: browserTab.optional(),
+    grant: browserGrantHint.optional(),
+    approved: browserApproved.optional()
+};
 /** An action that changes a page names the site it was approved for. */
 const acting = { ...onTab, site: browserSite };
 
 /** What the dashboard asks the extension to do. */
 export const browserCommand = z.discriminatedUnion("kind", [
-    z.object({ kind: z.literal("open"), url: browserAddress, grant: browserGrantHint.optional() }),
+    z.object({
+        kind: z.literal("open"),
+        url: browserAddress,
+        grant: browserGrantHint.optional(),
+        approved: browserApproved.optional()
+    }),
     z.object({
         kind: z.literal("read"),
         ...onTab,

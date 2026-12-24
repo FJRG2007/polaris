@@ -26,7 +26,7 @@ import { createSocket } from "node:dgram";
 import { readFile } from "node:fs/promises";
 import { getHostLanIps } from "@/lib/host-address";
 import { parseOwnNetworks } from "@/lib/own-networks";
-import { readNeighbourTable } from "@/lib/storage-whereabouts/neighbours";
+import { readNeighborTable } from "@/lib/storage-whereabouts/neighbors";
 import { isIpv4, isPrivateIp } from "@polaris/core";
 import { UBNT_PORT, UBNT_REQUEST, parseUbntReply, type UbntDevice } from "./ubnt";
 import {
@@ -141,7 +141,7 @@ let neighborCache: { at: number; list: { address: string; mac: string }[] } | nu
 /** The host's LAN neighbors, read from the local-name responder's view of the host. */
 export async function readNeighbors(): Promise<{ address: string; mac: string }[]> {
     if (neighborCache && Date.now() - neighborCache.at < NEIGHBORS_MS) return neighborCache.list;
-    const table = await readNeighbourTable().catch(() => new Map<string, string>());
+    const table = await readNeighborTable().catch(() => new Map<string, string>());
     const list = [...table].map(([address, mac]) => ({ address, mac }));
     neighborCache = { at: Date.now(), list };
     return list;

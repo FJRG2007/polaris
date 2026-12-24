@@ -19,6 +19,17 @@ const driveStill = defineScene({
         driveJobsAction: () => ({ jobs: [], going: [] })
     }),
     api: (ctx) => ({
+        // Drive's encryption is not served here: the explorer reads that and carries on plain.
+        "POST /api/drive/e2ee": () => ({
+            userId: "fixture-viewer",
+            served: "off",
+            state: "off",
+            padding: false,
+            hasRecoveryKit: false,
+            akVersion: null,
+            items: { plain: 0, sealed: 0, verified: 0, purged: 0 },
+            key: null
+        }),
         "GET /api/drive/source-status": () => ({ sources: [] }),
         "GET /api/drive/list": () => ({ entries: rootEntries(ctx) }),
         "GET /api/drive/insights": () => folderSizes(ctx)

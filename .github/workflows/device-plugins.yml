@@ -87,7 +87,7 @@ jobs:
             file: libpolaris_stream100_node.so
           # Both macOS modules on one runner: a second macOS job sat queued
           # until it was cancelled and the whole catalog was never published
-          # (docs/bugs/BUG-0286).
+          # (docs/bugs/ci-and-releases/BUG-0286).
           - platform: darwin-arm64
             os: macos-latest
             target: aarch64-apple-darwin

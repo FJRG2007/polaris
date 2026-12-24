@@ -14,6 +14,7 @@
  */
 
 import { isWatchableVideo, typeOfFile } from "@/lib/mime";
+import { MediaPlayer } from "@/components/media-player";
 import { viewOnceable } from "@/lib/chat/view-once-choice";
 import { isInlinePicture } from "@/components/attachment-tile";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -259,12 +260,12 @@ export function MediaEditor({
                                 onEdit={setEdit}
                             />
                         ) : isWatchableVideo(type) ? (
-                            <video
+                            <MediaPlayer
                                 key={thumbs[at]}
-                                src={thumbs[at]}
-                                controls
-                                playsInline
-                                className="max-h-full max-w-full"
+                                kind="video"
+                                src={thumbs[at]!}
+                                maxVideoHeight="60vh"
+                                className="max-h-full"
                             />
                         ) : (
                             // A GIF: shown, sent as it is.

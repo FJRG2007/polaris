@@ -348,6 +348,35 @@ export class PostgresDriver implements data.DataDriver {
     }
 
     /**
+     * One statement Polaris wrote, read-only, with its own time limit.
+     *
+     * `SET LOCAL` inside a read-only transaction, so the limit and the guarantee
+     * both end with the statement and a session somebody keeps open is left as it
+     * was. The analytics screens read the catalog on other people's databases and
+     * would rather give up in a few seconds than hold a backend for thirty.
+     */
+    async queryWithin(statement: string, timeoutMs: number): Promise<data.QueryResult[]> {
+        const client = await this.open();
+        const started = Date.now();
+        await client.query("BEGIN TRANSACTION READ ONLY");
+        try {
+            await client.query(`SET LOCAL statement_timeout = ${Math.max(1, Math.floor(timeoutMs))}`);
+            const result = await client.query({ text: statement, rowMode: "array" });
+            return [
+                {
+                    statement,
+                    columns: result.fields?.map((field) => field.name) ?? [],
+                    rows: (result.rows as unknown[][]) ?? [],
+                    affected: null,
+                    ms: Date.now() - started
+                }
+            ];
+        } finally {
+            await client.query("ROLLBACK").catch(() => undefined);
+        }
+    }
+
+    /**
      * One statement Polaris wrote, with its values bound. Never a statement
      * somebody typed - that is `run` - so it is not judged for writes here; a
      * read-only session is still refused any by the engine itself.

@@ -230,6 +230,22 @@
             "confirmBody": "Se paran y quitan los contenedores, y después sus redes, carpetas de despliegue y rutas del edge. Los volúmenes no se tocan.",
             "cleaned": "{count, plural, one {Se ha limpiado # resto} other {Se han limpiado # restos}}.",
             "partly": "Algunos restos no se han podido quitar. Vuelve a intentarlo en un momento."
+        },
+        "partOfPolaris": "Parte de Polaris - {part}",
+        "partOfPolarisPlain": "Parte de Polaris",
+        "kept": "Polaris lo necesita, así que no se puede borrar desde aquí.",
+        "belongsToService": "Pertenece a {owner} ({service})",
+        "unknownHint": "No lo creó Polaris ni una app que ejecuta. Mira qué contiene antes de borrarlo.",
+        "parts": {
+            "database": "sus datos",
+            "files": "subidas y archivos",
+            "edge": "el borde y sus certificados",
+            "edgeGuard": "el cortafuegos",
+            "hostd": "el demonio del host",
+            "calls": "llamadas",
+            "minecraft": "el enrutador de Minecraft",
+            "gateway": "la pasarela",
+            "other": "sus servicios"
         }
     },
     "reach": {
@@ -285,7 +301,9 @@
         "reachYourself": "Accede tú mismo",
         "removeTitle": "Quitar este servidor",
         "giveUpHint": "La máquina donde corre Polaris sigue en la lista. Solo se suelta el acceso SSH con el que se registró, así que aquí dejan de ofrecerse la terminal y sus archivos.",
-        "removeHint": "Primero se calcula lo que se llevaría por delante, y lo que esté desplegado aquí se puede mover a otro servidor en lugar de perderlo."
+        "removeHint": "Primero se calcula lo que se llevaría por delante, y lo que esté desplegado aquí se puede mover a otro servidor en lugar de perderlo.",
+        "modelsInPolar": "Los modelos de IA locales se gestionan en Polar.",
+        "modelsInPolarOpen": "Abrir modelos de Polar"
     },
     "space": {
         "images": "Imágenes",
@@ -300,7 +318,20 @@
         "freeing": "Liberando",
         "free": "Liberar espacio",
         "freed": "{size} recuperados.",
-        "nothingLeft": "No quedaba nada que quitar."
+        "nothingLeft": "No quedaba nada que quitar.",
+        "superseded": {
+            "title": "Polaris antiguo",
+            "summary": "{count, plural, one {Una imagen de Polaris} other {# imágenes de Polaris}} de versiones anteriores se pueden quitar, hasta {size}. La versión en marcha y la anterior se quedan, así que una actualización aún se puede revertir.",
+            "none": "No hay versiones antiguas de Polaris ocupando espacio.",
+            "remove": "Quitar antiguas",
+            "removing": "Quitando",
+            "confirmTitle": "¿Quitar {count, plural, one {una imagen antigua} other {# imágenes antiguas}}?",
+            "confirmBody": "Solo imágenes de versiones anteriores de Polaris que nada ejecuta. Lo demás de esta máquina no se toca.",
+            "confirm": "Quitar",
+            "done": "{count, plural, one {Una imagen quitada} other {# imágenes quitadas}}, {size} recuperados.",
+            "list": "Cuáles",
+            "partial": "{count, plural, one {Una imagen no se pudo quitar y se queda} other {# imágenes no se pudieron quitar y se quedan}}."
+        }
     },
     "groups": {
         "title": "Grupos de servidores",
@@ -1344,10 +1375,5 @@
         "memory": "Memoria",
         "server": "Servidor",
         "notMeasured": "Sin medir"
-    },
-    "models": {
-        "heading": "Modelos para Polar",
-        "hint": "Los modelos descargados aquí responden en Polar a quienes pueden usar los servidores de esta instalación.",
-        "unread": "No se pudieron leer los modelos de este servidor. Vuelve a intentarlo en un momento."
     }
 }

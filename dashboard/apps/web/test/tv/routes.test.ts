@@ -14,6 +14,9 @@ const counted: unknown[] = [];
 const noted: { keyId: string; version: unknown }[] = [];
 let pendingUpdate: { id: string; versionName: string } | null = null;
 let desired: unknown = null;
+let seasons = true;
+const SNOW = { place: "Home", group: "snow", temperature: 2, high: 5, low: -1 };
+let weather: () => Promise<unknown> = async () => SNOW;
 const reported: { keyId: string; userId: string; report: string; choice: string | null }[] = [];
 
 vi.mock("@polaris/db", () => ({
@@ -56,6 +59,12 @@ vi.mock("@/lib/tv/preferences", async (original) => ({
         userId: string,
         reportedNow: { report: string; choice: string | null }
     ) => void reported.push({ keyId, userId, ...reportedNow })
+}));
+vi.mock("@/lib/mcp/acting-user", () => ({ actingUser: async (id: string) => ({ id }) }));
+vi.mock("@/lib/app-extensions/registry", () => ({ appOutsideWeather: async () => weather() }));
+vi.mock("@/lib/seasonal-service", () => ({
+    seasonsAllowed: async () => seasons,
+    seasonCalendar: async () => ({ winter: { enabled: true } })
 }));
 vi.mock("@/lib/i18n/reader-words", () => ({ readerWords: async () => (key: string) => key }));
 vi.mock("@/lib/cli/sign-in", () => ({
@@ -103,9 +112,26 @@ describe("the state a TV reads", () => {
             unread: 4,
             alerts: 1,
             updateRequest: null,
-            desired: null
+            desired: null,
+            weather: SNOW,
+            season: { calendar: { winter: { enabled: true } } }
         });
         expect(counted).toContainEqual({ userId: "user-1", readAt: null });
+    });
+
+    it("says the weather outside and the season's calendar", async () => {
+        const body = await (await GET(asked())).json();
+        expect(body.weather).toEqual(SNOW);
+        expect(body.season).toEqual({ calendar: { winter: { enabled: true } } });
+        seasons = false;
+        weather = async () => {
+            throw new Error("down");
+        };
+        const without = await GET(asked());
+        expect(without.status).toBe(200);
+        expect(await without.json()).toMatchObject({ weather: null, season: { calendar: null } });
+        seasons = true;
+        weather = async () => SNOW;
     });
 
     it("hands over a pending update request", async () => {

@@ -101,3 +101,45 @@ describe("the shared cache the GIF tab reads from", () => {
         expect(calls.fetch).toBe(2);
     });
 });
+
+describe("the discover view in a season", () => {
+    /** Answers by what was asked, so the order of the two halves is visible. */
+    function answerByTerm(): string[] {
+        const asked: string[] = [];
+        global.fetch = vi.fn(async (input: URL) => {
+            const term = input.searchParams.get("q");
+            asked.push(term ?? "featured");
+            return tenorPage(term ? ["xmas", "both"] : ["both", "usual"]);
+        }) as unknown as typeof fetch;
+        return asked;
+    }
+
+    it("leads with the season's pictures, then the usual ones without repeats", async () => {
+        const asked = answerByTerm();
+        const { searchTenor } = await import("@/lib/chat/tenor");
+
+        const results = await searchTenor("", "gif", "winter");
+
+        expect(asked).toEqual(["christmas", "featured"]);
+        expect(results.map((result) => result.id)).toEqual(["xmas", "both", "usual"]);
+    });
+
+    it("is the featured list alone out of season", async () => {
+        const asked = answerByTerm();
+        const { searchTenor } = await import("@/lib/chat/tenor");
+
+        const results = await searchTenor("", "gif", null);
+
+        expect(asked).toEqual(["featured"]);
+        expect(results.map((result) => result.id)).toEqual(["both", "usual"]);
+    });
+
+    it("leaves a typed search as typed", async () => {
+        const asked = answerByTerm();
+        const { searchTenor } = await import("@/lib/chat/tenor");
+
+        await searchTenor("cat", "gif", "halloween");
+
+        expect(asked).toEqual(["cat"]);
+    });
+});

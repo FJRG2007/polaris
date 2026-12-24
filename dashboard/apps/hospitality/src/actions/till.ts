@@ -19,6 +19,7 @@ import {
     type StationChoice
 } from "../model/stations";
 import * as till from "../lib/till";
+import * as devices from "../lib/devices";
 import * as accounts from "../lib/accounts";
 import * as refunds from "../lib/refunds";
 import * as corrections from "../lib/corrections";
@@ -79,6 +80,10 @@ export async function readKitchenScreenAction(raw: unknown): Promise<
         prepStep: boolean;
         prepMode: PrepMode;
         printOnly: string[];
+        /** The station this screen is pinned to (its key), or null when it shows any. */
+        pinned: string | null;
+        /** When the next line held back for its prep time is let out; null when none waits. */
+        nextRelease: string | null;
     }>
 > {
     const input = tillSchemas.kitchenScreenInput.safeParse(raw);
@@ -98,10 +103,14 @@ export async function readKitchenScreenAction(raw: unknown): Promise<
                     stations: [],
                     prepStep: true,
                     prepMode: "screen" as const,
-                    printOnly: []
+                    printOnly: [],
+                    pinned: null,
+                    nextRelease: null
                 };
             ownVenue(user, venue.id);
-            const station = input.data.station;
+            // A screen pinned to a station shows only it, whatever the device asks for.
+            const pinned = user.device ? await devices.pinnedStationOf(user.id, venue.id) : null;
+            const station = pinned ?? input.data.station;
             const [own, t, prepMode] = await Promise.all([
                 loadStations(prisma, venue.id),
                 hospitalityT(),
@@ -109,16 +118,19 @@ export async function readKitchenScreenAction(raw: unknown): Promise<
             ]);
             // A station of the venue's own ("Barra terraza") hears what is said to its kind ("bar").
             const at = stationKindOf(station, own);
-            const [tickets, pace, said] = await Promise.all([
+            const [tickets, pace, said, nextRelease] = await Promise.all([
                 till.readKitchen(venue.id, station),
                 pass.readPace(venue.id, station),
-                messages.readMessages(venue.id, at)
+                messages.readMessages(venue.id, at),
+                till.readNextRelease(venue.id, station)
             ]);
-            const stations = own.map((s) => ({
-                key: s.key,
-                kind: s.kind,
-                label: stationLabel(s.key, own, (kind) => t(`stations.${kind}`))
-            }));
+            const stations = own
+                .filter((s) => !pinned || s.key === pinned)
+                .map((s) => ({
+                    key: s.key,
+                    kind: s.kind,
+                    label: stationLabel(s.key, own, (kind) => t(`stations.${kind}`))
+                }));
             // The stations whose orders only print, so the screen says why nothing new comes to them.
             const printOnly = own.flatMap((s) =>
                 stationPrepMode(s.key, own, prepMode) === "print" ? [s.key] : []
@@ -131,7 +143,9 @@ export async function readKitchenScreenAction(raw: unknown): Promise<
                 stations,
                 prepStep: prepMode !== "none",
                 prepMode,
-                printOnly
+                printOnly,
+                pinned,
+                nextRelease
             };
         },
         "kitchen"

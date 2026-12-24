@@ -6,7 +6,7 @@
  * installers used to be attached one runner at a time after that: the Downloads
  * page read "Windows - Installer - Not in this release" on
  * `terminal-v0.2026.11.29.23.49.oss_00` while the Windows build was still running,
- * with a working installer one version back (docs/bugs/BUG-0135).
+ * with a working installer one version back (docs/bugs/terminal-and-remote-desktops/BUG-0135).
  */
 
 import { describe, expect, it } from "vitest";
@@ -50,7 +50,9 @@ describe("a file the newest release lacks", () => {
         const found = pickFileAcross(download, [".exe"]);
         expect(found?.earlier).toBe(true);
         expect(found?.version).toBe("0.2026.11.29.11.14.oss_00");
-        expect(found?.file.url).toContain("terminal-v0.2026.11.29.11.14.oss_00/PolarisTerminalSetup.exe");
+        expect(found?.file.url).toContain(
+            "terminal-v0.2026.11.29.11.14.oss_00/PolarisTerminalSetup.exe"
+        );
         expect(found?.url).toBe(
             "https://github.com/example/polaris/releases/tag/terminal-v0.2026.11.29.11.14.oss_00"
         );
@@ -70,11 +72,7 @@ describe("a file the newest release lacks", () => {
 
     it("never comes from a draft or a prerelease", () => {
         const download = pickRelease(
-            [
-                releases[0]!,
-                { ...releases[1]!, draft: true },
-                { ...releases[2]!, prerelease: true }
-            ],
+            [releases[0]!, { ...releases[1]!, draft: true }, { ...releases[2]!, prerelease: true }],
             TERMINAL_TAG_PREFIX
         )!;
         expect(download.earlier).toBeUndefined();

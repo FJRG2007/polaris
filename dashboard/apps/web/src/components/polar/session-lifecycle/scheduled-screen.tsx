@@ -513,13 +513,10 @@ function ScheduleEditor({
                                     onChange={(event) => set({ runAt: event.target.value })}
                                     aria-label={t("sessionLifecycle.scheduled.runAt")}
                                 />
-                                <ui.Input
+                                <ui.TimeZoneSelect
                                     value={draft.timezone}
-                                    onChange={(event) => set({ timezone: event.target.value })}
-                                    spellCheck={false}
+                                    onValueChange={(timezone) => set({ timezone })}
                                     aria-label={t("sessionLifecycle.scheduled.timezone")}
-                                    // i18n-ignore: a time zone name
-                                    placeholder="UTC"
                                 />
                                 {issue("runAt") || issue("timezone") ? (
                                     <span className="text-xs text-danger">

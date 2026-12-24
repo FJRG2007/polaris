@@ -1,7 +1,7 @@
 /**
  * The archive inflated a slice per turn of the event loop: the same files as
  * `unzipSync`, never more than one slice of compressed bytes in a turn, and the
- * same refusals for data that is not a whole zip (docs/bugs/BUG-0382).
+ * same refusals for data that is not a whole zip (docs/bugs/desktop-and-clients/BUG-0382).
  */
 
 import { unzipInTurns } from "@/main/unzip";

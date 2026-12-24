@@ -206,6 +206,9 @@
         "mail-server": {
             "description": "Host your own email on your machines"
         },
+        "firewall": {
+            "description": "Decide who and what reaches your network, your apps and Polaris"
+        },
         "router": {
             "description": "Run your network's router, access points and Wi-Fi"
         },
@@ -234,6 +237,7 @@
     "labels": {
         "Device": "Device",
         "Device plugins": "Device plugins",
+        "Heatmaps": "Heatmaps",
         "Network filter": "Network filter",
         "Your terminals": "Your terminals",
         "AI assistants": "AI assistants",
@@ -329,7 +333,6 @@
         "Notes": "Notes",
         "Notifications": "Notifications",
         "Office": "Office",
-        "Network": "Network",
         "Orchestration": "Orchestration",
         "Organizations": "Organizations",
         "Overview": "Overview",
@@ -351,6 +354,10 @@
         "Repositories": "Repositories",
         "Resources": "Resources",
         "Roles": "Roles",
+        "Traffic": "Traffic",
+        "Trusted": "Trusted",
+        "Blocked": "Blocked",
+        "Jails": "Jails",
         "Rules": "Rules",
         "Runners": "Runners",
         "Running it": "Running it",
@@ -372,6 +379,7 @@
         "Settings": "Settings",
         "Shared": "Shared",
         "Shared links": "Shared links",
+        "On this computer": "On this computer",
         "Shared with me": "Shared with me",
         "Side panel": "Side panel",
         "Signature": "Signature",
@@ -387,6 +395,7 @@
         "Tasks": "Tasks",
         "Teams": "Teams",
         "Telemetry": "Telemetry",
+        "Timeline": "Timeline",
         "Timesheet": "Timesheet",
         "Tools": "Tools",
         "Trash": "Trash",
@@ -473,6 +482,8 @@
         "Router": "Router",
         "Linux machine": "Linux machine",
         "Network equipment": "Network equipment",
+        "Wi-Fi": "Wi-Fi",
+        "Clients": "Clients",
         "Sites": "Sites",
         "All tools": "All tools",
         "Images": "Images",

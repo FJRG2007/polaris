@@ -6,7 +6,7 @@
  * here rather than on a till.
  */
 
-import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
     hasPermission,
@@ -24,22 +24,38 @@ interface ManifestDefinition extends Omit<AppPermissionDefinition, "label" | "hi
     readonly label: Record<string, string>;
 }
 
-const manifest = JSON.parse(
-    readFileSync(new URL("../../../apps/hospitality/package.json", import.meta.url), "utf8")
-) as { polaris: { catalog: { permissionDefs: ManifestDefinition[] } } };
+interface AssembledPackage {
+    polaris: { catalog: { permissionDefs: ManifestDefinition[] } };
+}
 
-const definitions: AppPermissionDefinition[] = manifest.polaris.catalog.permissionDefs.map((definition) => ({
-    ...definition,
-    label: definition.label["en-US"] ?? definition.key,
-    hint: undefined
-}));
+/** The app's manifest is split across files; the scripts' own reader puts it back together. */
+const { readAppPackage } = (await import(
+    new URL("../../../scripts/app-package.mjs", import.meta.url).href
+)) as {
+    readAppPackage: (location: string) => AssembledPackage;
+};
+const manifest = readAppPackage(
+    fileURLToPath(new URL("../../../apps/hospitality/package.json", import.meta.url))
+);
+
+const definitions: AppPermissionDefinition[] = manifest.polaris.catalog.permissionDefs.map(
+    (definition) => ({
+        ...definition,
+        label: definition.label["en-US"] ?? definition.key,
+        hint: undefined
+    })
+);
 
 const USE = "hospitality.use";
 const MANAGE = "hospitality.manage";
 const finer = definitions.filter((definition) => !definition.legacy);
 const parentOf = (definition: AppPermissionDefinition) => definition.grantedBy?.[0];
-const useChildren = finer.filter((definition) => parentOf(definition) === USE).map((definition) => definition.key);
-const manageChildren = finer.filter((definition) => parentOf(definition) === MANAGE).map((definition) => definition.key);
+const useChildren = finer
+    .filter((definition) => parentOf(definition) === USE)
+    .map((definition) => definition.key);
+const manageChildren = finer
+    .filter((definition) => parentOf(definition) === MANAGE)
+    .map((definition) => definition.key);
 
 beforeAll(() => registerAppPermissions("hospitality", "hospitality", definitions));
 afterAll(() => retainAppPermissions([]));
@@ -60,41 +76,68 @@ describe("hospitality split", () => {
         const parent = new Map(finer.map((definition) => [definition.key, parentOf(definition)]));
         for (const definition of finer) {
             const reach = parentOf(definition) === MANAGE ? [MANAGE, USE] : [USE];
-            for (const implied of definition.implies ?? []) expect(reach, `${definition.key} -> ${implied}`).toContain(parent.get(implied));
+            for (const implied of definition.implies ?? [])
+                expect(reach, `${definition.key} -> ${implied}`).toContain(parent.get(implied));
         }
     });
 
     it("gives a stored use grant every use key and no manage key", () => {
-        for (const key of useChildren) expect(hasPermission([USE as Permission], key as Permission), key).toBe(true);
-        for (const key of manageChildren) expect(hasPermission([USE as Permission], key as Permission), key).toBe(false);
+        for (const key of useChildren)
+            expect(hasPermission([USE as Permission], key as Permission), key).toBe(true);
+        for (const key of manageChildren)
+            expect(hasPermission([USE as Permission], key as Permission), key).toBe(false);
     });
 
     it("gives a stored manage grant every manage key and no use key on its own", () => {
-        for (const key of manageChildren) expect(hasPermission([MANAGE as Permission], key as Permission), key).toBe(true);
-        for (const key of useChildren) expect(hasPermission([MANAGE as Permission], key as Permission), key).toBe(false);
+        for (const key of manageChildren)
+            expect(hasPermission([MANAGE as Permission], key as Permission), key).toBe(true);
+        for (const key of useChildren)
+            expect(hasPermission([MANAGE as Permission], key as Permission), key).toBe(false);
     });
 
     it("does not let a finer key reach its parent or a sibling it does not imply", () => {
-        expect(hasPermission(["hospitality.menu.read" as Permission], USE as Permission)).toBe(false);
-        expect(hasPermission(["hospitality.menu.read" as Permission], "hospitality.orders.write" as Permission)).toBe(false);
-        expect(hasPermission(["hospitality.menu.write" as Permission], MANAGE as Permission)).toBe(false);
+        expect(hasPermission(["hospitality.menu.read" as Permission], USE as Permission)).toBe(
+            false
+        );
+        expect(
+            hasPermission(
+                ["hospitality.menu.read" as Permission],
+                "hospitality.orders.write" as Permission
+            )
+        ).toBe(false);
+        expect(hasPermission(["hospitality.menu.write" as Permission], MANAGE as Permission)).toBe(
+            false
+        );
     });
 
     it("keeps the coarse keys out of what pickers offer", () => {
         expect(isLegacyPermission(USE)).toBe(true);
         expect(isLegacyPermission(MANAGE)).toBe(true);
-        for (const definition of finer) expect(isLegacyPermission(definition.key), definition.key).toBe(false);
+        for (const definition of finer)
+            expect(isLegacyPermission(definition.key), definition.key).toBe(false);
     });
 
     it("flags the money and settings keys as dangerous", () => {
-        const dangerous = finer.filter((definition) => definition.dangerous).map((definition) => definition.key);
-        expect(dangerous).toEqual(expect.arrayContaining(["hospitality.refunds", "hospitality.cash.write", "hospitality.settings.write"]));
+        const dangerous = finer
+            .filter((definition) => definition.dangerous)
+            .map((definition) => definition.key);
+        expect(dangerous).toEqual(
+            expect.arrayContaining([
+                "hospitality.refunds",
+                "hospitality.cash.write",
+                "hospitality.settings.write"
+            ])
+        );
     });
 
     it("answers what pickers ask about a key from its definition", () => {
         for (const definition of finer) {
-            expect(isDangerousPermission(definition.key), definition.key).toBe(definition.dangerous === true);
-            expect(isAppWritePermission(definition.key), definition.key).toBe(definition.writes === true);
+            expect(isDangerousPermission(definition.key), definition.key).toBe(
+                definition.dangerous === true
+            );
+            expect(isAppWritePermission(definition.key), definition.key).toBe(
+                definition.writes === true
+            );
         }
         expect(isDangerousPermission("hospitality.menu.read")).toBe(false);
         expect(isAppWritePermission("hospitality.menu.write")).toBe(true);

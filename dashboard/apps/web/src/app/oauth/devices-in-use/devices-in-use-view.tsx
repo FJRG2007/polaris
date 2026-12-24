@@ -7,6 +7,7 @@
  */
 
 import { takeOverAction } from "./actions";
+import { postLoginTarget } from "../login/post-login-target";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useSignOut } from "@/components/use-sign-out";
@@ -44,7 +45,7 @@ export function DevicesInUseView({ cap, devices }: { cap: number; devices: SeatR
         const result = await takeOverAction().catch(() => ({ error: t("devicesInUse.failed") }));
         setBusy(false);
         if (result.error) setError(result.error);
-        else router.replace("/");
+        else router.replace(postLoginTarget());
     }
 
     async function onCancel() {
@@ -98,7 +99,11 @@ export function DevicesInUseView({ cap, devices }: { cap: number; devices: SeatR
                     <p className="text-center text-xs text-muted-foreground">
                         {t("devicesInUse.hint")}
                     </p>
-                    {error ? <p className="text-center text-sm text-danger">{error}</p> : null}
+                    {error ? (
+                        <p role="alert" className="text-center text-sm text-danger">
+                            {error}
+                        </p>
+                    ) : null}
                     <button
                         type="button"
                         className="text-xs text-muted-foreground underline-offset-2 hover:underline"

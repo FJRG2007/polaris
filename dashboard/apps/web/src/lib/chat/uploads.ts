@@ -13,7 +13,7 @@
  * from the socket to the storage driver, and what this module keeps is a row
  * saying where they landed.
  *
- * Three things follow, and they are the whole of what is here:
+ * Four things follow, and they are the whole of what is here:
  *
  * - **What was written is not what the sender said.** The path is Polaris's own,
  *   the size is what the storage measured, and the type is only ever what the
@@ -26,12 +26,19 @@
  * - **Nobody has to finish sending.** Somebody who drops a file in and closes the
  *   tab leaves bytes nothing points at, so an upload nobody claimed is swept, and
  *   taking a file back off in the composer deletes it there and then.
+ * - **The same bytes sent twice are stored once.** `reuseUpload` stages a new
+ *   row over the path an earlier upload or attachment of this same person's
+ *   already wrote, under the lock every delete of that path takes
+ *   (`lib/chat/shared-files.ts`), so a copy already being freed is never handed
+ *   out and one still handed out is never freed.
  */
 
+import { createHash } from "node:crypto";
 import { prisma } from "@polaris/db";
 import { typeOfFile } from "@/lib/mime";
 import { chatTarget, type StoredAttachment } from "./attachments";
 import { driverForTarget, LOCAL_TARGET, streamFile } from "@/lib/storage-target";
+import { holdingPaths, releaseUnused } from "./shared-files";
 
 /** Under POLARIS_DATA_DIR, when the storage is this server. The same folder the
  *  finished attachments use: a staged file is already where it will stay, and
@@ -120,12 +127,24 @@ export async function stageUpload(input: {
     // pick often has no type, and the upload then carries none either.
     const contentType = input.sealed ? SEALED_TYPE : typeOfFile(input.contentType, input.name);
 
+    // Measured while it is written, so the hash on the row is what the storage
+    // received and never what the sender said it was.
+    const hash = createHash("sha256");
+    const measured = input.body.pipeThrough(
+        new TransformStream<Uint8Array, Uint8Array>({
+            transform(chunk, controller) {
+                hash.update(chunk);
+                controller.enqueue(chunk);
+            }
+        })
+    );
+
     const placed = await streamFile({
         target: await chatTarget(),
         localFolder: LOCAL_FOLDER,
         folder,
         path,
-        body: input.body,
+        body: measured,
         mime: contentType,
         declared: input.declared,
         what: "file"
@@ -141,7 +160,10 @@ export async function stageUpload(input: {
             connectionId: placed.targetId === LOCAL_TARGET ? null : placed.targetId,
             path,
             spoiler: input.sealed ? false : input.spoiler,
-            sealed: input.sealed === true
+            sealed: input.sealed === true,
+            // A sealed blob is never offered for reuse: it is encrypted per
+            // conversation, and a hash of it would link two of them.
+            sha256: input.sealed ? null : hash.digest("hex")
         },
         select: { id: true, name: true, size: true, contentType: true }
     });
@@ -195,7 +217,22 @@ export async function claimUploads(
         const row = found.get(id)!;
         const beside = extra?.[at];
         // A sealed file keeps its upload's id, which is what its message names inside the seal.
-        if (sealed) return { id: row.id, sealed: true, name: row.name, size: Number(row.size), contentType: row.contentType, connectionId: row.connectionId, path: row.path, posterPath: null, posterConnectionId: null, borrowed: false, spoiler: false, durationMs: null, waveform: null };
+        if (sealed)
+            return {
+                id: row.id,
+                sealed: true,
+                name: row.name,
+                size: Number(row.size),
+                contentType: row.contentType,
+                connectionId: row.connectionId,
+                path: row.path,
+                posterPath: null,
+                posterConnectionId: null,
+                borrowed: false,
+                spoiler: false,
+                durationMs: null,
+                waveform: null
+            };
         return {
             name: row.name,
             size: Number(row.size),
@@ -207,7 +244,8 @@ export async function claimUploads(
             borrowed: false,
             spoiler: row.spoiler,
             durationMs: beside?.durationMs ?? null,
-            waveform: beside?.waveform ?? null
+            waveform: beside?.waveform ?? null,
+            sha256: row.sha256
         };
     });
 }
@@ -239,6 +277,104 @@ export async function discardUpload(userId: string, id: string): Promise<boolean
     return true;
 }
 
+/** SHA-256 as the client sends it and the rows keep it: 64 lowercase hex digits. */
+export const SHA256_HEX = /^[0-9a-f]{64}$/;
+
+/**
+ * Stage a file the sender already sent once, without its bytes.
+ *
+ * The composer hashes the file in the browser and asks here first. The answer is
+ * yes only for a file this same person already sent as plain bytes of their own:
+ * a hash alone never reaches anybody else's file, so knowing one is not a way to
+ * claim a stranger's upload (the leak that content-addressed storage with a global
+ * lookup has - confirming that somebody holds a file, then handing it over).
+ * Nothing about the answer is news to the asker: it is a file they sent.
+ *
+ * The new row points at the stored path of the first; nothing is copied. A source
+ * whose bytes are no longer on the storage answers no, and the composer uploads.
+ *
+ * @returns the staged file, or null when there is nothing of theirs to point at.
+ */
+export async function reuseUpload(input: {
+    readonly userId: string;
+    readonly channelId: string;
+    readonly sha256: string;
+    readonly name: string;
+    readonly contentType: string;
+    readonly spoiler: boolean;
+    /** The ceiling for this conversation, in bytes. */
+    readonly biggest: number;
+}): Promise<StagedUpload | null> {
+    if (!SHA256_HEX.test(input.sha256)) return null;
+    safeSegment(input.channelId);
+
+    const common = { sha256: input.sha256, sealed: false };
+    const staged = await prisma.chatUpload.findFirst({
+        where: { ...common, userId: input.userId },
+        orderBy: { createdAt: "desc" },
+        select: { connectionId: true, path: true, size: true }
+    });
+    const source =
+        staged ??
+        (await prisma.chatAttachment.findFirst({
+            where: {
+                ...common,
+                viewOnce: false,
+                borrowed: false,
+                path: { not: "view-once-spent" },
+                message: { authorId: input.userId, deletedAt: null }
+            },
+            orderBy: { createdAt: "desc" },
+            select: { connectionId: true, path: true, size: true }
+        }));
+    if (!source || Number(source.size) > input.biggest) return null;
+
+    const contentType = typeOfFile(input.contentType, input.name);
+    // The reference first, under the lock every delete of this path takes, and
+    // the proof the bytes are still there second: a delete racing this one
+    // either finds the reference and keeps the file, or has already taken the
+    // bytes and the check below answers no.
+    const folder = source.path.slice(0, Math.max(source.path.lastIndexOf("/"), 0));
+    const row = await holdingPaths([source.path, folder], (tx) =>
+        tx.chatUpload.create({
+            data: {
+                userId: input.userId,
+                channelId: input.channelId,
+                name: readableName(input.name),
+                contentType,
+                size: source.size,
+                connectionId: source.connectionId,
+                path: source.path,
+                spoiler: input.spoiler,
+                sealed: false,
+                sha256: input.sha256
+            },
+            select: { id: true, name: true, size: true, contentType: true }
+        })
+    ).catch((error: unknown) => {
+        console.error("chat: a stored file could not be pointed at again:", error);
+        return null;
+    });
+    if (!row) return null;
+
+    const driver = await driverForTarget(source.connectionId ?? LOCAL_TARGET, LOCAL_FOLDER).catch(
+        () => null
+    );
+    let present = false;
+    if (driver) {
+        try {
+            present = (await driver.stat(source.path).catch(() => null)) !== null;
+        } finally {
+            await driver.dispose().catch(() => undefined);
+        }
+    }
+    if (!present) {
+        await prisma.chatUpload.delete({ where: { id: row.id } }).catch(() => undefined);
+        return null;
+    }
+    return { id: row.id, name: row.name, size: Number(row.size), contentType: row.contentType };
+}
+
 /**
  * Sweep the files nobody sent.
  *
@@ -264,17 +400,20 @@ export async function sweepUploads(
 /** One staged file's bytes, best effort: it is already unreferenced, and a
  *  storage that is not answering right now is not a reason to keep the row. */
 async function removeBytes(connectionId: string | null, path: string): Promise<void> {
-    const driver = await driverForTarget(connectionId ?? LOCAL_TARGET, LOCAL_FOLDER).catch(
-        () => null
-    );
-    if (!driver) return;
-    try {
-        await driver.delete(path);
-    } catch {
-        // Already gone, or unreachable. Either way there is nothing further here.
-    } finally {
-        await driver.dispose().catch(() => undefined);
-    }
+    // Sent from another message too: the last reader frees it, not this one.
+    await releaseUnused([path], {}, async () => {
+        const driver = await driverForTarget(connectionId ?? LOCAL_TARGET, LOCAL_FOLDER).catch(
+            () => null
+        );
+        if (!driver) return;
+        try {
+            await driver.delete(path);
+        } catch {
+            // Already gone, or unreachable. Either way there is nothing further here.
+        } finally {
+            await driver.dispose().catch(() => undefined);
+        }
+    }).catch((error: unknown) => console.error("chat: a staged file could not be removed:", error));
 }
 
 /**

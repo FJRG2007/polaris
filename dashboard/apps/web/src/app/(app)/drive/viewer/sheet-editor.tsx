@@ -102,7 +102,7 @@ export function SheetEditor({
     // A legacy format is never rewritten in place: SheetJS is the only writer for
     // it and would drop everything it does not model, so it converts to .xlsx.
     const exportExtension =
-        sourceExtension === "xls" || sourceExtension === "ods" ? "xlsx" : undefined;
+        ["xls", "ods", "xlsm"].includes(sourceExtension) ? "xlsx" : undefined;
 
     const rowVirtualizer = useVirtualizer({
         count: grid?.rows.length ?? 0,

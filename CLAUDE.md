@@ -250,6 +250,27 @@ there. An email compares trimmed and lowercased.
   another comparison; `findListed` takes the entry's own `keyOf`, so a list of
   objects - not bare strings - still compares through the same key.
 
+## A password field fills itself in, one way
+
+A new password field's "Generate" button, what each context generates, and the
+Wi-Fi breach check on top - see `docs/notes/password-generate.md`.
+
+## The network never depends on Polaris
+
+Restarting, updating or losing Polaris must not take down the internet, the LAN
+or the Wi-Fi, not even for a moment.
+
+- **The router and the access points hold everything they need to run alone**:
+  addresses, DHCP, DNS, routes, line checks, Wi-Fi keys. Nothing a device needs to
+  get online may be answered only by a Polaris container.
+- **Boot and update code never writes to a router or an access point.** Only an
+  Apply somebody pressed does.
+- **An Apply leaves alone what would interrupt a connected device**, and where it
+  cannot, the confirmation says so before anything is sent. `vlan-filtering` is the
+  known one: MikroTik warns it can reset the switch chip and drop every Ethernet
+  port, so it is set only for a network with a port of its own
+  (`needsVlanFiltering` in `lib/router/equipment/networks.ts`).
+
 ## Agent session environment
 
 The host daemon refuses to start a container if any environment value contains
@@ -432,7 +453,7 @@ narrow width, a larger text size, zoom or a longer translation the buttons run
 past the dialog's edge and under whatever sits beside them. The share dialog's
 Cancel/Share row and its Copy link/History group did exactly that, and the
 group's own `min-w-0` let it shrink below its buttons' width on top of it
-(`docs/bugs/BUG-0380-dialog-footer-buttons-spill.md`).
+(`docs/bugs/dashboard/BUG-0380-dialog-footer-buttons-spill.md`).
 
 - **Every row of buttons wraps.** An end-aligned row whose first child is a
   button, or a spread footer ruled off with `border-t` that opens with a
@@ -472,10 +493,23 @@ modded content never sets back, kicks or freezes a player.
   `roomClosed()` (`chat/call-diagnosis.ts`); only a real loss may say "lost the
   call server". A notice that blames the server for something this page did is
   the bug, however the timing looks next to an update.
-- **Anything a long-lived tab calls on a timer is a route, never a server
-  action** - an update renames every action under an open tab. The seat
-  heartbeat (`chat/call-seat.ts`) is the model, and a 410 from it re-seats the
-  tab instead of giving up.
+- **Anything a long-lived tab calls, on a timer or on a press, is a route,
+  never a server action** - an update renames every action under an open tab,
+  so a server-action call from a page open since before it fails, and keeps
+  failing after "Try again" too, since the id it asks for no longer exists.
+  The seat heartbeat (`chat/call-seat.ts`) is the model, and the account
+  switcher (`lib/device-account-requests.ts`, routed through
+  `api/account/device-accounts/[op]`) followed it for the same reason. A seat
+  found `gone` is asked for back (`takeSeatBack`) before the call ends; only
+  the server's refusal (410) of that retry ends it - no answer, a 502, or the
+  seat route's own 503 while the call server or the database is away is left
+  to the next heartbeat, and somebody who hangs up mid-retry is not put back.
+- **An `EventSource` that gives up does not reconnect itself** - it closes for
+  good on a non-stream answer, such as the edge's 502 during a roll-over, and a
+  tab with a dead stream never hears the roster move, a call end, or its own
+  seat being taken. Follow a long-lived stream through `followCallStream`
+  (`chat/call-stream.ts`), which reopens it on a backoff until the caller says
+  the call is over, rather than a bare `new EventSource`.
 
 ## A service billed per request
 
@@ -565,6 +599,18 @@ it off did nothing.
 ## The desktop app
 
 Electron-specific performance pitfalls (process bursts, GPU compositing, shortcut syncing, zip inflation, IPC blocking, release tagging) - see `docs/notes/desktop-app.md`.
+
+**The Desktop workflow (`.github/workflows/desktop.yml`) starts for every
+dashboard file the app is built from**, not only the directories someone
+remembered to list - a dashboard package the app compiles once changed
+without starting this check, and main stayed broken for everyone else's
+change. `clients/desktop/test/build/workflow-paths.test.ts` asks `tsc
+--listFilesOnly` for the compiler's own file list and fails, naming the
+missing path, when one of those files is not covered by the workflow's
+`push`/`pull_request` path filters (read with
+`.github/scripts/workflow-triggers.mjs`, GitHub's own glob rules). Add a new
+dashboard source the desktop build reaches by letting this test name the path
+to add, not by guessing the filter by hand.
 
 ## Code sessions
 

@@ -746,6 +746,7 @@
     },
     "attachSheet": {
         "title": "Añadir al mensaje",
+        "close": "Cerrar",
         "camera": "Cámara",
         "photos": "Fotos",
         "files": "Archivos",
@@ -1033,6 +1034,7 @@
         "nothingKeptYetTheStar": "Aún no has guardado nada. La estrella en la esquina de cualquier imagen la trae aquí - en un mensaje o en los GIF de al lado.",
         "searchingForGifsAndStickers": "La búsqueda de GIF y stickers está desactivada aquí. Un administrador puede activarla.",
         "trending": "Tendencias",
+        "featured": "Destacados",
         "nothingCameBackForThat": "No ha salido nada.",
         "sendAPictureOrGif": "Enviar imagen o GIF por su dirección",
         "send": "Enviar",
@@ -2367,6 +2369,14 @@
         "tooSlow": "Tardó demasiado en iniciarse.",
         "silent": "No se inició y no dijo por qué."
     },
+    "yearRecapCard": {
+        "label": "Mi Polaris {year}",
+        "shared": "{name} ha compartido su Polaris {year}",
+        "youShared": "Has compartido tu Polaris {year}",
+        "forwarded": "Un resumen de Polaris {year}",
+        "see": "Ver tu {year}",
+        "unavailable": "Tu resumen de {year} no está disponible."
+    },
     "inviteCard": {
         "youWereInvited": "Te han invitado a unirte a un servidor",
         "youSent": "Enviaste una invitación a un servidor",
@@ -2744,6 +2754,21 @@
         "callApproved": "Aprobado.",
         "callCancelled": "Cancelado. No se ha cambiado nada."
     },
+    "wifiCard": {
+        "label": "Wi-Fi: {name}",
+        "security": {
+            "wpa2": "WPA2",
+            "wpa2wpa3": "WPA2/WPA3",
+            "wpa3": "WPA3",
+            "open": "Sin contraseña"
+        },
+        "hidden": "Red oculta",
+        "qrLabel": "Código QR para unirse a {name}",
+        "password": "Contraseña",
+        "show": "Ver contraseña",
+        "hide": "Ocultar clave",
+        "snapshot": "Enviada {when}. La contraseña puede haber cambiado desde entonces."
+    },
     "gameServerCard": {
         "gameServer": "Servidor",
         "version": "Versión {version}",
@@ -2895,11 +2920,13 @@
         "gone": "Ya no está disponible",
         "openedBy": "Abierto por {count, plural, one {# persona} other {# personas}}",
         "phoneOnly": "Solo se abre una vez, desde su mensaje.",
+        "onPhone": "Ábrelo en el móvil, con la app de Polaris.",
         "onlyMedia": "Solo una foto, un vídeo o una grabación adjuntos pueden enviarse para ver una vez.",
         "notScheduled": "Un mensaje con un archivo de ver una vez no se puede programar. Envíalo ahora o quita ver una vez.",
         "tooMany": "Demasiados intentos. Prueba en un minuto.",
         "refused": {
             "notFound": "Ya no está disponible.",
+            "elsewhere": "Ábrelo en el móvil, con la app de Polaris.",
             "own": "Lo enviaste tú, así que no te toca abrirlo.",
             "opened": "Ya lo abriste.",
             "device": "Este móvil no está preparado para abrirlo. Actualiza la app de Polaris y vuelve a probar.",

@@ -138,6 +138,19 @@
     "errors": {
         "unreachable": "Could not reach the server"
     },
+    "wifiShare": {
+        "name": "Network name",
+        "password": "Password",
+        "qrLabel": "QR code to join {name}",
+        "qrHint": "Point a phone camera at the code to join.",
+        "public": {
+            "title": "Wi-Fi network",
+            "gone": "This link has expired or was revoked.",
+            "busy": "Too many attempts. Try again in a minute.",
+            "oneTime": "This link works once. Show the network only when you are ready to join it.",
+            "show": "Show network"
+        }
+    },
     "publicShell": {
         "open": "Open Polaris",
         "signIn": "Sign in",
@@ -155,6 +168,8 @@
         "close": "Close",
         "showPassword": "Show password",
         "hidePassword": "Hide password",
+        "generatePassword": "Generate password",
+        "passwordGenerated": "Password generated and shown",
         "noData": "No data",
         "noDataInRange": "No data in this range",
         "seriesAverage": "avg",
@@ -1584,8 +1599,7 @@
         "expires": "Expires",
         "lastUsed": "Last used",
         "never": "Never",
-        "moveUp": "Move up",
-        "moveDown": "Move down",
+        "reorder": "Reorder {name} with the arrow keys",
         "editNamed": "Edit {name}",
         "more": "More",
         "moreNamed": "More for {name}",
@@ -1663,6 +1677,7 @@
         "signoutBody": "Runs {tool}'s own sign-out on the machine your sessions use. They stop being signed in until you sign in again.",
         "signoutOffer": "Removed. {tool} may still be signed in on your sessions' machine.",
         "signoutKeep": "Keep it",
+        "signInAgain": "Sign in again",
         "homeSignin": "Sign in",
         "machineLoginName": "{tool} login",
         "statusOut": "Not signed in",
@@ -1924,6 +1939,10 @@
             "accountProfile": {
                 "title": "Confirm it is you",
                 "description": "This lowers the protection your account is held to, so it needs a fresh proof. It holds for up to two minutes."
+            },
+            "routerWifi": {
+                "title": "Confirm it is you",
+                "description": "This shows or shares a Wi-Fi password, so it needs a fresh proof. It holds for up to two minutes."
             }
         },
         "usePasskey": "Use passkey",
@@ -2278,7 +2297,12 @@
         "typeName": "Type a repository name, or paste its URL.",
         "yours": "Your repositories",
         "repositories": "Repositories",
-        "public": "Public on GitHub"
+        "public": "Public on GitHub",
+        "allAccounts": "All your accounts",
+        "account": "Account",
+        "searchAccounts": "Search accounts",
+        "noAccount": "No account matches.",
+        "recent": "Recent"
     },
     "metrics": {
         "labels": {
@@ -2464,6 +2488,16 @@
         "body": "This server's address on your network changed from {from}. Links to the old address no longer work; use one of these.",
         "copy": "Copy",
         "dismiss": "Dismiss"
+    },
+    "diskHealth": {
+        "copy": "Back up now",
+        "copying": "Copying",
+        "copied": "Polaris is copying its own data off this machine.",
+        "copiedLocal": "Polaris is copying its own data, but only to this same disk. Add a NAS in Backups to keep a copy off it.",
+        "copyFailed": "Polaris could not start the copy. Open Backups to see why.",
+        "backups": "Open Backups",
+        "details": "Details",
+        "dismiss": "Hide for now"
     },
     "diskAlert": {
         "low": "{name} is running out of disk: {free} free ({percent}% used)",
@@ -2693,7 +2727,8 @@
         "placeholder": "Choose a server",
         "placeholderMany": "Choose servers",
         "search": "Search by name or address",
-        "empty": "No server matches"
+        "empty": "No server matches",
+        "add": "Add a server"
     },
     "servicePicker": {
         "placeholder": "Choose a service",
@@ -2777,6 +2812,11 @@
         "selected": "{count} selected",
         "delete": "Delete {count}",
         "clear": "Clear the selection"
+    },
+    "timeZoneSelect": {
+        "label": "Time zone",
+        "search": "Search by city, country or offset",
+        "empty": "No time zone matches."
     },
     "phoneInput": {
         "country": "Country or region",
@@ -2877,6 +2917,7 @@
         "title": "Choose what to show",
         "open": "Change what is shown: {current}"
     },
+    "recentPlayed": "{time} played",
     "recentServers": {
         "seeAll": "See all servers",
         "hide": "Hide servers",
@@ -3134,5 +3175,29 @@
         "confirm": "Sign out and erase",
         "uncertainTitle": "Sign out without a chat backup?",
         "uncertainDescription": "Polaris could not check whether another device or a recovery code holds your encrypted chat history. If none does, signing out erases it for good. Add a recovery code in Security first to keep it."
+    },
+    "player": {
+        "adjust": "Image adjustments",
+        "brightness": "Brightness",
+        "contrast": "Contrast",
+        "gain": "Exposure",
+        "saturation": "Saturation",
+        "sharpness": "Sharpness",
+        "zoomIn": "Zoom in",
+        "zoomOut": "Zoom out",
+        "reset": "Reset the image",
+        "play": "Play",
+        "pause": "Pause",
+        "mute": "Mute",
+        "unmute": "Unmute",
+        "settings": "Settings",
+        "speed": "Speed",
+        "normal": "Normal",
+        "menuBack": "Back",
+        "download": "Download",
+        "enterFullscreen": "Full screen",
+        "exitFullscreen": "Leave full screen",
+        "seek": "Seek",
+        "volume": "Volume"
     }
 }

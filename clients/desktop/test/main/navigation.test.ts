@@ -157,7 +157,8 @@ describe("allowPermission", () => {
             "usb",
             "serial",
             "loopback-network",
-            "local-network-access"
+            "local-network-access",
+            "fileSystem"
         ]) {
             expect(allowPermission(permission, "https://polaris.example.com/chat", SERVER)).toBe(true);
             expect(allowPermission(permission, "https://evil.test/", SERVER)).toBe(false);

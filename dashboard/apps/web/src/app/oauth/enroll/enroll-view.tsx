@@ -48,6 +48,7 @@ import {
     sendEnrollmentCodeAction,
     startAuthenticatorAction
 } from "./actions";
+import { postLoginTarget } from "../login/post-login-target";
 import { SlowSubmitLabel } from "@/components/slow-submit-label";
 import { gatePasswordToSend } from "@/lib/password-proof-client";
 import { CodeInput, isWholeCode } from "@/components/code-input";
@@ -92,7 +93,7 @@ export function EnrollView({
      *  by a session that may be a day old. */
     password?: string;
     /** Where the flow goes once the backup codes have been acknowledged. Defaults
-     *  to the dashboard. */
+     *  to the screen that was asked for, or the dashboard. */
     onDone?: () => void;
 }) {
     const router = useRouter();
@@ -109,7 +110,7 @@ export function EnrollView({
             <BackupCodes
                 codes={backupCodes}
                 account={account}
-                onDone={onDone ?? (() => router.replace("/"))}
+                onDone={onDone ?? (() => router.replace(postLoginTarget()))}
             />
         );
     }
@@ -212,7 +213,14 @@ export function EmailFactor({
 
     async function arm(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
-        if (!isWholeCode(code)) return;
+        if (busy) return;
+        // aria-disabled, never `disabled`: a disabled default button makes the
+        // browser drop Enter without a word.
+        if (!isWholeCode(code)) {
+            setError(t("form.codeIncomplete"));
+            event.currentTarget.querySelector<HTMLInputElement>("input[name='code']")?.focus();
+            return;
+        }
         const form = new FormData(event.currentTarget);
         setBusy(true);
         setProtecting(false);
@@ -269,9 +277,12 @@ export function EmailFactor({
                         </>
                     ) : null}
                     <div className="flex flex-wrap items-center gap-2">
-                        <Button type="submit" disabled={busy || !isWholeCode(code)}>
+                        <Button type="submit" disabled={busy} aria-disabled={!isWholeCode(code)}>
                             {busy ? (
-                                <SlowSubmitLabel busyLabel={t("enroll.turningOn")} protecting={protecting} />
+                                <SlowSubmitLabel
+                                    busyLabel={t("enroll.turningOn")}
+                                    protecting={protecting}
+                                />
                             ) : (
                                 t("enroll.turnOn")
                             )}
@@ -293,7 +304,11 @@ export function EmailFactor({
                     </div>
                 </form>
 
-                {shownError ? <p className="text-xs text-danger">{shownError}</p> : null}
+                {shownError ? (
+                    <p role="alert" className="text-xs text-danger">
+                        {shownError}
+                    </p>
+                ) : null}
                 {onBack ? (
                     <button
                         type="button"
@@ -377,7 +392,12 @@ function AuthenticatorFactor({
 
     async function verify(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
-        if (!isWholeCode(code)) return;
+        if (busy) return;
+        if (!isWholeCode(code)) {
+            setError(t("form.codeIncomplete"));
+            event.currentTarget.querySelector<HTMLInputElement>("input[name='code']")?.focus();
+            return;
+        }
         setBusy(true);
         setError(null);
         const { error: verifyError } = await authClient.twoFactor.verifyTotp({ code });
@@ -471,8 +491,12 @@ function AuthenticatorFactor({
                                 openApp: t("enroll.authenticator.guide.openApp"),
                                 openAppNote: t("enroll.authenticator.guide.openAppNote"),
                                 aegisNote: t("enroll.authenticator.guide.aegisNote"),
-                                twofasDesktopNote: t("enroll.authenticator.guide.twofasDesktopNote"),
-                                protonDesktopNote: t("enroll.authenticator.guide.protonDesktopNote"),
+                                twofasDesktopNote: t(
+                                    "enroll.authenticator.guide.twofasDesktopNote"
+                                ),
+                                protonDesktopNote: t(
+                                    "enroll.authenticator.guide.protonDesktopNote"
+                                ),
                                 vaultName: t("enroll.authenticator.guide.vaultName"),
                                 vaultCopy: t("enroll.authenticator.guide.vaultCopy"),
                                 vaultCopied: t("enroll.authenticator.guide.vaultCopied"),
@@ -490,13 +514,17 @@ function AuthenticatorFactor({
                                 required
                             />
                         </label>
-                        <Button type="submit" disabled={busy || !isWholeCode(code)}>
+                        <Button type="submit" disabled={busy} aria-disabled={!isWholeCode(code)}>
                             {busy ? t("enroll.turningOn") : t("enroll.turnOn")}
                         </Button>
                     </form>
                 )}
 
-                {error ? <p className="text-xs text-danger">{error}</p> : null}
+                {error ? (
+                    <p role="alert" className="text-xs text-danger">
+                        {error}
+                    </p>
+                ) : null}
                 {onBack ? (
                     <button
                         type="button"
@@ -552,10 +580,7 @@ function BackupCodes({
                         ))}
                     </ul>
                     <div className="flex flex-wrap gap-2">
-                        <Button
-                            variant="outline"
-                            onClick={() => void writeClipboardText(text)}
-                        >
+                        <Button variant="outline" onClick={() => void writeClipboardText(text)}>
                             {t("enroll.backup.copy")}
                         </Button>
                         <Button

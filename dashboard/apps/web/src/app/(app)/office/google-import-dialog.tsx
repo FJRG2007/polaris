@@ -301,12 +301,8 @@ export function GoogleImportDialog({
                                             <button
                                                 type="button"
                                                 className="flex w-full min-w-0 items-center gap-3 rounded-md px-2 py-2 text-start hover:bg-option-hover disabled:cursor-not-allowed disabled:opacity-60"
-                                                disabled={!file.importable || opening !== null}
-                                                title={
-                                                    file.importable
-                                                        ? file.name
-                                                        : t("google.slidesLater")
-                                                }
+                                                disabled={opening !== null}
+                                                title={file.name}
                                                 onClick={() => void open(file)}
                                             >
                                                 {opening === file.id ? (
@@ -327,11 +323,6 @@ export function GoogleImportDialog({
                                                     >
                                                         {file.name}
                                                     </span>
-                                                    {file.importable ? null : (
-                                                        <span className="block truncate text-xs text-foreground-subtle">
-                                                            {t("google.slidesLater")}
-                                                        </span>
-                                                    )}
                                                 </span>
                                                 {file.modifiedAt ? (
                                                     <span className="shrink-0 text-xs text-foreground-subtle">

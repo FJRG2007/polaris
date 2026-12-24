@@ -31,13 +31,13 @@ const closeDirectAccessAction = vi.fn(
         failed: 0
     })
 );
-vi.mock("../../src/app/(app)/apps/firewall/actions", () => ({
+vi.mock("../../src/app/(app)/firewall/actions", () => ({
     getDirectAccessAction,
     closeDirectAccessAction
 }));
 
 const { DirectAccessNotice } = await import(
-    "../../src/app/(app)/apps/firewall/direct-access-notice"
+    "../../src/app/(app)/firewall/direct-access-notice"
 );
 
 function show(canClose = true) {

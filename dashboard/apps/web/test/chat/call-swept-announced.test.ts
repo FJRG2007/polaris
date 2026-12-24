@@ -60,7 +60,7 @@ vi.mock("@polaris/db", () => ({
     }
 }));
 
-const { PARTICIPANT_TTL_MS, liveIn } = await import("@/lib/chat/meetings");
+const { SWEEP_AFTER_MS, liveIn } = await import("@/lib/chat/meetings");
 
 beforeEach(() => {
     told.chat = [];
@@ -69,7 +69,7 @@ beforeEach(() => {
     told.present = 1;
     // Past the window a freshly started process holds off for.
     vi.useFakeTimers();
-    vi.advanceTimersByTime(PARTICIPANT_TTL_MS + 1000);
+    vi.advanceTimersByTime(SWEEP_AFTER_MS + 1000);
 });
 
 afterEach(() => {

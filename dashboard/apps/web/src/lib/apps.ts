@@ -68,6 +68,7 @@ import {
     MonitorSmartphone,
     Network,
     MapPin,
+    RadioTower,
     NotebookPen,
     PartyPopper,
     RefreshCw,
@@ -131,6 +132,7 @@ import {
     Grid2x2,
     Layers,
     Zap,
+    Flame,
     type LucideIcon
 } from "lucide-react";
 import { TOOL_GROUPS } from "@/lib/tools/catalog";
@@ -333,6 +335,20 @@ const CORE_APPS: AppEntry[] = [
     },
     {
         /**
+         * Where Polaris decides who and what gets in: rules, bans, trusted addresses
+         * and jails for the network, the apps run here and Polaris itself. An app of
+         * its own beside the Router; the old /apps/firewall addresses redirect.
+         */
+        id: "firewall",
+        category: "infrastructure",
+        label: "Firewall", // i18n-ignore
+        description: "Decide who and what reaches your network, your apps and Polaris", // i18n-ignore
+        icon: ShieldCheck,
+        href: "/firewall",
+        permission: "deploy.manage"
+    },
+    {
+        /**
          * Who visits the sites run here, and what broke in them: apps of their
          * own once installed, rather than screens in Apps. Somebody a single
          * site or project was shared with opens them too (`alsoReaches` in
@@ -379,6 +395,9 @@ const CORE_APPS: AppEntry[] = [
     },
     {
         id: "chat",
+        // Missed calls, invitations, join requests and message reminders. The
+        // messages themselves are muted by the `chat` app hold.
+        notificationGroups: ["chat"],
         category: "communication",
         label: "Chat", // i18n-ignore
         description: "Channels, direct messages and calls with the people here", // i18n-ignore
@@ -426,8 +445,9 @@ const CORE_APPS: AppEntry[] = [
          * deployment's default for it under Management > Roles.
          */
         id: "polar",
-        // Agent sessions run in Polar Code and their notices open there.
-        notificationGroups: ["polar", "agents"],
+        // Agent sessions run in Polar Code and their notices open there, so
+        // their alerts are listed in Polar's group.
+        notificationGroups: ["polar"],
         category: "work",
         label: "Polar", // i18n-ignore
         description: "Ask about any page, and have things done with your access", // i18n-ignore
@@ -666,7 +686,7 @@ export function guestFace(
  * Twenty entries under three headings left nine under Machines and seven under
  * Operations - each a list to read through, not a place the eye lands. Grouped
  * the way infrastructure consoles split theirs: what you build with, the machines,
- * the network in front of them, the data and services on them, and how they are
+ * the data and services on them, and how they are
  * watched. Deploy and the Marketplace stay ungrouped at the top, because they are
  * where most visits start. No heading holds more than seven entries
  * (`test/navigation/rail-group-sizes.test.ts`).
@@ -674,7 +694,6 @@ export function guestFace(
 const DEVELOPMENT_GROUP = "Development";
 const CODE_REVIEW_GROUP = "Code review";
 const MACHINES_GROUP = "Machines";
-const NETWORK_GROUP = "Network";
 const DATA_GROUP = "Data & services";
 
 /** What people call the Network filter when they search for it: the rail and the
@@ -1541,15 +1560,7 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             needs: "deploy.manage",
             icon: Network,
             keywords: ["wireguard", "nat", "cgnat", "expose", "public address", "vpn"],
-            group: NETWORK_GROUP
-        },
-        {
-            label: "Firewall", // i18n-ignore
-            href: "/apps/firewall",
-            needs: "deploy.manage",
-            icon: ShieldCheck,
-            keywords: ["waf", "ip", "allowlist", "denylist", "block", "access"],
-            group: NETWORK_GROUP
+            group: MACHINES_GROUP
         },
         {
             label: "Databases", // i18n-ignore
@@ -1955,11 +1966,11 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             hidden: true,
             keywords: ["memory", "tools", "mcp", "connectors", "web search", "polar"]
         },
-        // Which repositories Polar reviews on its own, moved here from
-        // Automations (the old address redirects).
+        // Polar's code review section: pull requests, repositories, the
+        // reviewer's settings and usage.
         {
             label: "Code review", // i18n-ignore
-            href: "/polar/settings/code-review",
+            href: "/polar/code-review",
             needs: "agents.read",
             icon: FolderGit2,
             hidden: true,
@@ -2515,6 +2526,12 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             icon: Clock,
             keywords: ["all", "documents", "files", "everything"]
         },
+        {
+            label: "On this computer", // i18n-ignore
+            href: "/office/local",
+            icon: FolderOpen,
+            keywords: ["local", "offline", "open file", "without uploading", "viewer"]
+        },
         { label: "Starred", href: "/office/starred", icon: Star, keywords: ["favourites"] }, // i18n-ignore
         {
             label: "Shared with me", // i18n-ignore
@@ -2732,6 +2749,16 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             keywords: ["map", "countries", "languages"]
         },
         {
+            label: "Heatmaps", // i18n-ignore
+            href: "/analytics/heatmaps",
+            needs: "deploy.manage",
+            requiresApp: "analytics",
+            // Somebody a single site was shared with reads every section of it.
+            reachedBy: "analytics.site",
+            icon: Flame,
+            keywords: ["clicks", "scroll", "attention"]
+        },
+        {
             label: "Sessions", // i18n-ignore
             href: "/analytics/sessions",
             needs: "deploy.manage",
@@ -2804,24 +2831,55 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             ]
         }
     ],
+    firewall: [
+        {
+            label: "Rules", // i18n-ignore
+            href: "/firewall",
+            icon: Scale,
+            keywords: ["waf", "allowlist", "denylist", "block", "access", "injection", "scope"]
+        },
+        {
+            label: "Sites", // i18n-ignore
+            href: "/firewall/sites",
+            icon: Globe,
+            keywords: ["domain", "proxy", "cloudflare", "external", "origin", "certificate", "dns"]
+        },
+        {
+            label: "Traffic", // i18n-ignore
+            href: "/firewall/traffic",
+            needs: "system.manage",
+            icon: ChartColumn,
+            keywords: ["requests", "anomalies", "blocked", "attacks", "log"]
+        },
+        {
+            label: "Trusted", // i18n-ignore
+            href: "/firewall/trusted",
+            needs: "system.manage",
+            icon: BadgeCheck,
+            keywords: ["allow", "addresses", "ip", "whitelist", "safe"]
+        },
+        {
+            label: "Blocked", // i18n-ignore
+            href: "/firewall/bans",
+            needs: "system.manage",
+            icon: ShieldBan,
+            keywords: ["bans", "banned", "ip", "unban", "denylist"]
+        },
+        {
+            label: "Jails", // i18n-ignore
+            href: "/firewall/jails",
+            needs: "system.manage",
+            icon: ScrollText,
+            keywords: ["fail2ban", "ban rules", "brute force", "probes", "scanners"]
+        }
+    ],
     router: [
         {
-            label: "Linux machine", // i18n-ignore
+            label: "Overview", // i18n-ignore
             href: "/router",
             adminOnly: true,
             icon: Router,
-            keywords: [
-                "router",
-                "wan",
-                "lan",
-                "vlan",
-                "dhcp",
-                "firewall",
-                "failover",
-                "raspberry pi",
-                "starlink",
-                "port forward"
-            ]
+            keywords: ["router", "overview", "internet lines", "networks", "guests", "failover"]
         },
         {
             label: "Network equipment", // i18n-ignore
@@ -2842,11 +2900,53 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             ]
         },
         {
+            label: "Wi-Fi", // i18n-ignore
+            href: "/router/wifi",
+            adminOnly: true,
+            icon: RadioTower,
+            keywords: ["wifi", "ssid", "wpa3", "wpa2", "password", "band", "hidden", "guest"]
+        },
+        {
+            label: "Clients", // i18n-ignore
+            href: "/router/clients",
+            adminOnly: true,
+            icon: MonitorSmartphone,
+            keywords: [
+                "clients",
+                "devices",
+                "dhcp",
+                "lease",
+                "mac address",
+                "block",
+                "rate limit",
+                "mikrotik",
+                "winbox"
+            ]
+        },
+        {
             label: "Sites", // i18n-ignore
             href: "/router/sites",
             adminOnly: true,
             icon: MapPin,
             keywords: ["site", "location", "office", "house", "gateway", "routers"]
+        },
+        {
+            label: "Linux machine", // i18n-ignore
+            href: "/router/linux",
+            adminOnly: true,
+            icon: Server,
+            keywords: [
+                "router",
+                "wan",
+                "lan",
+                "vlan",
+                "dhcp",
+                "firewall",
+                "failover",
+                "raspberry pi",
+                "starlink",
+                "port forward"
+            ]
         }
     ],
     // Every tool that is built, beside the front page that lists them all; one

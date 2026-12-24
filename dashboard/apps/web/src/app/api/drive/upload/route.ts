@@ -37,7 +37,12 @@ import { baseName, normalizeRelPath, parentPath } from "@polaris/core";
 import { assertMayReplace, clashView } from "@/lib/drive/clash-view";
 import { isUnreachable, StorageRefused } from "@/lib/storage-target";
 import type { NameConflictAnswer } from "@/lib/drive/conflict-types";
-import { authorizeDrive, DriveAccessError, DriveLockedError } from "@/lib/drive-authz";
+import {
+    authorizeDrive,
+    authorizeDriveChange,
+    DriveAccessError,
+    DriveLockedError
+} from "@/lib/drive-authz";
 import {
     claimFileName,
     findClash,
@@ -95,7 +100,7 @@ export async function PUT(request: Request): Promise<Response> {
         // named: a `name` carrying `../` or a nested path moves the write out of
         // `p`, past the access rules and locks that were checked there.
         await authorizeDrive(user.id, connectionId, parentPath(target), "write");
-        if (writesInPlace) await authorizeDrive(user.id, connectionId, target, "write");
+        if (writesInPlace) await authorizeDriveChange(user.id, connectionId, target);
     } catch (caught) {
         if (caught instanceof DriveLockedError) return new Response("Locked", { status: 423 });
         if (caught instanceof DriveAccessError) return new Response("Forbidden", { status: 403 });

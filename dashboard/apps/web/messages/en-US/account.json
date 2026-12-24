@@ -314,6 +314,7 @@
             "enforced": "Signed out by a limit your administrator set",
             "device": "Signed out: this device is blocked",
             "compromised": "Signed out: used from another browser or network",
+            "expired": "Signed out: the session reached its time limit",
             "lockdown": "Refused: the account is locked down"
         }
     },
@@ -769,6 +770,14 @@
                         "filters": "JSON list of filters, as the Analytics address carries them",
                         "breakdown": "Comma list of breakdowns; all when omitted"
                     }
+                },
+                "postAnalyticsIdentify": {
+                    "summary": "Name a visitor of a site from a server",
+                    "description": "Needs analytics.write. Traits are merged into what the site knows and never replace it; a trait sent as null is removed. An anonymousId ties an id used before sign-in to the person."
+                },
+                "postAnalyticsEvents": {
+                    "summary": "Record an event for a visitor from a server",
+                    "description": "Needs analytics.write. The event joins the person's visit of the day; the person is made when not known yet."
                 },
                 "getSessions": {
                     "summary": "List agent sessions",
@@ -1655,6 +1664,12 @@
             "pixel": "Pixel"
         },
         "decorations": {
+            "recap-connector": "Constellation",
+            "recap-voice": "Resonance",
+            "recap-builder": "Launch",
+            "recap-finisher": "Laurel",
+            "recap-player": "High score",
+            "recap-explorer": "Compass",
             "aurora": "Aurora",
             "ember": "Ember",
             "frost": "Frost",
@@ -2222,10 +2237,13 @@
                 "connectingApp": "Asking the desktop app...",
                 "refused": "The desktop app did not let this page install. Use \"Install on a TV\" in its menu instead.",
                 "address": "TV address",
-                "addressInvalid": "Type the TV's address on this network, like 192.168.1.50.",
+                "choose": "Choose a TV",
+                "addressInvalid": "Type the TV's address, like 172.16.0.20.",
                 "find": "Find TVs",
                 "stopSearch": "Stop search",
-                "noneFound": "No TV answered on this network. Type its address instead.",
+                "noneFound": "No TV was found. Type its address instead.",
+                "tvOnNetwork": "{name} on {network}",
+                "blocked": "This computer cannot reach the TV at {host} on the network {network}. Check that the TV is on, and that your router lets this computer's network reach {network}.",
                 "mode": {
                     "label": "How to install it",
                     "system": "As the TV's system",
@@ -2712,6 +2730,8 @@
             "offline": "Not connected",
             "offlineHint": "Open Polaris Terminal on that computer, signed in to this account. It reconnects by itself.",
             "neverConnectedHint": "Signed in, not connected yet. Open Polaris Terminal on that computer; it connects by itself. If it stays like this, update Polaris Terminal.",
+            "outdatedHint": "This version of Polaris Terminal cannot connect. Install the latest one on that computer, then open it.",
+            "download": "Download latest version",
             "controlWithheldHint": "Your account does not have terminal access. Ask an administrator for it. If this terminal still does not connect afterwards, sign out and sign in again in Polaris Terminal.",
             "unreachableHint": "This sign-in cannot be reached from here. In Polaris Terminal, open Settings > Account, sign out and sign in again.",
             "lastSeen": "Last seen",
@@ -2745,7 +2765,12 @@
         },
         "viewer": {
             "viewIntro": "Live output. You can watch, not type.",
-            "controlIntro": "Live output. Text you insert goes to the pane's input.",
+            "controlIntro": "Live output. You can type here while control is on in that terminal.",
+            "controlOff": "Control is off on that computer. In Polaris Terminal, open Settings > Account and turn on Let Polaris control this terminal.",
+            "controlOn": "Control is on. Click the terminal and type: every key goes to that computer, Enter included.",
+            "insertOnly": "That Polaris Terminal version only takes text inserted at the prompt; press Enter on that computer to run it. Update it to type from here.",
+            "keysBusy": "That pane is not taking keys right now. Try again in a moment.",
+            "keysTooLarge": "That paste is too large to send. Paste it in smaller parts.",
             "pane": "Pane",
             "paneName": "Tab {tab}, pane {pane}",
             "noPanes": "This terminal has no pane open.",
@@ -2798,12 +2823,14 @@
         "codeLabel": "The code the terminal is showing",
         "looking": "Looking",
         "find": "Find it",
+        "linkOnly": "See which account it is signed in to",
+        "notIncluded": "Optional, not included",
+        "notIncludedHint": "Your account has no access to these. The terminal signs in without them; if an administrator allows them later, sign in again.",
         "errors": {
             "tooMany": "Too many codes tried. Wait a few minutes.",
             "notACode": "That is not a code from Polaris Terminal.",
             "nothingWaiting": "Nothing is waiting on that code. Sign in from the terminal again for a new one.",
-            "cannotAnswer": "That request cannot be answered.",
-            "noScopes": "Your account cannot use Polar, which is all Polaris Terminal asks for. Ask an administrator for access."
+            "cannotAnswer": "That request cannot be answered."
         }
     },
     "plugins": {

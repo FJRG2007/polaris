@@ -13,7 +13,7 @@ vi.mock("@/lib/api-key-auth", () => ({ authenticateApiKey: async () => null }));
 vi.mock("@/lib/agents/session-service", () => ({ nativeSessionForToken: async () => null }));
 vi.mock("@/lib/polar/access", () => ({ polarAccessFor: async () => ({ use: false }) }));
 vi.mock("@/lib/polar/voice", () => ({ polarTranscriber: async () => null, VOICE_PROVIDERS: [] }));
-vi.mock("@/lib/polar/models", () => ({ polarModelOptions: async () => [] }));
+vi.mock("@/lib/polar/models", () => ({ polarModelOptions: async () => [], polarCatalogue: async () => [] }));
 import { urlTokenOf } from "@/lib/polar/compat/auth";
 import { transcriptionBody, cueTime } from "@/lib/polar/compat/audio";
 import { embeddingBody, embeddingInputs } from "@/lib/polar/compat/embeddings";

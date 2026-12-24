@@ -30,7 +30,7 @@ vi.mock("@polaris/core/link-password", () => ({
     verifyLinkPassword
 }));
 let inRegion = true;
-vi.mock("@/lib/geo-service", () => ({ geoAllowedForIp: async () => inRegion }));
+vi.mock("@/lib/ip-location", () => ({ geoAllowedForIp: async () => inRegion }));
 
 const sends = await import("@/lib/vault/sends");
 

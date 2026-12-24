@@ -125,4 +125,6 @@
     <string name="clock_format_system">System</string>
     <string name="clock_format_12">12 timmar</string>
     <string name="clock_format_24">24 timmar</string>
+    <string name="festival_christmas_greeting">God jul</string>
+    <string name="festival_new_year_greeting">Gott nytt år</string>
 </resources>
