@@ -69,3 +69,7 @@ Collect `chrome://webrtc-internals` from a viewer (the inbound video's
 `frameWidth`, `frameHeight` and `framesPerSecond`) and from the sharer (each
 outbound copy's size, `qualityLimitationReason` and whether it is active), and
 the tile's size on screen.
+
+## Related
+
+- [BUG-0446](BUG-0446-screen-share-one-fps-over-relay.md): a relayed share at one frame a second.
