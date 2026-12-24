@@ -246,6 +246,7 @@ function crowd(): merge.Client[] {
             bytes: null,
             fixed: false,
             blocked: false,
+            timeoutUntil: null,
             limit: null,
             ips: [`10.99.20.${index + 1}`],
             ip6: [],

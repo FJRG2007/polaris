@@ -84,8 +84,8 @@ interface Column extends ColumnRoom {
 
 /** The added mark: the first to give way, since the row's button says it too. */
 export const ADDED_COLUMN: ColumnRoom = { id: "added", rem: 5.5, priority: 0 };
-/** The row's actions (download and add or remove), always drawn. */
-export const ACTIONS_COLUMN: ColumnRoom = { id: "actions", rem: 8.5 };
+/** The row's actions (install or open, use or add a key, add or remove), always drawn. */
+export const ACTIONS_COLUMN: ColumnRoom = { id: "actions", rem: 19 };
 
 /**
  * The columns that fit `width` pixels: every one while they all fit, else the
@@ -235,8 +235,9 @@ export function marketColumns(words: ColumnWords): Column[] {
             id: "speed",
             sort: "speed",
             numeric: true,
-            rem: 5.5,
-            priority: 8,
+            // Room for the rating, the figure and where it runs; the last column to give way.
+            rem: 10,
+            priority: 13,
             cell: (model) => {
                 if (!model.tokensPerSec) return or(null);
                 const full = words.tokensPerSec(model.tokensPerSec);

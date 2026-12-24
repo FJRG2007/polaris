@@ -1,0 +1,30 @@
+[
+    {
+        "_id": "fixture-1",
+        "id": "example-org/Example-Chat-4B",
+        "cardData": { "license": "apache-2.0", "library_name": "transformers" },
+        "downloads": 1200,
+        "safetensors": { "parameters": { "BF16": 4022468096 }, "total": 4022468096 },
+        "tags": ["transformers", "safetensors", "text-generation", "license:apache-2.0"],
+        "pipeline_tag": "text-generation",
+        "createdAt": "2025-08-05T10:58:03.000Z"
+    },
+    {
+        "_id": "fixture-2",
+        "id": "example-org/Example-Vision-GGUF",
+        "cardData": { "license": ["mit"] },
+        "downloads": 300,
+        "gguf": { "total": 7615616512, "context_length": 32768, "architecture": "example" },
+        "tags": ["gguf", "image-text-to-text"],
+        "pipeline_tag": "image-text-to-text",
+        "createdAt": "2025-01-01T00:00:00.000Z"
+    },
+    {
+        "_id": "fixture-3",
+        "id": "example-org/Example-Unsized",
+        "downloads": 5,
+        "safetensors": "unexpected",
+        "tags": ["any-to-any"],
+        "pipeline_tag": "any-to-any"
+    }
+]

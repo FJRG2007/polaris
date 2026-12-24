@@ -206,7 +206,17 @@ export interface UserSpec {
     readonly limitMinutes: number | null;
     readonly limitMegabytes: number | null;
     readonly comment: string;
+    /** A user profile to take settings from; none is the router's default. */
+    readonly profile?: string;
 }
+
+/**
+ * The user profile that lets one user name be online on several devices:
+ * RouterOS sets that number (`shared-users`) on a profile, not on a user. One
+ * profile per number, made when the first code that needs it is entered. One
+ * device needs none: that is the router's default.
+ */
+export const sharedProfileName = (devices: number) => `polaris-d${devices}`;
 
 /** The Hotspot user that lets one voucher or one registered guest in. */
 export function hotspotUser(spec: UserSpec): Record<string, string> {
@@ -214,6 +224,7 @@ export function hotspotUser(spec: UserSpec): Record<string, string> {
         name: spec.name,
         password: spec.password,
         server: spec.server,
+        ...(spec.profile ? { profile: spec.profile } : {}),
         ...(spec.limitMinutes ? { "limit-uptime": rosDuration(spec.limitMinutes) } : {}),
         ...(spec.limitMegabytes
             ? { "limit-bytes-total": String(spec.limitMegabytes * 1024 * 1024) }

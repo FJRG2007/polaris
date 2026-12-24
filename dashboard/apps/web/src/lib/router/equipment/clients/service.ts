@@ -23,6 +23,7 @@ import { storedPlan, storedWan } from "../network-service";
 import { findRouter, refusalFrom, routerOf } from "../service";
 import * as merge from "./merge";
 import * as rules from "./rules";
+import { timeoutsUntil } from "./timeouts";
 import { memberPolicies } from "./policy-store";
 import * as store from "./known-store";
 import { withAppDevices } from "./app-devices";
@@ -160,12 +161,17 @@ async function readFromRouter(routerId: string, transport?: Transport, now = Dat
         vlan: one.vlan,
         cidr: one.cidr
     }));
+    const read = rules.readRules(rows.blocks, rows.queues);
+    // The router's clock is only asked for when something on it ends at a time.
+    const clock =
+        read.timeouts.length > 0 ? await router.one("/system/clock").catch(() => null) : null;
     const clients = merge.mergeClients({
         leases: rows.leases,
         arp: rows.arp,
         hosts: rows.hosts,
         neighbors: rows.neighbors,
-        rules: rules.readRules(rows.blocks, rows.queues),
+        rules: read,
+        timeouts: timeoutsUntil(read.timeouts, clock, now),
         stations,
         networks,
         known,

@@ -13,6 +13,7 @@ import {
     Clock,
     Copy,
     DoorOpen,
+    Download,
     ExternalLink,
     Eye,
     KeyRound,
@@ -41,6 +42,7 @@ const ICONS: Readonly<Record<RowItemId, ReactNode>> = {
     resume: <Play className="size-3.5" aria-hidden />,
     schedule: <Clock className="size-3.5" aria-hidden />,
     duplicate: <Copy className="size-3.5" aria-hidden />,
+    export: <Download className="size-3.5" aria-hidden />,
     devices: <Users className="size-3.5" aria-hidden />,
     disconnect: <Unplug className="size-3.5" aria-hidden />,
     changePassword: <KeyRound className="size-3.5" aria-hidden />,
@@ -90,7 +92,9 @@ export function WifiRowMenu({
                         <>
                             {ICONS[item.id]}
                             <span className="flex min-w-0 flex-col">
-                                <span className="truncate" title={label}>{label}</span>
+                                <span className="truncate" title={label}>
+                                    {label}
+                                </span>
                                 {item.reason ? (
                                     <span className="truncate text-xs text-muted-foreground">
                                         {t(`wifiPage.menu.reasons.${item.reason}`)}

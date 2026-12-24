@@ -12,6 +12,7 @@
 import { sendAction } from "@/lib/poll-fetch";
 import { CALL_E2EE_VERSION } from "@/lib/chat/call-e2ee";
 import type * as actions from "./meeting-actions";
+import type { ShareReport } from "./call-share-report";
 
 type Answer<F extends (...args: never[]) => Promise<unknown>> = Awaited<ReturnType<F>>;
 
@@ -48,3 +49,7 @@ export const declineCall = (meetingId: string) =>
 
 export const claimCall = (meetingId: string, deviceId: string) =>
     step<Answer<typeof actions.claimCallAction>>("claim", { meetingId, deviceId });
+
+/** A shared screen's figures, for the server's log (`call-share-report`). */
+export const reportShare = (report: ShareReport) =>
+    sendAction<boolean>("/api/chat/calls/share-stats", report, AbortSignal.timeout(STEP_TIMEOUT_MS));

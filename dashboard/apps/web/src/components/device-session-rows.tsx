@@ -13,7 +13,7 @@
  * here revokes that key, and the app's next request says it was signed out.
  */
 
-import { Badge, Button, cn } from "@polaris/ui";
+import { Badge, Button, cn, PolarisStar } from "@polaris/ui";
 import { LogOut } from "lucide-react";
 import { SystemMark } from "@/components/client-marks";
 import { DeviceAddress } from "@/components/device-address";
@@ -160,6 +160,12 @@ export function DeviceSessionRows({
                             <>
                                 <td className="hidden whitespace-nowrap px-3 py-2 text-xs xl:table-cell">
                                     <span className="flex items-center gap-2">
+                                        {/* Polaris' own app, so Polaris' mark, as a
+                                            Polaris Desktop row's browser column
+                                            wears it. Companion is somebody else's. */}
+                                        {session.client === "companion" ? null : (
+                                            <PolarisStar className="size-4 shrink-0 text-primary" />
+                                        )}
                                         {app}
                                         {session.version ? (
                                             <span className="tabular-nums text-muted-foreground">
