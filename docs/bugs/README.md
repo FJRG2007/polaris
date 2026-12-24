@@ -437,6 +437,7 @@ A new folder is for a subject with several reports, never for one. A report left
 | [BUG-0443](dashboard/BUG-0443-camera-watch-resubscribes-every-minute.md) | A camera set to record on movement is reported as never recording | dashboard | Places | Partly fixed, watching | dashboard/apps/places/src/lib/watcher.ts | 2026-12-22 |
 | [BUG-0444](infrastructure/BUG-0444-review-runs-overload-the-server.md) | Code review runs overload the server Polaris runs on | infrastructure | Agents | Fixed, watching | dashboard/apps/web/src/lib/agents/run-admission.ts | 2026-12-22 |
 | [BUG-0445](accounts-and-security/BUG-0445-view-as-banner-stays-in-other-tabs.md) | Leaving "Using Polaris as" in one tab left the other tabs still showing it | accounts-and-security | Accounts | Fixed, watching | dashboard/apps/web/src/components/view-as-sync.tsx | 2026-12-24 |
+| [BUG-0448](polar/BUG-0448-polar-approved-tool-never-runs.md) | A tool Polar was allowed to run never ran | polar | Polar | Fixed, watching | dashboard/apps/web/src/lib/polar/tool-pairing.ts | 2026-12-24 |
 | ID | Title | Category | Area | Status | Location | Reported |
 | -- | ----- | -------- | ---- | ------ | -------- | -------- |
 | [BUG-0433](desktop-and-clients/BUG-0433-comet-opens-off-center-on-a-wide-display.md) | Comet sometimes opened far to the right of the screen, over another app | desktop-and-clients | Desktop app | Fixed, watching | clients/desktop/src/main/launcher.ts, clients/desktop/src/main/launcher-placement.ts | 2026-12-20 |
