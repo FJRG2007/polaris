@@ -222,6 +222,21 @@ final class PolarisLink {
         return changed;
     }
 
+    /**
+     * Keeps the season calendar and the weather that came with a state, for Home and the screensaver to read. An
+     * older instance leaves both out; a null calendar inside {@code season} is seasons turned off there.
+     */
+    private static void rememberOutside(Context context, JSONObject answer) {
+        SharedPreferences.Editor edit = context.getSharedPreferences(Config.SETTINGS_NAME, Context.MODE_PRIVATE).edit();
+        JSONObject season = answer.optJSONObject("season");
+        if (season != null) {
+            JSONObject calendar = season.optJSONObject("calendar");
+            edit.putString(Season.CALENDAR_KEY, calendar == null ? Season.OFF : calendar.toString());
+        }
+        Weather.remember(edit, answer.optJSONObject("weather"), System.currentTimeMillis());
+        edit.apply();
+    }
+
     static boolean connected(Context context) {
         return prefs(context).contains("token");
     }
@@ -336,6 +351,7 @@ final class PolarisLink {
             if (requestId != null && !UUID.matcher(requestId).matches()) requestId = null;
             // firstName and locale are newer than the rest: an older instance leaves them out, and either may be null.
             String firstName = LinkedAccount.firstName(text(account, "firstName"), text(account, "name"));
+            rememberOutside(context, answer);
             boolean localeChanged = rememberAccount(context, firstName, LinkedAccount.locale(text(account, "locale")));
             return new State(instance.optString("name"), account.optString("name"),
                     Math.max(0, answer.optInt("unread")), Math.max(0, answer.optInt("alerts")), requestId,
@@ -398,6 +414,9 @@ final class PolarisLink {
 
     static void forget(Context context) {
         prefs(context).edit().clear().commit();
+        SharedPreferences.Editor edit = context.getSharedPreferences(Config.SETTINGS_NAME, Context.MODE_PRIVATE).edit();
+        Weather.forget(edit);
+        edit.remove(Season.CALENDAR_KEY).apply();
     }
 
     private static SecretKey key() throws GeneralSecurityException, IOException {

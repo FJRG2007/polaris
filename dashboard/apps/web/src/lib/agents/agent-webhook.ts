@@ -30,7 +30,11 @@ import {
 } from "@/lib/agents/review-gate";
 import { actionRun, isActionsComment, newlyTicked } from "@/lib/agents/review-actions";
 import { startIssueSession } from "@/lib/agents/issue-sessions";
-import { closeDeadServerRuns, finishAgentRun, sweepStaleRuns } from "@/lib/agents/agent-run-service";
+import {
+    closeDeadServerRuns,
+    finishAgentRun,
+    sweepStaleRuns
+} from "@/lib/agents/agent-run-service";
 import {
     AGENT_WORKFLOW_PATH,
     AGENT_TRIGGER_LABELS,
@@ -777,6 +781,7 @@ async function closeOutWorkflowRun(payload: Payload): Promise<string[]> {
                   where: {
                       ...open,
                       githubRunId: null,
+                      heldUntil: null,
                       execution: { not: "server" },
                       repo: { repoFullName }
                   },

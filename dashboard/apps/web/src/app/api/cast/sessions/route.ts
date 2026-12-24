@@ -29,7 +29,7 @@ export async function POST(request: Request): Promise<Response> {
     try {
         return NextResponse.json({ session: await startCast({ userId: user.id, ...parsed.data }) });
     } catch (error) {
-        if (error instanceof CastRefusal) return NextResponse.json({ error: error.message }, { status: 422 });
+        if (error instanceof CastRefusal) return NextResponse.json({ error: error.message, code: error.code }, { status: 422 });
         throw error;
     }
 }

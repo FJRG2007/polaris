@@ -2727,7 +2727,8 @@
         "placeholder": "Elige un servidor",
         "placeholderMany": "Elige servidores",
         "search": "Busca por nombre o dirección",
-        "empty": "Sin servidores así"
+        "empty": "Sin servidores así",
+        "add": "Añadir servidor"
     },
     "servicePicker": {
         "placeholder": "Elige un servicio",

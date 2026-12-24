@@ -22,6 +22,7 @@
 
 import * as core from "@polaris/core";
 import type { ChatChannelView } from "@/lib/chat/chat-service";
+import type { WaitingConversation } from "@/lib/chat/read-marks";
 
 type Row = Pick<ChatChannelView, "id" | "pinned" | "lastMessageAt" | "last">;
 
@@ -39,9 +40,7 @@ export function activityAt(row: Pick<Row, "lastMessageAt" | "last">): string {
 
 /** Newest first. Ties broken by id so two rows never swap between renders. */
 export function byActivity(left: Row, right: Row): number {
-    return (
-        activityAt(right).localeCompare(activityAt(left)) || left.id.localeCompare(right.id)
-    );
+    return activityAt(right).localeCompare(activityAt(left)) || left.id.localeCompare(right.id);
 }
 
 /** Pinned first, then newest first - the order of the direct messages. */
@@ -74,6 +73,36 @@ export function keptRows(
     return fresh.map((row) => {
         const before = held.get(row.id);
         return before && JSON.stringify(before) === JSON.stringify(row) ? before : row;
+    });
+}
+
+/**
+ * A kept copy of the rail with what the badge already knows laid over it.
+ *
+ * The copy is what the rail looked like when this device last read it, so a
+ * message that arrived since was missing from it until the server answered -
+ * the count beside a conversation appeared a beat after the rail did. The badge
+ * is counted on the server for the first paint and kept live by the stream, so
+ * its per-conversation numbers are fresher than the copy: a conversation it
+ * lists is drawn with at least that many waiting, and moved up to when its
+ * newest message was written.
+ *
+ * Only ever raised. The badge counts from the later of the read mark and the
+ * moment Chat's icon was last cleared, and leaves muted conversations out, so a
+ * number it does not give is not a zero. Pure.
+ */
+export function withWaiting(
+    rows: readonly ChatChannelView[],
+    waiting: readonly WaitingConversation[] | undefined
+): readonly ChatChannelView[] {
+    if (!waiting?.length) return rows;
+    const known = new Map(waiting.map((entry) => [entry.id, entry]));
+    return rows.map((row) => {
+        const entry = known.get(row.id);
+        if (!entry || entry.unread <= row.unread) return row;
+        const at = entry.at === null ? null : new Date(entry.at).toISOString();
+        const later = at !== null && (row.lastMessageAt === null || at > row.lastMessageAt);
+        return { ...row, unread: entry.unread, ...(later ? { lastMessageAt: at } : {}) };
     });
 }
 

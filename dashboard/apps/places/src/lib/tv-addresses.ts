@@ -34,7 +34,7 @@ export async function tvsOnNetwork(viewer: SessionUser): Promise<AppTvs> {
             ...(reach.everything ? {} : { id: { in: [...reach.devices.keys()] } })
         },
         take: TV_LIMIT,
-        select: { name: true, accountId: true }
+        select: { id: true, name: true, accountId: true }
     });
     if (devices.length === 0) return { tvs: [], network };
     const [android, accounts] = await Promise.all([
@@ -55,7 +55,17 @@ export async function tvsOnNetwork(viewer: SessionUser): Promise<AppTvs> {
         network,
         tvs: devices.flatMap((device) => {
             const address = androidIds.has(device.accountId!) ? addresses.get(device.accountId!) : undefined;
-            return address ? [{ name: device.name, address }] : [];
+            return address ? [{ id: device.id, name: device.name, address }] : [];
         })
     };
+}
+
+/** Switch one of those on: the same press as its power button in Places, with
+ *  the same permission, record and wake-up. */
+export async function powerOnTv(viewer: SessionUser, id: string): Promise<{ error?: string } | null> {
+    const install = await homeInstall();
+    if (!install) return null;
+    const { operateFromBrowser } = await import("./device-operation");
+    const answer = await operateFromBrowser(viewer, install.id, id, "turn-on", undefined, null);
+    return answer.error === undefined ? {} : { error: answer.error };
 }

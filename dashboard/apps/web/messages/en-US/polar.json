@@ -3386,6 +3386,8 @@
             "rotated": "{agent} hit a limit and moved to another account",
             "waiting": "{agent} hit a limit and waited for an account"
         },
+        "tryNow": "Try now",
+        "tryNowFailed": "Couldn't try this session. Reload the page to see where it stands.",
         "resets": "Lifts",
         "error": "Couldn't load Code session usage. Reload the page to try again."
     },

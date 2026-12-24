@@ -68,6 +68,7 @@ export function publicRunReason(error: string | null, failureKind: string | null
 interface StatusRun {
     state: string;
     startedAt: Date | null;
+    heldUntil?: Date | null;
     error: string | null;
     failureKind: string | null;
 }
@@ -80,6 +81,10 @@ function statusText(run: StatusRun): string {
             publicRunReason(run.error, run.failureKind) ??
             (run.state === "failed" ? "The details are on the run in Polaris." : null);
         return why ? `${what} ${why}` : what;
+    }
+    if (run.state === "queued" && run.heldUntil) {
+        const at = run.heldUntil.toISOString().slice(0, 16).replace("T", " ");
+        return `Waiting for the model plan limit. The review starts at ${at} UTC.`;
     }
     // Claimed for a slot counts as started: the container can take minutes.
     return run.state === "running" || run.startedAt
@@ -95,7 +100,7 @@ async function write(fullName: string, number: number): Promise<void> {
     const run = await prisma.agentRun.findFirst({
         where: { execution: "server", prNumber: number, repo: { repoFullName: fullName } },
         orderBy: { createdAt: "desc" },
-        select: { state: true, startedAt: true, error: true, failureKind: true }
+        select: { state: true, startedAt: true, heldUntil: true, error: true, failureKind: true }
     });
     const [owner, name] = fullName.split("/");
     if (!run || !owner || !name) return;

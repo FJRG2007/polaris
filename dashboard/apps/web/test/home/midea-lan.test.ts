@@ -456,4 +456,23 @@ describe("after MSmartHome locks the account", () => {
         await expect(driver.mideaLanDriver.verify(CREDENTIALS)).rejects.toThrow();
         expect(signIns()).toBe(2);
     });
+
+    it("leaves a refused password alone for hours, not minutes, so it cannot lock the account", async () => {
+        answers["/mj/user/login"] = { code: 3101 };
+        const first = await failure();
+        expect(first).toMatchObject({ kind: "unauthorized", retryAt: 1_000_000 + driver.PASSWORD_HOLD_MS });
+        vi.setSystemTime(1_000_000 + driver.SIGN_IN_HOLD_MS * 3);
+        await failure();
+        expect(signIns()).toBe(1);
+        vi.setSystemTime(1_000_000 + driver.PASSWORD_HOLD_MS);
+        await failure();
+        expect(signIns()).toBe(2);
+    });
+
+    it("tries a newly typed password at once", async () => {
+        answers["/mj/user/login"] = { code: 3101 };
+        await failure();
+        await driver.mideaLanDriver.list({ ...CREDENTIALS, password: "another" }).catch(() => null);
+        expect(signIns()).toBe(2);
+    });
 });

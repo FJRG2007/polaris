@@ -16,6 +16,8 @@ import type { AccountNetwork } from "./network-details";
 /** The hardware that is not a connected account's device. */
 export const HARDWARE_KINDS = ["camera", "ups", "nas"] as const;
 export type HardwareKind = (typeof HARDWARE_KINDS)[number];
+/** What a NAS is among the storage connections. */
+export const NAS_KIND = "unifi-unas";
 
 /** A camera, UPS or NAS at the place, as the list draws it. */
 export interface HardwareView {
@@ -42,7 +44,11 @@ export function listEntries(
     hardware: readonly HardwareView[]
 ): ListEntry[] {
     return [
-        ...devices.map((device) => ({ type: "device" as const, key: `device:${device.id}`, device })),
+        ...devices.map((device) => ({
+            type: "device" as const,
+            key: `device:${device.id}`,
+            device
+        })),
         ...hardware.map((item) => ({
             type: "hardware" as const,
             key: `${item.kind}:${item.id}`,
@@ -123,7 +129,9 @@ export function groupEntries(
         if (group) group.push(entry);
         else groups.set(label, [entry]);
     }
-    return [...groups].flatMap(([label, list]) => (list.length > 0 ? [{ label, entries: list }] : []));
+    return [...groups].flatMap(([label, list]) =>
+        list.length > 0 ? [{ label, entries: list }] : []
+    );
 }
 
 /** The headings present, for the type filter: offering one that would leave

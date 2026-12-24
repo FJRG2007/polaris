@@ -120,7 +120,7 @@ export function decryptWithSession(keys: SessionKeys, hex: string): string {
  * The codes are midea-local's (`exceptions.CLOUD_ERRORS`).
  */
 export class MideaCloudError extends Error {
-    readonly reason: "password" | "locked" | "crowded" | "unreachable" | "refused";
+    readonly reason: "password" | "ended" | "locked" | "crowded" | "unreachable" | "refused";
     readonly code: number | null;
     /** When Polaris will sign in again (epoch ms), where it is waiting. */
     retryAt: number | null = null;
@@ -142,7 +142,7 @@ function cloudFailure(code: number, message: string): MideaCloudError {
     if (code === 3106 || code === 3144 || code === 40001 || code === 40002)
         return new MideaCloudError(
             "MSmartHome ended the sign-in. Sign in again.",
-            "password",
+            "ended",
             code
         );
     if (code === 7610)
