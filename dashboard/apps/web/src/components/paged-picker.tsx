@@ -9,6 +9,7 @@
 
 import * as ui from "@polaris/ui";
 import { useCallback } from "react";
+import { pickedServer, useAddServerEntry } from "@/components/add-server";
 
 /** A server action that answers a page, or an error sentence. */
 export type PageReader<T> = (
@@ -62,6 +63,9 @@ export function PagedPicker<T extends { id: string; name: string }>({
     scope,
     cache,
     itemLabel,
+    addServer = false,
+    create,
+    onValueChange,
     ...rest
 }: PagedProps<T> & {
     value: string | null;
@@ -69,11 +73,17 @@ export function PagedPicker<T extends { id: string; name: string }>({
     selectedLabel?: string;
     /** The "New ..." entry, last with the shared + (host API 1.7). */
     create?: ui.NewOption;
+    /** The list is the reader's own servers: end it with "Add a server" for
+     *  whoever may add one (host API 1.25). */
+    addServer?: boolean;
 }) {
     const { load, resolve, key } = usePaged<T>(read, scope);
+    const addServerEntry = useAddServerEntry(addServer);
     return (
         <ui.AsyncSelect<T>
             {...rest}
+            onValueChange={addServer ? pickedServer(onValueChange) : onValueChange}
+            create={create ?? addServerEntry}
             load={load}
             resolve={resolve}
             cacheKey={`${cache}:${key}`}

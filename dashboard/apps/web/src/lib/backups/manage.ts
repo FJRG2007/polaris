@@ -71,7 +71,10 @@ export interface ResourceRow {
     readonly lastError: string | null;
     readonly nextDueAt: string | null;
     readonly copyCount: number;
+    /** Every kept copy together: what the resource costs at its destinations. */
     readonly sizeBytes: number;
+    /** The newest kept copy alone, or null with none: what one copy weighs. */
+    readonly lastSizeBytes: number | null;
     /** The destinations its plan writes to, for the column that names them. */
     readonly destinations: readonly string[];
     readonly canRestore: boolean;
@@ -150,6 +153,13 @@ export async function listResources(
                 nextDueAt: true,
                 copyCount: true,
                 sizeBytes: true,
+                // One row through the (resourceId, takenAt) index.
+                points: {
+                    where: { status: { in: ["available", "partial"] } },
+                    orderBy: { takenAt: "desc" },
+                    take: 1,
+                    select: { sizeBytes: true }
+                },
                 plan: {
                     select: {
                         name: true,
@@ -180,6 +190,7 @@ export async function listResources(
             nextDueAt: row.nextDueAt?.toISOString() ?? null,
             copyCount: row.copyCount,
             sizeBytes: Number(row.sizeBytes),
+            lastSizeBytes: row.points[0] ? Number(row.points[0].sizeBytes) : null,
             destinations: row.plan?.destinations.map((entry) => entry.destination.name) ?? []
         })),
         nextCursor: rows.length > input.limit ? (page.at(-1)?.id ?? null) : null,
@@ -279,6 +290,13 @@ export async function getResourceDetail(
             nextDueAt: true,
             copyCount: true,
             sizeBytes: true,
+            // One row through the (resourceId, takenAt) index.
+            points: {
+                where: { status: { in: ["available", "partial"] } },
+                orderBy: { takenAt: "desc" },
+                take: 1,
+                select: { sizeBytes: true }
+            },
             plan: {
                 select: {
                     name: true,
@@ -323,6 +341,7 @@ export async function getResourceDetail(
             nextDueAt: row.nextDueAt?.toISOString() ?? null,
             copyCount: row.copyCount,
             sizeBytes: Number(row.sizeBytes),
+            lastSizeBytes: row.points[0] ? Number(row.points[0].sizeBytes) : null,
             destinations: row.plan?.destinations.map((entry) => entry.destination.name) ?? []
         },
         jobs: jobs.map((job) => ({

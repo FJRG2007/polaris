@@ -458,6 +458,9 @@ export interface Transition {
     readonly at: Date;
     /** The observation this change made, which is what names the firing. */
     readonly version: number;
+    /** What names the firing instead, for a change that is an event of its own
+     *  (a remote's press), so the same press read twice fires once. */
+    readonly occurrence?: string;
 }
 
 /** One device of a trigger that has to last, being the way it waits for. */
@@ -786,7 +789,13 @@ export function createEngine(ports: EnginePorts) {
             next.door = device.door;
             next.doorSince = now;
         }
-        if (device.reading !== previous.reading) {
+        // A remote's reading is its last press, which a condition reads; the
+        // presses themselves start automations, through `pressed`.
+        const pressedOnly = device.kind === "remote";
+        if (device.reading !== previous.reading && pressedOnly) {
+            next.reading = device.reading;
+            next.readingSince = now;
+        } else if (device.reading !== previous.reading) {
             changed.push({
                 deviceId: device.id,
                 attribute: "reading",
@@ -881,6 +890,7 @@ export function createEngine(ports: EnginePorts) {
             // A figure seen for the first time is not a change, but it is kept,
             // so the next one has something to be compared with.
             const learned =
+                next.reading !== previous.reading ||
                 (device.filter && !previous.filter) ||
                 (device.battery && !previous.battery) ||
                 previous.online === undefined ||
@@ -919,6 +929,19 @@ export function createEngine(ports: EnginePorts) {
         const settled: Observation = { ...next, held };
         if (!(await store.swapObservation(deviceId, previous, settled))) return false;
 
+        await fireChanges(automations, changed);
+        await store.wakeWaiting(deviceId, now);
+        // Whatever was queued, and whatever was waiting on this device, is looked
+        // at now rather than on the next tick.
+        ports.wake?.(0);
+        return true;
+    }
+
+    /** Fire what each change starts among these automations. */
+    async function fireChanges(
+        automations: readonly AutomationRecord[],
+        changed: readonly Transition[]
+    ): Promise<void> {
         const moving = causeContext.getStore();
         const depth = (moving?.depth ?? -1) + 1;
         for (const change of changed) {
@@ -945,7 +968,8 @@ export function createEngine(ports: EnginePorts) {
                         "deviceId" in trigger && auto.deviceTargets(trigger).length > 1
                             ? `:${change.deviceId}`
                             : "";
-                    const key = `${trigger.kind}:${trigger.id}:${change.attribute}${change.measure ? `:${change.measure}` : ""}:${change.version}${who}`;
+                    const named = change.occurrence ?? String(change.version);
+                    const key = `${trigger.kind}:${trigger.id}:${change.attribute}${change.measure ? `:${change.measure}` : ""}:${named}${who}`;
                     try {
                         await fire(automation, key, cause, depth);
                     } catch (error) {
@@ -954,11 +978,39 @@ export function createEngine(ports: EnginePorts) {
                 }
             }
         }
-        await store.wakeWaiting(deviceId, now);
-        // Whatever was queued, and whatever was waiting on this device, is looked
-        // at now rather than on the next tick.
+    }
+
+    /**
+     * A remote's presses, each a change of its own reading to the press it was,
+     * named by the press rather than by an observation: the same button pressed
+     * twice is two firings, and a press read again fires nothing new.
+     */
+    async function pressed(
+        installedAppId: string,
+        deviceId: string,
+        presses: readonly { readonly key: string; readonly word: string; readonly at: Date }[]
+    ): Promise<Transition[]> {
+        if (presses.length === 0) return [];
+        const seen = await store.observation(deviceId);
+        if (seen?.online === "offline") return [];
+        let from = seen?.reading ?? "";
+        const changed = presses.map((press): Transition => {
+            const change: Transition = {
+                deviceId,
+                attribute: "reading",
+                from,
+                to: press.word,
+                at: press.at,
+                version: seen?.version ?? 0,
+                occurrence: `press:${press.key}`
+            };
+            from = press.word;
+            return change;
+        });
+        await fireChanges(await enabled(installedAppId), changed);
+        await store.wakeWaiting(deviceId, ports.now());
         ports.wake?.(0);
-        return true;
+        return changed;
     }
 
     function matchesChange(trigger: auto.Trigger, change: Transition): boolean {
@@ -1760,6 +1812,7 @@ export function createEngine(ports: EnginePorts) {
 
     return {
         observe,
+        pressed,
         evaluateSchedules,
         runNow,
         drain,

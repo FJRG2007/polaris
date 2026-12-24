@@ -17,7 +17,8 @@ function deps(over: Partial<{ runner: string | null; linked: boolean; supported:
             if (over.runnerFails) throw new Error("relay down");
             return over.runner ?? null;
         }),
-        serverSupported: () => over.supported ?? true
+        serverSupported: () => over.supported ?? true,
+        defaultAccount: async () => null
     };
 }
 

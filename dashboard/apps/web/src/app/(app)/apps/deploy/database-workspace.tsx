@@ -73,7 +73,11 @@ function managedSource(databaseId: string, writable: boolean): DataSource {
         createTable: (draft) => actions.managedCreateTableAction(source, draft),
         redisValue: (namespace, key) => actions.managedRedisValueAction(source, namespace, key),
         stats: () => actions.managedStatsAction(source),
-        insights: () => actions.managedInsightsAction(source)
+        insights: () => actions.managedInsightsAction(source),
+        activitySeries: (range) => actions.managedActivitySeriesAction(source, range),
+        activityTables: () => actions.managedActivityTablesAction(source),
+        activityStatements: () => actions.managedActivityStatementsAction(source),
+        enableStatements: () => actions.managedEnableStatementsAction(source)
     };
 }
 

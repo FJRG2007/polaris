@@ -218,7 +218,41 @@
 
     // --- action -----------------------------------------------------------------------
 
+    /** Any number of a field's choices: a search box over a list of ticks, the
+     *  setting being the ticked values joined by commas. */
+    function multiControl(field, value, onChange) {
+        const picked = new Set(
+            String(value ?? "")
+                .split(",")
+                .filter(Boolean)
+        );
+        const search = el("input", {
+            type: "search",
+            placeholder: words.searchChoices,
+            "aria-label": words.searchChoices
+        });
+        const list = el("div", { class: "multi-list" });
+        const items = (field.choices ?? []).map((choice) => {
+            const box = el("input", { type: "checkbox", value: choice.value });
+            box.checked = picked.has(choice.value);
+            box.addEventListener("change", () => {
+                if (box.checked) picked.add(choice.value);
+                else picked.delete(choice.value);
+                onChange(picked.size === 0 ? null : [...picked].join(","));
+            });
+            const item = el("label", { class: "multi-item" }, [box, el("span", { text: choice.label })]);
+            list.append(item);
+            return { item, text: choice.label.toLowerCase() };
+        });
+        search.addEventListener("input", () => {
+            const query = search.value.trim().toLowerCase();
+            for (const { item, text } of items) item.hidden = query !== "" && !text.includes(query);
+        });
+        return el("div", { class: "multi" }, [search, list]);
+    }
+
     function fieldControl(field, value, onChange) {
+        if (field.type === "choice" && field.multiple) return multiControl(field, value, onChange);
         if (field.type === "choice") {
             const select = el("select", {}, [el("option", { value: "", text: words.pickAction })]);
             for (const choice of field.choices ?? []) {

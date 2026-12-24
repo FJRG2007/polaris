@@ -49,6 +49,8 @@ export type DesktopTvPhase =
 
 export interface DesktopTvState {
     readonly phase: DesktopTvPhase;
+    /** An address on another network that this computer could not reach at all. Absent on an older app. */
+    readonly blocked?: string | null;
     /** Addresses on the computer's network that answer on the ADB port. */
     readonly found: readonly string[];
     /** TVs plugged into the computer by USB; null until listed. Absent on an app older than that. */

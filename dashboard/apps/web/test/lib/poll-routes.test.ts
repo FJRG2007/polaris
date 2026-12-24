@@ -156,6 +156,7 @@ const actions = vi.hoisted(() => {
         "sessionChoicesAction",
         "sessionChangesAction",
         "adviseRepoAction",
+        "repoModelChoicesAction",
         "hookAddressAction",
         "chatWebhooksAction",
         "thresholdChoicesAction",
@@ -449,7 +450,7 @@ vi.mock("@/app/(app)/apps/databases/actions", () => ({
     listManagedAction: actions.listManagedAction,
     listTunnelServersAction: actions.listTunnelServersAction
 }));
-vi.mock("@/app/(app)/apps/firewall/actions", () => ({
+vi.mock("@/app/(app)/firewall/actions", () => ({
     getWafAddressActivityAction: actions.getWafAddressActivityAction,
     getWafRuleAction: actions.getWafRuleAction
 }));
@@ -469,7 +470,8 @@ vi.mock("@/app/(app)/telemetry/actions", () => ({
     openIssueAction: actions.openIssueAction
 }));
 vi.mock("@/app/(app)/automations/code-review/actions", () => ({
-    adviseRepoAction: actions.adviseRepoAction
+    adviseRepoAction: actions.adviseRepoAction,
+    repoModelChoicesAction: actions.repoModelChoicesAction
 }));
 vi.mock("@/app/(app)/mail/actions", () => ({
     listDraftsAction: actions.listDraftsAction
@@ -657,6 +659,7 @@ const ROUTES: Record<string, () => Promise<{ GET?: Handler; POST?: Handler }>> =
     "/api/agents/sessions/choices": () => import("@/app/api/agents/sessions/choices/route"),
     "/api/agents/sessions/changes": () => import("@/app/api/agents/sessions/changes/route"),
     "/api/agents/repo-advice": () => import("@/app/api/agents/repo-advice/route"),
+    "/api/agents/repo-models": () => import("@/app/api/agents/repo-models/route"),
     "/api/automations/hook-address": () => import("@/app/api/automations/hook-address/route"),
     "/api/automations/chat-webhooks": () => import("@/app/api/automations/chat-webhooks/route"),
     "/api/automations/threshold-choices": () =>
@@ -2333,8 +2336,8 @@ const CASES: Case[] = [
         path: "/api/firewall/address-activity",
         ask: async () =>
             (
-                await actual<typeof import("@/app/(app)/apps/firewall/firewall-polls")>(
-                    "@/app/(app)/apps/firewall/firewall-polls"
+                await actual<typeof import("@/app/(app)/firewall/firewall-polls")>(
+                    "@/app/(app)/firewall/firewall-polls"
                 )
             ).addressActivity("ip-1", 24),
         action: "getWafAddressActivityAction",
@@ -2345,8 +2348,8 @@ const CASES: Case[] = [
         path: "/api/firewall/rule",
         ask: async () =>
             (
-                await actual<typeof import("@/app/(app)/apps/firewall/firewall-polls")>(
-                    "@/app/(app)/apps/firewall/firewall-polls"
+                await actual<typeof import("@/app/(app)/firewall/firewall-polls")>(
+                    "@/app/(app)/firewall/firewall-polls"
                 )
             ).wafRule({ scopeType: "project", scopeId: "scopeId-1" }),
         action: "getWafRuleAction",
@@ -2483,6 +2486,18 @@ const CASES: Case[] = [
             ).repoAdvice({ kind: "sample" }),
         action: "adviseRepoAction",
         args: [{ kind: "sample" }]
+    },
+    {
+        name: "the models a repository can run on",
+        path: "/api/agents/repo-models",
+        ask: async () =>
+            (
+                await actual<typeof import("@/app/(app)/automations/code-review/repos-polls")>(
+                    "@/app/(app)/automations/code-review/repos-polls"
+                )
+            ).repoModels({ kind: "sample" }),
+        action: "repoModelChoicesAction",
+        args: []
     },
     {
         name: "the address a webhook trigger answers on",

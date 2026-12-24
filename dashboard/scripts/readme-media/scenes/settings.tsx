@@ -23,6 +23,8 @@ import {
     DEPLOYMENT,
     ROLE_OPTIONS,
     directory,
+    directoryCounts,
+    inviteCounts,
     pendingInvites,
     quietUpdateLog,
     settingsOverview,
@@ -141,6 +143,7 @@ export const accountSecurity = defineScene({
                     connectionChallenge={{ enabled: true, enforced: false }}
                     otherSessions={2}
                     successor={{ userId: TEAM.ana.id, name: TEAM.ana.name, contact: "@ana" }}
+                    advanced={{ polarLockdown: false, recommendations: [] }}
                 />
             </div>
         </Chrome>
@@ -228,6 +231,8 @@ export const settingsUsers = defineScene({
                 />
                 <UsersAdmin
                     first={directory(ctx)}
+                    counts={directoryCounts(ctx)}
+                    inviteCounts={inviteCounts(ctx)}
                     invites={pendingInvites(ctx)}
                     recoveries={[]}
                     groups={[]}

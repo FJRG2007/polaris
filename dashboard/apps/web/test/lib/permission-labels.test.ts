@@ -30,6 +30,17 @@ describe("AREA_APPS", () => {
         }
     });
 
+    it("lists each app under one area, so no two groups share a logo", () => {
+        const seen = new Map<string, string>();
+        for (const area of AREAS) {
+            const app = areaApp(area);
+            if (app === null) continue;
+            expect(seen.get(app), `${area} and ${seen.get(app)} both draw ${app}`).toBeUndefined();
+            seen.set(app, area);
+        }
+        expect(PERMISSION_META["alerts.topics"].area).toBe("Automations");
+    });
+
     it("has no Sharing or Snippets area left", () => {
         expect(AREAS).not.toContain("Sharing");
         expect(AREAS).not.toContain("Snippets");

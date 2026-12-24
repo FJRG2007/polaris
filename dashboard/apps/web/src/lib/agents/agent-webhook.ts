@@ -28,8 +28,13 @@ import {
     reviewedPushes,
     reviewSettingsFor
 } from "@/lib/agents/review-gate";
+import { actionRun, isActionsComment, newlyTicked } from "@/lib/agents/review-actions";
 import { startIssueSession } from "@/lib/agents/issue-sessions";
-import { finishAgentRun, sweepStaleRuns } from "@/lib/agents/agent-run-service";
+import {
+    closeDeadServerRuns,
+    finishAgentRun,
+    sweepStaleRuns
+} from "@/lib/agents/agent-run-service";
 import {
     AGENT_WORKFLOW_PATH,
     AGENT_TRIGGER_LABELS,
@@ -86,7 +91,8 @@ interface Payload {
         labels?: Array<{ name?: string }>;
         pull_request?: unknown;
     };
-    comment?: { body?: string; in_reply_to_id?: number };
+    comment?: { body?: string; in_reply_to_id?: number; user?: { login?: string; type?: string } };
+    changes?: { body?: { from?: string } };
     review?: { body?: string; state?: string };
     requested_reviewer?: { login?: string };
     pull_request?: {
@@ -368,6 +374,7 @@ export async function handleAgentWebhook(params: {
     // scheduler of its own. Deliberately not awaited: it must never delay or fail
     // the webhook it is hitching on.
     void sweepStaleRuns().catch(() => undefined);
+    void closeDeadServerRuns().catch(() => undefined);
 
     const payload = params.payload as Payload;
     const repoFullName = payload.repository?.full_name;
@@ -396,6 +403,16 @@ export async function handleAgentWebhook(params: {
     const repo = await agentRepoByFullName(repoFullName);
     if (!repo) return [];
     void recordWebhookSeen(repoFullName);
+
+    // An edit of our own actions comment is a ticked box, never a mention.
+    if (
+        params.event === "issue_comment" &&
+        payload.action === "edited" &&
+        payload.comment?.user?.type === "Bot" &&
+        payload.comment.user.login?.startsWith(params.appHandle) &&
+        isActionsComment(payload.comment.body ?? "")
+    )
+        return runTickedActions(repo, payload);
 
     const incident = classify(params.event, payload, params.appHandle);
     if (!incident) return [];
@@ -471,7 +488,8 @@ export async function handleAgentWebhook(params: {
             prompt: describe(incident, repoFullName),
             mode: null,
             issueNumber: incident.issueNumber,
-            prNumber: incident.prNumber
+            prNumber: incident.prNumber,
+            headSha: payload.pull_request?.head?.sha ?? null
         });
         // A run a usage ceiling refused opened no row, so there is nothing for the
         // caller to report or follow.
@@ -508,7 +526,43 @@ export async function handleAgentWebhook(params: {
             prompt: describe(incident, repoFullName),
             mode: rule.mode,
             issueNumber: incident.issueNumber,
-            prNumber: incident.prNumber
+            prNumber: incident.prNumber,
+            headSha: payload.pull_request?.head?.sha ?? null
+        });
+        if (result.runId) started.push(result.runId);
+    }
+    return started;
+}
+
+/**
+ * Start what the boxes ticked in this edit ask for. Somebody who can write to
+ * the repository only: GitHub lets nobody else tick them, and it is asked again
+ * here because the run pushes to the branch.
+ */
+async function runTickedActions(
+    repo: NonNullable<Awaited<ReturnType<typeof agentRepoByFullName>>>,
+    payload: Payload
+): Promise<string[]> {
+    const actor = payload.sender?.login ?? "";
+    const prNumber = payload.issue?.pull_request ? payload.issue.number : undefined;
+    const before = payload.changes?.body?.from;
+    if (!prNumber || before === undefined) return [];
+    const ticked = newlyTicked(before, payload.comment?.body ?? "");
+    if (ticked.length === 0) return [];
+    const policy = await policyForRepo(repo.ownerId, repo);
+    if (!policyAllowsVisibility(policy, repo.isPrivate)) return [];
+    if (!(await canWriteToRepo(repo.repoFullName, actor))) return [];
+
+    const started: string[] = [];
+    for (const one of ticked) {
+        const run = actionRun(one, prNumber, repo.repoFullName, actor);
+        const result = await dispatchRun({
+            repo,
+            trigger: ALWAYS_ON_TRIGGER,
+            prompt: run.prompt,
+            mode: run.mode,
+            issueNumber: prNumber,
+            prNumber
         });
         if (result.runId) started.push(result.runId);
     }
@@ -521,11 +575,20 @@ export async function handleAgentWebhook(params: {
  * pushes are reviewed and how many times. Anything else passes untouched.
  */
 async function reviewWanted(
-    repo: { id: string; ownerId: string; repoFullName: string; review: string | null },
+    repo: {
+        id: string;
+        ownerId: string;
+        repoFullName: string;
+        review: string | null;
+        skippedPrs: number[];
+    },
     incident: Incident,
     payload: Payload
 ): Promise<boolean> {
     if (incident.trigger !== "pr.opened" && incident.trigger !== "pr.updated") return true;
+    // Paused from the Pull requests page. A mention or a hand-started review
+    // still runs: that is somebody asking.
+    if (incident.prNumber !== null && repo.skippedPrs.includes(incident.prNumber)) return false;
     if (!incident.pr) return true;
     const settings = await reviewSettingsFor(repo, {
         defaultBranch: payload.repository?.default_branch ?? null,
@@ -729,6 +792,7 @@ async function closeOutWorkflowRun(payload: Payload): Promise<string[]> {
                   where: {
                       ...open,
                       githubRunId: null,
+                      heldUntil: null,
                       execution: { not: "server" },
                       repo: { repoFullName }
                   },

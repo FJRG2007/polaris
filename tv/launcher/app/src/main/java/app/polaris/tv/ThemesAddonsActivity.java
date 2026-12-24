@@ -236,6 +236,7 @@ public class ThemesAddonsActivity extends Activity {
         view.setGravity(Gravity.CENTER_VERTICAL);
         view.setPadding(dp(18), 0, dp(18), 0);
         view.setBackgroundResource(R.drawable.settings_choice_bg);
+        view.setTextColor(getColorStateList(R.color.settings_row_text));
         view.setFocusable(true);
         view.setClickable(true);
         view.setSingleLine(true);
@@ -249,6 +250,7 @@ public class ThemesAddonsActivity extends Activity {
     private TextView text(String value, int sp) {
         TextView view = new TextView(this);
         view.setText(value);
+        view.setTypeface(UiFont.get(this, R.string.font_regular));
         view.setTextColor(0xFFFFFFFF);
         view.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
         return view;

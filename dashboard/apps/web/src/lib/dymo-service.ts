@@ -13,7 +13,7 @@
  */
 
 import { takeServedLookup } from "@/lib/integrations/provider-pause";
-import { locateIp, MAIL_DENY_RULES, verifyEmail, verifyIp, type IpPlace } from "@/lib/integrations/dymo";
+import { MAIL_DENY_RULES, verifyEmail, verifyIp } from "@/lib/integrations/dymo";
 import { readDymoConfig } from "@/lib/integrations/registry";
 import { rememberedVerdict, rememberVerdict } from "@/lib/address-reputation";
 import { getIntegrationSecret, getIntegrationState } from "@/lib/integration-service";
@@ -71,19 +71,3 @@ export async function dymoEmailAllowed(email: string): Promise<{ allowed: boolea
     }
 }
 
-/**
- * Where an address is, from Dymo, when the operator gave it a key. Null with no
- * integration, no key, no lookup left in the budget, or any failure - the caller
- * then falls back to the free providers.
- */
-export async function dymoPlace(ip: string): Promise<IpPlace | null> {
-    const state = await getIntegrationState("dymo");
-    if (!state?.enabled) return null;
-    const apiKey = await getIntegrationSecret("dymo");
-    if (!apiKey || !(await takeServedLookup("dymo"))) return null;
-    try {
-        return await locateIp(apiKey, ip);
-    } catch {
-        return null;
-    }
-}

@@ -1841,8 +1841,13 @@ const REVIEWS_SHOWN = 5;
 export interface SessionReviewerView {
     /** The tools that can review, for the picker. */
     options: { id: string; label: string }[];
+    /** Every connected model source, each with the engine that reviews on it
+     *  and why it cannot, when it cannot. */
+    sources: reviewer.ReviewSource[];
     cli: string | null;
     model: string | null;
+    /** The sign-in account the model runs on, when the choice named one. */
+    account: string | null;
     /** Whether this reader may change the repository's reviewer: its owner only. */
     canEdit: boolean;
     reviews: {
@@ -1861,6 +1866,20 @@ export interface SessionReviewerView {
     }[];
 }
 
+async function reviewerSourcesFor(userId: string): Promise<reviewer.ReviewSource[]> {
+    try {
+        const [{ polarCatalogue }, { planProblemsFor }] = await Promise.all([
+            import("@/lib/polar/models"),
+            import("@/lib/polar/source-problems-read")
+        ]);
+        const [catalogue, problems] = await Promise.all([polarCatalogue(userId), planProblemsFor(userId)]);
+        return reviewer.reviewSources(catalogue, problems, (source) => (source === "chatgpt-plan" ? "ChatGPT" : source));
+    } catch (error) {
+        console.error("[session-reviewer] the model sources could not be listed", error);
+        return [];
+    }
+}
+
 /** The repository's reviewer and the latest passes over this session's pull request. */
 export async function sessionReviewerAction(
     input: unknown
@@ -1875,7 +1894,7 @@ export async function sessionReviewerAction(
     const [repo, rows] = await Promise.all([
         prisma.agentRepo.findUnique({
             where: { id: session.repoId },
-            select: { ownerId: true, sessionReviewer: true, sessionReviewerModel: true }
+            select: { ownerId: true, sessionReviewer: true, sessionReviewerModel: true, sessionReviewerAccount: true }
         }),
         session.pullRequest
             ? prisma.sessionReview.findMany({
@@ -1903,8 +1922,10 @@ export async function sessionReviewerAction(
     return {
         view: {
             options: reviewer.reviewerClis().map((cli) => ({ id: cli.id, label: cli.label })),
+            sources: await reviewerSourcesFor(user.id),
             cli: reviewer.reviewerCli(repo.sessionReviewer)?.id ?? null,
             model: repo.sessionReviewerModel,
+            account: repo.sessionReviewerAccount,
             canEdit: repo.ownerId === user.id,
             reviews: rows.map((row) => ({
                 ...row,
@@ -1925,7 +1946,9 @@ const reviewerSettingsSchema = z
             .max(200)
             .nullable()
             .transform((value) => (value ? value : null))
-            .refine((value) => value === null || core.SAFE_MODEL_ID.test(value))
+            .refine((value) => value === null || core.SAFE_MODEL_ID.test(value)),
+        /** The sign-in account the model runs on; absent for a choice made without one. */
+        account: z.string().trim().max(64).nullable().optional()
     })
     .strict();
 
@@ -1940,9 +1963,17 @@ export async function setSessionReviewerAction(input: unknown): Promise<{ error?
     const session = await sessions.getSession(parsed.data.sessionId, user.id);
     if (!session) return { error: t("sessions.errors.gone") };
     if (!session.repoId) return { error: t("session.reviewer.errors.noRepo") };
+    // The account is kept only while one of the person's sources of it lists the model.
+    const account = parsed.data.account
+        ? reviewer.reviewerAccountFor(await reviewerSourcesFor(user.id), cli?.id ?? null, parsed.data.model, parsed.data.account)
+        : null;
     const updated = await prisma.agentRepo.updateMany({
         where: { id: session.repoId, ownerId: user.id },
-        data: { sessionReviewer: cli?.id ?? null, sessionReviewerModel: cli ? parsed.data.model : null }
+        data: {
+            sessionReviewer: cli?.id ?? null,
+            sessionReviewerModel: cli ? parsed.data.model : null,
+            sessionReviewerAccount: cli ? account : null
+        }
     });
     if (updated.count === 0) return { error: t("session.reviewer.errors.notOwner") };
     return {};

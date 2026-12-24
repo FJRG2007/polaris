@@ -1427,6 +1427,7 @@ function CodeStart({
                         <>
                             <CodeModelPicker
                                 sources={sources}
+                                problems={choices?.code?.problems ?? null}
                                 value={current}
                                 onChange={onPick}
                                 automatic={polarSources.length > 0}

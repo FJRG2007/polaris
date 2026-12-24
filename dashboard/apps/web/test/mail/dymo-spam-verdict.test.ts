@@ -69,6 +69,10 @@ vi.mock("@/lib/mailbox/sender-reputation", () => ({ senderReputation: async () =
 vi.mock("@/lib/mailbox/dymo-spam", async (actual) => ({
     ...(await actual<typeof import("@/lib/mailbox/dymo-spam")>()),
     senderIsSpam: (address: string) => senderIsSpam(address),
+    senderVerdict: async (address: string) => {
+        const listed = await senderIsSpam(address);
+        return listed === null ? null : listed ? "Dymo API lists this sender as spam" : "";
+    },
     dymoSpamSettings: async () => ({ enabled: switchedOn })
 }));
 
@@ -114,9 +118,9 @@ describe("the documented answer", () => {
 
     it("reads spam: true as spam and spam: false as not", async () => {
         isValidDataRaw.mockResolvedValueOnce(documented({ spam: true }));
-        expect(await checkEmailSpam("key", "a@test.com")).toEqual({ spam: true });
+        expect(await checkEmailSpam("key", "a@test.com")).toEqual({ spam: true, fraud: false });
         isValidDataRaw.mockResolvedValueOnce(documented({ spam: false }));
-        expect(await checkEmailSpam("key", "b@test.com")).toEqual({ spam: false });
+        expect(await checkEmailSpam("key", "b@test.com")).toEqual({ spam: false, fraud: false });
     });
 
     it("reads an answer without the plugin as no verdict, never as clean or as a failure", async () => {
@@ -128,8 +132,15 @@ describe("the documented answer", () => {
             null
         ]) {
             isValidDataRaw.mockResolvedValueOnce(answer);
-            expect(await checkEmailSpam("key", "a@test.com")).toEqual({ spam: null });
+            expect(await checkEmailSpam("key", "a@test.com")).toEqual({ spam: null, fraud: false });
         }
+    });
+
+    it("reads the address's fraud verdict from the same answer", async () => {
+        isValidDataRaw.mockResolvedValueOnce({ email: { valid: true, fraud: true, plugins: { spam: false } } });
+        expect(await checkEmailSpam("key", "a@test.com")).toEqual({ spam: false, fraud: true });
+        isValidDataRaw.mockResolvedValueOnce({ email: { fraud: "unknown", plugins: { spam: false } } });
+        expect(await checkEmailSpam("key", "b@test.com")).toEqual({ spam: false, fraud: false });
     });
 });
 

@@ -21,8 +21,14 @@
 import { coalescer } from "@/lib/coalesce";
 import { Buffer } from "node:buffer";
 import { prisma } from "@polaris/db";
-import { AGENT_EXECUTIONS, AGENT_WORKFLOW_PATH, needsWorkflowFile, type AgentExecution } from "@polaris/core";
+import {
+    AGENT_EXECUTIONS,
+    AGENT_WORKFLOW_PATH,
+    needsWorkflowFile,
+    type AgentExecution
+} from "@polaris/core";
 import { appBaseUrl } from "@/lib/domain-service";
+import { TIMEOUT_MINUTES } from "@/lib/agents/run-deadline";
 import { parseLabels } from "@/lib/runners/runner-labels";
 import { githubAppInstallationToken } from "@/lib/github-service";
 
@@ -32,10 +38,6 @@ const WORKFLOW_PATH = AGENT_WORKFLOW_PATH;
 
 /** Node major the runtime is built for. The runner's default is older. */
 const NODE_VERSION = "24";
-
-/** Ceiling on one run. The runtime has its own, lower by default; this is the
- *  backstop that stops a wedged job holding a runner for a day. */
-export const TIMEOUT_MINUTES = 60;
 
 export interface WorkflowInput {
     /** Where the run reports back to. Baked in rather than passed per dispatch so
@@ -253,13 +255,17 @@ export async function syncRepoWorkflow(params: {
         await stamp(params.repoId, { workflowInstalledAt: new Date(), error: null });
         return {};
     } catch (caught) {
-        const error = caught instanceof Error ? caught.message : "Could not write the workflow file";
+        const error =
+            caught instanceof Error ? caught.message : "Could not write the workflow file";
         await stamp(params.repoId, { error });
         return { error };
     }
 }
 
-async function stamp(repoId: string, data: { workflowInstalledAt?: Date | null; error?: string | null }): Promise<void> {
+async function stamp(
+    repoId: string,
+    data: { workflowInstalledAt?: Date | null; error?: string | null }
+): Promise<void> {
     await prisma.agentRepo.update({ where: { id: repoId }, data }).catch(() => undefined);
 }
 
@@ -327,12 +333,20 @@ export function reconcileRepoWorkflowsInBackground(ownerId: string): void {
  * GitHub-hosted for `actions`; the pool's own labels for `runners`, which is the
  * only difference between the two.
  */
-export async function resolveRunsOn(execution: AgentExecution, poolId: string | null): Promise<string[]> {
+export async function resolveRunsOn(
+    execution: AgentExecution,
+    poolId: string | null
+): Promise<string[]> {
     if (execution !== "runners" || !poolId) return ["ubuntu-latest"];
-    const pool = await prisma.runnerPool.findUnique({ where: { id: poolId }, select: { labels: true } });
+    const pool = await prisma.runnerPool.findUnique({
+        where: { id: poolId },
+        select: { labels: true }
+    });
     const labels = pool ? parseLabels(pool.labels) : [];
     if (labels.length === 0) {
-        throw new Error("The runner pool this repository uses has no labels, so no job could ever land on it.");
+        throw new Error(
+            "The runner pool this repository uses has no labels, so no job could ever land on it."
+        );
     }
     return ["self-hosted", ...labels];
 }
@@ -340,7 +354,10 @@ export async function resolveRunsOn(execution: AgentExecution, poolId: string | 
 /** Remove the workflow when a repository stops using an execution that needs one.
  *  A file left behind is a workflow somebody can still start by hand, against a
  *  repository Polaris no longer considers enabled. */
-export async function removeWorkflow(params: { token: string; repoFullName: string }): Promise<void> {
+export async function removeWorkflow(params: {
+    token: string;
+    repoFullName: string;
+}): Promise<void> {
     const [owner, repo] = params.repoFullName.split("/");
     const path = `https://api.github.com/repos/${owner}/${repo}/contents/${WORKFLOW_PATH}`;
     const headers = {

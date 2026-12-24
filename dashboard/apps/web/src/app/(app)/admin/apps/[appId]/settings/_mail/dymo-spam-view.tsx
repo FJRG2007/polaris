@@ -11,6 +11,7 @@
 import Link from "next/link";
 import { useId, useState } from "react";
 import { runAction } from "@/lib/run-action";
+import { IntegrationLogo } from "@/components/logos";
 import { useDisplayFormat } from "@/components/display-format";
 import type { DymoSpamOverview } from "@/lib/mailbox/dymo-spam";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -54,7 +55,10 @@ export function DymoSpamView({ initial }: { initial: DymoSpamOverview }) {
         <div className="flex flex-col gap-3">
             <div className="flex items-start justify-between gap-4">
                 <div className="min-w-0">
-                    <p className={cn(settingType.body, "font-medium")}>{t("mailApp.dymoSpam.label")}</p>
+                    <p className={cn(settingType.body, "flex items-center gap-2 font-medium")}>
+                        <IntegrationLogo slug="dymo" className="size-4 shrink-0" />
+                        <span className="min-w-0">{t("mailApp.dymoSpam.label")}</span>
+                    </p>
                     <p className={settingType.hint}>{t("mailApp.dymoSpam.hint")}</p>
                     <p className={settingType.hint}>{t("mailApp.dymoSpam.cost")}</p>
                 </div>

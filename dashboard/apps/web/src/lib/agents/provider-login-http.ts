@@ -13,6 +13,9 @@ export interface LoginInit {
     readonly headers?: Record<string, string>;
     readonly json?: Record<string, unknown>;
     readonly form?: Record<string, string>;
+    /** How much of the answer is read, for the one call whose answer is large
+     *  by nature. Past it the answer is not JSON and reads as null. */
+    readonly maxBytes?: number;
 }
 
 export type LoginRequest = (url: string, init: LoginInit) => Promise<DirectResponse>;
@@ -35,7 +38,10 @@ export const loginRequest: LoginRequest = async (url, init) => {
         { method: init.method, headers, body, timeoutMs: TIMEOUT_MS },
         { allowPrivate: false }
     );
-    const bytes = await readCapped(response as unknown as Parameters<typeof readCapped>[0], MAX_BYTES);
+    const bytes = await readCapped(
+        response as unknown as Parameters<typeof readCapped>[0],
+        init.maxBytes ?? MAX_BYTES
+    );
     let json: unknown = null;
     try {
         json = bytes ? JSON.parse(Buffer.from(bytes).toString("utf8")) : null;

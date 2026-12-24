@@ -123,6 +123,10 @@ export interface BuildRunContextInput {
      *  it - whatever did would be saved as a note and doubled on the next run. */
     learnings?: string | null;
     xrepo?: LinkedRepoAccess | null;
+    /** Set when `model` is one only this instance can reach: the run calls the
+     *  instance's model API with a key made for it (`run-model-key.ts`), and
+     *  starts on the endpoint's slug instead of `model`. */
+    endpoint?: { model: string; secrets: Record<string, string> } | null;
 }
 
 /** The runtime looks a child mode's operator text up under its parent. */
@@ -163,7 +167,7 @@ export async function buildRunContext(input: BuildRunContextInput): Promise<RunC
 
     return {
         settings: {
-            model: input.model,
+            model: input.endpoint?.model ?? input.model,
             effort: EFFORT_ALIASES[input.effort] ?? EFFORT_ALIASES.medium ?? null,
             modes: [],
             setupScript: null,
@@ -206,7 +210,11 @@ export async function buildRunContext(input: BuildRunContextInput): Promise<RunC
         apiToken: input.runToken,
         oss: false,
         plan: "payg",
-        ...(secrets === null ? { secretsUnavailable: true } : { dbSecrets: secrets })
+        // A run on an instance model still gets the provider keys it would
+        // otherwise have (the fallback chain), with its endpoint over them.
+        ...(secrets === null && !input.endpoint
+            ? { secretsUnavailable: true }
+            : { dbSecrets: { ...(secrets ?? {}), ...(input.endpoint?.secrets ?? {}) } })
     };
 }
 

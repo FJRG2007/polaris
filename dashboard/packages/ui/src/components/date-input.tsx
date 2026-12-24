@@ -55,6 +55,7 @@ export interface DateInputProps {
     "aria-labelledby"?: string;
     "aria-describedby"?: string;
     "aria-invalid"?: boolean | "true" | "false";
+    "aria-required"?: boolean | "true" | "false";
     title?: string;
     step?: number | string;
 }

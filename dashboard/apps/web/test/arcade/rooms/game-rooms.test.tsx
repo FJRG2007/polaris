@@ -126,7 +126,7 @@ describe("GameRooms", () => {
         await act(async () => {
             fireEvent.click(screen.getByText("gameRooms.join"));
         });
-        expect(api.joined).toEqual([{ code: "abcd-2345" }]);
+        expect(api.joined).toEqual([{ code: "ABCD2345" }]);
         expect(screen.getByText("gameRooms.refused.unknown")).toBeTruthy();
     });
 

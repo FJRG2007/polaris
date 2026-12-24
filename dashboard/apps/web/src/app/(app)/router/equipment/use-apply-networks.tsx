@@ -15,6 +15,7 @@ import type { LegOutcome } from "@/lib/router/equipment/leg-service";
 import type { NetworkPlanView } from "@/lib/router/equipment/network-service";
 import {
     needsVlanFiltering,
+    needsWifiPassword,
     wifiWithoutTrunk,
     type NetworkPlan
 } from "@/lib/router/equipment/networks";
@@ -62,7 +63,7 @@ export function useApplyNetworks({
         if (ask && wifiWithoutTrunk(target)) return false;
         const missing = target.networks.some(
             (one) =>
-                one.wifi &&
+                needsWifiPassword(one.wifi) &&
                 typedNow[one.id] === undefined &&
                 !(read.data?.passwordsKept ?? []).includes(one.id)
         );

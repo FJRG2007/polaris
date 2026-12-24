@@ -275,7 +275,7 @@ describe("the guest page", () => {
     const base = {
         language: "en-US" as const,
         name: "Guests",
-        config: { mode: "both" as const, terms: "No <b>parties</b>", sessionMinutes: 1440, retentionDays: 14 },
+        config: { mode: "both" as const, access: "anyone" as const, terms: "No <b>parties</b>", sessionMinutes: 1440, retentionDays: 14 },
         ref: { r: ROUTER, n: "guest1" },
         mac: "",
         dst: "",

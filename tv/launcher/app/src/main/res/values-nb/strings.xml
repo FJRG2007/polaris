@@ -15,6 +15,8 @@
     <string name="good_afternoon">God ettermiddag</string>
     <string name="good_evening">God kveld</string>
     <string name="good_night">God natt</string>
+    <string name="festival_christmas_greeting">God jul</string>
+    <string name="festival_new_year_greeting">Godt nyttår</string>
     <string name="ethernet">Ethernet</string>
     <string name="offline">Frakoblet</string>
     <string name="not_available">Ikke tilgjengelig på denne TV-en</string>

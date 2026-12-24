@@ -102,3 +102,20 @@ export function callAccelerators(input: NonNullable<CallHotkeysInput>): Map<stri
     }
     return out;
 }
+
+/** Closer than this, two presses of one control are one: Windows repeats a held
+ *  hotkey, and the page toggles on every one it hears, so a key held a moment
+ *  too long muted and unmuted again. */
+export const PRESS_GAP_MS = 150;
+
+/** A gate that lets a press of a control through unless the same control was
+ *  let through less than `gap` ms before. Pure but for its own memory. */
+export function pressGate(gap: number = PRESS_GAP_MS): (which: CallHotkey, now: number) => boolean {
+    const last = new Map<CallHotkey, number>();
+    return (which, now) => {
+        const before = last.get(which);
+        if (before !== undefined && now - before >= 0 && now - before < gap) return false;
+        last.set(which, now);
+        return true;
+    };
+}

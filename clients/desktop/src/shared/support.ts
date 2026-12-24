@@ -1,0 +1,139 @@
+/**
+ * Get help: what the main process and the three support pages say to each other,
+ * and how a helper's code or link is read (docs/remote-support-plan.md, P2).
+ * Free of Electron, for the tests.
+ */
+
+import { parseSupportCode, type SupportCode, type SupportEndReason } from "@polaris/core/support-protocol";
+
+/**
+ * - `idle`: nothing running; the window offers a code or a box to type one.
+ * - `starting`: asking the server.
+ * - `waiting`: connected, nobody has proven the code yet.
+ * - `asking`: somebody with the code is here; the person decides.
+ * - `sharing` / `paused`: allowed.
+ * - `ended`: over, with why.
+ */
+export type HelpPhase = "idle" | "starting" | "waiting" | "asking" | "sharing" | "paused" | "ended";
+
+/** The phases in which a session holds anything: a socket, a window, a timer. */
+export function helpActive(phase: HelpPhase): boolean {
+    return phase !== "idle" && phase !== "ended";
+}
+
+export interface HelpView {
+    readonly phase: HelpPhase;
+    /** The nine digits to read aloud, while this computer shows the code. */
+    readonly code: string | null;
+    /** The Polaris the session goes through, as a host name. */
+    readonly instance: string | null;
+    readonly helper: { readonly name: string; readonly picture: string | null; } | null;
+    /** A sentence for the person: why it ended, or why it could not start. */
+    readonly message: string | null;
+    /** macOS only: the system has not let Polaris record the screen yet. */
+    readonly screenBlocked: boolean;
+    /** A code or link a deep link brought, waiting for the person to press Connect. */
+    readonly prefill: string | null;
+}
+
+/** What the streaming page needs to join: main hands it over once, and keeps no other copy of the secret. */
+export interface StreamConfig {
+    readonly url: string;
+    readonly token: string;
+    readonly secret: string;
+    readonly rendezvous: string;
+    readonly session: string;
+    /** The instance's origin the handshake is bound to. */
+    readonly origin: string;
+    readonly name: string;
+    readonly os: string;
+    readonly version: string;
+}
+
+export interface SupportDisplay {
+    readonly id: string;
+    readonly name: string;
+    readonly width: number;
+    readonly height: number;
+    readonly primary: boolean;
+}
+
+export type StreamCommand =
+    | { readonly type: "start"; readonly config: StreamConfig; }
+    | { readonly type: "consent"; readonly decision: "allow" | "deny"; }
+    | { readonly type: "displays"; readonly displays: readonly SupportDisplay[]; }
+    | { readonly type: "pause"; readonly paused: boolean; }
+    | { readonly type: "stop"; readonly reason: SupportEndReason; };
+
+export type StreamEvent =
+    /** Somebody proved they hold the code; nothing has been captured. */
+    | { readonly type: "authenticated"; }
+    | { readonly type: "peer-left"; }
+    | { readonly type: "display"; readonly id: string; }
+    | { readonly type: "closed"; readonly reason: SupportEndReason | "lost"; }
+    | { readonly type: "capture-failed"; };
+
+export type HelpInput =
+    | { readonly kind: "code"; readonly code: SupportCode; }
+    | { readonly kind: "elsewhere"; readonly host: string; };
+
+const LINK = /^(?:polaris:\/\/help\/([^/\s]+)\/|(https?:\/\/[^/\s]+)\/h\/)([\d-]{9,11})\/?$/i;
+
+/**
+ * What a person typed or pasted: nine digits, `polaris://help/<instance>/<code>`
+ * or `https://<instance>/h/<code>`. A link for another Polaris is named rather
+ * than followed: both ends have to be on the same one.
+ */
+export function readHelpInput(typed: string, origin: string | null): HelpInput | null {
+    const text = typed.trim();
+    if (text.length > 512) return null;
+    const link = LINK.exec(text);
+    if (link) {
+        let named: URL;
+        try {
+            named = new URL(link[2] ?? `https://${link[1]}`);
+        } catch {
+            return null;
+        }
+        const code = parseSupportCode(link[3]!);
+        if (!code) return null;
+        const here = origin ? new URL(origin).host : null;
+        return named.host === here ? { kind: "code", code } : { kind: "elsewhere", host: named.host };
+    }
+    const code = parseSupportCode(text);
+    return code ? { kind: "code", code } : null;
+}
+
+/** The `polaris://help...` link among a process's arguments or an opened URL, or null. */
+export function helpLinkIn(argv: readonly string[]): string | null {
+    return argv.find((argument) => argument.length <= 512 && /^polaris:\/\/help(\/|$)/i.test(argument)) ?? null;
+}
+
+/** Why a session ended, as the person at this computer reads it. */
+export function endedWords(reason: SupportEndReason | "lost"): string {
+    switch (reason) {
+        case "stopped":
+            return "The session was ended. Nobody can see your screen.";
+        case "denied":
+            return "You did not allow it. Nothing was shared.";
+        case "confirm_failed":
+            return "The code was typed wrong too many times. Nothing was shared. Start again for a new code.";
+        case "expired":
+            return "The code expired. Start again for a new one.";
+        case "revoked":
+            return "This Polaris ended the session.";
+        case "disabled":
+            return "Remote support was turned off on this Polaris.";
+        case "peer_left":
+            return "The other person disconnected. Nobody can see your screen.";
+        case "slow":
+        case "flood":
+            return "The connection could not keep up, so the session ended.";
+        case "unauthorized":
+            return "This Polaris did not accept the connection. Start again for a new code.";
+        case "busy":
+            return "This Polaris is helping as many people as it can right now. Try again in a few minutes.";
+        default:
+            return "The connection was lost. Nobody can see your screen.";
+    }
+}

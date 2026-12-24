@@ -37,7 +37,7 @@ export interface DeviceGuess {
     /** A product name where the hints give one: `iPhone`, `Raspberry Pi`, `Xbox`. */
     readonly model: string | null;
     /** Which hint decided: shown beside the guess so it is never taken for fact. */
-    readonly basis: "class" | "name" | "maker" | null;
+    readonly basis: "class" | "name" | "maker" | "app" | null;
 }
 
 export interface DeviceHints {
@@ -109,6 +109,14 @@ const NAMES: readonly (readonly [RegExp, DeviceGuess])[] = [
     [/ubuntu|debian|fedora|archlinux|linux/i, guess("computer", "name", "Linux")]
 ];
 
+/**
+ * Names that only mean something with the maker's: `C200_4272D3` is a Tapo camera
+ * on a TP-Link card and could be anything on another. Maker, host name, answer.
+ */
+const MAKER_NAMES: readonly (readonly [RegExp, RegExp, DeviceGuess])[] = [
+    [/^tp-?link/i, /^(c[1-7]\d{2}(ws)?[-_]|tapo[-_])/i, guess("camera", "name")]
+];
+
 /** Makers that make one kind of thing, matched against the registry's short name. */
 const MAKERS: readonly (readonly [RegExp, DeviceGuess])[] = [
     [
@@ -137,7 +145,14 @@ const MAKERS: readonly (readonly [RegExp, DeviceGuess])[] = [
 export function guessDevice(hints: DeviceHints): DeviceGuess {
     const fromDhcp = fromClass(hints.classId);
     const name = hints.hostName.trim();
-    const named = name === "" ? null : (NAMES.find(([pattern]) => pattern.test(name))?.[1] ?? null);
+    const named =
+        name === ""
+            ? null
+            : (MAKER_NAMES.find(
+                  ([maker, pattern]) => maker.test(hints.vendor ?? "") && pattern.test(name)
+              )?.[2] ??
+              NAMES.find(([pattern]) => pattern.test(name))?.[1] ??
+              null);
     if (fromDhcp && named) {
         // The class says which system; a console or a printer's own name says what it is.
         const personal = ["computer", "phone", "tablet"].includes(named.kind);

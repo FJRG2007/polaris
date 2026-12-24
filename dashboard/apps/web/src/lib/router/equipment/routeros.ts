@@ -211,6 +211,8 @@ export interface RosWan {
     readonly gateway: string | null;
     /** The router routes the internet through this line right now. */
     readonly active: boolean;
+    /** A static line whose route the router itself marks unusable: its gateway or probe stopped answering. */
+    readonly unreachable?: boolean;
 }
 
 export interface RosStatus {
@@ -268,6 +270,21 @@ export function cageOf(name: string): string | null {
 /** Interfaces that are ports of the box rather than something built on them. */
 const PHYSICAL = new Set(["ether"]);
 
+/** The address and port a route sends through: `192.168.1.1%ether1`, or the
+ *  same from `immediate-gw` when the gateway is written without its port. */
+export function lineOf(route: RosRecord): { address: string; port: string | null } {
+    const split = (value: string) => {
+        const cut = value.lastIndexOf("%");
+        return cut < 0
+            ? { address: value, port: null }
+            : { address: value.slice(0, cut), port: value.slice(cut + 1) || null };
+    };
+    const written = split(route.gateway ?? "");
+    if (written.port) return written;
+    const immediate = split(route["immediate-gw"] ?? "");
+    return { address: written.address, port: immediate.port };
+}
+
 export function readStatus(replies: RosStatusReplies): RosStatus {
     const { resource } = replies;
     const free = number(resource["free-memory"]);
@@ -296,26 +313,37 @@ export function readStatus(replies: RosStatusReplies): RosStatus {
         .filter((one) => one.name !== "");
     const ports = every.slice(0, MAX_PORTS);
     const defaults = replies.routes.filter((one) => one["dst-address"] === "0.0.0.0/0");
+    // Two lines can share a gateway address (two modems on one subnet), so a
+    // route names its line by interface: `192.168.1.1%ether1`. A route without
+    // one is matched by its address alone.
+    const carries = (route: RosRecord, gateway: string | null, port: string) => {
+        const line = lineOf(route);
+        return line.port ? line.port === port : line.address === gateway;
+    };
     const wans: RosWan[] = replies.dhcpClients.map((client) => {
         const gateway = client.gateway || null;
+        const port = client.interface ?? "";
         return {
-            interface: client.interface ?? "",
+            interface: port,
             status: client.status ?? "",
             address: client.address || null,
             gateway,
-            active: defaults.some((route) => yes(route.active) && route.gateway === gateway)
+            active: defaults.some((route) => yes(route.active) && carries(route, gateway, port))
         };
     });
     for (const route of defaults) {
         if (yes(route.dynamic)) continue;
         const gateway = route.gateway ?? "";
-        if (wans.some((one) => one.gateway === gateway)) continue;
+        if (wans.some((one) => carries(route, one.gateway, one.interface))) continue;
         wans.push({
             interface: /^\d|:/.test(gateway) ? "" : gateway,
             status: "static",
             address: null,
             gateway: gateway || null,
-            active: yes(route.active)
+            active: yes(route.active),
+            unreachable:
+                !yes(route.disabled) &&
+                (yes(route.inactive) || /unreachable/i.test(route["gateway-status"] ?? ""))
         });
     }
     return {

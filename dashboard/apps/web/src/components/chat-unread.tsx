@@ -40,8 +40,9 @@ export interface ChatUnread {
     readonly messages: number;
     readonly conversations: number;
     /** The conversations behind the totals, when the server names them - what
-     *  lets this tab take the one being read off at once. Never read by a
-     *  badge; `useChatUnread` hands out the totals already settled. */
+     *  lets this tab take the one being read off at once. A badge reads the
+     *  totals, which `useChatUnread` hands out already settled; this list comes
+     *  as the server sent it, for Chat's rail to draw its first paint with. */
     readonly waiting?: readonly readMarks.WaitingConversation[];
 }
 
@@ -112,7 +113,9 @@ const PEER_CHANNEL = "chat-unread";
 /** Whether the server already said the delivery for this frame itself, so the
  *  device has nothing to acknowledge. Absent from a server before it. Pure. */
 export function deliveredByServer(frame: unknown): boolean {
-    return Boolean(frame && typeof frame === "object" && (frame as { delivered?: unknown }).delivered === true);
+    return Boolean(
+        frame && typeof frame === "object" && (frame as { delivered?: unknown }).delivered === true
+    );
 }
 
 export function ChatUnreadProvider({
@@ -220,7 +223,8 @@ export function ChatUnreadProvider({
             // ignores the sender's own messages and anything already marked.
             // A server that said the delivery itself (`delivered`) leaves the
             // device nothing to say.
-            if (owner && !deliveredByServer(frame)) for (const id of arrivedIn(frame)) landed.current.add(id);
+            if (owner && !deliveredByServer(frame))
+                for (const id of arrivedIn(frame)) landed.current.add(id);
             if (timer.current) clearTimeout(timer.current);
             timer.current = setTimeout(
                 () => {
@@ -251,7 +255,7 @@ export function ChatUnreadProvider({
     );
     const shown = useMemo(() => {
         void readVersion;
-        return readMarks.settledTotals(unread);
+        return { ...readMarks.settledTotals(unread), waiting: unread.waiting };
     }, [unread, readVersion]);
 
     return <UnreadContext.Provider value={shown}>{children}</UnreadContext.Provider>;

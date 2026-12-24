@@ -42,7 +42,7 @@ vi.mock("@polaris/storage", () => ({
     decryptSecret: () => "the-token"
 }));
 vi.mock("@/lib/domain-service", () => ({ sharingBaseUrl: async () => "https://share.example.test/" }));
-vi.mock("@/lib/geo-service", () => ({ geoAllowedForIp: async () => true }));
+vi.mock("@/lib/ip-location", () => ({ geoAllowedForIp: async () => true }));
 
 const share = await import("@/lib/analytics-share");
 

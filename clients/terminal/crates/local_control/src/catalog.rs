@@ -52,6 +52,7 @@ pub enum ActionParameterSpec {
     TabClose,
     TabCreate,
     Text,
+    Keys,
     ThemeName,
 }
 
@@ -229,6 +230,7 @@ define_action_catalog! {
     input {
         InputInsert => { name: "input.insert", status: Implemented, target: Input, params: Text, result: Acknowledgement },
         InputReplace => { name: "input.replace", status: Implemented, target: Input, params: Text, result: Acknowledgement },
+        InputKeys => { name: "input.keys", status: Implemented, target: Input, params: Keys, result: Acknowledgement },
     }
 
     theme {

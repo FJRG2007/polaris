@@ -23,7 +23,7 @@ export interface ReviewerSession {
     sharedHome: boolean;
     autoFeedback: boolean;
     repoFullName: string | null;
-    reviewer: { cli: string; model: string | null } | null;
+    reviewer: { cli: string; model: string | null; account?: string | null } | null;
 }
 
 export interface ReviewerPull {
@@ -59,7 +59,14 @@ export interface ReviewerDeps {
     }): Promise<string | null>;
     /** A read-only clone header for the repository, or null. */
     cloneAuth(repoFullName: string): Promise<string | null>;
-    credentials(ownerId: string, cli: core.AgentCli): Promise<Record<string, string> | null>;
+    credentials(
+        ownerId: string,
+        cli: core.AgentCli,
+        model: string | null,
+        account?: string | null
+    ): Promise<Record<string, string> | null>;
+    /** The native engine's launch variables for one pass, key included. */
+    nativeEnv(reviewId: string, model: string | null): Promise<Record<string, string>>;
     start(
         target: { hostId: string | null; ownerId: string; sharedHome: boolean },
         name: string,
@@ -123,8 +130,9 @@ export async function requestReview(
         try {
             const auth = await deps.cloneAuth(session.repoFullName);
             if (!auth) throw new Error("Polaris has no GitHub access to this repository to check it out.");
-            const credentials = await deps.credentials(session.ownerId, cli);
+            const credentials = await deps.credentials(session.ownerId, cli, model, session.reviewer?.account ?? null);
             if (credentials === null) throw new Error("Polaris could not read the stored credentials just now.");
+            const native = cli.id === core.NATIVE_AGENT_CLI ? await deps.nativeEnv(reviewId, model) : undefined;
             const env = reviewer.reviewerEnv(
                 {
                     repoFullName: session.repoFullName,
@@ -134,7 +142,8 @@ export async function requestReview(
                     cli,
                     model,
                     auth,
-                    credentials
+                    credentials,
+                    native
                 },
                 { user: CONTAINER_USER, home: AGENT_HOME }
             );
@@ -230,7 +239,13 @@ function defaultDeps(): ReviewerDeps {
                     autoFeedback: true,
                     startedById: true,
                     repo: {
-                        select: { ownerId: true, repoFullName: true, sessionReviewer: true, sessionReviewerModel: true }
+                        select: {
+                            ownerId: true,
+                            repoFullName: true,
+                            sessionReviewer: true,
+                            sessionReviewerModel: true,
+                            sessionReviewerAccount: true
+                        }
                     }
                 }
             });
@@ -243,7 +258,11 @@ function defaultDeps(): ReviewerDeps {
                 ownerId: row.startedById ?? row.repo?.ownerId ?? null,
                 repoFullName: row.repo?.repoFullName ?? null,
                 reviewer: row.repo?.sessionReviewer
-                    ? { cli: row.repo.sessionReviewer, model: row.repo.sessionReviewerModel }
+                    ? {
+                          cli: row.repo.sessionReviewer,
+                          model: row.repo.sessionReviewerModel,
+                          account: row.repo.sessionReviewerAccount
+                      }
                     : null
             };
         },
@@ -279,13 +298,35 @@ function defaultDeps(): ReviewerDeps {
                 .catch(() => null);
             return github.cloneAuthHeader(token);
         },
-        credentials: async (ownerId, cli) => {
-            const [keys, readiness] = await Promise.all([
-                import("@/lib/agents/model-keys"),
-                import("@/lib/agents/agent-readiness")
+        nativeEnv: async (reviewId, model) => {
+            const [{ reviewModelToken }, { NATIVE_BUNDLE_ROUTE }, { appBaseUrl }] = await Promise.all([
+                import("@/lib/agents/session-review-link"),
+                import("@/lib/polar/native/bundle"),
+                import("@/lib/domain-service")
             ]);
+            return reviewer.nativeReviewEnv({
+                baseUrl: await appBaseUrl(),
+                token: reviewModelToken(reviewId),
+                model,
+                bundleRoute: NATIVE_BUNDLE_ROUTE
+            });
+        },
+        credentials: async (ownerId, cli, model, stored) => {
+            const [keys, readiness, plans] = await Promise.all([
+                import("@/lib/agents/model-keys"),
+                import("@/lib/agents/agent-readiness"),
+                import("@/lib/agents/plan-models")
+            ]);
+            // The account the choice was stored with; one stored before accounts
+            // (or since removed) is the account that lists the model, by priority.
+            let account = stored ?? null;
+            if (account && !(await keys.secretForAccount(ownerId, account))) account = null;
+            if (!account && cli.id === "codex" && model)
+                account = await plans.planAccountForModel(ownerId, model).catch(() => null);
+            await readiness.keepPlanLoginFresh(ownerId, cli, account ?? undefined);
+            const chosen = account ? await keys.secretForAccount(ownerId, account) : null;
             const available = await keys.sessionSecretsFor(ownerId);
-            return available === null ? null : readiness.sessionCredentials(cli, available, null, false);
+            return available === null ? null : readiness.sessionCredentials(cli, available, chosen, false);
         },
         start: async (target, name, env) => {
             const [commands, ports] = await Promise.all([
@@ -307,7 +348,7 @@ function defaultDeps(): ReviewerDeps {
                             ports: [],
                             volumes: [{ source: home, target: commands.AGENT_HOME, kind: "bind" as const }],
                             labels: { [reviewer.REVIEW_LABEL]: name },
-                            command: commands.bootArgv(reviewer.reviewerScript(commands.AGENT_ACCOUNT_SETUP)),
+                            command: commands.bootArgv(reviewer.reviewerScript(commands.AGENT_ACCOUNT_SETUP, commands.INSTALL_NATIVE)),
                             networks: [],
                             // A pass exists once; the sweep collects it after it exits.
                             restart: "no"
@@ -377,4 +418,22 @@ function defaultDeps(): ReviewerDeps {
             await queue.deliverNextQueued(sessionId);
         }
     };
+}
+
+/**
+ * The account a review pass's model key belongs to, while that pass runs: the
+ * person who owns the session it reviews. Null for any other token, a pass
+ * that is over, or a session nobody started.
+ */
+export async function reviewForToken(token: string): Promise<{ id: string; userId: string } | null> {
+    const { reviewIdOfToken } = await import("@/lib/agents/session-review-link");
+    const reviewId = reviewIdOfToken(token);
+    if (!reviewId) return null;
+    const row = await prisma.sessionReview.findUnique({
+        where: { id: reviewId },
+        select: { state: true, cli: true, sessionId: true, session: { select: { startedById: true, repo: { select: { ownerId: true } } } } }
+    });
+    if (!row || row.state !== "running" || row.cli !== core.NATIVE_AGENT_CLI) return null;
+    const userId = row.session?.startedById ?? row.session?.repo?.ownerId ?? null;
+    return userId ? { id: row.sessionId, userId } : null;
 }

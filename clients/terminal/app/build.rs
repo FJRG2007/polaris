@@ -49,6 +49,7 @@ fn main() -> Result<()> {
         println!("cargo:rerun-if-changed=DockTilePlugin/PtermDockTilePlugin.h");
         println!("cargo:rerun-if-changed=DockTilePlugin/Info.plist");
         println!("cargo:rerun-if-changed=DockTilePlugin/Makefile");
+        println!("cargo:rerun-if-changed=DockTilePlugin/Resources");
 
         let min_macos_version = env::var("MACOSX_DEPLOYMENT_TARGET")
             .expect("MACOSX_DEPLOYMENT_TARGET must be set for macos builds");
@@ -477,6 +478,7 @@ fn embed_resource_file(target_dir: &Path) {
         .join("icon")
         .join("no-padding")
         .join("icon.ico");
+    println!("cargo:rerun-if-changed={}", icon_path.display());
 
     fs::copy(icon_path, target_dir.join("icon.ico"))
         .unwrap_or_else(|err| panic!("Could not copy icon: {err:#}"));

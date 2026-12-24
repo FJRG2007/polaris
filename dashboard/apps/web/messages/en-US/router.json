@@ -162,6 +162,9 @@
     "untagged": "Untagged",
     "tagged": "VLAN",
     "vlanChip": "VLAN {vlan}",
+    "networkPick": "Pick a network",
+    "networkSearch": "Search by name, VLAN or subnet",
+    "networkEmpty": "No network by that name",
     "vlanNumberHint": "A number from 2 to 4094. The switch port or modem on this cable must use the same tag.",
     "lineVlanHint": "Leave untagged unless your provider gave you a VLAN number for this line.",
     "lanVlanHint": "Untagged for devices plugged straight in or into a plain switch.",
@@ -342,7 +345,7 @@
             "portalNeedsLeg": "A portal needs Polaris to have an address on this network.",
             "portalNeedsDhcp": "A portal needs DHCP on this network.",
             "portalNotHere": "A home automation network cannot have a portal.",
-            "badSession": "Choose between 5 minutes and 30 days.",
+            "badSession": "Use at least 5 minutes.",
             "badRetention": "Use a number of days between 1 and 365."
         },
         "errors": {
@@ -364,6 +367,7 @@
             "wifiPassword": "Set a Wi-Fi password for every network broadcast as Wi-Fi.",
             "wifiBreached": "That Wi-Fi password has appeared in a known data breach. Pick a different one.",
             "wanNoGateway": "A DHCP line has no lease yet, so there is no gateway to check it through. Check the cable or the modem, then apply again.",
+            "wanProbeIsDns": "A line's probe address is also a DNS server this router uses, so DNS would go down with that line. Pick another probe address for it, then apply again.",
             "wifiNeedsTrunk": "Wi-Fi needs the port to your access point. Check the port it is plugged into, then apply again.",
             "noBridge": "The router has no bridge Polaris can tell is the right one. Check the port of your access point, then apply again.",
             "portsApart": "The ports you checked are not joined in the router, so one network cannot reach them all. Leave only the ones on the same bridge.",
@@ -393,8 +397,22 @@
         "networksHint": "Each network gets its own VLAN, addresses and DHCP on the router, and its Wi-Fi on every access point controller.",
         "networkTitle": "Network",
         "networkBody": "Devices on this network get an address from the router and only reach what its role allows.",
+        "networkPage": {
+            "newTitle": "New network",
+            "editTitle": "Network",
+            "back": "Back to networks",
+            "backToNetworks": "Back to networks",
+            "unsaved": "Changes not applied yet.",
+            "missing": "This network is not in the router's plan any more.",
+            "full": "The router already has the most networks Polaris manages.",
+            "leaveTitle": "Leave without applying?",
+            "leaveBody": "What you changed in this network is lost.",
+            "leaveConfirm": "Leave"
+        },
         "vlanHint": "2 to 4094, different for each network.",
         "role": "Role",
+        "joinAlert": "Alert when a new device joins {name}",
+        "joinAlertShort": "New device alerts",
         "roles": {
             "trusted": "Trusted",
             "guest": "Guests",
@@ -418,13 +436,16 @@
         "securityHints": {
             "wpa2wpa3": "WPA3 where the device supports it, WPA2 otherwise.",
             "wpa3": "Only devices with WPA3. Many smart plugs and bulbs do not have it.",
-            "wpa2": "For older smart home devices that fail to join with WPA3 on."
+            "wpa2": "For older smart home devices that fail to join with WPA3 on.",
+            "open": "Anyone nearby can join without a password or a portal.",
+            "openPortal": "Anyone nearby can connect, then signs in through the portal."
         },
         "wifiPasswordHint": "8 to 63 characters.",
         "applyBody": "If Polaris cannot reach the router afterwards, the router undoes the change by itself within {seconds} seconds.",
         "applyFilters": "Giving a network its own port can cut the whole wired network for a moment.",
         "filteringAgain": "The router stopped filtering networks by port. Applying turns it back on, which can cut the whole wired network for a moment.",
         "applied": "Applied. The router and the Wi-Fi are up to date.",
+        "wifiStuck": "The Wi-Fi saved for this router is not on {names} yet. Polaris keeps retrying; if it stays like this, check that the controller is reachable.",
         "wifiFailed": "The router was updated, but the Wi-Fi could not be updated on: {names}. Apply again to retry.",
         "wifiPending": "The router was updated, but the UniFi controller is not ready yet, so the Wi-Fi was not sent to the access points. Apply again in a minute.",
         "homeAutomationName": "Home automation",
@@ -434,7 +455,12 @@
         "homeNoRouter": "Add your router first",
         "homeNoRouterBody": "The home automation network lives on its own VLAN of the router, and your access points broadcast it.",
         "homeNoUnifi": "No access point controller yet: the network works on cable, but nothing broadcasts its Wi-Fi.",
-        "homeAutomationHint": "Devices here reach Polaris and, if you allow it, the internet; never your phones or computers. The port to your access point is set in Router > Network equipment.",
+        "homeAutomationHint": "The network your smart home devices join. Devices on it reach Polaris and, if you allow it, the internet, never your phones or computers.",
+        "homeServerPortMissing": "Polaris does not know which router port it is plugged into yet, so it cannot reach this network.",
+        "chooseServerPort": "Choose it in Router",
+        "homeNetworkPick": "Network for home devices",
+        "homeNetworkNone": "Choose a network",
+        "homeNetworkTrusted": "{name} is a trusted network: devices on it can reach your phones and computers. Choose the network your smart devices use.",
         "wanTitle": "Internet lines",
         "wanMode": "How lines are used",
         "wanModes": {
@@ -472,7 +498,8 @@
         "securityNames": {
             "wpa2wpa3": "WPA2/WPA3",
             "wpa3": "WPA3",
-            "wpa2": "WPA2"
+            "wpa2": "WPA2",
+            "open": "Open (no password)"
         },
         "needsTrunk": "Wi-Fi needs the port to your access point. Check it below.",
         "trunkFinding": "Looking for your access point's port",
@@ -620,6 +647,11 @@
         "reservationAddress": "Address",
         "addReservation": "Add a fixed address",
         "bands": "Bands",
+        "broadcastOn": "Broadcast on",
+        "broadcastAll": "All access points",
+        "broadcastGroups": "Only these groups",
+        "groupName": "{name} ({count})",
+        "broadcastHint": "An access point holds up to 8 Wi-Fi networks. Groups come from your UniFi controller.",
         "bandsHint": "None checked: 2.4 and 5 GHz. 6 GHz needs WPA3.",
         "bandNames": {
             "2g": "2.4 GHz",
@@ -659,7 +691,114 @@
             "update": "The router is ready. Polaris needs an update to join the networks.",
             "failed": "The router is ready, but Polaris could not join the networks. Apply again to retry."
         },
-        "legUpdate": "Open updates"
+        "legUpdate": "Open updates",
+        "system": {
+            "title": "System",
+            "tabs": {
+                "overview": "Overview",
+                "users": "Users",
+                "updates": "Updates",
+                "backups": "Backups",
+                "log": "Log"
+            },
+            "disk": "Disk",
+            "temperature": "Temperature",
+            "voltage": "Voltage",
+            "serial": "Serial number",
+            "identity": "Router name",
+            "identityHint": "How the router calls itself, for example in WinBox and its logs.",
+            "saved": "Saved.",
+            "clockNow": "Router clock: {date} {time}",
+            "timeZone": "Time zone",
+            "ntp": "Set the clock from the internet",
+            "ntpServers": "Time servers",
+            "ntpHint": "Up to {max}, separated by commas.",
+            "usersHint": "Accounts that can sign in to this router. Polaris keeps its own account as it is.",
+            "addUser": "Add a user",
+            "addUserBody": "Pick a group: read can only look, write can change settings, full can do everything.",
+            "group": "Group",
+            "groups": {
+                "full": "Full",
+                "write": "Write",
+                "read": "Read"
+            },
+            "polarisAccount": "Used by Polaris",
+            "disabled": "Disabled",
+            "changePassword": "Change password",
+            "changePasswordTitle": "New password for {name}",
+            "passwordHint": "At least {min} characters.",
+            "removeUserTitle": "Remove {name}?",
+            "removeUserBody": "This account can no longer sign in to the router.",
+            "installed": "Installed version",
+            "latest": "Latest version",
+            "channel": "Update channel",
+            "firmware": "Board firmware",
+            "newVersion": "Update available",
+            "upToDate": "Up to date",
+            "firmwareAvailable": "{version} available",
+            "checkUpdates": "Check for updates",
+            "install": "Install update",
+            "upgradeFirmware": "Upgrade firmware",
+            "reboot": "Reboot",
+            "nothingToInstall": "Nothing new to install.",
+            "rebootWarning": "The router restarts and the whole network goes offline for about a minute.",
+            "installTitle": "Install the update?",
+            "installConfirm": "Install and restart",
+            "firmwareTitle": "Upgrade the firmware?",
+            "firmwareConfirm": "Upgrade and restart",
+            "rebootTitle": "Reboot the router?",
+            "rebootConfirm": "Reboot",
+            "restarting": "Sent. The router is restarting and will be back in about a minute.",
+            "backupsHint": "Backups stay on the router, the newest {kept} of each kind. Exports leave out passwords and keys; only they can be downloaded here.",
+            "makeBackup": "Create backup",
+            "makeExport": "Export settings",
+            "backupMade": "Done.",
+            "noBackups": "No backups yet.",
+            "kinds": {
+                "backup": "Backup",
+                "export": "Export"
+            },
+            "download": "Download",
+            "removeBackupTitle": "Remove {name}?",
+            "removeBackupBody": "The file is deleted from the router.",
+            "topic": "Topic",
+            "allTopics": "All topics",
+            "searchLog": "Search the log",
+            "noLog": "No log entries match.",
+            "showMore": "Show more",
+            "problems": {
+                "badIdentity": "Use letters, numbers, spaces, dots, dashes or underscores, up to 63.",
+                "badTimeZone": "That is not a time zone name.",
+                "badServer": "Use up to 4 server names or addresses.",
+                "badUserName": "Use letters, numbers, dots, dashes or @, up to 32.",
+                "badGroup": "Pick one of the router's groups.",
+                "shortPassword": "Use at least 8 characters.",
+                "badPassword": "That password has characters the router does not accept.",
+                "passwordIsName": "The password cannot contain the user name."
+            },
+            "errors": {
+                "self": "This is the account Polaris uses to reach the router. Removing or changing it would cut Polaris off.",
+                "missing": "That user no longer exists. Reload the list.",
+                "noGroup": "That group does not exist on the router.",
+                "exists": "A user with that name already exists.",
+                "unknownFile": "That file is no longer on the router.",
+                "tooBig": "The router does not hand over this file whole. It stays on the router.",
+                "breached": "That password has appeared in a known data breach. Pick a different one.",
+                "echoesName": "The password cannot contain the user name."
+            }
+        },
+        "backToList": "Network equipment",
+        "notFoundTitle": "This router is not in the list",
+        "notFoundBody": "It may have been removed. Go back to the list to pick another or add it again.",
+        "sections": {
+            "label": "Sections",
+            "overview": "Overview",
+            "internet": "Internet",
+            "networks": "Networks",
+            "dns": "DNS",
+            "system": "System",
+            "connections": "Connections"
+        }
     },
     "tryAgain": "Try again",
     "sites": {
@@ -714,7 +853,47 @@
             "invalid": "Check the name and try again."
         }
     },
+    "wifiShare": {
+        "share": "Share Wi-Fi",
+        "title": "Password of {name}",
+        "shareTitle": "Share {name}",
+        "body": "Anyone who scans the code or reads the password can join this network.",
+        "close": "Close",
+        "send": {
+            "title": "Send in Polaris",
+            "body": "They get a message with the network and its password as they are now.",
+            "person": "Send to",
+            "action": "Send",
+            "sent": "Sent to {name}."
+        },
+        "errors": {
+            "self": "Pick someone other than yourself.",
+            "invalid": "That request was not valid.",
+            "missing": "This network has no saved password to show.",
+            "tooMany": "This network has too many active links. Revoke one first.",
+            "generic": "Could not complete that. Try again."
+        },
+        "link": {
+            "title": "Link",
+            "body": "Anyone with the link sees the name and password until it expires or you revoke it.",
+            "expires": "Expires",
+            "ttl": {
+                "1h": "1 hour",
+                "1d": "1 day",
+                "7d": "7 days"
+            },
+            "oneTime": "Works once",
+            "create": "Create link",
+            "address": "link",
+            "shownOnce": "Copy it now: the address cannot be shown again.",
+            "none": "No active links.",
+            "until": "Until {when}",
+            "once": "works once",
+            "revoke": "Revoke"
+        }
+    },
     "wifiPage": {
+        "perAccessPoint": "An access point can broadcast {max} Wi-Fi networks and one is asked for {count}. Put some of them on groups of access points.",
         "intro": "Every Wi-Fi network of the router: its name, security and bands. Open one to change it.",
         "router": "Router",
         "search": "Search by Wi-Fi name or network",
@@ -724,7 +903,8 @@
             "security": "Security",
             "bands": "Bands",
             "hidden": "Hidden",
-            "isolation": "Isolation"
+            "isolation": "Isolation",
+            "actions": "Actions"
         },
         "filters": {
             "security": "Security",
@@ -750,7 +930,73 @@
         "full": "The router has the most networks it can take.",
         "noRouter": "No MikroTik router",
         "noRouterBody": "Add one under Network equipment and its Wi-Fi networks appear here.",
-        "needsTrunk": "Wi-Fi needs the router port your access point is plugged into."
+        "needsTrunk": "Wi-Fi needs the router port your access point is plugged into.",
+        "offBadge": "Paused",
+        "hoursBadge": "{from} - {to}",
+        "switchHint": "Switch this Wi-Fi network on or off",
+        "switchNamed": "Broadcast {name}",
+        "notChanged": "Nothing was changed",
+        "passwordChangeWarning": "Devices on {name} will need the new password to join again.",
+        "offOwn": {
+            "title": "Switch off {name}?",
+            "body": "This device is connected through this network. Switching it off ends your connection to it.",
+            "confirm": "Switch off"
+        },
+        "disconnect": {
+            "title": "Disconnect everyone on {name}?",
+            "body": "Every device drops for a few seconds and rejoins by itself. Other networks are not touched.",
+            "confirm": "Disconnect",
+            "done": "Devices on {name} are rejoining."
+        },
+        "delete": {
+            "title": "Delete {name}?",
+            "intro": "This stops:",
+            "confirm": "Delete network",
+            "effects": {
+                "wifi": "The Wi-Fi {ssid} stops broadcasting.",
+                "network": "VLAN {vlan} and its subnet {cidr} are removed.",
+                "dhcp": "Its devices lose their addresses.",
+                "reservations": "{count} reserved addresses are lost.",
+                "portal": "Its guest portal and codes stop working.",
+                "ports": "{count} router ports go back to the default.",
+                "leg": "Polaris loses its address there."
+            }
+        },
+        "hours": {
+            "title": "Hours of {name}",
+            "body": "Outside these hours the network has no access. The Wi-Fi name stays visible.",
+            "badDays": "Pick at least one day.",
+            "badTime": "The start must be before the end.",
+            "routerKeeps": "The router keeps this schedule on its own clock, so it holds even when Polaris is off.",
+            "remove": "Remove schedule",
+            "save": "Save hours"
+        },
+        "menu": {
+            "for": "Actions for {name}",
+            "more": "More",
+            "items": {
+                "share": "Share Wi-Fi",
+                "password": "Show password",
+                "edit": "Edit Wi-Fi",
+                "open": "Open network page",
+                "guests": "Guests and codes",
+                "pause": "Pause",
+                "resume": "Resume",
+                "schedule": "Schedule hours",
+                "duplicate": "Duplicate",
+                "devices": "Connected devices",
+                "disconnect": "Disconnect everyone",
+                "changePassword": "Change password",
+                "delete": "Delete network"
+            },
+            "reasons": {
+                "noPassword": "Retype the password in Edit first",
+                "full": "The router has the most networks it can take",
+                "off": "The network is switched off",
+                "places": "Places uses this network",
+                "busy": "A change is being applied"
+            }
+        }
     },
     "devices": {
         "title": "Clients",
@@ -777,11 +1023,28 @@
         "privateMacHint": "This device uses a made-up address, so its maker cannot be told.",
         "noAddress": "No address",
         "wiredOn": "Port {port}",
+        "seenOn": "On {network}",
         "wifiOn": "{ssid} on {ap}",
         "signal": "{dbm} dBm",
         "notConnected": "Not connected",
         "lastSeen": "Last seen {when}",
         "neverSeen": "Never seen",
+        "ownNetwork": "Main network",
+        "internetSide": {
+            "show": "Show internet side",
+            "hint": "Devices only seen on the port facing your provider, such as the provider's own router. They are not clients of this router.",
+            "badge": "Internet side"
+        },
+        "menu": {
+            "openIn": "Open in {app}",
+            "for": "Actions for {name}",
+            "details": "Open details",
+            "rename": "Rename",
+            "copyIp": "Copy IP address",
+            "copyMac": "Copy MAC address",
+            "copied": "{what} copied",
+            "access": "Limit speed or restrict access"
+        },
         "refresh": "Refresh",
         "refreshing": "Refreshing",
         "empty": "No devices yet",
@@ -842,6 +1105,7 @@
             "fixedNo": "No, the address can change",
             "connection": "Connection",
             "port": "Port",
+            "portUnknown": "Not reported; it answers on {network}",
             "accessPoint": "Access point",
             "wifiName": "Wi-Fi",
             "band": "Band",
@@ -855,6 +1119,7 @@
             "never": "-",
             "type": "Type",
             "basis": {
+                "app": "Known in {app}",
                 "class": "Guessed from what it announces to the router",
                 "name": "Guessed from its name",
                 "maker": "Guessed from its maker"
@@ -874,6 +1139,18 @@
         "thisDevice": "This device",
         "restrictedBadge": "Restricted",
         "updated": "Updated",
+        "listedKind": {
+            "camera": "Camera",
+            "plug": "Plug",
+            "light": "Light",
+            "lock": "Lock",
+            "tv": "TV",
+            "climate": "Climate",
+            "sensor": "Sensor",
+            "appliance": "Appliance",
+            "speaker": "Speaker",
+            "device": "Smart device"
+        },
         "kind": {
             "computer": "Computer",
             "phone": "Phone",
@@ -1003,7 +1280,7 @@
         "terms": "Terms of use",
         "termsHint": "Shown on the page with an accept box. Leave empty to skip it.",
         "badge": "Portal",
-        "manage": "Guests",
+        "manage": "Guests and codes",
         "title": "Guest portal of {name}",
         "body": "Codes, who is online, and the guests who registered.",
         "tabs": {
@@ -1018,7 +1295,7 @@
         "validFor": "Valid for",
         "validForHint": "Days from now the code can still be entered.",
         "label": "Note",
-        "labelHint": "For you, such as a room or an event. Not shown to guests.",
+        "labelHint": "For you, such as a group or an event. Not shown to guests.",
         "issue": "Issue codes",
         "issued": "{count} codes issued.",
         "print": "Print",
@@ -1033,7 +1310,8 @@
             "unused": "Unused",
             "used": "Used",
             "expired": "Expired",
-            "revoked": "Revoked"
+            "revoked": "Revoked",
+            "scheduled": "Not started"
         },
         "sessionsUnreachable": "The router did not answer, so who is online cannot be shown.",
         "noSessions": "Nobody is online through the portal.",
@@ -1050,7 +1328,371 @@
         "close": "Close",
         "errors": {
             "invalid": "Check the highlighted fields.",
-            "gone": "That network no longer has a portal. Reload to see the current list."
+            "gone": "That network no longer has a portal. Reload to see the current list.",
+            "badLength": "Use a length of at least 1 minute.",
+            "sourceUnread": "That source could not be read. Try again in a moment.",
+            "badStart": "Pick a valid start."
+        },
+        "access": "Who can get in",
+        "accesses": {
+            "anyone": "Anyone",
+            "accounts": "Only accounts of this Polaris"
+        },
+        "accessHints": {
+            "anyone": "Guests give a name and an email or phone.",
+            "accounts": "Guests sign in with their account email and password, and a code when their account asks for one. Passkeys do not work on the portal page."
+        },
+        "sessionNoEnd": "No end: whoever registers stays online until you remove them.",
+        "custom": {
+            "option": "Custom length",
+            "d": "Days",
+            "h": "Hours",
+            "m": "Minutes"
+        },
+        "noLimitDialog": {
+            "title": "Let guests stay online with no end?",
+            "body": "Whoever registers stays online with no end until you remove them by hand.",
+            "risk": "Anyone who holds the device keeps access, even after the guest has left. Remove guests from the Guests tab when they should stop.",
+            "accept": "I understand and accept this",
+            "cancel": "Cancel",
+            "confirm": "Use no limit"
+        },
+        "makeCodes": "Make access codes",
+        "applyFirst": "Apply first",
+        "applyFirstHint": "Apply this network so the portal exists, then make codes.",
+        "account": "Account",
+        "noEnd": "No end",
+        "startsAt": "Starts",
+        "startsAtHint": "Leave empty to start at once. Before this time the code is refused. Your time zone.",
+        "startsOn": "from {date}",
+        "slotsFrom": "Make a code for each upcoming time slot of {name}, valid from its start to its end.",
+        "slotsMake": "Make codes",
+        "slotsMade": "{count, plural, one {# code made} other {# codes made}}"
+    },
+    "ipServices": {
+        "errors": {
+            "invalid": "Check the highlighted fields.",
+            "noCertificates": "This router has no trusted certificate authorities, so it cannot check a DNS over HTTPS server's certificate. Install them from the DNS settings first.",
+            "noNetworks": "No network with a router address was found to send DNS through.",
+            "forcedNeedsRemote": "DNS is forced through this router, so it has to answer devices. Stop forcing DNS before turning off remote requests.",
+            "listed": "The router already has that entry.",
+            "noServers": "DNS over HTTPS needs at least one upstream server to find the resolver by name.",
+            "unknownNetwork": "That network is no longer on the router. Refresh the page.",
+            "unknownInterface": "That interface is no longer on the router. Refresh the page.",
+            "notEditable": "The router manages that entry itself. Polaris cannot change it.",
+            "tooManyEntries": "That is the most DNS entries Polaris adds to one router.",
+            "caInstallFailed": "The certificate authorities could not be installed on the router. Try again."
+        },
+        "fieldErrors": {
+            "invalid": "Check this value.",
+            "badAddress": "Use an IPv4 or IPv6 address.",
+            "badName": "Use a host name such as printer.example.test.",
+            "badTtl": "Use a number of seconds from 1 to 604800.",
+            "badUrl": "Use an https address without a password or query.",
+            "badCache": "Use a size in KiB from 512 to 1048576.",
+            "tooMany": "That is more than fits.",
+            "tooLong": "That is too long.",
+            "badText": "Remove the special characters.",
+            "badInterface": "Pick an interface.",
+            "needsInterfaces": "Pick the local and the internet interface first.",
+            "sameInterface": "The two interfaces must be different.",
+            "duplicate": "This address is already in the list."
+        },
+        "dns": {
+            "title": "DNS",
+            "intro": "The router answers every device's name lookups: from its own entries and cache first, then from the servers below.",
+            "servers": "Upstream servers",
+            "dynamicServers": "One address per line. The internet line also gives: {servers}.",
+            "cacheSize": "Cache size",
+            "cacheSizeHint": "From 512 KB to 1 GB.",
+            "maxTtl": "Longest an answer is kept",
+            "maxTtlHint": "Longer answers are cut to this. One week at most.",
+            "allowRemote": "Answer devices on the network",
+            "allowRemoteForced": "On while DNS is forced through the router: devices need it to answer them.",
+            "allowRemoteHint": "Off, only the router itself can use these DNS settings.",
+            "doh": "DNS over HTTPS",
+            "dohHint": "Encrypts the router's lookups. The server's certificate is always checked.",
+            "dohUrl": "Server address",
+            "providers": {
+                "off": "Off",
+                "cloudflare": "Cloudflare",
+                "google": "Google",
+                "quad9": "Quad9",
+                "custom": "Another server"
+            },
+            "serversIntro": "Who the router asks when it does not know a name. They are tried in order.",
+            "presets": "Use",
+            "addServer": "Add a server",
+            "serverRow": "Server {number}",
+            "noServers": "No server set. The router uses only what its internet line gives it.",
+            "cacheTitle": "Cache",
+            "cacheIntro": "What the router remembers so repeated lookups are answered at once.",
+            "accessTitle": "Who can ask",
+            "forceTitle": "Devices with their own DNS"
+        },
+        "force": {
+            "title": "Send every device's DNS through the router",
+            "hint": "A device with its own DNS server is answered by the router anyway.",
+            "noNetworks": "No network with a router address was found.",
+            "confirmTitle": "Send all DNS through the router?",
+            "confirmBody": "Devices that use another DNS server, such as a phone with private DNS, get the router's answers instead. A device that insists on its own server may stop resolving names.",
+            "confirm": "Send through the router"
+        },
+        "entries": {
+            "title": "Names the router answers",
+            "add": "Add name",
+            "empty": "No names yet. Add one to reach a device by name on the network.",
+            "disabled": "off",
+            "readOnly": "Managed by the router",
+            "editTitle": "Edit a name",
+            "addTitle": "Add a name",
+            "body": "Devices that ask the router for this name get this answer.",
+            "type": "Kind",
+            "types": {
+                "A": "A (IPv4 address)",
+                "AAAA": "AAAA (IPv6 address)",
+                "CNAME": "CNAME (another name)"
+            },
+            "name": "Name",
+            "nameHint": "Lowercase letters, digits, dots and dashes.",
+            "target": "Points to",
+            "address": "Address",
+            "ttl": "Kept by devices for",
+            "ttlHint": "How long devices keep the answer before asking again.",
+            "comment": "Note",
+            "removeTitle": "Remove {name}?",
+            "removeBody": "Devices stop finding it by that name.",
+            "intro": "Names the router answers itself, such as a printer or a server on your network.",
+            "answer": "Answer",
+            "kept": "Kept for",
+            "actions": "Actions",
+            "search": "Search names",
+            "noMatch": "No name matches.",
+            "count": "{shown} of {total}",
+            "full": "The list is full."
+        },
+        "cache": {
+            "title": "Cache",
+            "used": "{size} in use.",
+            "show": "Show",
+            "hide": "Hide",
+            "flush": "Flush cache",
+            "search": "Search names",
+            "empty": "The cache is empty.",
+            "shown": "Showing {shown} of {matching} matching, {total} in the cache.",
+            "intro": "What the router has looked up lately."
+        },
+        "internet": {
+            "title": "Internet name and UPnP"
+        },
+        "cloud": {
+            "title": "MikroTik name (IP Cloud)",
+            "hint": "Gives the router a name that follows its address when the provider changes it. MikroTik learns the router's address.",
+            "name": "Name",
+            "address": "Address",
+            "waiting": "Waiting for the router",
+            "missing": "This router has no IP Cloud."
+        },
+        "upnp": {
+            "title": "UPnP",
+            "hint": "Lets devices open ports on the internet by themselves.",
+            "risk": "Any device or app on the local network can open a port to the internet without asking. Leave it off unless a game console or camera needs it.",
+            "confirmTitle": "Turn on UPnP?",
+            "confirm": "Turn on",
+            "missing": "This router has no UPnP.",
+            "internal": "Local interface",
+            "internalHint": "The one your devices are on.",
+            "external": "Internet interface",
+            "externalHint": "The one facing the internet.",
+            "addInternal": "Add a local interface",
+            "removeInternal": "Remove {name}",
+            "pick": "Choose",
+            "same": "Pick two different interfaces.",
+            "mappings": "Ports opened by devices",
+            "noMappings": "No device has opened a port."
+        },
+        "connections": {
+            "title": "Connections",
+            "show": "Show",
+            "hide": "Hide",
+            "intro": "What is passing through the router now, busiest first. End one to make the device start over.",
+            "protocol": "Protocol",
+            "anyProtocol": "Any protocol",
+            "protocols": {
+                "tcp": "TCP",
+                "udp": "UDP",
+                "icmp": "ICMP",
+                "other": "Other"
+            },
+            "client": "Device or address",
+            "src": "From address",
+            "dst": "To address",
+            "totals": "{all} connections: {tcp} TCP, {udp} UDP, {other} other. {matching} match.",
+            "cut": "Only the first part of a very large table was read.",
+            "empty": "No connection matches.",
+            "endTitle": "End this connection?",
+            "endBody": "{connection} is closed. The device opens a new one if it still needs it.",
+            "end": "End connection",
+            "previous": "Previous page",
+            "next": "Next page"
+        },
+        "authorities": {
+            "missing": "This router trusts no certificate authority, so it cannot check a DNS over HTTPS server. Install the public set first.",
+            "install": "Install trusted certificate authorities",
+            "confirmTitle": "Install trusted certificate authorities?",
+            "confirmBody": "Puts the public certificate authorities Polaris itself trusts (the Mozilla set) on the router. It takes up to a minute. A later run replaces them.",
+            "confirm": "Install"
+        },
+        "unsaved": "Unsaved changes",
+        "units": {
+            "w": "{count, plural, one {# week} other {# weeks}}",
+            "d": "{count, plural, one {# day} other {# days}}",
+            "h": "{count, plural, one {# hour} other {# hours}}",
+            "m": "{count, plural, one {# minute} other {# minutes}}",
+            "s": "{count, plural, one {# second} other {# seconds}}"
+        },
+        "ttl": {
+            "exact": "Exact length",
+            "seconds": "seconds"
+        }
+    },
+    "overview": {
+        "intro": "Everything this network runs on: routers, internet lines, networks and access points.",
+        "open": "Open",
+        "healthy": "All good",
+        "needsLook": "{count, plural, one {# thing to check} other {# things to check}}",
+        "devices": "{count, plural, one {# device} other {# devices}}",
+        "lines": "Internet lines",
+        "noLines": "No internet line found on this router.",
+        "networks": "Networks",
+        "noNetworks": "No networks managed from here yet.",
+        "clients": "Clients",
+        "wifi": "Wi-Fi",
+        "mode": {
+            "failover": "Failover",
+            "balance": "Load balancing"
+        },
+        "line": {
+            "active": "In use",
+            "standby": "Standby",
+            "down": "Down"
+        },
+        "accessPoints": "Access points",
+        "noAccessPoints": "No access points found.",
+        "apSummary": "{online} of {total} online - {clients, plural, one {# device} other {# devices}}",
+        "more": "{count} more",
+        "alerts": {
+            "noInternet": "No internet line is carrying traffic.",
+            "lineDown": "{name} is down.",
+            "apOffline": "{name} is offline.",
+            "wifiStuck": "Wi-Fi changes cannot reach {name}. Polaris keeps retrying."
+        },
+        "emptyTitle": "Nothing set up yet",
+        "emptyBody": "Pick how Polaris reaches your network.",
+        "connectTitle": "Connect a router you own",
+        "connectBody": "MikroTik routers and UniFi access points, managed from here.",
+        "linuxTitle": "Use a Linux machine as router",
+        "linuxBody": "Turn a Raspberry Pi or a server with two network ports into the router.",
+        "linuxSection": "Linux machines as router",
+        "linuxOpen": "Open",
+        "publicTitle": "This looks like a public server",
+        "publicBody": "It only has a public address and no port for a local network. Pick a machine inside your network, such as a Raspberry Pi."
+    },
+    "access": {
+        "title": "Who can connect",
+        "intro": "Choose which devices this network lets in. A device that is not let in keeps the local network but has no internet.",
+        "strict": "Only approved devices",
+        "strictHint": "A new device waits until you approve it. It shows up below.",
+        "approveCurrent": "Approve every device connected now",
+        "kindsSwitch": "Only some kinds of device",
+        "kindsHint": "For example only computers, no phones or consoles.",
+        "guessNote": "The kind is a guess from the device's name, its maker and how it asks for an address. A renamed device or a random address can get past it. Approving devices one by one cannot be got around.",
+        "pickKind": "Pick at least one kind.",
+        "save": "Save",
+        "saved": "Saved",
+        "partial": "The router did not share every list, so this one may be incomplete.",
+        "tabsLabel": "Devices by decision",
+        "tabs": {
+            "waiting": "Waiting",
+            "approved": "Approved",
+            "refusedKind": "Other kinds",
+            "denied": "Refused"
+        },
+        "export": "Export approved",
+        "selected": "{count, plural, one {# device selected} other {# devices selected}}",
+        "approveAll": "{count, plural, one {Approve the device} other {Approve all # devices}}",
+        "actions": {
+            "approve": "Approve",
+            "deny": "Refuse",
+            "forget": "Remove"
+        },
+        "done": {
+            "approve": "{count, plural, one {Device approved} other {# devices approved}}",
+            "deny": "{count, plural, one {Device refused} other {# devices refused}}",
+            "forget": "{count, plural, one {Device removed from the list} other {# devices removed from the list}}"
+        },
+        "empty": {
+            "waiting": "Nobody is waiting.",
+            "approved": "No approved devices yet.",
+            "refusedKind": "No device of another kind.",
+            "denied": "No refused devices."
+        },
+        "moreRows": "Showing {shown} of {total}.",
+        "advanced": "Advanced",
+        "advancedRouter": "The rule is written on the router: traffic from this network's VLAN that is not from a listed address is dropped before it leaves for the internet. The local network and the router stay reachable, and it keeps working when Polaris is off.",
+        "advancedRepeater": "A repeater or mesh node in repeater mode puts several devices behind one MAC address. Polaris notices a MAC that holds several addresses and marks it as behind a repeater. Rules follow the addresses, so approving or refusing it covers everything behind it. To tell those devices apart, put the repeater in bridge mode.",
+        "advancedSync": "Addresses are brought up to date about once a minute, so a device that changes address can wait a moment before it is let in again.",
+        "self": {
+            "title": "This is the device you are using",
+            "body": "This rule would leave the device you are using out. You may lose your connection while it is active.",
+            "confirm": "Apply anyway"
+        },
+        "selectDevice": "Select {name}",
+        "guessTitle": "Probably: {kind}",
+        "repeaterTitle": "Several addresses answer on this one MAC address, which is what a repeater looks like.",
+        "behindRepeater": "Behind a repeater ({count})",
+        "randomTitle": "A made-up address: the device changes it, so its maker cannot be read.",
+        "randomMac": "Random address",
+        "offline": "Offline",
+        "timed": {
+            "title": "Timed access",
+            "intro": "Give a person or device internet from one date to another, optionally only at set hours. The router ends it by itself.",
+            "add": "Add timed access",
+            "empty": "No timed access yet.",
+            "remove": "Remove",
+            "removeTitle": "Remove this timed access?",
+            "removeBody": "The device goes back to its usual access at once.",
+            "removed": "Timed access removed",
+            "saved": "Timed access saved",
+            "clockUnknown": "The router's clock could not be read, so dates cannot be checked and nothing is opened until it can.",
+            "clockNow": "Times are the router's clock. It is {time} there now.",
+            "range": "{start} to {end}",
+            "hoursSummary": "{days} from {from} to {to}",
+            "states": {
+                "waiting": "Not started",
+                "open": "Active",
+                "ended": "Ended",
+                "unknown": "Unknown"
+            },
+            "dialogIntro": "Outside these dates the device has no internet. It keeps the local network. On a network that waits for approval, the device is let in without it.",
+            "device": "Device address (MAC)",
+            "deviceHint": "Pick one of the devices on this network or type its address.",
+            "label": "Name",
+            "start": "Starts",
+            "end": "Ends",
+            "weekly": "Only at set hours",
+            "routerEnds": "The router starts and ends it, even if Polaris is off.",
+            "cancel": "Cancel",
+            "save": "Save",
+            "selfBody": "Until its dates begin this would leave the device you are using without internet. You may lose your connection.",
+            "errors": {
+                "badTime": "Enter a valid time.",
+                "badRange": "The end must be after the start.",
+                "badMac": "Enter a valid MAC address.",
+                "badDays": "Pick at least one day.",
+                "tooLong": "That is too long.",
+                "badText": "That contains characters that are not allowed."
+            }
         }
     }
 }
