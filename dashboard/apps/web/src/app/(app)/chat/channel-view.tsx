@@ -3690,6 +3690,7 @@ export function ChannelView({
                     viewerId={viewerId}
                     onChanged={refresh}
                     call={live}
+                    joinedAt={inCall && call.meeting?.id === inCall ? call.meeting.startedAt : null}
                     onStartCall={startCall}
                     onSearch={searchFor}
                     onShared={showShared}
