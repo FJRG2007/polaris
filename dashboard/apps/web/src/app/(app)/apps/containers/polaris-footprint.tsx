@@ -15,12 +15,21 @@
  * that.
  */
 
-import { useCallback, useRef } from "react";
+import { Fragment, useCallback, useRef, useState } from "react";
 import { formatBytes } from "@polaris/core";
 import { RefreshCw, Sparkles } from "lucide-react";
 import { useLiveRead } from "@/components/use-live-resource";
 import { partCatalogKey } from "@/lib/polaris-part-keys";
-import { Button, Card, CardBody, Skeleton } from "@polaris/ui";
+import { containerStateLabel, helperLabel } from "./container-words";
+import { HelpersToggle } from "./helpers-toggle";
+import {
+    sumRunning,
+    groupContainers,
+    helperKind,
+    sumWhole,
+    type ContainerGroup
+} from "./container-groups";
+import { Button, Card, CardBody, Skeleton, cn } from "@polaris/ui";
 import { footprintDiskBytes, type FootprintPart, type PolarisFootprint } from "./types";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { NamespaceKey, NamespaceTranslator } from "@/lib/i18n/types";
@@ -135,8 +144,8 @@ export function PolarisFootprintCard() {
                             </thead>
                             <tbody>
                                 {footprint
-                                    ? footprint.parts.map((part) => (
-                                          <PartRow key={part.id} part={part} />
+                                    ? groupContainers(footprint.parts).map((group) => (
+                                          <PartGroup key={group.main.id} group={group} />
                                       ))
                                     : [0, 1, 2, 3].map((row) => <PartRowSkeleton key={row} />)}
                             </tbody>
@@ -215,48 +224,140 @@ function PartRowSkeleton() {
     );
 }
 
-function PartRow({ part }: { part: FootprintPart }) {
-    const volumes = part.volumes.reduce((total, volume) => total + (volume.usedBytes ?? 0), 0);
-    const disk = (part.imageBytes ?? 0) + (part.writableBytes ?? 0) + volumes;
-    const running = part.state === "running";
+/** What some containers cost together: a volume or an image two of them share
+ *  is on disk once. An image or a written size nobody could read leaves that
+ *  figure null, since the rest added up would pass for the whole. */
+function partTotals(parts: readonly FootprintPart[]) {
+    const volumes = new Map(
+        parts.flatMap((part) => part.volumes).map((volume) => [volume.name, volume])
+    );
+    // An unread size never replaces one already measured for the same image.
+    const images = new Map<string, number | null>();
+    for (const part of parts) {
+        images.set(part.image, part.imageBytes ?? images.get(part.image) ?? null);
+    }
+    return {
+        cpuPercent: sumRunning(parts, (part) => part.cpuPercent),
+        memUsedBytes: sumRunning(parts, (part) => part.memUsedBytes),
+        imageBytes: sumWhole([...images.values()]),
+        writableBytes: sumWhole(parts.map((part) => part.writableBytes)),
+        volumes: [...volumes.values()]
+    };
+}
+
+/** One row per service, its figures summed with its helpers', which open under
+ *  it one by one. */
+function PartGroup({ group }: { group: ContainerGroup<FootprintPart> }) {
+    const [open, setOpen] = useState(false);
     const t = useTranslations("components");
-    const words = partWords(t, part);
+    const tc = useTranslations("containers");
+    const { main, helpers, orphan } = group;
+    const words = partWords(t, main);
+    const all = [main, ...helpers];
+    // The closed row names every helper that is down, so none passes for the main one.
+    const stopped = helpers.filter((helper) => helper.state !== "running");
+    return (
+        <Fragment>
+            <PartRow
+                part={main}
+                label={words.label}
+                summary={orphan ? tc(`helpers.orphan.${orphan}`) : words.summary}
+                totals={partTotals(all)}
+                state={main.state === "running" ? null : containerStateLabel(tc, main.state)}
+                down={stopped.map(
+                    (helper) => `${helper.name}: ${containerStateLabel(tc, helper.state)}`
+                )}
+                toggle={
+                    helpers.length ? (
+                        <HelpersToggle
+                            open={open}
+                            label={tc("helpers.parts", { count: all.length })}
+                            onToggle={() => setOpen((value) => !value)}
+                        />
+                    ) : null
+                }
+            />
+            {open
+                ? all.map((part) => (
+                      <PartRow
+                          key={part.id}
+                          nested
+                          part={part}
+                          label={
+                              part === main
+                                  ? tc("helpers.main")
+                                  : helperLabel(tc, helperKind(part), words.label)
+                          }
+                          summary=""
+                          totals={partTotals([part])}
+                          state={
+                              part.state === "running" ? null : containerStateLabel(tc, part.state)
+                          }
+                      />
+                  ))
+                : null}
+        </Fragment>
+    );
+}
+
+function PartRow({
+    part,
+    label,
+    summary,
+    totals,
+    state,
+    down = [],
+    toggle = null,
+    nested = false
+}: {
+    part: FootprintPart;
+    label: string;
+    summary: string;
+    totals: ReturnType<typeof partTotals>;
+    state: string | null;
+    down?: readonly string[];
+    toggle?: React.ReactNode;
+    nested?: boolean;
+}) {
+    // No volumes is nothing on disk; one nobody measured leaves the total unknown.
+    const volumes = totals.volumes.length
+        ? sumWhole(totals.volumes.map((volume) => volume.usedBytes))
+        : 0;
+    const disk = sumWhole([totals.imageBytes, totals.writableBytes, volumes]);
+    const t = useTranslations("components");
+    const size = (bytes: number | null): string =>
+        bytes === null ? t("footprint.notMeasured") : formatBytes(bytes);
     return (
         <tr className="border-t border-border align-top">
-            <td className="py-2 pe-3">
-                <div className="font-medium">{words.label}</div>
-                {words.summary && (
-                    <div className="text-xs text-muted-foreground">{words.summary}</div>
-                )}
+            <td className={cn("py-2 pe-3", nested && "ps-6")}>
+                <div className={nested ? undefined : "font-medium"}>{label}</div>
+                {summary && <div className="text-xs text-muted-foreground">{summary}</div>}
                 <div className="truncate text-xs text-muted-foreground/80" title={part.image}>
                     {part.name}
-                    {running ? "" : ` - ${part.state}`}
+                    {state ? ` - ${state}` : ""}
                 </div>
+                {down.map((line) => (
+                    <div key={line} className="break-all text-xs text-muted-foreground/80">
+                        {line}
+                    </div>
+                ))}
+                {toggle}
             </td>
             <td className="py-2 pe-3 text-muted-foreground">
-                {part.cpuPercent === null ? "-" : `${part.cpuPercent}%`}
+                {totals.cpuPercent === null ? "-" : `${totals.cpuPercent}%`}
             </td>
             <td className="py-2 pe-3 text-muted-foreground">
-                {part.memUsedBytes === null ? "-" : formatBytes(part.memUsedBytes)}
+                {totals.memUsedBytes === null ? "-" : formatBytes(totals.memUsedBytes)}
             </td>
             <td
                 className="py-2 text-muted-foreground"
                 title={[
-                    part.imageBytes === null
-                        ? null
-                        : t("footprint.image", { size: formatBytes(part.imageBytes) }),
-                    part.writableBytes === null
-                        ? null
-                        : t("footprint.written", { size: formatBytes(part.writableBytes) }),
-                    ...part.volumes.map(
-                        (volume) =>
-                            `${volume.name} ${volume.usedBytes === null ? t("footprint.notMeasured") : formatBytes(volume.usedBytes)}`
-                    )
-                ]
-                    .filter(Boolean)
-                    .join("\n")}
+                    t("footprint.image", { size: size(totals.imageBytes) }),
+                    t("footprint.written", { size: size(totals.writableBytes) }),
+                    ...totals.volumes.map((volume) => `${volume.name} ${size(volume.usedBytes)}`)
+                ].join("\n")}
             >
-                {disk === 0 ? "-" : formatBytes(disk)}
+                {disk ? formatBytes(disk) : "-"}
             </td>
         </tr>
     );

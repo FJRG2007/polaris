@@ -345,7 +345,7 @@
         "saving": "Saving...",
         "adding": "Setting up...",
         "empty": "No servers yet. People cannot connect until you add one.",
-        "noMachines": "Every machine with root is already a server. Add another in Servers.",
+        "noMachines": "Every machine with root is already a server. Add another to Polaris first.",
         "machine": "Machine",
         "name": "Name",
         "endpoint": "Public address",

@@ -255,6 +255,32 @@ async function deviceHistory(
     return first ? { firstSeenAt: first.createdAt, sessions, flaggedAt: null } : null;
 }
 
+/**
+ * A flag lifted by a passkey sign-in on the flagged device. The flag is there
+ * because a copy of a session was suspected; a passkey cannot be copied with a
+ * cookie, so whoever just used one on this device is the account's owner, and
+ * every sign-in on it being held to a day was the owner signed out daily.
+ */
+async function liftDeviceFlag(
+    userId: string,
+    sessionId: string,
+    marks: readonly string[],
+    history: DeviceHistory
+): Promise<DeviceHistory> {
+    await prisma.riskDevice.updateMany({
+        where: { userId, mark: { in: [...marks] }, flaggedAt: { not: null } },
+        data: { flaggedAt: null, flaggedReason: null }
+    });
+    await recordAudit({
+        actorId: userId,
+        action: "account.session.device-cleared",
+        targetType: "session",
+        targetId: sessionId,
+        metadata: { via: "passkey", flaggedAt: history.flaggedAt?.toISOString() ?? null }
+    });
+    return { ...history, flaggedAt: null };
+}
+
 /** Pure: whether a sign-in's country differs from the account's previous one. */
 export function countryJump(
     previous: string | null | undefined,
@@ -279,11 +305,17 @@ export async function openSessionRisk(input: {
      * makes a device known. Defaults to true, which is every sign-in before.
      */
     recordDevice?: boolean;
+    /** How the sign-in proved the account (`SessionState.signInMethod`). */
+    signInMethod?: string | null;
 }): Promise<void> {
     try {
         const now = new Date();
         const marks = deviceMarksOf(input.marks);
-        const history = await deviceHistory(input.userId, input.sessionId, marks);
+        const found = await deviceHistory(input.userId, input.sessionId, marks);
+        const history =
+            found?.flaggedAt && input.signInMethod === "passkey"
+                ? await liftDeviceFlag(input.userId, input.sessionId, marks, found)
+                : found;
         const remembered = history ? await requestFromTrustedDevice(input.userId) : false;
         // A browser that sends no mark cannot be dated: it reads as new.
         const device = deviceTrustState(history, now, remembered);
@@ -369,8 +401,9 @@ export interface RiskVerdict {
     readonly detail: Record<string, string | number | null>;
 }
 
-/** What the guard does with a session the engine judged: end it, or serve it. */
-export type RiskJudgment = RiskVerdict | null;
+/** What the guard does with a session the engine judged: end it, refuse this
+ *  one request and keep the session (`"stale"`), or serve it. */
+export type RiskJudgment = RiskVerdict | "stale" | null;
 
 /**
  * A bound session whose browser no longer has its key, rotating cookie or
@@ -476,6 +509,7 @@ export async function judgeSessionRisk(input: {
             presented,
             now
         );
+        if (rotor === "stale") return "stale";
         if (rotor === "reuse") {
             return {
                 breach: "token-reuse",

@@ -15,6 +15,9 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 const actions = vi.hoisted(() => ({
     setJoinAlertAction: vi.fn()
 }));
+vi.mock("@/app/(app)/router/reads", async () => ({
+    ...(await import("@/app/(app)/router/equipment/actions"))
+}));
 vi.mock("@/app/(app)/router/equipment/actions", () => actions);
 
 const { JoinAlertSwitch } = await import("@/app/(app)/router/equipment/join-alert-switch");

@@ -3,7 +3,7 @@
  *
  * Pinned here: that only the caller's own linked account is ever used, and only
  * with the grant the step needs; that a file's type is Google's answer rather
- * than the browser's, so Slides are refused rather than half-imported; that an
+ * than the browser's, so Slides open as a copy that is never saved back; that an
  * export past the limit is refused while it is read rather than after; and that
  * saving back creates one Google copy and updates that same copy afterwards -
  * making a new one only when the old one is gone.
@@ -167,10 +167,7 @@ describe("listing", () => {
         expect(url).toContain("https://www.googleapis.com/drive/v3/files?");
         expect((init.headers as Record<string, string>).authorization).toBe("Bearer token");
         expect(page.next).toBe("more");
-        expect(page.files.map((file) => [file.id, file.importable])).toEqual([
-            ["d1", true],
-            ["p1", false]
-        ]);
+        expect(page.files.map((file) => file.id)).toEqual(["d1", "p1"]);
     });
 
     it("refuses an account that is not the caller's", async () => {
@@ -339,15 +336,8 @@ describe("importing", () => {
         expect(deleteDocument).toHaveBeenCalledWith({ id: "u1" }, "doc1");
     });
 
-    it("refuses Slides by Google's word, before exporting anything", async () => {
-        fetchMock.mockResolvedValueOnce(json({ id: "p1", name: "Deck", mimeType: SLIDES_MIME }));
-        await expect(
-            google.importGoogleFile({ id: "u1" }, CONNECTION, "p1", null)
-        ).rejects.toMatchObject({
-            reason: "not-supported"
-        });
-        expect(fetchMock).toHaveBeenCalledTimes(1);
-        expect(createDocument).not.toHaveBeenCalled();
+    it("never saves a presentation back over Google's", () => {
+        expect(google.googleMimeFor("slides")).toBeNull();
     });
 
     it("stops reading an export past the limit", async () => {

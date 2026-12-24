@@ -37,6 +37,7 @@ import { resumePurges } from "@/lib/backups/purge";
 import { sweepDueBackups } from "@/lib/backups/service";
 import { sweepRetention } from "@/lib/retention-service";
 import { syncAllPolicies } from "@/lib/router/equipment/clients/policies";
+import { reconcileSavedWifi } from "@/lib/router/equipment/wifi-reconcile";
 import { watchRouters } from "@/lib/router/alerts/service";
 import { runAnnouncementClock } from "@/lib/announcements/service";
 import { compactOutages } from "@/lib/connectivity/outage-tracker";
@@ -80,11 +81,14 @@ import { liftExpiredSuspensions } from "@/lib/user-admin-service";
 import { sweepBadgeUnlocks } from "@/lib/badges/badge-service";
 import { sweepSilentSessions, sweepStalledStarts } from "@/lib/agents/session-runtime";
 import { sweepSessionQueue } from "@/lib/agents/session-queue";
+import { releaseHeldWorkflowRuns } from "@/lib/agents/limit-hold";
 import { resumeLimitedSessions } from "@/lib/agents/account-rotation";
 import { sweepCodexTurnEnds } from "@/lib/agents/codex-turn-failures";
 import { advanceActiveRuns } from "@/lib/agents/orchestration-service";
 import { syncTaskItems } from "@/lib/agents/task-items";
 import { reapLeftoverContainers, reapPoolLeftovers } from "@/lib/agents/leftover-containers";
+import { closeDeadServerRuns } from "@/lib/agents/agent-run-service";
+import { startWaitingServerRuns } from "@/lib/agents/server-run-slots";
 import { sweepSpares } from "@/lib/agents/session-spares";
 import { pollPullFacts } from "@/lib/agents/session-pr-facts";
 import { sweepReviews } from "@/lib/agents/session-reviewer-service";
@@ -275,6 +279,18 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         // Leased: two runners would announce the same outage twice.
         leaseMs: 2 * MINUTE,
         run: () => pollStarlink()
+    },
+    {
+        key: "router-saved-wifi",
+        // Every two minutes: saved Wi-Fi that a failed apply left off the controller
+        // is put on without anybody pressing Apply. A pass that finds nothing missing
+        // only lists the controller's Wi-Fi networks, and a failing one backs off.
+        everyMs: 2 * MINUTE,
+        // Leased: two runners would each create the same missing network.
+        leaseMs: 5 * MINUTE,
+        // Reaches into the operator's controllers.
+        heavy: true,
+        run: () => reconcileSavedWifi()
     },
     {
         key: "router-alerts",
@@ -1189,6 +1205,13 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         run: evaluateAlarms
     },
     {
+        key: "agent-pressure",
+        everyMs: MINUTE,
+        // Leased so two processes do not each stop a run for the same minute.
+        leaseMs: 2 * MINUTE,
+        run: async () => (await import("@/lib/agents/run-admission")).relieveHost()
+    },
+    {
         key: "private-networks",
         // Ten minutes. An update recreates the edge without its attachments to the
         // private networks, and until this runs a service with its port closed in
@@ -1423,6 +1446,9 @@ async function sweepAgentQueue(): Promise<void> {
     await sweepCodexTurnEnds().catch(() => 0);
     // Sessions that waited for an account to come back from its limit.
     await resumeLimitedSessions().catch(() => 0);
+    // Repository runs that waited for the same: held ones start at the reset.
+    await releaseHeldWorkflowRuns().catch(() => 0);
+    await startWaitingServerRuns().catch(() => 0);
 }
 
 async function sweepAgentLeftovers(): Promise<void> {
@@ -1430,6 +1456,11 @@ async function sweepAgentLeftovers(): Promise<void> {
     // Sessions that never came up, ended with the reason (BUG-0279).
     await sweepStalledStarts().catch(() => 0);
     await sweepExpiredSignins().catch(() => 0);
+    // Server runs whose container stopped, closed with what their log says,
+    // then the waiting ones started into the slots that freed - also when no
+    // webhook arrives to do it.
+    await closeDeadServerRuns().catch(() => 0);
+    await startWaitingServerRuns().catch(() => 0);
     // After both: what they ended in this pass is inside its grace and waits for
     // the next one; what an earlier pass or a Stop failed to take down goes now.
     await reapLeftoverContainers().catch(() => 0);

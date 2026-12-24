@@ -1124,12 +1124,31 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         defaults: { inapp: true, email: false }
     },
     {
+        id: "network.routerLinesFound",
+        group: "network",
+        label: "A router has a second internet line",
+        description:
+            "A second line was found and Polaris set up the failover by itself: which line is primary and which takes over.",
+        level: "info",
+        target: "/router/equipment",
+        defaults: { inapp: true, email: false }
+    },
+    {
         id: "network.routerUnreachable",
         group: "network",
         label: "A router stops answering",
         description: "Polaris cannot reach a router or controller it manages.",
         level: "warning",
         target: "/router/equipment",
+        defaults: { inapp: true, email: false }
+    },
+    {
+        id: "year.recap",
+        group: "system",
+        label: "Your year in review is ready",
+        description: "Once a year, when your recap can be watched.",
+        level: "info",
+        target: "/year",
         defaults: { inapp: true, email: false }
     },
     {

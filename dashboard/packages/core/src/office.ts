@@ -108,7 +108,11 @@ export const OFFICE_IMPORTABLE: Readonly<Record<string, OfficeKind>> = {
     docx: "doc",
     txt: "doc",
     md: "doc",
-    markdown: "doc"
+    markdown: "doc",
+    pptx: "slides",
+    pptm: "slides",
+    ppsx: "slides",
+    potx: "slides"
 };
 
 /** The extensions, for a file input's `accept` and for the listing that hides

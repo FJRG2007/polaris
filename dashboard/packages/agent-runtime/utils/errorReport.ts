@@ -3,7 +3,7 @@ import { getApiUrl } from "./apiUrl.ts";
 import { buildPolarisFooter } from "./buildPolarisFooter.ts";
 import { log } from "./cli.ts";
 import { createOctokit, parseRepoContext } from "./github.ts";
-import { updateProgressComment } from "./progressComment.ts";
+import { deleteProgressCommentApi, updateProgressComment } from "./progressComment.ts";
 import { getGitHubInstallationToken, getMcpTokenRefresh } from "./token.ts";
 
 interface ReportErrorParams {
@@ -21,7 +21,36 @@ interface ReportErrorParams {
   createIfMissing?: boolean;
 }
 
+/**
+ * Set by the Polaris server on the runs it starts itself: the server keeps one
+ * status comment on the pull request and says there why a run failed, so the
+ * run posting its own failure comment would only put a second one beside it.
+ */
+export function serverOwnsStatusComment(): boolean {
+  return process.env.POLARIS_STATUS_COMMENT === "1";
+}
+
 export async function reportErrorToComment(ctx: ReportErrorParams): Promise<void> {
+  if (serverOwnsStatusComment()) {
+    // The run's own progress comment would be left saying it is working, or
+    // carry a second failure notice: it goes, and the status comment speaks.
+    const comment = ctx.toolState.progressComment;
+    if (!comment) return;
+    const repoContext = parseRepoContext();
+    const octokit = createOctokit(getGitHubInstallationToken(), getMcpTokenRefresh());
+    try {
+      await deleteProgressCommentApi(
+        { octokit, owner: repoContext.owner, repo: repoContext.name },
+        comment
+      );
+    } catch (error) {
+      log.warning(
+        `[errorReport] progress comment delete failed: ${error instanceof Error ? error.message : String(error)}`
+      );
+    }
+    ctx.toolState.progressComment = null;
+    return;
+  }
   const formattedError = ctx.title ? `${ctx.title}\n\n${ctx.error}` : ctx.error;
 
   const repoContext = parseRepoContext();

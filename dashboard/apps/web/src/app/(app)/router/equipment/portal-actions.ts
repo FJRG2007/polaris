@@ -12,7 +12,8 @@ import { recordAudit } from "@/lib/audit-service";
 import { getTranslations } from "@/lib/i18n/request";
 import * as portal from "@/lib/router/portal/service";
 import { refSchema } from "@/lib/router/portal/schema";
-import type { PortalSession } from "@/lib/router/portal/hotspot";
+import { readSlots, slotSources, type SlotSource } from "@/lib/router/portal/slot-sources";
+
 
 type Result<T = object> = { error: string } | ({ error?: undefined } & T);
 
@@ -28,7 +29,7 @@ export interface PortalOverview {
     readonly vouchers: portal.VoucherView[];
     readonly guests: portal.GuestView[];
     /** Null when the router could not be asked. */
-    readonly sessions: PortalSession[] | null;
+    readonly sessions: portal.SessionView[] | null;
 }
 
 export async function readPortalAction(input: unknown): Promise<Result<PortalOverview>> {
@@ -58,6 +59,48 @@ export async function issueVouchersAction(
             action: "router.portal.vouchers",
             targetType: "network-equipment",
             targetId: refSchema.parse(input).r
+        });
+        return { vouchers };
+    } catch (error) {
+        return failed(error);
+    }
+}
+
+/** The apps whose time spans can be turned into codes, for the person asking. */
+export async function slotSourcesAction(): Promise<Result<{ sources: SlotSource[] }>> {
+    const user = await requireAdmin();
+    try {
+        return { sources: await slotSources(user.id) };
+    } catch (error) {
+        return failed(error);
+    }
+}
+
+const slotsInput = refSchema.extend({ source: z.string().regex(/^[a-z][a-z0-9-]{0,47}$/) });
+
+/** One code for each upcoming time span `source` lists that has none yet. */
+export async function issueSlotVouchersAction(
+    input: unknown
+): Promise<Result<{ vouchers: portal.VoucherView[] }>> {
+    const user = await requireAdmin();
+    try {
+        const parsed = slotsInput.parse(input);
+        const t = await getTranslations("router");
+        const allowed = (await slotSources(user.id)).some((one) => one.app === parsed.source);
+        const slots = allowed ? await readSlots(user.id, parsed.source) : null;
+        if (!slots) return { error: t("portal.errors.sourceUnread") };
+        const vouchers = await portal.issueSlotVouchers(
+            { r: parsed.r, n: parsed.n },
+            parsed.source,
+            slots,
+            user.id
+        );
+        await recordAudit({
+            actorId: user.id,
+            action: "router.portal.vouchers",
+            targetType: "network-equipment",
+            targetId: parsed.r,
+            metadata: { source: parsed.source, count: vouchers.length }
         });
         return { vouchers };
     } catch (error) {

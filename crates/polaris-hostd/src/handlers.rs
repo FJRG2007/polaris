@@ -93,6 +93,10 @@ fn capabilities(config: &Config) -> serde_json::Value {
         // (`X-Polaris-Target`, `X-Polaris-Build-Args`). An older daemon ignores
         // both headers, so a dashboard refuses such a build there instead.
         "buildOptions": true,
+        // Lets Polaris's own Matter bridge image, and nothing else, run on the
+        // host's network (mDNS discovery needs it). A dashboard newer than this
+        // daemon keeps the bridge on an isolated network until it updates.
+        "hostNetwork": true,
         "kubernetes": kubernetes,
         "systemd": path_exists("/run/systemd/system"),
         "autoUpdate": config.auto_update,
@@ -434,6 +438,11 @@ fn deploy_up<R: Read>(state: &AppState, req: &Request, body: &mut R) -> Response
     if let Err(msg) = deploy::validate_spec(&spec, &state.config) {
         return Response::bad_request(&msg);
     }
+    // The Matter bridge alone may share the host's network, and only once the
+    // registry has vouched for the image (see the module doc of `deploy`).
+    if let Err(msg) = deploy::verify_host_network_image(&spec) {
+        return Response::text(409, "Conflict", &msg);
+    }
     // Private networks the spec names are created here, because compose refuses to
     // join one another project created (see `networks`).
     if let Err(msg) = networks::ensure(
@@ -622,6 +631,9 @@ fn deploy_stack_up<R: Read>(state: &AppState, req: &Request, body: &mut R) -> Re
     };
     if let Err(msg) = deploy::validate_spec(&spec, &state.config) {
         return Response::bad_request(&msg);
+    }
+    if deploy::uses_host_network(&spec) {
+        return Response::bad_request("a swarm stack cannot share the host's network");
     }
     if let Err(msg) = networks::ensure(
         &spec.networks,

@@ -81,7 +81,8 @@ export function PolarRow({
 /**
  * The sites Polar may always use in this browser (`lib/polar-browser.ts`),
  * each withdrawn in one press. Nothing to switch on: Polar asks for a site the
- * first time it needs it. Hidden while no site is allowed always.
+ * first time it needs it. Hidden while no site is allowed always. Shown in
+ * Settings, under Polar, with Polar's other choices.
  */
 export function PolarBrowserRow(): React.JSX.Element | null {
     const t = useWords();
@@ -116,12 +117,12 @@ export function PolarBrowserRow(): React.JSX.Element | null {
 
     if (!state || state.sites.length === 0) return null;
     return (
-        <li className="section-row">
-            <div className="section-text" style={{ padding: "8px 12px 4px" }}>
+        <div>
+            <div className="section-text" style={{ padding: "0 0 4px" }}>
                 <span className="strong">{t("polar.browserSitesTitle")}</span>
                 <span className="muted small">{t("polar.browserSitesHint")}</span>
             </div>
-            <ul style={{ listStyle: "none", margin: 0, padding: "0 12px 8px" }}>
+            <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
                 {state.sites.map((site) => (
                     <li
                         key={site}
@@ -159,11 +160,11 @@ export function PolarBrowserRow(): React.JSX.Element | null {
                 <p
                     className="muted small"
                     role="alert"
-                    style={{ padding: "0 12px 8px", margin: 0 }}
+                    style={{ padding: "4px 0 0", margin: 0 }}
                 >
                     {error}
                 </p>
             ) : null}
-        </li>
+        </div>
     );
 }

@@ -19,6 +19,7 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import { PASSKEY_NAME_MAX, passkeyRelyingPartyId } from "@polaris/core";
 import { passkeyProblem } from "@/app/(app)/account/security/known-sentences";
 import { confirmPasswordForKeyAction, noteKeyAddedAction } from "./actions";
+import { postLoginTarget } from "../login/post-login-target";
 import { SlowSubmitLabel } from "@/components/slow-submit-label";
 import { gatePasswordToSend } from "@/lib/password-proof-client";
 import { signInWithPasskeys, type PasskeyDescriptor } from "@/lib/passkey-sign-in";
@@ -71,7 +72,7 @@ export function SecurityKeyView({
             return;
         }
         // A full load, so the dashboard is asked for with the new session's cookie.
-        window.location.assign("/");
+        window.location.assign(postLoginTarget());
     }
 
     async function register(event: FormEvent<HTMLFormElement>) {
@@ -129,7 +130,9 @@ export function SecurityKeyView({
                         {t("securityKey.intro", { name, account })}
                     </p>
                     {supported === false ? (
-                        <p className="text-sm text-danger">{t("securityKey.unsupported")}</p>
+                        <p role="alert" className="text-sm text-danger">
+                            {t("securityKey.unsupported")}
+                        </p>
                     ) : hasKey ? (
                         <>
                             {added ? (
@@ -187,7 +190,11 @@ export function SecurityKeyView({
                             </Button>
                         </form>
                     )}
-                    {error ? <p className="text-sm text-danger">{error}</p> : null}
+                    {error ? (
+                        <p role="alert" className="text-sm text-danger">
+                            {error}
+                        </p>
+                    ) : null}
                     <PasskeyElsewhere host={place} />
                     <button
                         type="button"

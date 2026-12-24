@@ -9,7 +9,8 @@
 //! terminal" (Settings > Account) is on. Settings > Scripting and the control
 //! CLI flag govern only the loopback server. `attach`
 //! streams a pane's PTY bytes until `detach`. The socket reconnects with
-//! backoff; a handshake the instance refuses (a revoked or expired key) stops
+//! backoff; a handshake the instance refuses (a revoked or expired key), or a
+//! socket it closes because the key lacks `terminal.control`, stops
 //! it until the next sign-in calls [`PolarisRelay::restart`].
 //!
 //! When the address the terminal signed in to stops answering, each dial tries
@@ -159,7 +160,8 @@ pub(crate) fn user_agent() -> String {
 enum SessionEnd {
     /// The socket closed or failed; dial again.
     Dropped(anyhow::Error),
-    /// The instance refused the key; wait for a new sign-in.
+    /// The instance refused the key, with an HTTP status or a close code; wait
+    /// for a new sign-in.
     Refused(u16),
 }
 
@@ -340,6 +342,9 @@ async fn session(
                         Some(Err(error)) => break 'socket SessionEnd::Dropped(error.into()),
                         None => break 'socket SessionEnd::Dropped(anyhow::anyhow!("closed by the instance")),
                     };
+                    if message.close_code() == Some(polaris_relay::CLOSE_REFUSED) {
+                        break 'socket SessionEnd::Refused(polaris_relay::CLOSE_REFUSED);
+                    }
                     last_heard = Instant::now();
                     let Some(frame) = message.text().and_then(parse_incoming) else {
                         continue;

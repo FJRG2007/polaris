@@ -340,6 +340,30 @@ export const DOCUMENTED_ROUTES: readonly DocumentedRoute[] = [
         responses: { 200: ok(entity("Overview, previous totals, series and breakdowns"), false) }
     },
     {
+        method: "POST",
+        path: "/api/v1/analytics/identify",
+        file: "api/v1/analytics/identify/route.ts",
+        tag: "Analytics",
+        summary: "Name a visitor of a site from a server",
+        description:
+            "Needs analytics.write. Traits are merged into what the site knows and never replace it; a trait sent as null is removed. An anonymousId ties an id used before sign-in to the person.",
+        changes: true,
+        body: core.identifyRequestSchema,
+        responses: { 200: ok(z.object({ ok: z.literal(true), visitorId: z.string() }), false) }
+    },
+    {
+        method: "POST",
+        path: "/api/v1/analytics/events",
+        file: "api/v1/analytics/events/route.ts",
+        tag: "Analytics",
+        summary: "Record an event for a visitor from a server",
+        description:
+            "Needs analytics.write. The event joins the person's visit of the day; the person is made when not known yet.",
+        changes: true,
+        body: core.trackRequestSchema,
+        responses: { 200: ok(z.object({ ok: z.literal(true) }), false) }
+    },
+    {
         method: "GET",
         path: "/api/v1/me",
         file: "api/v1/me/route.ts",

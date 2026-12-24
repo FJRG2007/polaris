@@ -57,6 +57,9 @@ async function acknowledged(marker: string, timeout = TURN_MS, on: Page = page):
     await s.stubReceived(marker, timeout);
     await on
         .getByText(`E2E-ACK ${marker} `, { exact: false })
+        // The stub also answers the follow-up suggestion the composer asks for,
+        // and that text sits hidden in the input's placeholder.
+        .locator("visible=true")
         .last()
         .waitFor({ state: "visible", timeout });
 }

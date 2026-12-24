@@ -209,7 +209,8 @@ function render(state: TvInstallState): void {
     say(waitingNote, waitingText(state.waiting));
     say(homeRule, state.home && state.home !== "offered" ? HOME_RULES[state.home] : null);
     const linking = state.phase === "done" && state.linking ? ` ${LINKING}` : "";
-    say(result, state.outcome ? OUTCOMES[state.outcome] + linking : null);
+    const failure = state.outcome === "unreachable" && state.blocked ? blockedText(state.blocked) : null;
+    say(result, state.outcome ? (failure ?? OUTCOMES[state.outcome]) + linking : null);
     const lines = state.phase === "done" ? controlLines(state.control) : [];
     control.hidden = lines.length === 0;
     control.replaceChildren(
@@ -245,6 +246,12 @@ function render(state: TvInstallState): void {
 }
 
 let latest: TvInstallState | null = null;
+
+/** This computer has no name for another network, so it is named by its range. */
+function blockedText(host: string): string {
+    const network = `${host.split(".").slice(0, 3).join(".")}.0/24`;
+    return `This computer cannot reach the TV at ${host} on the network ${network}. Check that the TV is on, and that your router lets this computer's network reach ${network}.`;
+}
 
 /** Acts once on an outcome as it arrives, so typing afterwards is not undone by a re-render. */
 function arrived(previous: TvInstallState | null, next: TvInstallState): void {

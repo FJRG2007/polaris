@@ -187,7 +187,7 @@ const KIND_ICON = { host: Server, routeros: Router, unifi: Wifi, gateway: Globe 
 /** Where a router's own screen is. A gateway has none yet: it is offered as equipment. */
 function hrefOf(router: SiteRouter): string {
     if (router.kind === "host" && router.targetId)
-        return `/router?host=${encodeURIComponent(router.targetId)}`;
+        return `/router/linux?host=${encodeURIComponent(router.targetId)}`;
     if (router.kind === "gateway")
         return `/router/equipment?add=${encodeURIComponent(router.address)}`;
     return router.targetId

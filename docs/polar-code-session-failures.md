@@ -16,6 +16,7 @@ show a recurrence is listed).
 | PC-4 | Screen shows "Starting" well after the agent has answered | Not proven | open | - |
 | PC-5 | A second "No repository" session refused: "You already have a workspace session open, and it is the same directory this one would use" | A guard written for a token that no longer lives in the workspace | fixed | this change |
 | PC-6 | Second session on one enrolled server cannot start (any repository) | Every server session used the same tmux server, session name and `/tmp` flags | watch | this change |
+| PC-9 | Codex session (ChatGPT plan) on "Starting" for good; web log "Chat did not start here ... CodexAppServerMissing" | The Chat probe ran `codex` through the daemon's exec (root, container PATH), which lacks the agent's `~/.npm-global/bin`, so a Codex that was installed read as "no app-server" | watch | this change |
 
 ## PC-1 - session ends at start with no reply
 
@@ -155,6 +156,27 @@ show a recurrence is listed).
   refused (as a refused key is) and the session shows which account and a
   button to AI providers. Saving a new secret on the account clears the mark, and
   thanks to PC-7 a session already open uses it on its next prompt.
+
+## PC-9 - Codex installed, probe says it has no app-server
+
+- Seen: 2026-12-20 on the reference server, session `ee3505aa` (codex, model
+  gpt-6.3-astra, sign-in `CODEX_CHATGPT_AUTH`): web log `Chat did not start here,
+  the terminal answers instead CodexAppServerMissing`; in the container,
+  `sh: 1: codex: not found` when run through the daemon's exec.
+- Cause: the agent's tools live in `$POLARIS_HOME/.npm-global/bin`, put on PATH by
+  the boot script and the launch scripts. The Chat probe (`codex app-server
+  --help | head`) ran through exec, which has neither, and the pipeline's exit
+  status was `head`'s, so "not found" arrived as a successful, empty help.
+- Fix: probes run under `withAgentPath` (`session-commands.ts`); the Codex probe
+  (`helpProbe`) separates "no Codex at all" from "an old Codex". With none, the
+  session fails with that sentence and the last boot step (leaves "Starting",
+  container taken down) rather than falling back to a terminal with no agent.
+  Not proven from the logs alone: whether the boot's install ever failed on that
+  session; if it did, the last boot step is now on the session.
+- Also: a failed start whose container could not be reached was "kept" as if it
+  held unpushed work (`neverStarted`), and a container `composeDown` left standing
+  was never removed (`removeStragglers`); both left session containers running.
+- If it recurs: the session's failure text names the last boot line.
 
 ## How to diagnose a failing session
 

@@ -350,6 +350,10 @@ export async function syncDashboardRoute(): Promise<boolean> {
         await import("./router/equipment/inform/edge")
             .then((module) => module.syncInformRoute(dashboardOrigin()))
             .catch(() => undefined);
+        // The address a TV fetches a cast from, on port 80 like the informs.
+        await import("./cast/cast-edge")
+            .then((module) => module.syncCastRoute(dashboardOrigin()))
+            .catch(() => undefined);
         // The captive portal's login page on guest networks, on the same occasions.
         await import("./router/portal/edge")
             .then((module) => module.syncPortalRoute(dashboardOrigin()))

@@ -9,7 +9,7 @@
 
 import { useEffect } from "react";
 import * as ui from "@polaris/ui";
-import * as actions from "./actions";
+import * as reads from "../reads";
 import { Satellite } from "lucide-react";
 import { formatSpan } from "@/lib/connectivity/outages";
 import { useVpnRead } from "@/app/(app)/vpn/use-vpn-read";
@@ -36,7 +36,7 @@ export function StarlinkPanel() {
     const format = useDisplayFormat();
     const read = useVpnRead(
         "router:starlink",
-        actions.readStarlinkAction,
+        reads.readStarlinkAction,
         t("errors.generic")
     );
     const poll = read.poll;

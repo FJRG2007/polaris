@@ -23,11 +23,12 @@ import {
     type SessionVerdict
 } from "@/lib/session-guard";
 import { appLockRedirect } from "@/lib/app-lock-service";
-import { signInHref } from "@/lib/safe-redirect";
+import { signInHref, withReturn } from "@/lib/safe-redirect";
 import { canAny, userHasPermission } from "@polaris/auth";
 import { isAppInstalled } from "@/lib/apps/install-presence";
 import { hasPermission, type GrantSubject, type Permission } from "@polaris/core";
 import { homePathFor, type AppAccessInput } from "@/lib/app-access";
+import { castActing } from "@/lib/cast/acting";
 import { resolveViewAs, type ViewAsIdentity } from "@/lib/view-as-service";
 
 export interface SessionUser {
@@ -94,8 +95,16 @@ export async function requireUser(): Promise<SessionUser> {
 /** The sign-in screen, set to bring somebody back to the screen they asked for:
  *  a link opened signed out, an invitation above all, must survive signing in. */
 async function signInTarget(): Promise<string> {
-    const path = (await headers()).get("x-polaris-path");
-    return path && path !== "/" ? signInHref(path) : "/oauth/login";
+    const back = await requestedScreen();
+    return back && back !== "/" ? signInHref(back) : "/oauth/login";
+}
+
+/** The screen this request asked for, with its query: a sign-in code or an
+ *  invitation's token is in it, and whoever sends the reader away brings it back. */
+async function requestedScreen(): Promise<string | null> {
+    const sent = await headers();
+    const path = sent.get("x-polaris-path");
+    return path ? `${path}${sent.get("x-polaris-query") ?? ""}` : null;
 }
 
 /**
@@ -119,12 +128,12 @@ const clearedSession = cache(async function clearedSession(
         sessionCreatedAt: resolved.sessionCreatedAt,
         touch
     });
-    if (!verdict.ok) return { redirect: verdict.redirect };
+    if (!verdict.ok) return { redirect: withReturn(verdict.redirect, await requestedScreen()) };
     // A PIN-locked app is checked on the screens and actions a person drives,
     // never on a background poll, which must not count as activity in it.
     if (touch) {
-        const path = (await headers()).get("x-polaris-path");
-        const locked = path ? await appLockRedirect(resolved.id, resolved.sessionId, path) : null;
+        const back = await requestedScreen();
+        const locked = back ? await appLockRedirect(resolved.id, resolved.sessionId, back) : null;
         if (locked) return { redirect: locked };
     }
     return { user: await identityFor(resolved, verdict.view) };
@@ -145,6 +154,10 @@ const clearedSession = cache(async function clearedSession(
  * decided by each account's privacy, exactly as it is for a signed-out reader.
  */
 export async function guardedUser(options: { touch?: boolean } = {}): Promise<SessionUser | null> {
+    // A TV fetching a cast: the grant was verified and the person loaded by the
+    // route that set this (`lib/cast/acting`).
+    const acting = castActing.getStore();
+    if (acting) return acting;
     const cleared = await clearedSession(options.touch ?? true);
     return cleared && "user" in cleared ? cleared.user : null;
 }

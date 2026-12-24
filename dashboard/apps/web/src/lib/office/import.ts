@@ -33,6 +33,7 @@ import JSZip from "jszip";
 import * as XLSX from "xlsx";
 import * as core from "@polaris/core";
 import { sheetCellKey } from "./sheet";
+import { DeckTooLargeError, importPptx, type ImportedDeck } from "./pptx-import";
 import { OFFICE_FIELDS } from "./content";
 
 /** What came out of a file, ready to become a document. */
@@ -42,6 +43,8 @@ export interface ImportedDocument {
     readonly title: string;
     /** The whole document, as one Yjs update. */
     readonly update: Uint8Array;
+    /** Things on a presentation's pages that did not come across. */
+    readonly skipped?: number;
 }
 
 /** Raised when the file is not one of the ones below. Said by name, because
@@ -120,14 +123,32 @@ export async function importFile(filename: string, bytes: Uint8Array): Promise<I
     const kind = importableKind(filename);
     if (!kind) {
         throw new OfficeImportError(
-            `Polaris cannot open ${filename.split(".").pop()?.toLowerCase() || "that"} files yet. Spreadsheets, Word documents, CSV and plain text all work.`
+            `Polaris cannot open ${filename.split(".").pop()?.toLowerCase() || "that"} files yet. Spreadsheets, Word documents, presentations (.pptx), CSV and plain text all work.`
         );
     }
     if (bytes.length === 0) throw new OfficeImportError("That file is empty.");
 
     const title = titleOf(filename);
     if (kind === "sheet") return { kind, title, update: await sheetUpdate(title, bytes, filename) };
+    if (kind === "slides") return { kind, title, ...(await slidesUpdate(filename, bytes)) };
     return { kind, title, update: await docUpdate(filename, bytes) };
+}
+
+/* -------------------------------------------------------------------------- */
+/* Presentations                                                               */
+/* -------------------------------------------------------------------------- */
+
+async function slidesUpdate(filename: string, bytes: Uint8Array): Promise<ImportedDeck> {
+    const unreadable = `${filename} is not a presentation Polaris can read.`;
+    if (bytes[0] !== 0x50 || bytes[1] !== 0x4b) throw new OfficeImportError(unreadable);
+    await guardPackage(bytes, filename);
+    try {
+        return await importPptx(bytes);
+    } catch (caught) {
+        if (caught instanceof DeckTooLargeError) throw tooBig(filename, caught.message);
+        console.error("polaris: a presentation could not be read:", caught);
+        throw new OfficeImportError(unreadable);
+    }
 }
 
 /* -------------------------------------------------------------------------- */

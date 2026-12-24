@@ -9,7 +9,8 @@
  * and what to do. The button copies Polaris's own data off this machine at once
  * (Backups is the administrators' app, so it is offered to them only).
  *
- * Hidden for this tab once dismissed, until the level gets worse. Read again
+ * Hidden in this browser once dismissed, until what it says changes (a count
+ * that grows, a new finding, a level that gets worse). Read again
  * the moment the disk health watch keeps a reading that changes what this says.
  */
 
@@ -29,12 +30,16 @@ const DISMISSED = "polaris.diskHealth.dismissed";
 
 function dismissedKeys(): string[] {
     try {
-        const raw = sessionStorage.getItem(DISMISSED);
-        return raw ? (JSON.parse(raw) as string[]) : [];
+        const raw = localStorage.getItem(DISMISSED);
+        const parsed = raw ? (JSON.parse(raw) as unknown) : [];
+        return Array.isArray(parsed) ? parsed.filter((one): one is string => typeof one === "string") : [];
     } catch {
         return [];
     }
 }
+
+/** What a dismissal stands for: this machine saying exactly this. */
+const alertKey = (alert: DiskHealthAlert) => [alert.machine, alert.level, ...alert.lines].join("\n");
 
 export function DiskHealthBanner() {
     const t = useTranslations("components");
@@ -51,14 +56,16 @@ export function DiskHealthBanner() {
     });
     useNoticeFrames("disk", refresh);
 
-    const shown = (data ?? []).filter((one) => !dismissed.includes(`${one.machine}:${one.level}`));
+    const shown = (data ?? []).filter((one) => !dismissed.includes(alertKey(one)));
     if (shown.length === 0) return null;
 
     const dismiss = (alert: DiskHealthAlert) => {
-        const next = [...dismissed, `${alert.machine}:${alert.level}`];
+        // Only what is on screen now is kept, so the list never outgrows the alerts.
+        const current = new Set((data ?? []).map(alertKey));
+        const next = [...dismissed.filter((key) => current.has(key)), alertKey(alert)];
         setDismissed(next);
         try {
-            sessionStorage.setItem(DISMISSED, JSON.stringify(next));
+            localStorage.setItem(DISMISSED, JSON.stringify(next));
         } catch {
             // Private mode: it is hidden for as long as the page lives.
         }

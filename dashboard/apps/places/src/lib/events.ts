@@ -89,6 +89,8 @@ export interface EventView {
     readonly endedAt: string | null;
     readonly clipId: string | null;
     readonly acked: boolean;
+    /** Kept out of retention until somebody lets it go. */
+    readonly favorite: boolean;
 }
 
 /**
@@ -265,7 +267,8 @@ export async function recordDetection(detection: Detection): Promise<EventView |
         zones: parseEventZones(row.zones),
         endedAt: row.endedAt?.toISOString() ?? null,
         clipId: row.clipId,
-        acked: false
+        acked: false,
+        favorite: false
     };
 }
 
@@ -438,6 +441,8 @@ export interface EventQuery {
     /** Only what was standing in this area, by the name it had when the event
      *  was written. */
     readonly zone?: string | null;
+    /** Only the ones somebody marked as worth keeping. */
+    readonly favorite?: boolean;
     /** Only what was written against one recording, which is what a player
      *  draws over the footage while it is being watched. */
     readonly clipId?: string | null;
@@ -461,7 +466,8 @@ const EVENT_FIELDS = {
     zones: true,
     endedAt: true,
     clipId: true,
-    ackedAt: true
+    ackedAt: true,
+    favorite: true
 } as const;
 
 function toEventView(
@@ -478,6 +484,7 @@ function toEventView(
         endedAt: Date | null;
         clipId: string | null;
         ackedAt: Date | null;
+        favorite: boolean;
     },
     cameraName: string
 ): EventView {
@@ -494,7 +501,8 @@ function toEventView(
         zones: parseEventZones(row.zones),
         endedAt: row.endedAt?.toISOString() ?? null,
         clipId: row.clipId,
-        acked: row.ackedAt !== null
+        acked: row.ackedAt !== null,
+        favorite: row.favorite
     };
 }
 
@@ -537,6 +545,7 @@ function eventsMatching(cameraIds: readonly string[], query: EventQuery) {
         ...(query.kind ? { kind: query.kind } : {}),
         ...(query.label ? { label: query.label } : {}),
         ...(query.clipId ? { clipId: query.clipId } : {}),
+        ...(query.favorite ? { favorite: true } : {}),
         // The area names are a JSON array in one column, so this is a substring
         // match on the quoted name rather than an index lookup. A table per event
         // per area would be indexable and would be a join, a cascade and a
@@ -579,6 +588,26 @@ export async function getEvent(installedAppId: string, id: string): Promise<Even
         select: { ...EVENT_FIELDS, camera: { select: { name: true } } }
     });
     return row ? toEventView(row, row.camera.name) : null;
+}
+
+/**
+ * Keep an event - and the footage around it - out of retention, or let it go.
+ *
+ * Nothing on the clip is changed: the retention sweep reads the favorites and
+ * skips whatever they sit inside, so letting one go needs no memory of whether
+ * somebody had pinned that clip by hand as well.
+ */
+export async function setEventFavorite(
+    installedAppId: string,
+    id: string,
+    favorite: boolean
+): Promise<void> {
+    const event = await prisma.cameraEvent.findFirst({
+        where: { id, camera: { installedAppId } },
+        select: { id: true }
+    });
+    if (!event) throw new HomeError("Event not found");
+    await prisma.cameraEvent.update({ where: { id }, data: { favorite } });
 }
 
 /** Mark an event as seen, so it stops being one of the things waiting. */
@@ -641,7 +670,12 @@ const DELETE_CEILING = 20_000;
 export async function deleteEvents(installedAppId: string, query: EventQuery): Promise<number> {
     const names = await camerasFor(installedAppId, query);
     if (names.size === 0) return 0;
-    const where = eventsMatching([...names.keys()], query);
+    // A favorite is never swept up by "delete these": it was marked so it would
+    // survive exactly that. Asking for the favorites by name removes them.
+    const where = {
+        ...eventsMatching([...names.keys()], query),
+        ...(query.favorite ? {} : { favorite: false })
+    };
 
     let removed = 0;
     while (removed < DELETE_CEILING) {

@@ -238,6 +238,27 @@ export const AGENT_HOME_ENV: readonly string[] = [
 ];
 
 /**
+ * The PATH the agent has, for a command run in the machine through the daemon's
+ * exec rather than inside the session's window.
+ *
+ * An exec is root with the container's own environment, and the tools are
+ * installed for the agent: in `$POLARIS_HOME/.npm-global/bin` (npm) or
+ * `.local/bin` (the vendors' scripts), or the session's `bin` (Polaris's own
+ * agent). None of them is on that PATH, so a probe for `codex` answered "not
+ * found" on a machine where the agent was running happily - and Chat took that
+ * for a Codex that was not there.
+ */
+export const AGENT_EXEC_PATH =
+    'if [ -n "$POLARIS_HOME" ]; then PATH="$POLARIS_HOME/.npm-global/bin:$POLARIS_HOME/.local/bin:$PATH"; fi; ' +
+    'if [ -n "$POLARIS_STATE_DIR" ] && [ -d "$POLARIS_STATE_DIR/bin" ]; then PATH="$POLARIS_STATE_DIR/bin:$PATH"; fi; ' +
+    "export PATH";
+
+/** A command that finds the agent's tools where the agent does. */
+export function withAgentPath(command: string): string {
+    return `${AGENT_EXEC_PATH}\n${command}`;
+}
+
+/**
  * Who the agent will be, and the home it keeps.
  *
  * First, because everything after it depends on both. The account is decided
@@ -627,6 +648,21 @@ export const INSTALL_NATIVE = [
     "  fi",
     '  PATH="$POLARIS_STATE_DIR/bin:$PATH"',
     "  export PATH",
+    "fi"
+];
+
+/**
+ * Codex on an OpenAI API key. Its interface does not read `OPENAI_API_KEY` from
+ * the environment: with no stored login it opens its own browser sign-in and
+ * waits there, so a session given only a key sat on "Starting" for ever. The
+ * key is stored the way Codex documents (`codex login --with-api-key` reads it
+ * from stdin, so it never reaches a command line), once, and never over a
+ * login that is already there (a ChatGPT plan's file). Inert for every other tool.
+ * Exported for the shell test.
+ */
+export const SIGNIN_CODEX_KEY = [
+    'if [ "$POLARIS_AGENT_BINARY" = "codex" ] && [ -n "$OPENAI_API_KEY" ]; then',
+    "  as_agent 'command -v codex >/dev/null 2>&1 && [ ! -s \"$HOME/.codex/auth.json\" ] && printf %s \"$OPENAI_API_KEY\" | codex login --with-api-key >/dev/null 2>&1' && echo \"polaris: Codex is signed in with the OpenAI API key\" || true",
     "fi"
 ];
 
@@ -2119,6 +2155,7 @@ export const SESSION_SETUP = [
     ...INSTALL_ENIGMA,
     ...INSTALL_NATIVE,
     ...INSTALL_AGENT,
+    ...SIGNIN_CODEX_KEY,
     ...REQUIRE_AGENT,
     ...INSTALL_GH,
     ...REPO_AGENTS,

@@ -10,8 +10,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const counters = new Map<string, number>();
 vi.mock("@polaris/db", () => ({ prisma: {}, Prisma: { DbNull: null } }));
 vi.mock("@polaris/config", () => ({ loadEnv: () => ({ POLARIS_MASTER_KEY: "k".repeat(64) }) }));
-vi.mock("@/lib/analytics-geoip", () => ({ countryForIp: () => null }));
-vi.mock("@/lib/geo-service", () => ({ geoAllowedForIp: async () => true }));
+vi.mock("@/lib/ip-location", () => ({ countryOf: () => null, geoAllowedForIp: async () => true }));
 vi.mock("@/lib/rate-limit-service", () => ({
     rateLimit: async (key: string, limit: number, windowMs: number) => {
         const used = (counters.get(key) ?? 0) + 1;

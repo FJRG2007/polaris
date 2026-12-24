@@ -8,7 +8,7 @@
 
 import { setRuntimeApps } from "./catalog";
 import { appSetChanged } from "./app-set-changes";
-import { replaceAppNotificationSettings } from "./app-notification-settings";
+import { replaceAppNotificationChannels } from "./app-notification-channels";
 import { appIcon, bundledApp, navEntry, navSections } from "./bundled-apps";
 import { APP_CATEGORIES, APP_SECTIONS, POLARIS_APPS } from "@/lib/apps";
 import type { RuntimeAppView } from "./runtime-catalog-schema";
@@ -16,6 +16,8 @@ import { APP_LAUNCHER_COMMANDS } from "@/lib/search/launcher-commands";
 import {
     registerAppEvents,
     registerAppTemplates,
+    registerAppTemplateLinks,
+    retainAppTemplateLinks,
     retainAppTemplates,
     registerAppMcpTools,
     retainAppMcpTools,
@@ -67,8 +69,9 @@ export function registerRuntimeApps(views: readonly RuntimeAppView[]): void {
                 eventNamespaces: _namespaces,
                 eventPermissions: _asked,
                 automationTemplates: _templates,
+                automationTemplateLinks: _links,
                 notificationKinds: _kinds,
-                notificationSettings: _settings,
+                notificationChannels: _channels,
                 automationSteps: _steps,
                 automationNodes: _nodes,
                 feeds: _feeds,
@@ -98,6 +101,13 @@ export function registerRuntimeApps(views: readonly RuntimeAppView[]): void {
     retainAppTemplates(views.filter((view) => view.automationTemplates).map((view) => view.id));
     for (const view of views)
         if (view.automationTemplates) registerAppTemplates(view.id, view.automationTemplates);
+    // Its templates built in its own screens, in the same gallery.
+    retainAppTemplateLinks(
+        views.filter((view) => view.automationTemplateLinks).map((view) => view.id)
+    );
+    for (const view of views)
+        if (view.automationTemplateLinks)
+            registerAppTemplateLinks(view.id, view.automationTemplateLinks);
     // Its automation steps, offered in the editor under the app and run through its bundle.
     // Its Chat slash commands: listed and checked before its bundle loads.
     retainAppChatCommands(views.filter((view) => view.chatCommands).map((view) => view.id));
@@ -127,19 +137,9 @@ export function registerRuntimeApps(views: readonly RuntimeAppView[]): void {
     retainAppNodes(views.filter((view) => view.automationNodes).map((view) => view.id));
     for (const view of views)
         if (view.automationNodes) registerAppNodes(view.id, view.name, view.automationNodes);
-    // The choices it adds to its notification card, kept for the settings page to draw.
-    replaceAppNotificationSettings(
-        views.flatMap((view) =>
-            view.notificationSettings
-                ? [
-                      {
-                          id: view.id,
-                          name: view.notificationSettings.appName,
-                          settings: view.notificationSettings.settings
-                      }
-                  ]
-                : []
-        )
+    // The ways of delivery it adds, kept for the settings page to draw.
+    replaceAppNotificationChannels(
+        views.map((view) => ({ id: view.id, channels: view.notificationChannels ?? [] }))
     );
     // Its kinds of alert, under a group of its own named after it in Account > Notifications ("apps"
     // only when that group cannot be made); a withdrawn app's are refused like any undeclared one.

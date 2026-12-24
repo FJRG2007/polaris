@@ -163,3 +163,27 @@ export async function legNetworks(): Promise<LegNetwork[]> {
         return [];
     }
 }
+
+/**
+ * Re-sends the stored routers' legs on start when one of them is a guest
+ * network's portal, so a host daemon that learned to open the portal's port
+ * after the plan was applied opens it with the update, without another Apply.
+ * Best effort and idempotent: the daemon changes only what differs.
+ */
+export async function syncPortalLegs(daemon?: LegsDaemon): Promise<void> {
+    try {
+        const [{ storedEquipment }, { storedPlan }] = await Promise.all([
+            import("./service"),
+            import("./network-service")
+        ]);
+        const routers = (await storedEquipment()).filter((one) => one.kind === "routeros");
+        const plans = await Promise.all(routers.map((one) => storedPlan(one.id)));
+        const legs = plans.flatMap((plan) => legSpecs(plan));
+        if (!legs.some((leg) => leg.portal)) return;
+        const client = daemon ?? new HostdClient();
+        if ((await client.health().catch(() => null)) === null) return;
+        await client.setNetworkLegs(legs);
+    } catch (error) {
+        console.error("polaris: re-sending the networks' legs failed:", error);
+    }
+}

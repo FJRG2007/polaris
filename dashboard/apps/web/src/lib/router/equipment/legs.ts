@@ -62,6 +62,8 @@ export interface LegSpec {
     readonly vlan: number;
     readonly address: string;
     readonly prefix: number;
+    /** Guests sign in through the captive portal here: the host lets port 80 in on this leg's address. */
+    readonly portal?: true;
 }
 
 /**
@@ -73,7 +75,9 @@ export function legSpecs(plan: Pick<NetworkPlan, "networks" | "serverPort">): Le
     if (!plan.serverPort) return [];
     return plan.networks.flatMap((network) => {
         const address = legAddress(network);
-        return address ? [{ vlan: network.vlan, address, prefix: prefixOf(network.cidr) }] : [];
+        if (!address) return [];
+        const leg = { vlan: network.vlan, address, prefix: prefixOf(network.cidr) };
+        return [network.portal ? { ...leg, portal: true as const } : leg];
     });
 }
 

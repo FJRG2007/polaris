@@ -369,7 +369,10 @@ export async function noticeRunFinished(
             body: state === "succeeded" ? t("agents.runSucceededBody") : t("agents.runFailedBody"),
             href: runHref(run.id),
             level: state === "succeeded" ? "success" : "danger",
-            metadata: { runId: run.id, state }
+            metadata: { runId: run.id, state },
+            // Each run has its own link, so without this every one was a new
+            // alert: a repository failing over and over is one, counted.
+            dedupKey: `agent.run:${state}:${repo}`
         });
     } catch (error) {
         quietly(`run ${runId}`, error);

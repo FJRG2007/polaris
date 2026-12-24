@@ -18,6 +18,7 @@ import { fireTrigger } from "./combine";
 import { armVersion } from "./triggers";
 import { graphProblems } from "./node-registry";
 import { AutomationAccessError } from "./access-error";
+import { ensureOwnerAccess } from "./access";
 import { advanceRun, loadGraph, resumeDueWaits, startRun, RECHECK_PREFIX } from "./engine";
 
 const L = core.AUTOMATION_LIMITS;
@@ -228,7 +229,25 @@ const importInput = z.object({
  * again. The graph is published as version 1 and armed.
  */
 export async function importLegacyAutomation(input: z.input<typeof importInput>): Promise<string> {
-    return importAutomation(importInput.parse(input));
+    const given = importInput.parse(input);
+    const id = await importAutomation(given);
+    // The owner opens it in the editor even holding `automations.use` for none
+    // of their other automations: the permission, scoped to this one.
+    await ensureOwnerAccess(id, given.ownerId);
+    return id;
+}
+
+/**
+ * Give the owner of an automation an app moved here the scoped permission, for
+ * one already moved before it existed. Idempotent; true when it was written.
+ */
+export async function ensureLegacyOwnerAccess(automationId: string): Promise<boolean> {
+    const row = await prisma.automation.findUnique({
+        where: { id: automationId },
+        select: { userId: true, orgId: true, legacyRef: true }
+    });
+    if (!row?.legacyRef || row.orgId || !row.userId) return false;
+    return ensureOwnerAccess(automationId, row.userId);
 }
 
 /**
@@ -345,6 +364,9 @@ export async function startAppAutomation(input: z.input<typeof startInput>): Pro
         },
         select: { id: true }
     });
+    // Made for somebody who may hold `automations.use` for none of their others:
+    // the scoped permission lets them open this one.
+    await ensureOwnerAccess(row.id, given.ownerId);
     return row.id;
 }
 

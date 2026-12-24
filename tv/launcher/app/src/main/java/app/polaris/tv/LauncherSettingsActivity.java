@@ -1,16 +1,18 @@
 package app.polaris.tv;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.graphics.Bitmap;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.text.InputType;
+import android.view.KeyEvent;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.EditText;
 import android.widget.TextView;
 import android.widget.LinearLayout;
@@ -35,7 +37,7 @@ public final class LauncherSettingsActivity extends Activity {
     static final String EXTRA_PROFILES = "app.polaris.tv.extra.PROFILES";
     static final String PROFILES_ADD = "add";
     static final String PROFILES_MANAGE = "manage";
-    private TextView profilesChoice;
+    private SettingRow profilesChoice;
     /** The colour names, in the order of Profiles.AVATARS. */
     private static final int[] AVATAR_NAMES = {R.string.profile_avatar_blue, R.string.profile_avatar_teal,
             R.string.profile_avatar_green, R.string.profile_avatar_lime, R.string.profile_avatar_amber,
@@ -49,14 +51,29 @@ public final class LauncherSettingsActivity extends Activity {
     private final TextView[] dockChoices = new TextView[DOCK_OPACITIES.length];
     private static final String[] CLOCK_FORMATS = {"system", "12", "24"};
     private final TextView[] clockChoices = new TextView[CLOCK_FORMATS.length];
-    private TextView wallpaperChoice;
-    private TextView animationsChoice;
-    private TextView advancedChoice;
-    private TextView followThemeChoice;
-    private TextView openOnStartChoice;
-    private TextView dnsChoice;
-    private TextView updatesChoice;
-    private TextView languageChoice;
+    private SettingRow wallpaperChoice;
+    private SettingRow animationsChoice;
+    private SettingRow advancedChoice;
+    private SettingRow followThemeChoice;
+    private SettingRow openOnStartChoice;
+    private SettingRow dnsChoice;
+    private SettingRow updatesChoice;
+    private SettingRow languageChoice;
+    private SettingRow seasonChoice;
+    private SettingRow weatherChoice;
+    private SettingRow idleChoice;
+    private SettingRow saverPictureChoice;
+    private HomePreview preview;
+    private static final int[] IDLE_MINUTES = {0, 2, 5, 10, 20, 30, 60};
+    private static final int PICK_PICTURE = 7;
+    /** Where the picture being picked goes: Config.WALLPAPER_CHOICE_KEY or ClockScene.PICTURE_KEY. */
+    private String pictureFor;
+    /** The groups on the left and the page each one shows, in the same order. */
+    private static final int[] NAV = {R.id.navHome, R.id.navLook, R.id.navScreensaver, R.id.navPeople, R.id.navSystem};
+    private static final int[] SECTIONS = {R.id.sectionHome, R.id.sectionLook, R.id.sectionScreensaver, R.id.sectionPeople,
+            R.id.sectionSystem};
+    private int section = -1;
+    private static final String SECTION_STATE = "section", PICTURE_STATE = "pictureFor";
     private int columns;
     private int rowsBelowDock;
     private int dockOpacity;
@@ -84,6 +101,19 @@ public final class LauncherSettingsActivity extends Activity {
         Config config = Config.load(this);
         View reorderChoice = findViewById(R.id.reorderChoice);
         reorderChoice.setVisibility(config.launcherSettingsButton ? View.VISIBLE : View.GONE);
+        pictureFor = state == null ? null : state.getString(PICTURE_STATE);
+        for (int i = 0; i < NAV.length; i++) {
+            final int at = i;
+            View group = findViewById(NAV[i]);
+            group.setOnFocusChangeListener((v, focused) -> {
+                if (focused) showSection(at);
+            });
+            // A pointer (an air mouse, a phone remote) clicks without focusing first.
+            group.setOnClickListener(v -> {
+                showSection(at);
+                enterSection();
+            });
+        }
         reorderChoice.setOnClickListener(v -> {
             setResult(RESULT_OK, new Intent().putExtra(EXTRA_REORDER, true));
             finish();
@@ -104,9 +134,35 @@ public final class LauncherSettingsActivity extends Activity {
         dnsChoice.setOnClickListener(v -> openDns());
         updatesChoice = findViewById(R.id.updatesChoice);
         updatesChoice.setOnClickListener(v -> openUpdates());
-        TextView catalogChoice = findViewById(R.id.catalogChoice);
+        SettingRow catalogChoice = findViewById(R.id.catalogChoice);
         catalogChoice.setText(getString(R.string.catalog_row));
+        catalogChoice.name(getString(R.string.catalog_row), null);
         catalogChoice.setOnClickListener(v -> startActivity(new Intent(this, ThemesAddonsActivity.class)));
+        preview = findViewById(R.id.homePreview);
+        previewWallpaper(config);
+        seasonChoice = findViewById(R.id.seasonChoice);
+        seasonChoice.setOnClickListener(v -> {
+            choices.edit().putBoolean(Season.KEY, !choices.getBoolean(Season.KEY, true)).apply();
+            changed();
+            refresh();
+        });
+        weatherChoice = findViewById(R.id.weatherChoice);
+        weatherChoice.setOnClickListener(v -> {
+            choices.edit().putBoolean(Weather.KEY, !choices.getBoolean(Weather.KEY, true)).apply();
+            refresh();
+        });
+        idleChoice = findViewById(R.id.idleChoice);
+        idleChoice.setOnClickListener(v -> openIdle());
+        saverPictureChoice = findViewById(R.id.saverPictureChoice);
+        saverPictureChoice.setOnClickListener(v -> openSaverPicture());
+        findViewById(R.id.saverTryChoice).setOnClickListener(v -> startActivity(new Intent(this, ClockActivity.class)));
+        SettingRow saverSystem = findViewById(R.id.saverSystemChoice);
+        Intent dreams = new Intent(Settings.ACTION_DREAM_SETTINGS);
+        if (dreams.resolveActivity(getPackageManager()) != null) {
+            saverSystem.setVisibility(View.VISIBLE);
+            saverSystem.name(getString(R.string.saver_system), getString(R.string.saver_system_note));
+            saverSystem.setOnClickListener(v -> open(dreams));
+        }
         columns = config.columns;
         rowsBelowDock = config.rowsBelowDock;
         dockOpacity = config.dockOpacity;
@@ -188,7 +244,7 @@ public final class LauncherSettingsActivity extends Activity {
             if (advancedEffects) {
                 setAdvanced(false);
             } else {
-                new AlertDialog.Builder(this)
+                new Panel(this)
                         .setTitle(R.string.advanced_effects)
                         .setMessage(R.string.advanced_effects_warning)
                         .setPositiveButton(R.string.enable, (dialog, which) -> setAdvanced(true))
@@ -204,9 +260,9 @@ public final class LauncherSettingsActivity extends Activity {
         followThemeChoice = findViewById(R.id.followThemeChoice);
         followThemeChoice.setOnClickListener(v -> {
             if (!hasOnTvChoices()) return;
-            choices.edit().remove("columns").remove(Config.ROWS_BELOW_DOCK_KEY).remove("animations")
-                    .remove("advanced_effects").remove(Config.WALLPAPER_CHOICE_KEY)
-                    .remove(Config.DOCK_OPACITY_KEY).remove(Config.CLOCK_FORMAT_KEY).remove(OpenOnStart.KEY).commit();
+            SharedPreferences.Editor clear = choices.edit();
+            for (String key : ON_TV_CHOICES) clear.remove(key);
+            clear.commit();
             Config current = Config.load(this);
             columns = current.columns;
             rowsBelowDock = current.rowsBelowDock;
@@ -214,14 +270,262 @@ public final class LauncherSettingsActivity extends Activity {
             clockFormat = current.clockFormat;
             animations = current.animations;
             advancedEffects = current.animations && current.advancedEffects;
+            previewWallpaper(current);
             changed();
             refresh();
         });
         findViewById(R.id.defaultHomeChoice).setOnClickListener(v ->
                 open(new Intent(this, HomeSettingsActivity.class)));
         refresh();
-        if (config.launcherSettingsButton) reorderChoice.requestFocus();
-        else columnChoices[Math.max(0, Math.min(columns - 4, 3))].requestFocus();
+        for (int id : new int[]{R.id.polarisChoice, R.id.tvSettingsChoice, R.id.defaultHomeChoice, R.id.reorderChoice,
+                R.id.saverTryChoice, R.id.catalogChoice}) {
+            ((SettingRow) findViewById(id)).value(null);
+        }
+        int open = state == null ? profilesAsk == null ? 0 : 3 : state.getInt(SECTION_STATE);
+        showSection(open);
+        findViewById(NAV[open]).requestFocus();
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putInt(SECTION_STATE, section);
+        out.putString(PICTURE_STATE, pictureFor);
+    }
+
+    /** Shows one group's rows and marks it on the left. */
+    private void showSection(int at) {
+        if (section == at) return;
+        section = at;
+        for (int i = 0; i < NAV.length; i++) {
+            findViewById(NAV[i]).setSelected(i == at);
+            findViewById(SECTIONS[i]).setVisibility(i == at ? View.VISIBLE : View.GONE);
+        }
+    }
+
+    private boolean enterSection() {
+        ViewGroup page = findViewById(SECTIONS[section]);
+        page.scrollTo(0, 0);
+        View first = firstRow(page);
+        return first != null && first.requestFocus();
+    }
+
+    /** The row a page opens on: the first one, or the choice in force when the page starts with a line of them. */
+    private static View firstRow(ViewGroup page) {
+        for (View view : page.getFocusables(View.FOCUS_DOWN)) {
+            if (view == page) continue;
+            if (view instanceof SettingRow || view.isSelected()) return view;
+        }
+        return null;
+    }
+
+    /**
+     * Between the two sides: into the open group, and back to it - never to whichever group is level with the row.
+     * Up and Down stay on their side: past a page's last row the nearest focusable is a group, which would open.
+     */
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        int code = event.getKeyCode();
+        if (event.getAction() == KeyEvent.ACTION_DOWN
+                && (code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT)) {
+            boolean rtl = getResources().getBoolean(R.bool.rtl_menu_bar);
+            boolean inwards = (code == KeyEvent.KEYCODE_DPAD_RIGHT) != rtl;
+            View focus = getWindow().getCurrentFocus();
+            ViewGroup nav = findViewById(R.id.settingsNav);
+            if (focus != null && focus.getParent() == nav) {
+                if (inwards) return enterSection();
+            } else if (focus != null && !inwards) {
+                View next = focus.focusSearch(rtl ? View.FOCUS_RIGHT : View.FOCUS_LEFT);
+                if (next == null || next == focus || next.getParent() == nav) return findViewById(NAV[section]).requestFocus();
+            }
+        }
+        if (super.dispatchKeyEvent(event)) return true;
+        return event.getAction() == KeyEvent.ACTION_DOWN
+                && (code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN)
+                && leavesPage(code == KeyEvent.KEYCODE_DPAD_UP ? View.FOCUS_UP : View.FOCUS_DOWN);
+    }
+
+    private boolean leavesPage(int direction) {
+        View focus = getWindow().getCurrentFocus();
+        ViewGroup nav = findViewById(R.id.settingsNav);
+        if (focus == null || focus.getParent() == nav) return false;
+        View next = focus.focusSearch(direction);
+        return next != null && next.getParent() == nav;
+    }
+
+    /** A string like "Animations: %1$s" as the row's name alone: the value has its own place at the row's end. */
+    private String label(int res) {
+        return getString(res, "").replaceAll("[\\s:\uFF1A\u00A0]+$", "");
+    }
+
+    /** The picture Home shows, small, behind the preview. Read off the main thread. */
+    private void previewWallpaper(Config config) {
+        File shown = config.wallpapers.isEmpty() ? null : config.wallpapers.get(0);
+        if (shown == null) {
+            preview.wallpaper(null);
+            return;
+        }
+        new Thread(() -> {
+            Bitmap small = OwnPictures.small(shown, 640);
+            runOnUiThread(() -> preview.wallpaper(small));
+        }, "settings-preview").start();
+    }
+
+    private void openIdle() {
+        int now = Config.load(this).homeIdleClockMinutes;
+        String[] names = new String[IDLE_MINUTES.length];
+        int checked = -1;
+        for (int i = 0; i < names.length; i++) {
+            names[i] = idleLabel(IDLE_MINUTES[i]);
+            if (IDLE_MINUTES[i] == now) checked = i;
+        }
+        new Panel(this)
+                .setTitle(R.string.saver_after)
+                .setMessage(R.string.saver_after_note)
+                .setSingleChoiceItems(names, checked, (dialog, which) -> {
+                    dialog.dismiss();
+                    choices.edit().putInt(Config.IDLE_MINUTES_KEY, IDLE_MINUTES[which]).apply();
+                    changed();
+                    refresh();
+                })
+                .show();
+    }
+
+    private String idleLabel(int minutes) {
+        return minutes == 0 ? getString(R.string.saver_never) : getString(R.string.saver_minutes, minutes);
+    }
+
+    /** What stands behind the screensaver's clock: Home's picture, the glow, black, or one picture. */
+    private void openSaverPicture() {
+        List<File> images = OwnPictures.all(Config.dir(this));
+        String[] fixed = {ClockScene.HOME, ClockScene.GLOW, ClockScene.BLACK};
+        String[] names = new String[fixed.length + images.size()];
+        names[0] = getString(R.string.saver_picture_home);
+        names[1] = getString(R.string.saver_picture_glow);
+        names[2] = getString(R.string.saver_picture_black);
+        String now = saverPicture();
+        int checked = -1;
+        for (int i = 0; i < names.length; i++) {
+            if (i >= fixed.length) names[i] = OwnPictures.label(images.get(i - fixed.length).getName());
+            if (now.equals(i < fixed.length ? fixed[i] : images.get(i - fixed.length).getName())) checked = i;
+        }
+        Panel panel = new Panel(this)
+                .setTitle(R.string.saver_picture)
+                .setSingleChoiceItems(names, checked, (dialog, which) -> {
+                    dialog.dismiss();
+                    choices.edit().putString(ClockScene.PICTURE_KEY,
+                            which < fixed.length ? fixed[which] : images.get(which - fixed.length).getName()).apply();
+                    refresh();
+                });
+        for (int i = 0; i < images.size(); i++) panel.picture(fixed.length + i, images.get(i));
+        offerOwnPicture(panel, ClockScene.PICTURE_KEY).show();
+    }
+
+    /** The background in force, the theme's own when nothing was picked. */
+    private String saverPicture() {
+        String pick = choices.getString(ClockScene.PICTURE_KEY, "");
+        if (!pick.isEmpty()) return pick;
+        Config config = Config.load(this);
+        return config.clockWallpaper ? ClockScene.HOME : config.clockGlow ? ClockScene.GLOW : ClockScene.BLACK;
+    }
+
+    private String saverPictureLabel() {
+        String pick = saverPicture();
+        switch (pick) {
+            case ClockScene.HOME: return getString(R.string.saver_picture_home);
+            case ClockScene.GLOW: return getString(R.string.saver_picture_glow);
+            case ClockScene.BLACK: return getString(R.string.saver_picture_black);
+            default: return OwnPictures.label(pick);
+        }
+    }
+
+    /** Adds the way to a picture of one's own, on a TV that has something to pick it with, and to take one out. */
+    private Panel offerOwnPicture(Panel panel, String key) {
+        File dir = Config.dir(this);
+        if (!OwnPictures.own(dir).isEmpty()) {
+            panel.setNegativeButton(R.string.picture_remove, (dialog, which) -> openRemovePicture());
+        }
+        Intent chooser = OwnPictures.chooser(this);
+        if (chooser == null) return panel;
+        return panel.setPositiveButton(R.string.picture_add, (dialog, which) -> {
+            if (OwnPictures.full(dir)) {
+                say(getString(R.string.picture_full, WallpaperRotation.MOST));
+                return;
+            }
+            pictureFor = key;
+            try {
+                startActivityForResult(chooser, PICK_PICTURE);
+            } catch (ActivityNotFoundException | SecurityException e) {
+                Toast.makeText(this, R.string.not_available, Toast.LENGTH_LONG).show();
+            }
+        });
+    }
+
+    private void openRemovePicture() {
+        List<File> own = OwnPictures.own(Config.dir(this));
+        String[] names = new String[own.size()];
+        for (int i = 0; i < names.length; i++) names[i] = OwnPictures.label(own.get(i).getName());
+        Panel panel = new Panel(this)
+                .setTitle(R.string.picture_remove)
+                .setItems(names, (dialog, which) -> confirmRemovePicture(own.get(which)))
+                .setNegativeButton(android.R.string.cancel, null);
+        for (int i = 0; i < names.length; i++) panel.picture(i, own.get(i));
+        panel.show();
+    }
+
+    private void confirmRemovePicture(File picture) {
+        new Panel(this)
+                .setTitle(OwnPictures.label(picture.getName()))
+                .setMessage(R.string.picture_remove_note)
+                .setPositiveButton(R.string.picture_remove_confirm, (dialog, which) -> removePicture(picture))
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    /** Takes the picture off the TV, and off Home and the screensaver where it was the one chosen. */
+    private void removePicture(File picture) {
+        if (!picture.delete() && picture.exists()) {
+            say(getString(R.string.picture_remove_failed));
+            return;
+        }
+        SharedPreferences.Editor edit = choices.edit();
+        for (String key : new String[]{Config.WALLPAPER_CHOICE_KEY, ClockScene.PICTURE_KEY}) {
+            if (picture.getName().equals(choices.getString(key, null))) edit.remove(key);
+        }
+        edit.apply();
+        changed();
+        Toast.makeText(this, R.string.picture_removed, Toast.LENGTH_SHORT).show();
+        previewWallpaper(Config.load(this));
+        refresh();
+    }
+
+    @Override
+    protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request != PICK_PICTURE || result != RESULT_OK || data == null || data.getData() == null || pictureFor == null) return;
+        String key = pictureFor;
+        android.net.Uri picked = data.getData();
+        File dir = Config.dir(this);
+        new Thread(() -> {
+            File added = null;
+            try {
+                added = OwnPictures.add(getApplicationContext(), dir, picked);
+            } catch (IOException unreadable) {
+                // Said below: the person picked it, so they hear that it did not work.
+            }
+            File kept = added;
+            runOnUiThread(() -> {
+                if (kept == null) {
+                    if (!isFinishing() && !isDestroyed()) say(getString(R.string.picture_failed));
+                    return;
+                }
+                choices.edit().putString(key, kept.getName()).apply();
+                changed();
+                Toast.makeText(this, R.string.picture_added, Toast.LENGTH_SHORT).show();
+                previewWallpaper(Config.load(this));
+                refresh();
+            });
+        }, "own-picture").start();
     }
 
     /** On: offers to turn it off. Off: asks for the hostname, filled in from the Polaris when it has one. */
@@ -233,8 +537,8 @@ public final class LauncherSettingsActivity extends Activity {
         }
         String ours = dns.ours();
         if (ours != null) {
-            new AlertDialog.Builder(this)
-                    .setTitle(getString(R.string.dns_row, getString(R.string.dns_state_on, ours)))
+            new Panel(this)
+                    .setTitle(label(R.string.dns_row))
                     .setMessage(R.string.dns_intro)
                     .setPositiveButton(R.string.dns_turn_off, (dialog, which) -> runDns(null))
                     .setNegativeButton(android.R.string.cancel, null)
@@ -247,8 +551,8 @@ public final class LauncherSettingsActivity extends Activity {
         field.setHint(R.string.dns_hostname_hint);
         field.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         String intro = getString(R.string.dns_intro) + "\n\n" + getString(R.string.dns_type_hostname);
-        AlertDialog ask = new AlertDialog.Builder(this)
-                .setTitle(getString(R.string.dns_row, getString(R.string.off)))
+        Panel ask = new Panel(this)
+                .setTitle(label(R.string.dns_row))
                 .setMessage(intro)
                 .setView(field)
                 .setPositiveButton(R.string.dns_turn_on, (dialog, which) -> runDns(field.getText().toString()))
@@ -275,7 +579,7 @@ public final class LauncherSettingsActivity extends Activity {
     /** Turns it on with {@code typed}, or off when null, and says what happened. */
     private void runDns(String typed) {
         String host = typed == null ? null : PrivateDns.normalize(typed);
-        AlertDialog waiting = host == null ? null : new AlertDialog.Builder(this)
+        Panel waiting = host == null ? null : new Panel(this)
                 .setMessage(getString(R.string.dns_checking, host))
                 .setCancelable(false)
                 .show();
@@ -304,7 +608,7 @@ public final class LauncherSettingsActivity extends Activity {
     }
 
     private void say(String message) {
-        new AlertDialog.Builder(this).setMessage(message).setPositiveButton(android.R.string.ok, null).show();
+        new Panel(this).setMessage(message).setPositiveButton(android.R.string.ok, null).show();
     }
 
     private void reverseRow(TextView[] views) {
@@ -315,18 +619,17 @@ public final class LauncherSettingsActivity extends Activity {
 
     private void showWallpaperPicker() {
         File dir = Config.dir(this);
-        List<File> images = new java.util.ArrayList<>(WallpaperRotation.images(
-                dir == null ? null : new File(dir, "wallpapers")));
+        List<File> images = OwnPictures.all(dir);
         // A theme with a single wallpaper.jpg offers that picture too (Config maps the choice back to it).
         File single = dir == null ? null : new File(dir, Config.WALLPAPER_NAME);
         if (single != null && single.isFile()) images.add(0, single);
         String[] labels = new String[images.size() + 1];
-        for (int i = 0; i < images.size(); i++) labels[i] = images.get(i).getName();
+        for (int i = 0; i < images.size(); i++) labels[i] = OwnPictures.label(images.get(i).getName());
         labels[images.size()] = getString(R.string.wallpaper_none);
         String current = choices.getString(Config.WALLPAPER_CHOICE_KEY, null);
         int checked = "none".equals(current) ? images.size()
                 : indexOf(images, current);
-        new AlertDialog.Builder(this)
+        Panel panel = new Panel(this)
                 .setTitle(R.string.wallpaper_label)
                 .setSingleChoiceItems(labels, checked, (dialog, which) -> {
                     dialog.dismiss();
@@ -338,15 +641,17 @@ public final class LauncherSettingsActivity extends Activity {
                     }
                     changed();
                     Toast.makeText(this, R.string.wallpaper_applied, Toast.LENGTH_SHORT).show();
+                    previewWallpaper(Config.load(this));
                     refresh();
                 })
                 .setNeutralButton(R.string.wallpaper_theme_default, (dialog, which) -> {
                     choices.edit().remove(Config.WALLPAPER_CHOICE_KEY).apply();
                     changed();
+                    previewWallpaper(Config.load(this));
                     refresh();
-                })
-                .setNegativeButton(android.R.string.cancel, null)
-                .show();
+                });
+        for (int i = 0; i < images.size(); i++) panel.picture(i, images.get(i));
+        offerOwnPicture(panel, Config.WALLPAPER_CHOICE_KEY).show();
     }
 
     /** Off, then every app with a TV entry point by name. Saved at once; it is read on the next boot. */
@@ -370,7 +675,7 @@ public final class LauncherSettingsActivity extends Activity {
             labels[i + 1] = apps.get(i)[0];
             if (apps.get(i)[1].equals(current)) checked = i + 1;
         }
-        new AlertDialog.Builder(this)
+        new Panel(this)
                 .setTitle(R.string.open_on_start_label)
                 .setSingleChoiceItems(labels, checked, (dialog, which) -> {
                     dialog.dismiss();
@@ -435,28 +740,43 @@ public final class LauncherSettingsActivity extends Activity {
         for (int i = 0; i < clockChoices.length; i++) {
             clockChoices[i].setSelected(CLOCK_FORMATS[i].equals(clockFormat));
         }
-        animationsChoice.setText(getString(R.string.animations_state,
-                getString(animations ? R.string.on : R.string.off)));
-        advancedChoice.setText(getString(R.string.advanced_effects_state,
-                getString(advancedEffects ? R.string.on : R.string.off)));
+        String clock = android.text.format.DateFormat.format("12".equals(clockFormat)
+                || "system".equals(clockFormat) && !android.text.format.DateFormat.is24HourFormat(this) ? "h:mm" : "HH:mm",
+                new java.util.Date()).toString();
+        preview.show(columns, rowsBelowDock, dockOpacity, clock);
+        animationsChoice.name(label(R.string.animations_state), null);
+        animationsChoice.on(animations);
+        advancedChoice.name(label(R.string.advanced_effects_state), getString(R.string.advanced_effects_warning));
+        advancedChoice.on(advancedEffects);
         advancedChoice.setEnabled(animations);
         advancedChoice.setAlpha(animations ? 1f : 0.5f);
         String wallpaperCurrent = choices.getString(Config.WALLPAPER_CHOICE_KEY, null);
-        wallpaperChoice.setText(getString(R.string.wallpaper_state,
-                "none".equals(wallpaperCurrent) ? getString(R.string.wallpaper_none)
-                        : wallpaperCurrent != null ? wallpaperCurrent
-                        : getString(R.string.wallpaper_theme_default)));
-        openOnStartChoice.setText(getString(R.string.open_on_start_state, openOnStartLabel()));
-        followThemeChoice.setSelected(!hasOnTvChoices());
-        languageChoice.setText(getString(R.string.language_row, followsAccount()
-                ? accountLanguageLabel() : languageLabel(Config.load(this).locale)));
+        wallpaperChoice.name(label(R.string.wallpaper_state), null);
+        wallpaperChoice.value("none".equals(wallpaperCurrent) ? getString(R.string.wallpaper_none)
+                : wallpaperCurrent != null ? OwnPictures.label(wallpaperCurrent)
+                : getString(R.string.wallpaper_theme_default));
+        seasonChoice.name(getString(R.string.season_row), getString(R.string.season_note));
+        seasonChoice.on(choices.getBoolean(Season.KEY, true));
+        weatherChoice.name(getString(R.string.weather_row), getString(R.string.weather_note));
+        weatherChoice.on(choices.getBoolean(Weather.KEY, true));
+        idleChoice.name(getString(R.string.saver_after), getString(R.string.saver_after_note));
+        idleChoice.value(idleLabel(Config.load(this).homeIdleClockMinutes));
+        saverPictureChoice.value(saverPictureLabel());
+        openOnStartChoice.name(label(R.string.open_on_start_state), null);
+        openOnStartChoice.value(openOnStartLabel());
+        followThemeChoice.name(getString(R.string.follow_theme), getString(R.string.follow_theme_hint));
+        followThemeChoice.setEnabled(hasOnTvChoices());
+        followThemeChoice.setAlpha(hasOnTvChoices() ? 1f : 0.5f);
+        languageChoice.name(label(R.string.language_row), null);
+        languageChoice.value(followsAccount()
+                ? accountLanguageLabel() : languageLabel(Config.load(this).locale));
         String dnsHost = PrivateDnsSwitch.of(this).ours();
-        dnsChoice.setText(getString(R.string.dns_row,
-                dnsHost == null ? getString(R.string.off) : getString(R.string.dns_state_on, dnsHost)));
+        dnsChoice.name(label(R.string.dns_row), dnsHost);
+        dnsChoice.on(dnsHost != null);
         String newest = SelfUpdateRun.newest(this);
-        updatesChoice.setText(newest != null && SelfUpdate.compare(newest, BuildConfig.VERSION_NAME) > 0
-                ? getString(R.string.update_row_available, BuildConfig.VERSION_NAME, newest)
-                : getString(R.string.update_row, BuildConfig.VERSION_NAME));
+        updatesChoice.name(label(R.string.update_row), null);
+        updatesChoice.value(newest != null && SelfUpdate.compare(newest, BuildConfig.VERSION_NAME) > 0
+                ? BuildConfig.VERSION_NAME + " -> " + newest : BuildConfig.VERSION_NAME);
     }
 
     /** Installed and newest, with Update now once the newest is known to be newer. */
@@ -465,13 +785,13 @@ public final class LauncherSettingsActivity extends Activity {
             say(getString(R.string.update_not_connected, BuildConfig.VERSION_NAME));
             return;
         }
-        AlertDialog shown = new AlertDialog.Builder(this)
+        Panel shown = new Panel(this)
                 .setTitle(R.string.update_title)
                 .setMessage(updatesText(getString(R.string.update_checking)))
                 .setPositiveButton(R.string.update_now, null)
                 .setNegativeButton(android.R.string.cancel, null)
                 .show();
-        android.widget.Button now = shown.getButton(AlertDialog.BUTTON_POSITIVE);
+        TextView now = shown.getButton(android.content.DialogInterface.BUTTON_POSITIVE);
         now.setEnabled(false);
         SelfUpdateRun.check(this, result -> {
             if (isFinishing() || isDestroyed() || !shown.isShowing()) return;
@@ -520,8 +840,8 @@ public final class LauncherSettingsActivity extends Activity {
 
     /** The languages the launcher is translated into, as tags; "" first for the TV's own. */
     static final String[] LANGUAGES = {"", "en", "es", "es-419", "ca", "ast", "pt", "pt-PT", "fr", "it", "de",
-            "nl", "da", "sv", "nb", "fi", "pl", "cs", "uk", "ru", "sr-Latn", "tr", "ar", "he", "bn", "th", "vi",
-            "id", "uz", "ko", "zh-CN", "zh-TW"};
+            "nl", "da", "sv", "nb", "fi", "pl", "cs", "sk", "hu", "el", "uk", "ru", "sr-Latn", "tr", "ar", "he", "bn", "th", "vi",
+            "id", "uz", "ja", "ko", "zh-CN", "zh-TW"};
 
     /** A language as its own speakers write it ("Español"), or "Same as the TV" for "". */
     private String languageLabel(String tag) {
@@ -543,8 +863,8 @@ public final class LauncherSettingsActivity extends Activity {
 
     private void refreshProfilesRow() {
         int count = Profiles.load(this).size();
-        profilesChoice.setText(count < 2 ? getString(R.string.profiles_row)
-                : getString(R.string.profiles_row_count, count));
+        profilesChoice.name(getString(R.string.profiles_row), null);
+        profilesChoice.value(count < 2 ? null : String.valueOf(count));
     }
 
     /** The profiles on this TV, then Add profile while there is room. */
@@ -559,7 +879,7 @@ public final class LauncherSettingsActivity extends Activity {
         }
         boolean room = Profiles.canAdd(roster);
         if (room) names.add(getString(R.string.profile_add));
-        new AlertDialog.Builder(this)
+        new Panel(this)
                 .setTitle(R.string.profile_manage)
                 .setItems(names.toArray(new String[0]), (dialog, which) -> {
                     if (which < roster.size()) openProfile(roster.get(which));
@@ -631,7 +951,7 @@ public final class LauncherSettingsActivity extends Activity {
         // Deleting a profile with a PIN asks for it too (PinPad.check goes straight on without one), and a kids
         // profile asks for a parent PIN.
         actions.add(() -> unlock(profile, () -> deleteProfile(profile)));
-        new AlertDialog.Builder(this)
+        new Panel(this)
                 .setTitle(ProfilePicker.displayName(this, profile))
                 .setItems(labels.toArray(new String[0]), (dialog, which) -> actions.get(which).run())
                 .setNegativeButton(android.R.string.cancel, null)
@@ -654,7 +974,7 @@ public final class LauncherSettingsActivity extends Activity {
             field.setText(profile.name);
             field.setSelection(field.length());
         }
-        new AlertDialog.Builder(this)
+        new Panel(this)
                 .setTitle(R.string.profile_name_title)
                 .setView(field)
                 .setPositiveButton(android.R.string.ok, (dialog, which) -> {
@@ -682,7 +1002,7 @@ public final class LauncherSettingsActivity extends Activity {
             names[i] = getString(AVATAR_NAMES[i]);
             if (profile != null && Profiles.AVATARS[i].equals(profile.avatar)) checked = i;
         }
-        new AlertDialog.Builder(this)
+        new Panel(this)
                 .setTitle(R.string.profile_avatar_title)
                 .setSingleChoiceItems(names, profile == null ? -1 : checked, (dialog, which) -> {
                     dialog.dismiss();
@@ -715,7 +1035,7 @@ public final class LauncherSettingsActivity extends Activity {
             say(getString(R.string.profile_delete_last));
             return;
         }
-        new AlertDialog.Builder(this)
+        new Panel(this)
                 .setMessage(getString(R.string.profile_delete_confirm, ProfilePicker.displayName(this, profile)))
                 .setPositiveButton(R.string.profile_delete, (dialog, which) -> {
                     List<Profiles.Profile> left = Profiles.remove(Profiles.load(this), profile.id);
@@ -745,7 +1065,7 @@ public final class LauncherSettingsActivity extends Activity {
 
     /** A new profile: a standard one, or a kids one (which then asks for a parent PIN and its apps). */
     private void askKind(String id) {
-        new AlertDialog.Builder(this)
+        new Panel(this)
                 .setTitle(R.string.kids_kind_title)
                 .setItems(new String[]{getString(R.string.kids_kind_standard), getString(R.string.kids_kind_kids)},
                         (dialog, which) -> {
@@ -789,7 +1109,7 @@ public final class LauncherSettingsActivity extends Activity {
         List<Profiles.Profile> adults = new ArrayList<>();
         for (Profiles.Profile p : after) if (!p.kids) adults.add(p);
         if (adults.isEmpty()) {
-            new AlertDialog.Builder(this)
+            new Panel(this)
                     .setMessage(R.string.kids_needs_adult)
                     .setPositiveButton(R.string.profile_add, (d, w) -> askProfileName(null))
                     .setNegativeButton(android.R.string.cancel, (d, w) -> openProfiles())
@@ -803,13 +1123,13 @@ public final class LauncherSettingsActivity extends Activity {
             }
             String[] names = new String[adults.size()];
             for (int i = 0; i < names.length; i++) names[i] = ProfilePicker.displayName(this, adults.get(i));
-            new AlertDialog.Builder(this)
+            new Panel(this)
                     .setTitle(R.string.kids_parent_pick_set)
                     .setItems(names, (d, which) -> PinPad.create(this, adults.get(which), () -> makeKids(kid.id)))
                     .setNegativeButton(android.R.string.cancel, null)
                     .show();
         };
-        new AlertDialog.Builder(this)
+        new Panel(this)
                 .setMessage(getString(R.string.kids_needs_parent_pin, ProfilePicker.displayName(this, kid)))
                 .setPositiveButton(R.string.profile_pin_set, (d, w) -> pick.run())
                 .setNegativeButton(android.R.string.cancel, (d, w) -> openProfiles())
@@ -846,7 +1166,7 @@ public final class LauncherSettingsActivity extends Activity {
             return;
         }
         String name = ProfilePicker.displayName(this, profile);
-        new AlertDialog.Builder(this)
+        new Panel(this)
                 .setTitle(getString(R.string.kids_apps_title, name))
                 .setMultiChoiceItems(names, checked, (dialog, which, on) -> checked[which] = on)
                 .setPositiveButton(R.string.kids_apps_save, (dialog, which) -> {
@@ -861,7 +1181,7 @@ public final class LauncherSettingsActivity extends Activity {
                     refreshProfilesRow();
                     int shown = 0;
                     for (boolean on : checked) if (on) shown++;
-                    new AlertDialog.Builder(this)
+                    new Panel(this)
                             .setMessage(getString(R.string.kids_apps_saved, shown, name))
                             .setPositiveButton(android.R.string.ok, (d, w) -> openProfiles())
                             .setOnCancelListener(d -> openProfiles())
@@ -890,7 +1210,7 @@ public final class LauncherSettingsActivity extends Activity {
             if (LANGUAGES[i].equalsIgnoreCase(current == null ? "" : current.trim())) checked = i;
         }
         final int was = checked;
-        new AlertDialog.Builder(this)
+        new Panel(this)
                 .setTitle(R.string.language_title)
                 .setSingleChoiceItems(names, checked, (dialog, which) -> {
                     dialog.dismiss();
@@ -904,11 +1224,14 @@ public final class LauncherSettingsActivity extends Activity {
                 .show();
     }
 
+    /** What Follow theme clears: the choices a theme has a say in. */
+    private static final String[] ON_TV_CHOICES = {"columns", Config.ROWS_BELOW_DOCK_KEY, "animations", "advanced_effects",
+            Config.WALLPAPER_CHOICE_KEY, Config.DOCK_OPACITY_KEY, Config.CLOCK_FORMAT_KEY, OpenOnStart.KEY,
+            Config.IDLE_MINUTES_KEY, ClockScene.PICTURE_KEY};
+
     private boolean hasOnTvChoices() {
-        return choices.contains("columns") || choices.contains(Config.ROWS_BELOW_DOCK_KEY)
-                || choices.contains("animations") || choices.contains("advanced_effects")
-                || choices.contains(Config.WALLPAPER_CHOICE_KEY) || choices.contains(Config.DOCK_OPACITY_KEY)
-                || choices.contains(Config.CLOCK_FORMAT_KEY) || choices.contains(OpenOnStart.KEY);
+        for (String key : ON_TV_CHOICES) if (choices.contains(key)) return true;
+        return false;
     }
 
     private void open(Intent intent) {

@@ -29,6 +29,7 @@ import {
     CardBody,
     Input,
     Select,
+    TimeZoneSelect,
     Switch,
     isDirty,
     DateInput,
@@ -194,11 +195,10 @@ export function MinecraftSchedule({
                     <>
                         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                             <Field label={t("schedule.timeZone")}>
-                                <Select
+                                <TimeZoneSelect
                                     value={schedule.timezone}
                                     onValueChange={(timezone) => update({ timezone })}
                                     aria-label={t("schedule.theZoneTheTimesAre")}
-                                    options={timezoneOptions(schedule.timezone, t)}
                                 />
                             </Field>
                             <Field label={t("schedule.theRestOfTheTime")}>
@@ -504,30 +504,6 @@ function WindowRow({
             </div>
         </div>
     );
-}
-
-/**
- * The zones to offer.
- *
- * The browser's own first, because it is the one the person reading this is in
- * and the times they are about to type are in their head in it. UTC is there for
- * anybody coordinating across places, and whatever the server was already set to
- * so a saved schedule never silently reads as something else.
- */
-function timezoneOptions(
-    current: string,
-    t: GameText<"minecraft">
-): { value: string; label: string }[] {
-    const here = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
-    const supported =
-        typeof Intl.supportedValuesOf === "function"
-            ? Intl.supportedValuesOf("timeZone")
-            : [...new Set([here, current, "UTC"])];
-    const preferred = [...new Set([here, current, "UTC"])];
-    return [...preferred, ...supported.filter((zone) => !preferred.includes(zone))].map((zone) => ({
-        value: zone,
-        label: zone === here ? t("schedule.yourZone", { zone }) : zone
-    }));
 }
 
 /**

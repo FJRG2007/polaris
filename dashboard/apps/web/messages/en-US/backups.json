@@ -25,7 +25,8 @@
             "plan": "Plan",
             "lastCopy": "Last copy",
             "next": "Next",
-            "size": "Size"
+            "lastSize": "Copy size",
+            "size": "Total kept"
         },
         "noMatch": "Nothing matches that.",
         "empty": "Nothing is being backed up yet. Add a resource to start.",

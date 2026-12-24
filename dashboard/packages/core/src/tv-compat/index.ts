@@ -22,6 +22,7 @@ import type {
 export * from "./schema.js";
 export * from "./rules.js";
 export * from "./search.js";
+export * from "./own.js";
 
 export const TV_MODELS = models as readonly TvModel[];
 export const TV_QUIRK_SOURCES = quirks as readonly TvQuirk[];

@@ -87,13 +87,14 @@ describe("who is offered them", () => {
 describe("the Router app's rail", () => {
     const visible = (APP_SECTIONS.router ?? []).filter((section) => !section.hidden);
 
-    it("lists the Linux machine, the network equipment, the clients and the sites as its screens", () => {
+    it("lists the overview, the network equipment, the clients, the sites and the Linux machine as its screens", () => {
         expect(visible.map((section) => section.href)).toEqual([
             "/router",
             "/router/equipment",
             "/router/wifi",
             "/router/clients",
-            "/router/sites"
+            "/router/sites",
+            "/router/linux"
         ]);
         expect(visible.every((section) => section.adminOnly)).toBe(true);
     });
@@ -103,5 +104,7 @@ describe("the Router app's rail", () => {
         expect(isSectionActive("/router/equipment", "/router", all)).toBe(false);
         expect(isSectionActive("/router/equipment", "/router/equipment", all)).toBe(true);
         expect(isSectionActive("/router", "/router", all)).toBe(true);
+        expect(isSectionActive("/router/linux", "/router", all)).toBe(false);
+        expect(isSectionActive("/router/linux", "/router/linux", all)).toBe(true);
     });
 });

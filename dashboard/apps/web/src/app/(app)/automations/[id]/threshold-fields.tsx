@@ -177,6 +177,7 @@ export function ThresholdFields({
                         read={thresholdSubjectsAction}
                         scope={{ kind: kindId }}
                         cache="automations:threshold-subjects"
+                        addServer={kindId === "host"}
                         value={subjectGone || !subjectId ? null : subjectId}
                         placeholder={t(kinds === null ? "threshold.loading" : "threshold.pick")}
                         searchPlaceholder={t("threshold.subjectSearch")}

@@ -17,7 +17,7 @@ import { prisma } from "@polaris/db";
 import { visitDay } from "@polaris/core";
 import { rollupAnalyticsDay } from "@/lib/analytics-ingest";
 import { getSetting, setSetting } from "@/lib/setting-store";
-import { countryForIp, ensureGeoDatabase, geoDatabaseReady } from "@/lib/analytics-geoip";
+import { countryOf, ensureGeoDatabase, geoDatabaseReady } from "@/lib/ip-location";
 
 const CURSOR_KEY = "analytics.geoBackfill";
 const DAY_MS = 86_400_000;
@@ -93,7 +93,7 @@ export async function backfillVisitCountries(now = Date.now()): Promise<{ placed
             // One update per country rather than one per visit.
             const byCountry = new Map<string, string[]>();
             for (const row of rows) {
-                const country = countryForIp(row.ip);
+                const country = countryOf(row.ip);
                 if (!country) continue;
                 const ids = byCountry.get(country) ?? [];
                 ids.push(row.id);

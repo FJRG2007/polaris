@@ -355,8 +355,16 @@ async function turnMcp(userId: string, turnId: string): Promise<{ url: string; t
  *  offered the call's tools as OpenAI-compatible `tools`; the model only asks
  *  for a call and the SDK runs it, as for any model, and a server that takes
  *  no tools answers as text. `local: null` is a local pick whose id could not
- *  be read: never Claude. */
-export function subscriptionLanguageModel(userId: string, model: string, local?: localModels.LocalModelRef | null): Model {
+ *  be read: never Claude. `account` is the stored sign-in the turn spends
+ *  (one Claude account of the person): the default one runs where a bare turn
+ *  does (the computer while online), any other on the server with that row's
+ *  token, since a computer's runner has only its own sign-in (`route.ts`). */
+export function subscriptionLanguageModel(
+    userId: string,
+    model: string,
+    local?: localModels.LocalModelRef | null,
+    account?: string
+): Model {
     const server = local ? { server: localModels.localServerName(local.server) } : null;
     async function doStream(options: CallOptions): Promise<Awaited<ReturnType<Model["doStream"]>>> {
         const facts = local === undefined ? null : local ? await localModels.localModelFacts(userId, local) : null;
@@ -372,7 +380,7 @@ export function subscriptionLanguageModel(userId: string, model: string, local?:
             ? { kind: "computer", runnerId: local.runnerId }
             : read.resume && holdsServerTurn(read.resume.turnId)
               ? { kind: "server" }
-              : await subscriptionRouteFor(userId);
+              : await subscriptionRouteFor(userId, undefined, account);
         if (route.kind === "none") throw new SubscriptionTurnError("offline");
         const onServer = route.kind === "server";
         const tools = local ? localToolsOf(options.tools) : undefined;
@@ -387,6 +395,7 @@ export function subscriptionLanguageModel(userId: string, model: string, local?:
                   effort: null,
                   mcp: read.resume ? null : await turnMcp(userId, turnId),
                   signal: options.abortSignal,
+                  ...(account ? { account } : {}),
                   ...(read.resume ? { resume: { answers: read.resume.answers } } : {})
               })
             : runSubscriptionTurn({

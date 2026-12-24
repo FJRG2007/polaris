@@ -57,6 +57,19 @@ export function accountState(account: DeviceAccountView): AccountState {
         : "unreachable";
 }
 
+/**
+ * Why a connection that answers brought nothing in, where its make says
+ * (`connections.<id>.empty`): a sign-in that works and lists no devices is
+ * otherwise a row reading "Working, 0 devices" with no way forward. Only once a
+ * sync has run, so a connection still on its first read says nothing yet.
+ */
+export function emptyReason(account: DeviceAccountView, t: PlacesTranslator): string {
+    if (accountState(account) !== "ok" || account.deviceCount > 0 || !account.lastSyncedAt)
+        return "";
+    const key = `connections.${account.connection}.empty`;
+    return t.has(key) ? t(key as PlacesKey) : "";
+}
+
 const STATE_WORDS: Record<AccountState, PlacesKey> = {
     ok: "devicesView.statusOk",
     unauthorized: "devicesView.statusUnauthorized",
@@ -324,7 +337,7 @@ function AccountRow({
                 : ""
             : account.statusNote
               ? placesRefusalText(t, account.statusNote)
-              : "";
+              : emptyReason(account, t);
     const stateWords = t(STATE_WORDS[state]);
     const devices = t("devicesView.deviceCount", { count: account.deviceCount });
     return (
@@ -459,7 +472,10 @@ function AccountMenu({
                 <DropdownMenuItem onSelect={onToggle}>
                     {shown ? t("devicesView.showAllDevices") : t("devicesView.showDevices")}
                 </DropdownMenuItem>
-                {canManage && account.status === "unauthorized" && (
+                {/* Always offered: a sign-in can need changing while the account
+                    still reads as merely unreachable (a session the service
+                    ended, a password changed elsewhere). */}
+                {canManage && account.status !== "replaced" && (
                     <DropdownMenuItem onSelect={() => onReconnect(account)}>
                         {t("devicesView.reconnect")}
                     </DropdownMenuItem>
