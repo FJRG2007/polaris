@@ -1034,6 +1034,7 @@
         "nothingKeptYetTheStar": "Aún no has guardado nada. La estrella en la esquina de cualquier imagen la trae aquí - en un mensaje o en los GIF de al lado.",
         "searchingForGifsAndStickers": "La búsqueda de GIF y stickers está desactivada aquí. Un administrador puede activarla.",
         "trending": "Tendencias",
+        "featured": "Destacados",
         "nothingCameBackForThat": "No ha salido nada.",
         "sendAPictureOrGif": "Enviar imagen o GIF por su dirección",
         "send": "Enviar",
@@ -2367,6 +2368,14 @@
         "graphicsSaid": "La tarjeta gráfica no pudo crear el fondo: {said}",
         "tooSlow": "Tardó demasiado en iniciarse.",
         "silent": "No se inició y no dijo por qué."
+    },
+    "yearRecapCard": {
+        "label": "Mi Polaris {year}",
+        "shared": "{name} ha compartido su Polaris {year}",
+        "youShared": "Has compartido tu Polaris {year}",
+        "forwarded": "Un resumen de Polaris {year}",
+        "see": "Ver tu {year}",
+        "unavailable": "Tu resumen de {year} no está disponible."
     },
     "inviteCard": {
         "youWereInvited": "Te han invitado a unirte a un servidor",

@@ -166,9 +166,11 @@ async function ssdpLocations(targets: readonly string[], windowMs: number): Prom
     return found;
 }
 
+type TargetNetwork = { cidr: string; name: string | null } | null;
+
 async function discoverNow(): Promise<TvUnit[]> {
     const nets = await networks();
-    const targetMap = new Map<string, { cidr: string; name: string | null } | null>();
+    const targetMap = new Map<string, TargetNetwork>();
     for (const net of nets) {
         for (const target of sweepTargets(net.address, net.cidr)) {
             if (isPrivateIp(target) && !targetMap.has(target)) {
@@ -176,6 +178,11 @@ async function discoverNow(): Promise<TvUnit[]> {
             }
         }
     }
+    return scan(targetMap);
+}
+
+/** Ask these addresses, and whatever answers a multicast search, what they are. */
+async function scan(targetMap: ReadonlyMap<string, TargetNetwork>): Promise<TvUnit[]> {
     const targets = [...targetMap.keys()];
     const units = new Map<string, Unit>();
     const unit = (address: string): Unit => {
@@ -264,6 +271,16 @@ export async function discoverUnits(fresh = false): Promise<TvUnit[]> {
             inflight = null;
         });
     return inflight;
+}
+
+/** What one address answers as right now, never from the minute-old scan: how a
+ *  TV that was just woken is waited for without sweeping every network. */
+export async function discoverAt(address: string): Promise<TvUnit | null> {
+    if (!isPrivateIp(address)) return null;
+    const found = (await scan(new Map([[address, null]]))).find((unit) => unit.address === address);
+    // The list is read from the cache next: it should not still call it asleep.
+    if (found && cache) cache.units = [...cache.units.filter((unit) => unit.address !== address), found];
+    return found ?? null;
 }
 
 /** One address, as a unit, for a device the reader typed rather than found. */

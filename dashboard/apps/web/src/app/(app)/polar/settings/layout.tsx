@@ -32,23 +32,20 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function PolarSettingsLayout({ children }: { children: ReactNode }) {
     const user = await requireUser();
-    const [access, computers, codeReview] = await Promise.all([
+    const [access, computers] = await Promise.all([
         polarAccessFor(user.id),
-        sessionCan(user, "agents.manage"),
-        sessionCan(user, "agents.read")
+        sessionCan(user, "agents.manage")
     ]);
-    if (!access.use && !codeReview) redirect(await homePathForUser(user));
+    if (!access.use) redirect(await homePathForUser(user));
     const connectorsListed = access.connectors && !user.viewingAs;
     const sections = POLAR_SETTINGS_SECTIONS.filter(
         (id) =>
-            (access.use || id === "code-review") &&
             (connectorsListed || id !== "connectors") &&
-            (access.servers || computers || id !== "local-models") &&
-            (codeReview || id !== "code-review")
+            (access.servers || computers || id !== "local-models")
     );
     return (
         <div className={cn(PAGE_BLEED, "flex")}>
-            <SettingsWithSidebar sections={sections} chat={access.use}>
+            <SettingsWithSidebar sections={sections}>
                 <SectionFromHash ids={sections} />
                 {/* A page holding a wide table (`data-wide`) takes the whole width. */}
                 <div className="mx-auto flex w-full min-w-0 max-w-3xl flex-col gap-6 has-[[data-wide]]:max-w-none">

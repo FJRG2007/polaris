@@ -13,17 +13,17 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 
 const mocks = vi.hoisted(() => ({ fix: vi.fn(), resume: vi.fn(), security: vi.fn() }));
 vi.mock("next/navigation", () => ({
-    usePathname: () => "/polar/settings/code-review",
+    usePathname: () => "/polar/code-review/repositories",
     useRouter: () => ({ push: () => undefined, refresh: () => undefined })
 }));
-vi.mock("@/app/(app)/polar/settings/code-review/health-actions", () => ({
+vi.mock("@/app/(app)/polar/code-review/health-actions", () => ({
     fixWebhookAddressAction: mocks.fix,
     resumeReviewRunsAction: mocks.resume,
     setSecurityAnalysisAction: mocks.security
 }));
 
-import { SecurityCard } from "@/app/(app)/polar/settings/code-review/security-card";
-import { CodeReviewHealth } from "@/app/(app)/polar/settings/code-review/health-notice";
+import { SecurityCard } from "@/app/(app)/polar/code-review/security-card";
+import { CodeReviewHealth } from "@/app/(app)/polar/code-review/health-notice";
 
 // What jsdom does not implement and the pickers call on the way open.
 Object.assign(Element.prototype, {

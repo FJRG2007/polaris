@@ -73,6 +73,7 @@ import {
 } from "@/lib/polar/shared";
 import { zenBaseUrl, zenFreeModels, zenProviderOption } from "@/lib/polar/zen-free";
 import { zenLastStep } from "@/lib/polar/zen-stand-in";
+import { prisma } from "@polaris/db";
 import { hydrateCooldowns, persistCooldown } from "@/lib/polar/cooldown-store";
 import {
     autoRoute,
@@ -1138,7 +1139,7 @@ export async function resolvePolarModel(
     const needs = options.ask?.needs ?? NO_NEEDS;
     if (!fitsNeeds(option, needs)) return needsRefusal(needs, [option]);
     const held = onComputer(wanted)
-        ? [{ ...SUBSCRIPTION_CREDENTIAL, provider: wanted }]
+        ? [await computerCredential(wanted)]
         : await polarCredentialsFor(
               userId,
               choice.provider,
@@ -1166,6 +1167,17 @@ export async function resolvePolarModel(
         entries.push(
             entryOf(userId, subscription, [SUBSCRIPTION_CREDENTIAL], catalogue, options.reasoning)
         );
+    }
+    // The same model on the person's other ChatGPT accounts, as a provider's
+    // other keys are walked: one account at its limit does not end a run.
+    if (options.planAccounts && isChatgptPlanProvider(wanted)) {
+        for (const other of catalogue) {
+            if (other.provider === wanted || !isChatgptPlanProvider(other.provider)) continue;
+            const same = other.models.find((model) => model.model === choice.model);
+            if (!same || !fitsNeeds(same, needs)) continue;
+            const credential = await computerCredential(other.provider);
+            entries.push(entryOf(userId, same, [credential], catalogue, options.reasoning));
+        }
     }
     // An exact pick is the model used and no other: nothing stands in for it
     // where the reader would not see that something did (BUG-0309).
@@ -1245,6 +1257,8 @@ export interface ResolveOptions {
      *  reader which model answered, such as a Polar Code session; a refusal
      *  then ends the call with the picked model's own reason. */
     exact?: boolean;
+    /** Also walk the same model on the person's other ChatGPT accounts. */
+    planAccounts?: boolean;
     /** What the caller knows of the call: its conversation, its task type,
      *  what it needs of a model (`router/profile-route.ts`). */
     ask?: RouteAsk;
@@ -1253,12 +1267,33 @@ export interface ResolveOptions {
     fusion?: import("@/lib/polar/quality/fusion-resolve").FusionOptions;
 }
 
+/**
+ * The stand-in credential for a model no key pays for. A ChatGPT plan account
+ * is named by its sign-in row, so a limit it hits is written there, the router
+ * passes it over until the reset, and its usage says which account paid.
+ */
+async function computerCredential(provider: string): Promise<ChatCredential> {
+    const plain = { ...SUBSCRIPTION_CREDENTIAL, provider };
+    const keyId = planAccountOf(provider);
+    if (!keyId) return plain;
+    try {
+        const row = await prisma.userModelKey.findUnique({
+            where: { id: keyId },
+            select: { coolingUntil: true, coolingReason: true }
+        });
+        return { ...plain, keyId, coolingUntil: row?.coolingUntil, coolingReason: row?.coolingReason };
+    } catch (error) {
+        console.error("polar: could not read a plan account's state", error);
+        return { ...plain, keyId };
+    }
+}
+
 /** The keys of each provider for one call, read once per provider. */
 function credentialCache(userId: string, access: PolarAccess) {
     const read = new Map<string, Promise<ChatCredential[]>>();
     return (provider: string): Promise<ChatCredential[]> => {
         if (onComputer(provider))
-            return Promise.resolve([{ ...SUBSCRIPTION_CREDENTIAL, provider }]);
+            return computerCredential(provider).then((credential) => [credential]);
         if (!read.has(provider)) {
             read.set(provider, polarCredentialsFor(userId, provider, null, access));
         }

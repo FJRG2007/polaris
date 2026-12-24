@@ -2465,6 +2465,7 @@ export function PolarChat({
             }}
             hide={hide}
             newLabel={chatMode ? undefined : t("code.newTask")}
+            codeReview={code.access !== null && code.access !== "none"}
             code={
                 !listsCodeSessions(code.mode, code.access)
                     ? null

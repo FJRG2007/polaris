@@ -1923,13 +1923,12 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             hidden: true,
             keywords: ["memory", "tools", "mcp", "connectors", "web search", "polar"]
         },
-        // Which repositories Polar reviews on its own (the old addresses under
-        // Automations redirect).
+        // Polar's code review section: pull requests, repositories, the
+        // reviewer's settings and usage.
         {
             label: "Code review", // i18n-ignore
-            href: "/polar/settings/code-review",
+            href: "/polar/code-review",
             needs: "agents.read",
-            standalone: true,
             icon: FolderGit2,
             hidden: true,
             keywords: [
@@ -1945,7 +1944,7 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
         // Code review's own pages, reached from its tabs and from search.
         {
             label: "Agent runs", // i18n-ignore
-            href: "/polar/settings/code-review/runs",
+            href: "/polar/code-review/runs",
             needs: "agents.read",
             standalone: true,
             icon: History,
@@ -1954,7 +1953,7 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
         },
         {
             label: "Orchestration", // i18n-ignore
-            href: "/polar/settings/code-review/orchestration",
+            href: "/polar/code-review/orchestration",
             needs: "agents.read",
             standalone: true,
             icon: Network,
@@ -1963,7 +1962,7 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
         },
         {
             label: "Review settings", // i18n-ignore
-            href: "/polar/settings/code-review/defaults",
+            href: "/polar/code-review/defaults",
             needs: "agents.read",
             standalone: true,
             icon: SlidersHorizontal,
@@ -1980,7 +1979,7 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
         },
         {
             label: "Set up", // i18n-ignore
-            href: "/polar/settings/code-review/setup",
+            href: "/polar/code-review/setup",
             needs: "agents.read",
             standalone: true,
             icon: BookOpen,

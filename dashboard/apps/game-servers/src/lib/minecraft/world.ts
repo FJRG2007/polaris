@@ -590,6 +590,22 @@ export function parseFreeSpace(output: string): number | null {
     return null;
 }
 
+/** How full the filesystem in `df -Pk` output is, 0 to 100, or null when it
+ *  cannot be told. Out of used and available, which is what `df` itself shows:
+ *  the reserved blocks are room nobody can write to. */
+export function parseDiskUse(output: string): number | null {
+    for (const line of output.split("\n").reverse()) {
+        const fields = line.trim().split(/\s+/);
+        if (fields.length < 5) continue;
+        const used = Number.parseInt(fields[2] as string, 10);
+        const available = Number.parseInt(fields[3] as string, 10);
+        if (!Number.isFinite(used) || !Number.isFinite(available) || used + available <= 0)
+            continue;
+        return Math.round((used / (used + available)) * 100);
+    }
+    return null;
+}
+
 /** Lines of a `ls -1A` listing, without the blanks. */
 export function parseListing(output: string): string[] {
     return output

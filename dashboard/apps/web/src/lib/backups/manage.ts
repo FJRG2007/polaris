@@ -29,6 +29,23 @@ import { encryptCredentials } from "@polaris/storage";
 import { DEFAULT_LOCAL_DESTINATION, type ResourceKind } from "./kinds";
 import { isSourceLocal, openDestination, type DestinationRow } from "./destination";
 import { SourceUnavailableError, stageDir } from "./sources/types";
+import { parseProgress, viewProgress, type JobProgressView } from "./progress";
+
+/** A job's report of itself, or null for one that never made any. */
+function progressOf(job: {
+    progress: string | null;
+    status: string;
+    startedAt: Date;
+}): JobProgressView | null {
+    const progress = parseProgress(job.progress);
+    return progress
+        ? viewProgress(
+              progress,
+              { status: job.status, startedAt: job.startedAt.getTime() },
+              Date.now()
+          )
+        : null;
+}
 import {
     encodePointCursor,
     targetSelector,
@@ -256,6 +273,7 @@ export async function getResourceDetail(
         startedAt: string;
         finishedAt: string | null;
         error: string | null;
+        progress: JobProgressView | null;
     }[];
 } | null> {
     const row = await prisma.protectedResource.findFirst({
@@ -303,7 +321,8 @@ export async function getResourceDetail(
             status: true,
             startedAt: true,
             finishedAt: true,
-            error: true
+            error: true,
+            progress: true
         }
     });
 
@@ -332,7 +351,8 @@ export async function getResourceDetail(
             status: job.status,
             startedAt: job.startedAt.toISOString(),
             finishedAt: job.finishedAt?.toISOString() ?? null,
-            error: job.error
+            error: job.error,
+            progress: progressOf(job)
         }))
     };
 }
@@ -1162,6 +1182,7 @@ export async function listActivity(ownerId: string, limit = 100) {
             finishedAt: true,
             bytes: true,
             error: true,
+            progress: true,
             resourceId: true
         }
     });
@@ -1188,6 +1209,7 @@ export async function listActivity(ownerId: string, limit = 100) {
         finishedAt: job.finishedAt?.toISOString() ?? null,
         bytes: Number(job.bytes),
         error: job.error,
+        progress: progressOf(job),
         resourceId: job.resourceId,
         resourceName: job.resourceId ? (names.get(job.resourceId) ?? null) : null
     }));

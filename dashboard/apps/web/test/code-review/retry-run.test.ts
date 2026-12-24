@@ -15,7 +15,7 @@ vi.mock("@/lib/i18n/request", () => ({ getTranslations: async () => (key: string
 vi.mock("@polaris/db", () => ({ prisma: { agentRun: { findFirst: mocks.findFirst } } }));
 vi.mock("@/lib/agents/agent-dispatch", () => ({ dispatchRun: mocks.dispatchRun }));
 
-import { retryRunAction } from "@/app/(app)/polar/settings/code-review/agent-actions";
+import { retryRunAction } from "@/app/(app)/polar/code-review/agent-actions";
 
 const ID = "0190c6a0-0000-7000-8000-000000000001";
 const repo = { id: "repo-1", enabled: true };

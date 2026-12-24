@@ -106,6 +106,10 @@ export default async function DownloadsPage() {
             webApp={<InstallAppOffer />}
             tv={
                 <TvOffer
+                    // Not awaited: the dialog lists them once they are read.
+                    own={import("@/lib/app-extensions/registry")
+                        .then(({ appTelevisions }) => appTelevisions(user))
+                        .catch(() => [])}
                     // Not awaited: the card draws now and learns whether there is
                     // anything to install when GitHub answers.
                     released={tvDownload(repo).then(tvInstallable)}

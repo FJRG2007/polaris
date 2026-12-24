@@ -38,7 +38,11 @@ function matchesValue(actual: unknown, condition: unknown): boolean {
         if ("equals" in c && comparable(c.equals) !== a) return false;
         if ("in" in c && !(c.in as unknown[]).map(comparable).includes(a)) return false;
         if ("notIn" in c && (c.notIn as unknown[]).map(comparable).includes(a)) return false;
-        if ("not" in c && comparable(c.not) === a) return false;
+        if ("not" in c) {
+            const inner = c.not;
+            const nested = inner !== null && typeof inner === "object" && !(inner instanceof Date);
+            if (nested ? matchesValue(actual, inner) : comparable(inner) === a) return false;
+        }
         if ("lt" in c && !(a < (comparable(c.lt) as never))) return false;
         if ("lte" in c && !(a <= (comparable(c.lte) as never))) return false;
         if ("gt" in c && !(a > (comparable(c.gt) as never))) return false;
@@ -53,7 +57,7 @@ function matchesValue(actual: unknown, condition: unknown): boolean {
 
 function matches(row: Row, where: Where | undefined): boolean {
     if (!where) return true;
-    return Object.entries(where).every(([key, condition]) => {
+    return Object.entries(unique(where)).every(([key, condition]) => {
         if (key === "AND") return (condition as Where[]).every((part) => matches(row, part));
         if (key === "OR") return (condition as Where[]).some((part) => matches(row, part));
         if (key === "NOT") return !matches(row, condition as Where);
@@ -81,7 +85,21 @@ const RELATIONS: Record<string, Record<string, { table: string; key: string }>> 
     account: { user: { table: "user", key: "userId" } }
 };
 
-export function fakePrisma(seed: Partial<Record<string, Row[]>> = {}): FakePrisma {
+/** A compound unique key (`{ a_b: { a, b } }`) as the plain filter it stands for. */
+function unique(where: Where): Where {
+    const out: Where = {};
+    for (const [key, value] of Object.entries(where)) {
+        if (key.includes("_") && value && typeof value === "object" && !(value instanceof Date))
+            Object.assign(out, value);
+        else out[key] = value;
+    }
+    return out;
+}
+
+export function fakePrisma(
+    seed: Partial<Record<string, Row[]>> = {},
+    options: { readonly lazyTables?: boolean } = {}
+): FakePrisma {
     const fake: FakePrisma = {
         tables: {
             user: [],
@@ -216,10 +234,42 @@ export function fakePrisma(seed: Partial<Record<string, Row[]>> = {}): FakePrism
                 (candidate) => !matches(candidate, where)
             );
             return { count: before - fake.tables[table]!.length };
+        },
+        upsert: async ({
+            where,
+            create,
+            update,
+            select
+        }: {
+            where: Where;
+            create: Row;
+            update: Row;
+            select?: Record<string, unknown>;
+        }) => {
+            guard();
+            const row = fake.tables[table]!.find((candidate) => matches(candidate, unique(where)));
+            if (row) {
+                Object.assign(row, update);
+                return project(table, row, select);
+            }
+            const created = { ...unique(where), ...create };
+            fake.tables[table]!.push(created);
+            return project(table, created, select);
         }
     });
     for (const table of Object.keys(fake.tables)) fake.client[table] = delegate(table);
-    fake.client.$transaction = async (work: (client: unknown) => Promise<unknown>) =>
-        work(fake.client);
+    fake.client.$transaction = async (work: unknown) =>
+        Array.isArray(work) ? Promise.all(work) : (work as (client: unknown) => unknown)(fake.client);
+    if (options.lazyTables) {
+        // Any other model the code under test touches starts as an empty table.
+        fake.client = new Proxy(fake.client, {
+            get(target, key) {
+                if (typeof key !== "string" || key.startsWith("$") || key in target)
+                    return target[key as string];
+                fake.tables[key] ??= [];
+                return (target[key] = delegate(key));
+            }
+        });
+    }
     return fake;
 }

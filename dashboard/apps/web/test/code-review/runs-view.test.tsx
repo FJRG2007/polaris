@@ -19,20 +19,20 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock("next/navigation", () => ({
     useRouter: () => ({ refresh: () => {}, push: mocks.push }),
-    usePathname: () => "/polar/settings/code-review/runs"
+    usePathname: () => "/polar/code-review/runs"
 }));
 vi.mock("@/components/polar/polar-state", () => ({ usePolarAllowed: () => true }));
-vi.mock("@/app/(app)/polar/settings/code-review/agent-polls", () => ({
+vi.mock("@/app/(app)/polar/code-review/agent-polls", () => ({
     reviewRuns: mocks.reviewRuns
 }));
-vi.mock("@/app/(app)/polar/settings/code-review/agent-actions", () => ({
+vi.mock("@/app/(app)/polar/code-review/agent-actions", () => ({
     cancelRunAction: vi.fn(),
     retryRunAction: mocks.retry,
     setAgentPauseAction: vi.fn(),
     startRunAction: vi.fn()
 }));
 
-import { RunsView } from "@/app/(app)/polar/settings/code-review/runs/runs-view";
+import { RunsView } from "@/app/(app)/polar/code-review/runs/runs-view";
 
 const run = (id: string, over: Partial<ReviewRun> = {}): ReviewRun => ({
     id,
@@ -148,7 +148,7 @@ describe("the runs", () => {
         expect(await screen.findByText("The whole provider message")).toBeTruthy();
         expect(mocks.reviewRuns).toHaveBeenCalledWith(expect.objectContaining({ runId: "f" }));
         expect(screen.getByText("Show every run").getAttribute("href")).toBe(
-            "/polar/settings/code-review/runs"
+            "/polar/code-review/runs"
         );
     });
 
@@ -157,7 +157,7 @@ describe("the runs", () => {
         show({ runId: "h" });
         fireEvent.click(await screen.findByLabelText("Retry"));
         await waitFor(() =>
-            expect(mocks.push).toHaveBeenCalledWith("/polar/settings/code-review/runs?run=run-new")
+            expect(mocks.push).toHaveBeenCalledWith("/polar/code-review/runs?run=run-new")
         );
         fireEvent.click(screen.getByLabelText("Retry"));
         expect(mocks.retry).toHaveBeenCalledTimes(1);

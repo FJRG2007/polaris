@@ -111,6 +111,13 @@ export function unwrapRows(answer: Pick<TransportAnswer, "status" | "text">): un
     return Array.isArray(body) ? body : [];
 }
 
+/** A device's MAC as the controller keeps it. */
+function stationMac(mac: string): string {
+    const lower = mac.toLowerCase();
+    if (!/^([0-9a-f]{2}:){5}[0-9a-f]{2}$/.test(lower)) throw new Error("bad mac");
+    return lower;
+}
+
 export class UnifiController {
     private session: Promise<UnifiSession> | null = null;
     private known: UnifiSession | null = null;
@@ -303,6 +310,17 @@ export class UnifiController {
     command(path: string, body: object): Promise<unknown[]> {
         if (!path.startsWith("/api/")) throw new Error("bad path");
         return this.call("POST", path, body);
+    }
+
+    /** Whether a device is joined to this controller's Wi-Fi now (it also lists cabled ones). */
+    async isOnWifi(mac: string): Promise<boolean> {
+        const found = await this.call("GET", this.site(`/stat/sta/${stationMac(mac)}`));
+        return found.some((one) => (one as Loose | null)?.is_wired === false);
+    }
+
+    /** Drops one device from the Wi-Fi, keeps it from joining, or lets it join again. */
+    station(cmd: "kick-sta" | "block-sta" | "unblock-sta", mac: string): Promise<unknown[]> {
+        return this.call("POST", this.site("/cmd/stamgr"), { cmd, mac: stationMac(mac) });
     }
 
     /** Asks the controller to adopt a device it can see waiting. */

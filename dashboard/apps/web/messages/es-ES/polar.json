@@ -3386,6 +3386,8 @@
             "rotated": "{agent} llegó al límite y pasó a otra cuenta",
             "waiting": "{agent} llegó al límite y esperó una cuenta"
         },
+        "tryNow": "Probar ya",
+        "tryNowFailed": "No se pudo probar esta sesión. Recarga la página para ver cómo está.",
         "resets": "Libre",
         "error": "No se pudo cargar el uso de Code. Recarga la página."
     },
@@ -4736,6 +4738,8 @@
         "noModel": "Conecta un <link>proveedor de IA</link> para que Polar tenga un modelo con el que revisar.",
         "readOnly": "Puedes ver estos ajustes, pero no cambiarlos: hace falta permiso para gestionar el agente de revisión de código.",
         "repos": {
+            "on": "Sí",
+            "off": "No",
             "provider": "Servicio",
             "search": "Buscar repositorios",
             "noMatch": "Ningún repositorio coincide con la búsqueda.",
@@ -4771,7 +4775,8 @@
             "adminOnly": "Solo un administrador puede cambiar el webhook de la App.",
             "webhookFailed": "GitHub no aceptó la nueva dirección. Comprueba que la App sigue conectada y vuelve a intentarlo.",
             "noAgent": "Conecta antes un proveedor de IA, para que haya un agente que haga el análisis.",
-            "tooManySchedules": "Este repositorio ya tiene el máximo de horarios que admite."
+            "tooManySchedules": "Este repositorio ya tiene el máximo de horarios que admite.",
+            "noAccess": "Tu cuenta no puede usar Polar."
         },
         "health": {
             "title": "Puede que la revisión de código no te llegue",
@@ -4787,7 +4792,8 @@
             "silentSinceMember": "No llegan eventos de GitHub desde <time></time>. Un administrador puede revisar el webhook de la App.",
             "silentEverMember": "Todavía no ha llegado ningún evento de GitHub. Un administrador puede revisar el webhook de la App.",
             "providerCredit": "Las últimas revisiones fallaron porque {model} no tiene crédito. Añade crédito o elige otro modelo en <link>Proveedores de IA</link>.",
-            "runsFailing": "Las últimas {count} revisiones fallaron. <link>Mira las ejecuciones</link> para ver el motivo."
+            "runsFailing": "Las últimas {count} revisiones fallaron. <link>Mira las ejecuciones</link> para ver el motivo.",
+            "runsFailingBecause": "Las últimas {count} revisiones fallaron. {reason} <link>Ver ejecuciones</link>."
         },
         "security": {
             "title": "Análisis de seguridad",
@@ -4834,6 +4840,78 @@
         "advanced": {
             "title": "Valores y seguridad",
             "body": "Se aplican a todos los repositorios salvo que uno tenga los suyos."
+        },
+        "pages": {
+            "overview": "Resumen",
+            "pulls": "Pull requests",
+            "repositories": "Repositorios",
+            "agent": "Agente",
+            "usage": "Uso",
+            "runs": "Historial",
+            "orchestration": "Orquestación",
+            "defaults": "Por defecto"
+        },
+        "overview": {
+            "repos": "Repositorios revisados",
+            "runs": "Ejecuciones, 30 días",
+            "posted": "Completadas",
+            "failed": "Fallidas",
+            "openPulls": "Ver pull requests abiertas",
+            "noRepos": "Aún no se revisa ningún repositorio. <link>Añade uno</link>."
+        },
+        "agent": {
+            "perRepo": "Las reglas y lo aprendido por el agente van <link>por repositorio</link>."
+        },
+        "usage": {
+            "intro": "Ejecuciones en pull requests en {days} días.",
+            "empty": "Sin actividad aún",
+            "repository": "Repositorio",
+            "runs": "Usos",
+            "posted": "Completadas",
+            "failed": "Fallidas",
+            "tokens": "Tokens"
+        },
+        "pulls": {
+            "repository": "Repositorio",
+            "allRepositories": "Todos los repos",
+            "empty": "Nada que revisar",
+            "noRepos": "Aún no se revisa ningún repositorio",
+            "unreachable": "GitHub no listó: {names}.",
+            "retry": "Reintentar",
+            "more": "Cargar más",
+            "openOnGithub": "Abrir en GitHub",
+            "openRun": "Abrir",
+            "draft": "Borrador",
+            "paused": "En pausa",
+            "pause": "Pausar",
+            "resume": "Reanudar",
+            "reviewNow": "Revisar ya",
+            "reviewAgain": "Repetir",
+            "fullReview": "Revisión total",
+            "resolve": "Resolver hilos",
+            "resolved": "{count, plural, one {# hilo resuelto} other {# hilos resueltos}}",
+            "resolvedSome": "{resolved} de {total} hilos resueltos. Reintenta el resto.",
+            "reviewedLatest": "Revisado en {sha}, al día",
+            "reviewedOlder": "Revisado en {sha}, hay cambios",
+            "states": {
+                "none": "Sin revisar",
+                "queued": "En cola",
+                "running": "En curso",
+                "succeeded": "Completada",
+                "failed": "Fallida",
+                "cancelled": "Cancelada"
+            },
+            "errors": {
+                "notStarted": "No se pudo iniciar la revisión. Inténtalo de nuevo en un momento.",
+                "request": "La solicitud no es válida.",
+                "notConnected": "Este repositorio no se revisa.",
+                "unreachable": "GitHub no respondió. Reintenta.",
+                "closed": "Esta pull request está cerrada.",
+                "fork": "Los forks no se ejecutan, por seguridad.",
+                "running": "Ya hay una ejecución en curso.",
+                "resolve": "GitHub no pudo resolver los hilos.",
+                "failed": "Algo salió mal. Reintenta."
+            }
         }
     }
 }

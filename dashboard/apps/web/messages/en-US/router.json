@@ -385,14 +385,17 @@
             "changed": "That device now reports from a different address than the one you confirmed. Check the list and try again.",
             "clientNoAddress": "This device has no address yet. Wait until it is connected and try again.",
             "clientNoNetwork": "Its address is not in a network with DHCP that Polaris manages. Add the network under Network equipment first.",
-            "clientProtected": "This is the router, an access point or the machine Polaris runs on. Blocking or slowing it would cut the network off.",
+            "clientProtected": "This is the router, an access point or the machine Polaris runs on. Banning or slowing it would cut the network off.",
             "clientAlreadyFixed": "This device already has a fixed address set on the router itself, which Polaris leaves as it is.",
             "clientRefused": "That fixed address is not valid for its network. Check the networks list.",
-            "clientTooMany": "There are too many blocked or limited devices already. Free one first.",
+            "clientTooMany": "There are too many banned or limited devices already. Free one first.",
             "clientSelf": "This is the device you are using. Confirm first to cut it off.",
             "policyMissing": "That policy no longer exists. Reload and try again.",
             "policyTooMany": "There are too many policies already. Delete one first.",
-            "policyName": "Another policy already has that name."
+            "policyName": "Another policy already has that name.",
+            "clientAlreadyOut": "This device is already banned or timed out.",
+            "clientNoClock": "The router's clock could not be read, so nothing would end the time-out. Try again in a moment.",
+            "clientWifiDown": "The Wi-Fi controller did not answer, so the device stays banned. Check that the controller is on and try again."
         },
         "networksHint": "Each network gets its own VLAN, addresses and DHCP on the router, and its Wi-Fi on every access point controller.",
         "networkTitle": "Network",
@@ -987,14 +990,45 @@
                 "devices": "Connected devices",
                 "disconnect": "Disconnect everyone",
                 "changePassword": "Change password",
-                "delete": "Delete network"
+                "delete": "Delete network",
+                "export": "Export"
             },
             "reasons": {
+                "unsaved": "The router does not have it yet",
                 "noPassword": "Retype the password in Edit first",
                 "full": "The router has the most networks it can take",
                 "off": "The network is switched off",
                 "places": "Places uses this network",
                 "busy": "A change is being applied"
+            }
+        },
+        "file": {
+            "menu": "Import and export",
+            "import": "Import",
+            "exportAll": "Export all",
+            "exported": "Saved to a file, without passwords"
+        },
+        "import": {
+            "title": "Import Wi-Fi networks",
+            "body": "Pick a file exported from Polaris. It never holds passwords, so set one for each network.",
+            "choose": "Choose file",
+            "include": "Import {name}",
+            "renamed": "That name is taken here, so it comes in under this one.",
+            "moved": "Its VLAN or subnet is taken here, so it gets free ones and loses its fixed addresses.",
+            "noRoom": "Its VLAN or subnet is taken here and no free one is left, so it cannot come in.",
+            "groupsLost": {
+                "some": "Some of its access point groups were not found here, so it leaves those out.",
+                "all": "Its access point groups were not found here, so every access point will broadcast it."
+            },
+            "hadPortal": "Its guest portal is not in the file. Anyone who joins skips it until you set it up again.",
+            "checking": "Checking access point groups",
+            "groupsUnread": "The Wi-Fi controller did not answer, so it is not known which access points these networks belong on. Try again, or switch off the ones limited to some access points.",
+            "confirm": "{count, plural, =0 {Import} one {Import # network} other {Import # networks}}",
+            "problems": {
+                "notOurs": "This is not a Wi-Fi file exported from Polaris.",
+                "newer": "This file comes from a newer Polaris. Update this one first.",
+                "invalid": "This file has settings that are not valid.",
+                "invalidNamed": "The network {name} in this file has settings that are not valid."
             }
         }
     },
@@ -1056,7 +1090,7 @@
         "noRouterBody": "Add one under Network equipment and its devices appear here.",
         "goEquipment": "Network equipment",
         "limited": "The router would not share every list, so some devices or details may be missing.",
-        "blockedBadge": "Blocked",
+        "blockedBadge": "Banned",
         "limitedBadge": "Limited",
         "actions": {
             "title": "Actions",
@@ -1065,12 +1099,12 @@
             "nameHint": "Kept in Polaris and shown wherever this device appears.",
             "save": "Save",
             "saved": "Saved",
-            "block": "Block device",
-            "unblock": "Unblock device",
-            "blockTitle": "Block this device?",
-            "blockBody": "It will not reach the internet, the router or other networks until you unblock it. Devices on the same switch can still talk to each other.",
-            "blocked": "Device blocked",
-            "unblocked": "Device unblocked",
+            "block": "Ban device",
+            "unblock": "Unban device",
+            "blockTitle": "Ban this device?",
+            "blockBody": "It loses the internet, the router and other networks until you unban it. It also cannot rejoin a Wi-Fi run by your UniFi controller. On a cable or any other Wi-Fi, it can still talk to devices on the same network.",
+            "blocked": "Device banned",
+            "unblocked": "Device unbanned",
             "fixedMake": "Make address fixed",
             "fixedRelease": "Release address",
             "fixedMade": "The address is now fixed",
@@ -1165,11 +1199,17 @@
             "iot": "Smart device",
             "unknown": "Unknown device"
         },
+        "wifiMissed": {
+            "title": "The Wi-Fi controller did not apply it",
+            "banned": "The router has banned the device, but it may still join the Wi-Fi. Once the controller works again, unban it and ban it again.",
+            "unbanned": "The router lets the device through, but the Wi-Fi may still turn it away. Once the controller works again, ban it and unban it again."
+        },
         "self": {
             "title": "This is the device you are using",
-            "blockBody": "Blocking it cuts you off from the network, and Polaris with it if it is reached through this router. Only continue if you can undo it from somewhere else.",
+            "blockBody": "Banning it cuts you off from the network, and Polaris with it if it is reached through this router. Only continue if you can undo it from somewhere else.",
             "restrictBody": "This restriction applies to the device you are using right now. You may lose your connection while it is active.",
-            "confirm": "Apply anyway"
+            "confirm": "Apply anyway",
+            "kickBody": "You will be disconnected for a moment, and Polaris with it if it is reached through this router."
         },
         "access": {
             "title": "Access",
@@ -1190,7 +1230,7 @@
             "scopeHints": {
                 "internet": "No internet. The local network still works.",
                 "destinations": "The addresses below cannot be reached. Everything else works.",
-                "everything": "Nothing is reached through the router, like a block that can follow a schedule."
+                "everything": "Nothing is reached through the router, like a ban that can follow a schedule."
             },
             "destinations": "Addresses to block",
             "destinationsHint": "IPv4 addresses or ranges, up to 8, one per line. Traffic over IPv6 is not matched.",
@@ -1249,11 +1289,51 @@
             "deleteTitle": "Delete {name}?",
             "deleteBody": "{count, plural, one {# device loses} other {# devices lose}} its restriction and speed limit.",
             "deleted": "The policy was deleted"
+        },
+        "kick": {
+            "action": "Kick device",
+            "title": "Kick {name}?",
+            "body": "It is disconnected now and can come back by itself.",
+            "confirm": "Kick device",
+            "offline": "It is not connected",
+            "done": {
+                "wifi": "Kicked from the Wi-Fi. It can rejoin.",
+                "minute": "Cut off for a minute, then it is let back in."
+            }
+        },
+        "timeout": {
+            "action": "Time out",
+            "end": "End time-out",
+            "badge": "Timed out",
+            "until": "Timed out until {when}",
+            "title": "Time out {name}",
+            "body": "It has no internet and reaches no other network until the time is up. The router lets it back in, even with Polaris off.",
+            "length": "For how long",
+            "own": "Other",
+            "unit": "Unit",
+            "bad": "Use a whole number, up to a year.",
+            "confirm": "Time out",
+            "done": "Device timed out",
+            "ended": "Time-out ended",
+            "self": "This is the device you are using. You lose the connection, and maybe Polaris, until the time is up.",
+            "usual": {
+                "1": "1 minute",
+                "5": "5 minutes",
+                "10": "10 minutes",
+                "60": "1 hour",
+                "1440": "1 day",
+                "10080": "1 week"
+            },
+            "units": {
+                "minutes": "Minutes",
+                "hours": "Hours",
+                "days": "Days"
+            }
         }
     },
     "portal": {
         "on": "Captive portal",
-        "onHint": "Guests get a web page first and reach the internet only after they register or enter a code. Polaris holds an address on this network for the page.",
+        "onHint": "Guests get a web page first and reach the internet only after they sign in, register or enter a code. Polaris holds an address on this network for the page.",
         "mode": "Guests can",
         "modes": {
             "register": "Register",
@@ -1262,11 +1342,11 @@
         },
         "modeHints": {
             "register": "Name, email or phone, and accepting the terms.",
-            "voucher": "A code staff hand out, with its own time and data limits.",
+            "voucher": "A code staff hand out, or an account of this Polaris.",
             "both": "Guests choose. Codes let staff set their own limits."
         },
-        "session": "Time online after registering",
-        "sessionHint": "Total online time. When it runs out, the guest registers again.",
+        "session": "Time online after signing in",
+        "sessionHint": "Total online time. When it runs out, the guest signs in or registers again.",
         "units": {
             "m": "{n} min",
             "h": "{n} h",
@@ -1339,9 +1419,11 @@
             "accounts": "Only accounts of this Polaris"
         },
         "accessHints": {
-            "anyone": "Guests give a name and an email or phone.",
-            "accounts": "Guests sign in with their account email and password, and a code when their account asks for one. Passkeys do not work on the portal page."
+            "anyone": "Guests give a name and email or phone, or sign in with their account.",
+            "accounts": "Registering takes an account of this Polaris. Access codes still work. A device already signed in gets back on unasked."
         },
+        "signInAt": "Accounts sign in at https://{host}. It must open from this Wi-Fi.",
+        "signInOff": "Account sign-in is off: Polaris has no public domain. Add one in Admin > Domains.",
         "sessionNoEnd": "No end: whoever registers stays online until you remove them.",
         "custom": {
             "option": "Custom length",

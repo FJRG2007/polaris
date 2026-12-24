@@ -289,7 +289,7 @@ const EXACT: ReadonlyMap<string, PlacesKey> = new Map<string, PlacesKey>([
     ["MSmartHome refused that email or password.", "refusals.mideaCloudPassword"],
     ["MSmartHome ended the sign-in. Sign in again.", "refusals.mideaCloudEnded"],
     [
-        "MSmartHome locked the account for about five minutes after too many tries. Try again then.",
+        "MSmartHome locked the account for about five minutes after too many tries. Polaris waits that out before it signs in again.",
         "refusals.mideaCloudLocked"
     ],
     [

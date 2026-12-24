@@ -194,24 +194,35 @@ export const portalSubmitSchema = z.discriminatedUnion("action", [
         contact: contactSchema,
         accept: z.string().optional(),
         ...extras
-    }),
-    refSchema.extend({
-        action: z.literal("account"),
-        email: accountEmailSchema,
-        password: accountPasswordSchema,
-        accept: z.string().optional(),
-        ...extras
-    }),
-    refSchema.extend({
-        action: z.literal("account-code"),
-        /** What the first step handed back, proving the password was right. */
-        challenge: z.string().min(1).max(400),
-        code: secondFactorSchema,
-        accept: z.string().optional(),
-        ...extras
     })
 ]);
 export type PortalSubmit = z.infer<typeof portalSubmitSchema>;
+
+/**
+ * What the HTTPS sign-in page posts. The network and the device come from its
+ * signed ticket, never from the form.
+ */
+const ticket = z.string().min(1).max(3000);
+export const accountSubmitSchema = z.discriminatedUnion("action", [
+    z.object({
+        action: z.literal("account"),
+        ticket,
+        email: accountEmailSchema,
+        password: accountPasswordSchema,
+        accept: z.string().optional()
+    }),
+    z.object({
+        action: z.literal("account-code"),
+        ticket,
+        /** What the first step handed back, proving the password was right. */
+        challenge: z.string().min(1).max(400),
+        code: secondFactorSchema,
+        accept: z.string().optional()
+    }),
+    /** A visitor already signed in to Polaris in this browser, accepting the terms. */
+    z.object({ action: z.literal("session"), ticket, accept: z.string().optional() })
+]);
+export type AccountSubmit = z.infer<typeof accountSubmitSchema>;
 
 /* -------------------------------------------------------------- vouchers */
 

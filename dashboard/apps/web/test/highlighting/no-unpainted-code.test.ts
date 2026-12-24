@@ -25,7 +25,7 @@ const PLAIN_PRE: Record<string, string> = {
     "apps/hospitality/src/screens/ticket-templates-panel.tsx":
         "a printed ticket's preview, fixed-width receipt text",
     "apps/translate/src/screens/website-mode.tsx": "a translated web page's own <pre> content",
-    "apps/web/src/app/(app)/polar/settings/code-review/runs/run-row.tsx":
+    "apps/web/src/app/(app)/polar/code-review/runs/run-row.tsx":
         "a failed gate step's log",
     "apps/web/src/app/(app)/apps/databases/workbench.tsx": "a stored value that is not JSON",
     "apps/web/src/app/(app)/apps/deploy/cron-panel.tsx": "a cron run's output",

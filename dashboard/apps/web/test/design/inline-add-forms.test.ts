@@ -53,7 +53,7 @@ const KNOWN: Record<string, { count: number; why: string }> = {
         count: 1,
         why: "inside the variable groups dialog: New group swaps the form in for the list, one modal at a time"
     },
-    "web/src/app/(app)/polar/settings/code-review/repo-schedules-section.tsx": {
+    "web/src/app/(app)/polar/code-review/repo-schedules-section.tsx": {
         count: 1,
         why: "inside the repository dialog: the form swaps in for the list, one modal at a time"
     },

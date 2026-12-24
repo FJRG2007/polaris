@@ -21,13 +21,16 @@
 import { availableParallelism } from "node:os";
 import { appBaseUrl } from "@/lib/domain-service";
 import { HostdPorts } from "@/lib/deploy/ports-hostd";
+import * as scoping from "@/lib/github-installation-scope";
 import { markRunStarted } from "@/lib/agents/agent-run-service";
 import {
     START_TIMEOUT_MINUTES,
     START_TIMEOUT_MS,
     withDeadline
 } from "@/lib/agents/session-start-deadline";
-import { cloneAuthHeader, githubAppInstallationToken } from "@/lib/github-service";
+import { cloneAuthHeader } from "@/lib/github-service";
+import { repositoryToken } from "@/lib/agents/repository-token";
+import { linkedReadToken, linkedRepositories, runRepository } from "@/lib/agents/run-token";
 
 /**
  * The image a run happens in.
@@ -65,6 +68,7 @@ export interface StartServerRunInput {
     runId: string;
     /** Handed to the container once, through the environment. */
     runToken: string;
+    repoId: string;
     repoFullName: string;
     prompt: string;
 }
@@ -93,13 +97,15 @@ export async function startServerRun(input: StartServerRunInput): Promise<void> 
 }
 
 async function bringUp(input: StartServerRunInput, signal: AbortSignal): Promise<void> {
-    const owner = input.repoFullName.split("/")[0] ?? "";
-    const token = await githubAppInstallationToken(owner);
-    if (!token) {
-        throw new Error(
-            `Polaris has no GitHub App installation for ${owner}, so it cannot check the repository out.`
-        );
-    }
+    const repo = await runRepository(input.repoId);
+    if (!repo) throw new Error("The run could not be started");
+    const token = await repositoryToken(input.repoFullName, scoping.runPermissions(repo.push));
+    const readToken = await linkedRepositories(repo)
+        .then((linked) => linkedReadToken(input.repoFullName, linked))
+        .catch((error) => {
+            console.error(`[agent-run] linked repositories of ${input.repoFullName}:`, error);
+            return null;
+        });
 
     const apiUrl = (await appBaseUrl()).replace(/\/+$/, "");
     const name = containerNameFor(input.runId);
@@ -120,6 +126,10 @@ async function bringUp(input: StartServerRunInput, signal: AbortSignal): Promise
                 env: {
                     POLARIS_API_URL: apiUrl,
                     POLARIS_RUN_ID: input.runId,
+                    // The pull request's status comment is written from here
+                    // (`run-status-comment`), so the run does not post a failure
+                    // comment of its own beside it.
+                    POLARIS_STATUS_COMMENT: "1",
                     // The runtime reads its inputs the way a GitHub Action does, so
                     // one entrypoint serves all three executions. The prompt carries
                     // a pull request's body, line breaks and all, and the host daemon
@@ -137,7 +147,8 @@ async function bringUp(input: StartServerRunInput, signal: AbortSignal): Promise
                     GITHUB_REPOSITORY: input.repoFullName,
                     // The runtime's git tooling reads this for pushes; it is the
                     // same installation token the clone uses.
-                    GH_TOKEN: token
+                    GH_TOKEN: token,
+                    ...(readToken ? { POLARIS_LINKED_READ_TOKEN: readToken } : {})
                 },
                 ports: [],
                 volumes: [],

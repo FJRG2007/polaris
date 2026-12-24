@@ -66,6 +66,8 @@ export interface AgentRepoView {
     error: string | null;
     automationCount: number;
     lastRunAt: Date | null;
+    /** The newest run's outcome, which outranks `error`. */
+    latestRun?: { state: string; error: string | null; failureKind: string | null } | null;
 }
 
 /** `org` is the open workspace's shelf (`lib/polar/shelf.ts`); left out, every
@@ -87,7 +89,11 @@ async function readAgentRepos(
         include: {
             pool: { select: { name: true } },
             _count: { select: { automations: true } },
-            runs: { orderBy: { createdAt: "desc" }, take: 1, select: { createdAt: true } }
+            runs: {
+                orderBy: { createdAt: "desc" },
+                take: 1,
+                select: { createdAt: true, state: true, error: true, failureKind: true }
+            }
         }
     });
     return rows.map((row) => ({
@@ -116,7 +122,14 @@ async function readAgentRepos(
         workflowInstalledAt: row.workflowInstalledAt,
         error: row.error,
         automationCount: row._count.automations,
-        lastRunAt: row.runs[0]?.createdAt ?? null
+        lastRunAt: row.runs[0]?.createdAt ?? null,
+        latestRun: row.runs[0]
+            ? {
+                  state: row.runs[0].state,
+                  error: row.runs[0].error,
+                  failureKind: row.runs[0].failureKind
+              }
+            : null
     }));
 }
 

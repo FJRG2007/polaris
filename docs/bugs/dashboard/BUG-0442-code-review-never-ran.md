@@ -50,6 +50,6 @@ covered by tests with GitHub and the run itself replaced.
 ## If it happens again
 
 Collect whether the repository's own page shows reviews on, and what Polar >
-Settings > Code review > History lists for that pull request. No line at all
+Code review > History lists for that pull request. No line at all
 means the event never arrived or a review setting left it out; a failed line
 says why.

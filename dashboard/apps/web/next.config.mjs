@@ -256,17 +256,17 @@ const nextConfig = {
         // the reason above.
         {
             source: "/automations/code-review",
-            destination: "/polar/settings/code-review",
+            destination: "/polar/code-review",
             permanent: false
         },
         {
             source: "/automations/code-review/settings",
-            destination: "/polar/settings/code-review/defaults",
+            destination: "/polar/code-review/defaults",
             permanent: false
         },
         {
             source: "/automations/code-review/:path*",
-            destination: "/polar/settings/code-review/:path*",
+            destination: "/polar/code-review/:path*",
             permanent: false
         },
         { source: "/overview", destination: "/home", permanent: false },

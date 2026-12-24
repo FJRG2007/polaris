@@ -15,6 +15,8 @@
     <string name="good_afternoon">Dobar dan</string>
     <string name="good_evening">Dobro veče</string>
     <string name="good_night">Laku noć</string>
+    <string name="festival_christmas_greeting">Srećan Božić</string>
+    <string name="festival_new_year_greeting">Srećna Nova godina</string>
     <string name="ethernet">Ethernet</string>
     <string name="offline">Nema mreže</string>
     <string name="not_available">Nije dostupno na ovom televizoru</string>

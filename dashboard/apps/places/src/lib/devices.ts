@@ -16,9 +16,11 @@
  */
 
 import { Prisma, prisma } from "@polaris/db";
+import { createHash } from "node:crypto";
 import * as live from "./device-live";
 import * as kinds from "./device-kinds";
 import { HomeError } from "./home-error";
+import { dropFavoritesOf } from "./favorites";
 import * as rooms from "./rooms";
 import * as labels from "./labels";
 import * as names from "./device-names";
@@ -26,6 +28,7 @@ import * as accounts from "./device-accounts";
 import * as handover from "./device-handover";
 import * as litterAlerts from "./litter-alerts";
 import * as absence from "./device-absence";
+import { accountHolds } from "./account-holds";
 import { DriverError, type DeviceHistoryEntry, type DeviceSnapshot } from "./drivers/contract";
 import { parsePressWord } from "./matter-devices";
 import { host } from "@polaris/app-host";
@@ -63,6 +66,7 @@ const PRESS_FRESH_MS = 5 * 60 * 1000;
 const DEVICE_FIELDS = {
     id: true,
     accountId: true,
+    externalId: true,
     vendor: true,
     kind: true,
     name: true,
@@ -99,6 +103,7 @@ const DEVICE_FIELDS = {
 type DeviceRow = {
     id: string;
     accountId: string | null;
+    externalId?: string;
     vendor: string;
     kind: string;
     name: string;
@@ -228,6 +233,17 @@ function climateOf(row: DeviceRow): kinds.ClimateView | null {
     return settings ? { ...settings, current: kinds.readingNumber(row.value) } : null;
 }
 
+/** The unit a `<unit>#<part>` row belongs to, hashed so the vendor's id stays
+ *  here. */
+function unitKey(row: { accountId: string | null; externalId?: string }): string | null {
+    const hash = row.externalId?.lastIndexOf("#") ?? -1;
+    if (hash <= 0 || !row.accountId) return null;
+    return createHash("sha256")
+        .update(`${row.accountId}:${row.externalId?.slice(0, hash)}`)
+        .digest("hex")
+        .slice(0, 16);
+}
+
 function toView(row: DeviceRow): kinds.DeviceView {
     return {
         id: row.id,
@@ -261,6 +277,7 @@ function toView(row: DeviceRow): kinds.DeviceView {
         profile: profileOf(row),
         reach: kinds.deviceReach(row.reach),
         accountId: row.accountId,
+        unit: unitKey(row),
         gone: row.goneAt ? (row.returnedAt ? "back" : "away") : null,
         readingsOff: row.readingsOff ?? []
     };
@@ -1044,6 +1061,7 @@ async function syncAccount(
             ? await ingestHistory(accountId, await driver.history(credentials, HISTORY_PAGE))
             : [];
         await accounts.markSynced(accountId);
+        accountHolds().delete(accountId);
         await tellAutomations(installedAppId, read, presses);
         return snapshots.length;
     } catch (caught) {
@@ -1054,6 +1072,7 @@ async function syncAccount(
                 view.status === "unreachable"
             )
                 await writeSilentAsOff(installedAppId, accountId);
+            if (caught.retryAt !== null) accountHolds().set(accountId, caught.retryAt);
             await accounts.accountFailed(accountId, caught);
             throw new HomeError(caught.message);
         }
@@ -1184,6 +1203,7 @@ export async function forgetDevice(installedAppId: string, id: string): Promise<
     // The shares are addressed by kind and id rather than by foreign key, so
     // nothing drops them on the device's behalf.
     await dropGrantsFor("place.device", row.id);
+    await dropFavoritesOf("device", row.id);
     await prisma.placeDevice.deleteMany({ where: { id: row.id, goneAt: { not: null } } });
     live.announceDevices(installedAppId, [], [row.id]);
 }

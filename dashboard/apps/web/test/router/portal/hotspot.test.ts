@@ -46,6 +46,17 @@ function plan(portal: object | null = { mode: "both", terms: "House rules" }) {
 const context = { polarisAddress: "192.0.2.10", hasLanList: true };
 
 describe("the Hotspot records", () => {
+    it("adds the sign-in host to the walled garden on 443, only when there is one", () => {
+        const records = portalRecords(TARGET, "vlan20-guest1", "", "polaris.example.com");
+        expect(records.at(-1)).toMatchObject({
+            key: "hs:guest1:signin",
+            fields: { "dst-host": "polaris.example.com", "dst-port": "443", protocol: "tcp" }
+        });
+        expect(portalRecords(TARGET, "vlan20-guest1").map((one) => one.key)).not.toContain(
+            "hs:guest1:signin"
+        );
+    });
+
     it("runs the Hotspot on the network's VLAN interface with the walled garden to Polaris", () => {
         const records = portalRecords(TARGET, "vlan20-guest1");
         expect(records.map((one) => one.menu)).toEqual([

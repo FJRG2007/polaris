@@ -17,6 +17,8 @@ export interface ReviewRun {
     /** The runner pool it ran on, when it ran on one. */
     readonly poolName: string | null;
     readonly state: AgentRunState;
+    /** Set while it waits for a plan limit to reset. */
+    readonly heldUntil?: string | null;
     /** The model's name as the catalog has it. */
     readonly model: string;
     readonly accountName: string | null;

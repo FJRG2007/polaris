@@ -470,7 +470,7 @@ vi.mock("@/app/(app)/telemetry/actions", () => ({
     telemetryOverviewAction: actions.telemetryOverviewAction,
     openIssueAction: actions.openIssueAction
 }));
-vi.mock("@/app/(app)/polar/settings/code-review/agent-actions", () => ({
+vi.mock("@/app/(app)/polar/code-review/agent-actions", () => ({
     adviseRepoAction: actions.adviseRepoAction,
     repoModelChoicesAction: actions.repoModelChoicesAction,
     listReviewRunsAction: actions.listReviewRunsAction
@@ -2483,8 +2483,8 @@ const CASES: Case[] = [
         path: "/api/agents/repo-advice",
         ask: async () =>
             (
-                await actual<typeof import("@/app/(app)/polar/settings/code-review/agent-polls")>(
-                    "@/app/(app)/polar/settings/code-review/agent-polls"
+                await actual<typeof import("@/app/(app)/polar/code-review/agent-polls")>(
+                    "@/app/(app)/polar/code-review/agent-polls"
                 )
             ).repoAdvice({ kind: "sample" }),
         action: "adviseRepoAction",
@@ -2495,8 +2495,8 @@ const CASES: Case[] = [
         path: "/api/agents/repo-models",
         ask: async () =>
             (
-                await actual<typeof import("@/app/(app)/polar/settings/code-review/agent-polls")>(
-                    "@/app/(app)/polar/settings/code-review/agent-polls"
+                await actual<typeof import("@/app/(app)/polar/code-review/agent-polls")>(
+                    "@/app/(app)/polar/code-review/agent-polls"
                 )
             ).repoModels({ kind: "sample" }),
         action: "repoModelChoicesAction",
@@ -2507,8 +2507,8 @@ const CASES: Case[] = [
         path: "/api/code-review/runs",
         ask: async () =>
             (
-                await actual<typeof import("@/app/(app)/polar/settings/code-review/agent-polls")>(
-                    "@/app/(app)/polar/settings/code-review/agent-polls"
+                await actual<typeof import("@/app/(app)/polar/code-review/agent-polls")>(
+                    "@/app/(app)/polar/code-review/agent-polls"
                 )
             ).reviewRuns({ kind: "sample" } as never),
         action: "listReviewRunsAction",

@@ -99,6 +99,7 @@ export async function reviewRunsPage(
             trigger: true,
             execution: true,
             state: true,
+            heldUntil: true,
             model: true,
             accountName: true,
             title: true,
@@ -128,6 +129,7 @@ export async function reviewRunsPage(
             execution: row.execution as AgentExecution,
             poolName: row.execution === "runners" ? (row.repo.pool?.name ?? null) : null,
             state: row.state as AgentRunState,
+            heldUntil: row.state === "queued" ? (row.heldUntil?.toISOString() ?? null) : null,
             model:
                 names[row.model] ??
                 compatModelOf(row.model)?.split("/").slice(1).join("/") ??

@@ -738,19 +738,19 @@ vi.mock("@/app/(app)/telemetry/telemetry-polls", () => ({
     )
 }));
 
-vi.mock("@/app/(app)/polar/settings/code-review/agent-polls", () => ({
+vi.mock("@/app/(app)/polar/code-review/agent-polls", () => ({
     repoAdvice: forward(
-        () => import("@/app/(app)/polar/settings/code-review/agent-actions"),
+        () => import("@/app/(app)/polar/code-review/agent-actions"),
         "adviseRepoAction",
         1
     ),
     repoModels: forward(
-        () => import("@/app/(app)/polar/settings/code-review/agent-actions"),
+        () => import("@/app/(app)/polar/code-review/agent-actions"),
         "repoModelChoicesAction",
         0
     ),
     reviewRuns: forward(
-        () => import("@/app/(app)/polar/settings/code-review/agent-actions"),
+        () => import("@/app/(app)/polar/code-review/agent-actions"),
         "listReviewRunsAction",
         1
     )

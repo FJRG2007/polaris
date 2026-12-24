@@ -2,7 +2,7 @@
 // timer while a run is going (see lib/poll-route).
 import { z } from "zod";
 import { jsonParam, pollRoute } from "@/lib/poll-route";
-import { listReviewRunsAction } from "@/app/(app)/polar/settings/code-review/agent-actions";
+import { listReviewRunsAction } from "@/app/(app)/polar/code-review/agent-actions";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

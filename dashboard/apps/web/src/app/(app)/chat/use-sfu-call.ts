@@ -44,6 +44,7 @@ import * as pressure from "./call-pressure";
 import { setStreamPrefs, streamShape, useStreamPrefs } from "./stream-shape";
 import * as shareHeal from "./call-share-heal";
 import * as sharePause from "./call-share-pause";
+import * as shareReport from "./call-share-report";
 import { volumeFor } from "./call-volumes";
 import { setMicDevice } from "./mic-device";
 import { callDeviceId } from "./call-device";
@@ -115,6 +116,7 @@ import * as cues from "@/lib/call-cues";
 import { useWatchedStreams } from "./call-stream-audio";
 import * as arrivals from "./call-arrivals";
 import * as rosterSync from "./call-roster-sync";
+import { knownMeeting } from "./call-known-roster";
 import { shareSound } from "./call-share-sound";
 import { withCameraDevice } from "./camera-device";
 import { callMuted, setCallMuted } from "./call-muted";
@@ -406,7 +408,10 @@ function sameReport(left: CallAudioReport, right: CallAudioReport): boolean {
  *  at all can be turned into the same shape and read the same way. */
 type CallTicket = Awaited<ReturnType<typeof actions.callTokenAction>>;
 
-export function useSfuCall(meetingId: string | null, options?: { video?: boolean }): CallState {
+export function useSfuCall(
+    meetingId: string | null,
+    options?: { video?: boolean; channelId?: string; viewerId?: string }
+): CallState {
     const t = useTranslations("chat");
     const words = useRef(t);
     words.current = t;
@@ -1035,7 +1040,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
     }, []);
 
     // Reads of the roster overlap - joining alone starts one before the seat is
-    // taken and another once it is - and only the newest may land. An older one
+    // taken and another once it is - and they only land forwards. An older one
     // answered last put back a room with nobody else in it, and the people
     // already in the call stayed off screen until something read it again.
     const rosterReads = useRef(rosterSync.readGate());
@@ -1048,7 +1053,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
         void callRequests
             .readCall(meetingId)
             .then((result) => {
-                if (!rosterReads.current.current(ticket)) return;
+                if (!rosterReads.current.accept(ticket)) return;
                 // No seat. This browser is not in that call - it ended, the seat was
                 // swept, or another device took it over - and the honest thing is to
                 // let go rather than draw a sentence under a bar for a room nobody
@@ -1638,6 +1643,8 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
      */
     const forget = useCallback(() => {
         setMeeting(null);
+        rosterReads.current.reset();
+        rosterSeen.current = [];
         setEnded(false);
         // A moderator's decision is about one seat in one call. The next call's
         // roster says whatever is true there.
@@ -4517,6 +4524,47 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
     }, [meetingId]);
 
     /**
+     * The figures of every shared screen this browser sends or watches, sent to
+     * the server's log while the share is up - see `call-share-report`.
+     */
+    useEffect(() => {
+        if (!meetingId) return;
+        const id = meetingId;
+        const totals = new Map<string, shareReport.ShareTotals>();
+        type Reported = { getRTCStatsReport?: () => Promise<RTCStatsReport | undefined> };
+        async function send(
+            key: string,
+            role: shareReport.ShareReport["role"],
+            track: Reported
+        ): Promise<void> {
+            const stats = await track.getRTCStatsReport?.().catch(() => undefined);
+            if (!stats) return;
+            const next = shareReport.shareReportFrom(
+                id,
+                role,
+                stats.values() as Iterable<shareReport.ShareStatEntry>,
+                totals.get(key),
+                Date.now()
+            );
+            totals.set(key, next.totals);
+            // A report that does not arrive costs its line and nothing else.
+            if (next.report) await callRequests.reportShare(next.report).catch(() => undefined);
+        }
+        const timer = setInterval(() => {
+            const current = room.current;
+            if (!current || current.state !== CONNECTED) return;
+            const own = current.localParticipant.getTrackPublication(SCREEN);
+            if (own?.track) void send(own.trackSid, "sharer", own.track as Reported);
+            for (const person of current.remoteParticipants.values()) {
+                const publication = person.getTrackPublication(SCREEN);
+                if (publication?.track && publication.track.attachedElements.length > 0)
+                    void send(publication.trackSid, "viewer", publication.track as Reported);
+            }
+        }, shareReport.SHARE_REPORT_EVERY_MS);
+        return () => clearInterval(timer);
+    }, [meetingId]);
+
+    /**
      * Somebody else's screen that never arrives, taken again.
      *
      * Every few seconds each shared screen this browser is subscribed to and
@@ -5194,8 +5242,21 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
         rejoin.current?.();
     }, []);
 
+    // Until this call's roster has been read, the people the page was already
+    // drawing in it - in the same render as the reader's own tile. Only what is
+    // handed out: the hook's own bookkeeping waits for the real roster.
+    const channelId = options?.channelId;
+    const viewerId = options?.viewerId;
+    const expected = useMemo(
+        () =>
+            meetingId && channelId && viewerId
+                ? knownMeeting(meetingId, channelId, viewerId)
+                : null,
+        [meetingId, channelId, viewerId]
+    );
+
     return {
-        meeting,
+        meeting: meeting && meeting.id === meetingId ? meeting : (expected ?? meeting),
         participantId,
         lock,
         localStream,

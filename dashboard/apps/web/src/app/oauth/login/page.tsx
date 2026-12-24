@@ -132,7 +132,15 @@ export default async function LoginPage({
     // in for the password, so what is left to answer is the second factor. The
     // challenge screen can send somebody back here deliberately, which drops the
     // challenge first so this does not bounce them straight into it again.
-    if (await pendingTwoFactorUserId()) redirect("/oauth/2fa");
+    const params = await searchParams;
+    // The destination goes with it, or the second factor ends on the dashboard.
+    if (await pendingTwoFactorUserId()) {
+        redirect(
+            typeof params.redirect === "string"
+                ? `/oauth/2fa?redirect=${encodeURIComponent(safeRedirect(params.redirect))}`
+                : "/oauth/2fa"
+        );
+    }
 
     // Already signed in. Asking again is not a safe default, it is a dead end:
     // there is nothing this screen can do that has not been done, and the person
@@ -147,7 +155,6 @@ export default async function LoginPage({
     //
     // Unless they asked to add another account: then this screen is exactly
     // what they came for, and the account they are signed in to stays signed in.
-    const params = await searchParams;
     const adding = params.add === "1";
     const session = await resolveSession().catch(() => null);
     if (session && !adding) {

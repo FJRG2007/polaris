@@ -106,6 +106,7 @@ function commentEvent(body: string, extra: Record<string, unknown> = {}, isPriva
         isPrivate,
         repoFullName: "acme/app",
         review: null,
+        skippedPrs: [],
         automations: []
     });
     return handleAgentWebhook({
@@ -146,6 +147,7 @@ beforeEach(() => {
         isPrivate: true,
         repoFullName: "acme/app",
         review: null,
+        skippedPrs: [],
         automations: [rule("pr.opened"), rule("pr.updated"), rule("pr.review_requested")]
     });
 });
@@ -222,6 +224,7 @@ describe("automatic reviews", () => {
             isPrivate: true,
             repoFullName: "acme/app",
             review: null,
+            skippedPrs: [],
             automations: [rule("pr.merged")]
         });
         expect(await prEvent("closed", { merged: false })).toEqual([]);

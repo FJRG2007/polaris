@@ -16,7 +16,7 @@ import { useVpnRead } from "@/app/(app)/vpn/use-vpn-read";
 import type { VoucherView } from "@/lib/router/portal/service";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { Printer, Plus, RefreshCw, Ticket, Trash2, Users, Wifi, Ban } from "lucide-react";
-import { formatCode, takesRegistration, takesVouchers, voucherBatchSchema, type PortalMode } from "@/lib/router/portal/schema";
+import { formatCode, takesVouchers, voucherBatchSchema, type PortalMode } from "@/lib/router/portal/schema";
 
 type Tab = "vouchers" | "sessions" | "guests";
 type Translate = ReturnType<typeof useTranslations>;
@@ -101,7 +101,8 @@ export function PortalDialog({
     const tabs: Tab[] = [
         ...(takesVouchers({ mode }) ? (["vouchers"] as const) : []),
         "sessions",
-        ...(takesRegistration({ mode }) ? (["guests"] as const) : [])
+        // Every mode has them: an account signs in on a code-only network too.
+        "guests"
     ];
     const [tab, setTab] = useState<Tab>(firstTab && tabs.includes(firstTab) ? firstTab : tabs[0]!);
     const [count, setCount] = useState("10");

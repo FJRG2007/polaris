@@ -10,6 +10,7 @@
  * caller that is about to hand it to the runtime. Only its hash is stored.
  */
 
+import { notedRunLimit } from "@/lib/polar/compat/run-records";
 import { prisma } from "@polaris/db";
 import { coalescer } from "@/lib/coalesce";
 import { generateToken, hashToken } from "@polaris/core/tokens";
@@ -49,6 +50,8 @@ export interface AgentRunView {
     tokensIn: number | null;
     tokensOut: number | null;
     error: string | null;
+    /** The plan-limit reset a queued run waits for. */
+    heldUntil: Date | null;
     /** What the Enigma quality gate reported, in the order it worked through the
      *  steps. Empty until a run reaches its push. */
     gateSteps: GateStepReport[];
@@ -72,6 +75,7 @@ interface RunRow {
     tokensIn: number | null;
     tokensOut: number | null;
     error: string | null;
+    heldUntil: Date | null;
     gateSteps: string | null;
     createdAt: Date;
     repo: { repoFullName: string };
@@ -96,6 +100,7 @@ function toView(row: RunRow): AgentRunView {
         tokensIn: row.tokensIn,
         tokensOut: row.tokensOut,
         error: row.error,
+        heldUntil: row.state === "queued" ? row.heldUntil : null,
         gateSteps: parseGateSteps(row.gateSteps),
         createdAt: row.createdAt
     };
@@ -119,6 +124,8 @@ export interface CreateRunInput {
     mode?: string | null;
     issueNumber?: number | null;
     prNumber?: number | null;
+    /** The pull request's head commit at dispatch, when the caller knows it. */
+    headSha?: string | null;
     startedById?: string | null;
     /** What the agent is being asked to do, kept so a retry on the next model in
      *  the fallback chain asks the same thing. */
@@ -133,7 +140,12 @@ export interface CreateRunInput {
     /** Which try this is on that chain, and the run it followed. */
     attempt?: number;
     parentRunId?: string | null;
+    /** Refuse with `RunOpenError` while this pull request has a run not yet ended. */
+    onePerPull?: boolean;
 }
+
+/** The pull request already has a run queued or running. */
+export class RunOpenError extends Error {}
 
 /**
  * Open a run and mint the token it will authenticate its callbacks with.
@@ -148,7 +160,7 @@ export async function createAgentRun(
     input: CreateRunInput
 ): Promise<{ id: string; token: string } | null> {
     const token = generateToken();
-    const creating = prisma.agentRun.create({
+    const create = {
         data: {
             ...(input.id ? { id: input.id } : {}),
             repoId: input.repoId,
@@ -158,6 +170,7 @@ export async function createAgentRun(
             mode: input.mode ?? null,
             issueNumber: input.issueNumber ?? null,
             prNumber: input.prNumber ?? null,
+            headSha: input.headSha ?? null,
             startedById: input.startedById ?? null,
             prompt: input.prompt ?? null,
             title: input.title?.trim().slice(0, RUN_TITLE_MAX) || null,
@@ -169,13 +182,30 @@ export async function createAgentRun(
             state: "queued"
         },
         select: { id: true }
-    });
+    } as const;
+    const { repoId, prNumber } = input;
+    let row: { id: string };
     try {
-        return { id: (await creating).id, token };
+        row =
+            input.onePerPull && prNumber
+                ? // The repository row is the lock: two requests for one pull request
+                  // take turns, and the second sees the first one's run.
+                  await prisma.$transaction(async (tx) => {
+                      await tx.$queryRaw`SELECT "id" FROM "AgentRepo" WHERE "id" = ${repoId}::uuid FOR UPDATE`;
+                      const open = await tx.agentRun.findFirst({
+                          where: { repoId, prNumber, state: { in: ["queued", "running"] } },
+                          select: { id: true }
+                      });
+                      if (open) throw new RunOpenError();
+                      return tx.agentRun.create(create);
+                  })
+                : await prisma.agentRun.create(create);
     } catch (caught) {
         if (input.id && (caught as { code?: string } | null)?.code === "P2002") return null;
         throw caught;
     }
+    if (input.execution === "server" && input.prNumber) void reportStatus(row.id);
+    return { id: row.id, token };
 }
 
 /**
@@ -215,7 +245,7 @@ export async function markRunStarted(
     runId: string,
     where: { githubRunId?: string; containerId?: string }
 ): Promise<void> {
-    await prisma.agentRun.updateMany({
+    const { count } = await prisma.agentRun.updateMany({
         where: { id: runId, state: "queued" },
         data: {
             state: "running",
@@ -224,6 +254,7 @@ export async function markRunStarted(
             ...(where.containerId ? { containerId: where.containerId } : {})
         }
     });
+    if (count > 0) void reportStatus(runId);
 }
 
 export interface FinishRunInput {
@@ -250,13 +281,28 @@ export interface FinishRunInput {
  * as the row exists.
  */
 export async function finishAgentRun(runId: string, input: FinishRunInput): Promise<boolean> {
+    // One a plan limit refused waits for the reset instead of failing.
+    if (input.state === "failed") {
+        const { holdRefusedRun } = await import("./limit-hold");
+        const held = await holdRefusedRun(runId, input).catch((error: unknown) => {
+            console.error(`[agent-runs] run ${runId}: could not hold it for the limit:`, error);
+            return false;
+        });
+        if (held) {
+            startNextServerRun();
+            return false;
+        }
+    }
+    // A run the gateway found no plan to spend keeps that reason: what closes
+    // it later only knows it went quiet.
+    const limited = input.state === "failed" && (await notedRunLimit(runId));
     const { count } = await prisma.agentRun.updateMany({
         where: { id: runId, state: { in: ["queued", "running"] } },
         data: {
             state: input.state,
             finishedAt: new Date(),
             tokenHash: null,
-            error: input.error ?? null,
+            ...(limited ? {} : { error: input.error ?? null }),
             result: input.result ?? null,
             // Left alone unless this call knows them: the runtime reports its
             // counts while it works, and the webhook that closes the run after
@@ -273,14 +319,29 @@ export async function finishAgentRun(runId: string, input: FinishRunInput): Prom
     // The rules check is written again once the run that could write checks is
     // over, so what it left behind is Polaris's own verdict.
     if (count > 0) void recheckRules(runId);
-    // A server run that ended frees its slot for the next one waiting. Loaded
-    // here, not imported, because the slots close runs through this function.
-    if (count > 0) {
-        void import("./server-run-slots")
-            .then((slots) => slots.startWaitingServerRuns())
-            .catch(() => undefined);
-    }
+    if (count > 0) void reportStatus(runId);
+    if (count > 0) startNextServerRun();
     return count > 0;
+}
+
+/** A server run that ended, or went back to waiting, frees its slot for the next
+ *  one. Loaded here, not imported, because the slots close runs through
+ *  `finishAgentRun`. */
+function startNextServerRun(): void {
+    void import("./server-run-slots")
+        .then((slots) => slots.startWaitingServerRuns())
+        .catch(() => undefined);
+}
+
+/** Say on the pull request where its server review stands. Loaded when needed,
+ *  so what only opens and closes rows does not load GitHub with it. */
+async function reportStatus(runId: string): Promise<void> {
+    try {
+        const { reportRunStatus } = await import("./run-status-comment");
+        await reportRunStatus(runId);
+    } catch (error) {
+        console.error(`[agent-runs] run ${runId}: could not report its status:`, error);
+    }
 }
 
 async function recheckRules(runId: string): Promise<void> {
@@ -313,7 +374,12 @@ export async function sweepStaleRuns(): Promise<number> {
         where: {
             state: { in: ["queued", "running"] },
             OR: [
-                { execution: { not: "server" }, createdAt: { lt: cutoff } },
+                {
+                    execution: { not: "server" },
+                    createdAt: { lt: cutoff },
+                    heldUntil: null,
+                    OR: [{ startedAt: null }, { startedAt: { lt: cutoff } }]
+                },
                 { execution: "server", startedAt: { lt: cutoff } }
             ]
         },
@@ -342,6 +408,7 @@ export async function sweepStaleRuns(): Promise<number> {
         if (count === 0) continue;
         closed += 1;
         await noticeRunFinished(run.id, "failed");
+        void reportStatus(run.id);
     }
     return closed;
 }

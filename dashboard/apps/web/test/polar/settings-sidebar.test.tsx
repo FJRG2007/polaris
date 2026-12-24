@@ -80,9 +80,7 @@ describe("the settings page's sidebar", () => {
                 .getAllByRole("link")
                 .map((link) => link.getAttribute("href"))
         ).toEqual(
-            ["memory", "display", "extras", "writing"].map((id) =>
-                settingsSection(id as PolarSettingsSection)
-            )
+            ["memory", "display", "extras", "writing"].map((id) => settingsSection(id as PolarSettingsSection))
         );
     });
 
@@ -109,17 +107,6 @@ describe("the settings page's sidebar", () => {
         expect(screen.getByRole("link", { name: "Back to chat" }).getAttribute("href")).toBe(
             "/polar"
         );
-    });
-
-    it("offers no way back to a chat this person cannot open", () => {
-        render(
-            <SettingsWithSidebar sections={["code-review"]} chat={false}>
-                <h1>Runs</h1>
-            </SettingsWithSidebar>,
-            { wrapper: MessagesWrapper }
-        );
-        expect(screen.queryByRole("link", { name: "Back to chat" })).toBeNull();
-        expect(within(pages()).getAllByRole("link")).toHaveLength(1);
     });
 
     it("puts the list away and back, remembered like the chat page", () => {

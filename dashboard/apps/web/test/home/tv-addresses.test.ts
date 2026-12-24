@@ -36,8 +36,8 @@ beforeEach(() => {
     vi.clearAllMocks();
     managesHome.mockResolvedValue(false);
     findDevices.mockResolvedValue([
-        { name: "Living room", accountId: "a1" },
-        { name: "Roku", accountId: "a2" }
+        { id: "d1", name: "Living room", accountId: "a1" },
+        { id: "d2", name: "Roku", accountId: "a2" }
     ]);
 });
 
@@ -59,7 +59,7 @@ describe("tvsOnNetwork", () => {
         managesHome.mockResolvedValue(true);
         expect(await tvsOnNetwork(viewer)).toEqual({
             network: true,
-            tvs: [{ name: "Living room", address: "198.51.100.7" }]
+            tvs: [{ id: "d1", name: "Living room", address: "198.51.100.7" }]
         });
         expect(findDevices.mock.calls[0]![0].where.id).toBeUndefined();
     });

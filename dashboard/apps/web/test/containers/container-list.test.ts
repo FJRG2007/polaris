@@ -142,6 +142,30 @@ describe("ordering", () => {
     });
 });
 
+describe("ordering a service with helpers", () => {
+    const service = (helper: Partial<ListedContainer>) => [
+        row("idle", { cpuPercent: 5, memUsage: 5 }),
+        row("tunnel", { id: "t1", networkMode: "bridge", cpuPercent: 0, memUsage: 1 }),
+        row("tunnel-wg", { networkMode: "container:t1", ...helper })
+    ];
+    const sorted = (rows: ListedContainer[], order: "cpu" | "memory", direction: "asc" | "desc") =>
+        names(queryContainers(rows, query({ order, direction })).rows);
+
+    it("counts what its helpers use", () => {
+        const rows = service({ cpuPercent: 100, memUsage: 100 });
+        for (const order of ["cpu", "memory"] as const) {
+            expect(sorted(rows, order, "desc")).toEqual(["tunnel", "tunnel-wg", "idle"]);
+        }
+    });
+
+    it("is unmeasured while a running helper has no reading", () => {
+        const rows = service({ cpuPercent: null, memUsage: null });
+        for (const order of ["cpu", "memory"] as const) {
+            expect(sorted(rows, order, "asc")).toEqual(["idle", "tunnel", "tunnel-wg"]);
+        }
+    });
+});
+
 describe("paging", () => {
     it("cuts to the limit after ordering and says how many matched", () => {
         const result = queryContainers(ROWS, query({ order: "cpu", direction: "desc", limit: 2 }));

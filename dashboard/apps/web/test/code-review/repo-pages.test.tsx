@@ -19,7 +19,7 @@ const mocks = vi.hoisted(() => ({
     update: vi.fn(),
     models: vi.fn(),
     advice: vi.fn(),
-    path: { current: "/polar/settings/code-review/repo-1/model" },
+    path: { current: "/polar/code-review/repositories/repo-1/model" },
     refresh: vi.fn()
 }));
 
@@ -30,21 +30,21 @@ vi.mock("next/navigation", () => ({
         throw new Error("NEXT_NOT_FOUND");
     }
 }));
-vi.mock("@/app/(app)/polar/settings/code-review/agent-actions", () => ({
+vi.mock("@/app/(app)/polar/code-review/agent-actions", () => ({
     updateRepoConfigAction: mocks.update
 }));
-vi.mock("@/app/(app)/polar/settings/code-review/agent-polls", () => ({
+vi.mock("@/app/(app)/polar/code-review/agent-polls", () => ({
     repoModels: mocks.models,
     repoAdvice: mocks.advice
 }));
 
-import { RepoNav } from "@/app/(app)/polar/settings/code-review/[repoId]/repo-nav";
-import { ModelSection } from "@/app/(app)/polar/settings/code-review/[repoId]/sections-run";
+import { RepoNav } from "@/app/(app)/polar/code-review/repositories/[repoId]/repo-nav";
+import { ModelSection } from "@/app/(app)/polar/code-review/repositories/[repoId]/sections-run";
 import {
     isRepoSection,
     REPO_SECTIONS,
     repoPath
-} from "@/app/(app)/polar/settings/code-review/[repoId]/sections";
+} from "@/app/(app)/polar/code-review/repositories/[repoId]/sections";
 
 const repo: AgentRepoView = {
     id: "repo-1",
@@ -118,7 +118,7 @@ const choices = {
 };
 
 beforeEach(() => {
-    mocks.path.current = "/polar/settings/code-review/repo-1/model";
+    mocks.path.current = "/polar/code-review/repositories/repo-1/model";
     mocks.update.mockResolvedValue({ ok: true });
     mocks.models.mockResolvedValue(choices);
     mocks.advice.mockResolvedValue({ advice: null });
@@ -149,8 +149,8 @@ describe("the routes of a repository", () => {
     });
 
     it("builds the overview as the bare address and a section under it", () => {
-        expect(repoPath("repo-1")).toBe("/polar/settings/code-review/repo-1");
-        expect(repoPath("repo-1", "model")).toBe("/polar/settings/code-review/repo-1/model");
+        expect(repoPath("repo-1")).toBe("/polar/code-review/repositories/repo-1");
+        expect(repoPath("repo-1", "model")).toBe("/polar/code-review/repositories/repo-1/model");
     });
 });
 

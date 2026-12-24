@@ -303,7 +303,7 @@ describe("a background run that finished", () => {
             userId: "owner",
             event: "agent.run.succeeded",
             level: "success",
-            href: "/polar/settings/code-review/runs?run=r1"
+            href: "/polar/code-review/runs?run=r1"
         });
         expect(notify.mock.calls[1]![0]).toMatchObject({ event: "agent.run", level: "danger" });
     });

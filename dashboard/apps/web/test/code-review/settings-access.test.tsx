@@ -1,9 +1,8 @@
 /**
- * Who the settings layout lets in: code review opens on `agents.read` alone,
- * with nothing else of Polar's listed for somebody Polar is closed to.
+ * Who code review lets in: runs, orchestration and defaults open on
+ * `agents.read` alone, so a run's notification never lands on a redirect.
  */
 
-import type { ReactElement, ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({ use: true, held: [] as string[] }));
@@ -21,44 +20,29 @@ vi.mock("@/lib/polar/access", () => ({
     polarAccessFor: async () => ({ use: state.use, connectors: true, servers: true })
 }));
 vi.mock("@/lib/i18n/request", () => ({ getTranslations: async () => (key: string) => key }));
-vi.mock("@/app/(app)/polar/settings/settings-sidebar", () => ({
-    SettingsWithSidebar: () => null
-}));
 
-import Layout from "@/app/(app)/polar/settings/layout";
 import { navigationEntries } from "@/lib/search/entries";
-
-async function sidebar() {
-    const page = (await Layout({ children: null })) as ReactElement<{
-        children: ReactElement<{ sections: string[]; chat: boolean; children: ReactNode }>;
-    }>;
-    return page.props.children.props;
-}
+import { requireCodeReviewReader } from "@/app/(app)/polar/code-review/access";
 
 beforeEach(() => {
     state.use = true;
     state.held = [];
 });
 
-describe("Polar's settings for somebody Polar is closed to", () => {
-    it("opens code review alone, with no way back to a chat they cannot open", async () => {
+describe("who the code review section lets in", () => {
+    it("opens for somebody Polar is closed to who reads agents", async () => {
         state.use = false;
-        state.held = ["agents.read", "agents.manage"];
-        const { sections, chat } = await sidebar();
-        expect(sections).toEqual(["code-review"]);
-        expect(chat).toBe(false);
+        state.held = ["agents.read"];
+        await expect(requireCodeReviewReader()).resolves.toMatchObject({ polar: false });
     });
 
     it("turns away somebody without either", async () => {
         state.use = false;
-        await expect(sidebar()).rejects.toThrow("redirect:/home");
+        await expect(requireCodeReviewReader()).rejects.toThrow("redirect:/home");
     });
 
-    it("leaves the rest of the settings as they were for somebody with Polar", async () => {
-        const { sections, chat } = await sidebar();
-        expect(sections).toContain("memory");
-        expect(sections).not.toContain("code-review");
-        expect(chat).toBe(true);
+    it("sends somebody with Polar but no agents back to it", async () => {
+        await expect(requireCodeReviewReader()).rejects.toThrow("redirect:/polar");
     });
 });
 
@@ -70,8 +54,8 @@ describe("finding code review in the search", () => {
 
     it("lists its pages, and none of Polar's own, on agents.read alone", () => {
         const found = polar(["agents.read"]);
-        expect(found).toContain("/polar/settings/code-review/runs");
-        expect(found.every((href) => href.startsWith("/polar/settings/code-review"))).toBe(true);
+        expect(found).toContain("/polar/code-review/runs");
+        expect(found.every((href) => href.startsWith("/polar/code-review/"))).toBe(true);
     });
 
     it("lists nothing without it", () => {

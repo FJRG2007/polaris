@@ -155,10 +155,12 @@ export async function readNetworkPlanAction(
     }
 }
 
-export async function listApGroupsAction(): Promise<Result<{ groups: networks.ApGroup[] }>> {
+export async function listApGroupsAction(): Promise<
+    Result<{ groups: networks.ApGroup[]; missed: boolean }>
+> {
     await requireAdmin();
     try {
-        return { groups: await networks.listApGroups() };
+        return await networks.listApGroups();
     } catch (error) {
         return failed(error);
     }

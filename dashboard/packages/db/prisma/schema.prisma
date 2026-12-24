@@ -33,6 +33,7 @@ datasource db {
 
 model User {
     pushSubscriptions PushSubscription[]
+    placeFavorites    PlaceFavorite[]
     protectedSites    ProtectedSite[]
     modelMarketPicks  ModelMarketPick[]
     remoteNetworkPaths RemoteNetworkPath[]
@@ -529,6 +530,8 @@ model User {
 
     remoteSavedLogins        RemoteSavedLogin[]
     remoteSessionPreferences RemoteSessionPreference[]
+
+    yearRecaps YearRecap[]
 
     // The people directory reads accounts a page at a time, oldest first, and
     // resumes after the last one it showed - see `pagination/cursor`.
@@ -6666,6 +6669,7 @@ model Deployment {
     @@index([deployableType, deployableId, status])
     @@index([deployableType, deployableId, createdAt])
     @@index([targetId])
+    @@index([triggeredById, createdAt])
     // The releases that went live lately, which security scans checks once each.
     @@index([status, createdAt])
 }
@@ -9917,6 +9921,9 @@ model AgentRepo {
     // shape of `rulesSchema`. Null is none ever written; `[]` is written and
     // emptied, which still posts a passing check.
     rules         String?
+    // Pull request numbers nothing reviews on its own, paused from the Pull
+    // requests page. A mention or a review started by hand still runs.
+    skippedPrs    Int[]    @default([])
     // The tool that reviews every new head of a Code session's pull request
     // in this repository, read-only, in a container of its own: a catalog id
     // from AGENT_CLIS with a headless mode, or null for no reviewer (the
@@ -10569,6 +10576,8 @@ model AgentRun {
     // What the run was pointed at, when it was pointed at anything.
     issueNumber Int?
     prNumber    Int?
+    // The pull request's head commit at dispatch, when the trigger knew it.
+    headSha     String?
     // GitHub's workflow run id, for the two executions GitHub schedules. Null on
     // `server` runs and until the dispatch is acknowledged.
     githubRunId String?
@@ -10596,6 +10605,11 @@ model AgentRun {
     // be describing the chain as breakage.
     attempt     Int      @default(1)
     parentRunId String?  @db.Uuid
+    // A plan limit's reset the run waits for (`lib/agents/limit-hold.ts`), how
+    // many times its refusal put it back, and whether somebody forced it.
+    heldUntil   DateTime?
+    limitHolds  Int      @default(0)
+    holdForced  Boolean  @default(false)
     // Which classification the failure landed on, as a value rather than as the
     // prose in `error` - what decides whether the next candidate is tried.
     failureKind String?
@@ -10638,6 +10652,7 @@ model AgentRun {
     @@index([state])
     @@index([githubRunId])
     @@index([parentRunId])
+    @@index([startedById, createdAt])
 }
 
 // A Code session a repository starts on its own, on a cron schedule
@@ -11546,6 +11561,10 @@ model BackupJob {
     finishedAt  DateTime?
     bytes       BigInt    @default(0)
     error       String?
+    // What a run in progress reports about itself, as JSON text: bytes done and
+    // expected, and the steps taken (lib/backups/progress.ts). Null for a run that
+    // never reported, which is every row from before it existed.
+    progress    String?
 
     owner User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
 
@@ -12494,7 +12513,7 @@ model ChatMessage {
     @@index([replyToId])
     // The pins of one conversation, newest first, without reading its messages.
     @@index([channelId, pinnedAt])
-    @@index([authorId])
+    @@index([authorId, createdAt])
     // The disappearing-message sweep, oldest first.
     @@index([expiresAt])
     @@unique([channelId, publishedFromId])
@@ -12825,6 +12844,7 @@ model ChatReaction {
     message ChatMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
 
     @@unique([messageId, userId, emoji])
+    @@index([userId, createdAt])
     @@index([messageId])
 }
 
@@ -13714,6 +13734,8 @@ model UserActivitySettings {
     // Games the desktop app has seen, newest first, so the hide list can name
     // them after they have been closed. Capped where it is written.
     seenGames   String   @default("[]")
+    /// Whether a year in review is made for this account (/year).
+    yearRecap   Boolean  @default(true)
     updatedAt   DateTime @updatedAt
 
     user User @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -13733,6 +13755,9 @@ model UserGameTime {
     name         String
     seconds      Int      @default(0)
     lastReportAt DateTime
+    // What `seconds` stood at when each year ended, by year, written by the
+    // first report of a later one: the year in review tells years apart by it.
+    closings     Json     @default("{}")
     createdAt    DateTime @default(now())
 
     user User @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -14375,6 +14400,25 @@ model PlaceDeviceLabel {
 
     @@id([deviceId, labelId])
     @@index([labelId])
+}
+
+// A device, camera, UPS or NAS somebody keeps at the front of their own
+// devices screen. Per account: one person's favorites are not the household's.
+model PlaceFavorite {
+    userId         String @db.Uuid
+    // The Home install this belongs to, per the InstalledApp precedent of not
+    // linking installs by foreign key.
+    installedAppId String @db.Uuid
+    /// `<kind>:<id>` - device, camera, ups or nas. Not a foreign key, since it
+    /// names one of several tables.
+    target         String
+
+    createdAt DateTime @default(now())
+
+    user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    @@id([userId, installedAppId, target])
+    @@index([installedAppId])
 }
 
 // A room at a place, which devices can be put in.
@@ -24108,6 +24152,9 @@ model RouterPortalGuest {
     contactKind     String
     contact         String
     mac             String    @default("")
+    // The router reported this MAC at the address the guest asked from; only
+    // such a record lets the device back in unasked.
+    macSeen         Boolean   @default(false)
     termsHash       String    @default("")
     acceptedTermsAt DateTime  @default(now())
     // Null is no end: the guest stays online until removed by hand.
@@ -24202,4 +24249,21 @@ model ProtectedSite {
     share     PortShare? @relation(fields: [shareId], references: [id], onDelete: SetNull)
 
     @@index([ownerId, hostname])
+}
+
+/// One person's year in review, computed once and kept (lib/recap).
+model YearRecap {
+    userId     String    @db.Uuid
+    year       Int
+    version    Int
+    /// Counts and names only - never anything read out of a message.
+    payload    Json
+    archetype  String
+    /// When they took the type's profile decoration.
+    claimedAt  DateTime?
+    computedAt DateTime  @default(now())
+
+    user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    @@id([userId, year])
 }

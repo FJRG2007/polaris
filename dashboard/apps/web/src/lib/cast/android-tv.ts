@@ -310,10 +310,18 @@ export const ANDROID_APPS: ReadonlyArray<{
 
 // --- sockets ---------------------------------------------------------------------
 
+/** How long a TV gets to accept the connection. Pairing waits on a person
+ *  anyway; the remote is asked for at a press, and a TV on the same network
+ *  that is awake answers in milliseconds, so one that is silent for longer is
+ *  asleep and better woken than waited for. */
+const PAIRING_CONNECT_MS = 10_000;
+const REMOTE_CONNECT_MS = 4_000;
+
 function open(
     address: string,
     port: number,
-    cert: { certPem: string; keyPem: string }
+    cert: { certPem: string; keyPem: string },
+    connectMs = PAIRING_CONNECT_MS
 ): Promise<TLSSocket> {
     return new Promise((resolve, reject) => {
         // The TV's certificate is its own and unsigned by anything we trust; the
@@ -333,7 +341,7 @@ function open(
                 resolve(socket);
             }
         );
-        socket.setTimeout(10_000, () => socket.destroy(new Error("The TV did not answer")));
+        socket.setTimeout(connectMs, () => socket.destroy(new Error("The TV did not answer")));
         socket.once("error", reject);
     });
 }
@@ -446,7 +454,7 @@ export async function openRemote(
     cert: { certPem: string; keyPem: string },
     listenMs: number
 ): Promise<RemoteSession> {
-    const socket = await open(address, REMOTE_PORT, cert);
+    const socket = await open(address, REMOTE_PORT, cert, REMOTE_CONNECT_MS);
     let on: boolean | null = null;
     let volume: RemoteStatus["volume"] = null;
     let app: string | null = null;

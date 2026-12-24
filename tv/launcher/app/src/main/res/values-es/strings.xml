@@ -16,6 +16,8 @@
     <string name="good_evening">Buenas noches</string>
     <string name="good_night">Buenas noches</string>
     <string name="festival_dussehra_greeting">Feliz Dussehra</string>
+    <string name="festival_christmas_greeting">Feliz Navidad</string>
+    <string name="festival_new_year_greeting">Feliz Año Nuevo</string>
     <string name="festival_diwali_greeting">Feliz Diwali</string>
     <string name="festival_halloween_greeting">Feliz Halloween</string>
     <string name="ethernet">Ethernet</string>

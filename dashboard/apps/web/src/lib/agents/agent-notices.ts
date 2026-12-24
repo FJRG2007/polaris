@@ -73,7 +73,7 @@ export function sessionPushActions(
 
 /** The page a run's notices point at. */
 export function runHref(runId: string): string {
-    return `/polar/settings/code-review/runs?run=${runId}`;
+    return `/polar/code-review/runs?run=${runId}`;
 }
 
 interface SessionSubject {
