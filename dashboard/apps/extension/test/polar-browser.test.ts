@@ -85,9 +85,13 @@ function worker(env: Fake, fetcher?: typeof fetch): PolarBrowser {
     });
 }
 
+/** The window opener before any `answering`, so a later answer replaces an earlier one. */
+const openers = new WeakMap<Fake, NonNullable<Fake["api"]["windows"]>["create"]>();
+
 /** Answers the grant window as soon as it opens. */
 function answering(agent: PolarBrowser, env: Fake, grant: "once" | "always" | "deny"): void {
-    const create = env.api.windows!.create;
+    if (!openers.has(env)) openers.set(env, env.api.windows!.create);
+    const create = openers.get(env)!;
     env.api.windows!.create = async (options) => {
         const result = await create(options);
         const id = new URL(options.url).searchParams.get("id")!;
@@ -97,19 +101,39 @@ function answering(agent: PolarBrowser, env: Fake, grant: "once" | "always" | "d
 }
 
 describe("Polar using this browser", () => {
-    it("needs no switch: the first use of a site asks, with the chat's answer first", async () => {
+    it("takes Polar's answer for a site without a second window", async () => {
         const env = fake();
         const agent = worker(env);
-        answering(agent, env, "once");
         const opened = await agent.run({
             kind: "open",
             url: "https://github.com/a/b",
             grant: "always"
         });
         expect(opened).toMatchObject({ ok: true });
+        expect(env.windows).toHaveLength(0);
+        expect(env.store[SITES_KEY]).toEqual(["github.com"]);
+        const once = await agent.run({ kind: "open", url: "https://x.com/", grant: "once" });
+        expect(once).toMatchObject({ ok: true });
+        expect(env.windows).toHaveLength(0);
+        expect(env.store[SITES_KEY]).toEqual(["github.com"]);
+    });
+
+    it("takes Polar's gate as an answer once, with no window and nothing remembered", async () => {
+        const env = fake();
+        const agent = worker(env);
+        const opened = await agent.run({ kind: "open", url: "https://x.com/", approved: true });
+        expect(opened).toMatchObject({ ok: true });
+        expect(env.windows).toHaveLength(0);
+        expect(env.store[SITES_KEY]).toBeUndefined();
+    });
+
+    it("asks in its own window only for a command that carries no answer", async () => {
+        const env = fake();
+        const agent = worker(env);
+        answering(agent, env, "once");
+        const opened = await agent.run({ kind: "open", url: "https://github.com/a/b" });
+        expect(opened).toMatchObject({ ok: true });
         expect(env.windows[0]).toContain("site=github.com");
-        expect(env.windows[0]).toContain("hint=always");
-        // The window's own click decides: "once" stores nothing.
         expect(env.store[SITES_KEY]).toBeUndefined();
     });
 
@@ -215,7 +239,7 @@ describe("Polar using this browser", () => {
         expect(env.sent.some((message) => JSON.stringify(message).includes('"click"'))).toBe(false);
     });
 
-    it("asks here before a change the chat did not ask about, when the page says it is risky", async () => {
+    it("asks here before a risky change, whatever the chat approved", async () => {
         const env = fake({ [SITES_KEY]: ["github.com"] });
         const agent = worker(env);
         const opened = await agent.run({ kind: "open", url: "https://github.com/a/b" });
@@ -238,11 +262,12 @@ describe("Polar using this browser", () => {
         expect(new URL(env.windows[0]!).searchParams.get("action")).toBe("Delete repo");
         expect(clicks()).toBe(1);
 
-        // The chat's card already asked for this one: no second question.
+        // A dangerous change is confirmed here even when the chat approved it.
+        answering(agent, env, "once");
         await expect(
             agent.run({ kind: "click", tab, ref: "e1", site: "github.com", grant: "once" })
         ).resolves.toMatchObject({ ok: true });
-        expect(env.windows).toHaveLength(1);
+        expect(env.windows).toHaveLength(2);
         expect(clicks()).toBe(2);
     });
 

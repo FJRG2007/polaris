@@ -12,7 +12,6 @@
  * This module only handles reading and metadata.
  */
 import JSZip from "jszip";
-import { createHash } from "node:crypto";
 import { XMLParser } from "fast-xml-parser";
 import type { SlideSize } from "./types";
 import { asXmlNode, xmlArray } from "./xml-utils";
@@ -62,6 +61,15 @@ function declaredSize(file: JSZip.JSZipObject): number {
         : 0;
 }
 
+/** Web Crypto, which Node and a browser both have. A page served over plain
+ *  http has none, and there the hash, which only records what was opened, is
+ *  left empty. */
+async function sha256Hex(bytes: Uint8Array): Promise<string> {
+    if (!globalThis.crypto?.subtle) return "";
+    const digest = await globalThis.crypto.subtle.digest("SHA-256", new Uint8Array(bytes));
+    return Array.from(new Uint8Array(digest), (one) => one.toString(16).padStart(2, "0")).join("");
+}
+
 export class PackageArchive {
     private constructor(
         private readonly zip: JSZip,
@@ -71,7 +79,7 @@ export class PackageArchive {
     ) {}
 
     static async open(bytes: Uint8Array): Promise<PackageArchive> {
-        const originalHash = createHash("sha256").update(bytes).digest("hex");
+        const originalHash = await sha256Hex(bytes);
         const zip = await JSZip.loadAsync(bytes);
         const entries = new Map<string, Uint8Array>();
         const names = Object.keys(zip.files).filter((name) => !zip.files[name].dir);

@@ -14,6 +14,8 @@
 import { pruneAnalytics, ingestEdgeVisits } from "@/lib/analytics-ingest";
 import { isAppInstalled } from "@/lib/apps/install-presence";
 import { backfillVisitCountries } from "@/lib/analytics-geo-backfill";
+import { enrichSessionPlaces } from "@/lib/analytics-places";
+import { regroupStoredEvents } from "@/lib/analytics-regroup";
 
 /** Frequent enough that the realtime panel is honest about what it shows. */
 const TICK_MS = 30_000;
@@ -39,6 +41,8 @@ export function startAnalyticsCollector(): void {
             // Places the visits recorded before the geo database arrived, a week of
             // history per tick; once done it costs one settings read.
             if (installed) await backfillVisitCountries();
+            if (installed) await regroupStoredEvents();
+            if (installed) await enrichSessionPlaces();
         } catch (error) {
             console.error("polaris: the analytics collector tick failed:", error);
         } finally {

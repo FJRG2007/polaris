@@ -81,10 +81,12 @@ vi.mock("next/navigation", async (original) => ({
 vi.mock("@polaris-app/places/src/screens/actions", () => ({
     listRoomsAction: async () => ({ rooms: [] }),
     listPlaceHardwareAction: async () => ({ hardware: [] }),
+    listFavoritesAction: async () => ({ keys: [] }),
     readingHistoryAction: async (input: { measure: string; range: string }) => ({
         history: { ...input, from: 0, to: 0, points: [], stats: null }
     }),
     listDevicesAction: async () => ({ devices: listed, accounts: [ACCOUNT] }),
+    listLightGroupsAction: async () => ({ groups: [] }),
     syncDevicesAction: async () => ({}),
     deviceHistoryAction: async () => ({ events: [] }),
     deviceUsageAction: async () => ({ used: [] }),
@@ -229,10 +231,11 @@ describe("an air conditioner's row", () => {
         await drawn([unit({ climate: { ...CLIMATE, fans: [], modes: ["cool", "fan"] } })]);
         expect(screen.queryByRole("combobox", { name: "Fan speed of Bedroom AC" })).toBeNull();
         const modes = screen.getByRole("radiogroup", { name: "Mode of Bedroom AC" });
-        expect(within(modes).getAllByRole("radio").map((radio) => radio.textContent)).toEqual([
-            "Cool",
-            "Fan only"
-        ]);
+        expect(
+            within(modes)
+                .getAllByRole("radio")
+                .map((radio) => radio.textContent)
+        ).toEqual(["Cool", "Fan only"]);
     });
 
     it("speaks Spanish", async () => {

@@ -12,7 +12,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const state = vi.hoisted(() => ({
     own: { pullRequests: null as boolean | null, review: {} as Record<string, unknown> },
     platformPullRequests: null as boolean | null,
-    agentRepo: null as Record<string, unknown> | null
+    agentRepo: null as Record<string, unknown> | null,
+    polarUse: true
 }));
 const mocks = vi.hoisted(() => ({
     saveOwnReviewDefaults: vi.fn(),
@@ -29,6 +30,7 @@ vi.mock("@/lib/session", () => ({
     requirePermission: async () => ({ id: "user-1", isAdmin: false })
 }));
 vi.mock("@/lib/polar/shelf", () => ({ polarShelfOrg: async () => undefined }));
+vi.mock("@/lib/polar/access", () => ({ polarAccessFor: async () => ({ use: state.polarUse }) }));
 vi.mock("@polaris/db", () => ({
     prisma: {
         agentRepo: {
@@ -68,13 +70,14 @@ vi.mock("@/lib/code-review/gitlab-review", () => ({
 import {
     saveCodeReviewPreferencesAction,
     setCodeReviewRepoAction
-} from "@/app/(app)/polar/settings/code-review/actions";
+} from "@/app/(app)/polar/code-review/actions";
 
 beforeEach(() => {
     vi.clearAllMocks();
     state.own = { pullRequests: null, review: {} };
     state.platformPullRequests = null;
     state.agentRepo = null;
+    state.polarUse = true;
     mocks.enableRepoAction.mockResolvedValue({});
     mocks.syncRepoWorkflow.mockResolvedValue({});
     mocks.defaultConfigFor.mockResolvedValue({
@@ -91,6 +94,19 @@ beforeEach(() => {
         review: null,
         learnings: null,
         advice: { execution: "server" }
+    });
+});
+
+describe("an account without Polar", () => {
+    it("is refused by every action and nothing is written", async () => {
+        state.polarUse = false;
+        const saved = await saveCodeReviewPreferencesAction({ autoReview: true });
+        const switched = await setCodeReviewRepoAction({ repoId: "repo-1", enabled: true });
+        expect(saved).toHaveProperty("error");
+        expect(switched).toHaveProperty("error");
+        expect(mocks.saveOwnReviewDefaults).not.toHaveBeenCalled();
+        expect(mocks.enableRepoAction).not.toHaveBeenCalled();
+        expect(mocks.setAgentRepoEnabled).not.toHaveBeenCalled();
     });
 });
 
@@ -170,6 +186,36 @@ describe("a repository's switch", () => {
             })
         );
         expect(mocks.enableRepoAction.mock.calls[0]?.[0].config).not.toHaveProperty("advice");
+    });
+
+    it("connects on Automatic when no tier chose a model, even with no provider key yet", async () => {
+        // The model asked of the tiers is the fallback: Automatic, never a provider's first model.
+        mocks.defaultConfigFor.mockImplementation(
+            async (_owner, _name, _private, fallback: string) => ({
+                execution: "server",
+                poolId: null,
+                model: fallback,
+                effort: "medium",
+                push: "restricted",
+                shell: "restricted",
+                enabled: true,
+                pullRequests: null,
+                issues: null,
+                gate: null,
+                review: null,
+                learnings: null,
+                advice: { execution: "server" }
+            })
+        );
+        const answer = await setCodeReviewRepoAction({
+            provider: "github",
+            fullName: "acme/app",
+            isPrivate: false,
+            enabled: true
+        });
+        expect(answer).toEqual({ on: true });
+        expect(mocks.defaultConfigFor.mock.calls[0]?.[3]).toBe("auto");
+        expect(mocks.enableRepoAction.mock.calls[0]?.[0].config.model).toBe("auto");
     });
 
     it("passes on why GitHub refused the repository", async () => {

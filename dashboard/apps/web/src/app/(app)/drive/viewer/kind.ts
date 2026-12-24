@@ -15,9 +15,9 @@ import type { ViewerKind } from "./types";
 const IMAGE = new Set(["jpg", "jpeg", "png", "gif", "webp", "svg", "bmp", "avif", "ico"]);
 const VIDEO = new Set(["mp4", "webm", "mov", "m4v", "ogv"]);
 const AUDIO = new Set(["mp3", "wav", "flac", "aac", "ogg", "oga", "m4a", "opus"]);
-const SHEET = new Set(["xlsx", "xls", "csv", "ods", "tsv"]);
+const SHEET = new Set(["xlsx", "xlsm", "xls", "csv", "ods", "tsv"]);
 const DOC = new Set(["docx"]);
-const SLIDES = new Set(["pptx", "ppsx", "potx"]);
+const SLIDES = new Set(["pptx", "pptm", "ppsx", "potx"]);
 const MARKDOWN = new Set(["md", "markdown", "mdown", "mkd"]);
 
 /**

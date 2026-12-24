@@ -47,7 +47,7 @@ import { answerWithRates } from "./currency-rates";
 import { unformattedAnswer, type QuickAnswer } from "@/shared/quick-answer";
 import type { LauncherStatus } from "@/shared/bridge";
 import { takeFocus } from "./window-front";
-import { launcherBounds, samePlace, viewportOff, type Rect } from "./launcher-placement";
+import { launcherBounds, MAX_RESEATS, nextAsk, samePlace, viewportOff, type Rect } from "./launcher-placement";
 import { installedApps, installedAppsRead, installedGames, listedApps, openListedApp, type InstalledApp } from "./launcher-apps";
 import { gameExe, iconCandidates, PICTURE_FILE } from "./launcher-icons";
 import { readdir, rename, rm, stat, writeFile } from "node:fs/promises";
@@ -122,10 +122,12 @@ const ANSWERS_KEPT = 8;
 const appIcons = new Map<string, string | null>();
 /** The instance whose `/launcher` page the window shows, or null for the window's own panel. */
 let remote: string | null = null;
-/** Where the shown window was put, and how many times since the page said it is another size. */
-let placed: { bounds: Rect; reseats: number } | null = null;
-/** Re-placements one show may take on the page's word, so a page that never agrees cannot loop. */
-const MAX_RESEATS = 2;
+/** Where the shown window should be (`bounds`), what it was last asked for (`asked`), and how many times since the page said it is another size. */
+let placed: { bounds: Rect; asked: Rect; reseats: number } | null = null;
+/** Changes with every show, hide and display change, so a check begun for an earlier one stops. */
+let placeGeneration = 0;
+/** When, after a show, the page is asked how big it really is: Windows settles a window's scale a moment after it is moved. */
+const SETTLE_MS = [60, 180, 400, 800, 1500, 3000] as const;
 /** The page's own size, as the launcher's preload reports it. */
 const VIEWPORT = z.object({ width: z.number().finite().positive().max(100_000), height: z.number().finite().positive().max(100_000) }).strict();
 
@@ -478,6 +480,7 @@ function hide(): void {
     if (!window || window.isDestroyed() || !window.isVisible()) return;
     window.hide();
     placed = null;
+    placeGeneration++;
     // Put away by a lost focus the page did not see: it closes its panel, so
     // the next open is a fresh one with the field focused.
     window.webContents.send(LAUNCHER_CHANNELS.hidden);
@@ -725,8 +728,9 @@ function place(target: BrowserWindow, query = ""): void {
     applyBounds(target, bounds);
     takeFocus(target, process.platform, "pop-up-menu");
     applyBounds(target, bounds);
-    placed = { bounds, reseats: 0 };
+    placed = { bounds, asked: bounds, reseats: 0 };
     target.webContents.send(LAUNCHER_CHANNELS.opened, query);
+    settle(target);
 }
 
 /** A display plugged in, unplugged, rescaled or rearranged while the launcher is up: it moves to where it belongs now. */
@@ -734,18 +738,53 @@ function displaysChanged(): void {
     if (!window || window.isDestroyed() || !window.isVisible()) return;
     const bounds = wantedBounds(window);
     applyBounds(window, bounds);
-    placed = { bounds, reseats: 0 };
+    placed = { bounds, asked: bounds, reseats: 0 };
+    settle(window);
 }
 
 /**
  * Put the window back on its bounds when the page inside says it is another
  * size (see `viewportOff`). It is first brought onto the display small, so
  * Windows takes the scale factor of the display it lands on, and only then
- * given the whole work area.
+ * given the bounds `ask` is for.
  */
-function reseat(target: BrowserWindow, bounds: Rect): void {
-    target.setBounds({ x: bounds.x, y: bounds.y, width: Math.min(bounds.width, 320), height: Math.min(bounds.height, 240) });
-    target.setBounds(bounds);
+function reseat(target: BrowserWindow, ask: Rect): void {
+    target.setBounds({ x: ask.x, y: ask.y, width: Math.min(ask.width, 320), height: Math.min(ask.height, 240) });
+    target.setBounds(ask);
+}
+
+/**
+ * The page's word on its size, from the page itself or from `settle`: when it
+ * is not the size the window should be, the window is asked again - for the
+ * wanted bounds first, then for the size that comes out as the wanted one
+ * under the scale factor Windows keeps applying (see `nextAsk`). Bounded by
+ * `MAX_RESEATS` for one show.
+ */
+function checkViewport(target: BrowserWindow, raw: unknown): void {
+    const viewport = VIEWPORT.safeParse(raw);
+    if (!viewport.success || target.isDestroyed() || !target.isVisible() || !placed || placed.reseats >= MAX_RESEATS) return;
+    const zoom = target.webContents.getZoomFactor();
+    if (!viewportOff(viewport.data, placed.bounds, zoom)) return;
+    placed.asked = nextAsk(placed.asked, placed.bounds, viewport.data, zoom, placed.reseats);
+    placed.reseats++;
+    reseat(target, placed.asked);
+}
+
+/**
+ * After a show, ask the page how big it is a few times as the window settles,
+ * instead of waiting for the page to say: its own report can come before the
+ * window has its final size, or never (no resize event when Windows kept the
+ * wrong size), and then nothing would ever notice a window larger than the
+ * screen, with the panel centered in it off to the right.
+ */
+function settle(target: BrowserWindow): void {
+    const generation = ++placeGeneration;
+    for (const delay of SETTLE_MS) setTimeout(() => {
+        if (generation !== placeGeneration || target.isDestroyed() || !target.isVisible()) return;
+        void target.webContents.executeJavaScript("({ width: window.innerWidth, height: window.innerHeight })").then((size: unknown) => {
+            if (generation === placeGeneration) checkViewport(target, size);
+        }, () => undefined);
+    }, delay).unref?.();
 }
 
 /** The per-row keys held now, each with the way to let it go. */
@@ -1116,12 +1155,7 @@ export function startLauncher(given: LauncherHost): void {
         if (fromLauncher(event)) hide();
     });
     ipcMain.handle(LAUNCHER_CHANNELS.viewport, (event, raw: unknown) => {
-        const viewport = VIEWPORT.safeParse(raw);
-        const target = window;
-        if (!fromLauncher(event) || !viewport.success || !target || !target.isVisible() || !placed || placed.reseats >= MAX_RESEATS) return;
-        if (!viewportOff(viewport.data, placed.bounds, target.webContents.getZoomFactor())) return;
-        placed.reseats++;
-        reseat(target, placed.bounds);
+        if (fromLauncher(event) && window) checkViewport(window, raw);
     });
     ipcMain.handle(LAUNCHER_CHANNELS.clearClipboard, (event) => {
         if (fromLauncher(event)) clearClipboardHistory();

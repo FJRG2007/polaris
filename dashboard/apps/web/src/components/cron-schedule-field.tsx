@@ -2,7 +2,7 @@
 
 import { useMemo } from "react";
 import * as core from "@polaris/core";
-import { Input, cn } from "@polaris/ui";
+import { Input, TimeZoneSelect, cn } from "@polaris/ui";
 import { useDisplayFormat } from "@/components/display-format";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 
@@ -84,14 +84,13 @@ export function CronScheduleField({
                     spellCheck={false}
                     aria-label={t("cron.expression")}
                 />
-                <Input
+                <TimeZoneSelect
                     value={timezone}
-                    onChange={(event) => onTimezone(event.target.value)}
-                    onBlur={onBlurTimezone}
-                    spellCheck={false}
+                    onValueChange={(zone) => {
+                        onTimezone(zone);
+                        onBlurTimezone?.();
+                    }}
                     aria-label={t("cron.timezone")}
-                    // i18n-ignore: a time zone name
-                    placeholder="UTC"
                 />
             </div>
             {error ? (

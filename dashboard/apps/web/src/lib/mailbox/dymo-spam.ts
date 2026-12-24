@@ -9,9 +9,12 @@
  * - **Only live arrivals.** A message stored by a first sync, a re-sync after
  *   the server reissued uids, a window refill, an import (appended as read),
  *   or old mail moved into the inbox is never checked (`isLiveArrival`).
- * - **One request per sender, ever, per 30 days.** Both answers are written to
- *   the platform's reputation cache, in the database, so a restart does not ask
- *   again. A sender Dymo refuses to answer about (400/404/422) is remembered as
+ * - **One request per sender per few days.** Both answers are written to the
+ *   platform's reputation cache, in the database, so a restart does not ask
+ *   again. A listed sender stands for 30 days; a clean one for 3, because Dymo
+ *   lists a sender after the fact - an address it answered clean for on its
+ *   first message was on file as fraud a day later, and 30 days of that clean
+ *   answer let every message after it through. A sender Dymo refuses to answer about (400/404/422) is remembered as
  *   "no verdict" for the same 30 days, so a crafted address is asked once.
  * - **One request at a time per sender.** Concurrent arrivals from the same
  *   address share the one lookup in flight.
@@ -39,8 +42,12 @@ import { ProviderPaused, providerPaused, takeServedLookup } from "@/lib/integrat
 /** Checks per UTC day for the whole instance, whoever's mail it is. */
 export const SPAM_CHECK_DAILY_CAP = 1000;
 
-/** How long either answer about a sender stands. */
+/** How long a listed sender (or one Dymo would not answer about) stands. */
 export const SPAM_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** How long a clean answer stands before the next message from the sender
+ *  asks again. */
+export const SPAM_CLEAN_TTL_MS = 3 * 24 * 60 * 60 * 1000;
 
 /** A message the server says it received longer ago than this is not arriving:
  *  it was moved or restored into the folder. The server's own receipt time is
@@ -67,6 +74,12 @@ export const SPAM_CACHE_PROVIDER = "dymo-spam";
 
 /** The reason a message filed by this check carries. */
 export const DYMO_SPAM_REASON = "Dymo API lists this sender as spam";
+
+/** The reason when Dymo holds the address as fraud, whether or not it also
+ *  lists it as spam. */
+export const DYMO_FRAUD_REASON = "Dymo API lists this sender as fraudulent";
+
+const FLAGGED_REASONS = new Set([DYMO_SPAM_REASON, DYMO_FRAUD_REASON]);
 
 const SETTING_KEY = "mail.dymoSpam";
 const USAGE_KEY = "mail.dymoSpam.usage";
@@ -252,7 +265,7 @@ export function causeForStatus(status: number | undefined): SpamCheckCause {
 /* -------------------------------------------------------------------------- */
 
 /** Lookups in flight, by normalized address. */
-const inFlight = new Map<string, Promise<boolean | null>>();
+const inFlight = new Map<string, Promise<string | null>>();
 
 /** For the tests. */
 export function resetDymoSpamState(): void {
@@ -260,18 +273,37 @@ export function resetDymoSpamState(): void {
     imports.clear();
 }
 
-/**
- * Whether Dymo lists this sender as spam: true, false, or null for no verdict
- * (switched off, not set up, stopped, capped, or failed). Never throws.
- */
+/** What a remembered answer says: the reason a listed sender is filed under,
+ *  "" for a clean one, or null for no verdict. */
+function readKnown(known: { allow: boolean; reason: string | null }): string | null {
+    if (known.reason && FLAGGED_REASONS.has(known.reason)) return known.reason;
+    return known.allow ? "" : null;
+}
+
+/** Whether Dymo lists this sender as spam or fraud: true, false, or null for no
+ *  verdict. */
 export async function senderIsSpam(address: string): Promise<boolean | null> {
+    const verdict = await senderVerdict(address);
+    return verdict === null ? null : verdict !== "";
+}
+
+/**
+ * Why Dymo lists this sender - spam or fraud, as the reason the message is
+ * filed under - "" when it does not, or null for no verdict (switched off, not
+ * set up, stopped, capped, or failed). Never throws.
+ */
+export async function senderVerdict(address: string): Promise<string | null> {
     try {
         const subject = normalizeSubject("email", address);
         if (!subject.includes("@")) return null;
         if (!(await dymoSpamSettings()).enabled) return null;
 
-        const known = await knownReputation("email", subject, SPAM_CACHE_PROVIDER, [], SPAM_CACHE_TTL_MS);
-        if (known) return known.reason === DYMO_SPAM_REASON ? true : known.allow ? false : null;
+        // A clean answer is read under its own, shorter age; a listed one (or a
+        // refusal to answer) under the long one.
+        const fresh = await knownReputation("email", subject, SPAM_CACHE_PROVIDER, [], SPAM_CLEAN_TTL_MS);
+        if (fresh) return readKnown(fresh);
+        const kept = await knownReputation("email", subject, SPAM_CACHE_PROVIDER, [], SPAM_CACHE_TTL_MS);
+        if (kept && !kept.allow) return readKnown(kept);
 
         const running = inFlight.get(subject);
         if (running) return await running;
@@ -285,7 +317,7 @@ export async function senderIsSpam(address: string): Promise<boolean | null> {
 }
 
 /** The one request, behind every guard. */
-async function lookup(subject: string): Promise<boolean | null> {
+async function lookup(subject: string): Promise<string | null> {
     const state = await getIntegrationState("dymo");
     if (!state?.enabled || !state.hasSecret) return null;
     const breaker = await readBreaker();
@@ -299,20 +331,16 @@ async function lookup(subject: string): Promise<boolean | null> {
     if (!(await reserveCheck())) return null;
 
     try {
-        const { spam } = await checkEmailSpam(apiKey, subject);
-        if (spam === null) {
+        const { spam, fraud } = await checkEmailSpam(apiKey, subject);
+        if (spam === null && !fraud) {
             // An answer without the plugin: the plan does not include it. Not
             // remembered against the sender - nothing was said about them.
             await openBreaker("plan");
             return null;
         }
-        await rememberReputation(
-            "email",
-            subject,
-            SPAM_CACHE_PROVIDER,
-            { allow: !spam, reason: spam ? DYMO_SPAM_REASON : null }
-        );
-        return spam;
+        const reason = fraud ? DYMO_FRAUD_REASON : spam ? DYMO_SPAM_REASON : null;
+        await rememberReputation("email", subject, SPAM_CACHE_PROVIDER, { allow: reason === null, reason });
+        return reason ?? "";
     } catch (caught) {
         // Paused by the platform-wide gate: nothing was sent.
         if (caught instanceof ProviderPaused) return null;

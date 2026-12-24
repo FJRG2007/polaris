@@ -312,6 +312,8 @@ function PolarPage() {
 /** What every Polar screen asks the server, with the chat where `now` says. */
 function polarApi(ctx: SceneContext, now: () => { stage: PolarStage; shop: boolean }) {
     return {
+        // The permission mode and the administrator's cap, read by the composer's switch.
+        "GET /api/polar/permissions": () => ({ mode: "ask", cap: "bypass" }),
         "GET /api/polar/models": () => ({
             providers: POLAR_PROVIDERS,
             isAdmin: true,

@@ -7,6 +7,7 @@
  * slowest reads in the dashboard, and neither may hold a navigation.
  */
 
+import { Messages } from "@/components/i18n/messages";
 import { requireAdmin } from "@/lib/session";
 import { ConsumptionView } from "./consumption-view";
 
@@ -14,5 +15,9 @@ export const dynamic = "force-dynamic";
 
 export default async function ConsumptionPage() {
     await requireAdmin();
-    return <ConsumptionView />;
+    return (
+        <Messages namespaces={["containers"]}>
+            <ConsumptionView />
+        </Messages>
+    );
 }

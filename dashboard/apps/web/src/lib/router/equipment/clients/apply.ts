@@ -20,7 +20,8 @@ import { nativeView } from "../inform/service";
 import { networkPlanSchema } from "../networks";
 import { ownedKey, type CurrentState, type DesiredState } from "../reconcile";
 import { getHostLanIp } from "@/lib/host-address";
-import { withStore, type PolicyStore } from "./policy-store";
+import { accessOf, withStore, type PolicyStore } from "./policy-store";
+import { SCHEDULER, clockStamp } from "../access/records";
 import { forgetClients, readClients } from "./service";
 import { RouterOsError, type RosRecord, type RouterOs } from "../routeros";
 import { EquipmentRefusal, findRouter, refusalFrom, routerOf } from "../service";
@@ -120,9 +121,10 @@ async function readOwn(
     router: RouterOs,
     lists: readonly string[]
 ): Promise<Map<string, RosRecord[]>> {
-    const [raw, queues, raw6] = await Promise.all([
+    const [raw, queues, schedulers, raw6] = await Promise.all([
         router.list(rules.RAW),
         router.list(rules.QUEUE),
+        router.list(SCHEDULER),
         // The router may not have the IPv6 package at all: then there is no IPv6 to cover.
         router.list(rules.RAW6).catch((error: unknown) => {
             if (error instanceof RouterOsError && error.code === "notFound") return null;
@@ -132,6 +134,7 @@ async function readOwn(
     const current = new Map([
         [rules.RAW, raw],
         [rules.QUEUE, queues],
+        [SCHEDULER, schedulers],
         [
             rules.ADDRESS_LIST,
             await entriesOf(router, rules.ADDRESS_LIST, [rules.PRIVATE_LIST, ...lists])
@@ -178,7 +181,18 @@ export async function changeRules(
                 router,
                 rules.listsOf(policies, options.previous ?? policies)
             );
-            const desired = rules.desiredRules(current, change, policies, current.has(rules.RAW6));
+            // Timed access is measured on the router's own clock; only read when there is some.
+            const now =
+                accessOf(policies).grants.length > 0
+                    ? clockStamp(await router.one("/system/clock").catch(() => null))
+                    : null;
+            const desired = rules.desiredRules(
+                current,
+                change,
+                policies,
+                current.has(rules.RAW6),
+                now
+            );
             if (!options.syncing && exceeds(desired, current))
                 throw new EquipmentRefusal("clientTooMany");
             return applyDesired(router, desired, () => routerOf(stored, transport, true), current);

@@ -21,6 +21,8 @@ const ALLOWED: Record<string, string> = {
         "the picker itself: its 'this computer' tab is the browser's chooser",
     "apps/web/src/components/file-picker/camera-capture.tsx":
         "the picker's own camera and gallery buttons (capture), which only the browser opens",
+    "apps/web/src/app/(app)/office/local/local-office.tsx":
+        "a file that must stay on this computer, where the browser has no file system access: a Drive or address pick is fetched through the server",
     "apps/web/src/app/(app)/drive/files-view.tsx":
         "Drive's own upload: the files are going into Drive, not coming out of it",
     "apps/web/src/app/r/[token]/upload-form.tsx":

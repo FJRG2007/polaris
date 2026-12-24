@@ -216,6 +216,7 @@ describe("every tool against the table", () => {
             "calendar_create",
             "calendar_delete",
             "places_device_control",
+            "places_devices_switch",
             "places_routine_run",
             "games_server_power",
             "games_console"

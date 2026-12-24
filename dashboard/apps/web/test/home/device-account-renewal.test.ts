@@ -137,6 +137,17 @@ describe("credentials that age", () => {
         expect(stored.secret).toBe(writes[1]?.data.secret);
     });
 
+    it("keep a field written during the renewal that the renewal left alone", async () => {
+        renew = async (credentials) => ({ ...credentials, accessToken: "new" });
+        beforeWrite = () => {
+            stored.secret = seal({ userCode: "code", accessToken: "old", localLink: "added" });
+            beforeWrite = null;
+        };
+        const { credentials } = await accountWithCredentials("install-1", "account-1");
+        expect(credentials.accessToken).toBe("new");
+        expect(credentials.localLink).toBe("added");
+    });
+
     it("mark the account signed out when the renewal is refused", async () => {
         renew = async () => {
             throw new DriverError(

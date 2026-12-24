@@ -25,7 +25,8 @@
             "plan": "Plan",
             "lastCopy": "Última copia",
             "next": "Próxima",
-            "size": "Tamaño"
+            "lastSize": "Tamaño copia",
+            "size": "Guardado"
         },
         "noMatch": "Nada coincide con eso.",
         "empty": "Todavía no se hace copia de nada. Añade un recurso para empezar.",

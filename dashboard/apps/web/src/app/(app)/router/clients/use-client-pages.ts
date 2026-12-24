@@ -20,9 +20,17 @@ export interface ClientFilters {
     readonly network: string;
     readonly online: "all" | "online" | "offline";
     readonly via: "all" | "wired" | "wifi";
+    /** Also list what is only seen on the router's internet side. */
+    readonly internet: boolean;
 }
 
-export const NO_FILTERS: ClientFilters = { q: "", network: "", online: "all", via: "all" };
+export const NO_FILTERS: ClientFilters = {
+    q: "",
+    network: "",
+    online: "all",
+    via: "all",
+    internet: false
+};
 
 /** How often the loaded pages are read again while the page is in view. */
 const REFRESH_MS = 15_000;
@@ -38,7 +46,14 @@ export interface ClientsState {
 const last = new Map<string, ClientsState>();
 
 function keyOf(routerId: string, filters: ClientFilters): string {
-    return JSON.stringify([routerId, filters.q, filters.network, filters.online, filters.via]);
+    return JSON.stringify([
+        routerId,
+        filters.q,
+        filters.network,
+        filters.online,
+        filters.via,
+        filters.internet
+    ]);
 }
 
 async function fetchPage(
@@ -52,6 +67,7 @@ async function fetchPage(
         network: filters.network,
         online: filters.online,
         via: filters.via,
+        internet: String(filters.internet),
         cursor,
         limit: String(PAGE)
     });
@@ -60,9 +76,7 @@ async function fetchPage(
         headers: { accept: "application/json" }
     });
     const body = (await response.json().catch(() => null)) as
-        | (ClientList & { error?: undefined })
-        | { error?: string }
-        | null;
+        (ClientList & { error?: undefined }) | { error?: string } | null;
     if (!response.ok || !body || "error" in body) throw new Error(body?.error ?? "");
     return body as ClientList;
 }
@@ -139,7 +153,12 @@ export function useClientPages(routerId: string | null, filters: ClientFilters) 
         if (!routerId || !state?.next || more) return;
         setMore(true);
         try {
-            const page = await fetchPage(routerId, filters, state.next, new AbortController().signal);
+            const page = await fetchPage(
+                routerId,
+                filters,
+                state.next,
+                new AbortController().signal
+            );
             loaded.current += 1;
             keep(keyOf(routerId, filters), {
                 items: [...state.items, ...page.items],

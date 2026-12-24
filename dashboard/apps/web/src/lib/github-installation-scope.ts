@@ -59,8 +59,61 @@ export const AGENT_GH_PERMISSIONS = {
     actions: "read",
     checks: "read"
 } as const;
+/** What a review or task run is minted: a session's, plus the run-status check
+ *  it posts on the pull request and the workflow files a fix may touch - still
+ *  that one repository. Never administration, secrets or another repository. */
+export const AGENT_RUN_PERMISSIONS = {
+    ...AGENT_GH_PERMISSIONS,
+    checks: "write",
+    workflows: "write"
+} as const;
 /** What a clone needs. */
 export const CLONE_PERMISSIONS = { contents: "read" } as const;
+
+const LEVEL = { read: 1, write: 2 } as const;
+
+/** What a run may be minted on a repository with this push policy: a read-only
+ *  one gets nothing that can change its contents. */
+export function runPermissions(push: string): InstallationScope["permissions"] {
+    if (push !== "disabled") return AGENT_RUN_PERMISSIONS;
+    const { workflows: _workflows, ...rest } = AGENT_RUN_PERMISSIONS;
+    return { ...rest, contents: "read" };
+}
+
+/** The permissions in both, each at the lower of the two levels. */
+export function permissionsWithin(
+    wanted: InstallationScope["permissions"],
+    limit: Readonly<Record<string, string>>
+): InstallationScope["permissions"] {
+    const out: Record<string, "read" | "write"> = {};
+    for (const [name, level] of Object.entries(wanted)) {
+        const held = limit[name];
+        if (held !== "read" && held !== "write") continue;
+        out[name] = LEVEL[held] < LEVEL[level] ? held : level;
+    }
+    return out;
+}
+
+export function readsContentsOnly(permissions: InstallationScope["permissions"]): boolean {
+    return Object.keys(permissions).length === 1 && permissions.contents === "read";
+}
+
+/**
+ * The permissions asked for, cut to what the installation was granted: a write
+ * it holds only as read becomes read, and one it does not hold at all is left
+ * out, since asking GitHub for more than the installation has refuses the whole
+ * token. An installation whose grant was never recorded, or that holds none of
+ * them, is asked as-is and GitHub's refusal stands.
+ */
+export function withinGrant(
+    wanted: InstallationScope["permissions"],
+    granted: Readonly<Record<string, string>> | undefined
+): InstallationScope["permissions"] {
+    if (!granted || Object.keys(granted).length === 0) return wanted;
+    const out = permissionsWithin(wanted, granted);
+    // An empty list would be read as "everything the installation has".
+    return Object.keys(out).length > 0 ? out : wanted;
+}
 
 /** A token in git's credential-helper format. A token is a GitHub-issued string
  *  with no newline, and one that had one is refused rather than let it write a

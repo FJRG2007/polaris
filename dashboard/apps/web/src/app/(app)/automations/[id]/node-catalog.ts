@@ -99,7 +99,11 @@ export const WEBSITE_FORM_VALUE = "core.webhook#form";
 const websiteForm: CatalogItem = { value: WEBSITE_FORM_VALUE, type: "core.webhook", form: true };
 /** How an app's manifest names one of its events: `<app id>.<event>`. */
 const APP_EVENT_NAME = /^[a-z][a-z0-9-]{1,47}\.[a-z][a-z0-9.-]{0,63}$/;
-const appEvent = (name: string): CatalogItem => ({ value: `core.onEvent#${name}`, type: "core.onEvent", appEvent: name });
+const appEvent = (name: string): CatalogItem => ({
+    value: `core.onEvent#${name}`,
+    type: "core.onEvent",
+    appEvent: name
+});
 const preset = (key: PresetKey): CatalogItem => ({
     value: `core.onEvent#${key}`,
     type: "core.onEvent",
@@ -152,7 +156,9 @@ export function catalogGroups(options: {
      */
     readonly appNodes?: readonly Pick<core.RegisteredAppNode, "app" | "type" | "kind">[];
 }): CatalogGroup[] {
-    const nodes = (options.appNodes ?? core.appNodesOf(options.apps)).filter((node) => options.apps.includes(node.app));
+    const nodes = (options.appNodes ?? core.appNodesOf(options.apps)).filter((node) =>
+        options.apps.includes(node.app)
+    );
     const nodeGroups = (triggers: boolean): CatalogGroup[] =>
         nodes
             .filter((node) => (node.kind === "trigger") === triggers)
@@ -203,7 +209,8 @@ export function catalogGroups(options: {
             if (options.apps.includes(app))
                 groups.push({ id: app, items: APP_EVENT_PRESETS[app].map(preset) });
         // The events installed apps declare in their manifests, under each app.
-        for (const event of options.appEvents ?? []) groups.push({ id: event.app, items: [appEvent(event.name)] });
+        for (const event of options.appEvents ?? [])
+            groups.push({ id: event.app, items: [appEvent(event.name)] });
     }
     if (options.steps === false) return mergeSame(groups);
     groups.push(
@@ -224,7 +231,14 @@ export function catalogGroups(options: {
         { id: "data", items: ["core.set", "core.code", "core.askAgent", "core.answer"].map(plain) },
         {
             id: "send",
-            items: ["core.notify", "core.alertNotify", "core.alert", "core.message", "core.chat", "core.http"].map(plain)
+            items: [
+                "core.notify",
+                "core.alertNotify",
+                "core.alert",
+                "core.message",
+                "core.chat",
+                "core.http"
+            ].map(plain)
         },
         // Every package action is one step: its action is searched inside the step, not listed here.
         {
@@ -246,7 +260,8 @@ export function catalogGroups(options: {
         if (options.apps.includes(app)) groups.push({ id: app, items: steps.map(plain) });
     }
     // The steps installed apps declare in their manifests, under each app.
-    for (const step of options.appSteps ?? []) groups.push({ id: step.app, items: [plain(step.type)] });
+    for (const step of options.appSteps ?? [])
+        groups.push({ id: step.app, items: [plain(step.type)] });
     return mergeSame(groups);
 }
 
@@ -278,7 +293,10 @@ export function pickedNode(
         const preset = SCHEDULE_PRESETS[key as SchedulePresetKey];
         return {
             type,
-            config: preset.kind === "once" ? { kind: "once", at: nextWholeHour(now) } : structuredClone(preset)
+            config:
+                preset.kind === "once"
+                    ? { kind: "once", at: nextWholeHour(now) }
+                    : structuredClone(preset)
         };
     }
     if (type !== "core.onEvent") return null;
@@ -298,4 +316,112 @@ function nextWholeHour(now: Date): string {
 /** Whether a picked type starts an automation. */
 export function isTriggerType(type: string): boolean {
     return core.nodeRole(type) === "trigger";
+}
+
+/**
+ * Words somebody types for a node that its name does not hold, in both
+ * languages at once: a reader on one language still finds a thing by the
+ * other's word. Only for the search; never shown. Keyed by node type or by
+ * the picked value of a preset (`core.onEvent#<key>`, `core.schedule#<key>`).
+ */
+export const SEARCH_WORDS: Readonly<Record<string, string>> = {
+    "core.manual": "button click start now by hand boton pulsar iniciar ahora a mano",
+    "core.schedule":
+        "timer cron clock time every day hour temporizador reloj hora cada dia programar",
+    "core.webhook": "url endpoint http call api request llamada peticion enlace",
+    "core.connectivity":
+        "internet wifi offline online outage line down connection router red conexion caida corte linea",
+    "core.alertIn": "alert monitor ntfy gotify alarm incoming alerta alarma entrante recibir",
+    "core.threshold":
+        "sensor reading temperature limit above below value lectura temperatura limite umbral valor",
+    "core.onEvent": "event announce listen evento anuncio escuchar",
+    "core.called": "subroutine function reuse subrutina funcion reutilizar",
+    "core.failed": "error failure broke fallo error roto",
+    "core.if": "condition check else otherwise condicion comprobar si no",
+    "core.switch": "case route branch menu caso rama elegir",
+    "core.parallel": "together split simultaneous juntos dividir simultaneo",
+    "core.join": "merge combine wait all unir combinar esperar todos",
+    "core.forEach": "loop list each item iterate bucle lista cada elemento",
+    "core.repeat": "loop times again bucle veces otra vez",
+    "core.try": "catch error handle failure capturar error manejar fallo",
+    "core.stop": "end finish exit cancel terminar fin salir cancelar",
+    "core.wait": "delay pause sleep minutes hours retraso pausa dormir minutos horas esperar",
+    "core.waitEvent": "pause announcement until pausa anuncio hasta",
+    "core.waitCondition": "pause until true poll pausa hasta cumplir",
+    "core.set": "variable value save store valor guardar",
+    "core.code": "javascript script function program funcion programa",
+    "core.askAgent": "ai assistant polar agent ia asistente agente",
+    "core.answer": "return reply respond result devolver respuesta resultado",
+    "core.notify":
+        "notification push bell alert message me notificacion campana aviso mensaje avisar",
+    "core.alertNotify": "notification severity priority push notificacion gravedad prioridad aviso",
+    "core.alert": "forward relay post alert reenviar alerta enviar",
+    "core.message": "slack discord channel webhook post canal mensaje publicar",
+    "core.chat": "message talk conversation slack discord telegram mensaje conversacion hablar",
+    "core.http": "api request get post fetch url web call peticion llamar descargar",
+    "core.package": "github slack discord telegram email mail integration app integracion correo",
+    "core.aiWrite": "ai gpt draft text generate write ia borrador texto generar escribir",
+    "core.aiAgent": "ai assistant task research ia asistente tarea investigar",
+    "core.aiDecide": "ai choose classify decide ia elegir clasificar decidir",
+    "core.aiExtract": "ai parse fields read text ia leer campos extraer texto",
+    "core.run": "call another automation subroutine llamar otra automatizacion",
+    "core.announce": "broadcast tell event others anunciar avisar evento otras",
+    "core.redeploy": "restart deploy service server release reiniciar desplegar servicio servidor",
+    "core.agentWork": "code ai repository pull request codigo ia repositorio",
+    "core.onEvent#publicIpChanged": "ip address internet router dynamic dns direccion cambio",
+    "core.onEvent#nasOffline": "storage server down disk nas almacenamiento servidor caido disco",
+    "core.onEvent#nasDiskUnhealthy": "failed storage disk failing smart nas disco fallo salud",
+    "core.onEvent#nasDiskTemperature":
+        "storage disk hot temperature nas disco caliente temperatura",
+    "core.onEvent#nasPoolUsage": "storage space full disk nas espacio lleno disco",
+    "core.onEvent#nasPoolUnprotected": "storage raid redundancy nas redundancia",
+    "core.onEvent#nasBackupFailed": "failed failure backup storage nas copia seguridad fallo",
+    "core.onEvent#nasBackupOverdue": "backup storage nas late copia seguridad retraso",
+    "core.onEvent#automationFinished": "done complete result terminada resultado",
+    "core.onEvent#deploySucceeded":
+        "deploy succeeded release published ok service publicado despliegue servicio",
+    "core.onEvent#deployFailed":
+        "deploy failed failure release error broke service fallo despliegue servicio",
+    "core.onEvent#taskCreated": "todo new nueva tarea pendiente",
+    "core.onEvent#taskCompleted": "todo done finished tarea hecha terminada",
+    "core.onEvent#chatMessage": "message talk conversation mensaje conversacion",
+    "core.onEvent#mailReceived": "email inbox message correo bandeja mensaje recibir llega",
+    "core.onEvent#driveFileUploaded": "file document upload new archivo documento subida nuevo",
+    "core.onEvent#codeMentioned": "mention agent github menciona agente",
+    "core.onEvent#codeIssueOpened": "bug ticket github incidencia",
+    "core.onEvent#codeIssueLabeled": "bug ticket tag github etiqueta incidencia",
+    "core.onEvent#codePullRequestOpened": "pr merge request github propuesta cambio",
+    "core.onEvent#codePullRequestUpdated": "pr merge request github propuesta cambio actualizada",
+    "core.onEvent#codePullRequestMerged": "pr merge request github fusionada",
+    "core.onEvent#codeReviewRequested": "pr review github revision pedida",
+    "core.onEvent#codeReviewSubmitted": "pr review github revision enviada",
+    "core.onEvent#codeChecksFailed": "failed failure ci build tests pipeline github fallo pruebas",
+    "core.schedule#daily": "every day morning evening cada dia manana noche hora",
+    "core.schedule#weekdays": "monday friday workday week lunes viernes laborable semana",
+    "core.schedule#monthly": "month first last day mes primero ultimo dia",
+    "core.schedule#yearly": "year birthday anniversary annual ano cumpleanos aniversario anual",
+    "core.schedule#once": "date later one time fecha una vez luego",
+    "core.schedule#every": "interval repeat minutes hours intervalo repetir minutos horas",
+    "core.webhook#form": "website form contact submit formulario web contacto enviar"
+};
+
+/** What a search can match on a catalog item beyond its name: both languages' synonyms. */
+export function searchWords(item: Pick<CatalogItem, "value" | "type">): string {
+    return SEARCH_WORDS[item.value] ?? SEARCH_WORDS[item.type] ?? "";
+}
+
+/**
+ * An app's label as the picker shows it under the app's own heading: without
+ * the "<App>: " its manifest puts in front so the canvas can tell apps apart,
+ * and starting with a capital. Another prefix is part of the name and stays.
+ */
+export function plainAppLabel(label: string, appName: string | undefined): string {
+    const at = label.indexOf(": ");
+    if (at < 1 || !appName) return label;
+    const fold = (text: string) => text.trim().toLowerCase();
+    const prefix = fold(label.slice(0, at));
+    const app = fold(appName);
+    if (prefix !== app && !app.startsWith(prefix) && !prefix.startsWith(app)) return label;
+    const rest = label.slice(at + 2).trim();
+    return rest ? rest.charAt(0).toUpperCase() + rest.slice(1) : label;
 }

@@ -62,6 +62,12 @@ vi.mock("@/lib/tv/update-requests", async (original) => ({
     reportTvUpdate: async () => true
 }));
 vi.mock("@/lib/domain-service", () => ({ requestOrigin: () => "https://polaris.example" }));
+vi.mock("@/lib/mcp/acting-user", () => ({ actingUser: async () => null }));
+vi.mock("@/lib/app-extensions/registry", () => ({ appOutsideWeather: async () => null }));
+vi.mock("@/lib/seasonal-service", () => ({
+    seasonsAllowed: async () => false,
+    seasonCalendar: async () => null
+}));
 vi.mock("@polaris/db", () => ({
     prisma: {
         user: { findUnique: async () => ({ name: "Sample Person" }) },
@@ -182,8 +188,10 @@ describe("the state and update routes", () => {
             "alerts",
             "desired",
             "instance",
+            "season",
             "unread",
-            "updateRequest"
+            "updateRequest",
+            "weather"
         ]);
         expect(body.desired).toEqual({
             blocking: true,

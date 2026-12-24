@@ -16,11 +16,21 @@ type AppExtension = AppHostTypes["AppExtension"];
 // container runtime.
 const sweeps = () => import("./sweeps");
 const overviewCards = () => import("./overview-widgets");
+const lanDeviceLookup = () => import("./lan-devices");
+const tvLookup = () => import("./tv-addresses");
 
 const MINUTE = 60 * 1000;
 
 export const placesExtension: AppExtension = {
     id: "home",
+
+    lanDevices: async (addresses) => (await lanDeviceLookup()).lanDevices(addresses),
+
+    tvsOnNetwork: async (viewer) => (await tvLookup()).tvsOnNetwork(viewer),
+
+    powerOnTv: async (viewer, id) => (await tvLookup()).powerOnTv(viewer, id),
+
+    televisions: async (user) => (await import("./televisions")).televisions(user),
 
     jobs: () => [
         {
@@ -156,6 +166,9 @@ export const placesExtension: AppExtension = {
     // none of its permissions - one door, one camera - and somebody holding a key
     // to a door has an app to open.
     reaches: async (userId) => (await import("./sharing")).reachesPlaces(userId),
+
+    // The weather outside their home, for a connected TV's Home screen.
+    outsideWeather: async (user) => (await import("./outside-weather")).outsideWeather(user),
 
     // What a connected assistant may do in the house: see the devices, and -
     // on the scopes that say so - operate them and run its routines, by the

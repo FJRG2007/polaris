@@ -8,6 +8,7 @@
  */
 
 import * as ui from "@polaris/ui";
+import { WifiRowMenu } from "./row-menu";
 import { useCallback, useMemo } from "react";
 import { Plus, RadioTower } from "lucide-react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -29,6 +30,7 @@ import {
     type WifiFilter,
     type WifiNetwork
 } from "@/lib/router/equipment/wifi-rows";
+import { switchState, type RowItemId } from "@/lib/router/equipment/wifi-row";
 
 export interface RouterChoice {
     readonly value: string;
@@ -42,6 +44,10 @@ export function WifiTable({
     onRouter,
     onOpen,
     onAdd,
+    onToggle,
+    onAction,
+    busy,
+    kept,
     full
 }: {
     plan: NetworkPlan;
@@ -50,6 +56,13 @@ export function WifiTable({
     onRouter: (id: string) => void;
     onOpen: (network: RouterNetwork) => void;
     onAdd: () => void;
+    /** Switches a network's broadcast on or off. */
+    onToggle: (network: WifiNetwork, on: boolean) => void;
+    /** A row menu item that is not a link. */
+    onAction: (network: WifiNetwork, id: RowItemId) => void;
+    /** A change is being applied. */
+    busy: boolean;
+    kept: readonly string[];
     full: boolean;
 }) {
     const t = useTranslations("router");
@@ -76,7 +89,8 @@ export function WifiTable({
         { label: t("wifiPage.columns.security") },
         { label: t("wifiPage.columns.bands") },
         { label: t("wifiPage.columns.hidden") },
-        { label: t("wifiPage.columns.isolation") }
+        { label: t("wifiPage.columns.isolation") },
+        { label: t("wifiPage.columns.actions"), className: "w-px" }
     ];
     const addButton = (
         <ui.Button
@@ -186,6 +200,21 @@ export function WifiTable({
                             >
                                 {network.wifi.ssid}
                             </button>
+                            {!network.wifi.enabled || network.wifi.hours ? (
+                                <span className="mt-0.5 flex flex-wrap gap-1">
+                                    {network.wifi.enabled ? null : (
+                                        <ui.Badge variant="warning">{t("wifiPage.offBadge")}</ui.Badge>
+                                    )}
+                                    {network.wifi.hours ? (
+                                        <ui.Badge>
+                                            {t("wifiPage.hoursBadge", {
+                                                from: network.wifi.hours.from,
+                                                to: network.wifi.hours.to
+                                            })}
+                                        </ui.Badge>
+                                    ) : null}
+                                </span>
+                            ) : null}
                         </td>
                         <td className={ui.cn(CELL, "max-w-48")}>
                             <span className="flex min-w-0 items-center gap-2">
@@ -223,9 +252,66 @@ export function WifiTable({
                                 </span>
                             )}
                         </td>
+                        <td className={ui.cn(CELL, "whitespace-nowrap")}>
+                            <RowEnd
+                                network={network}
+                                routerId={routerId}
+                                kept={kept.includes(network.id)}
+                                busy={busy}
+                                full={full}
+                                onToggle={onToggle}
+                                onAction={onAction}
+                            />
+                        </td>
                     </tr>
                 )}
             />
         </div>
+    );
+}
+
+/** The switch and the menu at the end of a row; neither opens the row. */
+function RowEnd({
+    network,
+    routerId,
+    kept,
+    busy,
+    full,
+    onToggle,
+    onAction
+}: {
+    network: WifiNetwork;
+    routerId: string;
+    kept: boolean;
+    busy: boolean;
+    full: boolean;
+    onToggle: (network: WifiNetwork, on: boolean) => void;
+    onAction: (network: WifiNetwork, id: RowItemId) => void;
+}) {
+    const t = useTranslations("router");
+    const state = switchState(network, { kept, busy });
+    return (
+        <span
+            className="flex items-center justify-end gap-1"
+            onClick={(event) => event.stopPropagation()}
+        >
+            <span
+                className="me-1 inline-flex"
+                title={state.reason ? t(`wifiPage.menu.reasons.${state.reason}`) : t("wifiPage.switchHint")}
+            >
+                <ui.Switch
+                    checked={network.wifi.enabled}
+                    disabled={state.disabled}
+                    onChange={(on) => onToggle(network, on)}
+                    aria-label={t("wifiPage.switchNamed", { name: network.wifi.ssid })}
+                />
+            </span>
+            <WifiRowMenu
+                network={network}
+                routerId={routerId}
+                context={{ kept, busy, full }}
+                onAction={(id) => onAction(network, id)}
+            />
+        </span>
     );
 }

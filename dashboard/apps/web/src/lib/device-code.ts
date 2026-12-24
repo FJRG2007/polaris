@@ -30,14 +30,14 @@ export const AUTHORIZATION_POLL_MS = 2000;
 const CODE_ALPHABET = "BCDFGHJKMNPQRSTVWXYZ23456789";
 
 /** How many characters the code carries. */
-const CODE_LENGTH = 8;
+export const USER_CODE_LENGTH = 8;
 
 /** A code, drawn from a source of randomness the caller provides so a test can be
  *  deterministic and production cannot be. */
 export function newUserCode(random: (size: number) => Uint8Array): string {
-    const bytes = random(CODE_LENGTH);
+    const bytes = random(USER_CODE_LENGTH);
     let code = "";
-    for (let index = 0; index < CODE_LENGTH; index += 1) {
+    for (let index = 0; index < USER_CODE_LENGTH; index += 1) {
         code += CODE_ALPHABET[bytes[index]! % CODE_ALPHABET.length];
     }
     return code;
@@ -59,7 +59,7 @@ export function formatUserCode(code: string): string {
  */
 export function readUserCode(typed: string): string | null {
     const bare = typed.replace(/[\s-]/g, "").toUpperCase();
-    if (bare.length !== CODE_LENGTH) return null;
+    if (bare.length !== USER_CODE_LENGTH) return null;
     for (const character of bare) {
         if (!CODE_ALPHABET.includes(character)) return null;
     }

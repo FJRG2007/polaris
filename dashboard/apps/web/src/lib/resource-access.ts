@@ -45,6 +45,8 @@ const OWNERS: Record<core.ResourceKind, (id: string) => Promise<string | null>> 
         (await prisma.ownerDomain.findUnique({ where: { id }, select: { userId: true } }))?.userId ?? null,
     space: async (id) =>
         (await prisma.taskSpace.findUnique({ where: { id }, select: { ownerId: true } }))?.ownerId ?? null,
+    automation: async (id) =>
+        (await prisma.automation.findUnique({ where: { id }, select: { userId: true } }))?.userId ?? null,
     drive: async () => null
 };
 

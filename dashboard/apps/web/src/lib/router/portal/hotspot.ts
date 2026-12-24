@@ -16,6 +16,8 @@ import type { OwnedRecord } from "../equipment/reconcile";
 
 /** The path the edge answers on the guest network, on plain HTTP. */
 export const PORTAL_PATH = "/guest-portal";
+/** Where an account signs in: on Polaris's public HTTPS address, never the guest's plain HTTP. */
+export const SIGN_IN_PATH = "/api/router/portal/account";
 /** Prefix of every file Polaris writes, and so the only ones it removes. */
 export const PORTAL_DIR_PREFIX = "polaris-portal-";
 /** Comment on a Hotspot user Polaris made: `polaris-portal:v:<voucherId>` or `:g:<guestId>`. */
@@ -36,7 +38,14 @@ export const HOTSPOT_WRITABLE: Readonly<Record<string, readonly string[]>> = {
         "use-radius"
     ],
     "/ip/hotspot": ["name", "interface", "profile", "address-pool", "idle-timeout", "disabled"],
-    "/ip/hotspot/walled-garden/ip": ["action", "dst-address", "dst-port", "protocol", "server"]
+    "/ip/hotspot/walled-garden/ip": [
+        "action",
+        "dst-address",
+        "dst-host",
+        "dst-port",
+        "protocol",
+        "server"
+    ]
 };
 
 export interface PortalTarget {
@@ -55,11 +64,27 @@ export function portalNames(id: string, root = "") {
     };
 }
 
+/** Lets a guest who is not in yet reach the sign-in page: that one host, HTTPS only. */
+export function signInRecord(networkId: string, host: string): OwnedRecord {
+    return {
+        menu: "/ip/hotspot/walled-garden/ip",
+        key: `hs:${networkId}:signin`,
+        fields: {
+            action: "accept",
+            "dst-host": host,
+            "dst-port": "443",
+            protocol: "tcp",
+            server: portalNames(networkId).server
+        }
+    };
+}
+
 /** The Hotspot, its profile and the walled garden for one network. */
 export function portalRecords(
     network: PortalTarget,
     vlanInterface: string,
-    root = ""
+    root = "",
+    signInHost: string | null = null
 ): OwnedRecord[] {
     const names = portalNames(network.id, root);
     const key = `hs:${network.id}`;
@@ -98,7 +123,8 @@ export function portalRecords(
                 protocol: "tcp",
                 server: names.server
             }
-        }
+        },
+        ...(signInHost ? [signInRecord(network.id, signInHost)] : [])
     ];
 }
 
@@ -109,8 +135,15 @@ export interface PortalFile {
     readonly contents: string;
 }
 
+/** The sign-in page's look, cut to what fits a file the router serves. */
+const STYLE =
+    "body{margin:0;min-height:100vh;display:grid;place-items:center;font:15px/1.5 system-ui,sans-serif;background:#0f1115;color:#e8eaee}" +
+    "main{text-align:center;padding:1.5rem}a{display:inline-block;padding:.7rem 1.6rem;border-radius:8px;background:#6c8cff;color:#0b0d12;font-weight:600;text-decoration:none}";
+
+/** Titled, so the phone's sign-in window says whose network it is for the moment
+ *  it shows this page instead of naming it after the router. */
 const page = (head: string, body: string) =>
-    `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${head}</head><body>${body}</body></html>`;
+    `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Polaris</title><style>${STYLE}</style>${head}</head><body><main>${body}</main></body></html>`;
 
 /** The login URL on the Polaris side, with the Hotspot's own variables in it. */
 export function portalLoginUrl(router: string, network: PortalTarget): string {

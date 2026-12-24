@@ -322,8 +322,15 @@ export type SearchOutcome =
      *  on the network. Somebody has to say which, if any, it is. */
     | { readonly kind: "candidates"; readonly candidates: readonly Candidate[] }
     /** Something answers at its address that cannot be proved to be it, and it
-     *  was not found anywhere else. Its password is not sent there. */
-    | { readonly kind: "impostor"; readonly address: string; readonly label: string | null }
+     *  was not found anywhere else. Its password is not sent there. `unverified`:
+     *  nothing it said contradicts the remembered device - its hardware address
+     *  could not be read - rather than it positively being another one. */
+    | {
+          readonly kind: "impostor";
+          readonly address: string;
+          readonly label: string | null;
+          readonly unverified?: boolean;
+      }
     /** Not at its address and not anywhere on the network. */
     | { readonly kind: "gone"; readonly address: string }
     /** Not a storage this can look for (not SMB, not at a private address, or
@@ -424,12 +431,15 @@ async function search(connectionId: string, signal: AbortSignal): Promise<Search
     // Where it is meant to be, first. Most "it stopped answering" is a blip.
     const here = await observe(address);
     let stranger: who.DeviceIdentity | null = null;
+    let unverified = false;
     if (here.answered) {
         if (!provable) return { kind: "answering", address };
         const { verdict, identity } = await judge(remembered, address, here.identity);
         if (verdict === "same") return { kind: "answering", address };
-        // Somebody else has its address. Keep looking for the real one.
+        // Somebody else has its address, or it could not be told apart from
+        // somebody else. Keep looking for the real one.
         stranger = identity;
+        unverified = verdict === "unknown";
     }
 
     // Where it is looked for: the networks this server is on NOW, then the one
@@ -488,7 +498,12 @@ async function search(connectionId: string, signal: AbortSignal): Promise<Search
                 return follow(row, remembered, candidate.address, identity, signal);
         }
         return stranger
-            ? { kind: "impostor", address, label: who.deviceLabel(stranger) }
+            ? {
+                  kind: "impostor",
+                  address,
+                  label: who.deviceLabel(stranger),
+                  ...(unverified ? { unverified: true } : {})
+              }
             : { kind: "gone", address };
     }
 

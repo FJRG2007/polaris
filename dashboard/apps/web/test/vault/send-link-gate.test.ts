@@ -24,7 +24,7 @@ vi.mock("@polaris/core/link-password", () => ({
     hashLinkPassword: async (value: string) => `hashed:${value}`,
     verifyLinkPassword
 }));
-vi.mock("@/lib/geo-service", () => ({ geoAllowedForIp: async () => true }));
+vi.mock("@/lib/ip-location", () => ({ geoAllowedForIp: async () => true }));
 let viewer: { id: string } | null = null;
 vi.mock("@/lib/session", () => ({ guardedUser: async () => viewer }));
 vi.mock("@/lib/rate-limit-service", () => ({ rateLimit: async () => ({ ok: true }) }));

@@ -26,7 +26,8 @@
  * Reloading writes down the scroll and every unsaved field and puts them back
  * on the new page; the chat box keeps its own draft. A link pressed on the
  * old bundle needs nothing from here: the router sees the server's build differ
- * from its own and loads the page in full.
+ * from its own and loads the page in full. A refresh of the screen the reader
+ * is on is not let do the same while the page is held (`hard-navigation-guard`).
  *
  * The card appears only when an update is needed and could not be taken: a
  * call (one that has just ended in front of the reader included), a recording, a
@@ -53,6 +54,7 @@ import {
     watchForStaleFailures
 } from "@/lib/new-build";
 import { reloadNow, restoreAfterReload, safeToReload } from "@/lib/reload-safety";
+import { guardHardNavigations } from "@/lib/hard-navigation-guard";
 
 /** Slow on purpose. Nothing here is urgent - the failure it prevents needs the
  *  reader to click something first - and every open tab pays for it. */
@@ -131,8 +133,13 @@ export function NewBuildBanner({ served }: { served: string | null }) {
         else setBlocked(true);
     }, [inCall]);
 
-    // Whatever the reload before this one wrote down.
-    useEffect(() => restoreAfterReload(), []);
+    // Whatever the reload before this one wrote down. And from here on, the
+    // router's own full loads wait for a quiet moment too: a refresh answered by
+    // the new build would otherwise replace the page in the middle of a call.
+    useEffect(() => {
+        guardHardNavigations();
+        return restoreAfterReload();
+    }, []);
 
     useEffect(() => {
         rememberServedBuild(served);

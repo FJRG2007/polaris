@@ -85,6 +85,13 @@ describe("the unreachable notice", () => {
         expect(said().body).not.toMatch(/off or disconnected/);
     });
 
+    it("does not call the device somebody else when it only could not be checked", async () => {
+        outcome = { kind: "impostor", address: "10.0.1.221", label: "NAS-1", unverified: true };
+        await alert.reportStorageUnreachable({ id: ID, name: "Office NAS" });
+        expect(said().body).toContain("NAS-1 answers at 10.0.1.221, but Polaris could not check");
+        expect(said().body).not.toMatch(/different device/);
+    });
+
     it("is written in the administrator's language", async () => {
         locale = "es-ES";
         outcome = { kind: "gone", address: "10.0.1.129" };

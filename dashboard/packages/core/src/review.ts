@@ -202,7 +202,8 @@ export const DEFAULT_REVIEW: ResolvedReview = {
     ignoreMentionsFrom: [],
     autoReply: false,
     mentionsPerHour: 0,
-    profile: "default",
+    // Quiet unless asked: noise is what gets an automatic reviewer switched off.
+    profile: "chill",
     tone: "",
     describePr: false,
     walkthrough: false,
@@ -428,9 +429,8 @@ function checkLine(text: string, level: ReviewCheckLevel): string {
 
 /**
  * What the operator asked a review to contain, as instructions for the
- * runtime's Review mode (incremental reviews inherit them). Empty when every
- * setting is at its default, so a repository nobody configured reviews exactly
- * as before. Pure, so the wording is asserted in a test.
+ * runtime's Review mode (incremental reviews inherit them). A repository
+ * nobody configured gets only the quiet profile's line. Pure, so the wording is asserted in a test.
  */
 export function reviewInstructions(settings: ResolvedReview): string {
     const lines: string[] = [];

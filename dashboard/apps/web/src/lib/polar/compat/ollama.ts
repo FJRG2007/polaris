@@ -44,7 +44,7 @@ import {
     type OllamaLine
 } from "@/lib/polar/compat/ollama-wire";
 import { gatewaySettings, type OllamaMode } from "@/lib/polar/gateway/settings";
-import { polarModelOptions, type PolarProviderOption } from "@/lib/polar/models";
+import { polarCatalogue, type PolarProviderOption } from "@/lib/polar/models";
 import { createHash } from "node:crypto";
 import type { ModelMessage } from "ai";
 
@@ -116,7 +116,7 @@ export function ollamaTags(options: readonly PolarProviderOption[]) {
 }
 
 export const listTags = ollamaRoute(async (_request, caller) =>
-    Response.json(ollamaTags(await polarModelOptions(caller.userId, caller.access)))
+    Response.json(ollamaTags(await polarCatalogue(caller.userId, caller.access)))
 );
 
 export const version = ollamaRoute(async () => Response.json({ version: OLLAMA_VERSION }));
@@ -125,7 +125,7 @@ export const showModel = ollamaRoute(async (request, caller) => {
     const body = await readJsonBody(request, ollamaShowSchema);
     if (isCompatError(body)) return ollamaErrorResponse(body);
     const name = ollamaModelId(body.model ?? body.name ?? "");
-    const options = await polarModelOptions(caller.userId, caller.access);
+    const options = await polarCatalogue(caller.userId, caller.access);
     const tier = TIER_MODEL_IDS.find((entry) => entry.id === name);
     const slash = name.indexOf("/");
     const provider = slash > 0 ? options.find((entry) => entry.provider === name.slice(0, slash)) : undefined;

@@ -25,7 +25,7 @@ import { listSmsSenders } from "@/lib/notifications/sms-service";
 import { NotificationsPageView } from "./notifications-page-view";
 import { prisma } from "@polaris/db";
 import { clearsOnVisit } from "@/lib/badge-seen";
-import { appNotificationSettingsFor } from "@/lib/notifications/app-settings";
+import { appNotificationChannelsFor } from "@/lib/notifications/app-channels";
 
 export const dynamic = "force-dynamic";
 
@@ -66,8 +66,8 @@ export default async function NotificationsPage() {
         reachableApps(accessFor(user))
     ]);
     const reachable = new Set(apps.map((app) => app.id));
-    // What the installed apps declared for their own cards: unreadable, it only means none are drawn.
-    const appSettings = await appNotificationSettingsFor(
+    // The ways of delivery the installed apps add: unreadable, it only means none are drawn.
+    const channels = await appNotificationChannelsFor(
         user.id,
         reachable,
         await getLocale()
@@ -95,7 +95,7 @@ export default async function NotificationsPage() {
                 destinations={destinations}
                 senders={senders}
                 deliveries={deliveries}
-                appSettings={appSettings}
+                channels={channels}
                 quiet={{ hours: quietHours, timeZone: display.timeZone }}
                 paused={paused?.on ? paused : null}
                 holds={holds}
