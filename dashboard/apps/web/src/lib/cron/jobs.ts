@@ -41,6 +41,7 @@ import { reconcileSavedWifi } from "@/lib/router/equipment/wifi-reconcile";
 import { watchRouters } from "@/lib/router/alerts/service";
 import { runAnnouncementClock } from "@/lib/announcements/service";
 import { compactOutages } from "@/lib/connectivity/outage-tracker";
+import { pollStarlink } from "@/lib/router/starlink/service";
 import { sampleConnectivity } from "@/lib/connectivity/line-sampler";
 import { runScheduledSpeedTest } from "@/lib/connectivity/speed-service";
 import { runSleepPass } from "@/lib/deploy/sleep-service";
@@ -269,6 +270,15 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         // A router with no devices in a policy costs one short read, and one that
         // does not answer is skipped until the next pass.
         run: () => syncAllPolicies()
+    },
+    {
+        key: "router-starlink",
+        // Every minute it only asks whether a look is due: a dish that answers is
+        // read every 90 seconds, and a place without one backs off to hours.
+        everyMs: MINUTE,
+        // Leased: two runners would announce the same outage twice.
+        leaseMs: 2 * MINUTE,
+        run: () => pollStarlink()
     },
     {
         key: "router-saved-wifi",
