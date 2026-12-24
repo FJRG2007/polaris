@@ -87,6 +87,7 @@ async function fallBack(runId: string): Promise<FallbackOutcome> {
             mode: true,
             issueNumber: true,
             prNumber: true,
+            headSha: true,
             startedById: true,
             parentRunId: true,
             prompt: true,
@@ -125,6 +126,7 @@ async function fallBack(runId: string): Promise<FallbackOutcome> {
         mode: run.mode,
         issueNumber: run.issueNumber,
         prNumber: run.prNumber,
+        headSha: run.headSha,
         startedById: run.startedById,
         attempt: next.attempt,
         // The chain hangs off the first run, not off the one before it, so the

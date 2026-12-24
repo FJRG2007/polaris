@@ -49,6 +49,7 @@ vi.mock("@polaris/db", () => {
     return {
         prisma: {
             agentRun: {
+                findUnique: async () => null,
                 findMany: async ({ where }: { where: Where }) => found(where),
                 // What the rules check reads after a run closes: no pull request.
                 findUnique: async () => null,

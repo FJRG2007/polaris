@@ -69,6 +69,15 @@ export function agentWord(
  */
 const EXACT: Readonly<Record<string, NamespaceKey<"agents">>> = {
     "Canceled before it started.": "text.queueCancelled",
+    // Why a review failed, as `publicRunReason` words it.
+    "The model provider refused the request because of a rate limit.": "text.reviewRateLimited",
+    "The model provider refused the key or sign-in the review uses.": "text.reviewKeyRefused",
+    "The model account has no credit or budget left.": "text.reviewOutOfCredit",
+    "The configured model is not available to this account.": "text.reviewModelUnavailable",
+    "The keys the review needs were not available to it.": "text.reviewNoKeys",
+    "The change is too large for the model to read.": "text.reviewTooLarge",
+    "The agent stopped responding.": "text.reviewHung",
+    "The model provider was unavailable.": "text.reviewProviderDown",
     // The spelling runs finished before the catalogs moved to US English were stored with.
     "Cancelled before it started.": "text.queueCancelled",
     "The agent could not reopen this conversation, so it was given a summary of it.":
@@ -112,6 +121,10 @@ const EXACT: Readonly<Record<string, NamespaceKey<"agents">>> = {
     "Type something": "text.typeSomething",
     "That is longer than a code": "text.tooLongForCode",
     "A usage limit stopped this run.": "text.limitStopped",
+    "No AI provider is connected, so there is no model to run on.": "text.noProvider",
+    "This model runs through Polaris, and GitHub's runners cannot reach this Polaris from the internet. Pick a model from an API key, or run this repository on your own runners.":
+        "text.instanceModelUnreachable",
+    "The run could not be started": "text.runNotStarted",
     "Automatic runs are paused.": "text.pausedStopped",
     "Canceled from Polaris.": "text.cancelled",
     // The spelling runs finished before the catalogs moved to US English were stored with.

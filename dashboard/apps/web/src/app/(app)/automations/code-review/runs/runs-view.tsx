@@ -3,7 +3,7 @@
 import { RunState } from "../run-state";
 import { useRouter } from "next/navigation";
 import { runAction } from "@/lib/run-action";
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { cancelRunAction, setAgentPauseAction, startRunAction, tryRunNowAction } from "../actions";
 import type { AgentPause } from "@/lib/agents/agent-pause";
 import type { GithubInstallGap } from "@/lib/github-app-reach";
@@ -26,6 +26,7 @@ import {
     DialogTitle,
     Select,
     Textarea,
+    cn,
     pollWhileVisible
 } from "@polaris/ui";
 
@@ -44,11 +45,14 @@ const REFRESH_MS = 5000;
 
 export function RunsView({
     runs,
+    selectedId,
     repos,
     pause,
     canManage
 }: {
     runs: AgentRunView[];
+    /** The run the address names, brought into view and marked. */
+    selectedId: string | null;
     repos: string[];
     /** Whether automatic runs are paused, and why; null when they start as usual. */
     pause: AgentPause | null;
@@ -76,6 +80,12 @@ export function RunsView({
     const [error, setError] = useState<string | null>(null);
     const [, startTransition] = useTransition();
     const router = useRouter();
+    const selectedRow = useRef<HTMLTableRowElement>(null);
+    useEffect(() => {
+        if (!selectedId) return;
+        selectedRow.current?.scrollIntoView({ block: "center" });
+        selectedRow.current?.focus({ preventScroll: true });
+    }, [selectedId]);
 
     // Only while something is actually moving. A screen of finished runs polls
     // nothing.
@@ -181,7 +191,15 @@ export function RunsView({
                                 </thead>
                                 <tbody className="divide-y divide-white/5">
                                     {runs.map((run) => (
-                                        <tr key={run.id}>
+                                        <tr
+                                            key={run.id}
+                                            ref={run.id === selectedId ? selectedRow : undefined}
+                                            tabIndex={run.id === selectedId ? -1 : undefined}
+                                            aria-current={run.id === selectedId ? "true" : undefined}
+                                            className={cn(
+                                                run.id === selectedId && "bg-muted outline-none"
+                                            )}
+                                        >
                                             <td className="w-full max-w-0 px-4 py-3">
                                                 <div className="truncate">
                                                     <a

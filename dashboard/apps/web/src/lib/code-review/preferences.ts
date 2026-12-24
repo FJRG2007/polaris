@@ -8,8 +8,8 @@
 import * as core from "@polaris/core";
 import { ownReviewDefaults } from "@/lib/agents/agent-defaults-service";
 
-/** Where the Code review page lives, in Polar's settings. */
-export const CODE_REVIEW_PATH = "/polar/settings/code-review";
+/** Where the Code review section lives, in Polar. */
+export const CODE_REVIEW_PATH = "/polar/code-review";
 
 /** The person's own defaults, and what the deployment's tier beneath them resolves to. */
 export async function readCodeReviewPreferences(userId: string): Promise<{
