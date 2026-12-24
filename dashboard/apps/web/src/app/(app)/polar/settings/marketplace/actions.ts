@@ -15,6 +15,8 @@ import { pickScopeSchema } from "@/lib/marketplace/pick-scope";
 import { polarChatHref } from "@/lib/polar/chat-link";
 import { marketFacets } from "@/lib/marketplace/facets";
 import { modelProvidersOf, providerSummaries } from "@/lib/marketplace/providers";
+import { onlineChoices } from "@/lib/marketplace/online";
+import { polarKeySources } from "@/lib/polar/access";
 import {
     addPick,
     authorizeScope,
@@ -33,15 +35,18 @@ export async function searchMarketAction(input: unknown) {
     const { scope, ...search } = marketSearchSchema.extend(scoped.shape).parse(input);
     await authorizeScope(user, scope);
     const page = await searchMarket(search);
-    const [items, providers] = await Promise.all([
-        cardsFor(user, scope, page.items),
-        providerSummaries(page.items)
+    const sources = polarKeySources(user.id).catch(() => new Map<string, string>());
+    const [items, providers, online] = await Promise.all([
+        cardsFor(user, scope, page.items, sources),
+        providerSummaries(page.items),
+        sources.then((held) => onlineChoices(page.items, held))
     ]);
     return {
         items: items.map((item) => ({
             ...item,
             providers: providers[item.id]?.count ?? 0,
-            providerNames: providers[item.id]?.names ?? []
+            providerNames: providers[item.id]?.names ?? [],
+            online: online[item.id]
         })),
         nextCursor: page.nextCursor
     };
