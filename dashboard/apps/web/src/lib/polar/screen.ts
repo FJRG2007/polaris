@@ -73,11 +73,15 @@ export const SCREEN_RECORDS: readonly ScreenRecord[] = [
         id: "groupId"
     },
     {
-        route: "/polar/settings/code-review/[repoId]/[section]",
+        route: "/polar/code-review/repositories/[repoId]/[section]",
         kind: "code review repository",
         id: "repoId"
     },
-    { route: "/polar/settings/code-review/[repoId]", kind: "code review repository", id: "repoId" },
+    {
+        route: "/polar/code-review/repositories/[repoId]",
+        kind: "code review repository",
+        id: "repoId"
+    },
     { route: "/apps/backups/[resourceId]", kind: "backup resource", id: "resourceId" },
     { route: "/apps/code/[owner]/[repo]/[number]", kind: "pull request", id: "number" },
     { route: "/apps/containers/[containerId]", kind: "container", id: "containerId" },

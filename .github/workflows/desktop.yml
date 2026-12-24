@@ -39,6 +39,9 @@ on:
       # Every dashboard source the app is built from, kept complete by
       # clients/desktop/test/build/workflow-paths.test.ts.
       - "dashboard/apps/web/rdcleanpath.*"
+      - "dashboard/packages/chat-crypto/src/bytes.ts"
+      - "dashboard/packages/chat-crypto/src/spake2.ts"
+      - "dashboard/packages/chat-crypto/src/support-session.ts"
       - "dashboard/packages/core/src/agent-clis.ts"
       - "dashboard/packages/core/src/agent-hook-files.ts"
       - "dashboard/packages/core/src/agent-sessions.ts"
@@ -67,6 +70,7 @@ on:
       - "dashboard/packages/core/src/search-text.ts"
       - "dashboard/packages/core/src/season-mark.ts"
       - "dashboard/packages/core/src/seasons.ts"
+      - "dashboard/packages/core/src/support-protocol.ts"
       - "dashboard/packages/core/src/toolchain/**"
       - "dashboard/packages/core/src/tv-compat/**"
       - "dashboard/packages/core/src/typed-url.ts"
@@ -90,6 +94,9 @@ on:
       # Every dashboard source the app is built from, kept complete by
       # clients/desktop/test/build/workflow-paths.test.ts.
       - "dashboard/apps/web/rdcleanpath.*"
+      - "dashboard/packages/chat-crypto/src/bytes.ts"
+      - "dashboard/packages/chat-crypto/src/spake2.ts"
+      - "dashboard/packages/chat-crypto/src/support-session.ts"
       - "dashboard/packages/core/src/agent-clis.ts"
       - "dashboard/packages/core/src/agent-hook-files.ts"
       - "dashboard/packages/core/src/agent-sessions.ts"
@@ -118,6 +125,7 @@ on:
       - "dashboard/packages/core/src/search-text.ts"
       - "dashboard/packages/core/src/season-mark.ts"
       - "dashboard/packages/core/src/seasons.ts"
+      - "dashboard/packages/core/src/support-protocol.ts"
       - "dashboard/packages/core/src/toolchain/**"
       - "dashboard/packages/core/src/tv-compat/**"
       - "dashboard/packages/core/src/typed-url.ts"
@@ -422,7 +430,7 @@ jobs:
 
       - name: Sign the app
         timeout-minutes: 50
-        uses: signpath/github-action-submit-signing-request@f6d04783b4569d051e0c80105fe66e82819d0092 # v3.0
+        uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3.3
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
           organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
@@ -460,7 +468,7 @@ jobs:
 
       - name: Sign the installer
         timeout-minutes: 50
-        uses: signpath/github-action-submit-signing-request@f6d04783b4569d051e0c80105fe66e82819d0092 # v3.0
+        uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3.3
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
           organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}

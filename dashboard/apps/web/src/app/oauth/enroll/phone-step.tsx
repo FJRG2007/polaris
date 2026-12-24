@@ -9,6 +9,7 @@
 
 import { useRouter } from "next/navigation";
 import { PolarisMark } from "@polaris/ui";
+import { postLoginTarget } from "../login/post-login-target";
 import type { UserPhoneView } from "@polaris/auth";
 import { PhoneCard, type PhoneActions } from "@/app/(app)/account/phone-card";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -35,14 +36,16 @@ export function PhoneStep({ name, phones }: { name: string; phones: UserPhoneVie
         <main className="mx-auto flex min-h-dvh w-full max-w-lg flex-col justify-center gap-6 safe-p-6">
             <header className="flex flex-col gap-3">
                 <PolarisMark />
-                <h1 className="text-[1.0625rem] font-semibold tracking-tight">{t("enroll.phone.title")}</h1>
+                <h1 className="text-[1.0625rem] font-semibold tracking-tight">
+                    {t("enroll.phone.title")}
+                </h1>
                 <p className="text-sm text-muted-foreground">{t("enroll.phone.intro", { name })}</p>
             </header>
             <PhoneCard
                 phones={phones}
                 canSend
                 actions={ENROLL_PHONE_ACTIONS}
-                onVerified={() => router.replace("/")}
+                onVerified={() => router.replace(postLoginTarget())}
             />
         </main>
     );

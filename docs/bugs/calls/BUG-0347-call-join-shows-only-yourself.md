@@ -1,9 +1,9 @@
 # BUG-0347: Joining a call showed only yourself until later
 
 - Area: Calls
-- Status: Fixed, watching
+- Status: Fixed again 2026-12-24 after it was reported still happening, watching
 - Reported: 2026-12-08, by the owner
-- Where: `dashboard/apps/web/src/app/(app)/chat/use-sfu-call.ts`, `dashboard/apps/web/src/app/(app)/chat/call-roster-sync.ts`
+- Where: `dashboard/apps/web/src/app/(app)/chat/use-sfu-call.ts`, `dashboard/apps/web/src/app/(app)/chat/call-roster-sync.ts`, `dashboard/apps/web/src/app/(app)/chat/call-known-roster.ts`
 
 ## What happened
 
@@ -56,3 +56,41 @@ in its video and sound.
 Note whether the missing people appeared after a few seconds or only after
 somebody else joined or left, and whether their tile was missing entirely or
 present without video.
+
+## Reopened 2026-12-24
+
+The owner still saw only their own tile on joining.
+
+### Cause
+
+- The call screen started from nothing. The hook's `meeting` is null from the
+  press until a roster read answers, and the reader's own tile is drawn without
+  it, so every join drew "only me" for at least a round trip - although the
+  chat page had just drawn the people in the call (the preview, the voice room,
+  the rail). The first fix only dealt with the order of the reads.
+- The first fix could also delay that answer further: `readGate` applied a read
+  only if no newer one had been asked. Joining asks again on every roster frame,
+  so while frames kept arriving faster than a read answers, none was applied.
+
+### What was changed
+
+- What the live call and voice presence reads answer is kept by conversation
+  (`call-known-roster.ts`). On joining, `useSfuCall` hands it out as the roster
+  in the same render as the reader's tile, until the real roster of that call
+  arrives. It leaves the reader's own seat out and grants nothing (no host, no
+  moderation). It is dropped when the call is said to have emptied.
+- `readGate` applies any answer newer than the one on screen, and refuses reads
+  asked about the previous call.
+
+### Verified
+
+- `test/chat/call-known-roster.test.ts` and the two new cases in
+  `test/chat/call-roster-sync.test.ts`; `call-arrivals`, `call-leave-self-flash`
+  and `call-hook-rides-out-update` pass.
+
+### Not verified
+
+- Not exercised in a real call or browser.
+- Joins from a screen that never read who is in the call (moving a call from
+  another device, bringing one back after a reload, a meeting link) still wait
+  for the first roster read.

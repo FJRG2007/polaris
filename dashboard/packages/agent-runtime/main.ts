@@ -885,6 +885,12 @@ export async function main(): Promise<MainResult> {
       // row carries the reason the reader of the job summary got.
       if (toolState.failureBody) patch.failure = toolState.failureBody;
       if (toolState.failureKind) patch.failureKind = toolState.failureKind;
+      if (toolState.selectedMode) patch.mode = toolState.selectedMode;
+      const { checkoutSha, issueNumber } = primaryRepoState(toolState);
+      if (checkoutSha && issueNumber !== undefined) {
+        patch.headSha = checkoutSha;
+        patch.headPr = issueNumber;
+      }
       if (Object.keys(patch).length > 0) {
         await patchWorkflowRunFields(toolContext, patch);
       }

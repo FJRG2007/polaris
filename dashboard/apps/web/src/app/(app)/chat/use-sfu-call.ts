@@ -116,6 +116,7 @@ import * as cues from "@/lib/call-cues";
 import { useWatchedStreams } from "./call-stream-audio";
 import * as arrivals from "./call-arrivals";
 import * as rosterSync from "./call-roster-sync";
+import { knownMeeting } from "./call-known-roster";
 import { shareSound } from "./call-share-sound";
 import { withCameraDevice } from "./camera-device";
 import { callMuted, setCallMuted } from "./call-muted";
@@ -407,7 +408,10 @@ function sameReport(left: CallAudioReport, right: CallAudioReport): boolean {
  *  at all can be turned into the same shape and read the same way. */
 type CallTicket = Awaited<ReturnType<typeof actions.callTokenAction>>;
 
-export function useSfuCall(meetingId: string | null, options?: { video?: boolean }): CallState {
+export function useSfuCall(
+    meetingId: string | null,
+    options?: { video?: boolean; channelId?: string; viewerId?: string }
+): CallState {
     const t = useTranslations("chat");
     const words = useRef(t);
     words.current = t;
@@ -1036,7 +1040,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
     }, []);
 
     // Reads of the roster overlap - joining alone starts one before the seat is
-    // taken and another once it is - and only the newest may land. An older one
+    // taken and another once it is - and they only land forwards. An older one
     // answered last put back a room with nobody else in it, and the people
     // already in the call stayed off screen until something read it again.
     const rosterReads = useRef(rosterSync.readGate());
@@ -1049,7 +1053,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
         void callRequests
             .readCall(meetingId)
             .then((result) => {
-                if (!rosterReads.current.current(ticket)) return;
+                if (!rosterReads.current.accept(ticket)) return;
                 // No seat. This browser is not in that call - it ended, the seat was
                 // swept, or another device took it over - and the honest thing is to
                 // let go rather than draw a sentence under a bar for a room nobody
@@ -1639,6 +1643,8 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
      */
     const forget = useCallback(() => {
         setMeeting(null);
+        rosterReads.current.reset();
+        rosterSeen.current = [];
         setEnded(false);
         // A moderator's decision is about one seat in one call. The next call's
         // roster says whatever is true there.
@@ -5236,8 +5242,21 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
         rejoin.current?.();
     }, []);
 
+    // Until this call's roster has been read, the people the page was already
+    // drawing in it - in the same render as the reader's own tile. Only what is
+    // handed out: the hook's own bookkeeping waits for the real roster.
+    const channelId = options?.channelId;
+    const viewerId = options?.viewerId;
+    const expected = useMemo(
+        () =>
+            meetingId && channelId && viewerId
+                ? knownMeeting(meetingId, channelId, viewerId)
+                : null,
+        [meetingId, channelId, viewerId]
+    );
+
     return {
-        meeting,
+        meeting: meeting && meeting.id === meetingId ? meeting : (expected ?? meeting),
         participantId,
         lock,
         localStream,
