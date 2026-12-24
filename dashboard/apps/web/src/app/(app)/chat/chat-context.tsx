@@ -417,9 +417,7 @@ export function ChatProvider({
             const current = new AbortController();
             channelsRead.current = current;
             void polls
-                .channelList(
-                    anySignal([current.signal, AbortSignal.timeout(LISTS_TIMEOUT_MS)])
-                )
+                .channelList(anySignal([current.signal, AbortSignal.timeout(LISTS_TIMEOUT_MS)]))
                 .then((result) => {
                     if (current.signal.aborted) return;
                     if (!receiveChannels(result.channels, ticket)) return;

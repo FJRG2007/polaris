@@ -45,7 +45,9 @@ const KEY_INFO = "polaris chat index v1";
 const SEAL_LABEL = "polaris/chat-e2ee/index-segment/v1";
 const SIGN_LABEL = "polaris/chat-e2ee/index-segment-signature/v1";
 /** What the binding's `signContent` puts in front of the payload (polaris_core::mls::CONTENT_SIGNATURE_LABEL). */
-const CONTENT_SIGNATURE_LABEL = new TextEncoder().encode("polaris/chat-e2ee/content-signature/v1\u0000");
+const CONTENT_SIGNATURE_LABEL = new TextEncoder().encode(
+    "polaris/chat-e2ee/content-signature/v1\u0000"
+);
 const NONCE_BYTES = 12;
 const KEY_BYTES = 32;
 const FORMAT = 1;
@@ -111,13 +113,26 @@ function u64(value: bigint): Uint8Array {
 
 function checkBinding(binding: SegmentBinding): void {
     const { channelId, epoch, seq, generation } = binding;
-    if (typeof channelId !== "string" || !channelId) throw new TypeError("a segment names its conversation");
-    if (typeof epoch !== "bigint" || epoch < 0n) throw new TypeError("a segment's epoch is a non-negative bigint");
-    if (!Number.isInteger(seq) || seq < 0 || !Number.isInteger(generation) || generation < 0) throw new TypeError("a segment's seq and generation are non-negative integers");
+    if (typeof channelId !== "string" || !channelId)
+        throw new TypeError("a segment names its conversation");
+    if (typeof epoch !== "bigint" || epoch < 0n)
+        throw new TypeError("a segment's epoch is a non-negative bigint");
+    if (!Number.isInteger(seq) || seq < 0 || !Number.isInteger(generation) || generation < 0)
+        throw new TypeError("a segment's seq and generation are non-negative integers");
 }
 
 function aad(binding: SegmentBinding): Uint8Array<ArrayBuffer> {
-    return owned(encoder.encode(JSON.stringify([SEAL_LABEL, binding.channelId, binding.epoch.toString(), binding.seq, binding.generation])));
+    return owned(
+        encoder.encode(
+            JSON.stringify([
+                SEAL_LABEL,
+                binding.channelId,
+                binding.epoch.toString(),
+                binding.seq,
+                binding.generation
+            ])
+        )
+    );
 }
 
 /** The distinct terms of a text: runs of letters, marks and digits, folded. */
@@ -126,11 +141,22 @@ export function termsOf(text: string): string[] {
 }
 
 /** The index key of one conversation's epoch, from that epoch's history key. */
-export async function indexKey(historyKey: Uint8Array, channelId: string, epoch: bigint): Promise<Uint8Array> {
+export async function indexKey(
+    historyKey: Uint8Array,
+    channelId: string,
+    epoch: bigint
+): Promise<Uint8Array> {
     if (historyKey.length !== KEY_BYTES) throw new RangeError("A history key is 32 bytes");
-    const base = await crypto.subtle.importKey("raw", owned(historyKey), "HKDF", false, ["deriveBits"]);
+    const base = await crypto.subtle.importKey("raw", owned(historyKey), "HKDF", false, [
+        "deriveBits"
+    ]);
     const bits = await crypto.subtle.deriveBits(
-        { name: "HKDF", hash: "SHA-256", salt: owned(encoder.encode(channelId)), info: concat(encoder.encode(KEY_INFO), u64(epoch)) },
+        {
+            name: "HKDF",
+            hash: "SHA-256",
+            salt: owned(encoder.encode(channelId)),
+            info: concat(encoder.encode(KEY_INFO), u64(epoch))
+        },
         base,
         KEY_BYTES * 8
     );
@@ -139,7 +165,9 @@ export async function indexKey(historyKey: Uint8Array, channelId: string, epoch:
 
 /** The inverted index of these messages, ids in order (UUIDv7: oldest first), each once. */
 export function buildIndex(entries: readonly SegmentEntry[]): SegmentIndex {
-    const sorted = [...new Map(entries.map((entry) => [entry.id, entry])).values()].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    const sorted = [...new Map(entries.map((entry) => [entry.id, entry])).values()].sort((a, b) =>
+        a.id < b.id ? -1 : a.id > b.id ? 1 : 0
+    );
     const terms: Record<string, number[]> = Object.create(null);
     sorted.forEach((entry, position) => {
         for (const term of termsOf(entry.body)) (terms[term] ??= []).push(position);
@@ -147,7 +175,10 @@ export function buildIndex(entries: readonly SegmentEntry[]): SegmentIndex {
     return { ids: sorted.map((entry) => [entry.id, entry.editedAt ?? ""] as const), terms };
 }
 
-async function pipe(bytes: Uint8Array, stream: CompressionStream | DecompressionStream): Promise<Uint8Array> {
+async function pipe(
+    bytes: Uint8Array,
+    stream: CompressionStream | DecompressionStream
+): Promise<Uint8Array> {
     const out = new Response(new Blob([owned(bytes)]).stream().pipeThrough(stream));
     return new Uint8Array(await out.arrayBuffer());
 }
@@ -161,7 +192,10 @@ export function paddedSize(length: number): number {
 
 /** Deflate and pad an index; past `SEGMENT_MAX_BYTES` it throws `SegmentTooLarge`. */
 export async function encodeIndex(index: SegmentIndex): Promise<Uint8Array<ArrayBuffer>> {
-    const deflated = await pipe(encoder.encode(JSON.stringify({ v: FORMAT, ids: index.ids, terms: index.terms })), new CompressionStream("deflate-raw"));
+    const deflated = await pipe(
+        encoder.encode(JSON.stringify({ v: FORMAT, ids: index.ids, terms: index.terms })),
+        new CompressionStream("deflate-raw")
+    );
     const size = paddedSize(4 + deflated.length);
     if (size > SEGMENT_MAX_BYTES) throw new SegmentTooLarge();
     const framed = new Uint8Array(new ArrayBuffer(size));
@@ -174,8 +208,21 @@ function isIndex(value: unknown): value is SegmentIndex & { v: number } {
     if (!value || typeof value !== "object") return false;
     const { v, ids, terms } = value as { v?: unknown; ids?: unknown; terms?: unknown };
     if (v !== FORMAT || !Array.isArray(ids) || !terms || typeof terms !== "object") return false;
-    if (!ids.every((pair) => Array.isArray(pair) && pair.length === 2 && typeof pair[0] === "string" && typeof pair[1] === "string")) return false;
-    return Object.values(terms).every((positions) => Array.isArray(positions) && positions.every((p) => Number.isInteger(p) && p >= 0 && p < ids.length));
+    if (
+        !ids.every(
+            (pair) =>
+                Array.isArray(pair) &&
+                pair.length === 2 &&
+                typeof pair[0] === "string" &&
+                typeof pair[1] === "string"
+        )
+    )
+        return false;
+    return Object.values(terms).every(
+        (positions) =>
+            Array.isArray(positions) &&
+            positions.every((p) => Number.isInteger(p) && p >= 0 && p < ids.length)
+    );
 }
 
 /** The index inside a framed body; null for anything this version did not write. */
@@ -184,7 +231,11 @@ export async function decodeIndex(framed: Uint8Array): Promise<SegmentIndex | nu
     const length = new DataView(framed.buffer, framed.byteOffset, framed.byteLength).getUint32(0);
     if (length > framed.length - 4) return null;
     try {
-        const parsed: unknown = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(await pipe(framed.subarray(4, 4 + length), new DecompressionStream("deflate-raw"))));
+        const parsed: unknown = JSON.parse(
+            new TextDecoder("utf-8", { fatal: true }).decode(
+                await pipe(framed.subarray(4, 4 + length), new DecompressionStream("deflate-raw"))
+            )
+        );
         if (!isIndex(parsed)) return null;
         const terms: Record<string, readonly number[]> = Object.create(null);
         for (const [term, positions] of Object.entries(parsed.terms)) terms[term] = positions;
@@ -195,23 +246,44 @@ export async function decodeIndex(framed: Uint8Array): Promise<SegmentIndex | nu
 }
 
 /** Seal an index for its place. */
-export async function sealSegment(key: Uint8Array, binding: SegmentBinding, index: SegmentIndex): Promise<{ nonce: Uint8Array; ciphertext: Uint8Array }> {
+export async function sealSegment(
+    key: Uint8Array,
+    binding: SegmentBinding,
+    index: SegmentIndex
+): Promise<{ nonce: Uint8Array; ciphertext: Uint8Array }> {
     checkBinding(binding);
     const framed = await encodeIndex(index);
     const nonce = crypto.getRandomValues(new Uint8Array(NONCE_BYTES));
     const aes = await crypto.subtle.importKey("raw", owned(key), "AES-GCM", false, ["encrypt"]);
-    const ciphertext = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv: nonce, additionalData: aad(binding) }, aes, framed));
+    const ciphertext = new Uint8Array(
+        await crypto.subtle.encrypt(
+            { name: "AES-GCM", iv: nonce, additionalData: aad(binding) },
+            aes,
+            framed
+        )
+    );
     framed.fill(0);
     return { nonce, ciphertext };
 }
 
 /** Open a segment; null when it does not open under this key for this place, or is not one this version wrote. */
-export async function openSegment(key: Uint8Array, binding: SegmentBinding, nonce: Uint8Array, ciphertext: Uint8Array): Promise<SegmentIndex | null> {
+export async function openSegment(
+    key: Uint8Array,
+    binding: SegmentBinding,
+    nonce: Uint8Array,
+    ciphertext: Uint8Array
+): Promise<SegmentIndex | null> {
     checkBinding(binding);
     if (nonce.length !== NONCE_BYTES) return null;
     try {
         const aes = await crypto.subtle.importKey("raw", owned(key), "AES-GCM", false, ["decrypt"]);
-        const framed = new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: owned(nonce), additionalData: aad(binding) }, aes, owned(ciphertext)));
+        const framed = new Uint8Array(
+            await crypto.subtle.decrypt(
+                { name: "AES-GCM", iv: owned(nonce), additionalData: aad(binding) },
+                aes,
+                owned(ciphertext)
+            )
+        );
         return decodeIndex(framed);
     } catch {
         return null;
@@ -219,11 +291,24 @@ export async function openSegment(key: Uint8Array, binding: SegmentBinding, nonc
 }
 
 /** What the builder's device signs (with `signContent`, which puts `CONTENT_SIGNATURE_LABEL` in front). */
-export async function segmentSignaturePayload(binding: SegmentBinding, nonce: Uint8Array, ciphertext: Uint8Array): Promise<Uint8Array> {
+export async function segmentSignaturePayload(
+    binding: SegmentBinding,
+    nonce: Uint8Array,
+    ciphertext: Uint8Array
+): Promise<Uint8Array> {
     checkBinding(binding);
     const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", concat(nonce, ciphertext)));
     const hex = [...digest].map((byte) => byte.toString(16).padStart(2, "0")).join("");
-    return encoder.encode(JSON.stringify([SIGN_LABEL, binding.channelId, binding.epoch.toString(), binding.seq, binding.generation, hex]));
+    return encoder.encode(
+        JSON.stringify([
+            SIGN_LABEL,
+            binding.channelId,
+            binding.epoch.toString(),
+            binding.seq,
+            binding.generation,
+            hex
+        ])
+    );
 }
 
 /** Whether `signature` is the device's over this segment, under its MLS signature key (Ed25519). */
@@ -236,7 +321,10 @@ export async function verifySegmentSignature(
 ): Promise<boolean> {
     if (signaturePublicKey.length !== 32 || signature.length !== 64) return false;
     try {
-        const signed = concat(CONTENT_SIGNATURE_LABEL, await segmentSignaturePayload(binding, nonce, ciphertext));
+        const signed = concat(
+            CONTENT_SIGNATURE_LABEL,
+            await segmentSignaturePayload(binding, nonce, ciphertext)
+        );
         return await verifyEd25519(signaturePublicKey, signature, signed);
     } catch {
         return false;
@@ -251,8 +339,10 @@ export function searchIndex(index: SegmentIndex, term: string): SegmentHit[] {
     let found: Set<number> | null = null;
     for (const token of wanted) {
         const positions = new Set<number>();
-        for (const known of dictionary) if (known.includes(token)) for (const p of index.terms[known]!) positions.add(p);
-        const kept: Set<number> = found === null ? positions : new Set(Array.from(found).filter((p) => positions.has(p)));
+        for (const known of dictionary)
+            if (known.includes(token)) for (const p of index.terms[known]!) positions.add(p);
+        const kept: Set<number> =
+            found === null ? positions : new Set(Array.from(found).filter((p) => positions.has(p)));
         if (!kept.size) return [];
         found = kept;
     }
@@ -289,7 +379,11 @@ export class SegmentSearcher {
     }
 
     /** Messages whose newest indexed version holds `term`, newest first, at most `limit`. */
-    search(term: string, channelId: string | null, limit: number): (SegmentHit & { readonly channelId: string })[] {
+    search(
+        term: string,
+        channelId: string | null,
+        limit: number
+    ): (SegmentHit & { readonly channelId: string })[] {
         const latest = new Map<string, string>();
         const matching = new Map<string, string>();
         const channelOf = new Map<string, string>();

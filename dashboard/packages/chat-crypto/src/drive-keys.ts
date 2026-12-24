@@ -48,7 +48,13 @@ export type WrapPurpose = "drive-key" | "folder" | "content" | "share-link" | "t
 
 async function hkdf(secret: Uint8Array, info: Uint8Array): Promise<Uint8Array> {
     const base = await crypto.subtle.importKey("raw", owned(secret), "HKDF", false, ["deriveBits"]);
-    return new Uint8Array(await crypto.subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt: new Uint8Array(32), info: owned(info) }, base, 256));
+    return new Uint8Array(
+        await crypto.subtle.deriveBits(
+            { name: "HKDF", hash: "SHA-256", salt: new Uint8Array(32), info: owned(info) },
+            base,
+            256
+        )
+    );
 }
 
 async function aesKey(secret: Uint8Array, usage: "encrypt" | "decrypt"): Promise<CryptoKey> {
@@ -56,7 +62,8 @@ async function aesKey(secret: Uint8Array, usage: "encrypt" | "decrypt"): Promise
     return crypto.subtle.importKey("raw", owned(secret), "AES-GCM", false, [usage]);
 }
 
-const aadOf = (purpose: WrapPurpose, binding: ReadonlyArray<string | number>) => owned(canonical(LABEL, "wrap", WRAP_VERSION, purpose, ...binding));
+const aadOf = (purpose: WrapPurpose, binding: ReadonlyArray<string | number>) =>
+    owned(canonical(LABEL, "wrap", WRAP_VERSION, purpose, ...binding));
 
 /**
  * A key of all zeros is a key that was wiped while something still held it
@@ -68,20 +75,39 @@ function refuseWiped(key: Uint8Array): void {
 }
 
 /** `key` sealed under `wrappingKey`, bound to `purpose` and `binding`: version(1) || nonce(12) || ciphertext. */
-export async function wrapKey(wrappingKey: Uint8Array, key: Uint8Array, purpose: WrapPurpose, binding: ReadonlyArray<string | number>): Promise<Uint8Array> {
+export async function wrapKey(
+    wrappingKey: Uint8Array,
+    key: Uint8Array,
+    purpose: WrapPurpose,
+    binding: ReadonlyArray<string | number>
+): Promise<Uint8Array> {
     refuseWiped(wrappingKey);
     refuseWiped(key);
     const iv = owned(randomBytes(NONCE_BYTES));
-    const sealed = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: aadOf(purpose, binding) }, await aesKey(wrappingKey, "encrypt"), owned(key));
+    const sealed = await crypto.subtle.encrypt(
+        { name: "AES-GCM", iv, additionalData: aadOf(purpose, binding) },
+        await aesKey(wrappingKey, "encrypt"),
+        owned(key)
+    );
     return concat(Uint8Array.of(WRAP_VERSION), iv, new Uint8Array(sealed));
 }
 
 /** The key back from `wrapKey`; one coarse error for every failure, including a binding that differs. */
-export async function unwrapKey(wrappingKey: Uint8Array, wrapped: Uint8Array, purpose: WrapPurpose, binding: ReadonlyArray<string | number>): Promise<Uint8Array> {
-    if (wrapped.length < 1 + NONCE_BYTES + TAG_BYTES || wrapped[0] !== WRAP_VERSION) throw new DriveKeyError();
+export async function unwrapKey(
+    wrappingKey: Uint8Array,
+    wrapped: Uint8Array,
+    purpose: WrapPurpose,
+    binding: ReadonlyArray<string | number>
+): Promise<Uint8Array> {
+    if (wrapped.length < 1 + NONCE_BYTES + TAG_BYTES || wrapped[0] !== WRAP_VERSION)
+        throw new DriveKeyError();
     try {
         const opened = await crypto.subtle.decrypt(
-            { name: "AES-GCM", iv: owned(wrapped.subarray(1, 1 + NONCE_BYTES)), additionalData: aadOf(purpose, binding) },
+            {
+                name: "AES-GCM",
+                iv: owned(wrapped.subarray(1, 1 + NONCE_BYTES)),
+                additionalData: aadOf(purpose, binding)
+            },
             await aesKey(wrappingKey, "decrypt"),
             owned(wrapped.subarray(1 + NONCE_BYTES))
         );
@@ -134,8 +160,14 @@ export interface DrivePublicKeys {
 }
 
 export async function drivePublicKeys(driveKey: Uint8Array): Promise<DrivePublicKeys> {
-    const [{ publicKey: signPublicKey }, hpke] = await Promise.all([driveSigningKeyPair(driveKey), driveHpkeKeyPair(driveKey)]);
-    return { signPublicKey, hpkePublicKey: new Uint8Array(await new XWing().serializePublicKey(hpke.publicKey)) };
+    const [{ publicKey: signPublicKey }, hpke] = await Promise.all([
+        driveSigningKeyPair(driveKey),
+        driveHpkeKeyPair(driveKey)
+    ]);
+    return {
+        signPublicKey,
+        hpkePublicKey: new Uint8Array(await new XWing().serializePublicKey(hpke.publicKey))
+    };
 }
 
 /** What DK is bound to when it is sealed under AK. */
@@ -151,19 +183,35 @@ async function akWrappingKey(accountKey: Uint8Array): Promise<Uint8Array> {
 }
 
 /** DK sealed under the account key, for the server to keep. */
-export async function sealDriveKey(accountKey: Uint8Array, driveKey: Uint8Array, binding: DriveKeyBinding): Promise<Uint8Array> {
+export async function sealDriveKey(
+    accountKey: Uint8Array,
+    driveKey: Uint8Array,
+    binding: DriveKeyBinding
+): Promise<Uint8Array> {
     const wrapping = await akWrappingKey(accountKey);
     try {
-        return await wrapKey(wrapping, driveKey, "drive-key", [binding.userId, binding.dkVersion, binding.akVersion]);
+        return await wrapKey(wrapping, driveKey, "drive-key", [
+            binding.userId,
+            binding.dkVersion,
+            binding.akVersion
+        ]);
     } finally {
         wrapping.fill(0);
     }
 }
 
-export async function openDriveKey(accountKey: Uint8Array, envelope: Uint8Array, binding: DriveKeyBinding): Promise<Uint8Array> {
+export async function openDriveKey(
+    accountKey: Uint8Array,
+    envelope: Uint8Array,
+    binding: DriveKeyBinding
+): Promise<Uint8Array> {
     const wrapping = await akWrappingKey(accountKey);
     try {
-        const key = await unwrapKey(wrapping, envelope, "drive-key", [binding.userId, binding.dkVersion, binding.akVersion]);
+        const key = await unwrapKey(wrapping, envelope, "drive-key", [
+            binding.userId,
+            binding.dkVersion,
+            binding.akVersion
+        ]);
         if (key.length !== DRIVE_KEY_BYTES) throw new DriveKeyError();
         return key;
     } finally {
@@ -177,13 +225,31 @@ export async function openDriveKey(accountKey: Uint8Array, envelope: Uint8Array,
  * it is for, so an envelope sealed to one person cannot be presented as
  * another's.
  */
-export function sealFolderKeyTo(recipientHpkePublicKey: Uint8Array, folderKey: Uint8Array, purpose: "root" | "share", binding: { nodeId: string; recipientId: string; keyVersion: number }): Promise<Uint8Array> {
-    return sealHybrid(recipientHpkePublicKey, folderKey, `drive-${purpose}`, [binding.nodeId, binding.recipientId, binding.keyVersion]);
+export function sealFolderKeyTo(
+    recipientHpkePublicKey: Uint8Array,
+    folderKey: Uint8Array,
+    purpose: "root" | "share",
+    binding: { nodeId: string; recipientId: string; keyVersion: number }
+): Promise<Uint8Array> {
+    return sealHybrid(recipientHpkePublicKey, folderKey, `drive-${purpose}`, [
+        binding.nodeId,
+        binding.recipientId,
+        binding.keyVersion
+    ]);
 }
 
-export async function openFolderKeyFrom(hpkePrivateKey: CryptoKey, envelope: Uint8Array, purpose: "root" | "share", binding: { nodeId: string; recipientId: string; keyVersion: number }): Promise<Uint8Array> {
+export async function openFolderKeyFrom(
+    hpkePrivateKey: CryptoKey,
+    envelope: Uint8Array,
+    purpose: "root" | "share",
+    binding: { nodeId: string; recipientId: string; keyVersion: number }
+): Promise<Uint8Array> {
     try {
-        const key = await openHybrid(hpkePrivateKey, envelope, `drive-${purpose}`, [binding.nodeId, binding.recipientId, binding.keyVersion]);
+        const key = await openHybrid(hpkePrivateKey, envelope, `drive-${purpose}`, [
+            binding.nodeId,
+            binding.recipientId,
+            binding.keyVersion
+        ]);
         if (key.length !== FOLDER_KEY_BYTES) throw new DriveKeyError();
         return key;
     } catch {
@@ -192,21 +258,53 @@ export async function openFolderKeyFrom(hpkePrivateKey: CryptoKey, envelope: Uin
 }
 
 /** A child folder's key wrapped by its parent's: a move rewraps this one key, whatever the subtree holds. */
-export function wrapFolderKey(parentKey: Uint8Array, folderKey: Uint8Array, binding: { nodeId: string; parentId: string; keyVersion: number }): Promise<Uint8Array> {
-    return wrapKey(parentKey, folderKey, "folder", [binding.nodeId, binding.parentId, binding.keyVersion]);
+export function wrapFolderKey(
+    parentKey: Uint8Array,
+    folderKey: Uint8Array,
+    binding: { nodeId: string; parentId: string; keyVersion: number }
+): Promise<Uint8Array> {
+    return wrapKey(parentKey, folderKey, "folder", [
+        binding.nodeId,
+        binding.parentId,
+        binding.keyVersion
+    ]);
 }
 
-export function unwrapFolderKey(parentKey: Uint8Array, wrapped: Uint8Array, binding: { nodeId: string; parentId: string; keyVersion: number }): Promise<Uint8Array> {
-    return unwrapKey(parentKey, wrapped, "folder", [binding.nodeId, binding.parentId, binding.keyVersion]);
+export function unwrapFolderKey(
+    parentKey: Uint8Array,
+    wrapped: Uint8Array,
+    binding: { nodeId: string; parentId: string; keyVersion: number }
+): Promise<Uint8Array> {
+    return unwrapKey(parentKey, wrapped, "folder", [
+        binding.nodeId,
+        binding.parentId,
+        binding.keyVersion
+    ]);
 }
 
 /** A file version's content key wrapped by its folder's key. */
-export function wrapContentKey(folderKey: Uint8Array, contentKey: Uint8Array, binding: { nodeId: string; versionId: string; keyVersion: number }): Promise<Uint8Array> {
-    return wrapKey(folderKey, contentKey, "content", [binding.nodeId, binding.versionId, binding.keyVersion]);
+export function wrapContentKey(
+    folderKey: Uint8Array,
+    contentKey: Uint8Array,
+    binding: { nodeId: string; versionId: string; keyVersion: number }
+): Promise<Uint8Array> {
+    return wrapKey(folderKey, contentKey, "content", [
+        binding.nodeId,
+        binding.versionId,
+        binding.keyVersion
+    ]);
 }
 
-export function unwrapContentKey(folderKey: Uint8Array, wrapped: Uint8Array, binding: { nodeId: string; versionId: string; keyVersion: number }): Promise<Uint8Array> {
-    return unwrapKey(folderKey, wrapped, "content", [binding.nodeId, binding.versionId, binding.keyVersion]);
+export function unwrapContentKey(
+    folderKey: Uint8Array,
+    wrapped: Uint8Array,
+    binding: { nodeId: string; versionId: string; keyVersion: number }
+): Promise<Uint8Array> {
+    return unwrapKey(folderKey, wrapped, "content", [
+        binding.nodeId,
+        binding.versionId,
+        binding.keyVersion
+    ]);
 }
 
 /** What a node's sealed metadata holds: its name and the facts the listing shows. */
@@ -229,7 +327,11 @@ async function nameKey(folderKey: Uint8Array, purpose: "name" | "name-tag"): Pro
 }
 
 /** A node's name and metadata sealed under its parent folder's key, padded to a 64-byte bucket. */
-export async function sealMetadata(parentKey: Uint8Array, nodeId: string, metadata: NodeMetadata): Promise<Uint8Array> {
+export async function sealMetadata(
+    parentKey: Uint8Array,
+    nodeId: string,
+    metadata: NodeMetadata
+): Promise<Uint8Array> {
     if (!metadata.name) throw new RangeError("A node has a name");
     const json = new TextEncoder().encode(JSON.stringify(metadata));
     // A 4-byte length, then the JSON, then zero padding up to the bucket.
@@ -239,28 +341,48 @@ export async function sealMetadata(parentKey: Uint8Array, nodeId: string, metada
     const secret = await nameKey(parentKey, "name");
     try {
         const iv = owned(randomBytes(NONCE_BYTES));
-        const sealed = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: nameAad(nodeId) }, await aesKey(secret, "encrypt"), padded);
+        const sealed = await crypto.subtle.encrypt(
+            { name: "AES-GCM", iv, additionalData: nameAad(nodeId) },
+            await aesKey(secret, "encrypt"),
+            padded
+        );
         return concat(Uint8Array.of(WRAP_VERSION), iv, new Uint8Array(sealed));
     } finally {
         secret.fill(0);
     }
 }
 
-export async function openMetadata(parentKey: Uint8Array, nodeId: string, sealed: Uint8Array): Promise<NodeMetadata> {
-    if (sealed.length < 1 + NONCE_BYTES + TAG_BYTES + 4 || sealed[0] !== WRAP_VERSION) throw new DriveKeyError();
+export async function openMetadata(
+    parentKey: Uint8Array,
+    nodeId: string,
+    sealed: Uint8Array
+): Promise<NodeMetadata> {
+    if (sealed.length < 1 + NONCE_BYTES + TAG_BYTES + 4 || sealed[0] !== WRAP_VERSION)
+        throw new DriveKeyError();
     const secret = await nameKey(parentKey, "name");
     try {
         const padded = new Uint8Array(
             await crypto.subtle.decrypt(
-                { name: "AES-GCM", iv: owned(sealed.subarray(1, 1 + NONCE_BYTES)), additionalData: nameAad(nodeId) },
+                {
+                    name: "AES-GCM",
+                    iv: owned(sealed.subarray(1, 1 + NONCE_BYTES)),
+                    additionalData: nameAad(nodeId)
+                },
                 await aesKey(secret, "decrypt"),
                 owned(sealed.subarray(1 + NONCE_BYTES))
             )
         );
         const length = new DataView(padded.buffer).getUint32(0);
         if (length + 4 > padded.length) throw new DriveKeyError();
-        const value = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(padded.subarray(4, 4 + length))) as unknown;
-        if (!value || typeof value !== "object" || typeof (value as { name?: unknown }).name !== "string" || !(value as { name: string }).name)
+        const value = JSON.parse(
+            new TextDecoder("utf-8", { fatal: true }).decode(padded.subarray(4, 4 + length))
+        ) as unknown;
+        if (
+            !value ||
+            typeof value !== "object" ||
+            typeof (value as { name?: unknown }).name !== "string" ||
+            !(value as { name: string }).name
+        )
             throw new DriveKeyError();
         return value as NodeMetadata;
     } catch {
@@ -287,8 +409,20 @@ export function normalizeName(name: string): string {
 export async function nameTag(parentKey: Uint8Array, name: string): Promise<Uint8Array> {
     const secret = await nameKey(parentKey, "name-tag");
     try {
-        const mac = await crypto.subtle.importKey("raw", owned(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-        return new Uint8Array(await crypto.subtle.sign("HMAC", mac, owned(new TextEncoder().encode(normalizeName(name)))));
+        const mac = await crypto.subtle.importKey(
+            "raw",
+            owned(secret),
+            { name: "HMAC", hash: "SHA-256" },
+            false,
+            ["sign"]
+        );
+        return new Uint8Array(
+            await crypto.subtle.sign(
+                "HMAC",
+                mac,
+                owned(new TextEncoder().encode(normalizeName(name)))
+            )
+        );
     } finally {
         secret.fill(0);
     }
@@ -303,10 +437,17 @@ export function indexKey(folderKey: Uint8Array, epoch: number): Promise<Uint8Arr
 /** What a writer signs: a purpose and the canonical fields of the record. */
 export type DriveRecordPurpose = "folder" | "version" | "share" | "rotation" | "root";
 
-const recordBytes = (purpose: DriveRecordPurpose, fields: ReadonlyArray<string | number | Uint8Array>) => owned(canonical(LABEL, "record", purpose, ...fields));
+const recordBytes = (
+    purpose: DriveRecordPurpose,
+    fields: ReadonlyArray<string | number | Uint8Array>
+) => owned(canonical(LABEL, "record", purpose, ...fields));
 
 /** Sign a record a server could otherwise inject or swap: a folder, a version, a share, a key rotation. */
-export async function signDriveRecord(signingKey: Ed25519PrivateKey, purpose: DriveRecordPurpose, fields: ReadonlyArray<string | number | Uint8Array>): Promise<Uint8Array> {
+export async function signDriveRecord(
+    signingKey: Ed25519PrivateKey,
+    purpose: DriveRecordPurpose,
+    fields: ReadonlyArray<string | number | Uint8Array>
+): Promise<Uint8Array> {
     return signEd25519(signingKey, recordBytes(purpose, fields));
 }
 
@@ -330,19 +471,32 @@ export interface RootEnvelopeBinding {
     readonly dkVersion: number;
 }
 
-const rootRecord = (binding: RootEnvelopeBinding, rootEnvelope: Uint8Array) => [binding.userId, binding.dkVersion, rootEnvelope];
+const rootRecord = (binding: RootEnvelopeBinding, rootEnvelope: Uint8Array) => [
+    binding.userId,
+    binding.dkVersion,
+    rootEnvelope
+];
 
 /**
  * The owner's signature over the root folder key's envelope, with DK's own
  * signing key. The envelope is sealed to a public key, which anyone can do;
  * the signature is what ties the root key to the holder of DK.
  */
-export function signRootEnvelope(signingKey: Ed25519PrivateKey, binding: RootEnvelopeBinding, rootEnvelope: Uint8Array): Promise<Uint8Array> {
+export function signRootEnvelope(
+    signingKey: Ed25519PrivateKey,
+    binding: RootEnvelopeBinding,
+    rootEnvelope: Uint8Array
+): Promise<Uint8Array> {
     return signDriveRecord(signingKey, "root", rootRecord(binding, rootEnvelope));
 }
 
 /** Whether `signature` is DK's over this root envelope, for this account and Drive key version. */
-export function verifyRootEnvelope(signPublicKey: Uint8Array, signature: Uint8Array, binding: RootEnvelopeBinding, rootEnvelope: Uint8Array): Promise<boolean> {
+export function verifyRootEnvelope(
+    signPublicKey: Uint8Array,
+    signature: Uint8Array,
+    binding: RootEnvelopeBinding,
+    rootEnvelope: Uint8Array
+): Promise<boolean> {
     return verifyDriveRecord(signPublicKey, signature, "root", rootRecord(binding, rootEnvelope));
 }
 
@@ -351,7 +505,10 @@ export function verifyRootEnvelope(signPublicKey: Uint8Array, signature: Uint8Ar
  * under its master key for the grant's lifetime, and the owner's approving
  * device seals the one item's key to the public half.
  */
-export async function generateGrantKeyPair(): Promise<{ publicKey: Uint8Array; privateKey: Uint8Array }> {
+export async function generateGrantKeyPair(): Promise<{
+    publicKey: Uint8Array;
+    privateKey: Uint8Array;
+}> {
     const kem = new XWing();
     const pair = await kem.generateKeyPair();
     return {
@@ -361,14 +518,25 @@ export async function generateGrantKeyPair(): Promise<{ publicKey: Uint8Array; p
 }
 
 /** The item's key sealed to a grant, bound to that grant and that item only. */
-export function sealKeyToGrant(grantPublicKey: Uint8Array, key: Uint8Array, binding: { grantId: string; nodeId: string }): Promise<Uint8Array> {
+export function sealKeyToGrant(
+    grantPublicKey: Uint8Array,
+    key: Uint8Array,
+    binding: { grantId: string; nodeId: string }
+): Promise<Uint8Array> {
     return sealHybrid(grantPublicKey, key, "drive-grant", [binding.grantId, binding.nodeId]);
 }
 
-export async function openKeyFromGrant(grantPrivateKey: Uint8Array, envelope: Uint8Array, binding: { grantId: string; nodeId: string }): Promise<Uint8Array> {
+export async function openKeyFromGrant(
+    grantPrivateKey: Uint8Array,
+    envelope: Uint8Array,
+    binding: { grantId: string; nodeId: string }
+): Promise<Uint8Array> {
     try {
         const privateKey = await new XWing().deserializePrivateKey(owned(grantPrivateKey));
-        return await openHybrid(privateKey, envelope, "drive-grant", [binding.grantId, binding.nodeId]);
+        return await openHybrid(privateKey, envelope, "drive-grant", [
+            binding.grantId,
+            binding.nodeId
+        ]);
     } catch {
         throw new DriveKeyError();
     }

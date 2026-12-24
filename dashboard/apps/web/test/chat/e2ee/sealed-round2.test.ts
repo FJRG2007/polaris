@@ -31,7 +31,8 @@ vi.mock("@/lib/chat/e2ee/mls-browser", async () => {
                 ids.map((id) => {
                     const found = fake.rows.get(id);
                     if (found === "waiting") return { id, epoch: 3n, waiting: true };
-                    if (found === "failed" || found === undefined) return { id, epoch: 3n, opened: null };
+                    if (found === "failed" || found === undefined)
+                        return { id, epoch: 3n, opened: null };
                     return { id, epoch: 3n, opened: encodeSealedContent(found as never) };
                 }),
             editSealed: async (_channelId: string, _id: string, bytes: Uint8Array) => {
@@ -47,17 +48,38 @@ vi.mock("@/lib/chat/e2ee/mls-browser", async () => {
         })
     };
 });
-vi.mock("@/lib/chat/e2ee/account-key-client", () => ({ deviceAccountHpke: async () => null, setUpAccountKey: async () => false, onAccountKeyKept: () => () => undefined }));
-vi.mock("@/lib/chat/e2ee/sealed-search-index", () => ({ bodyMatches: () => false, SealedSearchIndex: { open: async () => ({ put: async () => undefined, close: () => undefined }) } }));
-vi.mock("@/lib/chat/e2ee/sealed-mentions-client", () => ({ noteMentions: async (messageId: string, body: string) => void fake.notes.push({ messageId, body }) }));
+vi.mock("@/lib/chat/e2ee/account-key-client", () => ({
+    deviceAccountHpke: async () => null,
+    setUpAccountKey: async () => false,
+    onAccountKeyKept: () => () => undefined
+}));
+vi.mock("@/lib/chat/e2ee/sealed-search-index", () => ({
+    bodyMatches: () => false,
+    SealedSearchIndex: {
+        open: async () => ({ put: async () => undefined, close: () => undefined })
+    }
+}));
+vi.mock("@/lib/chat/e2ee/sealed-mentions-client", () => ({
+    noteMentions: async (messageId: string, body: string) =>
+        void fake.notes.push({ messageId, body })
+}));
 
 const sealed = await import("@/lib/chat/e2ee/sealed-chat");
-const { readableUpTo, sealedRowShell, unreadSealed } = await import("@/app/(app)/chat/sealed-receipts");
+const { readableUpTo, sealedRowShell, unreadSealed } =
+    await import("@/app/(app)/chat/sealed-receipts");
 const { refusalOf, EDIT_UNOPENED_REASON } = await import("@/lib/chat/e2ee/sealed-refusals");
-const { INSECURE_ORIGIN_REASON, insecureOriginError, sealedCryptoAvailable, secureAddressOf } = await import("@/lib/chat/e2ee/secure-origin");
+const { INSECURE_ORIGIN_REASON, insecureOriginError, sealedCryptoAvailable, secureAddressOf } =
+    await import("@/lib/chat/e2ee/secure-origin");
 const { cannotSealWords, refusalWords } = await import("@/app/(app)/chat/refusal-words");
 
-const FILE = { id: "f0000000-0000-4000-8000-000000000001", key: "A".repeat(43), sha256: "B".repeat(43), name: "plan.pdf", type: "application/pdf", size: 10 };
+const FILE = {
+    id: "f0000000-0000-4000-8000-000000000001",
+    key: "A".repeat(43),
+    sha256: "B".repeat(43),
+    name: "plan.pdf",
+    type: "application/pdf",
+    size: 10
+};
 
 beforeEach(() => {
     sealed.configureSealedChat(null);
@@ -77,28 +99,59 @@ afterEach(() => {
 describe("a plain http page cannot seal, and says so at once (item 1)", () => {
     it("tells a secure page from one without the browser's cryptography", () => {
         const subtle = {};
-        expect(sealedCryptoAvailable({ isSecureContext: true, crypto: { subtle, randomUUID: () => "" } })).toBe(true);
-        expect(sealedCryptoAvailable({ isSecureContext: false, crypto: { subtle, randomUUID: () => "" } })).toBe(false);
+        expect(
+            sealedCryptoAvailable({
+                isSecureContext: true,
+                crypto: { subtle, randomUUID: () => "" }
+            })
+        ).toBe(true);
+        expect(
+            sealedCryptoAvailable({
+                isSecureContext: false,
+                crypto: { subtle, randomUUID: () => "" }
+            })
+        ).toBe(false);
         expect(sealedCryptoAvailable({ isSecureContext: false, crypto: {} })).toBe(false);
-        expect(sealedCryptoAvailable({ crypto: { subtle: undefined, randomUUID: undefined } })).toBe(false);
+        expect(
+            sealedCryptoAvailable({ crypto: { subtle: undefined, randomUUID: undefined } })
+        ).toBe(false);
         // Outside a browser nothing sealed runs: never read as insecure.
         expect(sealedCryptoAvailable(undefined)).toBe(true);
         // Secure address, but WebAssembly switched off: the message protocol cannot run.
-        expect(sealedCryptoAvailable({ isSecureContext: true, crypto: { subtle, randomUUID: () => "" } }, {})).toBe(false);
+        expect(
+            sealedCryptoAvailable(
+                { isSecureContext: true, crypto: { subtle, randomUUID: () => "" } },
+                {}
+            )
+        ).toBe(false);
     });
 
     it("links to the same screen at the server's https address, and to nothing it cannot name", () => {
-        const here = { origin: "http://192.168.1.4:3000", pathname: "/chat/c/1", search: "?a=1", hash: "" };
-        expect(secureAddressOf("https://polaris.example.com", here)).toBe("https://polaris.example.com/chat/c/1?a=1");
+        const here = {
+            origin: "http://192.168.1.4:3000",
+            pathname: "/chat/c/1",
+            search: "?a=1",
+            hash: ""
+        };
+        expect(secureAddressOf("https://polaris.example.com", here)).toBe(
+            "https://polaris.example.com/chat/c/1?a=1"
+        );
         expect(secureAddressOf("http://polaris.local", here)).toBeNull();
         expect(secureAddressOf("not an address", here)).toBeNull();
-        expect(secureAddressOf("https://polaris.example.com", { ...here, origin: "https://polaris.example.com" })).toBeNull();
+        expect(
+            secureAddressOf("https://polaris.example.com", {
+                ...here,
+                origin: "https://polaris.example.com"
+            })
+        ).toBeNull();
     });
 
     it("refuses a sealed send on such a page instead of keeping it waiting for ever", async () => {
         vi.stubGlobal("window", {});
         vi.stubGlobal("isSecureContext", false);
-        const caught = await sealed.sendSealedMessage({ channelId: "dm-1", body: "hi", clientKey: "k1" }).catch((error: unknown) => error);
+        const caught = await sealed
+            .sendSealedMessage({ channelId: "dm-1", body: "hi", clientKey: "k1" })
+            .catch((error: unknown) => error);
         expect(sealed.sealedSendFailure(caught)).toBe("refused");
         expect(refusalOf(caught)).toBe(INSECURE_ORIGIN_REASON);
         expect(fake.sent).toEqual([]);
@@ -106,7 +159,9 @@ describe("a plain http page cannot seal, and says so at once (item 1)", () => {
     });
 
     it("draws a waiting row as needing the secure address, and says the refusal in the reader's words", () => {
-        expect(sealedRowShell({ sealed: true, body: "" }, undefined, true, false, false, true)).toBe("insecure");
+        expect(
+            sealedRowShell({ sealed: true, body: "" }, undefined, true, false, false, true)
+        ).toBe("insecure");
         expect(sealedRowShell({ sealed: true, body: "" }, undefined, true)).toBe("waiting");
         const t = ((key: string) => `t:${key}`) as never;
         expect(refusalWords(INSECURE_ORIGIN_REASON, t)).toBe("t:sealedHere.insecureNotSent");
@@ -146,7 +201,12 @@ describe("a message that did not open never pins the read mark (item 3)", () => 
             { id: "c", authorId: "javier", sealed: true }
         ];
         // `b` reads as unread to the device (never opened), yet it never will: the mark goes on to `c`.
-        expect(readableUpTo(rows, unreadSealed("iris", (id) => id === "b"))?.id).toBe("c");
+        expect(
+            readableUpTo(
+                rows,
+                unreadSealed("iris", (id) => id === "b")
+            )?.id
+        ).toBe("c");
     });
 });
 
@@ -161,7 +221,9 @@ describe("an edit sent after a reload keeps what the message carries (item 6)", 
 
     it("refuses, with a reason the screen says, when the version it replaces does not open here", async () => {
         fake.rows.set("m1", "failed");
-        const caught = await sealed.editSealedMessage({ channelId: "dm-1", messageId: "m1", body: "new" }).catch((error: unknown) => error);
+        const caught = await sealed
+            .editSealedMessage({ channelId: "dm-1", messageId: "m1", body: "new" })
+            .catch((error: unknown) => error);
         expect(fake.edited).toEqual([]);
         expect(sealed.sealedSendFailure(caught)).toBe("refused");
         expect(refusalOf(caught)).toBe(EDIT_UNOPENED_REASON);
@@ -169,7 +231,9 @@ describe("an edit sent after a reload keeps what the message carries (item 6)", 
 
     it("keeps it waiting while the version it replaces waits for its key", async () => {
         fake.rows.set("m1", "waiting");
-        const caught = await sealed.editSealedMessage({ channelId: "dm-1", messageId: "m1", body: "new" }).catch((error: unknown) => error);
+        const caught = await sealed
+            .editSealedMessage({ channelId: "dm-1", messageId: "m1", body: "new" })
+            .catch((error: unknown) => error);
         expect(fake.edited).toEqual([]);
         expect(sealed.sealedSendFailure(caught)).toBe("unreachable");
     });
@@ -177,15 +241,25 @@ describe("an edit sent after a reload keeps what the message carries (item 6)", 
 
 describe("who a sealed message names is said beside the seal (item 4)", () => {
     it("hands the stored message and its words to the mentions note, after the send", async () => {
-        const id = await sealed.sendSealedMessage({ channelId: "dm-1", body: "@everyone look", clientKey: "k2" });
+        const id = await sealed.sendSealedMessage({
+            channelId: "dm-1",
+            body: "@everyone look",
+            clientKey: "k2"
+        });
         expect(id).toBe("m-new");
-        await vi.waitFor(() => expect(fake.notes).toEqual([{ messageId: "m-new", body: "@everyone look" }]));
+        await vi.waitFor(() =>
+            expect(fake.notes).toEqual([{ messageId: "m-new", body: "@everyone look" }])
+        );
     });
 });
 
 describe("a refused sealed send keeps the server's words (item 10)", () => {
     it("carries the refusal text the server answered", () => {
-        const refusal = Object.assign(new Error("refused"), { name: "MlsRequestError", status: 409, text: "Slow mode is on: wait 10 seconds." });
+        const refusal = Object.assign(new Error("refused"), {
+            name: "MlsRequestError",
+            status: 409,
+            text: "Slow mode is on: wait 10 seconds."
+        });
         expect(sealed.sealedSendFailure(refusal)).toBe("refused");
         expect(refusalOf(refusal)).toBe("Slow mode is on: wait 10 seconds.");
         expect(refusalOf(new Error("x"))).toBe("");

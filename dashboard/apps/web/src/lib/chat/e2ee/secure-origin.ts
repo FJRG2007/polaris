@@ -44,7 +44,12 @@ export function sealedRuntimeSupported(runtime: Runtime = globalThis as Runtime)
  * cryptography and WebAssembly present. True outside a browser (a server render, a test with
  * no window), where nothing sealed runs anyway.
  */
-export function sealedCryptoAvailable(scope: CryptoScope | undefined = typeof window === "undefined" ? undefined : (globalThis as CryptoScope), runtime?: Runtime): boolean {
+export function sealedCryptoAvailable(
+    scope: CryptoScope | undefined = typeof window === "undefined"
+        ? undefined
+        : (globalThis as CryptoScope),
+    runtime?: Runtime
+): boolean {
     if (!scope) return true;
     if (!sealedRuntimeSupported(runtime)) return false;
     if (scope.isSecureContext === false) return false;
@@ -53,7 +58,9 @@ export function sealedCryptoAvailable(scope: CryptoScope | undefined = typeof wi
 
 /** The error a sealed operation is refused with on a page that cannot run it. */
 export function insecureOriginError(): Error {
-    return Object.assign(new Error("sealed chat needs a secure (https) origin"), { name: INSECURE_ORIGIN });
+    return Object.assign(new Error("sealed chat needs a secure (https) origin"), {
+        name: INSECURE_ORIGIN
+    });
 }
 
 /** Whether `caught` is that refusal. */
@@ -66,7 +73,15 @@ export function isInsecureOrigin(caught: unknown): boolean {
  * address is an https one other than the page's own: what the notice links to.
  * Null when none is known, or it is the page already open.
  */
-export function secureAddressOf(configured: string, here: { readonly origin: string; readonly pathname: string; readonly search: string; readonly hash: string } | null): string | null {
+export function secureAddressOf(
+    configured: string,
+    here: {
+        readonly origin: string;
+        readonly pathname: string;
+        readonly search: string;
+        readonly hash: string;
+    } | null
+): string | null {
     let base: URL;
     try {
         base = new URL(configured);

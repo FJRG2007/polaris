@@ -89,6 +89,7 @@ export interface AccountKeyVerifier {
 
 /** Equal public keys, byte for byte. Public values: no secret is compared. */
 export function samePublicKeys(a: AccountPublicKeys, b: AccountPublicKeys): boolean {
-    const equal = (x: Uint8Array, y: Uint8Array) => x.length === y.length && x.every((byte, index) => byte === y[index]);
+    const equal = (x: Uint8Array, y: Uint8Array) =>
+        x.length === y.length && x.every((byte, index) => byte === y[index]);
     return equal(a.signPublicKey, b.signPublicKey) && equal(a.hpkePublicKey, b.hpkePublicKey);
 }

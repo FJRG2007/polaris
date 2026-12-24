@@ -53,7 +53,8 @@ export interface Ed25519KeyPair {
 const PROBE = {
     seed: "nWGxne_9WmC6hEr0kuwsxERJxWl7MmkZcDusAxyuf2A",
     publicKey: "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
-    signature: "5VZDAMNgrHKQhuLMgG6CioSHfx645dl02HPgZSJJAVVfuIIVkKM7rMYeOXAc-bRr0lv18FlbviRlUUFDjnoQCw"
+    signature:
+        "5VZDAMNgrHKQhuLMgG6CioSHfx645dl02HPgZSJJAVVfuIIVkKM7rMYeOXAc-bRr0lv18FlbviRlUUFDjnoQCw"
 };
 
 let native: Promise<boolean> | null = null;
@@ -65,8 +66,13 @@ function hasNativeEd25519(): Promise<boolean> {
             const nothing = new Uint8Array(0);
             const privateKey = await importPkcs8(fromBase64Url(PROBE.seed), false);
             const publicKey = await importPublic(fromBase64Url(PROBE.publicKey));
-            const signature = new Uint8Array(await crypto.subtle.sign("Ed25519", privateKey, nothing));
-            return toBase64Url(signature) === PROBE.signature && (await crypto.subtle.verify("Ed25519", publicKey, signature, nothing));
+            const signature = new Uint8Array(
+                await crypto.subtle.sign("Ed25519", privateKey, nothing)
+            );
+            return (
+                toBase64Url(signature) === PROBE.signature &&
+                (await crypto.subtle.verify("Ed25519", publicKey, signature, nothing))
+            );
         } catch {
             return false;
         }
@@ -92,7 +98,8 @@ function importPublic(publicKey: Uint8Array): Promise<CryptoKey> {
 /** The pair a 32-byte seed makes. The caller still owns, and wipes, `seed`. */
 export async function ed25519KeyPairFromSeed(seed: Uint8Array): Promise<Ed25519KeyPair> {
     if (seed.length !== SEED_BYTES) throw new RangeError("An Ed25519 seed is 32 bytes");
-    if (!(await hasNativeEd25519())) return { privateKey: new SeedKey(seed), publicKey: ed25519.getPublicKey(seed) };
+    if (!(await hasNativeEd25519()))
+        return { privateKey: new SeedKey(seed), publicKey: ed25519.getPublicKey(seed) };
     // Imported extractable once only to read the public half out as a JWK; the
     // key handed back is a second, non-extractable import of the same seed.
     const jwk = await crypto.subtle.exportKey("jwk", await importPkcs8(seed, true));
@@ -109,7 +116,10 @@ export async function generateEd25519KeyPair(): Promise<Ed25519KeyPair> {
     }
 }
 
-export async function signEd25519(privateKey: Ed25519PrivateKey, message: Uint8Array): Promise<Uint8Array> {
+export async function signEd25519(
+    privateKey: Ed25519PrivateKey,
+    message: Uint8Array
+): Promise<Uint8Array> {
     if (privateKey instanceof SeedKey) return privateKey.sign(message);
     return new Uint8Array(await crypto.subtle.sign("Ed25519", privateKey, owned(message)));
 }
@@ -119,7 +129,11 @@ export async function signEd25519(privateKey: Ed25519PrivateKey, message: Uint8A
  * only, and a public key or `R` outside the prime-order group is refused, so
  * its cofactored equation cannot accept what a cofactorless one would not.
  */
-function verifiesWithoutPlatform(publicKey: Uint8Array, signature: Uint8Array, message: Uint8Array): boolean {
+function verifiesWithoutPlatform(
+    publicKey: Uint8Array,
+    signature: Uint8Array,
+    message: Uint8Array
+): boolean {
     const inGroup = (bytes: Uint8Array) => ed25519.Point.fromBytes(bytes, false).isTorsionFree();
     return (
         ed25519.verify(signature, message, publicKey, { zip215: false }) &&
@@ -129,11 +143,21 @@ function verifiesWithoutPlatform(publicKey: Uint8Array, signature: Uint8Array, m
 }
 
 /** Whether `signature` is `publicKey`'s (raw, 32 bytes) over `message`. False for anything malformed. */
-export async function verifyEd25519(publicKey: Uint8Array, signature: Uint8Array, message: Uint8Array): Promise<boolean> {
+export async function verifyEd25519(
+    publicKey: Uint8Array,
+    signature: Uint8Array,
+    message: Uint8Array
+): Promise<boolean> {
     if (publicKey.length !== PUBLIC_KEY_BYTES || signature.length !== SIGNATURE_BYTES) return false;
     try {
-        if (!(await hasNativeEd25519())) return verifiesWithoutPlatform(publicKey, signature, message);
-        return await crypto.subtle.verify("Ed25519", await importPublic(publicKey), owned(signature), owned(message));
+        if (!(await hasNativeEd25519()))
+            return verifiesWithoutPlatform(publicKey, signature, message);
+        return await crypto.subtle.verify(
+            "Ed25519",
+            await importPublic(publicKey),
+            owned(signature),
+            owned(message)
+        );
     } catch {
         return false;
     }

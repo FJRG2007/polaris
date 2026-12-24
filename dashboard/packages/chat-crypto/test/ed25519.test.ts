@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const hex = (text: string) => Uint8Array.from(text.match(/../g) ?? [], (pair) => parseInt(pair, 16));
+const hex = (text: string) =>
+    Uint8Array.from(text.match(/../g) ?? [], (pair) => parseInt(pair, 16));
 
 /** RFC 8032, section 7.1, tests 1 to 3. */
 const VECTORS = [
@@ -32,7 +33,9 @@ async function load(platform: boolean): Promise<typeof import("../src/ed25519")>
     vi.restoreAllMocks();
     vi.resetModules();
     if (!platform) {
-        const importKey = crypto.subtle.importKey.bind(crypto.subtle) as (...args: unknown[]) => Promise<CryptoKey>;
+        const importKey = crypto.subtle.importKey.bind(crypto.subtle) as (
+            ...args: unknown[]
+        ) => Promise<CryptoKey>;
         vi.spyOn(crypto.subtle, "importKey").mockImplementation(((...args: unknown[]) =>
             args[2] === "Ed25519"
                 ? Promise.reject(new DOMException("Unrecognized name.", "NotSupportedError"))
@@ -52,8 +55,16 @@ describe.each([
         for (const vector of VECTORS) {
             const pair = await ed.ed25519KeyPairFromSeed(hex(vector.seed));
             expect(pair.publicKey).toEqual(hex(vector.publicKey));
-            expect(await ed.signEd25519(pair.privateKey, hex(vector.message))).toEqual(hex(vector.signature));
-            expect(await ed.verifyEd25519(hex(vector.publicKey), hex(vector.signature), hex(vector.message))).toBe(true);
+            expect(await ed.signEd25519(pair.privateKey, hex(vector.message))).toEqual(
+                hex(vector.signature)
+            );
+            expect(
+                await ed.verifyEd25519(
+                    hex(vector.publicKey),
+                    hex(vector.signature),
+                    hex(vector.message)
+                )
+            ).toBe(true);
         }
     });
 
@@ -72,9 +83,15 @@ describe.each([
         bad[40]! ^= 1;
         expect(await ed.verifyEd25519(hex(publicKey), hex(signature), hex("73"))).toBe(false);
         expect(await ed.verifyEd25519(hex(publicKey), bad, hex(message))).toBe(false);
-        expect(await ed.verifyEd25519(hex(VECTORS[0]!.publicKey), hex(signature), hex(message))).toBe(false);
-        expect(await ed.verifyEd25519(hex(publicKey).subarray(1), hex(signature), hex(message))).toBe(false);
-        expect(await ed.verifyEd25519(hex(publicKey), hex(signature).subarray(1), hex(message))).toBe(false);
+        expect(
+            await ed.verifyEd25519(hex(VECTORS[0]!.publicKey), hex(signature), hex(message))
+        ).toBe(false);
+        expect(
+            await ed.verifyEd25519(hex(publicKey).subarray(1), hex(signature), hex(message))
+        ).toBe(false);
+        expect(
+            await ed.verifyEd25519(hex(publicKey), hex(signature).subarray(1), hex(message))
+        ).toBe(false);
     });
 });
 

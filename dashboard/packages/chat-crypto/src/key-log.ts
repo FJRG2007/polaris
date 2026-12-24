@@ -69,7 +69,13 @@ export function nodeHash(left: Uint8Array, right: Uint8Array): Promise<Uint8Arra
 
 /** The bytes a leaf commits to: label, account, version and both public halves, unambiguously. */
 export function entryBytes(entry: KeyLogEntry): Uint8Array {
-    return canonical(LEAF_LABEL, entry.userId, entry.akVersion, entry.signPublicKey, entry.hpkePublicKey);
+    return canonical(
+        LEAF_LABEL,
+        entry.userId,
+        entry.akVersion,
+        entry.signPublicKey,
+        entry.hpkePublicKey
+    );
 }
 
 export function entryLeafHash(entry: KeyLogEntry): Promise<Uint8Array> {
@@ -77,14 +83,22 @@ export function entryLeafHash(entry: KeyLogEntry): Promise<Uint8Array> {
 }
 
 /** What a tree head's signature covers. The timestamp is decimal text: it does not fit 32 bits. */
-export function headMessage(head: Pick<TreeHead, "treeSize" | "timestamp" | "rootHash">): Uint8Array {
-    if (!Number.isSafeInteger(head.timestamp) || head.timestamp < 0) throw new RangeError("A head's timestamp is a whole number of ms");
+export function headMessage(
+    head: Pick<TreeHead, "treeSize" | "timestamp" | "rootHash">
+): Uint8Array {
+    if (!Number.isSafeInteger(head.timestamp) || head.timestamp < 0)
+        throw new RangeError("A head's timestamp is a whole number of ms");
     return canonical(HEAD_LABEL, head.treeSize, String(head.timestamp), head.rootHash);
 }
 
 /** Whether `head` carries a valid signature by the log key `publicKey` (raw Ed25519, 32 bytes). */
 export async function verifyHead(head: TreeHead, publicKey: Uint8Array): Promise<boolean> {
-    if (publicKey.length !== 32 || head.signature.length !== 64 || head.rootHash.length !== HASH_BYTES) return false;
+    if (
+        publicKey.length !== 32 ||
+        head.signature.length !== 64 ||
+        head.rootHash.length !== HASH_BYTES
+    )
+        return false;
     try {
         return await verifyEd25519(publicKey, head.signature, headMessage(head));
     } catch {
@@ -112,7 +126,9 @@ async function rangeHash(start: number, end: number, read: NodeReader): Promise<
 }
 
 function checkSize(...sizes: number[]): void {
-    for (const size of sizes) if (!Number.isSafeInteger(size) || size < 0) throw new RangeError("A tree size is a whole number");
+    for (const size of sizes)
+        if (!Number.isSafeInteger(size) || size < 0)
+            throw new RangeError("A tree size is a whole number");
 }
 
 /** The root of the first `treeSize` leaves. */
@@ -122,32 +138,65 @@ export function rootOf(treeSize: number, read: NodeReader): Promise<Uint8Array> 
 }
 
 /** RFC 6962 PATH(index, D[start:end]), leaf to root. */
-async function path(index: number, start: number, end: number, read: NodeReader): Promise<Uint8Array[]> {
+async function path(
+    index: number,
+    start: number,
+    end: number,
+    read: NodeReader
+): Promise<Uint8Array[]> {
     const size = end - start;
     if (size <= 1) return [];
     const k = splitPoint(size);
-    if (index < k) return [...(await path(index, start, start + k, read)), await rangeHash(start + k, end, read)];
-    return [...(await path(index - k, start + k, end, read)), await rangeHash(start, start + k, read)];
+    if (index < k)
+        return [
+            ...(await path(index, start, start + k, read)),
+            await rangeHash(start + k, end, read)
+        ];
+    return [
+        ...(await path(index - k, start + k, end, read)),
+        await rangeHash(start, start + k, read)
+    ];
 }
 
 /** The audit path of leaf `index` in the tree of `treeSize` leaves. */
-export function inclusionProof(index: number, treeSize: number, read: NodeReader): Promise<Uint8Array[]> {
+export function inclusionProof(
+    index: number,
+    treeSize: number,
+    read: NodeReader
+): Promise<Uint8Array[]> {
     checkSize(index, treeSize);
     if (index >= treeSize) throw new RangeError("The leaf is outside the tree");
     return path(index, 0, treeSize, read);
 }
 
 /** RFC 6962 SUBPROOF(m, D[start:end], b). */
-async function subproof(m: number, start: number, end: number, whole: boolean, read: NodeReader): Promise<Uint8Array[]> {
+async function subproof(
+    m: number,
+    start: number,
+    end: number,
+    whole: boolean,
+    read: NodeReader
+): Promise<Uint8Array[]> {
     const size = end - start;
     if (m === size) return whole ? [] : [await rangeHash(start, end, read)];
     const k = splitPoint(size);
-    if (m <= k) return [...(await subproof(m, start, start + k, whole, read)), await rangeHash(start + k, end, read)];
-    return [...(await subproof(m - k, start + k, end, false, read)), await rangeHash(start, start + k, read)];
+    if (m <= k)
+        return [
+            ...(await subproof(m, start, start + k, whole, read)),
+            await rangeHash(start + k, end, read)
+        ];
+    return [
+        ...(await subproof(m - k, start + k, end, false, read)),
+        await rangeHash(start, start + k, read)
+    ];
 }
 
 /** The proof that the tree of `first` leaves is a prefix of the tree of `second`. */
-export function consistencyProof(first: number, second: number, read: NodeReader): Promise<Uint8Array[]> {
+export function consistencyProof(
+    first: number,
+    second: number,
+    read: NodeReader
+): Promise<Uint8Array[]> {
     checkSize(first, second);
     if (first > second) throw new RangeError("The first tree is larger than the second");
     if (first === 0 || first === second) return Promise.resolve([]);
@@ -177,7 +226,9 @@ export async function appendedNodes(
 }
 
 /** The complete-subtree coordinates `run` reads, so a store can fetch them in one go. */
-export async function nodesNeeded(run: (read: NodeReader) => Promise<unknown>): Promise<Array<{ level: number; index: number }>> {
+export async function nodesNeeded(
+    run: (read: NodeReader) => Promise<unknown>
+): Promise<Array<{ level: number; index: number }>> {
     const seen = new Map<string, { level: number; index: number }>();
     const placeholder = new Uint8Array(HASH_BYTES);
     await run((level, index) => {
@@ -187,7 +238,8 @@ export async function nodesNeeded(run: (read: NodeReader) => Promise<unknown>): 
     return [...seen.values()];
 }
 
-const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((byte, i) => byte === b[i]);
+const same = (a: Uint8Array, b: Uint8Array) =>
+    a.length === b.length && a.every((byte, i) => byte === b[i]);
 const odd = (n: number) => n % 2 === 1;
 const half = (n: number) => Math.floor(n / 2);
 
@@ -199,7 +251,13 @@ export async function verifyInclusion(
     proof: ReadonlyArray<Uint8Array>,
     rootHash: Uint8Array
 ): Promise<boolean> {
-    if (!Number.isSafeInteger(index) || !Number.isSafeInteger(treeSize) || index < 0 || index >= treeSize) return false;
+    if (
+        !Number.isSafeInteger(index) ||
+        !Number.isSafeInteger(treeSize) ||
+        index < 0 ||
+        index >= treeSize
+    )
+        return false;
     if (proof.some((p) => p.length !== HASH_BYTES)) return false;
     let fn = index;
     let sn = treeSize - 1;
@@ -229,7 +287,13 @@ export async function verifyConsistency(
     secondRoot: Uint8Array,
     proof: ReadonlyArray<Uint8Array>
 ): Promise<boolean> {
-    if (!Number.isSafeInteger(first) || !Number.isSafeInteger(second) || first < 0 || first > second) return false;
+    if (
+        !Number.isSafeInteger(first) ||
+        !Number.isSafeInteger(second) ||
+        first < 0 ||
+        first > second
+    )
+        return false;
     if (proof.some((p) => p.length !== HASH_BYTES)) return false;
     if (first === second) return proof.length === 0 && same(firstRoot, secondRoot);
     if (first === 0) return proof.length === 0;
@@ -280,16 +344,33 @@ export interface KeyHandover {
 }
 
 /** What a hand-over's signature covers: both keys and the head at the change. */
-export function handoverMessage(handover: Pick<KeyHandover, "fromKey" | "toKey" | "head">): Uint8Array {
+export function handoverMessage(
+    handover: Pick<KeyHandover, "fromKey" | "toKey" | "head">
+): Uint8Array {
     const { head } = handover;
-    if (!Number.isSafeInteger(head.timestamp) || head.timestamp < 0) throw new RangeError("A head's timestamp is a whole number of ms");
-    return canonical(HANDOVER_LABEL, handover.fromKey, handover.toKey, head.treeSize, String(head.timestamp), head.rootHash);
+    if (!Number.isSafeInteger(head.timestamp) || head.timestamp < 0)
+        throw new RangeError("A head's timestamp is a whole number of ms");
+    return canonical(
+        HANDOVER_LABEL,
+        handover.fromKey,
+        handover.toKey,
+        head.treeSize,
+        String(head.timestamp),
+        head.rootHash
+    );
 }
 
 /** Whether `handover` carries a valid signature by its own `fromKey`; false for a reset. */
 export async function verifyHandover(handover: KeyHandover): Promise<boolean> {
     const { fromKey, toKey, head, signature } = handover;
-    if (!signature || fromKey.length !== 32 || toKey.length !== 32 || signature.length !== 64 || head.rootHash.length !== HASH_BYTES) return false;
+    if (
+        !signature ||
+        fromKey.length !== 32 ||
+        toKey.length !== 32 ||
+        signature.length !== 64 ||
+        head.rootHash.length !== HASH_BYTES
+    )
+        return false;
     try {
         return await verifyEd25519(fromKey, signature, handoverMessage(handover));
     } catch {
@@ -313,7 +394,11 @@ export type HandoverChain =
  * heads of the steps taken are returned so the caller can check each one is a
  * prefix of the current tree - a hand-over to a forked log is still a fork.
  */
-export async function followHandovers(pinned: Uint8Array, current: Uint8Array, chain: ReadonlyArray<KeyHandover>): Promise<HandoverChain> {
+export async function followHandovers(
+    pinned: Uint8Array,
+    current: Uint8Array,
+    chain: ReadonlyArray<KeyHandover>
+): Promise<HandoverChain> {
     if (same(pinned, current)) return { kind: "linked", links: [] };
     const start = chain.findIndex((link) => same(link.fromKey, pinned));
     if (start < 0) return { kind: "broken" };
