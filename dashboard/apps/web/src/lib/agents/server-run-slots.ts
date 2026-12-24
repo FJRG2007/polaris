@@ -118,6 +118,7 @@ async function claimWaiting() {
                 id: true,
                 repoId: true,
                 prompt: true,
+                prNumber: true,
                 repo: { select: { repoFullName: true } }
             }
         });
@@ -147,7 +148,8 @@ async function startClaimed(run: ClaimedRun): Promise<string | null> {
             runToken,
             repoId: run.repoId,
             repoFullName: run.repo.repoFullName,
-            prompt: run.prompt ?? ""
+            prompt: run.prompt ?? "",
+            prNumber: run.prNumber
         });
         if (!(await isRunOpen(run.id))) await stopServerRun(run.id);
         return null;

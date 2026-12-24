@@ -64,3 +64,5 @@ export const listGrantsAction: Ask<typeof access.listGrantsAction> = (input?: un
     read("listGrantsAction", input);
 export const listPoliciesAction: Ask<typeof clients.listPoliciesAction> = (input?: unknown) =>
     read("listPoliciesAction", input);
+export const readStarlinkAction: Ask<typeof equipment.readStarlinkAction> = () =>
+    read("readStarlinkAction");

@@ -128,6 +128,23 @@ export async function reviewPullAction(
     return { runId: result.runId, error: known ?? (await say("notStarted")) };
 }
 
+/** The head commit of one pull request as GitHub has it now: asked when a
+ *  review finishes, so the row never calls an older head up to date. */
+export async function pullHeadAction(input: unknown): Promise<{ headSha?: string; error?: string }> {
+    const user = await requirePermission("agents.read");
+    const refused = await codeReviewRefusal(user.id);
+    if (refused) return { error: refused };
+    const parsed = pullActionSchema.safeParse(input);
+    if (!parsed.success) return { error: await say("request") };
+    const repo = await prisma.agentRepo.findFirst({
+        where: { id: parsed.data.repoId, ownerId: user.id },
+        select: { repoFullName: true }
+    });
+    if (!repo) return { error: await say("notConnected") };
+    const pull = await readReviewPull(repo.repoFullName, parsed.data.number);
+    return pull ? { headSha: pull.head.sha } : { error: await say("unreachable") };
+}
+
 export async function resolveThreadsAction(
     input: unknown
 ): Promise<{ resolved?: number; total?: number; error?: string }> {

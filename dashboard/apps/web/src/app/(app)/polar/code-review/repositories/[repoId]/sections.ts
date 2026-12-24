@@ -13,7 +13,9 @@ export const REPO_SECTIONS = [
     "checks",
     "rules",
     "knowledge",
-    "schedule"
+    "schedule",
+    "security",
+    "usage"
 ] as const;
 
 export type RepoSection = (typeof REPO_SECTIONS)[number];

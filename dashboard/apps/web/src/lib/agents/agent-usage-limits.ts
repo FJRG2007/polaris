@@ -99,6 +99,9 @@ export async function deleteUsageLimit(id: string): Promise<void> {
 export interface LimitVerdict {
     allowed: boolean;
     reason?: string;
+    /** When every ceiling in the way has room again, in epoch ms. Absent when
+     *  that cannot be told ahead: a token ceiling frees an unknown amount. */
+    resetsAt?: number;
 }
 
 /**
@@ -121,6 +124,10 @@ export async function checkUsageLimits(input: {
 
     const owner = await roleAndGroupIds(input.ownerId);
     const org = (input.repoFullName.split("/")[0] ?? "").toLowerCase();
+
+    let reason: string | undefined;
+    // Null once one exceeded ceiling has no time that can be told.
+    let resetsAt: number | null = 0;
 
     for (const rule of rules) {
         const subject = rule.subjectType as LimitSubject;
@@ -153,19 +160,45 @@ export async function checkUsageLimits(input: {
         );
         if (used < rule.amount) continue;
 
-        return {
-            allowed: false,
-            reason: describeRefusal({
-                subject,
-                subjectId: rule.subjectId,
-                metric: rule.metric as LimitMetric,
-                period: rule.period as LimitPeriod,
-                amount: rule.amount,
-                used
-            })
-        };
+        reason ??= describeRefusal({
+            subject,
+            subjectId: rule.subjectId,
+            metric: rule.metric as LimitMetric,
+            period: rule.period as LimitPeriod,
+            amount: rule.amount,
+            used
+        });
+        const freeAt: number | null =
+            rule.metric === "runs" && rule.amount > 0
+                ? await runFreedAt(scope, rule.period as LimitPeriod, used - rule.amount)
+                : null;
+        resetsAt = freeAt === null || resetsAt === null ? null : Math.max(resetsAt, freeAt);
+        if (resetsAt === null) break;
     }
-    return { allowed: true };
+    if (reason === undefined) return { allowed: true };
+    return { allowed: false, reason, ...(resetsAt ? { resetsAt } : {}) };
+}
+
+/** When a run ceiling has room again: when the run `over` places after the
+ *  oldest one in its window leaves it. */
+async function runFreedAt(
+    scope: Record<string, unknown>,
+    period: LimitPeriod,
+    over: number
+): Promise<number | null> {
+    try {
+        const from = since(period);
+        const [run] = await prisma.agentRun.findMany({
+            where: { ...scope, createdAt: { gte: from } },
+            orderBy: { createdAt: "asc" },
+            skip: over,
+            take: 1,
+            select: { createdAt: true }
+        });
+        return run ? run.createdAt.getTime() + (Date.now() - from.getTime()) : null;
+    } catch {
+        return null;
+    }
 }
 
 /** What has been spent under this rule's scope in its window. */

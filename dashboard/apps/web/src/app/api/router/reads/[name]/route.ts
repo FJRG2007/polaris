@@ -41,7 +41,8 @@ const READS: Readonly<Record<string, (input: unknown) => Promise<unknown>>> = {
     readRouterAction: machines.readRouterAction,
     readNetworkAccessAction: access.readNetworkAccessAction,
     listGrantsAction: (input) => access.listGrantsAction(input as string),
-    listPoliciesAction: (input) => clients.listPoliciesAction(input as string)
+    listPoliciesAction: (input) => clients.listPoliciesAction(input as string),
+    readStarlinkAction: equipment.readStarlinkAction
 };
 
 export async function GET(

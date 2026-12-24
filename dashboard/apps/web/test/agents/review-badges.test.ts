@@ -7,7 +7,14 @@
 import { describe, expect, it } from "vitest";
 import { GET } from "@/app/api/agents/badges/[badge]/route";
 import { renderReviewBadge } from "@/lib/agents/review-badges";
-import { actionRun, isActionsComment, newlyTicked } from "@/lib/agents/review-actions";
+import {
+    actionBoxes,
+    actionOfPrompt,
+    actionRun,
+    isActionsComment,
+    newlyTicked,
+    type ReviewAction
+} from "@/lib/agents/review-actions";
 import {
     CATEGORIES,
     CATEGORY_LABELS,
@@ -92,5 +99,25 @@ describe("review action checkboxes", () => {
         const run = actionRun({ action: "fix", reviewId: 42 }, 7, "acme/app", "dana");
         expect(run.mode).toBe("AddressReviews");
         expect(run.prompt).toContain("review 42 on pull request #7 in acme/app");
+    });
+});
+
+describe("the boxes of the status comment", () => {
+    const actions: ReviewAction[] = ["fix", "autofix", "tests", "tests-pr", "review"];
+
+    it("knows which box a run came from", () => {
+        for (const action of actions) {
+            const run = actionRun({ action, reviewId: 42 }, 7, "acme/app", "dana");
+            expect(actionOfPrompt(run.prompt)).toBe(action);
+        }
+        expect(actionOfPrompt("Review this please")).toBeNull();
+    });
+
+    it("shows the running one ticked, and takes one of the two test choices", () => {
+        const idle = `<!-- polaris-run-status -->\n${actionBoxes({ reviewId: 0, running: null })}`;
+        const running = actionBoxes({ reviewId: 0, running: "autofix" });
+        expect(running).toContain("- [x] <!-- polaris:action=autofix review=0 -->");
+        const both = idle.replace(/- \[ \] (<!-- polaris:action=tests)/g, "- [x] $1");
+        expect(newlyTicked(idle, both)).toEqual([{ action: "tests", reviewId: 0 }]);
     });
 });

@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AgentUsage } from "../agents/shared.ts";
-import { aggregateUsage } from "./patchWorkflowRunFields.ts";
+import type { ToolContext } from "../mcp/server.ts";
+import { aggregateUsage, patchWorkflowRunFields } from "./patchWorkflowRunFields.ts";
 
 const entry = (overrides: Partial<AgentUsage>): AgentUsage => ({
   agent: "polaris",
@@ -88,5 +89,26 @@ describe("aggregateUsage", () => {
     expect(result.inputTokens).toBe(2_147_483_647);
     expect(result.outputTokens).toBe(42);
     expect(result.cacheReadTokens).toBe(5);
+  });
+});
+
+describe("patchWorkflowRunFields on a server run", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
+  it("sends progress and the review to the run Polaris named", async () => {
+    vi.stubEnv("POLARIS_API_URL", "https://polaris.example.com");
+    vi.stubEnv("POLARIS_RUN_ID", "run-1");
+    const sent = vi.fn(async (_url: string, _init?: RequestInit) => new Response("{}"));
+    vi.stubGlobal("fetch", sent);
+    const ctx = { runId: undefined, apiToken: "token" } as unknown as ToolContext;
+    await patchWorkflowRunFields(ctx, { report: JSON.stringify({ progress: "- [ ] Read" }) });
+    await patchWorkflowRunFields(ctx, { report: JSON.stringify({ review: { reviewId: 1 } }) });
+    expect(sent.mock.calls.map(([url, init]) => [new URL(url).pathname, init?.method])).toEqual([
+      [expect.stringMatching(/\/workflow-run\/run-1$/), "PATCH"],
+      [expect.stringMatching(/\/workflow-run\/run-1$/), "PATCH"],
+    ]);
   });
 });

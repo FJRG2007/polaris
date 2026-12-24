@@ -35,7 +35,7 @@ const PLAN = { trunkPorts: ["ether2"], serverPort: null, networks: [HOME] };
 const actions = vi.hoisted(() => ({
     readNetworkPlanAction: vi.fn(),
     readWanPlanAction: vi.fn(async () => ({ wan: { lines: [] } })),
-    listApGroupsAction: vi.fn(async () => ({ groups: [] })),
+    listApGroupsAction: vi.fn(async () => ({ groups: [], missed: false })),
     applyNetworkPlanAction: vi.fn()
 }));
 const navigation = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
