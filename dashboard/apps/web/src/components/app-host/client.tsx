@@ -41,6 +41,7 @@ import { IntegrationLogo } from "@/components/logos";
 import { TpLinkMark } from "@/components/brand-icons";
 import { CopyButton } from "@/components/copy-button";
 import { useConfirm } from "@/components/confirm-dialog";
+import { usePolarAllowed } from "@/components/polar/polar-allowed";
 import { RelativeTime } from "@/components/relative-time";
 import { subscribeSharedStream } from "@/lib/shared-stream";
 import { ToolbarSwitch } from "@/components/toolbar-switch";
@@ -69,6 +70,12 @@ const FilePickerDialog = dynamic(
         import("@/components/file-picker/file-picker-dialog").then(
             (module) => module.FilePickerDialog
         ),
+    { ssr: false }
+);
+
+/** The QR scanner (camera or picture), drawn inside the dialog that asks for it. */
+const QrScanPanel = dynamic(
+    () => import("@/components/qr-scan-dialog").then((module) => module.QrScanPanel),
     { ssr: false }
 );
 
@@ -210,8 +217,32 @@ const Avatar = dynamic(() => import("@/components/avatar").then((module) => modu
     ssr: false
 });
 
+/** The cast button brings its own words: an app draws it where nobody handed them down. */
+const CastButton = dynamic(
+    () =>
+        Promise.all([
+            import("@/components/cast/cast-button"),
+            import("@/components/i18n/client-namespaces")
+        ]).then(([module, i18n]) => {
+            const Button = module.CastButton;
+            return function CastButtonWithWords(props: ComponentProps<typeof Button>) {
+                return (
+                    <i18n.ClientMessages namespaces={["cast"]} fallback={null}>
+                        <Button {...props} />
+                    </i18n.ClientMessages>
+                );
+            };
+        }),
+    { ssr: false }
+);
+
 const MediaPlayer = dynamic(
     () => import("@/components/media-player").then((module) => module.MediaPlayer),
+    { ssr: false }
+);
+
+const FramePreview = dynamic(
+    () => import("@/components/frame-preview").then((module) => module.FramePreview),
     { ssr: false }
 );
 
@@ -232,16 +263,14 @@ const MetricsHistory = dynamic(
 ) as typeof import("@/components/metrics-history").MetricsHistory;
 
 /** A line of code painted by the dashboard's highlighter. */
-const CodeLine = dynamic(
-    () => import("@/components/json-view").then((module) => module.CodeLine),
-    { ssr: false }
-);
+const CodeLine = dynamic(() => import("@/components/json-view").then((module) => module.CodeLine), {
+    ssr: false
+});
 
 /** A read-only block of code painted by the same highlighter, with its copy button. */
-const CodeView = dynamic(
-    () => import("@/components/json-view").then((module) => module.CodeView),
-    { ssr: false }
-);
+const CodeView = dynamic(() => import("@/components/json-view").then((module) => module.CodeView), {
+    ssr: false
+});
 
 /** An editable block of code painted by the same highlighter. */
 const CodeEditor = dynamic(
@@ -340,7 +369,8 @@ export const clientHost = {
     logViewer: { LogViewer },
     terminalView: { TerminalView },
     logos: { IntegrationLogo },
-    mediaPlayer: { MediaPlayer },
+    mediaPlayer: { FramePreview, MediaPlayer },
+    castButton: { CastButton },
     notificationSound: { soundGain },
     soundingClient: { anotherClientSounds, thisClientRings },
     offline: {
@@ -351,7 +381,9 @@ export const clientHost = {
         discard: discardAppAction
     },
     pagedPicker: { PagedPicker },
+    polar: { usePolarAllowed },
     qrCode: { QRCodeSVG },
+    qrScan: { QrScanPanel },
     appUrl: { useAppUrl },
     metricsHistory: { CONSUMPTION_METRICS, MetricsHistory, PLAYER_METRICS },
     relativeTime: { RelativeTime, relativeTime },

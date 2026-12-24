@@ -260,6 +260,48 @@ export async function saveOwnEnigma(ownerId: string, enigma: core.EnigmaSettings
     });
 }
 
+/**
+ * A person's own review defaults - their general tier's `pullRequests` and
+ * review settings - with the deployment's tier beneath them. What the Code
+ * review page in Polar reads, and what a GitLab project, which has no account
+ * tier, resolves against.
+ */
+export async function ownReviewDefaults(ownerId: string): Promise<{
+    pullRequests: boolean | null;
+    review: core.ReviewSettings;
+    platform: AgentDefaultsView;
+}> {
+    const [row, platform] = await Promise.all([
+        prisma.agentDefaults.findUnique({
+            where: { ownerId_scope: { ownerId, scope: GENERAL_SCOPE } },
+            select: { pullRequests: true, review: true }
+        }),
+        getPlatformAgentDefaults()
+    ]);
+    return {
+        pullRequests: row?.pullRequests ?? null,
+        review: core.parseReviewSettings(row?.review ?? null),
+        platform
+    };
+}
+
+/**
+ * Store a person's own review defaults, leaving every other field of their
+ * general tier as it is. A review block of nothing but nulls is stored as
+ * nothing, the same as `saveAgentDefaults` does.
+ */
+export async function saveOwnReviewDefaults(
+    ownerId: string,
+    values: { pullRequests: boolean | null; review: core.ReviewSettings }
+): Promise<void> {
+    const review = core.reviewSettingsEmpty(values.review) ? null : JSON.stringify(values.review);
+    await prisma.agentDefaults.upsert({
+        where: { ownerId_scope: { ownerId, scope: GENERAL_SCOPE } },
+        create: { ownerId, scope: GENERAL_SCOPE, pullRequests: values.pullRequests, review },
+        update: { pullRequests: values.pullRequests, review }
+    });
+}
+
 export async function removeAgentDefaults(ownerId: string, scope: string): Promise<void> {
     await prisma.agentDefaults.deleteMany({ where: { ownerId, scope } });
 }
@@ -382,7 +424,12 @@ export async function savedReviewTiers(
     ]);
     const tier = (name: string) =>
         core.parseReviewSettings(rows.find((row) => row.scope === name)?.review ?? null);
-    return [core.parseReviewSettings(repo.review), tier(scope), tier(GENERAL_SCOPE), platform.review];
+    return [
+        core.parseReviewSettings(repo.review),
+        tier(scope),
+        tier(GENERAL_SCOPE),
+        platform.review
+    ];
 }
 
 /**

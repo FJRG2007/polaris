@@ -54,6 +54,16 @@ export interface PasskeyStepUpScope {
 export interface PasskeyCeremony {
     readonly rpID: string;
     readonly origins: readonly string[];
+    /** Every relying party a passkey may answer under on this address, preferred
+     *  first: the main host's when this host is one of its related origins and
+     *  the browser can use that, then the address's own, which is what passkeys
+     *  made here before keep working under. Absent, `rpID` alone. */
+    readonly rpIDs?: readonly string[];
+}
+
+/** The relying parties a ceremony accepts, preferred first. */
+function relyingParties(ceremony: Pick<PasskeyCeremony, "rpID" | "rpIDs">): readonly string[] {
+    return ceremony.rpIDs?.length ? ceremony.rpIDs : [ceremony.rpID];
 }
 
 /** The options handed to `navigator.credentials.get`, in WebAuthn's JSON form. */
@@ -126,13 +136,17 @@ function readPending(value: string): Pending | null {
  * The account's enabled passkeys that work on this address, for deciding
  * whether a passkey is a way this account can confirm here at all.
  */
-export async function passkeysUsableHere(userId: string, rpID: string): Promise<number> {
+export async function passkeysUsableHere(
+    userId: string,
+    rpID: string | readonly string[]
+): Promise<number> {
+    const accepted: readonly string[] = typeof rpID === "string" ? [rpID] : rpID;
     const rows = await prisma.passkey.findMany({
         where: { userId, disabledAt: null },
         select: { rpId: true },
         take: CANDIDATES
     });
-    return rows.filter((row) => rpOf(row.rpId) === rpID).length;
+    return rows.filter((row) => accepted.includes(rpOf(row.rpId) ?? "")).length;
 }
 
 /**
@@ -143,7 +157,7 @@ export async function passkeysUsableHere(userId: string, rpID: string): Promise<
  */
 export async function issuePasskeyStepUp(
     scope: PasskeyStepUpScope,
-    ceremony: Pick<PasskeyCeremony, "rpID">,
+    ceremony: Pick<PasskeyCeremony, "rpID" | "rpIDs">,
     only?: { passkeyId: string }
 ): Promise<PasskeyRequestOptions | null> {
     const rows = await prisma.passkey.findMany({
@@ -154,14 +168,19 @@ export async function issuePasskeyStepUp(
         orderBy: { createdAt: "asc" },
         take: CANDIDATES
     });
-    const usable = rows.filter((row) => rpOf(row.rpId) === ceremony.rpID);
-    if (usable.length === 0) return null;
+    // One prompt runs under one relying party, so the challenge goes to the
+    // first one, in order of preference, that one of these passkeys answers to.
+    const rpID = relyingParties(ceremony).find((candidate) =>
+        rows.some((row) => rpOf(row.rpId) === candidate)
+    );
+    const usable = rows.filter((row) => rpID && rpOf(row.rpId) === rpID);
+    if (!rpID || usable.length === 0) return null;
 
     const challenge = randomBytes(32).toString("base64url");
     const pending: Pending = {
         challenge,
         userId: scope.userId,
-        rpID: ceremony.rpID,
+        rpID,
         allow: usable.map((row) => row.credentialID),
         allowDisabled: only ? only.passkeyId : null
     };
@@ -176,7 +195,7 @@ export async function issuePasskeyStepUp(
     });
     return {
         challenge,
-        rpId: ceremony.rpID,
+        rpId: rpID,
         timeout: PROMPT_TIMEOUT_MS,
         userVerification: "preferred",
         allowCredentials: usable.map((row) => ({
@@ -210,7 +229,7 @@ export async function verifyPasskeyStepUp(
 
     const pending = readPending(row.value);
     if (!pending || pending.userId !== scope.userId) return { ok: false, reason: "no-challenge" };
-    if (pending.rpID !== ceremony.rpID) return { ok: false, reason: "elsewhere" };
+    if (!relyingParties(ceremony).includes(pending.rpID)) return { ok: false, reason: "elsewhere" };
     if (response.id !== response.rawId || !pending.allow.includes(response.id)) {
         return { ok: false, reason: "unknown" };
     }
@@ -231,7 +250,7 @@ export async function verifyPasskeyStepUp(
     if (passkey.disabledAt && pending.allowDisabled !== passkey.id) {
         return { ok: false, reason: "disabled" };
     }
-    if (rpOf(passkey.rpId) !== ceremony.rpID) return { ok: false, reason: "elsewhere" };
+    if (rpOf(passkey.rpId) !== pending.rpID) return { ok: false, reason: "elsewhere" };
 
     let newCounter: number;
     try {
@@ -241,7 +260,7 @@ export async function verifyPasskeyStepUp(
             response: response as AuthenticationResponseJSON,
             expectedChallenge: pending.challenge,
             expectedOrigin: [...ceremony.origins],
-            expectedRPID: ceremony.rpID,
+            expectedRPID: pending.rpID,
             credential: {
                 id: passkey.credentialID,
                 publicKey: new Uint8Array(Buffer.from(passkey.publicKey, "base64")),

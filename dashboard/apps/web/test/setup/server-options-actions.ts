@@ -5,7 +5,8 @@
 import { vi } from "vitest";
 
 vi.mock("@/app/(app)/server-options-actions", () => ({
-    listServerOptionsAction: async () => ({ items: [], next: null })
+    listServerOptionsAction: async () => ({ items: [], next: null }),
+    mayAddServerAction: async () => false
 }));
 
 vi.mock("@/app/(app)/deploy-target-options-actions", () => ({

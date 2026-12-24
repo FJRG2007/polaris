@@ -12,8 +12,8 @@ import { RelativeTime } from "@/components/relative-time";
 import type { PasskeyView } from "@/lib/passkey-directory";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { BrowserMark, SystemMark } from "@/components/client-marks";
-import { KeyRound, Power, PowerOff, Trash2, Usb } from "lucide-react";
-import { Badge, Button, cn, EmptyState, settingType } from "@polaris/ui";
+import { KeyRound, Trash2, Usb } from "lucide-react";
+import { Badge, Button, cn, EmptyState, settingType, Switch } from "@polaris/ui";
 import {
     PASSKEY_FILTER_ALL,
     PASSKEY_KINDS,
@@ -40,6 +40,7 @@ export function PasskeysTable({
     first,
     lock,
     keepReason,
+    relating,
     removing,
     onToggle,
     onRemove
@@ -48,6 +49,8 @@ export function PasskeysTable({
     lock?: SettingLock;
     /** Why turning one more off is refused, or null when it is not. */
     keepReason: string | null;
+    /** Whether this browser signs in on the main host's related hosts too. */
+    relating: boolean;
     removing: boolean;
     onToggle: (passkey: PasskeyView) => void;
     onRemove: (passkey: PasskeyView) => void;
@@ -208,9 +211,17 @@ export function PasskeysTable({
                                 "hidden max-w-[12rem] px-3 py-2 xl:table-cell"
                             )}
                         >
-                            <span className="block truncate font-mono" title={passkey.host}>
-                                {passkey.host}
-                            </span>
+                            {[...passkey.hosts, ...(relating ? passkey.relatedHosts : [])].map(
+                                (host) => (
+                                    <span
+                                        key={host}
+                                        className="block truncate font-mono"
+                                        title={host}
+                                    >
+                                        {host}
+                                    </span>
+                                )
+                            )}
                         </td>
                         <td
                             className={cn(
@@ -234,36 +245,33 @@ export function PasskeysTable({
                         </td>
                         <td className={ACTIONS_CELL}>
                             <div className={ACTIONS_ROW}>
-                                <Button
-                                    variant="ghost"
-                                    size="icon"
-                                    aria-label={
-                                        passkey.disabledAt
-                                            ? t("passkeys.toggle.enableNamed", {
-                                                  name: passkey.name
-                                              })
-                                            : t("passkeys.toggle.disableNamed", {
-                                                  name: passkey.name
-                                              })
-                                    }
+                                <span
+                                    className="inline-flex"
                                     title={
                                         lock?.reason ??
                                         (passkey.disabledAt
                                             ? t("passkeys.toggle.enable")
                                             : (keepReason ?? t("passkeys.toggle.disable")))
                                     }
-                                    disabled={
-                                        Boolean(lock) ||
-                                        (!passkey.disabledAt && keepReason !== null)
-                                    }
-                                    onClick={() => onToggle(passkey)}
                                 >
-                                    {passkey.disabledAt ? (
-                                        <Power className="size-4" />
-                                    ) : (
-                                        <PowerOff className="size-4" />
-                                    )}
-                                </Button>
+                                    <Switch
+                                        checked={!passkey.disabledAt}
+                                        aria-label={
+                                            passkey.disabledAt
+                                                ? t("passkeys.toggle.enableNamed", {
+                                                      name: passkey.name
+                                                  })
+                                                : t("passkeys.toggle.disableNamed", {
+                                                      name: passkey.name
+                                                  })
+                                        }
+                                        disabled={
+                                            Boolean(lock) ||
+                                            (!passkey.disabledAt && keepReason !== null)
+                                        }
+                                        onChange={() => onToggle(passkey)}
+                                    />
+                                </span>
                                 <Button
                                     variant="ghost"
                                     size="icon"

@@ -778,7 +778,7 @@ function ComputerRow({
                                 <DropdownMenuItem onSelect={onMove}>{t("groups.moveToGroup")}</DropdownMenuItem>
                                 <DropdownMenuItem onSelect={onShare}>{t("actions.share")}</DropdownMenuItem>
                                 <DropdownMenuItem onSelect={onTransfer}>{t("actions.transfer")}</DropdownMenuItem>
-                                <DropdownMenuItem onSelect={onRemove}>{t("actions.remove")}</DropdownMenuItem>
+                                <DropdownMenuItem variant="danger" onSelect={onRemove}>{t("actions.remove")}</DropdownMenuItem>
                             </>
                         ) : null}
                     </DropdownMenuContent>

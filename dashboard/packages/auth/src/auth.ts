@@ -60,8 +60,11 @@ import {
     originUserAgentBrands,
     originUserAgentPlatform,
     passkeyNameKey,
+    passkeyRelatedOrigins,
     passkeyRelyingPartyId,
     PASSKEY_NAME_MAX,
+    PASSKEY_RP_COOKIE,
+    PASSKEY_RP_HEADER,
     QR_SIGN_IN_CLIENT_ID,
     QR_SIGN_IN_POLL_SECONDS,
     QR_SIGN_IN_TTL_SECONDS,
@@ -105,12 +108,14 @@ export const SESSION_UPDATE_AGE = 60 * 60 * 24;
 export const MIN_PASSWORD_LENGTH = 10;
 
 /**
- * WebAuthn binds a credential to one registrable domain, so the relying party
- * follows the address the request arrived on instead of being pinned to the
- * published one: the same Polaris is opened as polaris.local on the LAN and as
- * its domain from outside, and both have to be able to hold a passkey. One
- * credential still only works on the address it was created on - the account
- * page says so, and offers to add one wherever the user actually is.
+ * WebAuthn binds a credential to one relying party. On the published host, and
+ * on every host it lists at `/.well-known/webauthn` for a browser that can read
+ * that list (Related Origin Requests), the relying party is the published host,
+ * so one passkey works on all of them. Anywhere else - a browser without the
+ * feature, a host the list cannot hold - it follows the address the request
+ * arrived on, as it always did, and a credential made there works there only.
+ * `relyingParty` is which of the two this instance was built for
+ * (`resolvePasskeyHere`); the origin stays pinned to the address either way.
  *
  * The address is checked against the trusted list before it reaches here; an
  * address that cannot be a relying party at all - a bare IP - leaves the plugin
@@ -125,9 +130,10 @@ export const MIN_PASSWORD_LENGTH = 10;
  */
 function passkeyPlugin(
     address: string,
-    appOrigins: readonly string[] = []
+    appOrigins: readonly string[] = [],
+    relyingParty?: string
 ): BetterAuthPlugin | null {
-    const rpID = passkeyRelyingPartyId(address);
+    const rpID = relyingParty ?? passkeyRelyingPartyId(address);
     if (!rpID) return null;
     return passkey({
         rpID,
@@ -769,7 +775,11 @@ const recordSignInMethod = createAuthMiddleware(async (ctx) => {
  * calls, so nothing loses type safety - the flow runs through @polaris/web's
  * auth client, not through auth.api here.
  */
-function buildPlugins(options: AuthOptions, address: string): BetterAuthPlugin[] {
+function buildPlugins(
+    options: AuthOptions,
+    address: string,
+    relyingParty?: string
+): BetterAuthPlugin[] {
     const plugins: BetterAuthPlugin[] = [
         boundTrustedDevices(twoFactorPlugin(options)),
         deviceAuthorizationPlugin(),
@@ -777,7 +787,7 @@ function buildPlugins(options: AuthOptions, address: string): BetterAuthPlugin[]
         opaqueSignInPlugin(),
         samlSsoPlugin()
     ];
-    const webauthn = passkeyPlugin(address, options.appOrigins?.() ?? []);
+    const webauthn = passkeyPlugin(address, options.appOrigins?.() ?? [], relyingParty);
     if (webauthn) plugins.push(webauthn);
     // Registered only when the app can send at all. Whether a channel is
     // nominated right now is the send callback's business.
@@ -982,7 +992,7 @@ export function passwordHasher(
     };
 }
 
-export function createAuth(options: AuthOptions = {}, address?: string) {
+export function createAuth(options: AuthOptions = {}, address?: string, relyingParty?: string) {
     const env = loadEnv();
     const localName = env.POLARIS_LOCAL_HOSTNAME;
     // Trust the public origin plus the local-network names (homeassistant.local
@@ -1089,7 +1099,7 @@ export function createAuth(options: AuthOptions = {}, address?: string) {
                 }
             }
         },
-        plugins: buildPlugins(options, address ?? new URL(env.POLARIS_APP_URL).host),
+        plugins: buildPlugins(options, address ?? new URL(env.POLARIS_APP_URL).host, relyingParty),
         user: {
             additionalFields: {
                 // Server-only flag; never accepted from client input.
@@ -1136,6 +1146,13 @@ export interface RequestAuth {
      *  sign-in ceremony follows. For the step-up that is not a better-auth
      *  ceremony (`passkey-step-up`). */
     readonly passkeyCeremony: (headers: Headers) => Promise<PasskeyCeremony | null>;
+
+    /** Where a passkey stands on this request's address (`resolvePasskeyHere`). */
+    readonly passkeyHere: (headers: Headers) => Promise<PasskeyHere | null>;
+
+    /** The main host and the origins it lists at `/.well-known/webauthn`, read
+     *  from the live host list on every call. */
+    readonly relatedOrigins: () => Promise<RelatedOrigins>;
 }
 
 /**
@@ -1153,15 +1170,16 @@ export function createRequestAuth(options: AuthOptions = {}): RequestAuth {
     const published = new URL(loadEnv().POLARIS_APP_URL).host;
     const byAddress = new Map<string, Auth>();
 
-    function instanceFor(address: string | null): Auth {
+    function instanceFor(here: PasskeyHere | null): Auth {
         // The shared instance is already bound to the published address, which is
         // the address most requests arrive on.
-        if (!address || address === published) return shared;
-        const cached = byAddress.get(address);
+        if (!here || (here.address === published && here.rpID === here.own)) return shared;
+        const key = `${here.address} ${here.rpID}`;
+        const cached = byAddress.get(key);
         if (cached) return cached;
         if (byAddress.size >= MAX_RELYING_PARTIES) return shared;
-        const instance = createAuth(options, address);
-        byAddress.set(address, instance);
+        const instance = createAuth(options, here.address, here.rpID);
+        byAddress.set(key, instance);
         return instance;
     }
 
@@ -1171,20 +1189,28 @@ export function createRequestAuth(options: AuthOptions = {}): RequestAuth {
         auth: shared,
         handle: (incoming) => serveOnTheWire(incoming, secureFallback, answer),
         passkeyCeremony: async (headers) => {
-            const address = await resolvePasskeyAddress({ headers }, options);
-            const rpID = address ? passkeyRelyingPartyId(address) : null;
-            if (!address || !rpID) return null;
-            return { rpID, origins: [...origins(address), ...(options.appOrigins?.() ?? [])] };
-        }
+            const here = await resolvePasskeyHere({ headers }, options);
+            if (!here) return null;
+            return {
+                rpID: here.rpID,
+                // A passkey made on this address before keeps answering under it.
+                rpIDs: [...new Set([here.rpID, here.own])],
+                origins: [...origins(here.address), ...(options.appOrigins?.() ?? [])]
+            };
+        },
+        passkeyHere: (headers) => resolvePasskeyHere({ headers }, options),
+        relatedOrigins: () => relatedOriginsFor(options)
     };
 
     async function answer(request: Request): Promise<Response> {
         const refusal = await refuseProtectedEndpoint(shared, request);
         if (refusal) return refusal;
         const serve = async (incoming: Request): Promise<Response> => {
-            const address = await resolvePasskeyAddress(incoming, options);
-            const response = await instanceFor(address).handler(incoming);
-            return address ? recordPasskeyOrigin(incoming, response, address) : response;
+            const here = await resolvePasskeyHere(incoming, options);
+            const response = await instanceFor(here).handler(incoming);
+            return here
+                ? recordPasskeyOrigin(incoming, response, here.address, here.rpID)
+                : response;
         };
         return options.credentialGuard ? options.credentialGuard(request, serve) : serve(request);
     }
@@ -1554,14 +1580,111 @@ export async function resolvePasskeyAddress(
     request: Pick<Request, "headers">,
     options: AuthOptions
 ): Promise<string | null> {
+    return addressAmong(request, await allowedHosts(options));
+}
+
+/** `resolvePasskeyAddress` against a host list already read. */
+function addressAmong(
+    request: Pick<Request, "headers">,
+    hosts: ReadonlySet<string>
+): string | null {
     const header = request.headers.get("x-forwarded-host") ?? request.headers.get("host");
     const address = header?.trim().toLowerCase() ?? "";
     if (!/^[a-z0-9.-]+(:\d{1,5})?$/.test(address)) return null;
     const rpID = passkeyRelyingPartyId(address);
     if (!rpID) return null;
-    return (await allowedHosts(options)).has(rpID) ? address : null;
+    return hosts.has(rpID) ? address : null;
 }
 
+/** The main host and the origins it publishes for its passkeys. */
+export interface RelatedOrigins {
+    /** The relying party every related host's passkeys are made under, or null
+     *  when the published address cannot be one (an IP, or plain HTTP - the
+     *  browser fetches the list over HTTPS only). */
+    readonly main: string | null;
+    /** What `/.well-known/webauthn` lists, in priority order. */
+    readonly origins: readonly string[];
+    /** Every host the instance answers on right now, the list `origins` was
+     *  drawn from. */
+    readonly hosts: readonly string[];
+}
+
+/** The published host, when a browser could fetch a related-origins list from
+ *  it: a name, served over HTTPS on the default port. */
+function mainRelyingParty(): string | null {
+    const url = new URL(loadEnv().POLARIS_APP_URL);
+    if (url.protocol !== "https:" || url.port) return null;
+    return passkeyRelyingPartyId(url.hostname);
+}
+
+/**
+ * The related-origins list as it stands now. The published host comes first in
+ * the live list, then what the operator configured in the order the edge
+ * publishes it, so the label limit drops the least likely names.
+ */
+async function relatedOriginsFor(options: AuthOptions): Promise<RelatedOrigins> {
+    return relatedOriginsAmong(await allowedHosts(options));
+}
+
+function relatedOriginsAmong(live: ReadonlySet<string>): RelatedOrigins {
+    const hosts = [...live];
+    const main = mainRelyingParty();
+    return { main, origins: main ? passkeyRelatedOrigins(main, hosts) : [], hosts };
+}
+
+/** Where a passkey stands on one request's address. */
+export interface PasskeyHere {
+    /** The `host[:port]` the request arrived on. */
+    readonly address: string;
+    /** The relying party that address is on its own. */
+    readonly own: string;
+    /** The published host, when it can share its passkeys (`RelatedOrigins`). */
+    readonly main: string | null;
+    /** Whether a passkey made under `main` can work on this address: it is the
+     *  main host, a name under it, or one of the origins it lists. */
+    readonly related: boolean;
+    /** The relying party a ceremony on this request runs under. */
+    readonly rpID: string;
+}
+
+/** Whether the browser said it can use Related Origin Requests, in the cookie
+ *  it sets once it has checked (`PASSKEY_RP_COOKIE`). */
+function browserCanRelate(headers: Pick<Headers, "get">): boolean {
+    return (headers.get("cookie") ?? "")
+        .split(";")
+        .some((pair) => pair.trim() === `${PASSKEY_RP_COOKIE}=related`);
+}
+
+/**
+ * The relying party a passkey ceremony on this request runs under.
+ *
+ * The main host's, when the address is the main host or a name under it (which
+ * WebAuthn allows without the list), or one it lists and the browser said it can
+ * use the list - and in either case this ceremony did not ask to stay on the address (a passkey
+ * made there before: `PASSKEY_RP_HEADER: own`). The address's own otherwise -
+ * what every ceremony used before, and what a browser that never set the cookie
+ * still gets. The request only chooses between those two: the address has to be
+ * trusted first, and the main host only counts when it lists that address.
+ */
+export async function resolvePasskeyHere(
+    request: Pick<Request, "headers">,
+    options: AuthOptions
+): Promise<PasskeyHere | null> {
+    // One read of the host list for both questions: it reaches the database, and
+    // this runs on every request the auth route serves.
+    const hosts = await allowedHosts(options);
+    const address = addressAmong(request, hosts);
+    const own = address ? passkeyRelyingPartyId(address) : null;
+    if (!address || !own) return null;
+    const { main, origins: listed } = relatedOriginsAmong(hosts);
+    const underMain = main !== null && (own === main || own.endsWith(`.${main}`));
+    const related = underMain || (main !== null && listed.includes(`https://${address}`));
+    const relate =
+        related &&
+        (underMain || browserCanRelate(request.headers)) &&
+        request.headers.get(PASSKEY_RP_HEADER) !== "own";
+    return { address, own, main, related, rpID: relate && main ? main : own };
+}
 /**
  * Record where a newly registered passkey came from: the address it is bound to,
  * and the browser that created it.
@@ -1587,7 +1710,8 @@ export async function resolvePasskeyAddress(
 export async function recordPasskeyOrigin(
     request: Request,
     response: Response,
-    address: string
+    address: string,
+    relyingParty?: string
 ): Promise<Response> {
     if (response.status !== 200) return response;
     if (!new URL(request.url).pathname.endsWith("/passkey/verify-registration")) return response;
@@ -1602,7 +1726,7 @@ export async function recordPasskeyOrigin(
         .update({
             where: { id },
             data: {
-                rpId: passkeyRelyingPartyId(address),
+                rpId: relyingParty ?? passkeyRelyingPartyId(address),
                 userAgent: originUserAgent(request.headers) ?? null,
                 userAgentBrands: originUserAgentBrands(request.headers) ?? null,
                 userAgentPlatform: originUserAgentPlatform(request.headers) ?? null,

@@ -16,8 +16,10 @@
  *   itself (`polaris:attest`).
  */
 
+import * as recognition from "@/lib/device-sessions/device-recognition";
+import * as collectors from "./fingerprint-collectors.cjs";
 import { reportedPrivateMode } from "./private-mode";
-import { FINGERPRINT_PARTS, type FingerprintPart } from "@polaris/core";
+import { FINGERPRINT_PARTS, polarisAppName, type FingerprintPart } from "@polaris/core";
 
 export const RISK_ENDPOINT = "/api/session/risk";
 const DB_NAME = "polaris-device-keys";
@@ -132,76 +134,9 @@ export async function signChallenge(key: CryptoKey, challenge: string): Promise<
     return toBase64Url(await crypto.subtle.sign("HMAC", key, message));
 }
 
-async function digest(value: string): Promise<string> {
-    if (!secure()) return value.slice(0, 512);
-    return toBase64Url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)));
-}
-
-const FONTS = [
-    "Arial",
-    "Calibri",
-    "Cambria",
-    "Consolas",
-    "Courier New",
-    "Georgia",
-    "Helvetica",
-    "Menlo",
-    "Monaco",
-    "Roboto",
-    "Segoe UI",
-    "SF Pro Text",
-    "Tahoma",
-    "Times New Roman",
-    "Ubuntu",
-    "Verdana"
-];
-
-function canvasPart(): string {
-    const canvas = document.createElement("canvas");
-    canvas.width = 220;
-    canvas.height = 30;
-    const context = canvas.getContext("2d");
-    if (!context) return "";
-    context.textBaseline = "top";
-    context.font = "14px Arial";
-    context.fillStyle = "#f60";
-    context.fillRect(100, 1, 62, 20);
-    context.fillStyle = "#069";
-    context.fillText("Polaris session check", 2, 15);
-    return canvas.toDataURL();
-}
-
-function webglPart(): string {
-    const canvas = document.createElement("canvas");
-    const gl = canvas.getContext("webgl");
-    if (!gl) return "";
-    const info = gl.getExtension("WEBGL_debug_renderer_info");
-    const vendor = info ? gl.getParameter(info.UNMASKED_VENDOR_WEBGL) : gl.getParameter(gl.VENDOR);
-    const renderer = info
-        ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL)
-        : gl.getParameter(gl.RENDERER);
-    return `${String(vendor)}|${String(renderer)}`;
-}
-
-function fontsPart(): string {
-    const canvas = document.createElement("canvas");
-    const context = canvas.getContext("2d");
-    if (!context) return "";
-    const sample = "mmmmmmmmmmlli10OO";
-    const width = (font: string) => {
-        context.font = `16px ${font}`;
-        return context.measureText(sample).width;
-    };
-    const base = width("monospace");
-    return FONTS.filter((font) => width(`"${font}", monospace`) !== base).join(",");
-}
-
-function hintsPart(): string {
-    const data = (
-        navigator as Navigator & { userAgentData?: { platform?: string; mobile?: boolean } }
-    ).userAgentData;
-    return data ? `${data.platform ?? ""}|${data.mobile ? 1 : 0}` : "";
-}
+// The collectors are shared with the analytics tracker's visitor id, so the two
+// read the same parts the same way (see fingerprint-collectors.cjs).
+const { digest, canvasPart, webglPart, fontsPart, hintsPart, screenPart, timezonePart } = collectors;
 
 /** The fingerprint parts this page can read, each digested. */
 export async function collectFingerprint(): Promise<Partial<Record<FingerprintPart, string>>> {
@@ -209,15 +144,74 @@ export async function collectFingerprint(): Promise<Partial<Record<FingerprintPa
         canvas: canvasPart,
         webgl: webglPart,
         fonts: fontsPart,
-        screen: () =>
-            `${screen.width}x${screen.height}x${screen.colorDepth}@${window.devicePixelRatio}`,
-        timezone: () => Intl.DateTimeFormat().resolvedOptions().timeZone ?? "",
+        screen: screenPart,
+        timezone: timezonePart,
         hints: hintsPart
     };
     const out: Partial<Record<FingerprintPart, string>> = {};
     for (const part of FINGERPRINT_PARTS) {
         try {
             const value = read[part]();
+            if (value) out[part] = await digest(value);
+        } catch {
+            // A part the browser will not give is simply not reported.
+        }
+    }
+    return out;
+}
+
+/**
+ * The hardware parts this page can read for recognizing its device from
+ * another browser (`@polaris/core` device-recognition), each digested here so
+ * no raw value leaves. Only parts that stay put across browsers on one
+ * computer: no canvas, audio rendering, languages or zoom.
+ */
+export async function collectRecognition(): Promise<
+    Partial<Record<recognition.RecognitionPart, string>>
+> {
+    const nav = navigator as Navigator & {
+        deviceMemory?: number;
+        userAgentData?: { platform?: string };
+    };
+    const media = async () => {
+        if (!navigator.mediaDevices?.enumerateDevices) return "";
+        // Counts only, and only the inputs: without a permission no labels or
+        // ids are given, and one browser hides the outputs.
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const count = (kind: MediaDeviceKind) =>
+            devices.filter((device) => device.kind === kind).length;
+        return `${count("audioinput")}:${count("videoinput")}`;
+    };
+    const read: Record<recognition.RecognitionPart, () => string | Promise<string>> = {
+        gpu: () => {
+            const renderer = webglPart().split("|")[1] ?? "";
+            return renderer ? recognition.normalizeGpu(renderer) : "";
+        },
+        fonts: fontsPart,
+        // The screen in device pixels, so a zoomed or scaled browser reads alike.
+        // Only Chromium (the one with client hints) folds its zoom into the ratio.
+        screen: () =>
+            recognition.screenPart(
+                screen.width,
+                screen.height,
+                screen.colorDepth,
+                window.devicePixelRatio || 1,
+                nav.userAgentData
+                    ? recognition.chromiumZoom(window.outerWidth, window.innerWidth)
+                    : 1
+            ),
+        cores: () => (navigator.hardwareConcurrency ? String(navigator.hardwareConcurrency) : ""),
+        memory: () => (nav.deviceMemory ? String(nav.deviceMemory) : ""),
+        timezone: () => Intl.DateTimeFormat().resolvedOptions().timeZone ?? "",
+        platform: () =>
+            recognition.platformFamily(nav.userAgentData?.platform ?? navigator.platform ?? ""),
+        touch: () => String(navigator.maxTouchPoints ?? 0),
+        media
+    };
+    const out: Partial<Record<recognition.RecognitionPart, string>> = {};
+    for (const part of recognition.RECOGNITION_PARTS) {
+        try {
+            const value = await read[part]();
             if (value) out[part] = await digest(value);
         } catch {
             // A part the browser will not give is simply not reported.
@@ -249,6 +243,10 @@ export async function detectAdBlocker(): Promise<boolean | null> {
 
 /** The browser's name, from what it reports about itself. */
 export function browserName(): string {
+    // The Polaris app is an Electron window or a phone WebView, whose brand
+    // hints say Chrome; its own token in the user-agent says what it is.
+    const app = polarisAppName(navigator.userAgent);
+    if (app) return app;
     const data = (navigator as Navigator & { userAgentData?: { brands?: { brand: string }[] } })
         .userAgentData;
     const brand = data?.brands
@@ -341,12 +339,22 @@ export async function proveSession(): Promise<ProofResult> {
             }
         }
     }
-    const [privateMode, fingerprint, extension] = await Promise.all([
+    const [privateMode, fingerprint, extension, hardware] = await Promise.all([
         reportedPrivateMode(),
         collectFingerprint(),
-        extensionStatement()
+        extensionStatement(),
+        collectRecognition().catch(() => ({}))
     ]);
-    const report = { challenge, proof, keyMissing, capable, privateMode, fingerprint, extension };
+    const report = {
+        challenge,
+        proof,
+        keyMissing,
+        capable,
+        privateMode,
+        fingerprint,
+        extension,
+        recognition: hardware
+    };
     let answer = await post(report);
     if (answer.status === 401) return { ended: await endedAsStolen(answer), status: null };
     if (!answer.ok) return { ended: false, status: null };

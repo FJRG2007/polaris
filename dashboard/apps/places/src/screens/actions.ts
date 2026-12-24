@@ -21,30 +21,41 @@ import * as ptz from "../lib/ptz";
 import * as live from "../lib/live";
 import { cookies } from "next/headers";
 import * as relay from "../lib/relay";
+import { untilTrue, untilWoken } from "../lib/camera-wake";
+import { wakeForViewing } from "../lib/camera-wake-open";
+import { sleepsOnLan, wakeOnLan } from "../lib/camera-lan-wake";
+import { drawsFromBattery } from "../lib/camera-models";
+import * as routing from "../lib/route-manager";
 import { revalidatePath } from "next/cache";
 import * as events from "../lib/events";
+import * as timeline from "../lib/timeline";
 import * as alerts from "../lib/alerts";
 import * as places from "../lib/places";
 import type { Coordinate, LanDetails } from "@polaris/core";
+import * as cameraFind from "../lib/camera-find";
 import { addressDetails, listAccountNetworks, type AccountNetwork } from "../lib/network-details";
-import { assignRoom, listPlaceHardware } from "../lib/place-hardware";
+import { assignRoom, listPlaceHardware, reachesListed } from "../lib/place-hardware";
 import { HARDWARE_KINDS, type HardwareView } from "../lib/device-list";
 import { NearbyRefusal, reportedLocation, type NearbyRefused } from "../lib/nearby";
 import { normalizePlaceLocation, placeLocationSchema } from "../lib/place-kinds";
 import * as people from "../lib/people";
 import * as rooms from "../lib/rooms";
 import * as labels from "../lib/labels";
+import * as lightGroups from "../lib/light-groups";
+import * as lightGroupKinds from "../lib/light-group-kinds";
+import { replaceDevice } from "../lib/device-replace";
 import * as automations from "../lib/automations";
 import * as devices from "../lib/devices";
 import * as readings from "../lib/readings";
 import * as readingKinds from "../lib/reading-kinds";
-import { operateDevice } from "../lib/device-operation";
+import { operateFromBrowser, type OperateAnswer } from "../lib/device-operation";
 import * as cameras from "../lib/cameras";
 import * as privacy from "../lib/privacy";
 import * as tapoControls from "../lib/tapo-controls";
 import * as talk from "../lib/talk";
 import * as matter from "../lib/matter-bridge";
 import { MATTER_VENDOR, leavesMatterBridge } from "../lib/matter-code";
+import { MATTER } from "../lib/drivers/matter";
 import { tapoCommandSchema, type TapoControls } from "../lib/camera-control-kinds";
 import * as cameraSets from "../lib/camera-sets";
 import {
@@ -75,7 +86,7 @@ import { REACH_TIMEOUT_MS, discoverCameras, portOpen } from "../lib/discovery";
 import { managesHome, requireHome, requireHomeInstall, requireHomeShared } from "../lib/access";
 import { LOCAL_MACHINE, needsSomewhereToRun, type Detector } from "../lib/detection";
 import type { DeviceAction, DeviceEventView, DeviceView } from "../lib/device-kinds";
-import { DEVICE_ACTIONS, deviceCommandSchema } from "../lib/device-kinds";
+import { deviceCommandSchema } from "../lib/device-kinds";
 import { currentPlace, PLACE_COOKIE, PLACE_COOKIE_MAX_AGE } from "../lib/current-place";
 import { openPlaceShelf } from "../lib/shelf";
 import { onlyReachable, reachesDevice, type PlacesReach } from "../lib/sharing";
@@ -99,6 +110,7 @@ import type {
 } from "../lib/drivers/contract";
 import { placesRefusalText } from "../lib/refusal-text";
 import { guard } from "../lib/action-guard";
+import * as favorites from "../lib/favorites";
 import { connectionWords } from "../lib/device-connections";
 
 const { requireUser } = host.session;
@@ -133,7 +145,7 @@ const ptzPresetSchema = zod.object({
 /** Presses per minute, per person and camera. A siren is a few presses a
  *  minute at most; arrows are held and tapped, so they get room. Talking is
  *  started and stopped by hand, a few times a minute at the most. */
-const CONTROL_LIMITS = { siren: 6, ptz: 120, setting: 30, talk: 10 } as const;
+const CONTROL_LIMITS = { siren: 6, ptz: 120, setting: 30, talk: 10, hint: 20, find: 4 } as const;
 
 async function withinControlLimit(
     kind: keyof typeof CONTROL_LIMITS,
@@ -162,6 +174,42 @@ export async function cameraNetworkAction(id: unknown): Promise<{
         return camera ? addressDetails(camera.address) : null;
     });
     return result.error ? { error: result.error } : { details: result.value };
+}
+
+/** Whether a camera's stored address answers and, when it does not, where its
+ *  MAC answers now. `home.manage`: it dials the network. */
+export async function cameraAddressHintAction(id: unknown): Promise<{
+    hint?: cameraFind.AddressHint;
+    error?: string;
+}> {
+    const { user, install } = await requireHome("home.manage");
+    const parsed = cameraIdSchema.safeParse(id);
+    if (!parsed.success) return { error: await say("actions.someWrong") };
+    if (!(await withinControlLimit("hint", user.id, parsed.data)))
+        return { error: await say("refusals.linkTooMany") };
+    const result = await guard(async () => {
+        const camera = await cameras.getCamera(install.id, parsed.data);
+        return camera ? cameraFind.addressHint(camera) : null;
+    });
+    return result.error || !result.value ? { error: result.error } : { hint: result.value };
+}
+
+/** Devices on the reached networks with a camera's port open, for one whose
+ *  MAC is not known. */
+export async function findCameraAction(id: unknown): Promise<{
+    found?: cameraFind.FoundDevice[];
+    error?: string;
+}> {
+    const { user, install } = await requireHome("home.manage");
+    const parsed = cameraIdSchema.safeParse(id);
+    if (!parsed.success) return { error: await say("actions.someWrong") };
+    if (!(await withinControlLimit("find", user.id, parsed.data)))
+        return { error: await say("refusals.linkTooMany") };
+    const result = await guard(async () => {
+        const camera = await cameras.getCamera(install.id, parsed.data);
+        return camera ? cameraFind.findByPort(camera.rtspPort, camera.address) : [];
+    });
+    return result.error ? { error: result.error } : { found: result.value };
 }
 
 /** Where each account reached on the network is. One with no address gives
@@ -567,8 +615,16 @@ export async function probeCameraAction(input: unknown): Promise<{
         // different fixes and the reader cannot tell them apart from one answer.
         // The video port is the one that matters; the control port only decides
         // which sentence to write when the video port is shut.
+        // A battery camera's first connection is what wakes it, so its port
+        // is asked about again for the wake window rather than judged on the
+        // first refusal (see `untilTrue`).
+        const sleeper = vendor.battery === true;
+        if (sleepsOnLan({ vendor: parsed.data.vendor, power: "" }))
+            await wakeOnLan(parsed.data.address);
         const [streaming, answering] = await Promise.all([
-            portOpen(parsed.data.address, port, REACH_TIMEOUT_MS),
+            sleeper
+                ? untilTrue(() => portOpen(parsed.data.address, port, REACH_TIMEOUT_MS))
+                : portOpen(parsed.data.address, port, REACH_TIMEOUT_MS),
             vendor.nativeControlPort
                 ? portOpen(parsed.data.address, vendor.nativeControlPort, REACH_TIMEOUT_MS)
                 : Promise.resolve(false)
@@ -656,7 +712,7 @@ export async function testCameraStreamAction(
         const endpoint = await relay.ensureRelay(
             install.ownerId,
             user.id,
-            relay.relayServerFor(camera.reachVia)
+            relay.relayServerFor(camera.reachVia, camera.activeRoute)
         );
         await relay.publishCamera(endpoint, target, camera.vendor, {
             warm: relay.keepsWarm(camera)
@@ -666,9 +722,19 @@ export async function testCameraStreamAction(
         // only the good one draws nothing anywhere in Polaris while every check
         // says it is fine - the wall, the event pictures and the detector all
         // read the small stream - so finding that out is the point of asking.
-        const small = await relay.frameOrReason(endpoint, camera.id, "sub");
+        // A battery camera's first connection is the one that wakes it, so
+        // silence in the first seconds is asked about again rather than
+        // reported (see `untilWoken`).
+        const battery = drawsFromBattery(camera.power);
+        const routed = await routing.routedCamera(install.id, camera.id);
+        if (routed) await wakeForViewing(install.id, routed);
+        const ask = (quality: "main" | "sub") =>
+            relay.frameOrReason(endpoint, camera.id, quality, { battery });
+        // The window is spent once, on the small stream: the good one is asked
+        // after the camera has had its chance to wake.
+        const small = await (battery ? untilWoken(() => ask("sub")) : ask("sub"));
         if (!("reason" in small)) return { streams: "both" as const };
-        const good = await relay.frameOrReason(endpoint, camera.id, "main");
+        const good = await ask("main");
         return "reason" in good ? { failed: small.reason } : { streams: "main-only" as const };
     });
     if (result.error) return { error: result.error };
@@ -768,7 +834,7 @@ export async function startCameraAction(id: string): Promise<{ error?: string }>
         const endpoint = await relay.ensureRelay(
             install.ownerId,
             user.id,
-            relay.relayServerFor(camera.reachVia)
+            relay.relayServerFor(camera.reachVia, camera.activeRoute)
         );
         if (camera.vendor === MATTER_VENDOR) {
             // Added to the bridge once, with the code the camera's app shared;
@@ -804,9 +870,10 @@ export async function deleteCameraAction(id: string): Promise<{ error?: string }
         if (!camera) throw new Error("Camera not found");
         // Told to stop serving it first: a relay that keeps a stream for a camera
         // nobody can open again holds a connection to it forever.
-        const serverId = relay.relayServerFor(camera.reachVia);
+        const serverId = relay.relayServerFor(camera.reachVia, camera.activeRoute);
         const endpoint = await relay.relayEndpoint(serverId);
         if (endpoint) await relay.unpublishCamera(endpoint, id);
+        await routing.releaseEverywhere(id);
         if (camera.vendor === MATTER_VENDOR && camera.mainPath.startsWith("/cameras/")) {
             // Off the fabric too, so the camera stops counting Polaris among the
             // apps it is shared with.
@@ -906,6 +973,8 @@ export async function listEventsAction(input: {
     to?: string | null;
     /** The timestamp of the oldest row already on screen, for the next page. */
     before?: string | null;
+    /** Only the ones marked as worth keeping. */
+    favorite?: boolean;
 }): Promise<{ events?: events.EventView[]; error?: string }> {
     const { install } = await requireHome("home.read");
     /** A date that a browser may have sent as an empty string or as nonsense. */
@@ -924,7 +993,8 @@ export async function listEventsAction(input: {
             zone: input.zone ?? null,
             from: when(input.from),
             to: when(input.to),
-            before
+            before,
+            favorite: input.favorite === true
         })
     );
     return result.error ? { error: result.error } : { events: result.value };
@@ -997,6 +1067,7 @@ export async function clearEventsAction(input: {
     zone?: string | null;
     from?: string | null;
     to?: string | null;
+    favorite?: boolean;
 }): Promise<{ removed?: number; error?: string }> {
     const { install } = await requireHome("home.control");
     const when = (value: string | null | undefined): Date | null => {
@@ -1012,7 +1083,8 @@ export async function clearEventsAction(input: {
             label: input.label ?? null,
             zone: input.zone ?? null,
             from: when(input.from),
-            to: when(input.to)
+            to: when(input.to),
+            favorite: input.favorite === true
         })
     );
     if (result.error) return { error: result.error };
@@ -1020,14 +1092,90 @@ export async function clearEventsAction(input: {
     return { removed: result.value ?? 0 };
 }
 
-/** The footage of one moment, and how far into it to start. Null when nothing
- *  was kept - which the screen says rather than opening an empty player. */
+/** The footage of one moment and how far into it to start, or why there is none
+ *  - which the screen says, with the button that fixes it. */
 export async function momentAction(
     eventId: string
-): Promise<{ moment?: { clipId: string; offsetSeconds: number } | null; error?: string }> {
+): Promise<{ footage?: recording.Footage | null; error?: string }> {
     const { install } = await requireHome("home.read");
-    const result = await guard(() => recording.momentOf(install.id, eventId));
-    return result.error ? { error: result.error } : { moment: result.value ?? null };
+    const result = await guard(() => recording.footageOf(install.id, eventId));
+    return result.error ? { error: result.error } : { footage: result.value ?? null };
+}
+
+/** Keep an event out of retention, or let it go. `home.control`, like the other
+ *  changes to the log. */
+export async function setEventFavoriteAction(
+    id: string,
+    favorite: boolean
+): Promise<{ error?: string }> {
+    const { install } = await requireHome("home.control");
+    const result = await guard(() => events.setEventFavorite(install.id, id, favorite === true));
+    return result.error ? { error: result.error } : {};
+}
+
+/** A date from a browser: epoch milliseconds, or nothing usable. */
+function instant(value: unknown): Date | null {
+    if (typeof value !== "number" || !Number.isFinite(value)) return null;
+    return new Date(value);
+}
+
+/** The recordings and events of the current place for a window of time, one lane
+ *  per camera. Bounded by the window and by what one read returns. */
+export async function timelineAction(input: {
+    from: number;
+    to: number;
+    cameraIds?: readonly string[] | null;
+}): Promise<{ lanes?: timeline.TimelineLane[]; error?: string }> {
+    const { install } = await requireHome("home.read");
+    const from = instant(input.from);
+    const to = instant(input.to);
+    if (!from || !to) return { error: await say("actions.someWrong") };
+    const result = await guard(async () =>
+        timeline.readTimeline(install.id, {
+            placeId: (await currentPlace(install.id)).current.id,
+            cameraIds: input.cameraIds ?? null,
+            from,
+            to
+        })
+    );
+    return result.error ? { error: result.error } : { lanes: result.value };
+}
+
+/** The event before or after an instant, on one camera or on all of them. */
+export async function neighborEventAction(input: {
+    at: number;
+    direction: "previous" | "next";
+    cameraIds?: readonly string[] | null;
+}): Promise<{ event?: { id: string; cameraId: string; at: number } | null; error?: string }> {
+    const { install } = await requireHome("home.read");
+    const at = instant(input.at);
+    if (!at || (input.direction !== "previous" && input.direction !== "next"))
+        return { error: await say("actions.someWrong") };
+    const result = await guard(async () =>
+        timeline.neighborEvent(install.id, {
+            placeId: (await currentPlace(install.id)).current.id,
+            cameraIds: input.cameraIds ?? null,
+            at,
+            direction: input.direction
+        })
+    );
+    return result.error ? { error: result.error } : { event: result.value ?? null };
+}
+
+/** The recordings covering a range of one camera, to save. */
+export async function exportRangeAction(input: {
+    cameraId: string;
+    from: number;
+    to: number;
+}): Promise<{ clips?: { id: string; startedAt: number; fileName: string }[]; error?: string }> {
+    const { install } = await requireHome("home.read");
+    const from = instant(input.from);
+    const to = instant(input.to);
+    if (!from || !to) return { error: await say("actions.someWrong") };
+    const result = await guard(() =>
+        timeline.exportRange(install.id, String(input.cameraId), from, to)
+    );
+    return result.error ? { error: result.error } : { clips: result.value };
 }
 
 /** Say that somebody has seen this one. Control rather than read: it changes
@@ -1426,7 +1574,9 @@ export async function switchCameraAction(
     const result = await guard(async () => {
         const camera = await cameras.switchCamera(install.id, String(id), parsed.data);
         if (parsed.data.enabled === false) {
-            const endpoint = await relay.relayEndpoint(relay.relayServerFor(camera.reachVia));
+            const endpoint = await relay.relayEndpoint(
+                relay.relayServerFor(camera.reachVia, camera.activeRoute)
+            );
             if (endpoint) await relay.unpublishCamera(endpoint, camera.id);
         }
         return camera;
@@ -1608,6 +1758,35 @@ export async function liveCamerasAction(): Promise<{ live?: string[]; error?: st
 // door's own history, because "who opened the office at 03:00" has to be
 // answerable from Polaris' own side too, and the door's history is the vendor's.
 
+const favoriteSchema = zod.object({
+    kind: zod.enum(["device", ...HARDWARE_KINDS]),
+    id: zod.string().uuid(),
+    favorite: zod.boolean()
+});
+
+/** This person's own favorites on the devices screen. */
+export async function listFavoritesAction(): Promise<{ keys?: string[]; error?: string }> {
+    const { user, install } = await requireHomeShared();
+    const result = await guard(() => favorites.listFavorites(user.id, install.id));
+    return result.error ? { error: result.error } : { keys: result.value };
+}
+
+/** Keep, or stop keeping, something at the front of this person's own screen.
+ *  Theirs alone, so a visitor may do it to what they were lent. */
+export async function setFavoriteAction(input: unknown): Promise<{ error?: string }> {
+    const { user, install, reach } = await requireHomeShared();
+    const parsed = favoriteSchema.safeParse(input);
+    if (!parsed.success) return { error: await schemaSay(undefined, "actions.checkDetails") };
+    const { kind, id, favorite } = parsed.data;
+    const result = await guard(async () => {
+        // Taking one off needs no check: it may be of something no longer lent.
+        if (favorite && !(await reachesListed(install.id, user, reach, kind, id)))
+            throw new HomeError("You do not have access to that");
+        await favorites.setFavorite(user.id, install.id, `${kind}:${id}`, favorite);
+    });
+    return result.error ? { error: result.error } : {};
+}
+
 /** The devices at this place, and how the accounts they are on are doing. */
 export async function listDevicesAction(): Promise<{
     devices?: DeviceView[];
@@ -1686,37 +1865,10 @@ export async function operateDeviceAction(
     action: DeviceAction,
     command?: unknown,
     where?: unknown
-): Promise<{ device?: DeviceView; error?: string; nearby?: NearbyRefused }> {
+): Promise<OperateAnswer> {
     const user = await requireUser();
     const install = await requireHomeInstall();
-    // Both arrive from the browser, so neither is taken on trust: an action this
-    // app does not have, or a setting in the wrong shape, stops here.
-    const known = (DEVICE_ACTIONS as readonly unknown[]).includes(action);
-    const setting =
-        command === undefined || command === null ? null : deviceCommandSchema.safeParse(command);
-    if (!known || (setting !== null && !setting.success)) {
-        return { error: await say("refusals.deviceCannot") };
-    }
-    // A grant fenced to the place says why it refused, so the screen can ask
-    // the browser where it is and try once more rather than only showing it.
-    let near: NearbyRefused | undefined;
-    const result = await guard(async () => {
-        try {
-            return await operateDevice(
-                user,
-                install.id,
-                String(deviceId),
-                action,
-                setting?.success ? setting.data : undefined,
-                reportedLocation(where)
-            );
-        } catch (caught) {
-            if (caught instanceof NearbyRefusal) near = caught.verdict;
-            throw caught;
-        }
-    });
-    if (result.error) return { error: result.error, ...(near ? { nearby: near } : {}) };
-    return { device: result.value };
+    return operateFromBrowser(user, install.id, String(deviceId), action, command, where);
 }
 
 /** What a door is called, where it is, and whether Polaris may operate it. */
@@ -1891,6 +2043,10 @@ export async function connectDeviceAccountAction(input: unknown): Promise<{
     const { data: parsed, connection, fields } = request;
 
     const result = await guard(async () => {
+        // A Matter device joins through the bridge, which is brought up on first use.
+        if (connection.id === MATTER) {
+            await matter.ensureMatterBridge(install.ownerId, user.id, "local");
+        }
         await deviceAccounts.connectAccount(install.id, {
             connection: connection.id,
             label: parsed.label,
@@ -2380,6 +2536,106 @@ export async function deleteLabelAction(labelId: string): Promise<{ error?: stri
         targetId: String(labelId)
     });
     return {};
+}
+
+/** The groups of lights at a place: the labels that have a light on them. */
+export async function listLightGroupsAction(
+    placeId: string
+): Promise<{ groups?: lightGroupKinds.LightGroupView[]; error?: string }> {
+    const { install } = await requireHome("home.read");
+    const result = await guard(() => lightGroups.listLightGroups(install.id, String(placeId)));
+    if (result.error) return { error: result.error };
+    return { groups: result.value };
+}
+
+/** A new group of lights (no id) or a change to one: name, lights, keep in sync. */
+export async function saveLightGroupAction(
+    groupId: string | null,
+    input: unknown
+): Promise<{ group?: lightGroupKinds.LightGroupView; error?: string }> {
+    const { user, install } = await requireHome("home.manage");
+    const normalized = schemas.normalizeRoomInput((input ?? {}) as Record<string, unknown>);
+    const parsed = groupId
+        ? lightGroupKinds.lightGroupInputSchema.safeParse(normalized)
+        : lightGroupKinds.lightGroupCreateSchema.safeParse(normalized);
+    if (!parsed.success)
+        return { error: await schemaSay(parsed.error.issues[0]?.message, "actions.checkDetails") };
+    const result = await guard(() =>
+        lightGroups.saveLightGroup(install.id, groupId ? String(groupId) : null, parsed.data)
+    );
+    if (result.error) return { error: result.error };
+    await recordAudit({
+        actorId: user.id,
+        action: groupId ? "places.lightGroup.update" : "places.lightGroup.create",
+        targetType: "placeLabel",
+        targetId: result.value?.id ?? String(groupId)
+    });
+    return { group: result.value };
+}
+
+/** Switch, dim or color a whole group. Every light answers for itself: the ones
+ *  that could not are named, and the rest still went. */
+export async function controlLightGroupAction(
+    groupId: string,
+    action: string,
+    command?: unknown,
+    where?: unknown
+): Promise<{
+    devices?: DeviceView[];
+    notDone?: string[];
+    error?: string;
+    nearby?: NearbyRefused;
+}> {
+    const user = await requireUser();
+    const install = await requireHomeInstall();
+    const known = (lightGroupKinds.GROUP_ACTIONS as readonly string[]).includes(action);
+    const setting =
+        command === undefined || command === null ? null : deviceCommandSchema.safeParse(command);
+    if (!known || (setting !== null && !setting.success))
+        return { error: await say("refusals.deviceCannot") };
+    let near: NearbyRefused | undefined;
+    const result = await guard(async () => {
+        try {
+            return await lightGroups.controlLightGroup(
+                user,
+                install.id,
+                { id: String(groupId) },
+                action as lightGroupKinds.GroupAction,
+                setting?.success ? setting.data : undefined,
+                reportedLocation(where)
+            );
+        } catch (caught) {
+            if (caught instanceof NearbyRefusal) near = caught.verdict;
+            throw caught;
+        }
+    });
+    if (result.error || !result.value)
+        return { error: result.error, ...(near ? { nearby: near } : {}) };
+    return {
+        devices: [...result.value.done],
+        notDone: [...result.value.skipped, ...result.value.failed].map((light) => light.name)
+    };
+}
+
+/** The device being added stands in for one that was reset or swapped: its name,
+ *  place, room, groups, automations and lent access move over, the old one goes. */
+export async function replaceDeviceAction(
+    deviceId: string,
+    replacesId: string
+): Promise<{ device?: DeviceView; error?: string }> {
+    const { user, install } = await requireHome("home.manage");
+    const result = await guard(() =>
+        replaceDevice(install.id, String(deviceId), String(replacesId))
+    );
+    if (result.error) return { error: result.error };
+    await recordAudit({
+        actorId: user.id,
+        action: "places.device.replace",
+        targetType: "placeDevice",
+        targetId: String(deviceId),
+        metadata: { replaced: String(replacesId) }
+    });
+    return { device: result.value };
 }
 
 /** How many automations name each room and floor of a place, for the remove

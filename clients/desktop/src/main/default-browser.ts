@@ -17,6 +17,7 @@
 import { win32 } from "node:path";
 import { existsSync } from "node:fs";
 import { spawn } from "node:child_process";
+import { childCwd, freshEnvironment, spawnDenied } from "./spawn-guard";
 
 /** Reads one value from the registry: null when the key or value is not there. */
 export type RegistryReader = (key: string, value: string | null) => Promise<string | null>;
@@ -275,7 +276,14 @@ export function shellStart(target: string, env: NodeJS.ProcessEnv = process.env)
             reject(new ShellUnavailable(`${explorer} is not there`));
             return;
         }
-        const child = spawn(explorer, [`"${target}"`], { detached: true, stdio: "ignore", windowsHide: false, windowsVerbatimArguments: true, env: browserEnvironment(env) });
+        const child = spawn(explorer, [`"${target}"`], {
+            detached: true,
+            stdio: "ignore",
+            windowsHide: false,
+            windowsVerbatimArguments: true,
+            cwd: childCwd(env),
+            env: browserEnvironment(env)
+        });
         child.once("error", (error) => reject(error));
         child.once("spawn", () => {
             child.unref();
@@ -312,12 +320,20 @@ export class BrowserRefused extends Error {
  * browser); rejects with the exit code otherwise.
  */
 export function launchDetached(file: string, args: readonly string[], settleMs: number = SETTLE_MS, env: NodeJS.ProcessEnv = process.env): Promise<void> {
+    // A start the system refused (`spawn EPERM`) is tried once more from a
+    // sure folder with only what a program needs (`spawn-guard`, BUG-0398).
+    return launchOnce(file, args, settleMs, env).catch((error: unknown) =>
+        spawnDenied(error) ? launchOnce(file, args, settleMs, freshEnvironment(env)) : Promise.reject(error)
+    );
+}
+
+function launchOnce(file: string, args: readonly string[], settleMs: number, env: NodeJS.ProcessEnv): Promise<void> {
     return new Promise((resolve, reject) => {
         if (!existsSync(file)) {
             reject(new Error(`${file} is not there`));
             return;
         }
-        const child = spawn(file, [...args], { detached: true, stdio: "ignore", windowsHide: false, env: browserEnvironment(env) });
+        const child = spawn(file, [...args], { detached: true, stdio: "ignore", windowsHide: false, cwd: childCwd(env), env: browserEnvironment(env) });
         let settled = false;
         const finish = (error: Error | null) => {
             if (settled) return;

@@ -1,0 +1,175 @@
+[
+    {
+        "id": "hospitality-settings",
+        "label": "%catalog.subapps.hospitality-settings.label%",
+        "icon": "SlidersHorizontal",
+        "base": "/hospitality/settings",
+        "sections": [
+            {
+                "label": "%catalog.subapps.hospitality-settings.sections.0.label%",
+                "path": "/hospitality/settings",
+                "icon": "Store",
+                "group": "Venue",
+                "permission": "hospitality.settings.read",
+                "keywords": [
+                    "%catalog.subapps.hospitality-settings.sections.0.keywords.0%",
+                    "%catalog.subapps.hospitality-settings.sections.0.keywords.1%",
+                    "%catalog.subapps.hospitality-settings.sections.0.keywords.2%"
+                ]
+            },
+            {
+                "label": "%catalog.subapps.hospitality-settings.sections.1.label%",
+                "path": "/hospitality/settings/taxes",
+                "icon": "Percent",
+                "group": "Venue",
+                "permission": "hospitality.settings.read",
+                "keywords": [
+                    "%catalog.subapps.hospitality-settings.sections.1.keywords.0%",
+                    "%catalog.subapps.hospitality-settings.sections.1.keywords.1%",
+                    "%catalog.subapps.hospitality-settings.sections.1.keywords.2%",
+                    "%catalog.subapps.hospitality-settings.sections.1.keywords.3%"
+                ]
+            },
+            {
+                "label": "%catalog.subapps.hospitality-settings.sections.2.label%",
+                "path": "/hospitality/settings/invoicing",
+                "icon": "FileText",
+                "group": "Venue",
+                "permission": "hospitality.settings.read",
+                "keywords": [
+                    "%catalog.subapps.hospitality-settings.sections.2.keywords.0%",
+                    "%catalog.subapps.hospitality-settings.sections.2.keywords.1%"
+                ]
+            },
+            {
+                "label": "%catalog.subapps.hospitality-settings.sections.3.label%",
+                "path": "/hospitality/settings/staff",
+                "icon": "Users",
+                "group": "Team",
+                "permission": "hospitality.staff.read",
+                "keywords": [
+                    "%catalog.subapps.hospitality-settings.sections.3.keywords.0%",
+                    "%catalog.subapps.hospitality-settings.sections.3.keywords.1%",
+                    "%catalog.subapps.hospitality-settings.sections.3.keywords.2%"
+                ]
+            },
+            {
+                "label": "%catalog.subapps.hospitality-settings.sections.4.label%",
+                "path": "/hospitality/settings/service",
+                "icon": "ConciergeBell",
+                "group": "Floor",
+                "permission": "hospitality.settings.read",
+                "keywords": [
+                    "%catalog.subapps.hospitality-settings.sections.4.keywords.0%",
+                    "%catalog.subapps.hospitality-settings.sections.4.keywords.1%"
+                ]
+            },
+            {
+                "label": "%catalog.subapps.hospitality-settings.sections.5.label%",
+                "path": "/hospitality/settings/rooms",
+                "icon": "LayoutGrid",
+                "group": "Floor",
+                "permission": "hospitality.settings.read",
+                "keywords": [
+                    "%catalog.subapps.hospitality-settings.sections.5.keywords.0%",
+                    "%catalog.subapps.hospitality-settings.sections.5.keywords.1%",
+                    "%catalog.subapps.hospitality-settings.sections.5.keywords.2%"
+                ]
+            },
+            {
+                "label": "%catalog.subapps.hospitality-settings.sections.6.label%",
+                "path": "/hospitality/settings/stations",
+                "icon": "ChefHat",
+                "group": "Floor",
+                "permission": "hospitality.settings.read",
+                "keywords": [
+                    "%catalog.subapps.hospitality-settings.sections.6.keywords.0%",
+                    "%catalog.subapps.hospitality-settings.sections.6.keywords.1%"
+                ]
+            },
+            {
+                "label": "%catalog.subapps.hospitality-settings.sections.7.label%",
+                "path": "/hospitality/settings/extras",
+                "icon": "Layers",
+                "group": "Sales",
+                "permission": "hospitality.settings.read",
+                "keywords": [
+                    "%catalog.subapps.hospitality-settings.sections.7.keywords.0%",
+                    "%catalog.subapps.hospitality-settings.sections.7.keywords.1%",
+                    "%catalog.subapps.hospitality-settings.sections.7.keywords.2%"
+                ]
+            },
+            {
+                "label": "%catalog.subapps.hospitality-settings.sections.8.label%",
+                "path": "/hospitality/settings/payments",
+                "icon": "CreditCard",
+                "group": "Sales",
+                "permission": "hospitality.settings.read",
+                "keywords": [
+                    "%catalog.subapps.hospitality-settings.sections.8.keywords.0%",
+                    "%catalog.subapps.hospitality-settings.sections.8.keywords.1%",
+                    "%catalog.subapps.hospitality-settings.sections.8.keywords.2%"
+                ]
+            },
+            {
+                "label": "%catalog.subapps.hospitality-settings.sections.9.label%",
+                "path": "/hospitality/settings/guests",
+                "icon": "QrCode",
+                "group": "Sales",
+                "permission": "hospitality.settings.read",
+                "keywords": [
+                    "%catalog.subapps.hospitality-settings.sections.9.keywords.0%",
+                    "%catalog.subapps.hospitality-settings.sections.9.keywords.1%",
+                    "%catalog.subapps.hospitality-settings.sections.9.keywords.2%"
+                ]
+            },
+            {
+                "label": "%catalog.subapps.hospitality-settings.sections.10.label%",
+                "path": "/hospitality/settings/gifts",
+                "icon": "Gift",
+                "group": "Sales",
+                "permission": "hospitality.settings.read",
+                "keywords": [
+                    "%catalog.subapps.hospitality-settings.sections.10.keywords.0%",
+                    "%catalog.subapps.hospitality-settings.sections.10.keywords.1%",
+                    "%catalog.subapps.hospitality-settings.sections.10.keywords.2%"
+                ]
+            },
+            {
+                "label": "%catalog.subapps.hospitality-settings.sections.11.label%",
+                "path": "/hospitality/settings/device",
+                "icon": "MonitorSmartphone",
+                "group": "Devices",
+                "permission": "hospitality.settings.read",
+                "keywords": [
+                    "%catalog.subapps.hospitality-settings.sections.11.keywords.0%",
+                    "%catalog.subapps.hospitality-settings.sections.11.keywords.1%"
+                ]
+            },
+            {
+                "label": "%catalog.subapps.hospitality-settings.sections.12.label%",
+                "path": "/hospitality/settings/printers",
+                "icon": "Printer",
+                "group": "Devices",
+                "permission": "hospitality.settings.read",
+                "keywords": [
+                    "%catalog.subapps.hospitality-settings.sections.12.keywords.0%",
+                    "%catalog.subapps.hospitality-settings.sections.12.keywords.1%",
+                    "%catalog.subapps.hospitality-settings.sections.12.keywords.2%"
+                ]
+            },
+            {
+                "label": "%catalog.subapps.hospitality-settings.sections.13.label%",
+                "path": "/hospitality/settings/import",
+                "icon": "FileInput",
+                "group": "Data",
+                "permission": "hospitality.menu.write",
+                "keywords": [
+                    "%catalog.subapps.hospitality-settings.sections.13.keywords.0%",
+                    "%catalog.subapps.hospitality-settings.sections.13.keywords.1%",
+                    "%catalog.subapps.hospitality-settings.sections.13.keywords.2%"
+                ]
+            }
+        ]
+    }
+]

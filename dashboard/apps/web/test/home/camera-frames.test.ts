@@ -17,8 +17,19 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 /** What `snapshot` was asked for, in order. */
 const asked: { quality: string; options: { width?: number; cacheMs?: number } }[] = [];
 
-vi.mock("@polaris-app/places/src/lib/cameras", () => ({
-    getCamera: async (_install: string, id: string) => ({ id, enabled: true, reachVia: null })
+vi.mock("@polaris-app/places/src/lib/route-manager", () => ({
+    routedCamera: async (_install: string, id: string) => ({
+        id,
+        enabled: true,
+        privacy: false,
+        reachVia: "direct",
+        activeRoute: null
+    }),
+    onBestRoute: async (_camera: unknown, run: (endpoint: unknown) => Promise<unknown>) => {
+        const value = await run({ baseUrl: "http://relay:1984", key: "k" });
+        return value === null ? null : { value, route: "direct" };
+    },
+    reportOutcome: () => undefined
 }));
 
 vi.mock("@polaris-app/places/src/lib/relay", () => ({

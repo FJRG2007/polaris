@@ -14,8 +14,10 @@
  * - `reportSessionRisk`, from the browser's own proof call: the device key's
  *   answer, a new rotor generation, and the soft signals only a page can see.
  *
- * Soft signals never end a session (`decideSessionRisk`); they only shorten
- * what it is allowed, and only ever inside the security profile's ceilings.
+ * Soft signals never end a session (`decideSessionRisk`). The ones the sign-in
+ * itself showed set how long it lasts; the ones noticed while it is in use only
+ * shorten its step-up window and the remembered-device pass. Both stay inside
+ * the security profile's ceilings.
  *
  * Every function here is security-only bookkeeping, and none throws into the
  * request that called it: a check that could not be made is a session judged
@@ -26,11 +28,13 @@ import { cookies } from "next/headers";
 import { prisma, Prisma } from "@polaris/db";
 import { TRUST_DEVICE_COOKIE_NAMES, currentTrustedDevice } from "@polaris/auth";
 import {
+    ceilingFromUseSignals,
     concurrentUse,
     decideSessionRisk,
     deviceTrustState,
     fingerprintDrift,
     followAddress,
+    lifetimeRiskLevel,
     FINGERPRINT_PARTS,
     platformBreach,
     proofVerdict,
@@ -38,7 +42,9 @@ import {
     policyCeiling,
     riskSessionPolicy,
     rotorVerdict,
+    securityProfileForSession,
     SESSION_RISK_SIGNALS,
+    shorterCeiling,
     tightenedCeiling,
     type AddressSighting,
     type DeviceHistory,
@@ -50,8 +56,10 @@ import {
     type SessionRiskSignal
 } from "@polaris/core";
 import { keyedHash } from "./keys";
+import * as recognition from "@/lib/device-sessions/device-recognition";
 import { recordAudit } from "@/lib/audit-service";
 import { securityProfileOf } from "@/lib/security-profile";
+import { newDeviceMinutesFor } from "@/lib/session-limits";
 import { requestFromTrustedDevice } from "@/lib/device-trust";
 import { requestDeviceMarks } from "@/lib/device-sessions/device-key";
 import { readDbscValue, requestDbscCookie, requestRotor } from "./cookies";
@@ -94,6 +102,32 @@ export function deviceMarkOf(
     return marks?.browserMark ?? marks?.machineMark ?? null;
 }
 
+/**
+ * Every mark a device presents: its browser's and its computer's. A device is
+ * known when any of them is, so a browser mark that is new (a cookie jar the
+ * desktop app or a browser did not keep) never hides a computer the account
+ * has used for months, and the computer's mark is recorded beside it.
+ */
+export function deviceMarksOf(
+    marks: { browserMark?: string | null; machineMark?: string | null } | null | undefined
+): string[] {
+    return [...new Set([marks?.browserMark, marks?.machineMark])].filter(
+        (mark): mark is string => typeof mark === "string" && mark !== ""
+    );
+}
+
+/** One history out of the records of the marks one device presents. */
+function mergedHistory(rows: readonly DeviceHistory[]): DeviceHistory {
+    return rows.reduce((merged, row) => ({
+        firstSeenAt: row.firstSeenAt < merged.firstSeenAt ? row.firstSeenAt : merged.firstSeenAt,
+        sessions: Math.max(merged.sessions, row.sessions),
+        flaggedAt:
+            row.flaggedAt && (!merged.flaggedAt || row.flaggedAt > merged.flaggedAt)
+                ? row.flaggedAt
+                : merged.flaggedAt
+    }));
+}
+
 async function accountLimit(userId: string): Promise<number> {
     const row = await prisma.userSecurity.findUnique({
         where: { userId },
@@ -105,8 +139,10 @@ async function accountLimit(userId: string): Promise<number> {
 /**
  * What the policy allows for this set of signals. Only ever tightens a ceiling
  * already set: a signal that clears later does not lengthen a session that a
- * signal shortened. The default length sets no absolute ceiling, so a session
- * nothing shortened keeps the rolling expiry it always had.
+ * signal shortened. The length answers only to what was known at the sign-in
+ * (`lifetimeRiskLevel`); signals noticed in use shorten the step-up window and
+ * the remembered-device pass. The default length sets no absolute ceiling, so a session nothing
+ * shortened keeps the rolling expiry it always had.
  */
 async function decide(input: {
     userId: string;
@@ -122,18 +158,24 @@ async function decide(input: {
         accountLimit(input.userId)
     ]);
     const decision = decideSessionRisk(null, input.reasons);
-    const policy = riskSessionPolicy({
+    const signals = {
         profile,
         accountMaxMinutes: limit,
         privateMode: input.privateMode,
-        device: input.device,
-        level: decision.level
-    });
+        device: input.device
+    };
+    const strict = riskSessionPolicy({ ...signals, level: decision.level });
+    const lifetime = riskSessionPolicy({ ...signals, level: lifetimeRiskLevel(input.reasons) });
     const ceiling = tightenedCeiling(
-        policyCeiling(policy),
+        policyCeiling(lifetime),
         input.previousCeiling,
         input.ageMinutes
     );
+    const policy = {
+        ...strict,
+        sessionMinutes: lifetime.sessionMinutes,
+        reasons: orderReasons([...strict.reasons], lifetime.reasons[0])
+    };
     return { decision, policy, ceiling: ceiling > 0 ? ceiling : null };
 }
 
@@ -189,17 +231,18 @@ async function holdPassToPolicy(
 async function deviceHistory(
     userId: string,
     sessionId: string | null,
-    mark: string
+    marks: readonly string[]
 ): Promise<DeviceHistory | null> {
-    const own = await prisma.riskDevice.findUnique({
-        where: { userId_mark: { userId, mark } },
+    if (marks.length === 0) return null;
+    const own = await prisma.riskDevice.findMany({
+        where: { userId, mark: { in: [...marks] } },
         select: { firstSeenAt: true, sessions: true, flaggedAt: true }
     });
-    if (own) return own;
+    if (own.length > 0) return mergedHistory(own);
     const where = {
         userId,
         ...(sessionId ? { sessionId: { not: sessionId } } : {}),
-        OR: [{ browserMark: mark }, { machineMark: mark }]
+        OR: [{ browserMark: { in: [...marks] } }, { machineMark: { in: [...marks] } }]
     };
     const [first, sessions] = await Promise.all([
         prisma.sessionState.findFirst({
@@ -210,6 +253,32 @@ async function deviceHistory(
         prisma.sessionState.count({ where })
     ]);
     return first ? { firstSeenAt: first.createdAt, sessions, flaggedAt: null } : null;
+}
+
+/**
+ * A flag lifted by a passkey sign-in on the flagged device. The flag is there
+ * because a copy of a session was suspected; a passkey cannot be copied with a
+ * cookie, so whoever just used one on this device is the account's owner, and
+ * every sign-in on it being held to a day was the owner signed out daily.
+ */
+async function liftDeviceFlag(
+    userId: string,
+    sessionId: string,
+    marks: readonly string[],
+    history: DeviceHistory
+): Promise<DeviceHistory> {
+    await prisma.riskDevice.updateMany({
+        where: { userId, mark: { in: [...marks] }, flaggedAt: { not: null } },
+        data: { flaggedAt: null, flaggedReason: null }
+    });
+    await recordAudit({
+        actorId: userId,
+        action: "account.session.device-cleared",
+        targetType: "session",
+        targetId: sessionId,
+        metadata: { via: "passkey", flaggedAt: history.flaggedAt?.toISOString() ?? null }
+    });
+    return { ...history, flaggedAt: null };
 }
 
 /** Pure: whether a sign-in's country differs from the account's previous one. */
@@ -236,25 +305,33 @@ export async function openSessionRisk(input: {
      * makes a device known. Defaults to true, which is every sign-in before.
      */
     recordDevice?: boolean;
+    /** How the sign-in proved the account (`SessionState.signInMethod`). */
+    signInMethod?: string | null;
 }): Promise<void> {
     try {
         const now = new Date();
-        const mark = deviceMarkOf(input.marks);
-        const history = mark ? await deviceHistory(input.userId, input.sessionId, mark) : null;
+        const marks = deviceMarksOf(input.marks);
+        const found = await deviceHistory(input.userId, input.sessionId, marks);
+        const history =
+            found?.flaggedAt && input.signInMethod === "passkey"
+                ? await liftDeviceFlag(input.userId, input.sessionId, marks, found)
+                : found;
         const remembered = history ? await requestFromTrustedDevice(input.userId) : false;
         // A browser that sends no mark cannot be dated: it reads as new.
         const device = deviceTrustState(history, now, remembered);
-        if (mark && input.recordDevice !== false) {
-            await prisma.riskDevice.upsert({
-                where: { userId_mark: { userId: input.userId, mark } },
-                create: {
-                    userId: input.userId,
-                    mark,
-                    sessions: (history?.sessions ?? 0) + 1,
-                    firstSeenAt: history?.firstSeenAt ?? now
-                },
-                update: { sessions: { increment: 1 }, lastSeenAt: now }
-            });
+        if (input.recordDevice !== false) {
+            for (const mark of marks) {
+                await prisma.riskDevice.upsert({
+                    where: { userId_mark: { userId: input.userId, mark } },
+                    create: {
+                        userId: input.userId,
+                        mark,
+                        sessions: (history?.sessions ?? 0) + 1,
+                        firstSeenAt: history?.firstSeenAt ?? now
+                    },
+                    update: { sessions: { increment: 1 }, lastSeenAt: now }
+                });
+            }
         }
         const previous = await prisma.sessionState.findFirst({
             where: {
@@ -324,8 +401,9 @@ export interface RiskVerdict {
     readonly detail: Record<string, string | number | null>;
 }
 
-/** What the guard does with a session the engine judged: end it, or serve it. */
-export type RiskJudgment = RiskVerdict | null;
+/** What the guard does with a session the engine judged: end it, refuse this
+ *  one request and keep the session (`"stale"`), or serve it. */
+export type RiskJudgment = RiskVerdict | "stale" | null;
 
 /**
  * A bound session whose browser no longer has its key, rotating cookie or
@@ -431,6 +509,7 @@ export async function judgeSessionRisk(input: {
             presented,
             now
         );
+        if (rotor === "stale") return "stale";
         if (rotor === "reuse") {
             return {
                 breach: "token-reuse",
@@ -471,7 +550,6 @@ export async function judgeSessionRisk(input: {
                 await requestDbscCookie(),
                 now.getTime()
             );
-            if (held === "invalid") return { breach: "device-key", detail: { via: "dbsc" } };
             if (held === "valid" && risk.dbscOverdueSince) data.dbscOverdueSince = null;
             if (held === "missing") {
                 const dbsc = proofVerdict({
@@ -510,7 +588,8 @@ export async function judgeSessionRisk(input: {
         }
         const reasons = storedReasons(risk.reasons);
         const added = soft.filter((code) => !reasons.some((reason) => reason.code === code));
-        if (added.length > 0) {
+        const overCut = ceilingFromUseSignals(storedStrings(risk.policyReasons)[0], reasons);
+        if (added.length > 0 || overCut) {
             const { rememberMs: _rememberMs, ...columns } = await rescored(
                 risk,
                 [...reasons, ...added.map((code) => riskReason(code))],
@@ -532,6 +611,45 @@ export async function judgeSessionRisk(input: {
     }
 }
 
+/**
+ * The stored ceiling, or, where signals noticed in use had set it, the one the
+ * sign-in itself earned. Measured from the sign-in, and never shorter than the
+ * stored one.
+ */
+async function signInCeiling(risk: SessionRiskRow, sessionCreatedAt: Date): Promise<number | null> {
+    const reasons = storedReasons(risk.reasons);
+    if (!ceilingFromUseSignals(storedStrings(risk.policyReasons)[0], reasons))
+        return risk.ceilingMinutes;
+    const device = (risk.deviceState ?? "known") as DeviceTrustState;
+    const [profile, limit, newDeviceMinutes] = await Promise.all([
+        securityProfileOf(risk.userId),
+        accountLimit(risk.userId),
+        device === "new" || device === "flagged" ? newDeviceMinutesFor(risk.userId) : null
+    ]);
+    const policy = riskSessionPolicy({
+        profile: securityProfileForSession(profile, sessionCreatedAt),
+        accountMaxMinutes: limit,
+        privateMode: risk.privateMode === true,
+        device,
+        level: lifetimeRiskLevel(reasons)
+    });
+    const minutes = shorterCeiling(policyCeiling(policy), newDeviceMinutes);
+    return minutes > 0 ? Math.max(minutes, risk.ceilingMinutes ?? 0) : null;
+}
+
+/** The ceiling the guard holds a session to. Never throws: one that cannot be read binds nothing. */
+export async function standingCeiling(
+    risk: SessionRiskRow,
+    sessionCreatedAt: Date
+): Promise<number | null> {
+    try {
+        return await signInCeiling(risk, sessionCreatedAt);
+    } catch (error) {
+        console.error("polaris: session ceiling not worked out:", error);
+        return null;
+    }
+}
+
 /** The columns a new set of soft signals rewrites. Only tightens. */
 async function rescored(
     risk: SessionRiskRow,
@@ -545,7 +663,7 @@ async function rescored(
         reasons,
         privateMode,
         device,
-        previousCeiling: risk.ceilingMinutes,
+        previousCeiling: await signInCeiling(risk, sessionCreatedAt),
         ageMinutes: (Date.now() - sessionCreatedAt.getTime()) / 60_000
     });
     const stepUpFactor = Math.min(risk.stepUpFactor ?? 1, policy.stepUpFactor);
@@ -574,7 +692,63 @@ function orderReasons(reasons: string[], first: string | undefined): string[] {
 export interface RiskReport {
     readonly privateMode: boolean | null;
     readonly fingerprint: Partial<Record<FingerprintPart, string>>;
+    /** Hardware digests for recognizing the device (`device-recognition`). */
+    readonly recognition?: recognition.RecognitionVector;
     readonly extensionAttested: boolean;
+}
+
+function storedVector(value: unknown): recognition.RecognitionVector {
+    if (!value || typeof value !== "object") return {};
+    const out: recognition.RecognitionVector = {};
+    for (const part of recognition.RECOGNITION_PARTS) {
+        const entry = (value as Record<string, unknown>)[part];
+        if (typeof entry === "string") out[part] = entry;
+    }
+    return out;
+}
+
+/**
+ * How much this session's hardware looks like another device the account has
+ * used, and which: a confidence for the sessions screen and the risk view, never
+ * a decision - anyone running script can make a browser report any parts. The
+ * vector is kept on the device's own register so later sessions compare to it.
+ */
+async function recognizeHardware(
+    userId: string,
+    sessionId: string,
+    vector: recognition.RecognitionVector
+) {
+    const state = await prisma.sessionState.findUnique({
+        where: { sessionId },
+        select: { browserMark: true, machineMark: true }
+    });
+    const own = [state?.browserMark, state?.machineMark].filter((mark): mark is string => !!mark);
+    const others = await prisma.riskDevice.findMany({
+        where: {
+            userId,
+            recognition: { not: Prisma.DbNull },
+            ...(own.length > 0 ? { mark: { notIn: own } } : {})
+        },
+        orderBy: { lastSeenAt: "desc" },
+        take: 200,
+        select: { mark: true, recognition: true }
+    });
+    const best = recognition.bestRecognition(
+        vector,
+        others.map((row) => ({ mark: row.mark, vector: storedVector(row.recognition) }))
+    );
+    if (own.length > 0) {
+        await prisma.riskDevice.updateMany({
+            where: { userId, mark: { in: own } },
+            data: { recognition: vector as Prisma.InputJsonObject }
+        });
+    }
+    return {
+        recognition: vector as Prisma.InputJsonObject,
+        recognitionScore: best?.confidence ?? 0,
+        recognizedMark:
+            best && best.confidence >= recognition.RECOGNIZED_AT ? best.candidate.mark : null
+    };
 }
 
 /**
@@ -602,6 +776,24 @@ export async function applyRiskReport(
             Record<FingerprintPart, string>
         > | null;
         const moved = fingerprintDrift(issued, hashed);
+        const hardware: recognition.RecognitionVector = {};
+        for (const part of recognition.RECOGNITION_PARTS) {
+            const value = report.recognition?.[part];
+            if (value)
+                hardware[part] = keyedHash(
+                    "fingerprint",
+                    `${risk.userId}\u0000recognition\u0000${part}\u0000${value}`
+                );
+        }
+        const recognized =
+            Object.keys(hardware).length > 0
+                ? await recognizeHardware(risk.userId, sessionId, hardware).catch(
+                      (error: unknown) => {
+                          console.error("polaris: device recognition not recorded:", error);
+                          return {};
+                      }
+                  )
+                : {};
         const reasons = storedReasons(risk.reasons).filter(
             (reason) => reason.code !== "extension-attested"
         );
@@ -619,6 +811,7 @@ export async function applyRiskReport(
             where: { sessionId },
             data: {
                 ...columns,
+                ...recognized,
                 privateMode: report.privateMode === null ? risk.privateMode : privateMode,
                 ...(issued ? {} : Object.keys(hashed).length > 0 ? { fingerprint: hashed } : {}),
                 ...(report.extensionAttested ? { extensionAt: new Date() } : {})
@@ -770,6 +963,105 @@ export async function ensureSessionRisk(input: {
 }
 
 /**
+ * A signed-in session, past every gate, showing the marks of the device it is
+ * on: each one is recorded against the account, so the device is known at its
+ * next sign-in. The first look (`openSessionRisk`) only sees what the session's
+ * first request carried; a mark that arrived later, or one the account never
+ * had recorded before the engine kept a register, is caught here.
+ *
+ * When the device turns out to be one the account knew before this session
+ * started, the session stops being held to the new-device length: its ceiling
+ * is set again from its own signals, exactly what a sign-in on that known
+ * device would have been given. A device first seen with this session is still
+ * new, and a flagged one is never lifted. Says whether the session was lifted.
+ * Never throws.
+ */
+export async function noteDeviceMarks(input: {
+    userId: string;
+    sessionId: string;
+    sessionCreatedAt: Date;
+    marks: { browserMark?: string | null; machineMark?: string | null } | null | undefined;
+    risk: SessionRiskRow | null;
+}): Promise<boolean> {
+    try {
+        const marks = deviceMarksOf(input.marks);
+        if (marks.length === 0) return false;
+        const now = new Date();
+        const found = await prisma.riskDevice.findMany({
+            where: { userId: input.userId, mark: { in: marks } },
+            select: { mark: true, firstSeenAt: true, sessions: true, flaggedAt: true }
+        });
+        const history = found.length > 0 ? mergedHistory(found) : null;
+        const firstSeenAt =
+            history && history.firstSeenAt < input.sessionCreatedAt
+                ? history.firstSeenAt
+                : input.sessionCreatedAt;
+        for (const mark of marks) {
+            await prisma.riskDevice.upsert({
+                where: { userId_mark: { userId: input.userId, mark } },
+                create: {
+                    userId: input.userId,
+                    mark,
+                    sessions: Math.max(history?.sessions ?? 0, 1),
+                    firstSeenAt
+                },
+                update: { lastSeenAt: now }
+            });
+        }
+        const risk = input.risk;
+        const knownBefore =
+            history !== null &&
+            history.firstSeenAt < input.sessionCreatedAt &&
+            deviceTrustState(history, now) !== "flagged";
+        if (!risk || risk.deviceState !== "new" || !knownBefore) return false;
+        const reasons = storedReasons(risk.reasons).filter(
+            (reason) => reason.code !== "new-device"
+        );
+        const { decision, policy, ceiling } = await decide({
+            userId: input.userId,
+            reasons,
+            privateMode: risk.privateMode === true,
+            device: "known",
+            previousCeiling: null,
+            ageMinutes: (now.getTime() - input.sessionCreatedAt.getTime()) / 60_000
+        });
+        // Only the row as it was read: a racing request lifts it once.
+        const { count } = await prisma.sessionRisk.updateMany({
+            where: { sessionId: input.sessionId, deviceState: "new" },
+            data: {
+                deviceState: "known",
+                score: decision.score,
+                level: decision.level,
+                reasons: decision.reasons as unknown as Prisma.InputJsonValue,
+                ceilingMinutes: ceiling,
+                stepUpFactor: Math.min(risk.stepUpFactor ?? 1, policy.stepUpFactor),
+                policyReasons: policy.reasons as unknown as Prisma.InputJsonValue
+            }
+        });
+        if (count === 0) return false;
+        await recordAudit({
+            actorId: input.userId,
+            action: "account.session.risk",
+            targetType: "session",
+            targetId: input.sessionId,
+            metadata: {
+                score: decision.score,
+                level: decision.level,
+                reasons: decision.reasons.map((reason) => reason.code),
+                device: "known",
+                sessionMinutes: ceiling ?? 0,
+                policy: policy.reasons,
+                recognized: true
+            }
+        });
+        return true;
+    } catch (error) {
+        console.error("polaris: device marks not recorded:", error);
+        return false;
+    }
+}
+
+/**
  * Whether the second-step screen may offer "remember this device" to the account
  * signing in: only on a browser the account already knows. A new or flagged one
  * is never offered it. Read before any session exists, from the browser's own
@@ -777,9 +1069,9 @@ export async function ensureSessionRisk(input: {
  */
 export async function rememberOffered(userId: string): Promise<boolean> {
     try {
-        const mark = deviceMarkOf(await requestDeviceMarks(null));
-        if (!mark) return false;
-        const state = deviceTrustState(await deviceHistory(userId, null, mark), new Date());
+        const marks = deviceMarksOf(await requestDeviceMarks(null));
+        if (marks.length === 0) return false;
+        const state = deviceTrustState(await deviceHistory(userId, null, marks), new Date());
         return state === "known" || state === "trusted";
     } catch {
         return false;

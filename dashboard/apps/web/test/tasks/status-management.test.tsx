@@ -54,41 +54,45 @@ function context(overrides: Partial<SpaceContext> = {}): SpaceContext {
 }
 
 function board(overrides: Partial<SpaceContext> = {}): string {
-    return renderToStaticMarkup(withMessages(
-        <ListScreen
-            listId="l1"
-            defaultListId="l1"
-            title="Inbox"
-            tasks={[] as readonly TaskRow[]}
-            savedViews={[]}
-            context={context(overrides)}
-            lists={[{ id: "l1", name: "Inbox", spaceId: "s1" }]}
-        />
-    ));
+    return renderToStaticMarkup(
+        withMessages(
+            <ListScreen
+                listId="l1"
+                defaultListId="l1"
+                title="Inbox"
+                tasks={[] as readonly TaskRow[]}
+                savedViews={[]}
+                context={context(overrides)}
+                lists={[{ id: "l1", name: "Inbox", spaceId: "s1" }]}
+            />
+        )
+    );
 }
 
 function spaceSettings(canManage: boolean): string {
-    return renderToStaticMarkup(withMessages(
-        <SpaceScreen
-            spaceId="s1"
-            name="Product"
-            prefix="PRD"
-            description=""
-            visibility="internal"
-            orgName={null}
-            lists={[]}
-            statuses={STATUSES}
-            fields={[]}
-            tags={[]}
-            members={[]}
-            automations={[]}
-            forms={[]}
-            people={[]}
-            canManage={canManage}
-            baseUrl="https://polaris.test"
-            initialTab="Statuses"
-        />
-    ));
+    return renderToStaticMarkup(
+        withMessages(
+            <SpaceScreen
+                spaceId="s1"
+                name="Product"
+                prefix="PRD"
+                description=""
+                visibility="internal"
+                orgName={null}
+                lists={[]}
+                statuses={STATUSES}
+                fields={[]}
+                tags={[]}
+                members={[]}
+                automations={[]}
+                forms={[]}
+                people={[]}
+                canManage={canManage}
+                baseUrl="https://polaris.test"
+                initialTab="Statuses"
+            />
+        )
+    );
 }
 
 describe("managing a board's columns", () => {
@@ -125,26 +129,14 @@ describe("the space's own statuses tab", () => {
         expect(markup).toContain("Open");
         expect(markup).not.toContain('aria-label="Edit Open"');
         expect(markup).not.toContain('aria-label="Remove Open"');
-        expect(markup).not.toContain('aria-label="Move Open down"');
+        expect(markup).not.toContain('aria-label="Move Open: drag, or use the arrow keys"');
     });
 
     it("lets the order be changed without a pointer", () => {
         // The board only reorders by dragging a column header, which is no use
-        // from a keyboard or a touch screen; this tab is the other way in.
+        // from a keyboard; here each row has a handle the arrow keys move.
         const markup = spaceSettings(true);
-        expect(markup).toContain('aria-label="Move Open down"');
-        expect(markup).toContain('aria-label="Move Done up"');
-    });
-
-    it("disables the moves that would fall off either end, and only those", () => {
-        const markup = spaceSettings(true);
-        // Open is first and Done is last, so those two have nowhere to go. The
-        // attribute is matched ahead of the label because the class list also
-        // carries the word (`disabled:opacity-30`), which would match anything.
-        expect(markup).toMatch(/disabled=""[^>]*aria-label="Move Open up"/);
-        expect(markup).toMatch(/disabled=""[^>]*aria-label="Move Done down"/);
-        // The two that lead somewhere stay live.
-        expect(markup).not.toMatch(/disabled=""[^>]*aria-label="Move Open down"/);
-        expect(markup).not.toMatch(/disabled=""[^>]*aria-label="Move Done up"/);
+        expect(markup).toContain('aria-label="Move Open: drag, or use the arrow keys"');
+        expect(markup).toContain('aria-label="Move Done: drag, or use the arrow keys"');
     });
 });

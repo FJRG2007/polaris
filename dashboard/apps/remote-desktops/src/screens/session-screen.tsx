@@ -27,6 +27,7 @@
  */
 
 import Link from "next/link";
+import { hostUi } from "@polaris/app-host/client";
 import { ReachNote } from "./reach-note";
 import { RouteDialog } from "./route-dialog";
 import { remoteSize, resizeTarget, settle, type RemoteSize } from "./viewport-fit";
@@ -35,6 +36,8 @@ import { VirtualKeyboard } from "./virtual-keyboard";
 import { PhoneToolbar, TrackpadCursor, useCoarsePointer, useTouchControls } from "./phone-session";
 import { SessionOptionsDialog } from "./session-options-dialog";
 import { useKeyboardCapture, type CapturedKey, type CaptureStatus } from "./keyboard-capture";
+import { usePolarisKeysOverSession } from "./polaris-keys";
+import { useOutsidePressRelay } from "./outside-press";
 import { loadSessionOptionsAction } from "../actions/session-options";
 import {
     DEFAULT_SESSION_OPTIONS,
@@ -452,6 +455,10 @@ export function SessionScreen({ computerId }: { computerId: string }) {
         };
     }, [phase.kind]);
 
+    // An open menu closes on a press on the remote screen or its bar, which
+    // the remote screen would otherwise keep from the page (`outside-press.ts`).
+    useOutsidePressRelay(frame);
+
     useEffect(() => {
         const onChange = () => setFullscreen(document.fullscreenElement === frame.current);
         document.addEventListener("fullscreenchange", onChange);
@@ -502,6 +509,8 @@ export function SessionScreen({ computerId }: { computerId: string }) {
     const live = phase.kind === "open";
     const send = useCallback((key: CapturedKey) => engine.current?.sendKey(key), []);
     const capture = useKeyboardCapture({ wanted: options.keyboardCapture, live, fullscreen, send });
+    const polar = hostUi.polar.usePolarAllowed();
+    usePolarisKeysOverSession(frame, { polar, release: send });
     const coarse = useCoarsePointer();
     const touch = useTouchControls(viewport, engine, live && coarse);
 

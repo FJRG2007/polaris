@@ -23,6 +23,8 @@ url.workspace = true
 
 [dev-dependencies]
 futures-test-sink = "0.1.1"
+# Both providers built in, as in the app: the case `native_tests.rs` covers.
+rustls = { version = "0.23.29", features = ["aws-lc-rs", "ring"] }
 tokio = { workspace = true, features = ["macros", "rt", "time"] }
 
 [target.'cfg(target_family = "wasm")'.dependencies]
@@ -39,5 +41,5 @@ hyper-util = { version = "0.1", features = ["tokio"] }
 tokio = { workspace = true, features = ["io-util", "net", "time"] }
 tokio-rustls = "0.26.4"
 graphql-ws-client = {workspace = true, features = ["tungstenite"]}
-rustls = "0.23.29"
+rustls = { version = "0.23.29", features = ["ring"] }
 rustls-platform-verifier = "0.7.0"

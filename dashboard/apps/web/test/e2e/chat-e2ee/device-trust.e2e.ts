@@ -303,15 +303,9 @@ describe("a new device of an account gets its key from the others", () => {
             await session.send(desk, body);
             await session.seen(desk, body, 30_000);
         }
-        // Stored before the next computer opens the conversation: the rows show at once, while the
-        // sends still wait on the group the first one makes, so the laptop could otherwise load a
-        // history the last one has not reached yet.
-        await expect
-            .poll(() => server.messagesBy(channel, seed.users.gus), {
-                timeout: 30_000,
-                message: "Gus's messages stored on the server"
-            })
-            .toBeGreaterThanOrEqual(history.length);
+        // Not waited for on the server: the rows show at once while the sends still wait on the group
+        // the first one makes, so the laptop can read the conversation before the last one is stored
+        // and its stream reach it after. It still shows it - it reads again once its stream opens.
 
         // A second computer of the account, holding the key too, on a page before the phone signs in.
         const laptopContext = await newContext(false);
@@ -361,9 +355,14 @@ describe("a new device of an account gets its key from the others", () => {
         await ask.getByRole("button", { name: WORDS.signOutConfirm, exact: true }).click();
         // The phone's row by its markup, not its role: the "Confirm it is you" dialog hides the page
         // behind it from the accessibility tree, which reads as the button gone before anything was proved.
-        const phoneRow = desk.locator("tr").filter({
-            has: desk.locator(`button[aria-label^="Sign "][aria-label*="${PHONE_SYSTEM}"]`)
-        });
+        // The innermost row only: each device is a row of its own holding its sessions' table, so the
+        // device's row holds the phone's button too.
+        const phoneRow = desk
+            .locator("tr")
+            .filter({
+                has: desk.locator(`button[aria-label^="Sign "][aria-label*="${PHONE_SYSTEM}"]`)
+            })
+            .filter({ hasNot: desk.locator("tr") });
         await session.confirmItIsYou(desk, phoneRow);
         await phoneRow.waitFor({ state: "hidden", timeout: 30_000 });
 

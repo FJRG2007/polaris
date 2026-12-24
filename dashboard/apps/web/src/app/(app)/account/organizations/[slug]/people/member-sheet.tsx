@@ -126,11 +126,13 @@ function MemberBody({
 
     const load = useCallback(() => {
         let live = true;
-        void orgActions.orgMemberDetailAction(orgId, member.userId)
+        void orgActions
+            .orgMemberDetailAction(orgId, member.userId)
             .catch(() => ({ error: t("errors.memberFailed"), detail: undefined }))
             .then((result) => {
                 if (!live) return;
-                if (result.error || !result.detail) setError(result.error ?? t("errors.memberFailed"));
+                if (result.error || !result.detail)
+                    setError(result.error ?? t("errors.memberFailed"));
                 else {
                     setError("");
                     setDetail(result.detail);
@@ -153,9 +155,11 @@ function MemberBody({
         if (next === role) return;
         const before = role;
         setRole(next);
-        const result = await orgActions.setOrgMemberRoleAction(orgId, member.userId, next).catch(() => ({
-            error: t("errors.changeRole")
-        }));
+        const result = await orgActions
+            .setOrgMemberRoleAction(orgId, member.userId, next)
+            .catch(() => ({
+                error: t("errors.changeRole")
+            }));
         if (result.error) {
             setRole(before);
             toast.show({ title: result.error });
@@ -184,9 +188,9 @@ function MemberBody({
     }, [catalog, detail]);
 
     const writeOverride = async (permission: string, state: OverrideState): Promise<boolean> => {
-        const result = await orgActions.setOrgMemberOverrideAction(orgId, member.userId, { permission, effect: state }).catch(
-            () => ({ error: t("errors.overrideFailed") })
-        );
+        const result = await orgActions
+            .setOrgMemberOverrideAction(orgId, member.userId, { permission, effect: state })
+            .catch(() => ({ error: t("errors.overrideFailed") }));
         if (result.error) {
             toast.show({ title: result.error });
             return false;
@@ -227,7 +231,9 @@ function MemberBody({
         });
         if (!ok) return;
         const before = detail.overrides;
-        applyOverrides(overridden.map((item) => ({ permission: item.id, state: "inherit" as const })));
+        applyOverrides(
+            overridden.map((item) => ({ permission: item.id, state: "inherit" as const }))
+        );
         setBusy(section.id);
         for (const item of overridden) {
             if (!(await writeOverride(item.id, "inherit"))) {
@@ -250,10 +256,16 @@ function MemberBody({
         });
         if (!ok) return;
         const before = detail.teams;
-        setDetail((current) => (current ? { ...current, teams: current.teams.filter((one) => one.id !== team.id) } : current));
-        const result = await orgActions.removeTeamMemberAction(team.id, member.userId).catch(() => ({
-            error: t("errors.removeFromTeam")
-        }));
+        setDetail((current) =>
+            current
+                ? { ...current, teams: current.teams.filter((one) => one.id !== team.id) }
+                : current
+        );
+        const result = await orgActions
+            .removeTeamMemberAction(team.id, member.userId)
+            .catch(() => ({
+                error: t("errors.removeFromTeam")
+            }));
         if (result.error) {
             setDetail((current) => (current ? { ...current, teams: before } : current));
             toast.show({ title: result.error });
@@ -275,11 +287,15 @@ function MemberBody({
             if (!ok) return;
         }
         const before = detail;
-        setDetail((current) => (current ? { ...current, suspendedAt: next ? new Date().toISOString() : null } : current));
+        setDetail((current) =>
+            current ? { ...current, suspendedAt: next ? new Date().toISOString() : null } : current
+        );
         setBusy("suspend");
-        const result = await orgActions.setOrgMemberSuspendedAction(orgId, member.userId, next).catch(() => ({
-            error: next ? t("errors.suspendFailed") : t("errors.restoreFailed")
-        }));
+        const result = await orgActions
+            .setOrgMemberSuspendedAction(orgId, member.userId, next)
+            .catch(() => ({
+                error: next ? t("errors.suspendFailed") : t("errors.restoreFailed")
+            }));
         setBusy(null);
         if (result.error) {
             setDetail(before);
@@ -325,11 +341,19 @@ function MemberBody({
                     <DialogTitle className="truncate" title={member.name}>
                         {member.name}
                     </DialogTitle>
-                    <DialogDescription className={cn(settingType.hint, "truncate")} title={member.contact}>
-                        {member.contact || t("people.member.joined", { date: member.joinedAt ? format.date(member.joinedAt) : "" })}
+                    <DialogDescription
+                        className={cn(settingType.hint, "truncate")}
+                        title={member.contact}
+                    >
+                        {member.contact ||
+                            t("people.member.joined", {
+                                date: member.joinedAt ? format.date(member.joinedAt) : ""
+                            })}
                     </DialogDescription>
                 </div>
-                {suspended ? <Badge variant="warning">{t("people.member.suspendedBadge")}</Badge> : null}
+                {suspended ? (
+                    <Badge variant="warning">{t("people.member.suspendedBadge")}</Badge>
+                ) : null}
             </header>
 
             <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto overscroll-contain px-4 py-4">
@@ -338,10 +362,16 @@ function MemberBody({
                         {error}
                     </p>
                 ) : null}
-                {lockedReason ? <p className={cn(settingType.hint, "rounded-md bg-muted px-3 py-2")}>{lockedReason}</p> : null}
+                {lockedReason ? (
+                    <p className={cn(settingType.hint, "rounded-md bg-muted px-3 py-2")}>
+                        {lockedReason}
+                    </p>
+                ) : null}
                 {suspended && detail?.suspendedAt ? (
                     <p className={cn(settingType.body, "rounded-md bg-warning-soft px-3 py-2")}>
-                        {t("people.member.suspendedNote", { date: format.date(detail.suspendedAt) })}
+                        {t("people.member.suspendedNote", {
+                            date: format.date(detail.suspendedAt)
+                        })}
                     </p>
                 ) : null}
 
@@ -362,7 +392,9 @@ function MemberBody({
                             <Badge variant="neutral">{member.roleName}</Badge>
                         )}
                         <span className={cn(settingType.hint, "min-w-0 flex-[1_1_12rem]")}>
-                            {suspended ? t("people.member.role.suspendedHint") : t("people.member.role.hint")}
+                            {suspended
+                                ? t("people.member.role.suspendedHint")
+                                : t("people.member.role.hint")}
                         </span>
                     </div>
                 </section>
@@ -373,7 +405,9 @@ function MemberBody({
                             {t("people.member.permissions.title")}
                         </h3>
                         <p className={settingType.hint}>{t("people.member.permissions.hint")}</p>
-                        {canManage && self ? <p className={settingType.hint}>{t("errors.overrideSelf")}</p> : null}
+                        {canManage && self ? (
+                            <p className={settingType.hint}>{t("errors.overrideSelf")}</p>
+                        ) : null}
                     </div>
                     {detail === null ? (
                         <div className="flex flex-col gap-2" aria-busy="true">
@@ -391,7 +425,8 @@ function MemberBody({
                             onReset={(section) => void resetSection(section)}
                             words={{
                                 onlyOverridden: t("people.member.permissions.onlyOverridden"),
-                                overriddenCount: (count) => t("people.member.permissions.overriddenCount", { count }),
+                                overriddenCount: (count) =>
+                                    t("people.member.permissions.overriddenCount", { count }),
                                 reset: t("people.member.permissions.reset"),
                                 roleAllows: t("people.member.permissions.roleAllows"),
                                 roleDoesNot: t("people.member.permissions.roleDoesNot"),
@@ -430,19 +465,31 @@ function MemberBody({
                     ) : (
                         <ul className="flex flex-col divide-y divide-border rounded-md border border-border">
                             {detail.teams.map((team) => (
-                                <li key={team.id} className="flex min-w-0 items-center gap-2 px-3 py-2">
-                                    <span className={cn(settingType.body, "min-w-0 flex-1 truncate")} title={team.name}>
+                                <li
+                                    key={team.id}
+                                    className="flex min-w-0 items-center gap-2 px-3 py-2"
+                                >
+                                    <span
+                                        className={cn(settingType.body, "min-w-0 flex-1 truncate")}
+                                        title={team.name}
+                                    >
                                         {team.name}
                                     </span>
                                     {team.role === "maintainer" ? (
-                                        <Badge variant="neutral">{t("people.member.teams.maintainer")}</Badge>
+                                        <Badge variant="neutral">
+                                            {t("people.member.teams.maintainer")}
+                                        </Badge>
                                     ) : null}
                                     {canManage ? (
                                         <button
                                             type="button"
                                             className="rounded p-1 text-muted-foreground transition-colors hover:bg-danger-soft hover:text-danger"
-                                            aria-label={t("people.member.teams.removeTitle", { team: team.name })}
-                                            title={t("people.member.teams.removeTitle", { team: team.name })}
+                                            aria-label={t("people.member.teams.removeTitle", {
+                                                team: team.name
+                                            })}
+                                            title={t("people.member.teams.removeTitle", {
+                                                team: team.name
+                                            })}
                                             onClick={() => void removeFromTeam(team)}
                                         >
                                             <X className="size-4 shrink-0" />
@@ -454,10 +501,15 @@ function MemberBody({
                     )}
                 </section>
 
-                {detail?.canReadHistory ? <MemberHistory orgId={orgId} orgSlug={orgSlug} userId={member.userId} /> : null}
+                {detail?.canReadHistory ? (
+                    <MemberHistory orgId={orgId} orgSlug={orgSlug} userId={member.userId} />
+                ) : null}
 
                 {canManage ? (
-                    <section className="flex flex-col gap-2 border-t border-border pt-4" aria-labelledby="member-membership">
+                    <section
+                        className="flex flex-col gap-2 border-t border-border pt-4"
+                        aria-labelledby="member-membership"
+                    >
                         <h3 id="member-membership" className="text-sm font-medium">
                             {t("people.member.danger.title")}
                         </h3>
@@ -469,13 +521,22 @@ function MemberBody({
                                 title={self ? t("errors.suspendSelf") : undefined}
                                 onClick={() => void setSuspended(!suspended)}
                             >
-                                {suspended ? t("people.member.danger.restore") : t("people.member.danger.suspend")}
+                                {suspended
+                                    ? t("people.member.danger.restore")
+                                    : t("people.member.danger.suspend")}
                             </Button>
-                            <Button variant="danger" size="sm" disabled={busy !== null} onClick={() => void remove()}>
+                            <Button
+                                variant="danger"
+                                size="sm"
+                                disabled={busy !== null}
+                                onClick={() => void remove()}
+                            >
                                 {self ? t("form.leave") : t("form.remove")}
                             </Button>
                         </div>
-                        {self ? <p className={settingType.hint}>{t("errors.suspendSelf")}</p> : null}
+                        {self ? (
+                            <p className={settingType.hint}>{t("errors.suspendSelf")}</p>
+                        ) : null}
                     </section>
                 ) : null}
             </div>
@@ -488,7 +549,15 @@ function MemberBody({
  * them by name, through a team or through their role. A share to them by name
  * can be taken back here, and one of the organization's things handed to them.
  */
-function MemberAccess({ orgId, member, canManage }: { orgId: string; member: OrgMemberView; canManage: boolean }) {
+function MemberAccess({
+    orgId,
+    member,
+    canManage
+}: {
+    orgId: string;
+    member: OrgMemberView;
+    canManage: boolean;
+}) {
     const t = useTranslations("accountOrgs");
     const toast = useToast();
     const [confirm, confirmElement] = useConfirm();
@@ -499,7 +568,8 @@ function MemberAccess({ orgId, member, canManage }: { orgId: string; member: Org
 
     useEffect(() => {
         let live = true;
-        void orgActions.orgMemberAccessAction(orgId, member.userId)
+        void orgActions
+            .orgMemberAccessAction(orgId, member.userId)
             .catch(() => ({ error: t("errors.accessFailed"), rows: undefined }))
             .then((result) => {
                 if (!live) return;
@@ -525,9 +595,11 @@ function MemberAccess({ orgId, member, canManage }: { orgId: string; member: Org
         if (!ok) return;
         const before = rows;
         setRows((current) => (current ?? []).filter((one) => one.grantId !== row.grantId));
-        const result = await revokeShareAction(row.subject, row.subjectId, row.grantId).catch(() => ({
-            error: t("people.outside.revokeFailed")
-        }));
+        const result = await revokeShareAction(row.subject, row.subjectId, row.grantId).catch(
+            () => ({
+                error: t("people.outside.revokeFailed")
+            })
+        );
         if (result.error) {
             setRows(before);
             toast.show({ title: result.error });
@@ -574,7 +646,11 @@ function MemberAccess({ orgId, member, canManage }: { orgId: string; member: Org
                     {error}
                 </p>
             ) : rows === null ? (
-                <ul className="flex flex-col gap-2" aria-busy="true" aria-label={t("people.member.access.loading")}>
+                <ul
+                    className="flex flex-col gap-2"
+                    aria-busy="true"
+                    aria-label={t("people.member.access.loading")}
+                >
                     {[0, 1].map((one) => (
                         <li key={one} className="h-8 animate-pulse rounded-md bg-muted" />
                     ))}
@@ -586,12 +662,21 @@ function MemberAccess({ orgId, member, canManage }: { orgId: string; member: Org
                     {rows.map((row) => {
                         const what = row.name ?? row.kind;
                         return (
-                            <li key={row.grantId} className="flex min-w-0 flex-wrap items-center gap-2 px-3 py-2">
+                            <li
+                                key={row.grantId}
+                                className="flex min-w-0 flex-wrap items-center gap-2 px-3 py-2"
+                            >
                                 <span className="flex min-w-0 flex-[1_1_12rem] flex-col">
-                                    <span className={cn(settingType.body, "truncate")} title={`${what} - ${row.kind}`}>
+                                    <span
+                                        className={cn(settingType.body, "truncate")}
+                                        title={`${what} - ${row.kind}`}
+                                    >
                                         {row.name ?? (row.kind || t("people.outside.unnamed"))}
                                     </span>
-                                    <span className={cn(settingType.hint, "truncate")} title={via(row)}>
+                                    <span
+                                        className={cn(settingType.hint, "truncate")}
+                                        title={via(row)}
+                                    >
                                         {row.name ? `${row.kind} - ` : ""}
                                         {via(row)}
                                     </span>
@@ -611,7 +696,10 @@ function MemberAccess({ orgId, member, canManage }: { orgId: string; member: Org
                                     <button
                                         type="button"
                                         className="rounded p-1 text-muted-foreground transition-colors hover:bg-danger-soft hover:text-danger"
-                                        aria-label={t("people.outside.revokeLabel", { name: member.name, what })}
+                                        aria-label={t("people.outside.revokeLabel", {
+                                            name: member.name,
+                                            what
+                                        })}
                                         title={t("people.outside.revoke")}
                                         onClick={() => void revoke(row)}
                                     >
@@ -655,7 +743,8 @@ function ShareWithMember({
         }
         let live = true;
         const timer = setTimeout(() => {
-            void orgActions.findOrgThingsAction(orgId, term)
+            void orgActions
+                .findOrgThingsAction(orgId, term)
                 .catch(() => ({ error: t("errors.thingsFailed"), things: undefined }))
                 .then((result) => {
                     if (!live) return;
@@ -689,7 +778,9 @@ function ShareWithMember({
             toast.show({ title: result.error });
             return;
         }
-        toast.show({ title: t("people.member.access.given", { what: picked.name, name: member.name }) });
+        toast.show({
+            title: t("people.member.access.given", { what: picked.name, name: member.name })
+        });
         onDone(true);
     };
 
@@ -705,7 +796,10 @@ function ShareWithMember({
                     </span>
                     <Select
                         value={capability}
-                        options={picked.capabilities.map((one) => ({ value: one.value, label: one.label }))}
+                        options={picked.capabilities.map((one) => ({
+                            value: one.value,
+                            label: one.label
+                        }))}
                         aria-label={t("people.member.access.capabilityFor", { what: picked.name })}
                         className={cn(settingType.body, "h-8 w-40")}
                         onValueChange={setCapability}
@@ -713,16 +807,26 @@ function ShareWithMember({
                     <Button size="sm" disabled={saving || !capability} onClick={() => void give()}>
                         {t("people.member.access.give")}
                     </Button>
-                    <Button size="sm" variant="ghost" disabled={saving} onClick={() => setPicked(null)}>
+                    <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={saving}
+                        onClick={() => setPicked(null)}
+                    >
                         {t("people.member.access.back")}
                     </Button>
                 </div>
             ) : (
                 <>
                     <label className="flex flex-col gap-1">
-                        <span className={settingType.hint}>{t("people.member.access.searchLabel")}</span>
+                        <span className={settingType.hint}>
+                            {t("people.member.access.searchLabel")}
+                        </span>
                         <span className="relative flex items-center">
-                            <Search aria-hidden className="pointer-events-none absolute start-2 size-4 text-muted-foreground" />
+                            <Search
+                                aria-hidden
+                                className="pointer-events-none absolute start-2 size-4 text-muted-foreground"
+                            />
                             <Input
                                 autoFocus
                                 value={query}
@@ -750,10 +854,18 @@ function ShareWithMember({
                                         className="flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-start hover:bg-muted"
                                         onClick={() => pick(thing)}
                                     >
-                                        <span className={cn(settingType.body, "min-w-0 flex-1 truncate")} title={thing.name}>
+                                        <span
+                                            className={cn(
+                                                settingType.body,
+                                                "min-w-0 flex-1 truncate"
+                                            )}
+                                            title={thing.name}
+                                        >
                                             {thing.name}
                                         </span>
-                                        <span className={cn(settingType.hint, "shrink-0")}>{thing.kind}</span>
+                                        <span className={cn(settingType.hint, "shrink-0")}>
+                                            {thing.kind}
+                                        </span>
                                     </button>
                                 </li>
                             ))}
@@ -772,14 +884,23 @@ function ShareWithMember({
 
 /** The organization's history that names this member, newest first, with the
  *  way to the whole of it on Activity. */
-function MemberHistory({ orgId, orgSlug, userId }: { orgId: string; orgSlug: string; userId: string }) {
+function MemberHistory({
+    orgId,
+    orgSlug,
+    userId
+}: {
+    orgId: string;
+    orgSlug: string;
+    userId: string;
+}) {
     const t = useTranslations("accountOrgs");
     const [rows, setRows] = useState<orgActions.OrgMemberHistoryRow[] | null>(null);
     const [error, setError] = useState<string | null>(null);
 
     useEffect(() => {
         let live = true;
-        void orgActions.orgMemberHistoryAction(orgId, userId)
+        void orgActions
+            .orgMemberHistoryAction(orgId, userId)
             .catch(() => ({ error: t("errors.historyFailed"), rows: undefined }))
             .then((result) => {
                 if (!live) return;
@@ -805,7 +926,7 @@ function MemberHistory({ orgId, orgSlug, userId }: { orgId: string; orgSlug: str
                 </Link>
             </div>
             <ActivityTable
-                rows={rows?.map((row) => ({ id: row.id, at: row.at, context: row.actorName, action: row.action, metadata: row.metadata })) ?? null}
+                rows={rows?.map((row) => ({ ...row, context: row.actorName })) ?? null}
                 loading={rows === null && error === null}
                 error={error}
                 contextLabel={t("activity.who")}

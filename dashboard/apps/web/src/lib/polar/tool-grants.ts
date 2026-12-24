@@ -52,9 +52,10 @@ export function perTarget(entry: Pick<McpTool<never>, "readOnly" | "destructive"
  * grant then would cover every target, so there is none to give or match.
  */
 export function grantScope(
-    entry: Pick<McpTool<never>, "readOnly" | "destructive" | "target">,
+    entry: Pick<McpTool<never>, "readOnly" | "destructive" | "target" | "askEveryTime">,
     target: McpToolTarget | null
 ): string | null {
+    if (entry.askEveryTime) return null;
     if (!perTarget(entry)) return "";
     if (target) return target.id;
     return entry.target ? null : "";
@@ -76,7 +77,7 @@ export async function grantKeys(userId: string): Promise<Set<string>> {
 /** Whether a grant covers this call. */
 export function grantCovers(
     keys: ReadonlySet<string>,
-    entry: Pick<McpTool<never>, "name" | "readOnly" | "destructive" | "target">,
+    entry: Pick<McpTool<never>, "name" | "readOnly" | "destructive" | "target" | "askEveryTime">,
     target: McpToolTarget | null
 ): boolean {
     const scope = grantScope(entry, target);

@@ -104,6 +104,15 @@ export function mainFrameStep(url: string, serverOrigin: string, trip: boolean):
 }
 
 /**
+ * Where the way back from a provider's page goes: the screen of the dashboard
+ * the trip left from, or the Polaris's home when none was seen (a window that
+ * opened straight onto the trip) or the one seen was on another server.
+ */
+export function tripHome(home: string | null, serverOrigin: string): string {
+    return home && isDashboardPage(home, serverOrigin) ? home : `${serverOrigin}/`;
+}
+
+/**
  * Where Back goes from the history entry at `active`: the entry before it when
  * that is on the Polaris, or, from a page elsewhere, the last page of the
  * Polaris before it. Null when there is nowhere to go.

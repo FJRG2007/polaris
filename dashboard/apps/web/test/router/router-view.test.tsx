@@ -19,6 +19,22 @@ vi.mock("@/app/(app)/router/actions", () => ({
     removeRouterAction: vi.fn()
 }));
 
+vi.mock("@/app/(app)/router/reads", async () => ({
+    ...(await import("@/app/(app)/router/sites/actions"))
+}));
+vi.mock("@/app/(app)/router/sites/actions", () => ({
+    readSitesAction: vi.fn(async () => ({
+        sites: [
+            {
+                id: "0190f1c2-0000-7000-8000-0000000000aa",
+                name: "Home",
+                createdAt: "2026-01-01T00:00:00.000Z"
+            }
+        ],
+        routers: []
+    }))
+}));
+
 const { RouterSection } = await import("@/app/(app)/router/router-view");
 
 const MACHINE = {
@@ -62,6 +78,41 @@ describe("RouterSection", () => {
         });
         render(<RouterSection />, { wrapper: MessagesWrapper });
         expect(await screen.findByText("No machines yet")).toBeTruthy();
+    });
+
+    it("warns that a machine with only public addresses is not a LAN router", async () => {
+        listMachinesAction.mockResolvedValue({
+            hasMachines: true,
+            first: MACHINE,
+            privateNetworks: []
+        });
+        readRouterAction.mockResolvedValue({
+            plan: null,
+            reading: { ...READING, ports: [{ ...PORT, name: "eth0", addresses: ["9.9.9.9/24"] }] }
+        });
+        render(<RouterSection />, { wrapper: MessagesWrapper });
+        expect(await screen.findByText("This looks like a public server")).toBeTruthy();
+    });
+
+    it("does not warn when the machine has a port for a local network", async () => {
+        listMachinesAction.mockResolvedValue({
+            hasMachines: true,
+            first: MACHINE,
+            privateNetworks: []
+        });
+        readRouterAction.mockResolvedValue({
+            plan: null,
+            reading: {
+                ...READING,
+                ports: [
+                    { ...PORT, name: "eth0", addresses: ["9.9.9.9/24"] },
+                    { ...PORT, name: "eth1", addresses: [] }
+                ]
+            }
+        });
+        render(<RouterSection />, { wrapper: MessagesWrapper });
+        expect(await screen.findByText("Not a router yet")).toBeTruthy();
+        expect(screen.queryByText("This looks like a public server")).toBeNull();
     });
 
     it("shows the ports and does not offer Apply until something changed", async () => {

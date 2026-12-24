@@ -107,9 +107,11 @@ export async function resolveTokens(params: ResolveTokensParams): Promise<TokenR
   // external token takes precedence - use for both git and MCP
   if (externalToken) {
     mcpTokenValue = externalToken;
+    const linkedReadToken = process.env.POLARIS_LINKED_READ_TOKEN;
 
     if (isGitHubActions) {
       core.setSecret(externalToken);
+      if (linkedReadToken) core.setSecret(linkedReadToken);
     }
 
     log.info("» using external GH_TOKEN for both git and MCP");
@@ -117,8 +119,9 @@ export async function resolveTokens(params: ResolveTokensParams): Promise<TokenR
     return {
       gitToken: externalToken,
       mcpToken: externalToken,
-      // external token is whatever scope the user granted - reuse for reads too.
-      readToken: params.xrepo ? externalToken : undefined,
+      // a Polaris server run gets a separate contents:read token for its linked
+      // repositories; without one, reuse the external token for reads too.
+      readToken: params.xrepo ? linkedReadToken || externalToken : undefined,
       async [Symbol.asyncDispose]() {
         mcpTokenValue = undefined;
         // GH_TOKEN isn't acquired here, so it's not revoked here either

@@ -62,6 +62,8 @@ export async function PUT(request: Request): Promise<Response> {
                 : await nodes.writeBlock(user.id, id, size, block, request.body);
         if (result === "written") return answer("", 201);
         if (result === "invalid") return answer("Invalid", 400);
+        if (result === "fileTooLarge" || result === "storageFull")
+            return Response.json({ error: result }, { status: 413, headers: NO_STORE });
         // A block retried after its answer was lost is already in: done, not a clash.
         if (result === "exists" && block !== undefined) return answer("", 200);
         return answer(result, result === "too-big" ? 413 : result === "short" ? 400 : 409);

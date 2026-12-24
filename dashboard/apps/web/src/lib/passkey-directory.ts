@@ -15,15 +15,23 @@
 
 import { prisma } from "@polaris/db";
 import { loadEnv } from "@polaris/config";
-import { describeClient, passkeyNameKey, passkeyRelyingPartyId } from "@polaris/core";
+import { relatedOrigins } from "@/lib/auth";
+import { describeClient, passkeyHosts, passkeyNameKey, passkeyRelyingPartyId } from "@polaris/core";
 import { like } from "@/lib/db-like";
 import { LISTED_SCAN_LIMIT } from "@/lib/list-entry";
 
 export interface PasskeyView {
     id: string;
     name: string;
-    /** The address it signs in on. WebAuthn binds a credential to exactly one. */
+    /** The relying party it was made under. WebAuthn binds a credential to one. */
     host: string;
+    /** The hosts any browser signs in with it on: `host`, and for one made under
+     *  the main host, the instance's names under it. */
+    hosts: string[];
+    /** The other hosts the main host lists for its passkeys, where it signs in
+     *  only in a browser with Related Origin Requests. Empty for a passkey made on
+     *  any other address. */
+    relatedHosts: string[];
     /** The browser that registered it, and the system that browser was on.
      *  "Unknown browser" and "Unknown OS" on a row registered before Polaris
      *  recorded any of it. */
@@ -96,16 +104,36 @@ interface PasskeyRow {
     transports: string | null;
 }
 
-/** One row as every list describes it. `hostOf` from `passkeyHostReader`. */
+/** The main host and every host the instance answers on, as `passkeyHosts`
+ *  reads them. Read once per list; a failure only costs the related hosts,
+ *  never the list itself. */
+export interface LiveHosts {
+    main: string | null;
+    hosts: readonly string[];
+}
+
+export async function liveHosts(): Promise<LiveHosts> {
+    return Promise.resolve()
+        .then(() => relatedOrigins())
+        .catch(() => ({ main: null, hosts: [] as string[] }));
+}
+
+/** One row as every list describes it. `hostOf` from `passkeyHostReader`,
+ *  `live` from `liveHosts`. */
 export function passkeyViewOf(
     row: PasskeyRow,
-    hostOf: (rpId: string | null) => string
+    hostOf: (rpId: string | null) => string,
+    live: LiveHosts
 ): PasskeyView {
     const client = describeClient(row.userAgent, row.userAgentBrands, row.userAgentPlatform);
+    const host = hostOf(row.rpId);
+    const works = passkeyHosts(host, live.main, live.hosts);
     return {
         id: row.id,
         name: row.name?.trim() || "Unnamed passkey",
-        host: hostOf(row.rpId),
+        host,
+        hosts: works.own,
+        relatedHosts: works.related,
         browser: client.browser,
         os: client.os,
         ip: row.ip,
@@ -132,8 +160,8 @@ export async function listUserPasskeys(userId: string, userAgent?: string): Prom
         orderBy: { createdAt: "asc" },
         select: PASSKEY_SELECT
     });
-    const hostOf = passkeyHostReader();
-    return rows.map((row) => passkeyViewOf(row, hostOf));
+    const [hostOf, live] = [passkeyHostReader(), await liveHosts()];
+    return rows.map((row) => passkeyViewOf(row, hostOf, live));
 }
 
 /**
@@ -154,9 +182,12 @@ export const PASSKEY_SUMMARY_HOSTS_MAX = 50;
 export interface PasskeySummary {
     total: number;
     enabled: number;
-    /** The addresses the passkeys sign in on, or null when there are more than
-     *  `PASSKEY_SUMMARY_HOSTS_MAX` of them and the answer would be partial. */
+    /** The addresses the passkeys sign in on in any browser, or null when they
+     *  were made on more than `PASSKEY_SUMMARY_HOSTS_MAX` addresses and the
+     *  answer would be partial. */
     hosts: string[] | null;
+    /** Where they also sign in in a browser with Related Origin Requests. */
+    relatedHosts: string[];
 }
 
 /** A user's passkeys counted and their addresses named, never listed. */
@@ -171,12 +202,17 @@ export async function passkeySummaryOf(userId: string): Promise<PasskeySummary> 
             take: PASSKEY_SUMMARY_HOSTS_MAX + 1
         })
     ]);
-    const hostOf = passkeyHostReader();
-    const hosts =
-        bound.length > PASSKEY_SUMMARY_HOSTS_MAX
-            ? null
-            : [...new Set(bound.map((row) => hostOf(row.rpId)))];
-    return { total, enabled, hosts };
+    if (bound.length > PASSKEY_SUMMARY_HOSTS_MAX) {
+        return { total, enabled, hosts: null, relatedHosts: [] };
+    }
+    const [hostOf, live] = [passkeyHostReader(), await liveHosts()];
+    const works = bound.map((row) => passkeyHosts(hostOf(row.rpId), live.main, live.hosts));
+    return {
+        total,
+        enabled,
+        hosts: [...new Set(works.flatMap((entry) => entry.own))],
+        relatedHosts: [...new Set(works.flatMap((entry) => entry.related))]
+    };
 }
 
 /**

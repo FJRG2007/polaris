@@ -54,7 +54,8 @@ All paths are prefixed `/v1`.
 
 | Method | Path | Description |
 |---|---|---|
-| `GET` | `/v1/health` | `{ version, capabilities: { hostFilesystem, nativeMounts, docker, deploy, privateNetworks, privateNames, kubernetes, systemd, autoUpdate } }`. Capabilities are probed from the host on each call. `hostFilesystem` is always `false`: there is no raw host-file API (it was removed; it could reach the whole disk and nothing used it), and the key stays for dashboards that require it. |
+| `GET` | `/v1/health` | `{ version, capabilities: { hostFilesystem, nativeMounts, docker, deploy, privateNetworks, privateNames, kubernetes, systemd, autoUpdate, diskHealth } }`. Capabilities are probed from the host on each call. `hostFilesystem` is always `false`: there is no raw host-file API (it was removed; it could reach the whole disk and nothing used it), and the key stays for dashboards that require it. `diskHealth` is always `true`; a dashboard newer than this daemon has no reading of this machine's disks until it updates. |
+| `GET` | `/v1/host/disk-health` | Reads this host's disks for the NVMe health log, the kernel's I/O errors and each ext4 filesystem's error count (`smartctl` too when installed, never required). `200` `{ available: true, report }`. The read runs on its own thread; `504` if it does not return within 20 s - a controller that has stopped answering. |
 | `POST` | `/v1/mounts` | Body `{ id, kind: "smb"\|"nfs", source, target, options? }`. Mounts under the mount root. `201` with `{ id, mountpoint }`. |
 | `DELETE` | `/v1/mounts/<id>` | Unmount the target created for `<id>`. |
 | `POST` | `/v1/update` | Run the operator-configured update command (`POLARIS_HOSTD_UPDATE_CMD`) detached. `202` `{ status: "started" }`. `403` if auto-update is disabled; `501` if no command is configured. No request input reaches the command. |

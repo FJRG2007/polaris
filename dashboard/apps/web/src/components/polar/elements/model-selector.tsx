@@ -23,6 +23,7 @@ import Link from "next/link";
 import { ArrowDownUp, Check, History, Shuffle } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { IntegrationLogo } from "@/components/logos";
+import { isModelId } from "@/lib/polar/model-id";
 import { distinctNames } from "@/lib/agents/model-names";
 import {
     DropdownMenu,
@@ -37,15 +38,19 @@ import {
     MenuSearch
 } from "@polaris/ui";
 import { SheetMenuItem } from "@/components/polar/elements/sheet-menu";
+import { SourceProblemNotes } from "@/components/polar/elements/source-problem-notes";
+import type { SourceProblem } from "@/lib/polar/source-problems";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
 import type { RouteAliasEntry } from "@/lib/polar/routing";
+import { CLAUDE_PLAN_PROVIDER, isChatgptPlanProvider, isClaudePlanProvider } from "@/lib/polar/chatgpt-plan/accounts";
 import { applyOrder, polarSourceKey } from "@/lib/polar/picker-order";
 import { usePickerPrefs } from "@/components/polar/elements/use-picker-prefs";
 import { SourceOrderList } from "@/components/polar/elements/source-order";
 import {
     automaticChoice,
     isAutomatic,
+    withoutKeyOwner,
     ZEN_FREE_SLUG,
     type ModelChoice,
     type Payer
@@ -72,6 +77,9 @@ export interface ModelSelectorProvider {
 
 /** The mark a provider draws: the free tier is OpenCode Zen's. */
 function logoSlug(provider: string): string {
+    if (isChatgptPlanProvider(provider)) return "openai";
+    // Every Claude account draws the one Claude mark.
+    if (isClaudePlanProvider(provider)) return CLAUDE_PLAN_PROVIDER;
     return provider === ZEN_FREE_SLUG ? "opencode" : provider;
 }
 
@@ -216,6 +224,27 @@ export function searchModels(
 ): ModelSelectorProvider[] {
     const term = query.trim();
     if (!term) return providers;
+    const ranked = rankModels(providers, index, term);
+    const exact = providers.flatMap((entry) => {
+        const hits = entry.models.filter((model) => isModelId(term, model.provider, model.model));
+        return hits.length > 0 ? [{ ...entry, models: hits }] : [];
+    });
+    if (exact.length === 0) return ranked;
+    // The pasted id's own model first, then whatever else the words match.
+    const first = exact.map((hit) => {
+        const taken = new Set(hit.models.map((model) => model.model));
+        const others = ranked.find((entry) => entry.provider === hit.provider)?.models ?? [];
+        return { ...hit, models: [...hit.models, ...others.filter((model) => !taken.has(model.model))] };
+    });
+    return [...first, ...ranked.filter((entry) => !exact.some((hit) => hit.provider === entry.provider))];
+}
+
+/** The fuzzy half of `searchModels`: providers ranked, models best first. */
+function rankModels(
+    providers: ModelSelectorProvider[],
+    index: Fuse<ModelEntry>,
+    term: string
+): ModelSelectorProvider[] {
     const found = findModels(index, term);
     const top = found.reduce((low, result) => Math.min(low, result.score ?? 1), 1);
     const order = new Map(providers.map((entry, position) => [entry.provider, position]));
@@ -413,9 +442,14 @@ export function ModelSelector({
     triggerClassName,
     triggerLabel,
     triggerContent,
-    effort = null
+    effort = null,
+    focus = null,
+    onFocusClear,
+    problems = null
 }: {
     providers: ModelSelectorProvider[];
+    /** Sources that are connected but listed nothing, with why. */
+    problems?: readonly SourceProblem[] | null;
     /** The routing aliases offered under Automatic (`auto:fast`, a profile). */
     routes?: readonly RouteAliasEntry[];
     choice: ModelChoice | null;
@@ -435,6 +469,10 @@ export function ModelSelector({
     triggerContent?: ReactNode;
     /** The picked model's effort steps; none for a model that does not reason. */
     effort?: ModelEffort | null;
+    /** Show only this provider's models (a providers table's Test), until
+     *  `onFocusClear`. Ignored when the list offers that provider nothing. */
+    focus?: string | null;
+    onFocusClear?: () => void;
 }) {
     const t = useTranslations("polar");
     const { prefs, setOrder } = usePickerPrefs();
@@ -466,9 +504,15 @@ export function ModelSelector({
         : undefined;
     const automaticLabel = route ? routeAliasLabel(route, t) : t("picker.automatic");
     const [query, setQuery] = useState("");
-    const index = useMemo(() => modelIndex(providers), [providers]);
+    const focusedEntry = focus ? providers.find((entry) => entry.provider === focus) : undefined;
+    const focused = useMemo(
+        () => (focusedEntry ? [focusedEntry] : providers),
+        [focusedEntry, providers]
+    );
+    const index = useMemo(() => modelIndex(focused), [focused]);
     const searching = query.trim().length > 0;
-    const found = useMemo(() => searchModels(providers, index, query), [providers, index, query]);
+    const narrowed = searching || focusedEntry !== undefined;
+    const found = useMemo(() => searchModels(focused, index, query), [focused, index, query]);
     const [limit, setLimit] = useState(MODELS_PAGE);
     // A new search starts again at the top of its results.
     useEffect(() => setLimit(MODELS_PAGE), [query]);
@@ -559,7 +603,26 @@ export function ModelSelector({
                         placeholder={t("picker.search")}
                     />
                 ) : null}
-                {!ordering && !searching && recent.length > 0 ? (
+                {!ordering && focusedEntry ? (
+                    <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 px-2 py-1.5 text-xs text-muted-foreground">
+                        <span className="min-w-0 truncate" title={focusedEntry.name}>
+                            {t("picker.onlyProvider", { name: focusedEntry.name })}
+                        </span>
+                        {onFocusClear ? (
+                            <button
+                                type="button"
+                                className="shrink-0 rounded text-primary hover:underline"
+                                onClick={(event) => {
+                                    event.preventDefault();
+                                    onFocusClear();
+                                }}
+                            >
+                                {t("picker.showAll")}
+                            </button>
+                        ) : null}
+                    </div>
+                ) : null}
+                {!ordering && !narrowed && recent.length > 0 ? (
                     <>
                         <DropdownMenuLabel className="flex items-center gap-1.5">
                             <History className="size-3.5 shrink-0" aria-hidden />
@@ -597,12 +660,13 @@ export function ModelSelector({
                         <DropdownMenuSeparator />
                     </>
                 ) : null}
+                {!ordering && !searching ? <SourceProblemNotes problems={problems} /> : null}
                 {!ordering && searching && found.length === 0 ? (
                     <p className="px-2 py-3 text-center text-xs text-muted-foreground">
                         {t("picker.noMatch")}
                     </p>
                 ) : null}
-                {!ordering && providers.length > 0 && !searching && !forCode ? (
+                {!ordering && providers.length > 0 && !narrowed && !forCode ? (
                     <>
                         <DropdownMenuItem
                             onSelect={() => onChoice(automaticChoice(choice?.intelligence))}
@@ -716,7 +780,7 @@ export function ModelSelector({
                             (payer) => (
                                 <DropdownMenuItem
                                     key={payer}
-                                    onSelect={() => onChoice({ ...choice, payer })}
+                                    onSelect={() => onChoice({ ...withoutKeyOwner(choice), payer })}
                                 >
                                     {t(`picker.${payer}`)}
                                     <Mark on={(choice.payer ?? provider?.payers[0]) === payer} />

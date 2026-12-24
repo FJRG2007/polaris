@@ -27,6 +27,7 @@ import { keyNameBase, nextFreeName } from "@/lib/agents/next-free-name";
 import { CloudFields, EDIT_SKIP, useCloudKeyEdit } from "./cloud-accounts";
 import type { CloudProvider } from "@/lib/agents/cloud-credentials";
 import type { CloudEditRead, CloudEditResult } from "@/lib/agents/model-key-actions";
+import { reconnectRowFor } from "@/lib/polar/source-problems";
 import { SigninDialog, type SigninDialogActions, type SigninDialogMode } from "./signin-dialog";
 import { useConfirm } from "@/components/confirm-dialog";
 import {
@@ -52,6 +53,11 @@ import { ProviderSelect, type ProviderReader } from "@/components/model-keys/pro
 import type { KeyHealthView, KeyLimits } from "@/lib/agents/key-limits";
 import { isCoolingState, revivedStatus } from "@/lib/agents/key-status";
 import { KeyLimitsDialog, KeyStanding } from "@/components/model-keys/key-standing";
+import {
+    KeyAudienceDialog,
+    type KeyAudienceActions
+} from "@/components/model-keys/key-audience-dialog";
+import { isEveryone, type KeyAudience } from "@/lib/agents/key-audience";
 import { AddConnectionDialog } from "@/components/model-keys/add-connection";
 import { useHubFlow, type ConnectionOption } from "@/components/model-keys/connection-hub";
 import {
@@ -63,9 +69,8 @@ import {
     type ConnectionSort
 } from "@/components/model-keys/connection-rows";
 import {
-    ChevronDown,
-    ChevronUp,
     Gauge,
+    UsersRound,
     GripVertical,
     LogIn,
     LogOut,
@@ -132,6 +137,9 @@ export interface ModelKeyActions {
     cloudSave?: (input: unknown) => Promise<CloudEditResult>;
     /** Putting a cooled key back in rotation now. */
     revive?: (input: unknown) => Promise<KeyActionResult>;
+    /** Who may spend a deployment or organization key ("Available to").
+     *  Absent on an account's own keys, which only it spends. */
+    audience?: (input: unknown) => Promise<KeyActionResult>;
 }
 
 /** The words that differ between the two owners. Everything else the table says
@@ -273,6 +281,7 @@ export function ModelKeysView({
     health,
     connectOptions,
     deployment,
+    audience,
     narrow = false
 }: {
     /** The providers the table names: the ones its keys belong to, or - with no
@@ -310,6 +319,9 @@ export function ModelKeysView({
      * the table where there are none.
      */
     deployment?: { rows: readonly DeploymentKey[]; note?: string };
+    /** The "Available to" pickers for a deployment or organization key; with
+     *  `actions.audience`, each row's menu offers it. */
+    audience?: KeyAudienceActions;
 }) {
     const router = useRouter();
     const columns = narrow ? NARROW_COLUMNS : WIDE_COLUMNS;
@@ -317,6 +329,8 @@ export function ModelKeysView({
     const [confirm, confirmElement] = useConfirm();
     const [rows, setRows] = useState(keys);
     const [editing, setEditing] = useState<ModelKeyView | null>(null);
+    // The edit dialog opens straight on the sign-in, for a login that expired.
+    const [signInAgain, setSignInAgain] = useState(false);
     const [adding, setAdding] = useState(false);
     // The provider Add connection opened this dialog on, when it did.
     const [addingRow, setAddingRow] = useState<ProviderRow | null>(null);
@@ -341,6 +355,8 @@ export function ModelKeysView({
         setStatuses(health);
     }
     const [limiting, setLimiting] = useState<ModelKeyView | null>(null);
+    const [audiencing, setAudiencing] = useState<ModelKeyView | null>(null);
+    const canRestrict = Boolean(audience && actions.audience && audience.kinds.length > 0);
     // A sign-in whose stored row was just removed, offered a sign-out of the
     // home too: removing the row stops Polaris handing it out, but the tool's
     // own login in the sessions' home is still there.
@@ -355,6 +371,26 @@ export function ModelKeysView({
         [assist]
     );
 
+    // "Reconnect" from a model picker lands here with `?reconnect=<agent variable>`
+    // and, for a plan that has several accounts, `&account=<row id>`: open the
+    // sign-in of the stored login that expired, once - of that very account's row.
+    const [reconnect] = useState(() =>
+        typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("reconnect")
+    );
+    const [reconnectAccount] = useState(() =>
+        typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("account")
+    );
+    const reconnected = useRef(false);
+    useEffect(() => {
+        if (!reconnect || reconnected.current || !assist) return;
+        const signin = assist.signins.find((one) => one.env === reconnect);
+        const row = reconnectRowFor(rows, signin?.slug, reconnectAccount);
+        if (!row) return;
+        reconnected.current = true;
+        setSignInAgain(true);
+        setEditing(row);
+    }, [reconnect, reconnectAccount, assist, rows]);
+
     // Inside a connection hub, Add connection is the one way in: it opens this
     // table's key dialog on the provider picked, and the sign-in dialog for an
     // agent that keeps its login on the machine.
@@ -366,6 +402,15 @@ export function ModelKeysView({
     };
     const options = useMemo(() => connectOptions ?? [], [connectOptions]);
     const inHub = useHubFlow("key", openKey, []);
+    // The providers table opens a key's editor through the hub, by id.
+    useHubFlow(
+        "edit",
+        (id) => {
+            const row = rows.find((one) => one.id === id);
+            if (row) setEditing(row);
+        },
+        []
+    );
     useHubFlow(
         "account",
         openKey,
@@ -689,6 +734,26 @@ export function ModelKeysView({
             return result?.error ?? failure ?? t("modelKeys.limits.failed");
         }
         setLimiting(null);
+        router.refresh();
+        return null;
+    };
+
+    const saveAudience = async (key: ModelKeyView, next: KeyAudience): Promise<string | null> => {
+        if (!actions.audience) return null;
+        const previous = rows;
+        setRows(rows.map((row) => (row.id === key.id ? { ...row, audience: next } : row)));
+        let failure: string | null = null;
+        const result = await runAction(
+            () => actions.audience!({ id: key.id, audience: next }),
+            (message) => {
+                failure = message;
+            }
+        );
+        if (!result || result.error) {
+            setRows(previous);
+            return result?.error ?? failure ?? t("modelKeys.audience.failed");
+        }
+        setAudiencing(null);
         router.refresh();
         return null;
     };
@@ -1044,6 +1109,15 @@ export function ModelKeysView({
                                             reorderReason={reorderReason}
                                             onMove={move}
                                             onEdit={() => setEditing(row)}
+                                            onSignInAgain={
+                                                statuses?.[row.id]?.reason === "signin" &&
+                                                assist?.signins.some((one) => one.slug === row.provider)
+                                                    ? () => {
+                                                          setSignInAgain(true);
+                                                          setEditing(row);
+                                                      }
+                                                    : null
+                                            }
                                             onRemove={() => void remove(row)}
                                             choose={
                                                 selectable
@@ -1079,6 +1153,11 @@ export function ModelKeysView({
                                                     : null
                                             }
                                             onRevive={revive ? () => void revive(row) : null}
+                                            onAudience={
+                                                canRestrict && !env
+                                                    ? () => setAudiencing(row)
+                                                    : null
+                                            }
                                             machine={
                                                 signin
                                                     ? {
@@ -1179,13 +1258,27 @@ export function ModelKeysView({
                     action={copy.action}
                     assist={assist}
                     existing={editing}
+                    startSignedIn={signInAgain}
                     takenNames={namesTaken(rows, editing.id)}
-                    onClose={() => setEditing(null)}
+                    onClose={() => {
+                        setEditing(null);
+                        setSignInAgain(false);
+                    }}
                     onSaved={(warning) => {
                         setEditing(null);
+                        setSignInAgain(false);
                         setNotice(warning ?? null);
                         router.refresh();
                     }}
+                />
+            ) : null}
+            {audiencing && audience ? (
+                <KeyAudienceDialog
+                    key={audiencing.id}
+                    keyRow={audiencing}
+                    actions={audience}
+                    onClose={() => setAudiencing(null)}
+                    onSave={(next) => saveAudience(audiencing, next)}
                 />
             ) : null}
             {limiting ? (
@@ -1397,11 +1490,13 @@ function KeyRow({
     reorderReason,
     onMove,
     onEdit,
+    onSignInAgain = null,
     onRemove,
     onToggle,
     status,
     onLimits,
     onRevive,
+    onAudience = null,
     choose = null,
     machine = null
 }: {
@@ -1415,12 +1510,16 @@ function KeyRow({
     reorderReason: string;
     onMove: (from: number, to: number) => void;
     onEdit: () => void;
+    /** Set on a stored login the issuer refused: opens its sign-in. */
+    onSignInAgain?: (() => void) | null;
     onRemove: () => void;
     onToggle: ((enabled: boolean) => void) | null;
     /** Undefined where the table shows no standing; null for a key it has none for. */
     status?: KeyHealthView | null;
     onLimits?: (() => void) | null;
     onRevive?: (() => void) | null;
+    /** Opens "Available to", on a deployment or organization key. */
+    onAudience?: (() => void) | null;
     /** Where rows can be chosen: whether this one is, and its two ways of being pressed. */
     choose?: {
         chosen: boolean;
@@ -1484,10 +1583,22 @@ function KeyRow({
             ) : null}
             <td className="px-2 py-2" title={reorderable ? undefined : reorderReason}>
                 <div className="flex items-center gap-1">
-                    <GripVertical
-                        className={`text-muted-foreground size-4 shrink-0 ${reorderable ? "cursor-grab" : "opacity-30"}`}
-                        aria-hidden
-                    />
+                    {/* Dragging the row is how the order changes; this handle is the
+                        same move from the keyboard, with the arrow keys. */}
+                    <button
+                        type="button"
+                        disabled={!reorderable}
+                        aria-label={t("modelKeys.reorder", { name: row.name })}
+                        className="flex shrink-0 rounded-sm text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-30"
+                        onKeyDown={(event) => {
+                            if (event.key === "ArrowUp" && index > 0) onMove(index, index - 1);
+                            else if (event.key === "ArrowDown" && index < total - 1) onMove(index, index + 1);
+                            else return;
+                            event.preventDefault();
+                        }}
+                    >
+                        <GripVertical className={`size-4 shrink-0 ${reorderable ? "cursor-grab" : ""}`} aria-hidden />
+                    </button>
                     <span className="text-muted-foreground w-4 shrink-0 text-xs tabular-nums">
                         {index + 1}
                     </span>
@@ -1523,6 +1634,13 @@ function KeyRow({
                         </Badge>
                     ) : null}
                     {row.enabled ? null : <Badge className="shrink-0">{t("modelKeys.off")}</Badge>}
+                    {onAudience &&
+                    row.audience !== undefined &&
+                    (row.audience === null || !isEveryone(row.audience)) ? (
+                        <Badge className="shrink-0" title={t("modelKeys.audience.restrictedHint")}>
+                            {t("modelKeys.audience.restricted")}
+                        </Badge>
+                    ) : null}
                     {provider?.lifecycle ? (
                         <LifecycleBadge lifecycle={provider.lifecycle} provider={label} t={t} />
                     ) : null}
@@ -1567,8 +1685,14 @@ function KeyRow({
                     {machine && machine.status?.state === "out" ? (
                         <MachineProblem status={machine.status} onSignIn={machine.onSignIn} t={t} />
                     ) : status && (!machine || status.state !== "ready") ? (
-                        <div className="max-w-56">
+                        <div className="flex max-w-56 flex-col items-start gap-1">
                             <KeyStanding status={status} />
+                            {onSignInAgain && status.reason === "signin" ? (
+                                <Button size="sm" variant="outline" onClick={onSignInAgain}>
+                                    <LogIn className="size-4 shrink-0" />
+                                    {t("modelKeys.signInAgain")}
+                                </Button>
+                            ) : null}
                         </div>
                     ) : null}
                 </td>
@@ -1641,35 +1765,22 @@ function KeyRow({
                                 </DropdownMenuItem>
                             ) : null}
                             {machine ? <DropdownMenuSeparator /> : null}
-                            {onRevive && status && isCoolingState(status.state) ? (
+                            {onRevive && status && status.reason !== "signin" && isCoolingState(status.state) ? (
                                 <DropdownMenuItem onSelect={onRevive}>
                                     <RotateCcw />
                                     {t("modelKeys.status.revive")}
                                 </DropdownMenuItem>
                             ) : null}
-                            <DropdownMenuItem
-                                disabled={!reorderable || index === 0}
-                                onSelect={() => onMove(index, index - 1)}
-                            >
-                                <ChevronUp />
-                                {t("modelKeys.moveUp")}
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                                disabled={!reorderable || index === total - 1}
-                                onSelect={() => onMove(index, index + 1)}
-                            >
-                                <ChevronDown />
-                                {t("modelKeys.moveDown")}
-                            </DropdownMenuItem>
-                            {reorderable ? null : (
-                                <p className="max-w-56 px-2 py-1 text-xs text-muted-foreground">
-                                    {reorderReason}
-                                </p>
-                            )}
                             {onLimits ? (
                                 <DropdownMenuItem onSelect={onLimits}>
                                     <Gauge />
                                     {t("modelKeys.limits.action")}
+                                </DropdownMenuItem>
+                            ) : null}
+                            {onAudience ? (
+                                <DropdownMenuItem onSelect={onAudience}>
+                                    <UsersRound />
+                                    {t("modelKeys.audience.action")}
                                 </DropdownMenuItem>
                             ) : null}
                             <DropdownMenuSeparator />
@@ -1701,6 +1812,7 @@ function KeyDialog({
     action,
     assist,
     existing,
+    startSignedIn = false,
     takenNames,
     onClose,
     onSaved
@@ -1718,6 +1830,8 @@ function KeyDialog({
     assist?: AssistedSignin;
     /** The key being edited, or null when this is a new one. */
     existing: ModelKeyView | null;
+    /** Open on the sign-in at once: an existing login that has to be redone. */
+    startSignedIn?: boolean;
     /** Every name this owner already uses, lowercased, minus the row being
      *  edited. The server holds the same rule; this is so somebody finds out
      *  while typing rather than after pasting a key and pressing Save. */
@@ -1738,7 +1852,7 @@ function KeyDialog({
     // Set once somebody types a name: from then on a provider change leaves it.
     const nameEdited = useRef(false);
     const [secret, setSecret] = useState("");
-    const [signingIn, setSigningIn] = useState(false);
+    const [signingIn, setSigningIn] = useState(startSignedIn);
     // Whose account this is, once the login says. Carried to the write so the
     // stored row can show an address rather than only the name somebody typed.
     const [identity, setIdentity] = useState<Record<string, string>>({});
@@ -2072,7 +2186,7 @@ function KeyDialog({
                             button outside this form would be asking somebody to pick
                             the agent twice for one credential - once on a card and
                             once here. */}
-                        {signin && !existing ? (
+                        {signin && (!existing || startSignedIn) ? (
                             <div className="border-primary/40 bg-primary/10 flex flex-wrap items-center gap-2 rounded-md border p-3">
                                 <div className="min-w-0 flex-[1_1_16rem]">
                                     <p className="text-sm">{t("modelKeys.canSignIn")}</p>

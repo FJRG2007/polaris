@@ -25,6 +25,12 @@ export interface SafeStorageLike {
 
 /** Base64url, no padding; the most is a sealed envelope well under 4 KiB. */
 const TEXT = /^[A-Za-z0-9_-]{1,4096}$/;
+/**
+ * What `sealKey` answers: the origin and the text above, plus what the store
+ * adds (DPAPI's blob header runs to a few hundred bytes), so whatever it
+ * sealed, `openKey` takes back.
+ */
+const SEALED = /^[A-Za-z0-9_-]{1,16384}$/;
 const SEPARATOR = "\n";
 
 /** Whether this computer can seal anything worth sealing. */
@@ -57,7 +63,7 @@ export function sealKey(storage: SafeStorageLike, origin: unknown, data: unknown
 /** Open what `sealKey` sealed for this same `origin`; null for anything else. */
 export function openKey(storage: SafeStorageLike, origin: unknown, sealed: unknown, platform?: string): string | null {
     const server = originOf(origin);
-    if (!server || typeof sealed !== "string" || !TEXT.test(sealed) || !canWrapKeys(storage, platform)) return null;
+    if (!server || typeof sealed !== "string" || !SEALED.test(sealed) || !canWrapKeys(storage, platform)) return null;
     try {
         const plain = storage.decryptString(Buffer.from(sealed, "base64url"));
         const cut = plain.indexOf(SEPARATOR);

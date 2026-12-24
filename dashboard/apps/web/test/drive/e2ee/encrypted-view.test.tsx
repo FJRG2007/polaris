@@ -71,6 +71,7 @@ vi.mock("@/lib/drive/e2ee/tree-client", () => ({
     deleteNode: async () => fake.deleteResult,
     openFolder: async () => new Uint8Array(32),
     openPath: async () => fake.restored,
+    loadThumbnails: async () => new Map(),
     freeName: (name: string) => name,
     moveNode: async (_session: unknown, entry: { id: string }, parentId: string) => {
         fake.moves.push([entry.id, parentId]);
@@ -129,7 +130,9 @@ describe("encrypted files screen", () => {
     it("sends a locked browser to security settings, in Drive's own words", async () => {
         fake.session = "locked";
         await show();
-        expect(screen.getByText(/Unlock your account's encryption key on this device/)).toBeTruthy();
+        expect(
+            screen.getByText(/Unlock your account's encryption key on this device/)
+        ).toBeTruthy();
         expect(screen.queryByText(/chats/)).toBeNull();
         expect(
             screen.getByRole("link", { name: "Open security settings" }).getAttribute("href")
@@ -182,9 +185,15 @@ describe("encrypted files screen", () => {
         fake.session = { folderKeys: new Map() };
         fake.uploadResults = [{ error: "too-big" }, { id: "u2" }, { error: "failed" }];
         await show();
-        const files = [new File(["a"], "a.bin"), new File(["b"], "b.bin"), new File(["c"], "c.bin")];
+        const files = [
+            new File(["a"], "a.bin"),
+            new File(["b"], "b.bin"),
+            new File(["c"], "c.bin")
+        ];
         await act(async () => {
-            fireEvent.drop(screen.getByRole("region"), { dataTransfer: { types: ["Files"], files } });
+            fireEvent.drop(screen.getByRole("region"), {
+                dataTransfer: { types: ["Files"], files }
+            });
         });
         expect(fake.uploads).toEqual(["a.bin", "b.bin", "c.bin"]);
         expect(screen.getByRole("alert").textContent).toMatch(/2 files of 3 could not be uploaded/);
@@ -195,11 +204,21 @@ describe("encrypted files screen", () => {
         await show();
         const file = new File(["x"], "loose.txt");
         const items = [
-            { kind: "file", webkitGetAsEntry: () => ({ isDirectory: true }), getAsFile: () => new File([], "Photos") },
-            { kind: "file", webkitGetAsEntry: () => ({ isDirectory: false }), getAsFile: () => file }
+            {
+                kind: "file",
+                webkitGetAsEntry: () => ({ isDirectory: true }),
+                getAsFile: () => new File([], "Photos")
+            },
+            {
+                kind: "file",
+                webkitGetAsEntry: () => ({ isDirectory: false }),
+                getAsFile: () => file
+            }
         ];
         await act(async () => {
-            fireEvent.drop(screen.getByRole("region"), { dataTransfer: { types: ["Files"], files: [], items } });
+            fireEvent.drop(screen.getByRole("region"), {
+                dataTransfer: { types: ["Files"], files: [], items }
+            });
         });
         expect(fake.uploads).toEqual(["loose.txt"]);
         expect(screen.getByRole("alert").textContent).toMatch(/Folders cannot be uploaded here/);
@@ -212,12 +231,18 @@ describe("encrypted files screen", () => {
         fake.upload = new Promise<void>((resolve) => (finish = resolve));
         const region = screen.getByRole("region");
         await act(async () => {
-            fireEvent.drop(region, { dataTransfer: { types: ["Files"], files: [new File(["x"], "one.txt")] } });
+            fireEvent.drop(region, {
+                dataTransfer: { types: ["Files"], files: [new File(["x"], "one.txt")] }
+            });
         });
         await act(async () => {
-            fireEvent.drop(region, { dataTransfer: { types: ["Files"], files: [new File(["y"], "two.txt")] } });
+            fireEvent.drop(region, {
+                dataTransfer: { types: ["Files"], files: [new File(["y"], "two.txt")] }
+            });
         });
-        expect(screen.getByRole("alert").textContent).toMatch(/Wait for the current step to finish/);
+        expect(screen.getByRole("alert").textContent).toMatch(
+            /Wait for the current step to finish/
+        );
         expect(fake.uploads).toEqual(["one.txt"]);
         await act(async () => finish());
     });
@@ -243,7 +268,9 @@ describe("encrypted files screen", () => {
         fake.lists.set("root", [entry("d1", "a.txt", "file")]);
         fake.truncated = true;
         await show();
-        expect(screen.getByText("Only the first 50,000 items in this folder are shown.")).toBeTruthy();
+        expect(
+            screen.getByText("Only the first 50,000 items in this folder are shown.")
+        ).toBeTruthy();
     });
 
     it("moves a row dropped on a folder into it, and names the folder opened by id only", async () => {
@@ -358,7 +385,9 @@ describe("encrypted files screen", () => {
         fake.upload = new Promise<void>((resolve) => (finish = resolve));
         const files = [new File(["x"], "new.txt")];
         await act(async () => {
-            fireEvent.drop(screen.getByRole("region"), { dataTransfer: { types: ["Files"], files } });
+            fireEvent.drop(screen.getByRole("region"), {
+                dataTransfer: { types: ["Files"], files }
+            });
         });
         const upload = () => screen.getByRole("button", { name: "Upload" }) as HTMLButtonElement;
         expect(upload().disabled).toBe(true);

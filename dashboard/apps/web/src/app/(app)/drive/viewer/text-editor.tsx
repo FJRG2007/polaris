@@ -19,7 +19,7 @@ import type { ViewerTarget } from "./types";
 import { Pencil, Search } from "lucide-react";
 import { Loading, ViewerError } from "./status";
 import { EditorActions } from "./editor-actions";
-import { readOnlyReason, useTextFile } from "./text-file";
+import { keepLineEndings, readOnlyReason, useTextFile } from "./text-file";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { findMatches, markedParts, stepMatch } from "./find-in-file";
 
@@ -117,7 +117,7 @@ export function PlainTextEditor({
                             <EditorActions
                                 target={target}
                                 dirty={draft !== file.text}
-                                exportAs={async () => new Blob([draft], { type: "text/plain" })}
+                                exportAs={async () => new Blob([keepLineEndings(file.text, draft)], { type: "text/plain" })}
                                 onSaved={afterSave}
                             />
                         </div>

@@ -109,3 +109,11 @@ export const handleAuthRequest = requestAuth.handle;
 /** The relying party and origins a passkey step-up on this request's address is
  *  checked against, or null where no passkey can work (`lib/passkey-step-up`). */
 export const passkeyCeremony = requestAuth.passkeyCeremony;
+
+/** Which relying party a passkey ceremony on this request's address runs under,
+ *  and whether the main host's passkeys can work here at all. */
+export const passkeyHere = requestAuth.passkeyHere;
+
+/** The main host and the origins its `/.well-known/webauthn` lists, from the
+ *  live host list - a domain added or removed shows on the next call. */
+export const relatedOrigins = requestAuth.relatedOrigins;

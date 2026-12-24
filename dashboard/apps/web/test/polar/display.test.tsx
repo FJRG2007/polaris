@@ -12,7 +12,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 
 const { MessagesWrapper } = await import("../setup/i18n");
 const display = await import("@/components/polar/polar-display");
-const { ChatSpend, ContextBar } = await import("@/components/polar/polar-context");
+const { ChatSpend, ContextBar, ContextRing } = await import("@/components/polar/polar-context");
 const { POLAR_DISPLAY_DEFAULTS } = await import("@/lib/polar/display");
 
 let saved: "ok" | "refused" = "ok";
@@ -212,5 +212,69 @@ describe("the context bar", () => {
             </MessagesWrapper>
         );
         expect(document.querySelector("[data-polar-context-bar]")).toBeNull();
+    });
+});
+
+describe("the context ring", () => {
+    const THREAD = "11111111-1111-4111-8111-111111111111";
+    function ring(
+        used: number,
+        window: number | null,
+        handlers = { onCompact: vi.fn(), onMonth: vi.fn() }
+    ) {
+        render(
+            <MessagesWrapper>
+                <ContextRing
+                    used={used}
+                    draft={40}
+                    window={window}
+                    threadId={THREAD}
+                    canCompact
+                    onCompact={handlers.onCompact}
+                    onMonth={handlers.onMonth}
+                />
+            </MessagesWrapper>
+        );
+        return handlers;
+    }
+
+    it("says how full the context is and opens to the limit, the cost and Compact", async () => {
+        const { onCompact } = ring(460, 1000);
+        const button = document.querySelector<HTMLElement>("[data-polar-context-ring]")!;
+        expect(button.getAttribute("aria-label")).toContain("500 of 1,000 tokens (50%)");
+        expect(fetch).not.toHaveBeenCalledWith(expect.stringContaining("/usage"));
+        fireEvent.click(button);
+        expect(screen.getByRole("meter").getAttribute("aria-valuenow")).toBe("50");
+        await waitFor(() =>
+            expect(document.querySelector("[data-polar-chat-spend]")?.textContent).toContain(
+                "$0.50"
+            )
+        );
+        fireEvent.click(screen.getByRole("button", { name: /Compact now/ }));
+        expect(onCompact).toHaveBeenCalledOnce();
+    });
+
+    it("stays empty and says the limit is unknown for such a model", () => {
+        ring(460, null);
+        const button = document.querySelector<HTMLElement>("[data-polar-context-ring]")!;
+        expect(button.getAttribute("aria-label")).toContain("limit isn't known");
+        expect(button.querySelectorAll("circle")).toHaveLength(1);
+    });
+
+    it("draws nothing before the chat has any context", () => {
+        render(
+            <MessagesWrapper>
+                <ContextRing
+                    used={0}
+                    draft={0}
+                    window={1000}
+                    threadId={null}
+                    canCompact={false}
+                    onCompact={vi.fn()}
+                    onMonth={vi.fn()}
+                />
+            </MessagesWrapper>
+        );
+        expect(document.querySelector("[data-polar-context-ring]")).toBeNull();
     });
 });

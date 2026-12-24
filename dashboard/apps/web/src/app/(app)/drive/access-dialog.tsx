@@ -14,6 +14,7 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import Link from "next/link";
 import {
     ArrowUpRight,
+    Building2,
     Loader2,
     Lock,
     ShieldCheck,
@@ -236,6 +237,8 @@ export function AccessDialog({
                                                 <div className="flex min-w-0 items-start gap-2">
                                                     {grant.principalType === "group" ? (
                                                         <Users className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                                                    ) : grant.principalType === "org" ? (
+                                                        <Building2 className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
                                                     ) : (
                                                         <User className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
                                                     )}
@@ -270,9 +273,16 @@ export function AccessDialog({
                                                                             : "warning"
                                                                     }
                                                                 >
-                                                                    {t(lapsed ? "access.since" : "access.until", {
-                                                                        date: format.date(grant.expiresAt)
-                                                                    })}
+                                                                    {t(
+                                                                        lapsed
+                                                                            ? "access.since"
+                                                                            : "access.until",
+                                                                        {
+                                                                            date: format.date(
+                                                                                grant.expiresAt
+                                                                            )
+                                                                        }
+                                                                    )}
                                                                 </Badge>
                                                             )}
                                                         </span>
@@ -315,7 +325,9 @@ export function AccessDialog({
                             <div className="flex flex-col gap-2 rounded-md border border-border bg-surface/40 p-3">
                                 <PrincipalPicker value={principal} onChange={setPrincipal} />
                                 <div className="flex items-center gap-1.5">
-                                    <span className="text-xs text-muted-foreground">{t("access.level")}</span>
+                                    <span className="text-xs text-muted-foreground">
+                                        {t("access.level")}
+                                    </span>
                                     <div className="flex items-center gap-1 rounded-md border border-border p-0.5">
                                         {PRESETS.map((preset) => (
                                             <button
@@ -353,9 +365,15 @@ export function AccessDialog({
                                             <Checkbox
                                                 checked={actions.has(action)}
                                                 onChange={() => toggleAction(action)}
-                                                aria-label={ACTION_LABELS[action] ? t(ACTION_LABELS[action]) : action}
+                                                aria-label={
+                                                    ACTION_LABELS[action]
+                                                        ? t(ACTION_LABELS[action])
+                                                        : action
+                                                }
                                             />
-                                            {ACTION_LABELS[action] ? t(ACTION_LABELS[action]) : action}
+                                            {ACTION_LABELS[action]
+                                                ? t(ACTION_LABELS[action])
+                                                : action}
                                         </label>
                                     ))}
                                 </div>
@@ -416,6 +434,7 @@ export function AccessDialog({
                                         {t("access.setPassword")}
                                         <Input
                                             type="password"
+                                            generate="readable"
                                             value={password}
                                             onChange={(event) => setPassword(event.target.value)}
                                             placeholder={t("access.passwordPlaceholder")}

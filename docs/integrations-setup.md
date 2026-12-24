@@ -105,11 +105,12 @@ separate switch on the card, and starts off.
 
 ## Spotify
 
-Lets people show what they are listening to and listen along. Create an app in
-Spotify's developer dashboard with the values the card lists and Web API
-ticked, add each person who will link under User Management, and paste the
-client id and secret. Spotify needs an https address for Polaris, and Listen
-along needs Premium.
+Lets people show what they are listening to, listen along, and have their top
+tracks and artists read into their year in review. Create an app in Spotify's
+developer dashboard with the values the card lists and Web API ticked, add
+each person who will link under User Management, and paste the client id and
+secret. Spotify needs an https address for Polaris, and Listen along needs
+Premium.
 
 ## Tenor and GIPHY
 
@@ -133,12 +134,15 @@ the API key from the My Information page.
 ## AI providers
 
 Anthropic, OpenAI, Google Gemini, xAI, DeepSeek, Moonshot AI, Groq, Cerebras
-and OpenRouter have their own list. Each person adds keys under **Polar > AI
-providers**, and an administrator adds the deployment's under **Management
-
-> Polaris apps > Polar > Settings > AI providers**. Keys are tried from the top; the first
-> one whose provider serves the model is used. The same page holds agent
-> accounts, which sign a coding agent in for its sessions.
+and OpenRouter have their own table. Each person adds keys under **Polar > AI
+providers**, an organization admin adds the organization's under **Account >
+Organizations > [org] > Polar**, and an administrator adds the deployment's
+under **Management > Polaris apps > Polar > Settings > AI providers**. A chat
+tries the person's own keys first, then their organization's, then the
+deployment's, and within each the first one whose provider serves the model;
+an organization's or the deployment's key can be limited to chosen groups,
+roles, teams or organization roles instead of everyone. The same page holds
+agent accounts, which sign a coding agent in for its sessions.
 
 ## AI assistants
 
@@ -157,6 +161,7 @@ network or from anywhere, and lists its steps.
 | Smart Life / Tuya Smart app      | From anywhere | The User Code from the app (Me > gear > Account and Security), then scan the code Polaris shows with the same app                                                                                                                                                     |
 | Tuya cloud project (advanced)    | From anywhere | Access ID, Access Secret and data center of a Tuya IoT console project linked to your app account. Its free IoT Core trial ends; when it does, the connection offers **Switch to Smart Life / Tuya Smart app**, which keeps every device's name, room and automations |
 | Tapo on your own network         | Same network  | The device's IP address and your Tapo app email and password, one connection per device                                                                                                                                                                               |
+| Tapo camera                      | Same network  | Opens the Cameras screen with Tapo already picked; give it there like any other camera, with the device's address and your Tapo app email and password                                                                                                                |
 | Kasa on your own network         | Same network  | The device's IP address; the TP-Link account only on newer firmware                                                                                                                                                                                                   |
 | Shelly on your own network       | Same network  | The Shelly's IP address, and its password if you set one                                                                                                                                                                                                              |
 | Hue Bridge                       | Same network  | The bridge's IP address; press its link button, then Connect within 30 seconds                                                                                                                                                                                        |
@@ -171,10 +176,22 @@ network or from anywhere, and lists its steps.
 | Nuki Web account                 | From anywhere | An API token from Nuki Web that may see and operate your locks                                                                                                                                                                                                        |
 | Nuki on your own network         | Same network  | The address and credentials of the MQTT broker you entered in the Nuki app                                                                                                                                                                                            |
 | A broker on your own network     | Same network  | The address and credentials of an MQTT broker that devices announce themselves on                                                                                                                                                                                     |
+| Matter light, plug, switch or remote | Same network | The 11-digit pairing code, or the QR text starting with `MT:`, from the device's own app (share with another app); its address only if Polaris cannot find it by itself |
+| Google TV or Android TV (TCL, Sony, Philips, Xiaomi, Hisense, Nvidia Shield) | Same network | The six-character code the TV shows on its own screen, typed in once; Polaris then keeps its own certificate |
+| Roku TV (TCL, Hisense, Onn, Philips)   | Same network  | Nothing to type; if it refuses, turn on Settings > System > Advanced system settings > Control by mobile apps > Network access on the TV |
 
-Give a device a fixed address in your router where you can, so it keeps
-answering at the address you typed. Hue Bluetooth bulbs and Philips TVs are
-listed but cannot be connected; the screen says why.
+A device with one of these "Same network" addresses is also followed by its
+MAC: if it answers at a different address later, such as after it moves to
+another network, Polaris finds it there and keeps using it. Hue Bluetooth bulbs
+and Philips TVs are listed but cannot be connected; the screen says why. A
+Matter device that needs Thread rather than Wi-Fi also needs a Thread border
+router already on your network; the screen names that if none answers.
+
+A Google TV, Android TV or Roku TV also needs the setting that keeps it on the
+network while off - usually called Network standby, Quick start or Wake on
+LAN, and Fast TV start on a Roku TV - for Places to switch it on once it has
+gone to sleep; without it, switching it on from Places needs the TV woken by
+hand first with its own remote.
 
 ## Linear and Jira
 

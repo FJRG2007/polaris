@@ -1,10 +1,11 @@
-# The Matter bridge: the OHF Matter.js server for cameras, behind an account,
-# with a WebRTC signalling door the camera relay dials.
+# The Matter bridge: the OHF Matter.js server for cameras, lights, plugs,
+# switches and remotes, behind an account, with a WebRTC signalling door the
+# camera relay dials.
 #
 # Built the way the upstream image is built (docker/matterjs-server/Dockerfile
 # in matter-js/matterjs-server), from the npm release pinned in deps/ with its
 # lockfile, so the image moves only when those files do. Bluetooth is left out:
-# a camera is added with the code its own app shares, over the network it is
+# a device is added with the code its own app shares, over the network it is
 # already on.
 FROM node:24-trixie-slim
 

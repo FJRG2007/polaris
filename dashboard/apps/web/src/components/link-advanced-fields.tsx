@@ -303,6 +303,7 @@ export function LinkAdvancedFields({
                                     <Input
                                         id={`${idPrefix}-password`}
                                         type="password"
+                                        generate="readable"
                                         value={value.password}
                                         disabled={value.clearPassword === true}
                                         placeholder={

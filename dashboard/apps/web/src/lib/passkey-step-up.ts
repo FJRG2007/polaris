@@ -46,7 +46,7 @@ async function sessionOf(userId: string): Promise<{ userId: string; sessionId: s
 export async function passkeyStepUpAvailable(userId: string): Promise<boolean> {
     const ceremony = await ceremonyHere();
     if (!ceremony) return false;
-    return (await passkeysUsableHere(userId, ceremony.rpID)) > 0;
+    return (await passkeysUsableHere(userId, ceremony.rpIDs ?? ceremony.rpID)) > 0;
 }
 
 /**

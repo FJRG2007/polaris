@@ -31,8 +31,8 @@ export function permissionLabel(t: Translate, permission: Permission): string {
  * `null` is an area with no logo of its own (Inbox is part of Management, not
  * an app; Family has no app yet). An optional app's area is not listed: it is
  * the app that owns the area's permissions (`areaApp`), so a new app never adds
- * a line here (docs/building-apps.md). Alerts arrive through an Automations
- * trigger.
+ * a line here (docs/building-apps.md). One app is one area: two areas drawn
+ * with the same logo read as the same app listed twice.
  */
 export const AREA_APPS: Readonly<Record<string, string | null>> = {
     Drive: "drive",
@@ -42,7 +42,6 @@ export const AREA_APPS: Readonly<Record<string, string | null>> = {
     VPN: "vpn",
     Mail: "mail",
     Automations: "automations",
-    Alerts: "automations",
     Chat: "chat",
     Polar: "polar",
     // Polaris Terminal is a native app, not one in the switcher.

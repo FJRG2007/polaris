@@ -47,6 +47,7 @@ export default async function PolarSettingsLayout({ children }: { children: Reac
         <div className={cn(PAGE_BLEED, "flex")}>
             <SettingsWithSidebar sections={sections}>
                 <SectionFromHash ids={sections} />
+                {/* A page holding a wide table (`data-wide`) takes the whole width. */}
                 <div className="mx-auto flex w-full min-w-0 max-w-3xl flex-col gap-6 has-[[data-wide]]:max-w-none">
                     {children}
                 </div>

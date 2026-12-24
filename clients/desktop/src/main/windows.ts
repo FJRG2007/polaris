@@ -25,10 +25,10 @@ import { markSeason } from "./app-icon";
 import { createPresenter, launchedByInstaller } from "./window-front";
 import { hideFromSharing } from "./screen-share";
 import { CHANNELS, SEASON_ARGUMENT, TEXT_SIZE_ARGUMENT, VERSION_ARGUMENT } from "@/shared/bridge";
-import { defaultTitleBarColors, foreignPageCss, overlayHeight } from "@/shared/title-bar";
+import { defaultTitleBarColors, foreignPageCss, overlayHeight, tripBackScript } from "@/shared/title-bar";
 import { isSoftwareCompositing, SOFTWARE_COMPOSITING_ARGUMENT } from "@/shared/compositing";
 import { openExternal } from "./open-external";
-import { isServerUrl, mainFrameStep, needsForeignTitleBar, openVerdict, popupChrome } from "./navigation";
+import { isDashboardPage, isServerUrl, mainFrameStep, needsForeignTitleBar, openVerdict, popupChrome, tripHome } from "./navigation";
 import {
     app,
     BrowserWindow,
@@ -40,7 +40,7 @@ import {
     type WebPreferences
 } from "electron";
 
-export type WindowKind = "polaris" | "page" | "connect" | "api-key" | "push" | "tv" | "overlay" | "voice-widget";
+export type WindowKind = "polaris" | "page" | "connect" | "api-key" | "push" | "tv" | "overlay" | "voice-widget" | "support" | "support-bar" | "support-stream";
 
 const kinds = new Map<number, WindowKind>();
 
@@ -162,6 +162,9 @@ function windowOptions(options: BrowserWindowConstructorOptions): BrowserWindowC
     };
 }
 
+/** The isolated world the way back from a provider's page runs in. */
+const TRIP_BACK_WORLD = 1092;
+
 /**
  * Hold a Polaris window to its origin: the main frame stays on the server,
  * anything else on the web goes to the system browser, and nothing else goes
@@ -172,6 +175,12 @@ function windowOptions(options: BrowserWindowConstructorOptions): BrowserWindowC
  */
 function contain(contents: WebContents, server: () => string | null, overlay: boolean): void {
     let trip = false;
+    // The last screen of the dashboard shown: where a provider's page goes back to.
+    let home: string | null = null;
+    const seen = (url: string) => {
+        const origin = server();
+        if (origin && isDashboardPage(url, origin)) home = url;
+    };
     const guard = (event: { preventDefault: () => void; readonly url: string; readonly isMainFrame: boolean; }) => {
         if (!event.isMainFrame) return;
         const origin = server();
@@ -197,7 +206,22 @@ function contain(contents: WebContents, server: () => string | null, overlay: bo
         });
         void contents.insertCSS(foreignPageCss(colors.background));
     });
+    // Out on a provider's round trip, its page gets a button back (BUG-0392).
+    contents.on("dom-ready", () => {
+        const origin = server();
+        const url = contents.getURL();
+        if (!trip || !origin || isServerUrl(url, origin)) return;
+        const inBand = process.platform !== "darwin" && overlay;
+        const shortcut = process.platform === "darwin" ? "Cmd+[" : "Alt+Left";
+        void contents
+            .executeJavaScriptInIsolatedWorld(TRIP_BACK_WORLD, [{ code: tripBackScript(tripHome(home, origin), inBand, shortcut) }])
+            .catch(() => undefined);
+    });
+    contents.on("did-navigate-in-page", (_event, url, isMainFrame) => {
+        if (isMainFrame) seen(url);
+    });
     contents.on("did-navigate", (_event, url) => {
+        seen(url);
         const origin = server();
         if (!trip || !origin || !isServerUrl(url, origin)) return;
         trip = false;
@@ -515,4 +539,65 @@ export function openLocalWindow(
     window.once("ready-to-show", () => present(window));
     void window.loadFile(join(__dirname, "..", "renderer", `${kind}.html`));
     return window;
+}
+
+// --- Get help (`main/support`) -------------------------------------------------
+
+function supportPreferences(extra: WebPreferences = {}): WebPreferences {
+    return preferences("support.js", { additionalArguments: [`${TEXT_SIZE_ARGUMENT}${textSize()}`], ...extra });
+}
+
+function held(window: BrowserWindow, kind: "support" | "support-bar" | "support-stream"): BrowserWindow {
+    register(window.webContents, kind);
+    window.webContents.on("will-navigate", (event) => event.preventDefault());
+    window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    window.on("page-title-updated", (event) => event.preventDefault());
+    return window;
+}
+
+/** The Get help window: the code, the prompt and Stop. */
+export function openSupportWindow(): BrowserWindow {
+    const window = held(
+        new BrowserWindow(windowOptions({ title: "Get help - Polaris", width: 460, height: 560, minWidth: 360, minHeight: 420, webPreferences: supportPreferences() })),
+        "support"
+    );
+    window.once("ready-to-show", () => present(window));
+    void window.loadFile(join(__dirname, "..", "renderer", "support.html"));
+    return window;
+}
+
+/**
+ * The indicator: over everything, on the display `bounds` is on, with no way to
+ * close it but Stop, and out of the capture where the system allows it.
+ */
+export function openSupportBar(bounds: { readonly x: number; readonly y: number; readonly width: number; readonly height: number; }): BrowserWindow {
+    const window = held(
+        new BrowserWindow({
+            ...bounds,
+            show: false,
+            frame: false,
+            resizable: false,
+            minimizable: false,
+            maximizable: false,
+            fullscreenable: false,
+            closable: false,
+            focusable: false,
+            skipTaskbar: true,
+            alwaysOnTop: true,
+            backgroundColor: ground(),
+            webPreferences: supportPreferences()
+        }),
+        "support-bar"
+    );
+    if (process.platform !== "win32" || windowsBuild() >= 19041) window.setContentProtection(true);
+    window.setAlwaysOnTop(true, "screen-saver");
+    window.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+    window.once("ready-to-show", () => window.showInactive());
+    void window.loadFile(join(__dirname, "..", "renderer", "support-bar.html"));
+    return window;
+}
+
+/** The hidden page that streams; the caller loads it, on its own session. */
+export function openSupportStream(partition: Electron.Session): BrowserWindow {
+    return held(new BrowserWindow({ show: false, webPreferences: supportPreferences({ session: partition, backgroundThrottling: false }) }), "support-stream");
 }

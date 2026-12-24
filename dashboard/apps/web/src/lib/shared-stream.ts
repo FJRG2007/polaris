@@ -93,6 +93,7 @@ type Relay = z.infer<typeof relaySchema>;
 interface SharedConnection {
     readonly listeners: Set<(frame: SharedFrame) => void>;
     readonly reopenListeners: Set<() => void>;
+    readonly openListeners: Set<() => void>;
     readonly stop: () => void;
 }
 
@@ -115,13 +116,20 @@ export function subscribeSharedStream(
     /** The named events (`event: change`) the stream sends, which reach
      *  `onFrame` with their name; unnamed frames always do. Part of what the
      *  stream is: every subscriber of one path passes the same names. */
-    events: readonly string[] = []
+    events: readonly string[] = [],
+    /** This tab's own connection opened - the first time as well as after a
+     *  gap - or another tab said its connection reopened. The server sends
+     *  nothing from before the opening, so whatever happened between a page
+     *  reading its state and the stream reaching it is only on the server:
+     *  what a subscriber that read its state before then reads again on. */
+    onOpen?: () => void
 ): () => void {
     const name = `${PREFIX}${scope}:${path}`;
     let shared = inThisTab.get(name);
     if (!shared) {
         const listeners = new Set<(frame: SharedFrame) => void>();
         const reopenListeners = new Set<() => void>();
+        const openListeners = new Set<() => void>();
         // A copy, so a listener that unsubscribes while being handed a frame does
         // not change the set being walked.
         const stop = followStream(
@@ -133,14 +141,18 @@ export function subscribeSharedStream(
             },
             () => {
                 for (const listener of [...reopenListeners]) listener();
+            },
+            () => {
+                for (const listener of [...openListeners]) listener();
             }
         );
-        shared = { listeners, reopenListeners, stop };
+        shared = { listeners, reopenListeners, openListeners, stop };
         inThisTab.set(name, shared);
     }
     const held = shared;
     held.listeners.add(onFrame);
     if (onReopen) held.reopenListeners.add(onReopen);
+    if (onOpen) held.openListeners.add(onOpen);
 
     let done = false;
     return () => {
@@ -150,6 +162,7 @@ export function subscribeSharedStream(
         done = true;
         held.listeners.delete(onFrame);
         if (onReopen) held.reopenListeners.delete(onReopen);
+        if (onOpen) held.openListeners.delete(onOpen);
         if (held.listeners.size > 0) return;
         if (inThisTab.get(name) === held) inThisTab.delete(name);
         held.stop();
@@ -163,7 +176,8 @@ function followStream(
     name: string,
     events: readonly string[],
     onFrame: (frame: SharedFrame) => void,
-    onReopen: () => void
+    onReopen: () => void,
+    onOpen: () => void
 ): () => void {
     const channel = openChannel(name);
     const locks = lockManager();
@@ -193,6 +207,7 @@ function followStream(
                 onReopen();
             }
             followed = true;
+            onOpen();
         };
         const take = (data: string, event?: string) => {
             if (stopped) return;
@@ -236,6 +251,7 @@ function followStream(
             armWatchdog();
             if (relay.data.kind === "reopen") {
                 onReopen();
+                onOpen();
                 return;
             }
             followed = true;

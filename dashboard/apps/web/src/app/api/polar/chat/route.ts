@@ -33,7 +33,12 @@ import { NO_OUTCOME, type HookOutcome } from "@/lib/polar/user-hooks/outcome";
 import { resolveDisplayPreferencesFor } from "@/lib/display-prefs-service";
 import { polarUiTools, RENDER_UI_ENTRY } from "@/lib/polar/ui-tool";
 import { RENDER_UI_TOOL, wantsLayout } from "@/lib/polar/ui-tree";
-import { intentAnswerFor, intentTurnResponse, mightBeWidget, plainQuestion } from "@/lib/polar/intents/turn";
+import {
+    intentAnswerFor,
+    intentTurnResponse,
+    mightBeWidget,
+    plainQuestion
+} from "@/lib/polar/intents/turn";
 import { z } from "zod";
 import { NextResponse } from "next/server";
 import {
@@ -76,6 +81,9 @@ import { POLAR_REFINES, polarSystemPrompt, refineLine } from "@/lib/polar/prompt
 import { agentSkills, enabledSkills } from "@/lib/polar/skills/store";
 import { listAgents, polarThreadAgent } from "@/lib/polar/agents/store";
 import { agentApproval, withAgentRules } from "@/lib/polar/agents/chat-permissions";
+import type { DomainRule } from "@/lib/polar/permission-mode";
+import { permissionState, saveDomainRule } from "@/lib/polar/permission-store";
+import { domainGrantsIn, gateApproval, withGate, type GateTool } from "@/lib/polar/permission-gate";
 import * as subagentTasks from "@/lib/polar/subagents/task-tool";
 import { turnBudget, withBudgetPart } from "@/lib/polar/subagents/turn-budget";
 import { budgetPromptLine } from "@/lib/polar/subagents/sizing";
@@ -320,12 +328,20 @@ export async function POST(request: Request): Promise<Response> {
     // of the turn, so a page or file with hidden instructions has nowhere to
     // send what it read.
     const lockedDown = await polarLockdownOn(user.id);
+    // The model answering this turn, once it is planned below: a coding session
+    // a tool starts from here runs on it (`McpCaller.chatModel`).
+    const turnModel: { current: { provider: string; model: string } | null } = { current: null };
     const [toolset, connectorSet, customSet] = await Promise.all([
-        polarTools(user, body.data.code, {
-            tools: body.data.off,
-            servers: body.data.serversOff,
-            lockdown: lockedDown
-        }),
+        polarTools(
+            user,
+            body.data.code,
+            {
+                tools: body.data.off,
+                servers: body.data.serversOff,
+                lockdown: lockedDown
+            },
+            () => turnModel.current
+        ),
         polarConnectorTools(
             user,
             access,
@@ -443,6 +459,7 @@ export async function POST(request: Request): Promise<Response> {
     if (typeof planned === "string") return refuse(planned, 409);
     let { resolved } = planned;
     const { choice, fellBackFrom, keptToPick } = planned;
+    turnModel.current = { provider: resolved.option.provider, model: resolved.option.model };
 
     const owned = await ensurePolarThread(
         user.id,
@@ -453,7 +470,10 @@ export async function POST(request: Request): Promise<Response> {
         body.data.temporary,
         body.data.code ?? null,
         agent?.id ?? null,
-        org
+        org,
+        // A history with an answer in it belongs to a chat that was saved: one
+        // deleted since is not brought back by the next turn sent from it.
+        messages.some((message) => message.role === "assistant")
     );
     if (!owned) return refuse("not_found", 404);
     // The stored kind decides, whatever this request said.
@@ -501,14 +521,20 @@ export async function POST(request: Request): Promise<Response> {
     let early: HookOutcome | null = null;
     if (question && !off.has(POLAR_VISUAL_TOOL) && mightBeWidget(question)) {
         // The person's own hooks still hear the question, and may refuse it.
-        const hooks = await chatHooks(user.id, body.data.threadId, resolved.model).catch(() => null);
+        const hooks = await chatHooks(user.id, body.data.threadId, resolved.model).catch(
+            () => null
+        );
         early = hooks
-            ? await hooks.run("UserPromptSubmit", { prompt: firstText(messages.at(-1)) }, request.signal).catch(
-                  () => NO_OUTCOME
-              )
+            ? await hooks
+                  .run("UserPromptSubmit", { prompt: firstText(messages.at(-1)) }, request.signal)
+                  .catch(() => NO_OUTCOME)
             : null;
         if (early && early.blocked !== null) {
-            return refusedTurn(messages, { code: "hook_blocked", reason: early.blocked.slice(0, 2_000) }, save);
+            return refusedTurn(
+                messages,
+                { code: "hook_blocked", reason: early.blocked.slice(0, 2_000) },
+                save
+            );
         }
         const display = await resolveDisplayPreferencesFor(user.id).catch(() => null);
         const zone = display?.timeZone && display.timeZone !== "auto" ? display.timeZone : "UTC";
@@ -530,7 +556,13 @@ export async function POST(request: Request): Promise<Response> {
             return null;
         });
         if (found) {
-            return intentTurnResponse({ messages, found, userId: user.id, threadId: body.data.threadId, save });
+            return intentTurnResponse({
+                messages,
+                found,
+                userId: user.id,
+                threadId: body.data.threadId,
+                save
+            });
         }
     }
 
@@ -656,18 +688,38 @@ export async function POST(request: Request): Promise<Response> {
     // of `tools` above. Foreground ones stop with this turn; `parentStop` is
     // tied to the run's own stop switch once the run exists.
     const parentStop = new AbortController();
+    // The person's permission mode, auto-approved kinds and site rules, held
+    // under the administrator's cap on the server (`permission-store.ts`);
+    // nothing in the request can raise them.
+    const permissions = await permissionState(user.id);
+    const gateRules: DomainRule[] = [...permissions.rules];
+    const gate = { ...permissions, rules: gateRules };
+    const gateTools: Record<string, GateTool | undefined> = {
+        ...toolset.described,
+        ...connectorSet.described
+    };
     const approvalRules = agentApproval(
-        {
-            ...toolset.approval,
-            ...customSet.approval,
-            ...(body.data.connectors ? connectorSet.approval : {}),
-            ...(remembers ? MEMORY_APPROVAL : {}),
-            ...(web ? WEB_APPROVAL : {}),
-            ...(web ? browserApprovalFor(user.id) : {}),
-            ...(mayRunCommands ? serverCommandApprovalFor(body.data.server) : {})
-        },
+        gateApproval(
+            {
+                ...toolset.approval,
+                ...customSet.approval,
+                ...(body.data.connectors ? connectorSet.approval : {}),
+                ...(remembers ? MEMORY_APPROVAL : {}),
+                ...(web ? WEB_APPROVAL : {}),
+                ...(web ? browserApprovalFor(user.id) : {}),
+                ...(mayRunCommands ? serverCommandApprovalFor(body.data.server) : {})
+            },
+            [...Object.keys(tools), ...(mayRunCommands ? Object.keys(serverTools) : [])],
+            gate,
+            gateTools
+        ),
         [...Object.keys(tools), ...(mayRunCommands ? Object.keys(serverTools) : [])],
-        agentRules
+        agentRules,
+        new Set(
+            Object.entries(toolset.described)
+                .filter(([, described]) => described.grantable === false)
+                .map(([name]) => name)
+        )
     );
     const ownAgents = await listAgents(user.id, org).catch((error: unknown) => {
         console.error("polar: could not read the agents for subagents", error);
@@ -760,12 +812,16 @@ export async function POST(request: Request): Promise<Response> {
     );
     const turnTools = withTaggedToolErrors(
         withChatHooks(
-            {
-                ...tools,
-                ...taskTools,
-                ...askTools,
-                ...(mayRunCommands ? withAgentRules(serverTools, agentRules) : {})
-            },
+            withGate(
+                {
+                    ...tools,
+                    ...taskTools,
+                    ...askTools,
+                    ...(mayRunCommands ? withAgentRules(serverTools, agentRules) : {})
+                },
+                gate,
+                gateTools
+            ),
             hooks
         )
     );
@@ -832,6 +888,18 @@ export async function POST(request: Request): Promise<Response> {
         resolved,
         request.signal
     );
+    // "Always for this site" answered on a card in this turn: stored for the
+    // person now, from the call's own address, and honored from this step on.
+    for (const grant of domainGrantsIn(modelMessages as never)) {
+        const saved = await saveDomainRule(user.id, grant.pattern, grant.effect).catch(
+            (error: unknown) => {
+                console.error("polar: could not store a trusted site", error);
+                return null;
+            }
+        );
+        if (saved && typeof saved === "object") gateRules.push(saved);
+        else if (saved) console.warn(`polar: a trusted site was not stored (${saved})`);
+    }
     const run = beginPolarRun(
         user.id,
         body.data.threadId,
@@ -949,10 +1017,16 @@ export async function POST(request: Request): Promise<Response> {
                   provider: answered.option.providerName,
                   standInFor: resolved.option.name,
                   // Which model it was, for the composer to move to (`choiceAfterAnswer`).
-                  answeredWith: {
-                      provider: answered.option.provider,
-                      model: answered.option.model
-                  },
+                  // Not for a model kept to itself that was only busy: it
+                  // stays the person's pick for the next message.
+                  ...(keptToPick
+                      ? {}
+                      : {
+                            answeredWith: {
+                                provider: answered.option.provider,
+                                model: answered.option.model
+                            }
+                        }),
                   ...(passedOver.length > 0 ? { passedOver } : {})
               };
     };

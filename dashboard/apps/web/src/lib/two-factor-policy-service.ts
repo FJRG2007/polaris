@@ -12,7 +12,7 @@
  */
 
 import { prisma } from "@polaris/db";
-import { resolveGeo } from "@/lib/geo-service";
+import { locate } from "@/lib/ip-location";
 import type { SecondFactor, SignInMethod, TwoFactorMethod } from "@polaris/core";
 import { describeTwoFactorMethods } from "@/lib/two-factor-delivery";
 import {
@@ -54,7 +54,7 @@ async function countryOf(ip: string | undefined, known: string | null): Promise<
     if (known) return known;
     if (!ip) return null;
     try {
-        return (await resolveGeo(ip)).countryCode ?? null;
+        return (await locate(ip)).countryCode ?? null;
     } catch {
         return null;
     }

@@ -57,6 +57,8 @@ interface Row {
     policyReasons: unknown;
 }
 const rows = new Map<string, Row>();
+const marks = new Map<string, { browserMark: string | null; machineMark: string | null }>();
+const riskDevices: { userId: string; mark: string; recognition: unknown }[] = [];
 const updates: unknown[] = [];
 const prisma = {
     sessionRisk: {
@@ -101,7 +103,33 @@ const prisma = {
             return { count: 1 };
         }
     },
-    userSecurity: { findUnique: async () => null }
+    userSecurity: { findUnique: async () => null },
+    sessionState: {
+        findUnique: async ({ where }: { where: { sessionId: string } }) =>
+            marks.get(where.sessionId) ?? null
+    },
+    riskDevice: {
+        findMany: async ({ where }: { where: { userId: string; mark?: { notIn: string[] } } }) =>
+            riskDevices.filter(
+                (device) =>
+                    device.userId === where.userId &&
+                    device.recognition !== null &&
+                    !where.mark?.notIn.includes(device.mark)
+            ),
+        updateMany: async ({
+            where,
+            data
+        }: {
+            where: { userId: string; mark: { in: string[] } };
+            data: { recognition: unknown };
+        }) => {
+            const hit = riskDevices.filter(
+                (device) => device.userId === where.userId && where.mark.in.includes(device.mark)
+            );
+            for (const device of hit) device.recognition = data.recognition;
+            return { count: hit.length };
+        }
+    }
 };
 vi.mock("@polaris/db", () => ({ prisma, Prisma: { DbNull: null } }));
 const stepUp = { possible: true, asked: [] as string[] };
@@ -141,7 +169,7 @@ vi.mock("@/lib/same-origin", () => ({ sameOrigin: () => true }));
 vi.mock("@/lib/request-context", () => ({ clientUserAgentPlatform: async () => request.platform }));
 vi.mock("@/lib/session-risk/extension", () => ({ attestationValid: async () => false }));
 
-const { judgeSessionRisk } = await import("../../../src/lib/session-risk/engine");
+const { applyRiskReport, judgeSessionRisk } = await import("../../../src/lib/session-risk/engine");
 const { rotorValue } = await import("../../../src/lib/session-risk/cookies");
 const keys = await import("../../../src/lib/session-risk/keys");
 const route = await import("../../../src/app/api/session/risk/route");
@@ -192,6 +220,8 @@ const judge = (
 
 beforeEach(() => {
     rows.clear();
+    marks.clear();
+    riskDevices.length = 0;
     jar.clear();
     updates.length = 0;
     revoked.length = 0;
@@ -290,7 +320,7 @@ describe("judgeSessionRisk", () => {
         expect(revoked).toEqual([]);
     });
 
-    it("gives the previous generation the rotation's grace after the rotor was lost, and no longer", async () => {
+    it("gives the previous generation the rotation's grace after the rotor was lost, then refuses it", async () => {
         const risk = row({
             rotorIssued: 4,
             rotorSeen: 4,
@@ -302,9 +332,17 @@ describe("judgeSessionRisk", () => {
         expect(await judge(rows.get("session-a") as Row)).toBeNull();
         expect(revoked).toEqual([]);
         (rows.get("session-a") as Row).rotorLostAt = new Date(Date.now() - 3 * 60_000);
-        expect(await judge(rows.get("session-a") as Row)).toEqual(
-            expect.objectContaining({ breach: "token-reuse" })
+        expect(await judge(rows.get("session-a") as Row)).toBe("stale");
+        expect(revoked).toEqual([]);
+    });
+
+    it("refuses a phone's request stalled across a network change instead of ending the session", async () => {
+        request.cookie = `polaris.session_rotor=${rotorValue("session-a", 32)}`;
+        const verdict = await judge(
+            row({ rotorIssued: 33, rotorSeen: 33, rotorSeenAt: new Date(Date.now() - 5 * 60_000) })
         );
+        expect(verdict).toBe("stale");
+        expect(revoked).toEqual([]);
     });
 
     it("still ends a session shown a generation older than the newest after the rotor was lost", async () => {
@@ -338,9 +376,8 @@ describe("judgeSessionRisk", () => {
         expect(stepUp.asked).toEqual([]);
     });
 
-    it("never shortens an old session's ceiling below its age when soft signals pile up", async () => {
-        const day = 24 * 60;
-        const opened = new Date(Date.now() - 10 * day * 60_000);
+    it("never shortens a session when signals noticed in use pile up", async () => {
+        const opened = new Date(Date.now() - 10 * 24 * 60 * 60_000);
         const risk = row({
             rotorIssued: 3,
             rotorSeen: 0,
@@ -357,12 +394,76 @@ describe("judgeSessionRisk", () => {
         rows.set("session-a", risk);
         expect(await judge(risk, "Windows", "10.0.0.1", opened)).toBeNull();
         const written = updates.find((data) => "ceilingMinutes" in (data as object)) as {
-            ceilingMinutes: number;
+            ceilingMinutes: number | null;
+            stepUpFactor: number;
             level: string;
         };
         expect(written.level).toBe("high");
-        expect(written.ceilingMinutes).toBeGreaterThan(10 * day);
-        expect(written.ceilingMinutes).toBeLessThanOrEqual(11 * day + 1);
+        expect(written.stepUpFactor).toBe(0.25);
+        expect(written.ceilingMinutes).toBeNull();
+    });
+
+    const inUse = [
+        { code: "new-device", weight: 15 },
+        { code: "fingerprint-drift", weight: 10 },
+        { code: "rotor-missing", weight: 20 },
+        { code: "network-jump", weight: 10 }
+    ];
+
+    it("keeps a new device's own length when its line changes address and back", async () => {
+        const week = 7 * 24 * 60;
+        const risk = row({
+            deviceState: "new",
+            ceilingMinutes: week,
+            level: "elevated",
+            reasons: inUse,
+            policyReasons: ["new-device", "elevated-risk"],
+            addressTrail: [
+                { ip: "10.0.0.1", at: Date.now() - 60_000 },
+                { ip: "10.0.0.2", at: Date.now() - 30_000 }
+            ]
+        });
+        rows.set("session-a", risk);
+        const opened = new Date(Date.now() - 20 * 60 * 60_000);
+        expect(await judge(risk, "Windows", "10.0.0.1", opened)).toBeNull();
+        expect(rows.get("session-a")).toMatchObject({ level: "high", ceilingMinutes: week });
+    });
+
+    it("gives back the length a session lost to signals noticed in use, once", async () => {
+        const day = 24 * 60;
+        const opened = new Date(Date.now() - 2 * day * 60_000);
+        const risk = row({
+            ceilingMinutes: 2 * day + 30,
+            level: "high",
+            reasons: [...inUse.slice(1), { code: "concurrent-use", weight: 30 }],
+            policyReasons: ["high-risk"],
+            addressTrail: [{ ip: "10.0.0.1", at: Date.now() }]
+        });
+        rows.set("session-a", risk);
+        expect(await judge(risk, "Windows", "10.0.0.1", opened)).toBeNull();
+        const lifted = rows.get("session-a") as Row;
+        expect(lifted.ceilingMinutes).toBeNull();
+        updates.length = 0;
+        expect(await judge(lifted, "Windows", "10.0.0.1", opened)).toBeNull();
+        expect(updates.some((data) => "ceilingMinutes" in (data as object))).toBe(false);
+    });
+
+    it("leaves a length the sign-in itself set", async () => {
+        const risk = row({
+            deviceState: "flagged",
+            ceilingMinutes: 24 * 60,
+            level: "high",
+            reasons: [
+                { code: "flagged-device", weight: 40 },
+                { code: "geo-jump", weight: 25 },
+                { code: "network-jump", weight: 10 }
+            ],
+            policyReasons: ["high-risk", "flagged-device"],
+            addressTrail: [{ ip: "10.0.0.1", at: Date.now() }]
+        });
+        rows.set("session-a", risk);
+        expect(await judge(risk)).toBeNull();
+        expect(updates.some((data) => "ceilingMinutes" in (data as object))).toBe(false);
     });
 
     const lapsed = () =>
@@ -655,5 +756,64 @@ describe("POST /api/session/risk", () => {
         );
         expect(response.status).toBe(409);
         expect(revoked).toEqual([]);
+    });
+});
+
+describe("applyRiskReport hardware recognition", () => {
+    const hardware = {
+        gpu: "d-gpu",
+        fonts: "d-fonts",
+        screen: "d-screen",
+        cores: "d-cores",
+        memory: "d-memory",
+        timezone: "d-timezone",
+        platform: "d-platform",
+        touch: "d-touch",
+        media: "d-media"
+    };
+    const report = {
+        privateMode: null,
+        fingerprint: {},
+        recognition: hardware,
+        extensionAttested: false
+    };
+    const recordedFor = (sessionId: string, userId: string, browserMark: string) => {
+        rows.set(sessionId, row({ sessionId, userId }));
+        marks.set(sessionId, { browserMark, machineMark: null });
+        riskDevices.push({ userId, mark: browserMark, recognition: null });
+        return applyRiskReport(sessionId, new Date(), report);
+    };
+    const recorded = (sessionId: string) =>
+        rows.get(sessionId) as unknown as {
+            recognition: Record<string, string>;
+            recognitionScore: number;
+            recognizedMark: string | null;
+        };
+
+    it("names another device of the account whose hardware reads the same", async () => {
+        await recordedFor("session-desk", "user-a", "mark-desk");
+        await recordedFor("session-a", "user-a", "mark-laptop");
+        expect(recorded("session-a").recognizedMark).toBe("mark-desk");
+        expect(recorded("session-a").recognitionScore).toBe(100);
+    });
+
+    it("never names the session's own device", async () => {
+        await recordedFor("session-a", "user-a", "mark-desk");
+        await applyRiskReport("session-a", new Date(), report);
+        expect(recorded("session-a").recognizedMark).toBeNull();
+        expect(recorded("session-a").recognitionScore).toBe(0);
+    });
+
+    it("stores digests that match nothing in another account", async () => {
+        await recordedFor("session-desk", "user-b", "mark-desk");
+        await recordedFor("session-a", "user-a", "mark-laptop");
+        expect(recorded("session-a").recognizedMark).toBeNull();
+        const mine = recorded("session-a").recognition;
+        const theirs = recorded("session-desk").recognition;
+        expect(Object.keys(mine).sort()).toEqual(Object.keys(hardware).sort());
+        for (const part of Object.keys(hardware)) {
+            expect(mine[part]).not.toBe(theirs[part]);
+            expect(mine[part]).not.toBe(hardware[part as keyof typeof hardware]);
+        }
     });
 });

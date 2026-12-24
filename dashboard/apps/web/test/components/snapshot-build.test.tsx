@@ -127,9 +127,9 @@ describe("signing out", () => {
                 signOut: async () => ({ data: null })
             })
         }));
-        // Signing out is a server action now, and leaves on a full load.
-        vi.doMock("@/app/device-account-actions", () => ({
-            signOutAccountAction: async () => ({})
+        // Signing out goes through the switcher's route, and leaves on a full load.
+        vi.doMock("@/lib/device-account-requests", () => ({
+            signOutDeviceAccount: async () => ({})
         }));
         const assign = vi.fn();
         Object.defineProperty(window, "location", {
@@ -153,8 +153,8 @@ describe("signing out", () => {
         vi.doMock("better-auth/react", () => ({
             createAuthClient: () => ({ signIn: {}, signUp: {}, useSession: () => null })
         }));
-        vi.doMock("@/app/device-account-actions", () => ({
-            signOutAccountAction: async () => ({ error: "Something went wrong. Try again." })
+        vi.doMock("@/lib/device-account-requests", () => ({
+            signOutDeviceAccount: async () => ({ error: "Something went wrong. Try again." })
         }));
         const assign = vi.fn();
         Object.defineProperty(window, "location", {

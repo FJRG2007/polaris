@@ -26,6 +26,8 @@ const ALLOWED: Record<string, string> = {
     "packages/ui/src/components/control-slider.tsx": "The shared big slider itself.",
     "apps/extension/src/entrypoints/popup/generator.tsx":
         "The popup ships without the design system; the length is typed and shown in the number box beside the slider.",
+    "apps/web/src/app/(app)/analytics/replay-player.tsx":
+        "A seek bar with the recording's event markers on it; the elapsed and total time are drawn beside it.",
     "apps/places/src/screens/devices/color-wheel.tsx": "A two-dimensional wheel: the value is the color itself.",
     "apps/places/src/screens/devices/controls/thermostat-dial.tsx":
         "A circular dial with the target drawn large in its middle.",

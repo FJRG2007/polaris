@@ -48,3 +48,27 @@ describe("a pasted repository the App cannot reach", () => {
         );
     });
 });
+
+describe("a search narrowed to one account", () => {
+    it("asks GitHub for that owner's repositories, as a credential of theirs", async () => {
+        const search = vi.fn(async () => []);
+        const token = vi.fn(async () => "user-token");
+        vi.resetModules();
+        vi.doMock("@/lib/github-access", () => ({
+            githubCredentialsForUser: async () => [],
+            githubTokenForUser: token,
+            listReposForUser: async () => []
+        }));
+        vi.doMock("@/lib/github-service", () => ({ resolveGithubRepo: async () => null, searchGithubRepos: search }));
+        vi.doMock("@/lib/github-app-reach", () => ({ githubInstallGapForRepo: async () => null }));
+        const { pickerRepoSearch: narrowed } = await import("@/lib/github-repo-picker");
+        await narrowed("user-1", "polaris", { owner: "FJRG2007" });
+        expect(search).toHaveBeenLastCalledWith("polaris user:FJRG2007", "user-token");
+        expect(token).toHaveBeenLastCalledWith("user-1", "FJRG2007");
+        // Anything that is not an account name never reaches the query.
+        await narrowed("user-1", "polaris", { owner: "x user:evil" });
+        expect(search).toHaveBeenLastCalledWith("polaris", "user-token");
+        await narrowed("user-1", "polaris");
+        expect(search).toHaveBeenLastCalledWith("polaris", "user-token");
+    });
+});

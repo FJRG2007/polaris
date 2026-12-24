@@ -15,6 +15,7 @@ import type { PolarisDesktop } from "@/lib/desktop-bridge";
 import { useDesktopBridge } from "@/components/desktop-app";
 import {
     pluginInstallResultSchema,
+    pluginSettingValuesSchema,
     PLUGIN_PAGE_MAX,
     comparePluginVersions,
     readPluginsSnapshot,
@@ -31,6 +32,13 @@ import {
 } from "@polaris/core/device-plugins";
 
 export type PluginsBridge = NonNullable<PolarisDesktop["plugins"]>;
+
+/** The first desktop app that takes a list of actions on one control; an older one refuses the list. */
+const STEP_LISTS_SINCE = "0.1.202";
+
+export function refusesStepLists(appVersion: string): boolean {
+    return comparePluginVersions(appVersion, STEP_LISTS_SINCE) < 0;
+}
 
 /** Each permission's key under `plugins.permission.*`. */
 export const PERMISSION_KEY: Record<PluginPermission, string> = {
@@ -557,7 +565,7 @@ const pageAnswerSchema = z.union([
     z.object({
         ok: z.literal(true),
         page: z.number().int().min(1),
-        values: z.record(z.string(), z.union([z.boolean(), z.string(), z.number(), z.null()]))
+        values: pluginSettingValuesSchema
     }),
     z.object({ ok: z.literal(false), error: z.string() })
 ]);

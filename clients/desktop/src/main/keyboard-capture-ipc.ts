@@ -10,8 +10,8 @@
  */
 
 import { CHANNELS } from "@/shared/bridge";
-import { BrowserWindow, ipcMain, type IpcMainInvokeEvent } from "electron";
-import { startKeyboardHook, type KeyboardHook } from "@/main/keyboard-hook";
+import { BrowserWindow, globalShortcut, ipcMain, type IpcMainInvokeEvent } from "electron";
+import { keptChords, startKeyboardHook, type KeyboardHook } from "@/main/keyboard-hook";
 import { captureStep, initialCapture, type CaptureEvent, type CaptureState } from "@/shared/keyboard-capture";
 
 interface Capture {
@@ -35,7 +35,12 @@ function step(window: BrowserWindow, capture: Capture, event: CaptureEvent): voi
     const { state, effects } = captureStep(capture.state, event);
     capture.state = state;
     for (const effect of effects) {
-        if (effect === "hookOn") capture.hook.on(handleOf(window.getNativeWindowHandle()));
+        if (effect === "hookOn") {
+            // Read again on every hook: the launcher's key, a call's keys and the
+            // command keys come and go while the window stays open.
+            capture.hook.keep(keptChords((accelerator) => globalShortcut.isRegistered(accelerator)));
+            capture.hook.on(handleOf(window.getNativeWindowHandle()));
+        }
         else if (effect === "hookOff") capture.hook.off();
         else release(window);
     }

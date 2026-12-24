@@ -3,6 +3,18 @@
     "pictureSource": "https://www.hercules.com/en/product/stream-100",
     "releases": [
         {
+            "version": "0.1.48",
+            "notes": "A button, a hold or a knob press can run several actions one after the other, with a wait between them if you want one: mute in Discord and in Polaris with one press. Each control you already set up keeps its action."
+        },
+        {
+            "version": "0.1.47",
+            "notes": "The controller's own line across the bottom of the screen no longer cuts through the volume bars: the bars end above it and the button names sit under it, and the preview in Polaris shows that line exactly where the screen does."
+        },
+        {
+            "version": "0.1.46",
+            "notes": "The thin lines the controller draws across and down the bottom of the screen are no longer black: they take the color of your background, so on a plain one they disappear, the lock screen included."
+        },
+        {
             "version": "0.1.45",
             "notes": "The lock screen settings say image instead of picture."
         },

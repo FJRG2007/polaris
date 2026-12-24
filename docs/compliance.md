@@ -71,16 +71,21 @@ where copies of keys are kept outside the instance, and the organization's own p
   moment of the act.
 - **Stolen-session detection**: a session is ended, and its account told, when it shows
   proof of being in two places: an old copy of its rotating session cookie used after a
-  newer one, a change of operating system that no browser setting explains, or a device
+  newer one, or a change of operating system that no browser setting explains. A device
   key (kept non-extractable in the browser, or bound by the browser's own hardware where
-  it supports Device Bound Session Credentials) that answers wrongly. A device key that
-  is only gone - storage the browser cleared after a week unused, site data cleared - is
-  never treated as theft: the session is asked for the second factor again and then
-  enrolls a new key. Other signals - a private window, a new device or network, a changed browser
+  it supports Device Bound Session Credentials) that is missing or answers wrongly - gone
+  because storage was cleared after a week unused or site data cleared, or carrying
+  another account's value after a browser switches accounts - is never treated as theft:
+  the session is asked for the second factor again and then enrolls a new key. Other
+  signals - a private window, a new device or network, a changed browser
   fingerprint, use from two places at once - only raise a risk score that shortens the
-  session, the remembered-device pass and the step-up window, always within the security
-  profile. They never end a session on their own. Every decision is recorded with its
-  reasons in the audit trail and shown under My account > Security.
+  remembered-device pass and the step-up window, always within the security profile. How
+  long the session itself lasts is set only by what the sign-in showed (a private window,
+  a new or flagged device, a jump between countries) and by the account's, the
+  organization's and the instance's limits, never by a change noticed while it is in use.
+  None of these signals ends a session on its own. A session that reaches its time limit
+  leaves an entry in the owner's activity. Every decision is recorded with its reasons in
+  the audit trail and shown under My account > Security.
 
 ### Purpose of the session risk data
 
@@ -96,6 +101,14 @@ under the operator's legitimate interest, not tracking. What it keeps, and how:
   digested in the browser and stored only as a keyed HMAC-SHA-512, under a key derived
   from the instance's own secret, so the stored value cannot be matched to the device
   outside this instance.
+- To recognize a sign-in as hardware it has already seen from another browser, the parts
+  that stay put across browsers on one machine (graphics chip, installed fonts, screen,
+  processor count, memory class, time zone, system, touch support, camera/microphone
+  count) are digested the same way, hashed again per account, and compared only against
+  the account's own devices - never sent anywhere else. What is kept is the hashed vector,
+  the resulting confidence (0-100) and, above that confidence, which of the account's own
+  devices it matches; never a decision on its own (docs/session-devices.md "Hardware
+  lookalikes").
 - Per account, the devices it has used, identified by the same keyed hash the session
   already records, with when they were first and last seen and whether one was flagged.
 - The ad-blocker check is a local element on the page, shown to the person and never
@@ -110,9 +123,16 @@ under the operator's legitimate interest, not tracking. What it keeps, and how:
   which session, with the address stored hashed. Entries are sealed into a keyed hash
   chain, so an entry edited, removed or inserted after sealing breaks the chain. The
   chain is checked daily and on demand, and the last result is shown with its time.
-- **Export** of the trail as CSV or JSON, narrowed by person, area and time. The JSON
-  opens with the chain head - the value to keep outside Polaris, since removing the
-  newest entries is only caught against a copy of it. Every export is itself recorded.
+  Each entry reads as a sentence in the reader's language; the document behind it is
+  redacted of secrets, keys and host paths and shown, under Technical details, only to
+  an instance administrator - an organization's own history never carries it.
+  Consecutive entries that are the same event collapse into one row with a count and
+  a span on the screen; every one of them is still sealed into the chain and carried
+  in full by an export.
+- **Export** of the trail as CSV or JSON, narrowed by person, area and time, with the
+  sentence alongside each entry's raw fields. The JSON opens with the chain head - the
+  value to keep outside Polaris, since removing the newest entries is only caught
+  against a copy of it. Every export is itself recorded.
 - **Monitoring**: health checks on every service domain, and alarms on health, outages,
   resource spikes, full disks and network traffic (Watch > Alarms).
 

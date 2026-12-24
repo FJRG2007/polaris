@@ -270,7 +270,8 @@ jobs:
           exit 1
 
       - name: Run the scenarios
-        timeout-minutes: 40
+        # About 30 minutes on main before lifecycle.e2e.ts, which adds about 6.
+        timeout-minutes: 55
         run: npx vitest run --config apps/web/test/e2e/chat-e2ee/vitest.config.ts
 
       # The pass, by tree, for the next run of the same content.

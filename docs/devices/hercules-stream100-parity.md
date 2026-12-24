@@ -43,6 +43,7 @@ Status: **have** (before this change), **added** (this change), **not yet**
 | Knob press: mute | have | have |
 | Mute all / selected / push-to-mute / solo / set a preset volume | device actions: mute all, solo, hold to mute, preset volume | have (0.1.28) |
 | Keyboard shortcut, open a web page, run a program | custom actions (hotkey on Windows, URL, file, program, macro, two states) | have |
+| Multi Action: run several actions from one button, with a wait between them | a control's own list of up to 8 actions, each after an optional wait, picked and timed in the editor directly; a custom action for a longer or branching sequence | added |
 | Change page (two pages) | a second page of knobs and buttons, switched by a device action | have (0.1.28) |
 | Media play/pause, next, previous | media keys (Windows through GSMTC, Linux through MPRIS) | have (0.1.28) |
 | OBS / Streamlabs scenes, filters, record, stream, sound | record, live, scene next/previous and source mute through obs-websocket 5 or Streamlabs Desktop | have (0.1.28; filters not yet) |

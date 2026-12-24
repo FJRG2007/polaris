@@ -12,6 +12,7 @@
 import { useEffect } from "react";
 import { ROTOR_INTERVAL_MS } from "@polaris/core";
 import { proveSession } from "@/lib/session-risk/client";
+import { safeToReload } from "@/lib/reload-safety";
 
 /** A tab coming back proves again only if the last proof is older than this. */
 const RETURN_GAP_MS = 60_000;
@@ -28,7 +29,8 @@ export function SessionRiskKeeper() {
                 const result = await proveSession();
                 last = Date.now();
                 if (result.ended && !stopped) window.location.assign("/oauth/login?compromised=1");
-                else if (result.askAgain && !stopped) window.location.reload();
+                // Not from under a call or unsaved work: the next round asks again.
+                else if (result.askAgain && !stopped && safeToReload()) window.location.reload();
             } catch {
                 // A network blip: the next round tries again well inside the proof's life.
             } finally {

@@ -60,7 +60,9 @@ export async function getMetaMap(
 export async function recordItemCreator(
     connectionId: string,
     path: string,
-    creatorId: string | null
+    creatorId: string | null,
+    /** The bytes written, counted against the creator's Drive storage. */
+    size?: bigint | number | null
 ): Promise<void> {
     if (!creatorId || !isUuid(connectionId)) return;
     const connection = await prisma.storageConnection.findUnique({
@@ -77,9 +79,32 @@ export async function recordItemCreator(
     if (!owner) return;
     await prisma.driveItemMeta.upsert({
         where: { connectionId_path: { connectionId, path } },
-        create: { ownerId: owner, connectionId, path, creatorId },
-        update: { creatorId }
+        create: {
+            ownerId: owner,
+            connectionId,
+            path,
+            creatorId,
+            ...(size !== undefined && size !== null ? { size: BigInt(size) } : {})
+        },
+        update: {
+            creatorId,
+            ...(size !== undefined && size !== null ? { size: BigInt(size) } : {})
+        }
     });
+}
+
+/** Which of these items this account is recorded as having put there. */
+export async function itemsCreatedBy(
+    userId: string,
+    connectionId: string,
+    paths: readonly string[]
+): Promise<Set<string>> {
+    if (paths.length === 0 || !isUuid(connectionId)) return new Set();
+    const rows = await prisma.driveItemMeta.findMany({
+        where: { connectionId, path: { in: [...paths] }, creatorId: userId },
+        select: { path: true }
+    });
+    return new Set(rows.map((row) => row.path));
 }
 
 /** Resolve a set of user ids to a display-name map (for showing item owners). */

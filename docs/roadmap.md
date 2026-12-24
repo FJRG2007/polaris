@@ -209,8 +209,9 @@ Source: [docs/deploy-roadmap.md](deploy-roadmap.md)
   certificates, private networking, load balancing and TCP proxies;
   environments and shared variables; logs, metrics, health checks and alarms;
   copies and autoscaling on one server; managed databases with backups,
-  restore and upgrades; remote servers over SSH; notifications, RBAC, usage
-  and cost estimates, an API and a CLI.
+  restore and upgrades; remote servers over SSH with disk health detection and
+  Polaris's own data backed up off a failing local disk by default;
+  notifications, RBAC, usage and cost estimates, an API and a CLI.
 - **Next, in the file's suggested order:** zero-downtime deploys for services
   with a published port; a pre-deploy command, then build cache reuse;
   deploying from a Compose file in the repository; target stage and build

@@ -251,3 +251,24 @@ describe("the open message's own buttons", () => {
         expect(screen.queryByRole("button", { name: "React with an emoji" })).toBeNull();
     });
 });
+
+describe("reply to all", () => {
+    it("is offered on a conversation whose newest message is the reader's own reply to one person", () => {
+        const received = message({ to: [{ name: "Me", address: "me@example.test" }], cc: [] });
+        const mine = message({
+            id: "0190c1d2-0000-7000-8000-0000000000e3",
+            messageId: "mine@example.test",
+            inReplyTo: "original@example.test",
+            folderRole: "sent",
+            from: [{ name: "Me", address: "me@example.test" }],
+            to: [{ name: "Ana", address: "ana@example.test" }],
+            cc: [],
+            sentAt: "2026-01-02T12:00:00.000Z"
+        });
+        draw([received, mine]);
+        // The top of the pane (icon) and the row under the conversation (words).
+        expect(
+            screen.getAllByRole("button", { name: /^Reply to (everybody|all)$/ }).length
+        ).toBeGreaterThanOrEqual(2);
+    });
+});

@@ -11,9 +11,10 @@
  * changed.
  */
 
-import { useDeviceActionOptions } from "./plugin-actions";
+import { useDeviceActionOptions, useStepRules } from "./plugin-actions";
 import { actionPickValue, actionStoreValue, NO_ACTION, PICKABLE_ACTIONS } from "./action-catalog";
 import { useActionCatalog } from "./action-picker";
+import { appendBlock, appendStep, OPEN_STEP_RULES, type StepRules } from "./action-steps";
 import { ActionCategoryMark } from "./action-marks";
 import { Volume2, type LucideIcon } from "lucide-react";
 import { KnobPrograms } from "./knob-programs";
@@ -24,6 +25,7 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { PluginLevels, PluginLive } from "@/lib/device-plugins-client";
 import { useMemo, useState, type DragEvent, type ReactNode } from "react";
 import {
+    actionStepsOf,
     pluginGroupAnchor,
     pluginSettingAnchor,
     pluginText,
@@ -144,20 +146,33 @@ function fits(slot: ReplicaSlot, kind: "choice" | "action", value: string): bool
 
 /**
  * The settings a drop changes, or null when it cannot land there: an action
- * from the list replaces what the control held; a control dropped on another
- * of its kind swaps the two.
+ * from the list is added after what the control already runs (a control runs
+ * a list of actions), or takes the place of all of it in `replace` mode, for
+ * "Nothing", and where `rules` keep it from joining a single action (an action
+ * that lasts while held, an app that keeps one action per control) - a list of
+ * several it cannot join refuses the drop instead; a control dropped on
+ * another of its kind swaps the two.
  */
 export function replicaDrop(
     drag: ReplicaDrag,
     target: ReplicaSlot,
     slots: ReadonlyMap<string, ReplicaSlot>,
-    values: Values
+    values: Values,
+    mode: "append" | "replace" = "append",
+    rules: StepRules = OPEN_STEP_RULES
 ): Values | null {
     if (drag.from === "library") {
         if (!fits(target, drag.kind, drag.value)) return null;
-        return {
-            [target.key]: target.kind === "action" ? actionStoreValue(drag.value) : drag.value
-        };
+        if (target.kind !== "action") return { [target.key]: drag.value };
+        const held = values[target.key] ?? null;
+        if (mode === "append" && drag.value !== NONE && actionStepsOf(held).length > 0) {
+            if (appendBlock(held, rules) === "full") return null;
+            const next = appendStep(held, drag.value, rules);
+            if (next !== null) return { [target.key]: next };
+            // A list the action cannot join is not thrown away by a drop meant to add to it.
+            if (actionStepsOf(held).length > 1) return null;
+        }
+        return { [target.key]: actionStoreValue(drag.value) };
     }
     const source = slots.get(drag.key);
     if (!source || source.key === target.key || source.kind !== target.kind) return null;
@@ -243,6 +258,7 @@ export function DeviceReplica({
         [declared, manifest, page?.slots]
     );
     const extra = useDeviceActionOptions();
+    const rules = useStepRules();
     const catalog = useActionCatalog(extra, null);
     const slots = useMemo(() => {
         const all = new Map<string, ReplicaSlot>();
@@ -280,30 +296,42 @@ export function DeviceReplica({
         ? (slots.get(selected) ?? slots.get(sameControl(selected)) ?? null)
         : null;
     const labelOf = (setting: ReplicaSlot) => pluginText(setting.label, locale);
-    const valueLabel = (setting: ReplicaSlot): string => {
+    /** One action's name, as the pickers list it. */
+    const nameOf = (action: string): string => {
+        const held = actionPickValue(action);
+        return (
+            actionOptions(t, extra, action).find((option) => option.value === held)?.label ?? held
+        );
+    };
+    /** What a part holds, short: an action list as its first action and how many follow; `all` names every one. */
+    const valueLabel = (setting: ReplicaSlot, all = false): string => {
         const value = values[setting.key] ?? null;
         if (setting.kind === "choice") {
             const held = typeof value === "string" ? value : setting.default;
             const option = setting.options.find((item) => item.value === held);
             return option ? pluginText(option.label, locale) : held;
         }
-        const held = actionPickValue(value);
-        return (
-            actionOptions(t, extra, value).find((option) => option.value === held)?.label ?? held
-        );
+        const steps = actionStepsOf(value);
+        if (steps.length === 0) return nameOf(NONE);
+        if (all) return steps.map((step) => nameOf(step.action)).join(", ");
+        const first = nameOf(steps[0]!.action);
+        return steps.length > 1 ? `${first} +${steps.length - 1}` : first;
     };
 
     // What the device's action zone shows under each knob: a lit button's action, by name; nothing for one with none or one nobody knows.
+    // A button that runs several actions shows the first one and how many follow.
     const actionNames = layout.buttons.map((button) => {
-        const held = actionPickValue(
-            Object.hasOwn(values, button.key) ? (values[button.key] ?? null) : button.default
-        );
+        const value = Object.hasOwn(values, button.key)
+            ? (values[button.key] ?? null)
+            : button.default;
+        const steps = actionStepsOf(value);
+        const held = actionPickValue(value);
         if (held === NONE) return "";
-        return (
+        const first =
             actionOptions(t, extra, held).find(
                 (option) => option.value === held && option.label !== say(t, "action.missing")
-            )?.label ?? ""
-        );
+            )?.label ?? "";
+        return first && steps.length > 1 ? `${first} +${steps.length - 1}` : first;
     });
 
     const turnOptions = layout.knobs.find((knob) => knob.turn)?.turn?.options ?? [];
@@ -345,16 +373,42 @@ export function DeviceReplica({
         }))
         .filter((shelf) => shelf.items.length > 0);
 
-    const land = (target: ReplicaSlot, what: ReplicaDrag | null) => {
+    // The last action added after others, so the editor can offer to use it instead of them.
+    const [added, setAdded] = useState<{ key: string; action: string } | null>(null);
+    const [refused, setRefused] = useState<{ key: string; action: string } | null>(null);
+    const land = (
+        target: ReplicaSlot,
+        what: ReplicaDrag | null,
+        mode: "append" | "replace" = "append"
+    ) => {
         if (!what) return false;
-        const patch = replicaDrop(what, target, slots, values);
-        if (!patch) return false;
+        const patch = replicaDrop(what, target, slots, values, mode, rules);
+        if (!patch) {
+            const replaceable =
+                what.from === "library" &&
+                mode === "append" &&
+                replicaDrop(what, target, slots, values, "replace", rules) !== null;
+            if (replaceable) setSelected(target.key);
+            setRefused(replaceable ? { key: target.key, action: what.value } : null);
+            return false;
+        }
         onChange(patch);
+        setRefused(null);
         setSelected(target.key);
+        const before = actionStepsOf(values[target.key] ?? null).length;
+        const appended =
+            what.from === "library" &&
+            target.kind === "action" &&
+            before > 0 &&
+            actionStepsOf(patch[target.key] ?? null).length > before;
+        setAdded(appended ? { key: target.key, action: what.value } : null);
         return true;
     };
     const targetProps = (slot: ReplicaSlot) => {
-        const can = drag !== null && replicaDrop(drag, slot, slots, values) !== null;
+        const can =
+            drag !== null &&
+            (replicaDrop(drag, slot, slots, values, "append", rules) !== null ||
+                replicaDrop(drag, slot, slots, values, "replace", rules) !== null);
         return {
             can,
             onDragOver: (event: DragEvent) => {
@@ -366,7 +420,8 @@ export function DeviceReplica({
             onDragLeave: () => setOver((key) => (key === slot.key ? null : key)),
             onDrop: (event: DragEvent) => {
                 event.preventDefault();
-                land(slot, drag);
+                // Alt takes the place of what the control ran, for somebody who wants that.
+                land(slot, drag, event.altKey ? "replace" : "append");
                 setDrag(null);
                 setOver(null);
             }
@@ -394,7 +449,10 @@ export function DeviceReplica({
         const lit = slot.kind === "action" ? value !== null && value !== NONE : true;
         const holding =
             hold && actionPickValue(values[hold.key] ?? null) !== NONE ? valueLabel(hold) : null;
-        const said = say(t, "replica.holds", { name: labelOf(slot), value: valueLabel(slot) });
+        const said = say(t, "replica.holds", {
+            name: labelOf(slot),
+            value: valueLabel(slot, true)
+        });
         const selectedHere =
             current?.key === slot.key || (hold !== null && current?.key === hold.key);
         return (
@@ -730,6 +788,71 @@ export function DeviceReplica({
                                     part.key === current.key
                                 )
                             )}
+                            {added &&
+                            current.kind === "action" &&
+                            added.key === current.key &&
+                            actionStepsOf(values[current.key] ?? null).at(-1)?.action ===
+                                added.action ? (
+                                <p
+                                    role="status"
+                                    className={cn(
+                                        settingType.small,
+                                        "flex min-w-0 flex-wrap items-center gap-x-2 text-foreground-subtle"
+                                    )}
+                                >
+                                    <span className="min-w-0">
+                                        {say(t, "replica.added", {
+                                            name: nameOf(added.action),
+                                            control: labelOf(current)
+                                        })}
+                                    </span>
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            onChange({
+                                                [current.key]: actionStoreValue(added.action)
+                                            });
+                                            setAdded(null);
+                                        }}
+                                        className="rounded-sm text-foreground underline outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                    >
+                                        {say(t, "replica.replaceInstead")}
+                                    </button>
+                                </p>
+                            ) : null}
+                            {refused && current.kind === "action" && refused.key === current.key ? (
+                                <p
+                                    role="status"
+                                    className={cn(
+                                        settingType.small,
+                                        "flex min-w-0 flex-wrap items-center gap-x-2 text-foreground-subtle"
+                                    )}
+                                >
+                                    <span className="min-w-0">
+                                        {say(t, "replica.refused", {
+                                            name: nameOf(refused.action),
+                                            control: labelOf(current)
+                                        })}
+                                    </span>
+                                    <button
+                                        type="button"
+                                        onClick={() =>
+                                            land(
+                                                current,
+                                                {
+                                                    from: "library",
+                                                    kind: "action",
+                                                    value: refused.action
+                                                },
+                                                "replace"
+                                            )
+                                        }
+                                        className="rounded-sm text-foreground underline outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                    >
+                                        {say(t, "replica.replaceInstead")}
+                                    </button>
+                                </p>
+                            ) : null}
                             {extras.length > 0 ? (
                                 <div className="grid min-w-0 gap-3 sm:grid-cols-2">
                                     {extras.map((setting) => field(setting, control(setting)))}
@@ -810,13 +933,17 @@ export function DeviceReplica({
                                                     draggable
                                                     aria-disabled={!usable}
                                                     title={item.label}
-                                                    onClick={() => {
+                                                    onClick={(event) => {
                                                         if (usable && libraryTarget)
-                                                            land(libraryTarget, {
-                                                                from: "library",
-                                                                kind: shelf.kind,
-                                                                value: item.value
-                                                            });
+                                                            land(
+                                                                libraryTarget,
+                                                                {
+                                                                    from: "library",
+                                                                    kind: shelf.kind,
+                                                                    value: item.value
+                                                                },
+                                                                event.altKey ? "replace" : "append"
+                                                            );
                                                     }}
                                                     onDragStart={startDrag({
                                                         from: "library",

@@ -69,7 +69,7 @@ export async function GET(request: Request): Promise<Response> {
                     stop();
                 }
             };
-            untilShutdown(request.signal).addEventListener("abort", () => {
+            untilShutdown(request.signal, user.sessionId).addEventListener("abort", () => {
                 stop();
                 try {
                     controller.close();

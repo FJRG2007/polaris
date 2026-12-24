@@ -38,7 +38,12 @@ import type { Page } from "@/lib/pagination/cursor";
 import { PasskeysTable } from "./passkeys-table";
 import { PasskeyToggleDialog } from "./passkey-toggle-dialog";
 import { useEffect, useMemo, useState, useTransition, type FormEvent } from "react";
-import { PASSKEY_NAME_MAX, passkeyNameKey, passkeyRelyingPartyId } from "@polaris/core";
+import {
+    PASSKEY_NAME_MAX,
+    passkeyNameKey,
+    passkeyRelyingPartyId,
+    passkeyWorksOn
+} from "@polaris/core";
 import {
     confirmPasswordForPasskeyAction,
     notePasskeyAddedAction,
@@ -47,6 +52,8 @@ import {
 } from "./passkey-actions";
 import { passwordToSend } from "@/lib/password-proof-client";
 import { SlowSubmitLabel } from "@/components/slow-submit-label";
+import { PasskeyElsewhere } from "@/components/passkey-elsewhere";
+import { settlePasskeyHost, type PasskeyHost } from "@/lib/passkey-relying-party";
 import {
     Button,
     Card,
@@ -104,6 +111,8 @@ export function PasskeysCard({
     const [confirm, confirmElement] = useConfirm();
     const gate = useStepUpGate("device-security");
     const [here, setHere] = useState<Here | null>(null);
+    const [place, setPlace] = useState<PasskeyHost | null>(null);
+    const relating = place?.relating ?? false;
     const [name, setName] = useState("");
     const [asking, setAsking] = useState(false);
     useResetOnOpen(asking, () => {
@@ -123,6 +132,9 @@ export function PasskeysCard({
             host: passkeyRelyingPartyId(window.location.hostname),
             secure: window.isSecureContext
         });
+        // Settled before a passkey can be added, so the new one is made under
+        // the main host wherever this browser can use it there.
+        void settlePasskeyHost().then(setPlace);
     }, []);
 
     const localProblem = useMemo(() => nameProblem(t, name), [t, name]);
@@ -135,7 +147,11 @@ export function PasskeysCard({
         supported &&
         summary.total > 0 &&
         summary.hosts !== null &&
-        !summary.hosts.includes(here?.host ?? "");
+        !passkeyWorksOn(
+            { hosts: summary.hosts, relatedHosts: summary.relatedHosts },
+            here?.host ?? null,
+            relating
+        );
 
     /** Register the credential, once the password has been proved. The prompt is
      *  raised by the device; a canceled one is a choice, not a failure. */
@@ -232,6 +248,7 @@ export function PasskeysCard({
                     first={first}
                     lock={lock}
                     keepReason={keepReason}
+                    relating={relating}
                     removing={removing}
                     onToggle={(passkey) => {
                         setError(null);
@@ -255,6 +272,7 @@ export function PasskeysCard({
                         {t("passkeys.noneHere", { host: here?.host ?? "" })}
                     </p>
                 )}
+                <PasskeyElsewhere host={place} />
 
                 <Feedback error={lock?.reason ?? (asking ? null : error)} />
                 {keepReason && summary.total > 0 ? (
@@ -265,6 +283,7 @@ export function PasskeysCard({
                 <PasskeyToggleDialog
                     passkey={toggling}
                     here={here?.host ?? null}
+                    relating={relating}
                     onClose={() => setToggling(null)}
                     onDone={() => {
                         setToggling(null);

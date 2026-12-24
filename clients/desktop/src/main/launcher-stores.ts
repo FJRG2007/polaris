@@ -94,10 +94,10 @@ const label = z.string().trim().min(1).max(300);
 const folder = z.string().min(3).max(1000);
 
 /** A file's contents when it exists and is small enough, else null. */
-async function readBounded(path: string): Promise<string | null> {
+async function readBounded(path: string, maxBytes = MAX_FILE_BYTES): Promise<string | null> {
     try {
         const info = await stat(path);
-        if (!info.isFile() || info.size > MAX_FILE_BYTES) return null;
+        if (!info.isFile() || info.size > maxBytes) return null;
         // Some tools write these files with a byte order mark, which no format here allows for.
         return (await readFile(path, "utf8")).replace(/^﻿/, "");
     } catch {
@@ -498,6 +498,130 @@ export async function epicGames(programData: string, tally: StoreTally = storeTa
         }
     }
     return out;
+}
+
+/** The new Epic Games Launcher's catalog cache can outgrow a manifest's bound. */
+const MAX_CATALOG_BYTES = 32 * 1024 * 1024;
+
+/** One record of `installations.jsonl`, each field read leniently as the old manifests are. */
+const epicInstallationSchema = z.object({
+    installationId: loose(z.string().max(200)),
+    complete: loose(z.boolean()),
+    dir: loose(z.string().max(1000)),
+    platform: loose(z.string().max(50)),
+    namespace: loose(z.string().max(200)),
+    itemId: loose(z.string().max(200)),
+    artifactId: loose(z.string().max(200)),
+    parentInstallationId: loose(z.string().max(200))
+});
+type EpicInstallation = z.infer<typeof epicInstallationSchema>;
+
+/** `cache/prod/catalog-cache.json`: each catalog item's title, by item id. */
+const epicCatalogSchema = z.object({
+    items: z
+        .record(
+            z.string(),
+            z.object({ item: z.object({ title: loose(z.string().max(300)) }).catch({}) }).catch({ item: {} })
+        )
+        .catch({})
+});
+
+/**
+ * The installs the new Epic Games Launcher keeps, by install: `installations.jsonl`
+ * is an append-only log whose first line is a header and whose later lines are
+ * each a whole record, the last one for an install being its state now (as
+ * DLSS Swapper and lbk-launcher read it).
+ */
+export function epicInstallations(text: string): EpicInstallation[] {
+    const byId = new Map<string, EpicInstallation>();
+    for (const line of text.split(/\r?\n/)) {
+        if (!line.trim()) continue;
+        let raw: unknown;
+        try {
+            raw = JSON.parse(line);
+        } catch {
+            continue;
+        }
+        const record = epicInstallationSchema.safeParse(raw);
+        if (!record.success || !record.data.installationId) continue;
+        byId.set(record.data.installationId, record.data);
+    }
+    return [...byId.values()];
+}
+
+/**
+ * The games of the new Epic Games Launcher (`com.epicgames.eglv2`, a preview
+ * since late 2026). It drops the ProgramData manifests the old one kept and
+ * records installs in `%LOCALAPPDATA%\com.epicgames.eglv2\installations.jsonl`
+ * instead, so without this every Epic game fell back to its bare executable -
+ * which Fortnite, among others, refuses to start outside the launcher. The
+ * launch link is the same `com.epicgames.launcher://` one, whose handler the
+ * new launcher takes over; its app name is `namespace:itemId:artifactId`.
+ * Records with a parent are content installed inside another game. Titles
+ * come from the launcher's catalog cache, else the folder's name.
+ */
+export async function epicV2Games(localAppData: string | undefined, tally: StoreTally = storeTally("epic")): Promise<StoreApp[]> {
+    if (!localAppData) return [];
+    const root = join(localAppData, "com.epicgames.eglv2");
+    const file = join(root, "installations.jsonl");
+    const text = await readBounded(file);
+    tally.look(file, text !== null);
+    if (text === null) return [];
+    const catalog = await readBounded(join(root, "cache", "prod", "catalog-cache.json"), MAX_CATALOG_BYTES)
+        .then((raw) => (raw === null ? null : epicCatalogSchema.safeParse(JSON.parse(raw)).data ?? null))
+        .catch(() => null);
+    const out: StoreApp[] = [];
+    const seen = new Set<string>();
+    for (const install of epicInstallations(text)) {
+        if (out.length >= MAX_PER_STORE) {
+            tally.skip("limit");
+            continue;
+        }
+        if (install.parentInstallationId) {
+            tally.skip("addon");
+            continue;
+        }
+        if (install.platform && install.platform !== "Windows") continue;
+        const { namespace, itemId: item, artifactId: app } = install;
+        if (!app || !namespace || !item || !ID.test(app) || !ID.test(namespace) || !ID.test(item)) {
+            tally.skip("badId");
+            continue;
+        }
+        const key = `${namespace}:${item}`.toLowerCase();
+        if (seen.has(key)) continue;
+        const home = folderValue(install.dir);
+        if (!home || !(await exists(home))) {
+            tally.skip("missingFolder");
+            continue;
+        }
+        // Epic marks an install incomplete for the whole of an update as well as
+        // a first install: one whose folder already holds the game is installed.
+        if (install.complete === false && !(await hasFiles(home))) {
+            tally.skip("notInstalled");
+            continue;
+        }
+        seen.add(key);
+        const title = catalog?.items[item]?.item.title;
+        out.push({
+            label: label.safeParse(title).data ?? basename(home),
+            path: `epic:${app}`,
+            launch: { kind: "uri", uri: `com.epicgames.launcher://apps/${namespace}%3A${item}%3A${app}?action=launch&silent=true` },
+            store: `epic:${namespace}:${item}`,
+            ...(install.complete === false ? { updating: true as const } : {}),
+            folder: home
+        });
+    }
+    return out;
+}
+
+/** Both Epic launchers' games, the new one's first; a game both list once. */
+export async function allEpicGames(env: NodeJS.ProcessEnv, tally: StoreTally): Promise<StoreApp[]> {
+    const [v2, v1] = await Promise.all([
+        epicV2Games(env.LOCALAPPDATA, tally).catch(() => [] as StoreApp[]),
+        epicGames(env.ProgramData ?? "C:\\ProgramData", tally)
+    ]);
+    const known = new Set(v2.map((game) => game.store?.toLowerCase()));
+    return [...v2, ...v1.filter((game) => !known.has(game.store?.toLowerCase()))];
 }
 
 // --- Steam -------------------------------------------------------------------
@@ -1022,7 +1146,7 @@ export async function storeAppsReport(env: NodeJS.ProcessEnv = process.env): Pro
     const [packaged, ...games] = await Promise.all([
         packagedApps().catch(() => [] as StoreApp[]),
         counted(tallies.steam, steamGames(env["ProgramFiles(x86)"], tallies.steam)),
-        counted(tallies.epic, epicGames(env.ProgramData ?? "C:\\ProgramData", tallies.epic)),
+        counted(tallies.epic, allEpicGames(env, tallies.epic)),
         counted(tallies.gog, gogGames(tallies.gog)),
         counted(tallies.ubisoft, ubisoftGames(tallies.ubisoft))
     ]);

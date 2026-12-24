@@ -66,6 +66,7 @@ import {
 } from "../pickers";
 import {
     Checkbox,
+    ColorPicker,
     ConfirmDeleteDialog,
     ContextMenu,
     ContextMenuContent,
@@ -214,14 +215,12 @@ function ColumnEditor({
                     </button>
                 ))}
             </div>
-            <div className="flex items-center gap-2">
-                <input
-                    type="color"
-                    value={draft.color}
-                    aria-label={t("board.columnColor")}
-                    onChange={(event) => setDraft({ ...draft, color: event.target.value })}
-                    className="size-8 cursor-pointer rounded border border-border bg-transparent"
-                />
+            <ColorPicker
+                value={draft.color}
+                label={t("board.columnColor")}
+                onChange={(color) => setDraft({ ...draft, color })}
+            />
+            <div className="flex flex-wrap items-center gap-2">
                 <button
                     type="button"
                     // The column as it already is: nothing to save.

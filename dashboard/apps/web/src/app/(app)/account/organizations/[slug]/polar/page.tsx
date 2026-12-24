@@ -5,8 +5,10 @@
  * the rail entry is drawn from and every write behind this screen makes;
  * anybody else is answered as though the screen did not exist, as every other
  * organization screen answers. Each control a later Polar change adds at
- * organization scope lands here; today it says what has been made for the
- * organization. The heading paints at once and the counts are read after it.
+ * organization scope lands here: what has been made for the organization, and
+ * the provider keys it owns - tried for its members after their own and before
+ * the deployment's, each one available to everyone or to chosen teams and
+ * roles. The heading paints at once and every region is read after it.
  */
 
 import { Suspense } from "react";
@@ -14,6 +16,10 @@ import { getTranslations } from "@/lib/i18n/request";
 import { Skeleton, cn, settingType } from "@polaris/ui";
 import { requireOrgPage } from "@/lib/orgs/page-access";
 import { orgGatewayCounts } from "@/lib/polar/gateway/profiles";
+import { Messages } from "@/components/i18n/messages";
+import { CardSkeleton } from "@/app/(app)/admin/region-skeletons";
+import { AiProvidersPanel } from "@/components/model-keys/ai-providers-panel";
+import * as actions from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -47,7 +53,60 @@ export default async function OrganizationPolarPage({
                     <Counts orgId={org.id} />
                 </Suspense>
             </section>
+            <Messages namespaces={["polar"]}>
+                <Suspense
+                    fallback={
+                        <>
+                            <CardSkeleton lines={3} />
+                            <CardSkeleton lines={4} />
+                        </>
+                    }
+                >
+                    <OrgProviders orgId={org.id} orgName={org.name} />
+                </Suspense>
+            </Messages>
         </div>
+    );
+}
+
+/** The organization's own provider keys: the same panel an account and the
+ *  deployment get, with every write bound to this organization. */
+async function OrgProviders({ orgId, orgName }: { orgId: string; orgName: string }) {
+    const t = await getTranslations("accountOrgs");
+    const bind = <A extends unknown[], R>(action: (orgId: unknown, ...rest: A) => Promise<R>) =>
+        action.bind(null, orgId) as (...rest: A) => Promise<R>;
+    return (
+        <AiProvidersPanel
+            owner={{ kind: "org", orgId }}
+            actions={{
+                keys: {
+                    add: bind(actions.addOrgModelKeyAction),
+                    update: bind(actions.updateOrgModelKeyAction),
+                    remove: bind(actions.deleteOrgModelKeyAction),
+                    removeMany: bind(actions.deleteOrgModelKeysAction),
+                    reorder: bind(actions.reorderOrgModelKeysAction),
+                    toggle: bind(actions.toggleOrgModelKeyAction),
+                    toggleMany: bind(actions.toggleOrgModelKeysAction),
+                    limit: bind(actions.limitOrgModelKeyAction),
+                    revive: bind(actions.reviveOrgModelKeyAction),
+                    audience: bind(actions.audienceOrgModelKeyAction)
+                },
+                tools: {
+                    preview: bind(actions.previewOrgKeyImportAction),
+                    importKeys: bind(actions.importOrgKeysAction),
+                    exportKeys: bind(actions.exportOrgKeysAction),
+                    strategy: bind(actions.setOrgKeyStrategyAction)
+                }
+            }}
+            copy={{
+                title: t("polar.providers.title", { org: orgName }),
+                hint: t("polar.providers.hint"),
+                empty: t("polar.providers.empty"),
+                adding: t("polar.providers.adding", { org: orgName })
+            }}
+            table={bind(actions.orgProvidersPageAction)}
+            audienceSearch={bind(actions.searchOrgKeyAudienceAction)}
+        />
     );
 }
 

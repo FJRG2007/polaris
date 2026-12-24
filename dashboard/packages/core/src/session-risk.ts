@@ -15,9 +15,11 @@
  * - Soft signals only raise a score. A private window, a new network, a drifted
  *   fingerprint, two places at once: each has an innocent reading, so none of
  *   them ends a session, and no sum of them does either. The score shortens
- *   what a session is allowed (its length, how long a step-up lasts, how long a
- *   remembered device is honored), and always inside the security profile's
- *   ceilings - never looser than the profile.
+ *   how long a step-up lasts and how long a remembered device is honored. The
+ *   session's own length answers only to what the sign-in showed
+ *   (`lifetimeRiskLevel`), never to what is noticed while it is in use. All of
+ *   it stays inside the security profile's ceilings - never looser than the
+ *   profile.
  *
  * Every decision carries the codes that produced it, so a screen can say why.
  */
@@ -98,6 +100,41 @@ export function scoreRisk(reasons: readonly SessionRiskReason[]): {
     return { score, level: riskLevel(score) };
 }
 
+/**
+ * The signals a sign-in itself is judged on. Every other one is noticed while
+ * the session is in use - a new address, a browser update, two tabs racing a
+ * cookie - and each stays on the session once seen.
+ */
+const SIGN_IN_SIGNALS: ReadonlySet<SessionRiskSignal> = new Set([
+    "private-mode",
+    "new-device",
+    "flagged-device",
+    "geo-jump"
+]);
+
+/**
+ * The level that may set how long a session lasts. Only what was known at the
+ * sign-in counts: everyday changes add up over a session's life, and letting
+ * them cut its length signs out somebody who is using it. They still raise the
+ * session's own level, which asks for the second step sooner.
+ */
+export function lifetimeRiskLevel(reasons: readonly SessionRiskReason[]): SessionRiskLevel {
+    return scoreRisk(reasons.filter((reason) => SIGN_IN_SIGNALS.has(reason.code))).level;
+}
+
+/**
+ * Whether a stored ceiling was set by a level that no longer counts towards a
+ * session's length (`lifetimeRiskLevel`), so it has to be worked out again.
+ */
+export function ceilingFromUseSignals(
+    binding: string | undefined,
+    reasons: readonly SessionRiskReason[]
+): boolean {
+    const level = lifetimeRiskLevel(reasons);
+    if (binding === "high-risk") return level !== "high";
+    return binding === "elevated-risk" && level === "low";
+}
+
 export interface SessionRiskDecision {
     readonly revoke: boolean;
     readonly breach: SessionRiskBreach | null;
@@ -156,6 +193,14 @@ export type RotorVerdict =
     | "advance"
     /** The session has a rotor and the request carried none. Soft. */
     | "missing"
+    /**
+     * The generation just before the newest, after its grace. On a phone this
+     * is a request that left before the rotation and stalled while the device
+     * moved between networks, retried later with the headers it was built
+     * with. It is refused, never served, but it does not end the session: a
+     * copy holding it gets nothing, and the browser holding the newest goes on.
+     */
+    | "stale"
     /** An older generation after a newer one was used: two copies. Hard. */
     | "reuse";
 
@@ -178,8 +223,8 @@ export function rotorVerdict(state: RotorState, presented: number | null, now: D
     // from the rotation or from a loss, whichever came last: a tab's request in
     // flight across either is the owner's, never a copy.
     const since = Math.max(state.seenAt?.getTime() ?? 0, state.lostAt?.getTime() ?? 0);
-    if (presented === state.seen - 1 && since > 0 && now.getTime() - since <= ROTOR_GRACE_MS)
-        return "ok";
+    if (presented === state.seen - 1)
+        return since > 0 && now.getTime() - since <= ROTOR_GRACE_MS ? "ok" : "stale";
     return "reuse";
 }
 

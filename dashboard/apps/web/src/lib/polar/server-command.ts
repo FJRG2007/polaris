@@ -59,6 +59,19 @@ export const serverCommandInput = z.object({
         .refine((value) => !CONTROL.test(value), "control")
         .optional(),
     timeoutSeconds: z.number().int().min(1).max(TIMEOUT_MAX_S).optional(),
+    /** What the command does, in a few words, for the step's row. Only a
+     *  label: a long or odd one is cut to its first line, never refused. */
+    description: z
+        .string()
+        .transform((value) => {
+            const line = value
+                .split(/\r?\n/)[0]!
+                .replace(new RegExp(CONTROL.source, "g"), "")
+                .trim();
+            return line ? line.slice(0, 200) : undefined;
+        })
+        .optional()
+        .catch(undefined),
     /** Root only where the terminal Polar was asked from is a root shell. */
     account: z.enum(["login", "root"]).optional()
 });
@@ -83,6 +96,18 @@ export const serverCommandOutput = z.object({
     text: z.string().optional()
 });
 export type ServerCommandOutput = z.infer<typeof serverCommandOutput>;
+
+/** Whether a call's output says it did not run or did not finish: refused,
+ *  unreachable, cut off, or exited non-zero. Pure. */
+export function commandFailed(output: unknown): boolean {
+    const read = serverCommandOutput.safeParse(output);
+    if (!read.success) return false;
+    return (
+        !read.data.ok ||
+        read.data.timedOut === true ||
+        (typeof read.data.exitCode === "number" && read.data.exitCode !== 0)
+    );
+}
 
 /** Which server and account a call is for, with the chat's binding filled in. */
 export function resolveCall(
@@ -298,18 +323,28 @@ export function serverCommandApproved(
 ): boolean {
     if (cardApproved(toolCallId, messages)) return true;
     const call = resolveCall(input, binding);
-    return call !== null && serversAlwaysIn(messages, binding).has(scopeKey(call.serverId, call.root));
+    return (
+        call !== null && serversAlwaysIn(messages, binding).has(scopeKey(call.serverId, call.root))
+    );
 }
 
 /** A call as the chat's card shows it; null for any other tool. */
 export function serverCommandOf(
     name: string,
     input: unknown
-): { command: string; cwd: string | null; serverId: string | null; root: boolean } | null {
+): {
+    command: string;
+    description: string | null;
+    cwd: string | null;
+    serverId: string | null;
+    root: boolean;
+} | null {
     if (name !== SERVER_COMMAND_TOOL) return null;
     const record = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
+    const description = typeof record.description === "string" ? record.description.trim() : "";
     return {
         command: typeof record.command === "string" ? record.command : "",
+        description: description || null,
         cwd: typeof record.cwd === "string" ? record.cwd : null,
         serverId: typeof record.serverId === "string" ? record.serverId : null,
         root: record.account === "root"

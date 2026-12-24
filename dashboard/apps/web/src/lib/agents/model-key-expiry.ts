@@ -21,6 +21,7 @@ import { prisma, VISIBLE_USER } from "@polaris/db";
 import { notify } from "@/lib/notifications/dispatch";
 import { wordsFor } from "@/lib/notifications/notice-words";
 import { modelProviderName } from "@/lib/agents/model-key-providers";
+import { orgKeyRecipients } from "@/lib/polar/acting-org";
 
 /** How long before the date the first warning goes out. A week is enough to
  *  create a replacement key at the provider without being so early that it is
@@ -55,8 +56,9 @@ const BATCH = 500;
 /** Who hears about one key: its owner, or every administrator when it is the
  *  deployment's. Read per row rather than once, because a sweep that matches
  *  nothing should not have gone looking for administrators at all. */
-async function recipients(userId: string | null): Promise<string[]> {
+async function recipients(userId: string | null, orgId: string | null): Promise<string[]> {
     if (userId) return [userId];
+    if (orgId) return orgKeyRecipients(orgId).catch(() => []);
     try {
         const admins = await prisma.user.findMany({
             where: { isAdmin: true, ...VISIBLE_USER },
@@ -80,7 +82,16 @@ export async function sweepExpiringModelKeys(now = new Date()): Promise<void> {
     const horizon = new Date(now.getTime() + EXPIRY_WARNING_DAYS * DAY_MS);
     const rows = await prisma.userModelKey.findMany({
         where: { expiresAt: { not: null, lte: horizon } },
-        select: { id: true, userId: true, name: true, provider: true, expiresAt: true, expiryNotice: true },
+        select: {
+            id: true,
+            userId: true,
+            orgId: true,
+            org: { select: { slug: true } },
+            name: true,
+            provider: true,
+            expiresAt: true,
+            expiryNotice: true
+        },
         orderBy: { expiresAt: "asc" },
         take: BATCH
     });
@@ -92,27 +103,42 @@ export async function sweepExpiringModelKeys(now = new Date()): Promise<void> {
         const provider = modelProviderName(row.provider);
         const expiring = phase === "soon" && row.expiresAt;
         const mine = row.userId !== null;
-        const href = mine ? "/polar/settings/providers" : "/admin/apps/polar/settings/providers";
+        const org = !mine && row.orgId ? (row.org?.slug ?? null) : null;
+        const href = mine
+            ? "/polar/settings/providers"
+            : org
+              ? `/account/organizations/${org}/polar`
+              : "/admin/apps/polar/settings/providers";
         // Nobody to tell is not the same as nothing to say: the row is left
         // alone so the next pass tries again, rather than recorded as announced
         // to an empty room.
-        const told = await recipients(row.userId);
+        const told = await recipients(row.userId, row.orgId);
         if (told.length === 0) continue;
 
         await Promise.all(
             told.map(async (userId) => {
                 const t = await wordsFor(userId, "notices");
-                const words = { provider, name: row.name, whose: mine ? "mine" : "deployment" };
+                const words = {
+                    provider,
+                    name: row.name,
+                    whose: mine ? "mine" : row.orgId ? "org" : "deployment"
+                };
                 return notify({
                     userId,
                     event: expiring ? "account.aiKey.expiring" : "account.aiKey.expired",
-                    title: expiring ? t("modelKeys.expiringTitle", words) : t("modelKeys.expiredTitle", words),
+                    title: expiring
+                        ? t("modelKeys.expiringTitle", words)
+                        : t("modelKeys.expiredTitle", words),
                     body: expiring
-                        ? t("modelKeys.expiringBody", { count: daysLeft(row.expiresAt as Date, now) })
+                        ? t("modelKeys.expiringBody", {
+                              count: daysLeft(row.expiresAt as Date, now)
+                          })
                         : mine
                           ? t("modelKeys.expiredMine")
-                          : t("modelKeys.expiredDeployment"),
-                    audience: mine ? undefined : "admins",
+                          : row.orgId
+                            ? t("modelKeys.expiredOrg")
+                            : t("modelKeys.expiredDeployment"),
+                    audience: mine || row.orgId ? undefined : "admins",
                     href
                 });
             })

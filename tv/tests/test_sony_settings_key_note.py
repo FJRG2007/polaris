@@ -7,14 +7,14 @@ the press arrives and nothing opens - `WindowManager` logs
 its activity is started by hand. An owner who reads the keycode bullet above this one goes looking for
 a scancode to add, so the page carries both halves of the answer: everything the launcher's own settings
 keys do ends in `Settings.ACTION_SETTINGS`, with `settings_fallback_components` consulted only when that
-action resolves to nothing - while an `app_keys` `scan:` entry is answered before that branch and opens
-the activity it names.
+action resolves to nothing - while an `app_keys` entry with a tap target, by scancode or
+by keycode, is answered before that branch and opens the activity it names.
 
 Documentation only. These tests pin the words a reader acts on, and the four things in the launcher
 that make the answer true, so the page cannot claim it after the code changes:
 `HomeKeyService` taking `KEYCODE_SETTINGS`, the two targets its settings branch opens,
 `SystemSettings` preferring the standard action over the vendor list, and the order in which
-`onKeyEvent()` asks the app-scancode map, the settings branch and the app-keycode map.
+`onKeyEvent()` asks the app-scancode map, the app-keycode map and the settings branch.
 """
 import re
 from pathlib import Path
@@ -100,16 +100,21 @@ class SonySettingsKeyNoteTest(unittest.TestCase):
         for key in ("settings_key_keycodes", "settings_key_scancodes"):
             self.assertIn(key, self.note)
 
-    def test_a_scancode_app_key_is_answered_before_the_settings_branch(self):
-        # Why the quoted entry works: onKeyEvent() asks RemoteKeys for the app-scancode map first, then
-        # takes KEYCODE_SETTINGS itself, and only after that asks the app-keycode map - so a scan: entry
-        # is the one setting that reaches the activity it names, and "176=..." is not.
+    def test_bullet_names_the_keycode_entry_and_what_overrides_it(self):
+        self.assertIn('"176:com.sony.dtv.smartui/.settings.SmartSettingsActivity"', self.note)
+        self.assertIn("`settings_key_scancodes`, which wins over a keycode entry", self.note)
+
+    def test_an_app_key_is_answered_before_the_settings_branch(self):
+        # Why the quoted entries work: onKeyEvent() asks RemoteKeys for the app-scancode map first, then
+        # for the app-keycode map, and only then opens Settings. A keycode entry needs a tap target, and
+        # gives way to a button named in settings_key_scancodes.
         on_key = self.home_keys.index("protected boolean onKeyEvent(KeyEvent event)")
         scancodes = self.home_keys.index("inFront(appScancodes, frontAppScancodes", on_key)
-        settings = self.home_keys.index("if (isSettingsKey(event)) {", on_key)
-        keycodes = self.home_keys.index("inFront(appKeys, frontAppKeys", on_key)
-        self.assertLess(scancodes, settings)
-        self.assertLess(settings, keycodes)
+        self.assertIn("String tap = inFront(appKeys, frontAppKeys, event.getKeyCode());", self.home_keys)
+        keycodes = self.home_keys.index("(!settingsKey || (tap != null && !isSettingsScancode(event)))", on_key)
+        settings = self.home_keys.index("if (settingsKey) {", on_key)
+        self.assertLess(scancodes, keycodes)
+        self.assertLess(keycodes, settings)
 
     def test_the_quoted_entry_is_one_remote_keys_reads_and_opens(self):
         # Both halves of "scan:<scancode>:package/.Activity", in RemoteKeys: parseAppScancodes() reads
@@ -137,13 +142,13 @@ class SonySettingsKeyNoteTest(unittest.TestCase):
                           and not (TROUBLE.parent / target.split("#", 1)[0]).exists()], [],
                          "the bullet must not link a page that does not exist")
 
-    def test_helper_still_takes_keycode_settings_before_any_app(self):
+    def test_helper_still_takes_keycode_settings_by_itself(self):
         # The note's first claim, in the launcher: isSettingsKey() answers KEYCODE_SETTINGS itself,
-        # whatever settings_key_keycodes adds.
+        # whatever settings_key_keycodes adds, and onKeyEvent() asks it.
         self.assertIn("if (event.getKeyCode() == KeyEvent.KEYCODE_SETTINGS) return true;", self.home_keys)
         is_settings = self.home_keys.index("private boolean isSettingsKey(KeyEvent event)")
         on_key = self.home_keys.index("protected boolean onKeyEvent(KeyEvent event)")
-        self.assertLess(is_settings, self.home_keys.index("if (isSettingsKey(event)) {", on_key))
+        self.assertLess(is_settings, self.home_keys.index("boolean settingsKey = isSettingsKey(event);", on_key))
 
     def test_the_settings_branch_opens_the_settings_action_or_the_panel(self):
         # What the press can become: Settings.ACTION_SETTINGS through SystemSettings, or the launcher's

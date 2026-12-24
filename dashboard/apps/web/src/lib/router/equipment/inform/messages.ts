@@ -43,9 +43,59 @@ const count = z
 const vapSchema = z
     .object({
         essid: deviceText(32),
+        radio: deviceText(8),
         sta_table: z.array(z.unknown()).max(4096).catch([])
     })
-    .catch({ essid: "", sta_table: [] });
+    .catch({ essid: "", radio: "", sta_table: [] });
+
+/** One client on a Wi-Fi network, as the access point reports it; only what is read here. */
+const stationSchema = z.object({
+    mac: z
+        .string()
+        .transform((value) => value.trim().toLowerCase())
+        .refine((value) => MAC.test(value)),
+    hostname: deviceText(64),
+    ip: z
+        .unknown()
+        .transform((value) => (typeof value === "string" && IPV4.test(value) ? value : null))
+        .catch(null),
+    signal: z
+        .unknown()
+        .transform((value) =>
+            typeof value === "number" && Number.isFinite(value) && value < 0 && value >= -127
+                ? Math.round(value)
+                : null
+        )
+        .catch(null),
+    tx_bytes: count,
+    rx_bytes: count
+});
+
+export type BandName = "2.4" | "5" | "6";
+
+/** A radio's name in a controller's words (`ng`, `na`, `6e`) as the band it sends on. */
+export function bandOf(radio: string): BandName | null {
+    if (radio === "ng") return "2.4";
+    if (radio === "na") return "5";
+    if (radio === "6e") return "6";
+    return null;
+}
+
+/** A client of one access point, from its latest inform. */
+export interface Station {
+    readonly mac: string;
+    readonly name: string;
+    readonly ip: string | null;
+    readonly ssid: string;
+    readonly band: BandName | null;
+    /** dBm, negative; null when the access point did not say. */
+    readonly signal: number | null;
+    /** Everything the client sent and received on this access point, null when not reported. */
+    readonly bytes: number | null;
+}
+
+/** Most clients one access point reports: past it the rest are dropped. */
+export const MAX_STATIONS = 1024;
 
 export const informSchema = z.object({
     mac: z
@@ -77,6 +127,7 @@ export interface DeviceReading {
     readonly uptime: number | null;
     readonly clients: number;
     readonly ssids: readonly string[];
+    readonly stations: readonly Station[];
     /** Milliseconds since the epoch. */
     readonly seenAt: number;
 }
@@ -85,6 +136,25 @@ export function readingOf(inform: Inform, seenAt: number): DeviceReading {
     const ssids = [
         ...new Set(inform.vap_table.map((vap) => vap.essid).filter((one) => one !== ""))
     ];
+    const stations = inform.vap_table.flatMap((vap) =>
+        vap.sta_table.flatMap((raw) => {
+            const one = stationSchema.safeParse(raw);
+            if (!one.success) return [];
+            const sent = one.data.tx_bytes;
+            const received = one.data.rx_bytes;
+            return [
+                {
+                    mac: one.data.mac,
+                    name: one.data.hostname,
+                    ip: one.data.ip,
+                    ssid: vap.essid,
+                    band: bandOf(vap.radio),
+                    signal: one.data.signal,
+                    bytes: sent === null && received === null ? null : (sent ?? 0) + (received ?? 0)
+                }
+            ];
+        })
+    );
     return {
         mac: inform.mac,
         model: inform.model_display || inform.model,
@@ -94,6 +164,7 @@ export function readingOf(inform: Inform, seenAt: number): DeviceReading {
         uptime: inform.uptime,
         clients: inform.vap_table.reduce((sum, vap) => sum + vap.sta_table.length, 0),
         ssids,
+        stations: stations.slice(0, MAX_STATIONS),
         seenAt
     };
 }

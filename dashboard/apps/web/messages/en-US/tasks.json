@@ -795,7 +795,7 @@
             "openOf": "{open} open of {total}"
         },
         "statuses": {
-            "hint": "Every list in this space shares these. The kind decides what Polaris counts as finished, whatever the status is called, and the order here is the order of the columns on a board. Move one with the arrows, or drag its column on a board.",
+            "hint": "Every list in this space shares these. The kind decides what Polaris counts as finished, whatever the status is called, and the order here is the order of the columns on a board. Drag one to move it, or drag its column on a board.",
             "edit": "Edit status",
             "remove": "Remove status",
             "deleteTitle": "Delete status",
@@ -804,13 +804,16 @@
             "moveTasksTo": "Move its tasks to",
             "replacement": "Replacement status",
             "color": "Status color",
-            "kind": "Status kind"
+            "kind": "Status kind",
+            "search": "Search statuses",
+            "noMatch": "No status matches \"{query}\".",
+            "empty": "No statuses yet.",
+            "addTitle": "New status",
+            "drag": "Drag to reorder, or use the arrow keys",
+            "dragNamed": "Move {name}: drag, or use the arrow keys",
+            "dragWhileSearching": "Clear the search to reorder"
         },
         "saving": "Saving...",
-        "moveUpNamed": "Move {name} up",
-        "moveUp": "Move up",
-        "moveDownNamed": "Move {name} down",
-        "moveDown": "Move down",
         "editNamed": "Edit {name}",
         "fields": {
             "hint": "Extra columns on every task in this space. They show in the table view and on the task panel.",

@@ -63,10 +63,22 @@ export async function handleDriveE2ee(request: Request): Promise<Response> {
     const parsed = driveE2eeBody.safeParse(await readBody(request));
     if (!parsed.success) return json({ error: "invalid" }, 400);
     const body = parsed.data;
-    const reads = body.op === "state" || body.op === "grants" || body.op === "nodes" || body.op === "node";
+    const reads =
+        body.op === "state" ||
+        body.op === "grants" ||
+        body.op === "nodes" ||
+        body.op === "node" ||
+        body.op === "thumbnails";
     if (!reads && user.viewingAs) return json({ error: "refused" }, 403);
-    const treeOp = body.op === "nodes" || body.op === "node" || body.op.endsWith("-node") || body.op.startsWith("create-f");
-    if (treeOp && !(await sessionCan(user, reads ? "drive.read" : "drive.write"))) return json({ error: "refused" }, 403);
+    const treeOp =
+        body.op === "nodes" ||
+        body.op === "node" ||
+        body.op.endsWith("-node") ||
+        body.op.startsWith("create-f") ||
+        body.op === "set-thumbnail" ||
+        body.op === "thumbnails";
+    if (treeOp && !(await sessionCan(user, reads ? "drive.read" : "drive.write")))
+        return json({ error: "refused" }, 403);
     try {
         switch (body.op) {
             case "state": {
@@ -86,7 +98,9 @@ export async function handleDriveE2ee(request: Request): Promise<Response> {
                         hpkePublicKey: text(state.key.hpkePublicKey),
                         envelope: text(state.key.envelope),
                         rootEnvelope: text(state.key.rootEnvelope),
-                        rootSignature: state.key.rootSignature ? text(state.key.rootSignature) : null
+                        rootSignature: state.key.rootSignature
+                            ? text(state.key.rootSignature)
+                            : null
                     }
                 });
             }
@@ -100,15 +114,28 @@ export async function handleDriveE2ee(request: Request): Promise<Response> {
                     rootEnvelope: bytes(body.rootEnvelope),
                     ...(body.rootSignature ? { rootSignature: bytes(body.rootSignature) } : {})
                 });
-                return result === "created" ? json({ created: true }) : json({ error: result }, 409);
+                return result === "created"
+                    ? json({ created: true })
+                    : json({ error: result }, 409);
             }
             case "sign-root": {
-                const result = await service.signRoot(user.id, body.dkVersion, bytes(body.rootSignature));
+                const result = await service.signRoot(
+                    user.id,
+                    body.dkVersion,
+                    bytes(body.rootSignature)
+                );
                 return result === "signed" ? json({ signed: true }) : json({ error: result }, 409);
             }
             case "replace-root": {
-                const result = await service.replaceRoot(user.id, body.dkVersion, bytes(body.rootEnvelope), bytes(body.rootSignature));
-                return result === "replaced" ? json({ replaced: true }) : json({ error: result }, 409);
+                const result = await service.replaceRoot(
+                    user.id,
+                    body.dkVersion,
+                    bytes(body.rootEnvelope),
+                    bytes(body.rootSignature)
+                );
+                return result === "replaced"
+                    ? json({ replaced: true })
+                    : json({ error: result }, 409);
             }
             case "turn-on": {
                 const refusal = await service.turnOn(user.id);
@@ -116,10 +143,14 @@ export async function handleDriveE2ee(request: Request): Promise<Response> {
             }
             case "turn-off": {
                 const result = await service.turnOff(user.id);
-                return "refusal" in result ? json({ error: result.refusal }, 409) : json({ state: result.state });
+                return "refusal" in result
+                    ? json({ error: result.refusal }, 409)
+                    : json({ state: result.state });
             }
             case "set-padding":
-                return (await service.setPadding(user.id, body.padding)) ? json({ padding: body.padding }) : json({ error: "no-drive-key" }, 409);
+                return (await service.setPadding(user.id, body.padding))
+                    ? json({ padding: body.padding })
+                    : json({ error: "no-drive-key" }, 409);
             case "grants": {
                 const grants = await service.pendingGrants(user.id);
                 return json({
@@ -137,7 +168,11 @@ export async function handleDriveE2ee(request: Request): Promise<Response> {
                 });
             }
             case "approve-grant": {
-                const refusal = await service.approveGrant({ userId: user.id, deviceId: user.sessionId }, body.grantId, bytes(body.sealedKey));
+                const refusal = await service.approveGrant(
+                    { userId: user.id, deviceId: user.sessionId },
+                    body.grantId,
+                    bytes(body.sealedKey)
+                );
                 if (refusal === "not-found") return json(NOT_FOUND, 404);
                 return refusal ? json({ error: refusal }, 409) : json({ approved: true });
             }
@@ -165,8 +200,15 @@ export async function handleDriveE2ee(request: Request): Promise<Response> {
                 const result =
                     body.op === "create-folder"
                         ? await nodes.createFolder(user.id, input)
-                        : await nodes.createFile(user.id, { ...input, versionId: body.versionId, blobId: body.blobId, sealedSize: body.sealedSize });
-                return result === "created" || result === "exists" ? json({ id: body.id }) : json({ error: result }, 409);
+                        : await nodes.createFile(user.id, {
+                              ...input,
+                              versionId: body.versionId,
+                              blobId: body.blobId,
+                              sealedSize: body.sealedSize
+                          });
+                return result === "created" || result === "exists"
+                    ? json({ id: body.id })
+                    : json({ error: result }, 409);
             }
             case "update-node": {
                 const refusal = await nodes.writeRefusal(user.id, false);
@@ -189,12 +231,40 @@ export async function handleDriveE2ee(request: Request): Promise<Response> {
                 const result = await nodes.deleteNode(user.id, body.id);
                 if (result === "not-found") return json(NOT_FOUND, 404);
                 // The one destructive step here, recorded by id: the name is sealed.
-                if (result === "deleted") await recordAudit({ actorId: user.id, action: "drive.e2ee.delete", targetType: "drive-e2ee-node", targetId: body.id, metadata: {} });
-                return result === "deleted" ? json({ deleted: true }) : json({ error: result }, 409);
+                if (result === "deleted")
+                    await recordAudit({
+                        actorId: user.id,
+                        action: "drive.e2ee.delete",
+                        targetType: "drive-e2ee-node",
+                        targetId: body.id,
+                        metadata: {}
+                    });
+                return result === "deleted"
+                    ? json({ deleted: true })
+                    : json({ error: result }, 409);
+            }
+            case "set-thumbnail": {
+                const refusal = await nodes.writeRefusal(user.id, false);
+                if (refusal) return json({ error: refusal }, 409);
+                return (await nodes.setThumbnail(user.id, body.id, bytes(body.thumbnail)))
+                    ? json({ id: body.id })
+                    : json(NOT_FOUND, 404);
+            }
+            case "thumbnails": {
+                const found = await nodes.thumbnails(user.id, body.ids);
+                return json({
+                    thumbnails: Object.fromEntries(
+                        [...found].map(([id, sealed]) => [id, text(sealed)])
+                    )
+                });
             }
             case "refuse-grant":
             case "revoke-grant": {
-                const ended = await service.endGrant(user.id, body.grantId, body.op === "refuse-grant" ? "refused" : "revoked");
+                const ended = await service.endGrant(
+                    user.id,
+                    body.grantId,
+                    body.op === "refuse-grant" ? "refused" : "revoked"
+                );
                 return ended ? json({ ended: true }) : json(NOT_FOUND, 404);
             }
         }

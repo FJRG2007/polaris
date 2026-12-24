@@ -44,6 +44,20 @@ export function allChosen<T>(order: readonly T[], chosen: readonly T[]): T[] {
 }
 
 /**
+ * Whether a key belongs to something other than the list: a text field, or a
+ * dialog or menu the list opened, whose keys bubble to it through React.
+ */
+export function isForeignKey(event: KeyboardEvent): boolean {
+    const target = event.target as Element;
+    return (
+        !event.currentTarget.contains(target) ||
+        target.closest(
+            "input:not([type=checkbox], [type=radio]), textarea, [contenteditable=true]"
+        ) !== null
+    );
+}
+
+/**
  * `press` for each item's click (it reads Shift from the event), and `onKeyDown`
  * for the element around the list, which is where Ctrl+A is heard.
  */
@@ -64,6 +78,7 @@ export function useRangeSelection<T>(
 
     const onKeyDown = useCallback(
         (event: KeyboardEvent) => {
+            if (isForeignKey(event)) return;
             if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "a") {
                 event.preventDefault();
                 onChange(allChosen(order, chosen));

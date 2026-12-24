@@ -13,6 +13,8 @@ export {
     SESSION_UPDATE_AGE,
     TRUST_DEVICE_COOKIE_NAMES,
     type Auth,
+    type PasskeyHere,
+    type RelatedOrigins,
     type RequestAuth
 } from "./auth.js";
 export { seedDefaultRoles, getUserPermissions, userHasPermission, assignRole } from "./roles.js";
@@ -211,7 +213,7 @@ export {
     type UserPhoneView
 } from "./phone.js";
 export { issueStepUpCode, verifyStepUpCode, discardStepUpCode } from "./step-up.js";
-export { verifyTotpForUser } from "./totp.js";
+export { spendRecoveryCodeForUser, verifyTotpForUser } from "./totp.js";
 export {
     listAccessGroups,
     createAccessGroup,

@@ -21,6 +21,7 @@
  * only unbound (BUG-0387).
  */
 
+import { RECOGNITION_PARTS } from "@/lib/device-sessions/device-recognition";
 import { z } from "zod";
 import { prisma } from "@polaris/db";
 import { cookies } from "next/headers";
@@ -151,7 +152,16 @@ const reportSchema = z.object({
             FINGERPRINT_PARTS.map((part) => [part, z.string().trim().max(512).optional()])
         ) as Record<(typeof FINGERPRINT_PARTS)[number], z.ZodOptional<z.ZodString>>
     ),
-    extension: z.string().max(200).nullable()
+    extension: z.string().max(200).nullable(),
+    /** The hardware parts for recognizing this device from another browser,
+     *  each a digest. Optional: a tab on an older build sends none. */
+    recognition: z
+        .object(
+            Object.fromEntries(
+                RECOGNITION_PARTS.map((part) => [part, z.string().trim().max(512).optional()])
+            ) as Record<(typeof RECOGNITION_PARTS)[number], z.ZodOptional<z.ZodString>>
+        )
+        .optional()
 });
 
 export async function POST(request: Request): Promise<Response> {
@@ -275,6 +285,7 @@ export async function POST(request: Request): Promise<Response> {
     await applyRiskReport(who.sessionId, who.createdAt, {
         privateMode: body.privateMode,
         fingerprint: body.fingerprint,
+        recognition: body.recognition ?? {},
         extensionAttested: await attestationValid(who.userId, body.extension)
     });
     const fresh = await prisma.sessionRisk.findUnique({ where: { sessionId: who.sessionId } });

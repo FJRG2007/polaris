@@ -111,8 +111,9 @@ empieza desactivado.
 
 ## Spotify
 
-Permite mostrar qué está escuchando cada persona y escuchar a la vez. Crea una
-app en el panel de desarrolladores de Spotify con los valores que lista la
+Permite mostrar qué está escuchando cada persona, escuchar a la vez, y leer
+sus canciones y artistas más escuchados en el resumen del año. Crea una app
+en el panel de desarrolladores de Spotify con los valores que lista la
 tarjeta y Web API marcada, añade en User Management a cada persona que vaya a
 vincular y pega el id y el secreto del cliente. Spotify exige una dirección
 https para Polaris, y escuchar a la vez requiere Premium.
@@ -139,12 +140,16 @@ caché. Pega la clave de API de la página My Information.
 ## Proveedores de IA
 
 Anthropic, OpenAI, Google Gemini, xAI, DeepSeek, Moonshot AI, Groq, Cerebras y
-OpenRouter tienen su propia lista. Cada persona añade sus claves en **Polar >
-Proveedores de IA**, y un administrador añade las del despliegue en **Gestión >
-Integraciones e IA > Proveedores de IA**. Las claves se prueban de arriba abajo; se
-usa la primera cuyo proveedor sirve el modelo. La misma página guarda las
-cuentas de agente, que inician sesión de un agente de programación en sus
-sesiones.
+OpenRouter tienen su propia tabla. Cada persona añade sus claves en **Polar >
+Proveedores de IA**, un administrador de organización añade las de la
+organización en **Cuenta > Organizaciones > [org] > Polar**, y un
+administrador añade las del despliegue en **Gestión > Integraciones e IA >
+Proveedores de IA**. Un chat prueba primero las claves propias, luego las de
+su organización y por último las del despliegue, y dentro de cada una la
+primera cuyo proveedor sirve el modelo; una clave de una organización o del
+despliegue puede limitarse a ciertos grupos, roles, equipos o roles de
+organización en vez de a todos. La misma página guarda las cuentas de agente,
+que inician sesión de un agente de programación en sus sesiones.
 
 ## Asistentes de IA
 
@@ -163,6 +168,7 @@ la misma red o desde donde sea, y lista sus pasos.
 | App Smart Life / Tuya Smart       | Desde donde sea | El User Code de la app (Yo > engranaje > Cuenta y seguridad) y después escanear con la misma app el código que muestra Polaris                                                                                                                                                                                  |
 | Proyecto de Tuya Cloud (avanzado) | Desde donde sea | Access ID, Access Secret y centro de datos de un proyecto de la consola Tuya IoT vinculado a tu cuenta de la app. Su prueba gratuita de IoT Core termina; cuando pasa, la conexión ofrece **Cambiar a App Smart Life / Tuya Smart**, que conserva el nombre, la sala y las automatizaciones de cada dispositivo |
 | Tapo en tu propia red             | En la misma red | La IP del dispositivo y el correo y la contraseña de la app Tapo, una conexión por dispositivo                                                                                                                                                                                                                  |
+| Cámara Tapo                       | En la misma red | Abre la pantalla de Cámaras con Tapo ya elegida; dala de alta ahí como cualquier otra cámara, con la dirección del dispositivo y el correo y la contraseña de la app Tapo                                                                                                                                       |
 | Kasa en tu propia red             | En la misma red | La IP del dispositivo; la cuenta de TP-Link solo con firmware reciente                                                                                                                                                                                                                                          |
 | Shelly en tu propia red           | En la misma red | La IP del Shelly, y su contraseña si le pusiste una                                                                                                                                                                                                                                                             |
 | Hue Bridge                        | En la misma red | La IP del bridge; pulsa su botón de enlace y después Conectar antes de 30 segundos                                                                                                                                                                                                                              |
@@ -177,11 +183,23 @@ la misma red o desde donde sea, y lista sus pasos.
 | Cuenta de Nuki Web                | Desde donde sea | Un token de API de Nuki Web que pueda ver y manejar tus cerraduras                                                                                                                                                                                                                                              |
 | Nuki en tu propia red             | En la misma red | La dirección y las credenciales del bróker MQTT que pusiste en la app Nuki                                                                                                                                                                                                                                      |
 | Un bróker en tu propia red        | En la misma red | La dirección y las credenciales de un bróker MQTT en el que los dispositivos se anuncian                                                                                                                                                                                                                        |
+| Luz, enchufe, interruptor o mando Matter | En la misma red | El código de 11 dígitos, o el texto del QR que empieza por `MT:`, de la app del propio dispositivo (compartir con otra app); su dirección solo si Polaris no lo encuentra por sí mismo |
+| Google TV o Android TV (TCL, Sony, Philips, Xiaomi, Hisense, Nvidia Shield) | En la misma red | El código de seis caracteres que la tele muestra en su propia pantalla, escrito una vez; Polaris guarda después su propio certificado |
+| Tele Roku (TCL, Hisense, Onn, Philips) | En la misma red | Nada que escribir; si se niega, activa en la tele Configuración > Sistema > Opciones avanzadas del sistema > Control por apps móviles > Acceso de red |
 
-Da a cada dispositivo una dirección fija en tu router cuando puedas, para que
-siga respondiendo en la dirección que escribiste. Las bombillas Hue Bluetooth y
-los televisores Philips aparecen en la lista pero no se pueden conectar; la
-pantalla explica por qué.
+Un dispositivo con una de estas direcciones "En la misma red" también se sigue
+por su MAC: si más tarde responde en otra dirección, por ejemplo tras pasar a
+otra red, Polaris lo encuentra ahí y sigue usándolo. Las bombillas Hue
+Bluetooth y los televisores Philips aparecen en la lista pero no se pueden
+conectar; la pantalla explica por qué. Un dispositivo Matter que necesita Thread
+en vez de Wi-Fi también necesita un border router de Thread ya en tu red; la
+pantalla lo dice por su nombre si ninguno responde.
+
+Una Google TV, Android TV o tele Roku también necesita la opción que la
+mantiene en la red mientras está apagada - suele llamarse Network standby,
+Quick start o Wake on LAN, y Fast TV start en una tele Roku - para que Places
+pueda encenderla una vez se haya dormido; sin ella, encenderla desde Places
+exige despertarla antes a mano con su propio mando.
 
 ## Linear y Jira
 

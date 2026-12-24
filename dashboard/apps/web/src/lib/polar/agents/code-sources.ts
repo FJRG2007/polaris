@@ -381,6 +381,10 @@ function ordered(candidates: readonly string[], rule: SourceRule | null): string
     return [...preferred, ...candidates.filter((engine) => !preferred.includes(engine))];
 }
 
+/** The key one account's own model list is kept under in `NativeModelLists`:
+ *  a tool signed in on two accounts (two ChatGPT plans) can list different models. */
+export const accountModelsKey = (engine: string, accountId: string) => `${engine}:${accountId}`;
+
 /** What a tool itself reported it runs, by engine (`native-models.ts`). */
 export type NativeModelLists = ReadonlyMap<
     string,
@@ -400,7 +404,8 @@ function modelsOf(
     engine: string | undefined,
     catalogue: readonly { provider: string; model: string; name: string }[],
     policies: ReadonlyMap<string, EnginePolicy>,
-    native: NativeModelLists = new Map()
+    native: NativeModelLists = new Map(),
+    accountId: string | null = null
 ): CodeSourceModel[] {
     const provider = engine ? core.agentCliById(engine)?.model?.provider : undefined;
     const fallback: CodeSourceModel = { provider: provider ?? "", model: null, name: "" };
@@ -413,7 +418,7 @@ function modelsOf(
         .filter((entry) => entry.provider === provider)
         .map((entry) => ({ provider, model: entry.model, name: named(entry.model) }));
     if (policy?.modelPolicy === "required" && listed.length > 0) return listed;
-    const reported = (native.get(engine) ?? [])
+    const reported = ((accountId ? native.get(accountModelsKey(engine, accountId)) : undefined) ?? native.get(engine) ?? [])
         .filter((entry) => !listed.some((other) => other.model === entry.id))
         .map((entry) => ({
             provider,
@@ -478,7 +483,7 @@ export function codeSourcesFor(
             machine: false,
             polarProvider: env && first.apiKey ? (POLAR_PROVIDER_OF[env] ?? null) : null,
             payer: null,
-            models: modelsOf(engines[0], catalogue, policies, native)
+            models: modelsOf(engines[0], catalogue, policies, native, accountId)
         });
     }
     sources.sort((left, right) => Number(left.mine === false) - Number(right.mine === false));

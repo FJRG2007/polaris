@@ -93,7 +93,7 @@ beforeEach(() => {
 });
 
 describe("linking an account", () => {
-    it("asks for playback and nothing else, and always shows the consent screen", () => {
+    it("asks for playback and the top tracks, and always shows the consent screen", () => {
         const url = new URL(
             spotify.spotifyAuthorizeUrl(CLIENT, "https://polaris.example/cb", "state1")
         );
@@ -101,7 +101,8 @@ describe("linking an account", () => {
         expect(url.searchParams.get("scope")?.split(" ").sort()).toEqual([
             "user-modify-playback-state",
             "user-read-currently-playing",
-            "user-read-playback-state"
+            "user-read-playback-state",
+            "user-top-read"
         ]);
         expect(url.searchParams.get("show_dialog")).toBe("true");
         expect(url.searchParams.get("state")).toBe("state1");

@@ -38,13 +38,17 @@ import { reportStolenAddress } from "@/lib/session-risk/firewall";
 import {
     afterStolenSession,
     deviceMarkOf,
+    deviceMarksOf,
     judgeSessionRisk,
+    noteDeviceMarks,
     openSessionRisk,
+    standingCeiling,
     type RiskVerdict
 } from "@/lib/session-risk/engine";
 import {
     bindingBreach,
     describeClient,
+    geoRefusalOutcome,
     newDeviceAction,
     type EffectiveSessionLimits,
     type NewDeviceAction,
@@ -78,6 +82,7 @@ import {
     notifySessionsClosed
 } from "@/lib/notifications/session-events";
 import * as seats from "@/lib/session-limits";
+import * as deviceRegistry from "@/lib/device-sessions/device-registry";
 import { takeContinuation } from "@/lib/handoff-continuation";
 import {
     consumeSessionRotation,
@@ -190,6 +195,63 @@ export async function noteActivity(sessionId: string | undefined | null): Promis
         .catch(() => undefined);
 }
 
+type GeoSoftened = Extract<ReturnType<typeof geoRefusalOutcome>, { action: "challenge" }>;
+
+/**
+ * What a refusal that rests on location alone turns into (`geoRefusalOutcome` in
+ * core). Null when the verdict is not a location-only refusal, and for a refusal that
+ * stands (a corroborated one on a new sign-in).
+ */
+async function softenGeoRefusal(
+    decision: Awaited<ReturnType<typeof evaluateAccountRequest>>,
+    who: { userId: string; existingSession: boolean; isAdmin: boolean; twoFactorEnabled: boolean }
+): Promise<GeoSoftened | null> {
+    if (decision.action !== "block" || !decision.geo) return null;
+    // Only worth the query when it can change the answer: a corroborated new sign-in.
+    const strong =
+        who.isAdmin &&
+        !who.existingSession &&
+        decision.geo.corroborated &&
+        (who.twoFactorEnabled || (await prisma.passkey.count({ where: { userId: who.userId } })) > 0);
+    const outcome = geoRefusalOutcome({
+        existingSession: who.existingSession,
+        corroborated: decision.geo.corroborated,
+        adminWithStrongFactor: strong
+    });
+    return outcome.action === "challenge" ? outcome : null;
+}
+
+/** The audit entry and the notice for a sign-in held for a check over its location alone. */
+async function recordGeoStepUp(
+    decision: Awaited<ReturnType<typeof evaluateAccountRequest>>,
+    why: GeoSoftened["why"],
+    sessionId: string,
+    userId: string,
+    ip: string | null
+): Promise<void> {
+    await recordAudit({
+        actorId: userId,
+        action: why === "admin" ? "account.signin.geo-admin-stepup" : "account.signin.geo-challenged",
+        targetType: "session",
+        targetId: sessionId,
+        metadata: { why, ip, country: decision.country, corroborated: decision.geo?.corroborated ?? false }
+    });
+    try {
+        const words = await wordsFor(userId, "notices");
+        await notify({
+            userId,
+            event: "account.signin",
+            title: words("session.geoHeld"),
+            body: words("session.geoHeldBody", { country: decision.country ?? "?", ip: ip ?? "?" }),
+            href: "/account/sessions",
+            actionRequired: false
+        });
+    } catch (error) {
+        // The check already holds the session; a notice that cannot be sent must not undo it.
+        console.error("polaris: could not tell the owner about the held sign-in:", error);
+    }
+}
+
 export async function revokeSessionsRefusedByRules(userId: string): Promise<number> {
     const states = await prisma.sessionState.findMany({
         where: { userId, session: { expiresAt: { gt: new Date() } } },
@@ -240,10 +302,12 @@ export async function revokeSessionsRefusedByRules(userId: string): Promise<numb
             );
             verdicts.set(key, decision);
         }
-        if (decision.action === "block") {
+        // A refusal that rests on location alone never ends a session that exists:
+        // it is locked and its holder proves who they are again (BUG-0432).
+        if (decision.action === "block" && !decision.geo) {
             refused.push(state.sessionId);
             refusedBy.set(state.sessionId, decision);
-        } else if (decision.action === "challenge" && !state.lockedAt)
+        } else if ((decision.action === "challenge" || decision.action === "block") && !state.lockedAt)
             challenged.push(state.sessionId);
     }
     if (challenged.length > 0) {
@@ -478,12 +542,25 @@ export async function guardSession({
     //    window, a new device) - only ever shorter, never past the profile.
     const ceilingMinutes = shorterCeiling(
         sessionCeilingMinutes(settings?.sessionMaxMinutes ?? 0, profile, sessionCreatedAt),
-        state?.risk?.ceilingMinutes
+        state?.risk ? await standingCeiling(state.risk, sessionCreatedAt) : null
     );
     if (ceilingMinutes > 0) {
         const expiresAt = sessionCreatedAt.getTime() + ceilingMinutes * 60_000;
         if (now >= expiresAt) {
-            await revokeSession(sessionId, "expired");
+            if (await revokeSession(sessionId, "expired")) {
+                await recordAudit({
+                    actorId: userId,
+                    action: "account.session.expired",
+                    targetType: "session",
+                    targetId: sessionId,
+                    metadata: {
+                        sessionMinutes: ceilingMinutes,
+                        level: state?.risk?.level ?? null,
+                        reasons: state?.risk?.reasons ?? [],
+                        policy: state?.risk?.policyReasons ?? []
+                    }
+                });
+            }
             return { ok: false, redirect: "/oauth/login?expired=1" };
         }
     }
@@ -558,6 +635,19 @@ export async function guardSession({
                 console.error("polaris: could not record the device marks:", error)
             );
     }
+    // The physical device the session is on, for Account > Sessions: placed
+    // once the session row exists, again when what proves its device changes,
+    // and each new address it moves to kept on that device's history. Never
+    // waited on and never fatal - it decides nothing about this request.
+    trackSessionDevice({
+        userId,
+        sessionId,
+        state,
+        marks,
+        claimedKey,
+        moved: state && step?.next.ip && step.next.ip !== (state.ip ?? null) ? step.next.ip : null,
+        changed: markChanges !== null || (claimedKey !== null && claimedKey !== state?.deviceKey)
+    });
 
     // 2. Somebody else holding this session.
     //
@@ -627,6 +717,13 @@ export async function guardSession({
             platform: asked.platform,
             bindClient: settings?.bindSessionsToClient ?? true
         });
+        // The generation just before the newest, late: a phone's request that
+        // stalled across a network change. This request is refused; the
+        // session, and the browser holding the newest generation, go on.
+        if (stolen === "stale") {
+            console.warn(`polaris: refused a stale rotating token on session ${sessionId.slice(0, 8)}`);
+            return { ok: false, redirect: "/oauth/login" };
+        }
         if (stolen) {
             await endStolenSession({
                 userId,
@@ -649,7 +746,7 @@ export async function guardSession({
         touch && state !== null && now - state.lastSeenAt.getTime() >= ACTIVITY_WRITE_INTERVAL_MS;
     const firstSight = !state || step?.judge === true;
     if (firstSight || recheck) {
-        const decision = await evaluateAccountRequest(
+        let decision = await evaluateAccountRequest(
             userId,
             ip ?? null,
             await requestClient(),
@@ -657,6 +754,18 @@ export async function guardSession({
             { sessionId, recordedDeviceKey: state?.deviceKey ?? null },
             onOwnExit
         );
+        const geoOutcome = await softenGeoRefusal(decision, {
+            userId,
+            existingSession: state !== null,
+            isAdmin: record.isAdmin === true,
+            twoFactorEnabled: record.twoFactorEnabled === true
+        });
+        if (geoOutcome?.action === "challenge") {
+            // Only where the address was just judged: the periodic pass would lock
+            // the same session again a minute after its owner unlocked it.
+            if (firstSight) await recordGeoStepUp(decision, geoOutcome.why, sessionId, userId, ip ?? null);
+            decision = { ...decision, action: firstSight ? "challenge" : "allow" };
+        }
         if (decision.action === "block") {
             await revokeSession(sessionId, "blocked");
             await recordAudit({
@@ -890,6 +999,22 @@ export async function guardSession({
                 data: { ...(stale ? { lastSeenAt: new Date() } : {}), host }
             })
             .catch(() => undefined);
+    }
+    // 7a. The device behind a session that is through every gate is one the
+    //     account knows from now on, under every mark it shows - on the same
+    //     clock as the stamp, and at once when a mark arrives the first request
+    //     did not carry. Never fatal.
+    if (stale || markChanges) {
+        await noteDeviceMarks({
+            userId,
+            sessionId,
+            sessionCreatedAt,
+            marks: {
+                browserMark: marks.browserMark ?? state.browserMark,
+                machineMark: marks.machineMark ?? state.machineMark
+            },
+            risk: state.risk ?? null
+        });
     }
 
     return { ok: true, view: state };
@@ -1265,7 +1390,7 @@ async function createSessionState(input: {
         : await judgeNewDevice({
               userId: input.userId,
               sessionId: input.sessionId,
-              mark: deviceMarkOf(input.marks),
+              marks: deviceMarksOf(input.marks),
               limits: input.limits,
               isAdmin: input.isAdmin,
               signIn,
@@ -1326,7 +1451,8 @@ async function createSessionState(input: {
         platform: userAgentPlatform ?? null,
         country: policy.country,
         // A device still held by the new-device rule is dated once it clears.
-        recordDevice: !device?.held
+        recordDevice: !device?.held,
+        signInMethod: signIn.method
     });
     if (device && !device.known && input.limits.newDeviceSessionMinutes !== null)
         await seats.capNewDeviceSession(input.sessionId, input.limits.newDeviceSessionMinutes);
@@ -1433,7 +1559,7 @@ async function createSessionState(input: {
 async function judgeNewDevice(input: {
     userId: string;
     sessionId: string;
-    mark: string | null;
+    marks: string[];
     limits: EffectiveSessionLimits;
     isAdmin: boolean;
     signIn: CollectedSignIn;
@@ -1448,7 +1574,7 @@ async function judgeNewDevice(input: {
     const { limits } = input;
     if (limits.newDevice === "off" && limits.newDeviceSessionMinutes === null) return null;
     try {
-        const standing = await seats.deviceStanding(input.userId, input.sessionId, input.mark);
+        const standing = await seats.deviceStanding(input.userId, input.sessionId, input.marks);
         if (standing.known) return { known: true, action: "allow", held: null, stepUp: null };
         const rule = limits.newDevice;
         const [hasPasskey, approver] = await Promise.all([
@@ -1495,4 +1621,50 @@ async function judgeNewDevice(input: {
         console.error("polaris: new-device rule not applied:", error);
         return null;
     }
+}
+
+/** Where `guardSession` hands a session's device to the registry; see the call. */
+function trackSessionDevice(input: {
+    userId: string;
+    sessionId: string;
+    state: {
+        ip?: string | null;
+        country?: string | null;
+        deviceId?: string | null;
+        deviceKey?: string | null;
+        mobileKeyId?: string | null;
+        browserMark?: string | null;
+        machineMark?: string | null;
+        lastSeenAt: Date;
+    } | null;
+    marks: { browserMark?: string | null; machineMark?: string | null };
+    claimedKey: string | null;
+    moved: string | null;
+    changed: boolean;
+}): void {
+    const { state } = input;
+    if (state?.deviceId && input.moved) {
+        void deviceRegistry.noteDeviceAddress({
+            userId: input.userId,
+            deviceId: state.deviceId,
+            from: state.ip ?? null,
+            to: input.moved
+        });
+    }
+    // A new session has no row to place yet; its next request places it.
+    if (!state || (state.deviceId && !input.changed)) return;
+    const machine = input.marks.machineMark ?? state.machineMark ?? null;
+    const key = input.claimedKey ?? state.deviceKey ?? null;
+    void deviceRegistry.settleSessionDevice(input.userId, {
+        kind: "session",
+        id: input.sessionId,
+        browserMark: input.marks.browserMark ?? state.browserMark ?? null,
+        machineMark: machine,
+        deviceKey: key,
+        phoneKey: state.mobileKeyId ?? null,
+        app: state.mobileKeyId ? "phone" : machine || key ? "desktop" : "browser",
+        ip: state.ip ?? null,
+        country: state.country ?? null,
+        lastSeenAt: state.lastSeenAt
+    });
 }

@@ -18,6 +18,7 @@
  */
 
 import { cameraVendor, redactSource, relaySource } from "./vendors";
+import { relayServerOf } from "./camera-routes";
 import { drawsFromBattery } from "./camera-models";
 import { streamPathOf } from "./stream-path";
 import { RELAY_LOG_TAIL, UNEXPLAINED, explainRelayFailure, relaySaid } from "./relay-failure";
@@ -49,8 +50,13 @@ export interface RelayEndpoint extends ServiceUrls {
 }
 
 /** Where a camera's connection is made from: "local", or the id of the server
- *  that can see it. Read off the camera's own `reachVia`. */
-export function relayServerFor(reachVia: string): string {
+ *  that can see it. The route the route manager has the camera on when it has
+ *  moved it (`route-manager.ts`), else the one its own `reachVia` names - so
+ *  every integration that asks follows a failover, and a camera never moved
+ *  reads exactly as it always did. */
+export function relayServerFor(reachVia: string, activeRoute?: string | null): string {
+    const active = activeRoute ? relayServerOf(activeRoute) : null;
+    if (active) return active;
     return reachVia.startsWith("server:") ? reachVia.slice("server:".length) : "local";
 }
 
@@ -221,7 +227,7 @@ async function matterSource(camera: CameraTarget): Promise<string> {
     const path = mainPathOf(camera);
     if (!path.startsWith("/cameras/"))
         throw new HomeError("This Matter camera has not been added yet");
-    const bridge = await matterBridge(relayServerFor(camera.reachVia));
+    const bridge = await matterBridge(relayServerFor(camera.reachVia, camera.activeRoute));
     if (!bridge) throw new HomeError("The Matter bridge is still starting");
     return relaySourceFor(bridge, path);
 }
@@ -571,7 +577,8 @@ const REASON_MAX = 300;
 export async function frameOrReason(
     endpoint: RelayEndpoint,
     cameraId: string,
-    quality: "main" | "sub" = "sub"
+    quality: "main" | "sub" = "sub",
+    options: { battery?: boolean } = {}
 ): Promise<{ frame: Buffer } | { reason: string }> {
     const query = new URLSearchParams({ src: streamName(cameraId, quality) });
     const response = await askFrame(endpoint, query, 15_000);
@@ -583,7 +590,7 @@ export async function frameOrReason(
         // A 200 with nothing in it is what a refused camera looks like: go2rtc
         // did its job, there was no picture at the end of it, and neither the
         // status nor the stream record says why. Its log does.
-        return { reason: await explained(endpoint) };
+        return { reason: await explained(endpoint, options.battery === true) };
     }
     const said = response.body.toString("utf8").trim();
     const reason = said || (await streamError(endpoint, cameraId, quality));
@@ -602,11 +609,11 @@ export async function frameOrReason(
  * was allowed answers 404 for it - so this degrades to naming the two causes
  * that account for nearly all of these rather than to saying nothing.
  */
-async function explained(endpoint: RelayEndpoint): Promise<string> {
+async function explained(endpoint: RelayEndpoint, battery = false): Promise<string> {
     const response = await relayFetch(endpoint, "/api/log", { timeoutMs: 5000 }).catch(() => null);
     if (!response?.ok) return UNEXPLAINED;
     const log = (await response.text().catch(() => "")).slice(-RELAY_LOG_TAIL);
-    return explainRelayFailure(log) ?? relaySaid(log) ?? UNEXPLAINED;
+    return explainRelayFailure(log, { battery }) ?? relaySaid(log) ?? UNEXPLAINED;
 }
 
 /** What the relay recorded against a stream, when asking for a frame said

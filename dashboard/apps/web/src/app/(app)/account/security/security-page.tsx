@@ -46,13 +46,7 @@ import { RiskStatus } from "@/components/session-risk/risk-status";
 import { recentRiskDecisions, sessionRiskStatus } from "@/lib/session-risk/engine";
 import type { ConnectedSignIn } from "./connected-sign-in-card";
 import { describeTwoFactorMethods } from "@/lib/two-factor-delivery";
-import {
-    CONNECTION_PROVIDERS,
-    findConnectionProvider,
-    NO_PROFILE_RULES,
-    securityProfileRules,
-    type SecurityProfileRules
-} from "@polaris/core";
+import { CONNECTION_PROVIDERS, findConnectionProvider, accountProfileView } from "@polaris/core";
 import { passkeyFloor } from "@/lib/passkey-floor";
 import { connectionSignInAllowed, listConnections } from "@/lib/connections/store";
 import {
@@ -216,16 +210,15 @@ export async function SecurityPage({ part }: { part: SecurityPart }) {
     ]);
     const lock = standing.settled ? undefined : { reason: waitMessage(standing, t) };
     const activeKeys = passkeys.enabled;
-    // Advanced protection is part of the profile. An account that enrolled before
-    // it was reads as Custom: the rules it was held to, with advanced protection on.
-    const enrolled = Boolean(optIn?.advancedProtectionAt);
-    const heldRules = profile ? securityProfileRules(profile) : NO_PROFILE_RULES;
-    const effectiveRules: SecurityProfileRules =
-        enrolled && !heldRules.advancedProtection
-            ? { ...heldRules, phishingResistant: true, advancedProtection: true }
-            : heldRules;
-    const effectiveLevel =
-        enrolled && !heldRules.advancedProtection ? ("custom" as const) : (profile?.level ?? "off");
+    // The card offers the levels and Custom only. An account with no profile, one
+    // that always asks for the second step, or one that enrolled in advanced
+    // protection on its own reads as Custom with the rules it is already held to.
+    const { level: effectiveLevel, rules: effectiveRules } = accountProfileView({
+        profile,
+        floor: profileFloor,
+        enrolled: Boolean(optIn?.advancedProtectionAt),
+        ownAlwaysAsk: optIn?.alwaysAskSecondStep === true
+    });
 
     return (
         <div className="mx-auto flex w-full max-w-7xl flex-col gap-4">
@@ -266,7 +259,8 @@ export async function SecurityPage({ part }: { part: SecurityPart }) {
                             minPasskeys: ADVANCED_PROTECTION_MIN_PASSKEYS,
                             passkeySession,
                             instanceAlwaysAsk,
-                            ownAlwaysAsk: optIn?.alwaysAskSecondStep === true
+                            ownAlwaysAsk: optIn?.alwaysAskSecondStep === true,
+                            noProfile: profile === null
                         }}
                     />
                 ) : null}

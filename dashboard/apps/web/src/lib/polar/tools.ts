@@ -101,6 +101,9 @@ export interface PolarToolDescription {
     category: McpCategory;
     writes: boolean;
     destructive: boolean;
+    /** False when every call is asked (`askEveryTime`): the card offers no
+     *  "Always allow". Absent counts as grantable. */
+    grantable?: boolean;
 }
 
 export interface PolarToolSet {
@@ -141,7 +144,10 @@ type RunOutcome =
 export async function polarTools(
     user: SessionUser,
     codeTask: PolarCodeTask | null = null,
-    off: PolarToolsOff | null = null
+    off: PolarToolsOff | null = null,
+    /** The model answering the chat's turn, read when a call runs: known only
+     *  once the turn is planned, after the tools are built (`McpCaller.chatModel`). */
+    chatModel: (() => McpCaller["chatModel"]) | null = null
 ): Promise<PolarToolSet> {
     const catalogue = await mcpTools();
     const hidden = hiddenPolarisTools(
@@ -157,7 +163,12 @@ export async function polarTools(
         const input = codeTaskInput(entry.name, written, codeTask);
         // Checked again at the moment it runs: an approval can sit for a
         // while, and a permission removed in between must hold.
-        const fresh: McpCaller = { ...caller, scopes: await sessionScopes(user) };
+        const model = chatModel?.() ?? null;
+        const fresh: McpCaller = {
+            ...caller,
+            scopes: await sessionScopes(user),
+            ...(model ? { chatModel: model } : {})
+        };
         if (!callerMayUse(entry, fresh)) return { kind: "denied" };
         // Through the MCP server, as an external client's call goes: its scope
         // check, its parse of the input as the model wrote it (see
@@ -214,7 +225,11 @@ export async function polarTools(
                 }
                 // A list the chat draws from `data` is not written out again (`tool-results.ts`).
                 const listed = outcome.ok && listTreeOf({ data: outcome.data }) !== null;
-                return { ok: outcome.ok, text: listed ? `${outcome.text}\n\n${SHOWN_NOTE}` : outcome.text, data: outcome.data };
+                return {
+                    ok: outcome.ok,
+                    text: listed ? `${outcome.text}\n\n${SHOWN_NOTE}` : outcome.text,
+                    data: outcome.data
+                };
             }
         });
         if (writes) {
@@ -229,7 +244,8 @@ export async function polarTools(
             title: entry.title ?? entry.name,
             category: toolCategory(entry),
             writes,
-            destructive: writes && (entry.destructive ?? true)
+            destructive: writes && (entry.destructive ?? true),
+            ...(writes && entry.askEveryTime ? { grantable: false } : {})
         };
     }
     return result;

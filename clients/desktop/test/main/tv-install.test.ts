@@ -31,7 +31,7 @@ vi.mock("../../src/main/windows", () => ({
     kindOf: (sender: { kind: string; }) => sender.kind
 }));
 
-const { accessibilityEntries, alreadyLinked, apkNameOf, batteryWhitelisted, connectFailure, controlGrants, grantCommands, grantControl, homeControl, homeIsOurs, homeKeyCommands, homeKeyOn, installMode, installPackagesAllowed, lateFailure, listenerCommands, listenerEnabled, latestApk, LINK_STATE_READ, linkCommand, opened, pairingFailure, PRIVATE_DNS_READ, registerTvInstall, secureSettingsGranted, startSchema, tvRefusal, waitingFor } =
+const { accessibilityEntries, alreadyLinked, apkNameOf, batteryWhitelisted, connectFailure, controlGrants, grantCommands, grantControl, homeControl, homeIsOurs, homeKeyCommands, homeKeyOn, installMode, installPackagesAllowed, lateFailure, listenerCommands, listenerEnabled, latestApk, LINK_STATE_READ, linkCommand, opened, pairingFailure, PRIVATE_DNS_READ, registerTvInstall, secureSettingsGranted, startSchema, tvRefusal, waitingFor, onOwnNetwork, unreachableAcross } =
     await import(
     "../../src/main/tv-install"
 );
@@ -196,12 +196,12 @@ describe("a session", () => {
 
 describe("what it agrees to touch", () => {
     it("talks ADB only to private addresses", () => {
-        expect(readTvAddress(" 192.168.1.50 ")).toBe("192.168.1.50");
-        expect(readTvAddress("10.0.0.2")).toBe("10.0.0.2");
+        expect(readTvAddress(" 10.47.83.50 ")).toBe("10.47.83.50");
+        expect(readTvAddress("172.16.0.2")).toBe("172.16.0.2");
         expect(readTvAddress("172.20.1.1")).toBe("172.20.1.1");
         expect(readTvAddress("8.8.8.8")).toBeNull();
         expect(readTvAddress("172.32.0.1")).toBeNull();
-        expect(readTvAddress("192.168.1.999")).toBeNull();
+        expect(readTvAddress("10.47.83.999")).toBeNull();
         expect(readTvAddress("tv.example.com")).toBeNull();
         expect(readTvAddress(undefined)).toBeNull();
     });
@@ -244,7 +244,7 @@ describe("who may use the window's channels", () => {
     it("answers only the TV window", async () => {
         expect(await call(CHANNELS.tvState, "polaris")).toBeNull();
         expect(await call(CHANNELS.tvFind, "connect")).toBeNull();
-        expect(await call(CHANNELS.tvStart, "polaris", { host: "192.168.1.50", home: true })).toBe(false);
+        expect(await call(CHANNELS.tvStart, "polaris", { host: "10.47.83.50", home: true })).toBe(false);
         expect(await call(CHANNELS.tvState, "tv")).toMatchObject({ phase: "ready" });
         expect(await call(CHANNELS.tvCancel, "polaris")).toBeNull();
     });
@@ -256,13 +256,13 @@ describe("who may use the window's channels", () => {
 
     it("refuses what is not a private address, or not the right shape", async () => {
         expect(await call(CHANNELS.tvStart, "tv", { host: "8.8.8.8", home: true })).toBe(false);
-        expect(await call(CHANNELS.tvStart, "tv", { host: "192.168.1.50" })).toBe(false);
+        expect(await call(CHANNELS.tvStart, "tv", { host: "10.47.83.50" })).toBe(false);
         expect(await call(CHANNELS.tvStart, "tv", undefined)).toBe(false);
     });
 
     it("refuses a pairing code that is not the TV's six digits", async () => {
         for (const code of ["", "12345", "1234567", "12ab56", "12 34 5"])
-            expect(await call(CHANNELS.tvStart, "tv", { host: "192.168.1.50", home: true, code })).toBe(false);
+            expect(await call(CHANNELS.tvStart, "tv", { host: "10.47.83.50", home: true, code })).toBe(false);
     });
 });
 
@@ -300,8 +300,8 @@ describe("the link screen after the install", () => {
         expect(linkCommand("https://polaris.example.com/home?x=1")).toBe(
             "am start -n app.polaris.tv/.LinkFromInstall --es origin https://polaris.example.com"
         );
-        expect(linkCommand("http://192.168.1.20:3000")).toBe(
-            "am start -n app.polaris.tv/.LinkFromInstall --es origin http://192.168.1.20:3000"
+        expect(linkCommand("http://10.47.83.20:3000")).toBe(
+            "am start -n app.polaris.tv/.LinkFromInstall --es origin http://10.47.83.20:3000"
         );
     });
 
@@ -455,7 +455,7 @@ describe("the Home key service", () => {
 });
 
 describe("the install mode", () => {
-    const host = "192.168.1.50";
+    const host = "10.47.83.50";
 
     it("takes the mode when the page sends it, and reads home alone the way pages before it meant it", () => {
         expect(installMode({ mode: "app", home: true })).toBe("app");
@@ -571,5 +571,28 @@ describe("full control of the TV", () => {
         expect(homeControl(true, "installed-home-key")).toEqual({ rung: "home", state: "got" });
         expect(homeControl(true, "installed-home-refused")).toEqual({ rung: "home", state: "refused" });
         expect(homeControl(true, "installed-home-key-off")).toEqual({ rung: "home", state: "refused" });
+    });
+});
+
+describe("a TV on another network", () => {
+    const interfaces = {
+        lan: [{ family: "IPv4" as const, internal: false, address: "10.47.83.10", netmask: "255.255.255.0", mac: "00:00:00:00:00:00", cidr: "10.47.83.10/24" }]
+    };
+
+    it("knows its own networks", () => {
+        expect(onOwnNetwork("10.47.83.50", interfaces)).toBe(true);
+        expect(onOwnNetwork("10.58.12.7", interfaces)).toBe(false);
+    });
+
+    it("is unreachable only when nothing answers on any port", async () => {
+        expect(await unreachableAcross("10.58.12.7", interfaces, async () => "silent")).toBe(true);
+        expect(await unreachableAcross("10.58.12.7", interfaces, async (_host, port) => (port === 6466 ? "open" : "silent"))).toBe(false);
+        expect(await unreachableAcross("10.58.12.7", interfaces, async (_host, port) => (port === 5555 ? "refused" : "silent"))).toBe(false);
+    });
+
+    it("waits for the TV on this computer's own network, as before", async () => {
+        const knock = vi.fn(async () => "silent" as const);
+        expect(await unreachableAcross("10.47.83.50", interfaces, knock)).toBe(false);
+        expect(knock).not.toHaveBeenCalled();
     });
 });

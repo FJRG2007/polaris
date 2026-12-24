@@ -1,4 +1,9 @@
 {
+    "passkeyElsewhere": {
+        "browser": "{surface, select, app {This app can't use passkeys from {host} on this address.} other {This browser can't use passkeys from {host} on this address.}}",
+        "host": "Passkeys from {host} don't work on this address.",
+        "continue": "Continue on {host}"
+    },
     "polarBot": {
         "badge": "AI",
         "badgeHint": "An assistant, not a person",
@@ -42,7 +47,11 @@
     "activityTable": {
         "when": "When",
         "action": "Action",
-        "details": "Details"
+        "details": "Details",
+        "technical": "Technical details",
+        "run": "x{count}, {from}-{to}",
+        "runToggle": "Show all {count} times",
+        "runMore": "and {count} more"
     },
     "appBundles": {
         "partFailed": "Part of this page did not load.",
@@ -129,6 +138,19 @@
     "errors": {
         "unreachable": "Could not reach the server"
     },
+    "wifiShare": {
+        "name": "Network name",
+        "password": "Password",
+        "qrLabel": "QR code to join {name}",
+        "qrHint": "Point a phone camera at the code to join.",
+        "public": {
+            "title": "Wi-Fi network",
+            "gone": "This link has expired or was revoked.",
+            "busy": "Too many attempts. Try again in a minute.",
+            "oneTime": "This link works once. Show the network only when you are ready to join it.",
+            "show": "Show network"
+        }
+    },
     "publicShell": {
         "open": "Open Polaris",
         "signIn": "Sign in",
@@ -146,6 +168,8 @@
         "close": "Close",
         "showPassword": "Show password",
         "hidePassword": "Hide password",
+        "generatePassword": "Generate password",
+        "passwordGenerated": "Password generated and shown",
         "noData": "No data",
         "noDataInRange": "No data in this range",
         "seriesAverage": "avg",
@@ -1431,7 +1455,7 @@
         "app": "App",
         "system": "System",
         "address": "Address",
-        "domain": "Domain",
+        "domain": "Host",
         "lastActive": "Last active",
         "locked": "Locked",
         "sessionLockedHint": "This session only works from the address it was opened at",
@@ -1575,8 +1599,7 @@
         "expires": "Expires",
         "lastUsed": "Last used",
         "never": "Never",
-        "moveUp": "Move up",
-        "moveDown": "Move down",
+        "reorder": "Reorder {name} with the arrow keys",
         "editNamed": "Edit {name}",
         "more": "More",
         "moreNamed": "More for {name}",
@@ -1654,6 +1677,7 @@
         "signoutBody": "Runs {tool}'s own sign-out on the machine your sessions use. They stop being signed in until you sign in again.",
         "signoutOffer": "Removed. {tool} may still be signed in on your sessions' machine.",
         "signoutKeep": "Keep it",
+        "signInAgain": "Sign in again",
         "homeSignin": "Sign in",
         "machineLoginName": "{tool} login",
         "statusOut": "Not signed in",
@@ -1715,7 +1739,62 @@
             }
         },
         "editHintCloud": "Change how it connects, or leave a field blank to keep what is stored.",
-        "cloudRaw": "This key was saved without its method and region, so it cannot work yet. Pick its method and fill the fields below."
+        "cloudRaw": "This key was saved without its method and region, so it cannot work yet. Pick its method and fill the fields below.",
+        "audience": {
+            "action": "Available to",
+            "title": "Who can use {name}",
+            "hint": "Everyone who can reach this key, or only the people you pick.",
+            "everyone": "Everyone",
+            "only": "Only these",
+            "kinds": {
+                "groups": "Groups",
+                "roles": "Roles",
+                "teams": "Teams",
+                "orgRoles": "Organization roles"
+            },
+            "placeholder": "Pick any",
+            "search": "Search",
+            "empty": "Nothing matches",
+            "pickOne": "Pick at least one above, or choose Everyone.",
+            "restricted": "Limited",
+            "restrictedHint": "Only some people can use this key",
+            "unreadable": "The saved list could not be read, so nobody can use this key. Save a new one.",
+            "failed": "Could not save who can use this key. Try again."
+        },
+        "providersTable": {
+            "title": "Providers",
+            "hint": "One row per provider. Open a row to edit its first key.",
+            "search": "Search providers",
+            "sortBy": "Sort by",
+            "columns": {
+                "provider": "Provider",
+                "keys": "Keys",
+                "enabled": "Enabled",
+                "probe": "Health",
+                "cooling": "Cooling until",
+                "lastUsed": "Last used",
+                "spend": "This month",
+                "actions": "Actions"
+            },
+            "probe": {
+                "ready": "ready",
+                "refused": "refused",
+                "unknown": "not checked"
+            },
+            "never": "Never",
+            "empty": "No provider keys yet.",
+            "noMatch": "No provider matches that search.",
+            "failed": "Could not load the providers.",
+            "retry": "Try again",
+            "open": "Edit the keys of {name}",
+            "editNamed": "Edit {name}",
+            "addNamed": "Add a {name} key",
+            "test": "Test",
+            "testNamed": "Test {name} in Polar",
+            "testUnavailable": "Turn on a key that has not expired to test this provider.",
+            "testNotForYou": "None of these keys is available to you in Polar.",
+            "testFailed": "Could not open Polar for this organization. Try again."
+        }
     },
     "signinDialog": {
         "title": "Sign in to {tool}",
@@ -1860,6 +1939,10 @@
             "accountProfile": {
                 "title": "Confirm it is you",
                 "description": "This lowers the protection your account is held to, so it needs a fresh proof. It holds for up to two minutes."
+            },
+            "routerWifi": {
+                "title": "Confirm it is you",
+                "description": "This shows or shares a Wi-Fi password, so it needs a fresh proof. It holds for up to two minutes."
             }
         },
         "usePasskey": "Use passkey",
@@ -2214,7 +2297,12 @@
         "typeName": "Type a repository name, or paste its URL.",
         "yours": "Your repositories",
         "repositories": "Repositories",
-        "public": "Public on GitHub"
+        "public": "Public on GitHub",
+        "allAccounts": "All your accounts",
+        "account": "Account",
+        "searchAccounts": "Search accounts",
+        "noAccount": "No account matches.",
+        "recent": "Recent"
     },
     "metrics": {
         "labels": {
@@ -2400,6 +2488,16 @@
         "body": "This server's address on your network changed from {from}. Links to the old address no longer work; use one of these.",
         "copy": "Copy",
         "dismiss": "Dismiss"
+    },
+    "diskHealth": {
+        "copy": "Back up now",
+        "copying": "Copying",
+        "copied": "Polaris is copying its own data off this machine.",
+        "copiedLocal": "Polaris is copying its own data, but only to this same disk. Add a NAS in Backups to keep a copy off it.",
+        "copyFailed": "Polaris could not start the copy. Open Backups to see why.",
+        "backups": "Open Backups",
+        "details": "Details",
+        "dismiss": "Hide for now"
     },
     "diskAlert": {
         "low": "{name} is running out of disk: {free} free ({percent}% used)",
@@ -2629,7 +2727,8 @@
         "placeholder": "Choose a server",
         "placeholderMany": "Choose servers",
         "search": "Search by name or address",
-        "empty": "No server matches"
+        "empty": "No server matches",
+        "add": "Add a server"
     },
     "servicePicker": {
         "placeholder": "Choose a service",
@@ -2713,6 +2812,11 @@
         "selected": "{count} selected",
         "delete": "Delete {count}",
         "clear": "Clear the selection"
+    },
+    "timeZoneSelect": {
+        "label": "Time zone",
+        "search": "Search by city, country or offset",
+        "empty": "No time zone matches."
     },
     "phoneInput": {
         "country": "Country or region",
@@ -2813,6 +2917,7 @@
         "title": "Choose what to show",
         "open": "Change what is shown: {current}"
     },
+    "recentPlayed": "{time} played",
     "recentServers": {
         "seeAll": "See all servers",
         "hide": "Hide servers",
@@ -2833,27 +2938,25 @@
             "reinforced": "You sign in again more often, and remembered devices ask for the code sooner.",
             "maximum": "Sign in with a passkey or security key, with the shortest time limits.",
             "hardened": "Passkey sign-in, and remembered devices ask for the second step again after a few hours.",
-            "lockdown": "No device is remembered: the second step at every sign-in. Only a passkey opens a new sign-in.",
+            "lockdown": "Asks for the second step at every sign-in, and only a passkey opens one, with no emailed sign-in links.",
             "custom": "Set each rule yourself, never looser than this instance allows."
         },
         "rows": {
+            "newSignIns": "New sign-ins",
             "secondFactor": "Second step at sign-in",
             "trustedDevice": "Remembered device skips the second step for",
             "session": "Sign in again after",
             "stepUp": "Sensitive actions ask again after",
-            "reauth": "Password asked again after",
-            "phishingResistant": "Sign in with a passkey or security key",
-            "advancedProtection": "Advanced protection"
+            "reauth": "Password asked again after"
         },
         "hints": {
+            "newSignIns": "What may open a new sign-in. \"Passkey only\" means a passkey or security key instead of a password and code, so a fake sign-in page gets nowhere. The last level also stops emailed sign-in links and keeps at least two passkeys, so losing one never locks you out. Devices already signed in stay signed in, and leaving it needs a passkey sign-in.",
             "secondFactor": "After your password, Polaris asks for a code from your phone or a security key. Someone who learns your password still cannot get in.",
             "trustedDevice": "When you check \"Remember this device\" while signing in, that device skips the second step for this long. Other devices still ask every time.",
             "session": "How long you stay signed in on a device before Polaris asks you to sign in again. Shorter means signing in more often, but a lost device stays open for less time.",
             "stepUp": "Sensitive actions are things like changing your password, removing a passkey or making a transfer. After you confirm it is you for one, Polaris does not ask again for this long.",
             "reauth": "Some actions ask you to type your password again. After you do, it counts for this long before Polaris asks for it again.",
-            "phishingResistant": "You sign in with a passkey or a security key instead of a code. A fake sign-in page cannot copy it, so a phishing link gets nowhere.",
-            "alwaysAsk": "Worth it where devices are shared or easily lost: a remembered device lets whoever holds it skip the second step with only the password.",
-            "advancedProtection": "Decides what may open a new sign-in: only a passkey or a security key. No sign-in links are emailed, you always keep at least two passkeys, and devices already signed in stay signed in. Turning it off needs a passkey sign-in."
+            "alwaysAsk": "Worth it where devices are shared or easily lost: a remembered device lets whoever holds it skip the second step with only the password."
         },
         "required": "Required",
         "notRequired": "Not required",
@@ -2871,9 +2974,16 @@
             "title": "Your rules",
             "hint": "Pick each rule. Anything looser than this instance allows is not offered.",
             "atMost": "Limited to {value}. {reason}",
-            "advancedNeedsKey": "Advanced protection signs in with a passkey, so this stays on.",
             "invalid": "These rules do not fit together. Check them and try again."
-        }
+        },
+        "newSignIns": {
+            "any": "Password or passkey",
+            "passkey": "Passkey only",
+            "advanced": "Passkey only, no email links ({count} passkeys kept)"
+        },
+        "passkeyCovers": "Covered by the passkey",
+        "passkeyCoversHint": "A passkey sign-in counts as both steps, so this is always met.",
+        "details": "Details"
     },
     "customProvider": {
         "title": "Add a provider",
@@ -3058,5 +3168,29 @@
             "chromeos": "ChromeOS",
             "linux": "Linux"
         }
+    },
+    "player": {
+        "adjust": "Image adjustments",
+        "brightness": "Brightness",
+        "contrast": "Contrast",
+        "gain": "Exposure",
+        "saturation": "Saturation",
+        "sharpness": "Sharpness",
+        "zoomIn": "Zoom in",
+        "zoomOut": "Zoom out",
+        "reset": "Reset the image",
+        "play": "Play",
+        "pause": "Pause",
+        "mute": "Mute",
+        "unmute": "Unmute",
+        "settings": "Settings",
+        "speed": "Speed",
+        "normal": "Normal",
+        "menuBack": "Back",
+        "download": "Download",
+        "enterFullscreen": "Full screen",
+        "exitFullscreen": "Leave full screen",
+        "seek": "Seek",
+        "volume": "Volume"
     }
 }

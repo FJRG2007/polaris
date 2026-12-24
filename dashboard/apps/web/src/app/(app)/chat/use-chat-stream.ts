@@ -136,13 +136,18 @@ export function useChatStream(
     onFrame: (frame: ChatFrame, context: FrameContext) => void,
     /** The stream came back after a gap, so frames were lost - see
      *  `subscribeSharedStream`. */
-    onReopen?: () => void
+    onReopen?: () => void,
+    /** The stream reached this tab, the first time or after a gap - see
+     *  `subscribeSharedStream`'s `onOpen`. */
+    onOpen?: () => void
 ): void {
     const scope = useSessionScope();
     const handler = useRef(onFrame);
     handler.current = onFrame;
     const reopened = useRef(onReopen);
     reopened.current = onReopen;
+    const opened = useRef(onOpen);
+    opened.current = onOpen;
 
     useEffect(() => {
         return subscribeSharedStream(STREAM_PATH, scope, (event) => {
@@ -154,6 +159,6 @@ export function useChatStream(
             }
             const frame = frameSchema.safeParse(parsed);
             if (frame.success) handler.current(frame.data, { owner: event.owner });
-        }, () => reopened.current?.());
+        }, () => reopened.current?.(), [], () => opened.current?.());
     }, [scope]);
 }

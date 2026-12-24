@@ -28,15 +28,14 @@ import {
     securityProfileRank,
     type AccountSecurityProfileChoice,
     type SecurityProfileChoice,
-    type SecurityProfileRules,
-    type SecurityRuleKey
+    type SecurityProfileRules
 } from "@polaris/core";
 
 const PASSKEYS_PATH = "/account/security/passkeys";
 const TWO_FACTOR_PATH = "/account/security/two-factor";
 
 export interface SecurityProfileState {
-    /** The level the account is held to, "custom", or "off". */
+    /** The level the account reads as: a preset, or "custom" (see `accountProfileView`). */
     effective: AccountSecurityProfileChoice;
     /** The rules in force, advanced protection included: what Custom starts from. */
     effectiveRules: SecurityProfileRules;
@@ -59,6 +58,8 @@ export interface SecurityProfileState {
     instanceAlwaysAsk: boolean;
     /** The account asks for it on every sign-in of its own. */
     ownAlwaysAsk: boolean;
+    /** Nothing holds the account to a profile: it reads as Custom with the defaults. */
+    noProfile: boolean;
 }
 
 /** The rules a choice would hold the account to. */
@@ -87,20 +88,25 @@ export function SecurityProfileCard({
     const router = useRouter();
     const [choice, setChoice] = useState<AccountSecurityProfileChoice>(state.effective);
     const [custom, setCustom] = useState<SecurityProfileRules>(state.effectiveRules);
-    const savedAlwaysAsk = state.instanceAlwaysAsk || state.ownAlwaysAsk;
-    const [alwaysAsk, setAlwaysAsk] = useState(savedAlwaysAsk);
     const customValid = customSecurityRulesSchema.safeParse(custom).success;
     const changed =
         choice !== state.effective ||
-        (choice === "custom" && !sameRules(custom, state.effectiveRules)) ||
-        alwaysAsk !== savedAlwaysAsk;
+        (choice === "custom" && !sameRules(custom, state.effectiveRules));
     const lowering = useStepUpGate("account-profile");
     const [busy, setBusy] = useState(false);
     const [result, setResult] = useState<{ error?: string; ok?: string } | null>(null);
 
-    const active = state.effective === "off" ? null : state.effective;
+    const active = state.effective === "off" || state.noProfile ? null : state.effective;
     const floor = securityProfileRank(state.instance);
     const advancedNow = state.effectiveRules.advancedProtection;
+    // Leaving advanced protection waits for a passkey sign-in. Said once, next to
+    // what would turn it off, while that is the case - not under every level.
+    const leaveHeld = advancedNow && !state.passkeySession;
+    const leaveNote = leaveHeld ? (
+        <p className={cn(settingType.small, "text-warning-ink")}>
+            {t("profile.leaveAdvancedNeedsPasskey")}
+        </p>
+    ) : null;
     const floorReason =
         state.instance === "off"
             ? t("profile.policyFloor")
@@ -110,9 +116,7 @@ export function SecurityProfileCard({
 
     /** Why the account cannot move to these rules right now, or null. */
     function refusal(rules: SecurityProfileRules): string | null {
-        if (advancedNow && !rules.advancedProtection && !state.passkeySession) {
-            return t("profile.leaveAdvancedNeedsPasskey");
-        }
+        if (leaveHeld && !rules.advancedProtection) return "";
         if (looserRuleKeys(state.effectiveRules, rules).length === 0) return null;
         if (rules.secondFactor && !state.hasTwoFactor) return t("profile.needsSecondFactor");
         if ((rules.phishingResistant || rules.advancedProtection) && !state.hasPasskey) {
@@ -132,10 +136,6 @@ export function SecurityProfileCard({
         return refusal(rulesFor(option, custom, state.floor));
     }
 
-    function refuseRule(rule: SecurityRuleKey, next: number | boolean): string | null {
-        return refusal({ ...custom, [rule]: next });
-    }
-
     async function save() {
         setBusy(true);
         setResult(null);
@@ -143,7 +143,9 @@ export function SecurityProfileCard({
             setOwnSecurityProfileAction({
                 level: choice,
                 ...(choice === "custom" ? { rules: custom } : {}),
-                ...(alwaysAsk !== savedAlwaysAsk ? { alwaysAsk } : {})
+                // "Always ask" has no switch here any more: its effect is the
+                // remembered-device rule, so a save carries it in the rules.
+                ...(state.ownAlwaysAsk && !state.instanceAlwaysAsk ? { alwaysAsk: false } : {})
             }).catch((): { error?: string; ok?: string } => ({ error: t("errors.unreadable") }))
         );
         setBusy(false);
@@ -194,11 +196,6 @@ export function SecurityProfileCard({
                         href={PASSKEYS_PATH}
                     />
                 ) : null}
-                {advancedNow ? (
-                    <p className={cn(settingType.small, "text-success")}>
-                        {t("profile.advancedOn", { count: state.minPasskeys })}
-                    </p>
-                ) : null}
 
                 <SecurityProfilePicker
                     value={choice}
@@ -216,24 +213,13 @@ export function SecurityProfileCard({
                         },
                         floor: state.floor,
                         floorReason,
-                        refuse: refuseRule,
+                        refuse: refusal,
+                        newSignInsNote: leaveNote,
                         locked: lock ? lock.reason : null
                     }}
-                    alwaysAsk={{
-                        value: alwaysAsk,
-                        onChange: (next) => {
-                            setResult(null);
-                            setAlwaysAsk(next);
-                        },
-                        hint: t("profile.alwaysAskHint"),
-                        locked: lock
-                            ? lock.reason
-                            : state.instanceAlwaysAsk
-                              ? t("profile.alwaysAskByInstance")
-                              : !state.hasTwoFactor && !state.ownAlwaysAsk
-                                ? t("profile.needsSecondFactor")
-                                : null
-                    }}
+                    offerOff={false}
+                    neverRemember={state.instanceAlwaysAsk}
+                    note={leaveNote}
                 />
                 <div className="flex flex-wrap items-center gap-3">
                     <Button

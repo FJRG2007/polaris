@@ -795,7 +795,7 @@
             "openOf": "{open} abiertas de {total}"
         },
         "statuses": {
-            "hint": "Todas las listas de este espacio los comparten. El tipo decide qué cuenta Polaris como terminado, se llame como se llame el estado, y el orden de aquí es el de las columnas de un tablero. Mueve uno con las flechas o arrastra su columna en un tablero.",
+            "hint": "Todas las listas de este espacio los comparten. El tipo decide qué cuenta Polaris como terminado, se llame como se llame el estado, y el orden de aquí es el de las columnas de un tablero. Arrastra uno para moverlo, o arrastra su columna en un tablero.",
             "edit": "Editar estado",
             "remove": "Quitar estado",
             "deleteTitle": "Eliminar estado",
@@ -804,13 +804,16 @@
             "moveTasksTo": "Mover sus tareas a",
             "replacement": "Estado de destino",
             "color": "Color",
-            "kind": "Tipo de estado"
+            "kind": "Tipo de estado",
+            "search": "Buscar estados",
+            "noMatch": "Ningún estado coincide con \"{query}\".",
+            "empty": "Aún no hay estados.",
+            "addTitle": "Nuevo estado",
+            "drag": "Arrastra para reordenar, o usa las flechas del teclado",
+            "dragNamed": "Mover {name}: arrastra, o usa las flechas del teclado",
+            "dragWhileSearching": "Vacía la búsqueda para reordenar"
         },
         "saving": "Guardando...",
-        "moveUpNamed": "Subir {name}",
-        "moveUp": "Subir",
-        "moveDownNamed": "Bajar {name}",
-        "moveDown": "Bajar",
         "editNamed": "Editar {name}",
         "fields": {
             "hint": "Columnas extra en todas las tareas de este espacio. Se ven en la vista de tabla y en el panel de la tarea.",

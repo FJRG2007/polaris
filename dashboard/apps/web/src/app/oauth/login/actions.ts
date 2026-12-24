@@ -117,8 +117,8 @@ export async function emailLinkOffered(identifier: string): Promise<boolean> {
 export async function accountHasPasskey(identifier: string): Promise<boolean> {
     const value = identifier.trim().toLowerCase();
     if (!value) return false;
-    const rpId = await currentRelyingPartyId();
-    if (!rpId) return false;
+    const rpIds = await relyingPartiesHere();
+    if (rpIds.length === 0) return false;
     const throttle = await rateLimit(
         `passkey-hint:${value}`,
         PASSKEY_HINT_LIMIT,
@@ -128,7 +128,7 @@ export async function accountHasPasskey(identifier: string): Promise<boolean> {
     const email = await resolveIdentifier(value);
     if (!email) return false;
     const count = await prisma.passkey.count({
-        where: { user: { email }, disabledAt: null, OR: boundHere(rpId) }
+        where: { user: { email }, disabledAt: null, OR: boundHere(rpIds) }
     });
     return count > 0;
 }
@@ -143,13 +143,11 @@ export async function accountHasPasskey(identifier: string): Promise<boolean> {
  * for an identifier with no account, so the caller falls back to the ordinary
  * prompt either way.
  */
-export async function passkeysFor(
-    identifier: string
-): Promise<{ id: string; transports: string[] }[]> {
+export async function passkeysFor(identifier: string): Promise<PasskeyHint[]> {
     const value = typeof identifier === "string" ? identifier.trim().toLowerCase() : "";
     if (!value || value.length > 320) return [];
-    const rpId = await currentRelyingPartyId();
-    if (!rpId) return [];
+    const rpIds = await relyingPartiesHere();
+    if (rpIds.length === 0) return [];
     const throttle = await rateLimit(
         `passkey-allow:${value}`,
         PASSKEY_HINT_LIMIT,
@@ -159,8 +157,8 @@ export async function passkeysFor(
     const email = await resolveIdentifier(value);
     if (!email) return [];
     const passkeys = await prisma.passkey.findMany({
-        where: { user: { email }, disabledAt: null, OR: boundHere(rpId) },
-        select: { credentialID: true, transports: true },
+        where: { user: { email }, disabledAt: null, OR: boundHere(rpIds) },
+        select: { credentialID: true, transports: true, rpId: true },
         take: 20
     });
     return passkeys.map((passkey) => ({
@@ -168,7 +166,8 @@ export async function passkeysFor(
         transports: (passkey.transports ?? "")
             .split(",")
             .map((transport) => transport.trim())
-            .filter(Boolean)
+            .filter(Boolean),
+        rpId: passkey.rpId ?? published()
     }));
 }
 
@@ -191,9 +190,7 @@ const CREDENTIAL_ID = /^[A-Za-z0-9_-]{16,1366}$/;
  * no. What comes back is what WebAuthn hands to the browser anyway - signing in
  * still takes the authenticator.
  */
-export async function automaticPasskeys(
-    candidates: unknown
-): Promise<{ id: string; transports: string[] }[]> {
+export async function automaticPasskeys(candidates: unknown): Promise<PasskeyHint[]> {
     if (!Array.isArray(candidates)) return [];
     const ids = [
         ...new Set(
@@ -203,8 +200,8 @@ export async function automaticPasskeys(
         )
     ].slice(0, AUTO_PASSKEY_CANDIDATES);
     if (ids.length === 0) return [];
-    const rpId = await currentRelyingPartyId();
-    if (!rpId) return [];
+    const rpIds = await relyingPartiesHere();
+    if (rpIds.length === 0) return [];
     const throttle = await rateLimit(
         `passkey-auto:${(await clientIp()) ?? "unknown"}`,
         AUTO_PASSKEY_LIMIT,
@@ -215,13 +212,13 @@ export async function automaticPasskeys(
         where: {
             credentialID: { in: ids },
             disabledAt: null,
-            OR: boundHere(rpId),
+            OR: boundHere(rpIds),
             user: {
                 bannedAt: null,
                 OR: [{ security: { is: null } }, { security: { is: { autoPasskey: true } } }]
             }
         },
-        select: { credentialID: true, transports: true },
+        select: { credentialID: true, transports: true, rpId: true },
         take: AUTO_PASSKEY_CANDIDATES
     });
     return passkeys.map((passkey) => ({
@@ -229,16 +226,77 @@ export async function automaticPasskeys(
         transports: (passkey.transports ?? "")
             .split(",")
             .map((transport) => transport.trim())
-            .filter(Boolean)
+            .filter(Boolean),
+        rpId: passkey.rpId ?? published()
     }));
 }
 
-/** The address this request came in on, or null when it could not hold a passkey.
- *  Unverified on purpose: it only decides whether to offer a button to the caller
- *  about their own browser, and a forged header buys nothing but a useless one. */
-async function currentRelyingPartyId(): Promise<string | null> {
+/** A credential the sign-in prompt may offer, and the relying party it answers
+ *  to - which tells the screen whether to run the prompt under the main host or
+ *  keep it on this address, where a passkey made before still works. */
+export interface PasskeyHint {
+    id: string;
+    transports: string[];
+    rpId: string;
+}
+
+/** Where a passkey stands on this request's address, or null. Imported lazily:
+ *  the auth instance reads the environment, and this module is loaded by the
+ *  sign-in screen's client code. */
+async function readPasskeyHere(store: Headers) {
+    try {
+        const { passkeyHere } = await import("@/lib/auth");
+        return await passkeyHere(store);
+    } catch {
+        return null;
+    }
+}
+
+/** The published host, which rows from before the address was recorded are
+ *  bound to. */
+function published(): string {
+    return passkeyRelyingPartyId(loadEnv().POLARIS_APP_URL) ?? "";
+}
+
+/**
+ * The relying parties a passkey can answer under on the address this request
+ * came in on, preferred first: the main host's where this address is one it
+ * lists and the browser can use that, then the address's own. Empty when the
+ * address could not hold a passkey. An address this deployment does not trust
+ * is read as it arrived, unverified on purpose: it only decides whether to offer
+ * a button to the caller about their own browser, and a forged header buys
+ * nothing but a useless one.
+ */
+async function relyingPartiesHere(): Promise<string[]> {
     const store = await headers();
-    return passkeyRelyingPartyId(store.get("x-forwarded-host") ?? store.get("host"));
+    const here = await readPasskeyHere(store);
+    if (here) return [...new Set([here.rpID, here.own])];
+    const own = passkeyRelyingPartyId(store.get("x-forwarded-host") ?? store.get("host"));
+    return own ? [own] : [];
+}
+
+/**
+ * Whether this address holds passkeys of its own that the main host's prompt
+ * cannot offer - made here before this address was one of the main host's
+ * related origins. The sign-in screen asks after a prompt under the main host
+ * came back empty, to know whether one under this address is worth raising.
+ * Says nothing about any account: only that some passkey exists for the name.
+ */
+export async function passkeysOnlyHere(): Promise<boolean> {
+    const store = await headers();
+    const here = await readPasskeyHere(store);
+    if (!here || here.rpID === here.own) return false;
+    const throttle = await rateLimit(
+        `passkey-here:${(await clientIp()) ?? "unknown"}`,
+        PASSKEY_HINT_LIMIT,
+        PASSKEY_HINT_WINDOW_MS
+    );
+    if (!throttle.ok) return false;
+    const found = await prisma.passkey.findFirst({
+        where: { disabledAt: null, OR: boundHere([here.own]) },
+        select: { id: true }
+    });
+    return found !== null;
 }
 
 /**
@@ -275,11 +333,11 @@ export async function pollQrSignInWithKeys(
     return redeemSignInCodeWithKeys(deviceCode);
 }
 
-/** Matches the passkeys that sign in on an address, including the ones registered
- *  before passkeys followed the address - those were all issued under the app URL. */
-function boundHere(rpId: string): { rpId: string | null }[] {
-    const published = passkeyRelyingPartyId(loadEnv().POLARIS_APP_URL);
-    return rpId === published ? [{ rpId }, { rpId: null }] : [{ rpId }];
+/** Matches the passkeys that answer to these relying parties, including the ones
+ *  registered before passkeys followed the address - those were all issued under
+ *  the app URL. */
+function boundHere(rpIds: readonly string[]): ({ rpId: { in: string[] } } | { rpId: null })[] {
+    return [{ rpId: { in: [...rpIds] } }, ...(rpIds.includes(published()) ? [{ rpId: null }] : [])];
 }
 
 /**

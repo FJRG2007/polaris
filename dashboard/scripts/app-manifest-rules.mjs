@@ -27,6 +27,12 @@ export const GUIDE = "docs/building-apps.md";
 
 const LOCALES = ["en-US", "es-ES"];
 
+// What the host accepts for `notificationChannels` (`runtime-catalog-schema.ts`):
+// past any of these it refuses the app's whole entry, so the build refuses first.
+const MAX_NOTIFICATION_CHANNELS = 8;
+const NOTIFICATION_CHANNEL_ID = /^[a-z][a-zA-Z0-9]{1,39}$/;
+const MESSAGE_ROWS = ["chat.direct", "chat.rooms"];
+
 const isObject = (value) => Boolean(value) && typeof value === "object" && !Array.isArray(value);
 const isList = (value) => Array.isArray(value);
 const isPath = (value) => typeof value === "string" && value.startsWith("/");
@@ -282,18 +288,52 @@ export function manifestProblems(pkg, dir) {
             `${who}: polaris.catalog.${path} is missing - every word the manifest shows needs en-US and es-ES. See ${GUIDE}#words-and-i18n`
         );
     }
+    // Optional: the ways of delivery the app adds to Account > Notifications.
+    if (about.notificationChannels !== undefined) {
+        const where = `${GUIDE}#notifications`;
+        const channels = about.notificationChannels;
+        if (!isList(channels) || channels.length > MAX_NOTIFICATION_CHANNELS) {
+            problems.push(
+                `${who}: polaris.catalog.notificationChannels must be a list of at most ${MAX_NOTIFICATION_CHANNELS}. See ${where}`
+            );
+        } else {
+            channels.forEach((channel, index) => {
+                const sound =
+                    isObject(channel) &&
+                    typeof channel.id === "string" &&
+                    NOTIFICATION_CHANNEL_ID.test(channel.id) &&
+                    isText(channel.label) &&
+                    isText(channel.description) &&
+                    isList(channel.rows) &&
+                    channel.rows.length > 0 &&
+                    channel.rows.every((row) => MESSAGE_ROWS.includes(row)) &&
+                    (channel.default === undefined ||
+                        (isList(channel.default) &&
+                            channel.default.every((row) => MESSAGE_ROWS.includes(row))));
+                if (!sound) {
+                    problems.push(
+                        `${who}: polaris.catalog.notificationChannels[${index}] needs an id (letters and digits, starting in lowercase, 2 to 40), a label and description in en-US and es-ES, and rows out of ${MESSAGE_ROWS.join(", ")}. See ${where}`
+                    );
+                }
+            });
+        }
+    }
     // An organization role editor groups permissions by the app they act in, so
     // every organization permission an app declares names that group (its own
     // name) in every locale, and one app is one group.
     if (app.orgPermissionDefs !== undefined) {
         const defs = isList(app.orgPermissionDefs) ? app.orgPermissionDefs : [];
         if (!isList(app.orgPermissionDefs)) {
-            problems.push(`${who}: polaris.orgPermissionDefs must be a list. See ${GUIDE}#permissions`);
+            problems.push(
+                `${who}: polaris.orgPermissionDefs must be a list. See ${GUIDE}#permissions`
+            );
         }
         defs.forEach((def, index) => {
             const where = `polaris.orgPermissionDefs[${index}]${isObject(def) && typeof def.key === "string" ? ` (${def.key})` : ""}`;
             if (!isObject(def) || !isText(def.label)) {
-                problems.push(`${who}: ${where}.label needs en-US and es-ES. See ${GUIDE}#permissions`);
+                problems.push(
+                    `${who}: ${where}.label needs en-US and es-ES. See ${GUIDE}#permissions`
+                );
             }
             if (!isObject(def) || !isText(def.area)) {
                 problems.push(
@@ -301,7 +341,9 @@ export function manifestProblems(pkg, dir) {
                 );
             }
         });
-        const groups = new Set(defs.filter((def) => isObject(def) && isText(def.area)).map((def) => def.area["en-US"]));
+        const groups = new Set(
+            defs.filter((def) => isObject(def) && isText(def.area)).map((def) => def.area["en-US"])
+        );
         if (groups.size > 1) {
             problems.push(
                 `${who}: polaris.orgPermissionDefs files its permissions under ${[...groups].map((group) => JSON.stringify(group)).join(", ")} - one app is one group in the role editor. See ${GUIDE}#permissions`

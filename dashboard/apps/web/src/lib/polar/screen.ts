@@ -60,6 +60,7 @@ export const SCREEN_RECORDS: readonly ScreenRecord[] = [
     { route: "/admin/apps/[appId]/settings", kind: "marketplace app", id: "appId" },
     { route: "/admin/apps/[appId]", kind: "marketplace app", id: "appId" },
     { route: "/analytics/shared/[id]", kind: "analytics site", id: "id" },
+    { route: "/analytics/visitors/[visitorId]", kind: "analytics visitor", id: "visitorId" },
     { route: "/admin/users/[id]/access", kind: "user", id: "id" },
     { route: "/admin/users/[id]/danger", kind: "user", id: "id" },
     { route: "/admin/users/[id]/security", kind: "user", id: "id" },
@@ -71,9 +72,21 @@ export const SCREEN_RECORDS: readonly ScreenRecord[] = [
         kind: "agent comparison",
         id: "groupId"
     },
+    {
+        route: "/polar/code-review/repositories/[repoId]/[section]",
+        kind: "code review repository",
+        id: "repoId"
+    },
+    {
+        route: "/polar/code-review/repositories/[repoId]",
+        kind: "code review repository",
+        id: "repoId"
+    },
     { route: "/apps/backups/[resourceId]", kind: "backup resource", id: "resourceId" },
     { route: "/apps/code/[owner]/[repo]/[number]", kind: "pull request", id: "number" },
     { route: "/apps/containers/[containerId]", kind: "container", id: "containerId" },
+    { route: "/firewall/sites/[id]/[step]", kind: "protected site", id: "id" },
+    { route: "/firewall/sites/[id]", kind: "protected site", id: "id" },
     { route: "/apps/deploy/[projectId]/[[...section]]", kind: "deploy project", id: "projectId" },
     { route: "/apps/installed/[id]/[[...tab]]", kind: "installed app", id: "id" },
     { route: "/game-servers/[id]/[[...tab]]", kind: "game server", id: "id" },
@@ -84,6 +97,13 @@ export const SCREEN_RECORDS: readonly ScreenRecord[] = [
     { route: "/apps/servers/[serverId]", kind: "server", id: "serverId" },
     // A device's one-time registration id, never a record to pass along.
     { route: "/vpn/register/[authId]", kind: null },
+    { route: "/router/networks/[id]", kind: "router network", id: "id" },
+    { route: "/router/equipment/[id]", kind: "router equipment", id: "id" },
+    { route: "/router/equipment/[id]/internet", kind: "router equipment", id: "id" },
+    { route: "/router/equipment/[id]/networks", kind: "router equipment", id: "id" },
+    { route: "/router/equipment/[id]/dns", kind: "router equipment", id: "id" },
+    { route: "/router/equipment/[id]/system", kind: "router equipment", id: "id" },
+    { route: "/router/equipment/[id]/connections", kind: "router equipment", id: "id" },
     { route: "/automations/runs/[runId]", kind: "automation run", id: "runId" },
     { route: "/automations/[id]", kind: "automation", id: "id" },
     { route: "/chat/c/[channelId]/settings/[[...section]]", kind: "chat channel", id: "channelId" },
@@ -97,6 +117,7 @@ export const SCREEN_RECORDS: readonly ScreenRecord[] = [
     { route: "/drive/drop-points/text/[id]", kind: "text request", id: "id" },
     { route: "/drive/drop-points/[id]", kind: "drop point", id: "id" },
     { route: "/drive/snippets/[id]", kind: "snippet", id: "id" },
+    { route: "/drive/invite/[id]", kind: "drive invitation", id: "id" },
     { route: "/mail/a/[accountId]", kind: "mail account", id: "accountId" },
     { route: "/mail/shared/[accountId]", kind: "shared mailbox", id: "accountId" },
     { route: "/mail/f/[folderId]", kind: "mail folder", id: "folderId" },
