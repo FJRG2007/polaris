@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { NextResponse } from "next/server";
 import { apiUser } from "@/lib/api-session";
-import { CastRefusal, controlCast } from "@/lib/cast/cast-service";
+import { CastRefusal, controlCast, type CastControl } from "@/lib/cast/cast-service";
 import { controlShow, tvShows } from "@/lib/tv/show/service";
 import { showRefusalResponse } from "@/lib/tv/show/refusal-response";
 
@@ -35,7 +35,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         return NextResponse.json({ error: "That is not a control." }, { status: 400 });
     }
     try {
-        return NextResponse.json({ session: await controlCast(user.id, id, control) });
+        return NextResponse.json({ session: await controlCast(user.id, id, control as CastControl) });
     } catch (error) {
         if (error instanceof CastRefusal) return NextResponse.json({ error: error.message }, { status: 422 });
         throw error;
