@@ -242,10 +242,11 @@ describe("Polaris Terminal's request", () => {
         expect(await approved()).toMatchObject({ status: "approved", scopes: ["polar.use"] });
     });
 
-    it("hands over nothing to an account that cannot use Polar", async () => {
+    it("links an account that cannot use Polar, with a key that carries nothing", async () => {
         held = ["deploy.read", "deploy.manage"];
-        expect(await approved()).toEqual({ status: "denied" });
-        expect(minted).toHaveLength(0);
+        expect(await approved()).toMatchObject({ status: "approved", scopes: [] });
+        expect(minted[0]).toMatchObject({ userId: ADA, kind: "terminal" });
+        expect(minted[0]!.input).toMatchObject({ scopes: [] });
     });
 
     it("drops scopes that are not the terminal's, even if stored on the row", async () => {
@@ -446,7 +447,9 @@ describe("a sign-in that reports its device", () => {
     });
 
     it("does not reach another account's block", async () => {
-        blocked = [{ userId: "22222222-2222-4222-8222-222222222222", deviceKey: deviceKeyFor(ADA, DEVICE) }];
+        blocked = [
+            { userId: "22222222-2222-4222-8222-222222222222", deviceKey: deviceKeyFor(ADA, DEVICE) }
+        ];
         const opened = await openCliSignIn(withDevice, fixedRandom);
         await answerCliSignIn({ userId: ADA, userCode: opened!.userCode, approve: true });
         expect(await claimCliSignIn(opened!.deviceCode)).toMatchObject({ status: "approved" });
