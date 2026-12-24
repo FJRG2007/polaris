@@ -8,7 +8,7 @@ vi.mock("@polaris/db", () => ({
     prisma: {
         agentRepo: { findMany: repos },
         $executeRaw: execute,
-        agentRun: { findMany: runs }
+        $queryRaw: runs
     }
 }));
 vi.mock("@/lib/polar/shelf", () => ({ polarScope: () => ({}) }));
@@ -89,6 +89,48 @@ describe("listReviewPulls", () => {
     });
 });
 
+describe("open findings", () => {
+    it("counts the app's unresolved threads and narrows the page to them", async () => {
+        repos.mockResolvedValue([{ id: "r1", repoFullName: "acme/api", skippedPrs: [] }]);
+        const reviewed = [1, 2].map((prNumber) => ({ repoId: "r1", prNumber, headSha: "abc" }));
+        runs.mockResolvedValueOnce([]).mockResolvedValueOnce(reviewed);
+        const thread = (login: string, isResolved: boolean) => ({
+            isResolved,
+            comments: { nodes: [{ author: { login } }] }
+        });
+        const counted = (nodes: unknown[]) => ({
+            reviewThreads: { nodes, pageInfo: { hasPreviousPage: false } }
+        });
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(async (url: string) =>
+                url.endsWith("/graphql")
+                    ? json({
+                          data: {
+                              repository: {
+                                  p1: counted([
+                                      thread("polaris-bot", false),
+                                      thread("polaris-bot", true),
+                                      thread("octocat", false)
+                                  ]),
+                                  p2: counted([])
+                              }
+                          }
+                      })
+                    : json([pull(1), pull(2)])
+            )
+        );
+
+        const page = await lib.listReviewPulls(
+            "owner",
+            null,
+            lib.pullsQuerySchema.parse({ repoId: null, cursor: null, findings: true })
+        );
+
+        expect(page.rows.map((row) => [row.number, row.openFindings])).toEqual([[1, 1]]);
+    });
+});
+
 describe("setPullPaused", () => {
     it("changes the list in one statement, and refuses another person's repository", async () => {
         execute.mockResolvedValueOnce(1).mockResolvedValueOnce(0);
@@ -115,7 +157,18 @@ describe("resolveReviewThreads", () => {
             return json(
                 query.startsWith("mutation")
                     ? resolve(Object.values(variables), requests++)
-                    : { data: { repository: { pullRequest: { reviewThreads: { nodes } } } } }
+                    : {
+                          data: {
+                              repository: {
+                                  pullRequest: {
+                                      reviewThreads: {
+                                          nodes,
+                                          pageInfo: { hasNextPage: false, endCursor: null }
+                                      }
+                                  }
+                              }
+                          }
+                      }
             );
         });
         vi.stubGlobal("fetch", call);
