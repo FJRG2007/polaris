@@ -2471,6 +2471,7 @@
         "retry": "Try now",
         "useLocal": "Open on your network",
         "useOther": "Open another address",
+        "notAutomatic": "This address uses its own certificate, which browsers warn about, so Polaris does not switch to it by itself.",
         "savingWhenBack": "Your changes are saved as soon as it is back.",
         "switching": "Can't reach {host}. Switching to your local network...",
         "switchingHeld": "Can't reach {host}. Switching to your local network once your changes are saved.",

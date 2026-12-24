@@ -21,8 +21,10 @@
  * Sign-in carries over to a proven address only: while the domain answers, the tab
  * holds one single-use ticket per other address (`lib/instance-handoff`), and moving
  * posts it there, where it is exchanged for a session of that address. With no
- * ticket - an unproven address, or a tab that never reached the domain - the move
- * is the front door, as before. Whatever a screen hands over (`window.polarisCarry`)
+ * ticket (a phone that restored the tab, say) a proven address is still gone to by
+ * itself, as a plain visit to the same page; an unproven one is the front door.
+ * The tickets stay in `sessionStorage`: they are bearer credentials, and only the
+ * tab that was given them may hold them. Whatever a screen hands over (`window.polarisCarry`)
  * rides in the URL fragment, which never reaches a server.
  * `public/offline.html` makes the same offer by the same rules, in a script of its
  * own, since no bundle can be counted on while the domain is down;
@@ -352,8 +354,9 @@ export function answerMoveCheck(safe: () => boolean): void {
 
 /**
  * Move this tab to `offer`. A proven address with a ticket gets the ticket, posted
- * (never in a URL), and the reader arrives signed in on the same page; anything
- * else gets `offerHref`. Only ever called with an offer `findLocalAddress` made.
+ * (never in a URL), and the reader arrives signed in on the same page. A proven
+ * one without a ticket is a plain visit to that page; anything else gets
+ * `offerHref`. Only ever called with an offer `findLocalAddress` made.
  */
 export async function moveTo(offer: LocalOffer): Promise<void> {
     const ticket = offer.proven ? heldTicket(offer.origin) : null;
