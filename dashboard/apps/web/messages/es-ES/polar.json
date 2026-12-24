@@ -4916,12 +4916,12 @@
             "findings": "{count, plural, =0 {Sin hallazgos abiertos} one {# hallazgo abierto} other {# hallazgos abiertos}}",
             "findingsMore": "{count}+ hallazgos abiertos",
             "filters": {
-                "state": "Estado de revisión",
-                "anyState": "Cualquier estado",
+                "state": "Estado",
+                "anyState": "Todo estado",
                 "reviewed": "Revisados",
                 "reviewing": "En revisión",
                 "findings": "Hallazgos",
-                "anyFindings": "Con o sin hallazgos",
+                "anyFindings": "Todo hallazgo",
                 "openFindings": "Con hallazgos abiertos",
                 "author": "Autor"
             }

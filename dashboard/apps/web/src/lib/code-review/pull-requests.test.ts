@@ -56,7 +56,7 @@ describe("listReviewPulls", () => {
             vi.fn(async () => json([pull(1), pull(2, "stranger/api")]))
         );
 
-        const page = await lib.listReviewPulls("owner", null, { repoId: null, cursor: null });
+        const page = await lib.listReviewPulls("owner", null, lib.pullsQuerySchema.parse({ repoId: null, cursor: null }));
 
         expect(page.next).toBeNull();
         expect(page.rows[0]).toMatchObject({
@@ -82,7 +82,7 @@ describe("listReviewPulls", () => {
             )
         );
 
-        const page = await lib.listReviewPulls("owner", null, { repoId: null, cursor: null });
+        const page = await lib.listReviewPulls("owner", null, lib.pullsQuerySchema.parse({ repoId: null, cursor: null }));
 
         expect(page.unreachable).toEqual(["acme/api"]);
         expect(page.next).toBe("acme/web#2");
