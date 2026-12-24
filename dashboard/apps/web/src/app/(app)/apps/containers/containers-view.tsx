@@ -12,16 +12,29 @@
  * the moment they were sampled, so a reading that has aged says so instead of
  * passing for this instant's. Actions call the server actions, which re-check
  * permission before touching Docker.
+ *
+ * A container running inside another's network - a port forwarder, a tunnel -
+ * is grouped under the container it serves (`container-groups.ts`) instead of
+ * listed as a second row beside it, collapsed by default unless the search
+ * matched a helper or one of the service's containers is down.
  */
 
 import Link from "next/link";
 import { formatBytes } from "@polaris/core";
 import { useRouter } from "next/navigation";
 import { carryForwardUsage } from "./usage";
+import { HelpersToggle } from "./helpers-toggle";
 import { formatAge, STALE_AFTER_MS } from "./freshness";
 import { useConfirm } from "@/components/confirm-dialog";
 import { PolarisFootprintCard } from "./polaris-footprint";
-import { containerStateLabel } from "./container-words";
+import { containerStateLabel, helperLabel } from "./container-words";
+import {
+    sumRunning,
+    groupContainers,
+    helperKind,
+    isNetworkHolder,
+    reopenFailed
+} from "./container-groups";
 import { containerMachineId, machineHref } from "@/lib/machines/machine-links";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useLiveResource } from "@/components/use-live-resource";
@@ -37,6 +50,7 @@ import {
     PAGE_SIZE,
     STATE_FILTERS,
     listSearchParams,
+    opensByItself,
     stateGroup,
     type ContainerListQuery,
     type OwnerFilter,
@@ -64,6 +78,7 @@ import {
     removeContainerAction
 } from "./actions";
 import {
+    Fragment,
     useCallback,
     useEffect,
     useMemo,
@@ -283,8 +298,16 @@ export function ContainersView({
         if (connectionId) reload();
     }, [connectionId, reload]);
 
+    /** Hold a helper's service open while it is acted on, so its row stays on
+     *  screen to show how that went. */
+    function keepOpen(containerId: string): void {
+        const service = groups.find(({ helpers }) => helpers.some(({ id }) => id === containerId));
+        if (service) setOpened((held) => ({ ...held, [service.main.id]: true }));
+    }
+
     function onAction(containerId: string, action: "start" | "stop" | "restart") {
         setActionError(null);
+        keepOpen(containerId);
         setBusy((ids) => [...ids, containerId]);
         setOptimistic((held) => ({
             ...held,
@@ -328,6 +351,7 @@ export function ContainersView({
             danger: true
         });
         if (!confirmed) return;
+        keepOpen(container.id);
         setRemoving((ids) => [...ids, container.id]);
         startTransition(async () => {
             const result = await removeContainerAction(connectionId!, container.id, {
@@ -369,12 +393,19 @@ export function ContainersView({
                 }),
         [snapshot, removing, optimistic]
     );
-    const matched = Math.max(
-        containers.length,
-        (snapshot?.matched ?? snapshot?.containers.length ?? 0) -
-            (snapshot?.containers.length ?? 0) +
-            containers.length
-    );
+    // Services rather than containers: a helper is drawn under the container it
+    // serves, and counts with it.
+    const groups = useMemo(() => groupContainers(containers), [containers]);
+    const listed = useMemo(() => groupContainers(snapshot?.containers ?? []).length, [snapshot]);
+    const matched = Math.max(groups.length, (snapshot?.matched ?? listed) - listed + groups.length);
+    // Which services the reader has opened or closed by hand.
+    const [opened, setOpened] = useState<Readonly<Record<string, boolean>>>({});
+    const wasDown = useRef<ReadonlySet<string>>(new Set());
+    useEffect(() => {
+        const before = wasDown.current;
+        wasDown.current = reopenFailed({}, groups, before).down;
+        setOpened((held) => reopenFailed(held, groups, before).opened);
+    }, [groups]);
     const filtered = search.trim() !== "" || owner !== "all" || stateFilter !== "all";
 
     /** Sort by this column, or turn it round when it is the one already sorted. */
@@ -386,10 +417,12 @@ export function ContainersView({
         );
     }
 
-    /** A narrower question starts from the first page again. */
+    /** A narrower question starts from the first page again, with nothing held
+     *  open or closed from the one before. */
     function narrow(apply: () => void): void {
         apply();
         setLimit(PAGE_SIZE);
+        setOpened({});
     }
 
     function clearFilters(): void {
@@ -485,6 +518,94 @@ export function ContainersView({
         });
         return actions;
     }
+    /** One container's row: a service's own, or a helper drawn under it. */
+    function containerRow(
+        container: ContainerRow,
+        {
+            nested = false,
+            note = null,
+            toggle = null,
+            parts = [container]
+        }: {
+            /** Whose CPU and memory the row shows, added up. */
+            parts?: readonly ContainerRow[];
+            nested?: boolean;
+            note?: string | null;
+            toggle?: { open: boolean; count: number; flip: () => void } | null;
+        }
+    ) {
+        const actions = rowActions(container);
+        const running = parts.some((part) => part.state === "running");
+        const cpuPercent = sumRunning(parts, (part) => part.cpuPercent);
+        const memUsage = sumRunning(parts, (part) => part.memUsage);
+        return (
+            <RowContextMenu key={container.id} title={container.name} actions={actions}>
+                <tr className="border-t border-border hover:bg-card-hover">
+                    <td className={cn("max-w-0 px-3 py-2", nested && "ps-9")}>
+                        <div className="flex min-w-0 items-center gap-2">
+                            <Link
+                                href={containerHref(container, "details")}
+                                className="min-w-0 truncate text-start font-medium hover:underline"
+                                title={container.name}
+                            >
+                                {container.name}
+                            </Link>
+                            {container.polaris ? (
+                                <Badge variant="neutral" className="shrink-0">
+                                    {t("list.badge")}
+                                </Badge>
+                            ) : null}
+                            {toggle ? (
+                                <HelpersToggle
+                                    open={toggle.open}
+                                    label={t("helpers.count", { count: toggle.count })}
+                                    onToggle={toggle.flip}
+                                />
+                            ) : null}
+                        </div>
+                        {note ? (
+                            <span className="block truncate text-xs" title={note}>
+                                {note}
+                            </span>
+                        ) : null}
+                        <span
+                            className="block truncate text-xs text-muted-foreground"
+                            title={container.image}
+                        >
+                            {container.image}
+                        </span>
+                    </td>
+                    <td className="px-3 py-2">
+                        <Badge
+                            variant={
+                                stateGroup(container.state) === "running" ? "success" : "neutral"
+                            }
+                        >
+                            {containerStateLabel(t, container.state)}
+                        </Badge>
+                    </td>
+                    <UsageCell
+                        running={running}
+                        value={cpuPercent === null ? null : `${cpuPercent}%`}
+                    />
+                    <UsageCell
+                        running={running}
+                        value={memUsage === null ? null : formatBytes(memUsage)}
+                    />
+                    <td className="w-12 px-3 py-2 text-end">
+                        <RowActionsMenu
+                            title={container.name}
+                            label={t("list.menu", {
+                                name: container.name
+                            })}
+                            actions={actions}
+                        />
+                    </td>
+                </tr>
+            </RowContextMenu>
+        );
+    }
+
     // Usage is sampled behind the request, so the listing can be answered without
     // waiting for it. Say when what is shown was taken rather than let a reading
     // that has aged pass for this instant's.
@@ -805,87 +926,47 @@ export function ContainersView({
                                             </td>
                                         </tr>
                                     ) : (
-                                        containers.map((container) => {
-                                            const actions = rowActions(container);
+                                        groups.map((group) => {
+                                            const { main, helpers, orphan } = group;
+                                            const open =
+                                                opened[main.id] ?? opensByItself(group, listQuery);
+                                            const note = orphan
+                                                ? t(`helpers.orphan.${orphan}`)
+                                                : isNetworkHolder(group)
+                                                  ? t("helpers.holder")
+                                                  : null;
+                                            const toggle = helpers.length
+                                                ? {
+                                                      open,
+                                                      count: helpers.length,
+                                                      flip: () =>
+                                                          setOpened((held) => ({
+                                                              ...held,
+                                                              [main.id]: !open
+                                                          }))
+                                                  }
+                                                : null;
                                             return (
-                                                <RowContextMenu
-                                                    key={container.id}
-                                                    title={container.name}
-                                                    actions={actions}
-                                                >
-                                                    <tr className="border-t border-border hover:bg-card-hover">
-                                                        <td className="max-w-0 px-3 py-2">
-                                                            <div className="flex min-w-0 items-center gap-2">
-                                                                <Link
-                                                                    href={containerHref(
-                                                                        container,
-                                                                        "details"
-                                                                    )}
-                                                                    className="min-w-0 truncate text-start font-medium hover:underline"
-                                                                    title={container.name}
-                                                                >
-                                                                    {container.name}
-                                                                </Link>
-                                                                {container.polaris ? (
-                                                                    <Badge
-                                                                        variant="neutral"
-                                                                        className="shrink-0"
-                                                                    >
-                                                                        {t("list.badge")}
-                                                                    </Badge>
-                                                                ) : null}
-                                                            </div>
-                                                            <span
-                                                                className="block truncate text-xs text-muted-foreground"
-                                                                title={container.image}
-                                                            >
-                                                                {container.image}
-                                                            </span>
-                                                        </td>
-                                                        <td className="px-3 py-2">
-                                                            <Badge
-                                                                variant={
-                                                                    stateGroup(container.state) ===
-                                                                    "running"
-                                                                        ? "success"
-                                                                        : "neutral"
-                                                                }
-                                                            >
-                                                                {containerStateLabel(
-                                                                    t,
-                                                                    container.state
-                                                                )}
-                                                            </Badge>
-                                                        </td>
-                                                        <UsageCell
-                                                            running={container.state === "running"}
-                                                            value={
-                                                                container.cpuPercent === null
-                                                                    ? null
-                                                                    : `${container.cpuPercent}%`
-                                                            }
-                                                        />
-                                                        <UsageCell
-                                                            running={container.state === "running"}
-                                                            value={
-                                                                container.memUsage === null
-                                                                    ? null
-                                                                    : formatBytes(
-                                                                          container.memUsage
-                                                                      )
-                                                            }
-                                                        />
-                                                        <td className="w-12 px-3 py-2 text-end">
-                                                            <RowActionsMenu
-                                                                title={container.name}
-                                                                label={t("list.menu", {
-                                                                    name: container.name
-                                                                })}
-                                                                actions={actions}
-                                                            />
-                                                        </td>
-                                                    </tr>
-                                                </RowContextMenu>
+                                                <Fragment key={main.id}>
+                                                    {containerRow(main, {
+                                                        note,
+                                                        toggle,
+                                                        // Closed, the row stands for its helpers too.
+                                                        parts: open ? [main] : [main, ...helpers]
+                                                    })}
+                                                    {open
+                                                        ? helpers.map((helper) =>
+                                                              containerRow(helper, {
+                                                                  nested: true,
+                                                                  note: helperLabel(
+                                                                      t,
+                                                                      helperKind(helper),
+                                                                      main.name
+                                                                  )
+                                                              })
+                                                          )
+                                                        : null}
+                                                </Fragment>
                                             );
                                         })
                                     )}
@@ -894,10 +975,8 @@ export function ContainersView({
                         </div>
                         {snapshot && containers.length > 0 ? (
                             <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-                                <span>
-                                    {t("list.showing", { shown: containers.length, matched })}
-                                </span>
-                                {matched > containers.length ? (
+                                <span>{t("list.showing", { shown: groups.length, matched })}</span>
+                                {matched > groups.length ? (
                                     <Button
                                         size="sm"
                                         variant="ghost"
@@ -928,7 +1007,14 @@ function Overview({ overview, sampled }: { overview: OverviewData; sampled: bool
                 icon={<Boxes className="size-4" />}
                 label={t("overview.containers")}
                 value={`${overview.running}/${overview.containers}`}
-                hint={t("overview.runningTotal")}
+                hint={
+                    overview.services !== undefined && overview.services < overview.containers
+                        ? t("overview.inServices", {
+                              containers: overview.containers,
+                              services: overview.services
+                          })
+                        : t("overview.runningTotal")
+                }
             />
             <Stat
                 icon={<Cpu className="size-4" />}

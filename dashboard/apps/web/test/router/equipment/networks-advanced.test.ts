@@ -129,13 +129,13 @@ describe("the DHCP options of a network", () => {
         ).toBe("poolGateway");
     });
 
-    it("refuses bad DNS and time servers, more than four DNS, and a bad domain", () => {
+    it("refuses bad DNS and time servers, more DNS servers than an option holds, and a bad domain", () => {
         expect(planWith({ dnsServers: ["not-an-address"] }).success).toBe(false);
-        expect(
-            planWith({
-                dnsServers: ["192.0.2.1", "192.0.2.2", "192.0.2.3", "192.0.2.4", "192.0.2.5"]
-            }).success
-        ).toBe(false);
+        const servers = (count: number) =>
+            Array.from({ length: count }, (_, index) => `192.0.2.${index + 1}`);
+        // DHCP option 6 holds 255 bytes: 63 addresses.
+        expect(planWith({ dnsServers: servers(63) }).success).toBe(true);
+        expect(planWith({ dnsServers: servers(64) }).success).toBe(false);
         expect(planWith({ ntpServer: "pool.example" }).success).toBe(false);
         expect(planWith({ domain: "bad domain!" }).success).toBe(false);
         expect(planWith({ domain: "", ntpServer: "" }).success).toBe(true);
@@ -243,12 +243,12 @@ describe("fixed addresses", () => {
         ).toBe("badMac");
     });
 
-    it("refuses more than 64", () => {
+    it("takes more than the old 64, as many as the network has addresses", () => {
         const many = Array.from({ length: 65 }, (_, index) => ({
             mac: `02:00:5E:10:01:${index.toString(16).padStart(2, "0")}`,
             address: `10.99.20.${index + 2}`
         }));
-        expect(planWith({ reservations: many }).success).toBe(false);
+        expect(planWith({ reservations: many }).success).toBe(true);
     });
 });
 

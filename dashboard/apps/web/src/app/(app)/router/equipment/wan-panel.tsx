@@ -6,6 +6,7 @@
  * Applied like the networks, behind the router's own two-minute undo.
  */
 
+import * as reads from "../reads";
 import { useMemo, useState } from "react";
 import * as ui from "@polaris/ui";
 import * as actions from "./actions";
@@ -51,7 +52,7 @@ export function WanPanel({
     const t = useTranslations("router");
     const read = useVpnRead(
         `router:equipment:wan:${routerId}`,
-        () => actions.readWanPlanAction({ id: routerId }),
+        () => reads.readWanPlanAction({ id: routerId }),
         t("errors.generic")
     );
     const [confirm, confirmElement] = useConfirm();

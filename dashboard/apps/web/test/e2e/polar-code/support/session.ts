@@ -80,12 +80,12 @@ export async function personContext(browser: Browser): Promise<BrowserContext> {
 }
 
 /** Start a session through the public sessions API, as `plr run` and the MCP tool do. */
-export async function startSession(prompt: string): Promise<string> {
+export async function startSession(prompt: string, agent: string = AGENT, model: string | null = null): Promise<string> {
     const seed = readSeed();
     const response = await fetch(`${BASE_URL}/api/v1/sessions`, {
         method: "POST",
         headers: { authorization: `Bearer ${seed.cliToken}`, "content-type": "application/json" },
-        body: JSON.stringify({ prompt, agent: AGENT })
+        body: JSON.stringify({ prompt, agent, ...(model ? { model } : {}) })
     });
     const body = (await response.json().catch(() => null)) as {
         session?: { id?: string };
@@ -102,6 +102,15 @@ export async function startSession(prompt: string): Promise<string> {
 }
 
 /** Sign in through the sign-in form. */
+/** Stops a session through the public API, so the next one is not queued behind it. */
+export async function stopSession(sessionId: string): Promise<void> {
+    const seed = readSeed();
+    await fetch(`${BASE_URL}/api/v1/sessions/${sessionId}/stop`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${seed.cliToken}` }
+    });
+}
+
 export async function signIn(context: BrowserContext, username: string): Promise<Page> {
     if (!PASSWORD) throw new Error("E2E_PASSWORD is not set");
     const page = await context.newPage();

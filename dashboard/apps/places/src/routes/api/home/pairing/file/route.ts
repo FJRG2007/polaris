@@ -23,6 +23,7 @@ import { pipeline } from "node:stream/promises";
 import { Readable, Transform } from "node:stream";
 import { placesT } from "../../../../../lib/i18n";
 import { homeInstall } from "../../../../../lib/access";
+import { sameOrigin } from "../../../../../lib/same-origin";
 import { HomeError } from "../../../../../lib/home-error";
 import * as registry from "../../../../../lib/device-connections";
 import { placesRefusalText } from "../../../../../lib/refusal-text";
@@ -33,18 +34,6 @@ const { sessionCan } = host.session;
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-
-/** The same check an action makes before it runs. */
-function sameOrigin(request: Request): boolean {
-    const origin = request.headers.get("origin");
-    if (!origin) return false;
-    const where = request.headers.get("x-forwarded-host") ?? request.headers.get("host");
-    try {
-        return new URL(origin).host === where;
-    } catch {
-        return false;
-    }
-}
 
 class TooLarge extends Error {}
 

@@ -305,6 +305,11 @@ export interface AccountAccessDecision {
     /** The account's rules that stood aside because the request leaves through
      *  the account's own Polaris VPN, by name. Empty when none did. */
     readonly ownVpnExcused: readonly string[];
+    /** Set when the refusal rests on a country or continent alone (an administrator's
+     *  limit), which is an inference about where the address is and not a fact:
+     *  `corroborated` says whether a geofeed or two sources stand behind it. Absent
+     *  for every other verdict, and for an explicit address rule. */
+    readonly geo?: { readonly corroborated: boolean };
 }
 
 /**
@@ -332,7 +337,8 @@ export async function evaluateAccountRequest(
             ruleName: null,
             country: enforced.country,
             vpnExcused: [],
-            ownVpnExcused: []
+            ownVpnExcused: [],
+            ...(enforced.reason === "geo" ? { geo: { corroborated: enforced.corroborated } } : {})
         };
     }
     const own = rules ?? (await listAccountRules(userId));

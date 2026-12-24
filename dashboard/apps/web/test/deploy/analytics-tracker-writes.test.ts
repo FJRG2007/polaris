@@ -11,6 +11,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const APP = "018f2b7a-0000-7000-8000-0000000000a1";
 
+const site = vi.hoisted(() => ({ collecting: false }));
 const visibleApplication = vi.fn(async () => ({ id: APP, name: "Shop", environmentId: "env-1" }));
 const requireApplicationAccess = vi.fn(async (..._args: unknown[]): Promise<unknown> => ({}));
 const setTrackerEnabled = vi.fn(async () => undefined);
@@ -40,7 +41,11 @@ vi.mock("@/lib/analytics-service", () => ({
     rotateTrackerKey: (...args: unknown[]) => rotateTrackerKey(...(args as [])),
     setAnalyticsSettings: async () => undefined,
     setTrackerEnabled: (...args: unknown[]) => setTrackerEnabled(...(args as [])),
-    ensureAnalyticsSite: async () => ({ id: "site-1" })
+    ensureAnalyticsSite: async () => ({ id: "site-1", trackerEnabled: site.collecting })
+}));
+vi.mock("@/lib/analytics-tracker-options", async (original) => ({
+    ...(await original<typeof import("@/lib/analytics-tracker-options")>()),
+    writeTrackerOptions: async () => undefined
 }));
 
 const actions = await import("../../src/app/(app)/analytics/actions");
@@ -74,5 +79,19 @@ describe("tracker writes", () => {
         await actions.rotateTrackerKeyAction({ scopeType: "application", scopeId: APP });
         expect(requireApplicationAccess).toHaveBeenCalledWith(APP, "u1", "service.configure");
         expect(rotateTrackerKey).toHaveBeenCalledWith("site-1");
+    });
+
+    it("switching heatmaps or replay on starts collecting too, so the screen can fill", async () => {
+        site.collecting = false;
+        await actions.setTrackerOptionsAction({ scopeType: "application", scopeId: APP, options: { heatmaps: true } });
+        expect(setTrackerEnabled).toHaveBeenCalledWith("site-1", true);
+    });
+
+    it("leaves collecting alone for other switches, and when it is on already", async () => {
+        site.collecting = false;
+        await actions.setTrackerOptionsAction({ scopeType: "application", scopeId: APP, options: { vitals: true } });
+        site.collecting = true;
+        await actions.setTrackerOptionsAction({ scopeType: "application", scopeId: APP, options: { replay: true } });
+        expect(setTrackerEnabled).not.toHaveBeenCalled();
     });
 });

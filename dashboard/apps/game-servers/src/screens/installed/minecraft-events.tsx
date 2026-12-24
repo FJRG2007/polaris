@@ -1624,14 +1624,11 @@ export function MinecraftEvents({
                                 </label>
                                 <label className="flex flex-col gap-1 text-sm">
                                     <span className="font-medium">{t("events.timeZone")}</span>
-                                    <ui.Input
+                                    <ui.TimeZoneSelect
                                         value={settings.timezone}
                                         disabled={locked}
-                                        // i18n-ignore: a time zone by its own name
-                                        placeholder="Europe/Madrid"
-                                        onChange={(event) =>
-                                            changeSettings({ timezone: event.target.value })
-                                        }
+                                        aria-label={t("events.timeZone")}
+                                        onValueChange={(timezone) => changeSettings({ timezone })}
                                     />
                                 </label>
                             </div>

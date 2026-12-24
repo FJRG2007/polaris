@@ -12,7 +12,9 @@ const state = vi.hoisted(() => ({
     counts: new Map<string, number>(),
     redeemed: [] as unknown[],
     refusal: null as string | null,
-    view: true
+    view: true,
+    access: "anyone",
+    account: "in" as "in" | "code"
 }));
 
 vi.mock("@/lib/rate-limit-service", () => ({
@@ -36,13 +38,26 @@ vi.mock("@/lib/router/portal/service", () => {
             state.view
                 ? {
                       name: "Guests",
-                      config: { mode: "both", terms: "Rules", sessionMinutes: 60, retentionDays: 30 }
+                      config: {
+                          mode: "both",
+                          access: state.access,
+                          terms: "",
+                          sessionMinutes: 60,
+                          retentionDays: 30
+                      }
                   }
                 : null,
         redeemVoucher: async (input: unknown) => {
             state.redeemed.push(input);
             if (state.refusal) throw new PortalRefusal(state.refusal);
             return "http://10.99.20.1/login?username=ABCDEFGHJK&password=";
+        },
+        enterWithAccount: async (input: unknown) => {
+            state.redeemed.push(input);
+            if (state.refusal) throw new PortalRefusal(state.refusal);
+            return state.account === "code"
+                ? { kind: "code", challenge: "u1.1.mac" }
+                : { kind: "redirect", to: "http://10.99.20.1/login?username=g-1&password=x" };
         },
         registerGuest: async (input: unknown) => {
             state.redeemed.push(input);
@@ -75,6 +90,8 @@ beforeEach(() => {
     state.redeemed.length = 0;
     state.refusal = null;
     state.view = true;
+    state.access = "anyone";
+    state.account = "in";
 });
 
 describe("who may reach the page", () => {
@@ -196,5 +213,73 @@ describe("a failing router", () => {
         const page = await answer.text();
         expect(page).toContain("Try again in a moment");
         expect(page).not.toContain("hotspot");
+    });
+});
+
+describe("an account", () => {
+    const fields = { action: "account", email: " Ana@Example.com ", password: "right horse" };
+    beforeEach(() => {
+        state.access = "accounts";
+    });
+
+    it("sends the browser to the router's login, with the email normalized", async () => {
+        const answer = await post(fields);
+        expect(answer.status).toBe(303);
+        expect(answer.headers.get("location")).toContain("/login?");
+        expect(state.redeemed[0]).toMatchObject({ email: "ana@example.com", password: "right horse" });
+    });
+
+    it("answers a second step, holding the challenge, when the account has a second factor", async () => {
+        state.account = "code";
+        const answer = await post(fields);
+        expect(answer.status).toBe(200);
+        const page = await answer.text();
+        expect(page).toContain('name="challenge" value="u1.1.mac"');
+        expect(page).not.toContain("right horse");
+    });
+
+    it("answers every refusal with one page and one sentence, and never the password", async () => {
+        state.refusal = "account";
+        const answer = await post(fields);
+        expect(answer.status).toBe(400);
+        const page = await answer.text();
+        expect(page).toContain("Those details did not work");
+        expect(page).not.toContain("right horse");
+        expect(page).toContain('value=" Ana@Example.com "');
+    });
+
+    it("stays on the second step with a wrong code, and says so", async () => {
+        state.refusal = "code";
+        const answer = await post({
+            action: "account-code",
+            challenge: "u1.1.mac",
+            code: "000000"
+        });
+        const page = await answer.text();
+        expect(answer.status).toBe(400);
+        expect(page).toContain("That code did not work");
+        expect(page).toContain('name="challenge" value="u1.1.mac"');
+    });
+
+    it("says to wait when the account's own tries run out", async () => {
+        state.refusal = "limited";
+        const answer = await post(fields);
+        expect(answer.status).toBe(429);
+        expect(await answer.text()).toContain("Too many tries");
+    });
+
+    it("limits one address's sign-ins, wrong or right", async () => {
+        state.refusal = "account";
+        const statuses: number[] = [];
+        for (let attempt = 0; attempt < 12; attempt += 1) statuses.push((await post(fields)).status);
+        expect(statuses.slice(0, 10)).toEqual(Array(10).fill(400));
+        expect(statuses.slice(10)).toEqual([429, 429]);
+        expect(state.redeemed).toHaveLength(10);
+    });
+
+    it("answers a malformed sign-in with the same sentence", async () => {
+        const answer = await post({ action: "account", email: "nope", password: "" });
+        expect(answer.status).toBe(400);
+        expect(await answer.text()).toContain("Those details did not work");
     });
 });

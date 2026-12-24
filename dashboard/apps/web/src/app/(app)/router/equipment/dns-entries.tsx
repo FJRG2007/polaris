@@ -1,17 +1,16 @@
 "use client";
 
-/** The static DNS entries of a router: one row each, and the dialog that adds or edits one. */
+/** The dialog that adds or edits one of a router's static DNS entries. */
 
 import { useState } from "react";
 import * as ui from "@polaris/ui";
 import { issueAt } from "./ip-shared";
 import { Field } from "../router-field";
-import { Pencil, Trash2 } from "lucide-react";
+import { TtlField } from "./dns-fields";
 import { findListed } from "@/lib/list-entry";
 import type { useTranslations } from "@/components/i18n/i18n-provider";
 import {
     AlreadyListed,
-    LISTED_ROW_FOCUS,
     listedRowId,
     useRevealListed
 } from "@/components/already-listed";
@@ -27,68 +26,7 @@ import {
 
 type Translate = ReturnType<typeof useTranslations>;
 
-const entryRowId = (entry: StaticEntry) => listedRowId("dns-entry", entry.id);
-
-export function EntryRow({
-    entry,
-    busy,
-    onEdit,
-    onRemove,
-    t
-}: {
-    entry: StaticEntry;
-    busy: boolean;
-    onEdit: () => void;
-    onRemove: () => void;
-    t: Translate;
-}) {
-    return (
-        <li
-            id={entryRowId(entry)}
-            tabIndex={-1}
-            className={`flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 py-2 ${LISTED_ROW_FOCUS}`}
-        >
-            <span className="w-14 shrink-0 font-mono text-xs text-muted-foreground">
-                {entry.type}
-            </span>
-            <div className="min-w-0 flex-1 basis-56">
-                <p className="truncate text-sm font-medium" title={entry.name}>
-                    {entry.name}
-                </p>
-                <p className="truncate font-mono text-xs text-muted-foreground" title={entry.value}>
-                    {entry.value || "-"}
-                    {entry.disabled ? ` - ${t("ipServices.entries.disabled")}` : ""}
-                </p>
-            </div>
-            {entry.editable ? (
-                <div className="flex shrink-0 gap-1">
-                    <ui.Button
-                        size="sm"
-                        variant="ghost"
-                        aria-label={t("edit")}
-                        aria-disabled={busy}
-                        onClick={() => !busy && onEdit()}
-                    >
-                        <Pencil className="size-4" aria-hidden />
-                    </ui.Button>
-                    <ui.Button
-                        size="sm"
-                        variant="ghost"
-                        aria-label={t("remove")}
-                        aria-disabled={busy}
-                        onClick={() => !busy && onRemove()}
-                    >
-                        <Trash2 className="size-4" aria-hidden />
-                    </ui.Button>
-                </div>
-            ) : (
-                <span className="shrink-0 text-xs text-muted-foreground">
-                    {t("ipServices.entries.readOnly")}
-                </span>
-            )}
-        </li>
-    );
-}
+export const entryRowId = (entry: StaticEntry) => listedRowId("dns-entry", entry.id);
 
 export function EntryDialog({
     routerId,
@@ -114,14 +52,14 @@ export function EntryDialog({
     );
     const [name, setName] = useState(entry?.name ?? "");
     const [value, setValue] = useState(entry?.value ?? "");
-    const [ttl, setTtl] = useState(String(entry?.ttl ?? DEFAULT_TTL));
+    const [ttl, setTtl] = useState(entry?.ttl ?? DEFAULT_TTL);
     const [comment, setComment] = useState(entry?.comment ?? "");
     const parsed = staticEntrySchema.safeParse({
         routerId,
         type,
         name,
         ...(type === "CNAME" ? { cname: value } : { address: value }),
-        ttl: Number(ttl),
+        ttl,
         comment
     });
     const issues = parsed.success ? undefined : parsed.error;
@@ -207,19 +145,14 @@ export function EntryDialog({
                                 }}
                             />
                         ) : null}
-                        <Field
+                        <TtlField
                             id="dns-entry-ttl"
                             label={t("ipServices.entries.ttl")}
                             hint={t("ipServices.entries.ttlHint")}
                             error={issueAt(t, issues, "ttl")}
-                        >
-                            <ui.Input
-                                id="dns-entry-ttl"
-                                inputMode="numeric"
-                                value={ttl}
-                                onChange={(event) => setTtl(event.target.value)}
-                            />
-                        </Field>
+                            value={ttl}
+                            onChange={setTtl}
+                        />
                         <Field
                             id="dns-entry-comment"
                             label={t("ipServices.entries.comment")}

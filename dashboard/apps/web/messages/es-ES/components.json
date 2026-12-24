@@ -1677,6 +1677,7 @@
         "signoutBody": "Ejecuta el cierre de sesión de {tool} en la máquina de tus sesiones. Dejan de tener sesión hasta que vuelvas a entrar.",
         "signoutOffer": "Eliminada. {tool} puede seguir con sesión en la máquina de tus sesiones.",
         "signoutKeep": "Dejarla",
+        "signInAgain": "Volver a entrar",
         "homeSignin": "Entrar",
         "machineLoginName": "Sesión de {tool}",
         "statusOut": "Sin sesión",
@@ -2296,7 +2297,12 @@
         "typeName": "Escribe el nombre de un repositorio o pega su URL.",
         "yours": "Tus repositorios",
         "repositories": "Repositorios",
-        "public": "Públicos en GitHub"
+        "public": "Públicos en GitHub",
+        "allAccounts": "Todas tus cuentas",
+        "account": "Cuenta",
+        "searchAccounts": "Buscar cuentas",
+        "noAccount": "Ninguna cuenta coincide.",
+        "recent": "Recientes"
     },
     "metrics": {
         "labels": {
@@ -2721,7 +2727,8 @@
         "placeholder": "Elige un servidor",
         "placeholderMany": "Elige servidores",
         "search": "Busca por nombre o dirección",
-        "empty": "Sin servidores así"
+        "empty": "Sin servidores así",
+        "add": "Añadir servidor"
     },
     "servicePicker": {
         "placeholder": "Elige un servicio",
@@ -2805,6 +2812,11 @@
         "selected": "{count} seleccionados",
         "delete": "Eliminar {count}",
         "clear": "Quitar la selección"
+    },
+    "timeZoneSelect": {
+        "label": "Zona horaria",
+        "search": "Busca por ciudad, país o desfase",
+        "empty": "Ninguna zona horaria coincide."
     },
     "phoneInput": {
         "country": "País o región",
@@ -3156,5 +3168,29 @@
             "chromeos": "ChromeOS",
             "linux": "Linux"
         }
+    },
+    "player": {
+        "adjust": "Ajustes de imagen",
+        "brightness": "Brillo",
+        "contrast": "Contraste",
+        "gain": "Exposición",
+        "saturation": "Saturación",
+        "sharpness": "Nitidez",
+        "zoomIn": "Acercar",
+        "zoomOut": "Alejar",
+        "reset": "Restablecer imagen",
+        "play": "Ver",
+        "pause": "Pausar",
+        "mute": "Callar",
+        "unmute": "Con voz",
+        "settings": "Ajustes",
+        "speed": "Rapidez",
+        "normal": "Normal",
+        "menuBack": "Volver",
+        "download": "Descargar",
+        "enterFullscreen": "Ampliar",
+        "exitFullscreen": "Reducir",
+        "seek": "Buscar",
+        "volume": "Volumen"
     }
 }

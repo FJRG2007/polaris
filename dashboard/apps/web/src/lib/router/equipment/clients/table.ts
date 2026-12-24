@@ -52,7 +52,7 @@ export function mergeTables(
     return new Map([...routers, ...hosts]);
 }
 
-async function withinWait<T>(promise: Promise<T>): Promise<T | null> {
+export async function withinWait<T>(promise: Promise<T>): Promise<T | null> {
     let timer: NodeJS.Timeout | undefined;
     const quiet = new Promise<null>((resolve) => {
         timer = setTimeout(() => resolve(null), ROUTER_WAIT_MS);

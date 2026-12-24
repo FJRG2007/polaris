@@ -42,6 +42,14 @@ import {
     type SeenVolume,
     type VolumeVerdict
 } from "./host-resources";
+import { APP_PROJECT, baseProject } from "./compose-project";
+import {
+    classifyVolume,
+    type VolumeKind,
+    type OwnPart
+} from "./volume-ownership";
+
+export { APP_PROJECT, baseProject };
 
 /** How new is too new to be called spare. A deploy that is still building has
  *  created its volumes and attached none of them. */
@@ -71,6 +79,14 @@ export interface HostVolume {
     readonly heldBy: VolumeHolder[];
     /** The compose project it was created under, when it says so. */
     readonly project: string | null;
+    /** Whose it is: Polaris's own footprint, an app's, a managed database's, a
+     *  removed app's leftover, or nobody Polaris knows. Decided once, in
+     *  `volume-ownership`. */
+    readonly kind: VolumeKind;
+    /** For `polaris`: which part of Polaris it serves. */
+    readonly part: OwnPart | null;
+    /** The service of the app that holds it, when one does. */
+    readonly service: string | null;
     readonly createdAt: string | null;
     /** The app Polaris knows this volume belongs to, or null when it has no
      *  record of it. Set even while that app is stopped. */
@@ -195,15 +211,6 @@ async function databaseVolumes(): Promise<
     return new Map(rows.filter((row) => row.volumeName).map((row) => [row.volumeName, row]));
 }
 
-/** The project a compose object belongs to, with the release marker taken off:
- *  a service that keeps its releases side by side runs each under
- *  `<project>-<marker>`, and all of them belong to the same application. */
-export function baseProject(project: string | null): string | null {
-    if (!project) return null;
-    const match = /^(polaris-[0-9a-f]{8})(?:-[a-z0-9]{1,8})?$/.exec(project);
-    return match?.[1] ?? project;
-}
-
 /** Whether a compose project is an application's and that application is not
  *  among `known` (keyed by `polaris-<hash>`). Pure. */
 export function leftByRemovedApp(
@@ -213,9 +220,6 @@ export function leftByRemovedApp(
     const base = baseProject(project);
     return base !== null && APP_PROJECT.test(project ?? "") && !known.has(base);
 }
-
-/** The shape Polaris gives an application's compose project (`releases.ts`). */
-export const APP_PROJECT = /^polaris-[0-9a-f]{8}(?:-[a-z0-9]{1,8})?$/;
 
 /** What the daemon lists, or an empty list when it will not. */
 async function containers(daemon: HostdClient): Promise<DockerContainer[]> {
@@ -262,14 +266,20 @@ export async function hostVolumes(
     // and offer the way in through that same container in one pass.
     const held = new Map<string, VolumeHolder[]>();
     const mounted = new Map<string, { project: string | null; destination: string }>();
+    const holderProjects = new Map<string, (string | null)[]>();
+    const holderService = new Map<string, string>();
     for (const entry of running) {
-        const project = baseProject(text(entry.Labels?.["com.docker.compose.project"]));
+        const rawProject = text(entry.Labels?.["com.docker.compose.project"]);
+        const project = baseProject(rawProject);
+        const service = text(entry.Labels?.["com.docker.compose.service"]);
         for (const mount of entry.Mounts ?? []) {
             const volume = text(mount?.Name);
             if (!volume) continue;
             const holders = held.get(volume) ?? [];
             holders.push({ name: containerName(entry), running: entry.State === "running" });
             held.set(volume, holders);
+            holderProjects.set(volume, [...(holderProjects.get(volume) ?? []), rawProject]);
+            if (service && !holderService.has(volume)) holderService.set(volume, service);
             const destination = text(mount?.Destination);
             // The first one that offers a path wins; a volume mounted twice at
             // two paths is the same files either way.
@@ -312,7 +322,23 @@ export async function hostVolumes(
         // "Polaris has no record of this one".
         const app = owners?.get(baseProject(project) ?? "") ?? null;
         const database = databases.get(name) ?? null;
-        const belongsTo = owner ?? app?.name ?? (database ? `the ${database.name} database` : null);
+        const removedApp =
+            owners !== null && owner === null && !app && leftByRemovedApp(project, owners);
+        const ownership = classifyVolume({
+            name,
+            project,
+            declaredKey: text(entry?.Labels?.["com.docker.compose.volume"]),
+            holderProjects: holderProjects.get(name) ?? [],
+            appKnown: owner !== null || app !== null,
+            databaseKnown: database !== null,
+            leftByRemovedApp: removedApp
+        });
+        // Polaris's own footprint is owned by Polaris, never by nobody: it is
+        // refused for removal here exactly like an app's volume is.
+        const belongsTo =
+            ownership.kind === "polaris"
+                ? "Polaris"
+                : (owner ?? app?.name ?? (database ? `the ${database.name} database` : null));
         // Noted as it is now, so that when its owner goes, what it was stays.
         const used = holders.some((holder) => holder.running);
         seen.push({
@@ -352,6 +378,9 @@ export async function hostVolumes(
             inUse,
             heldBy: holders,
             project,
+            kind: ownership.kind,
+            part: ownership.part,
+            service: holderService.get(name) ?? null,
             createdAt,
             owner: belongsTo,
             browseHref:
@@ -359,7 +388,7 @@ export async function hostVolumes(
                     ? `/drive?c=container:${through.id}&p=${encodeURIComponent(way.destination.replace(/^\/+|\/+$/g, ""))}`
                     : null,
             spare: !inUse && belongsTo === null && Number.isFinite(age) && age > SETTLING_MS,
-            removedApp: owners !== null && belongsTo === null && leftByRemovedApp(project, owners),
+            removedApp: ownership.kind === "removedApp",
             description: app?.description ?? note?.description ?? null,
             lastUsedAt: used
                 ? new Date(now).toISOString()

@@ -19,7 +19,9 @@ import { prisma } from "@polaris/db";
 import { host } from "@polaris/app-host";
 import { portOpen } from "./discovery";
 import { cameraTarget } from "./cameras";
-import { mayRediscover, pickNewAddress } from "./address-follow";
+import { sleepsOnLan } from "./camera-lan-wake";
+import { probeTapo } from "./integrations/tapo-discovery";
+import { mayRediscover, pickNewAddress, sameMac } from "./address-follow";
 import { locateMac, macsAt } from "./integrations/mac-locate";
 import { endCameraTalk } from "./talk";
 import { keepsWarm, publishCamera, type RelayEndpoint } from "./relay";
@@ -92,6 +94,10 @@ export function resetRediscovery(): void {
 /** Whether the camera's service port accepts a connection at an address: what
  *  tells a camera apart from some other unit that merely holds the address. */
 async function answersAt(camera: FollowedCamera, address: string): Promise<boolean> {
+    // A sleeping Tapo serves none of these ports and connecting would wake it;
+    // discovery answers while it sleeps and names the unit.
+    if (sleepsOnLan(camera))
+        return sameMac((await probeTapo(address))?.mac, camera.hardwareAddress);
     const ports = [camera.rtspPort ?? 554, ...(camera.onvifPort ? [camera.onvifPort] : [])];
     const open = await Promise.all(ports.map((port) => portOpen(address, port, 1500)));
     return open.some(Boolean);

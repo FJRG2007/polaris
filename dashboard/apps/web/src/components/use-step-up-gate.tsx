@@ -15,7 +15,7 @@
  * stacks a second modal on top of the first.
  */
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
 import type { StepUpProofInput } from "@polaris/core";
 import { Button, settingType } from "@polaris/ui";
@@ -113,6 +113,14 @@ export function useStepUpGate(purpose: GatePurpose) {
         await proved();
     }
 
+    // As in the dialog: a passkey or a whole code confirms on its own; only a
+    // typed password waits for the button.
+    const confirmNow = useRef(confirmInline);
+    confirmNow.current = confirmInline;
+    useEffect(() => {
+        if (proof && proof.proof !== "password") void confirmNow.current();
+    }, [proof]);
+
     const dialog = (
         <StepUpDialog
             open={open}
@@ -141,7 +149,7 @@ export function useStepUpGate(purpose: GatePurpose) {
                     {t(`stepUp.gate.${copy}.description`)}
                 </p>
             </div>
-            <StepUpFields open={open} purpose={purpose} onChange={setProof} />
+            <StepUpFields open={open} purpose={purpose} onChange={setProof} askAtOnce />
             {error ? (
                 <p role="alert" className="text-sm text-danger">
                     {error}

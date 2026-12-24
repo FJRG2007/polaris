@@ -12,9 +12,9 @@
  * - the hide list: every key moved to the one its game is kept under, so a game
  *   any of whose entries was turned off stays off;
  * - the playtime (`UserGameTime`): one row per game, its seconds the sum of the
- *   rows it replaces and its last report the newest of theirs. No second is
- *   dropped; the rows folded into another are deleted in the same transaction
- *   that adds their time to it.
+ *   rows it replaces, its last report the newest of theirs, and its start and
+ *   yearly closing totals theirs together. No second is dropped; the rows folded
+ *   into another are deleted in the same transaction that adds their time to it.
  *
  * The programs somebody added themselves are left exactly as they are: the
  * desktop app looks for those files by name.
@@ -28,6 +28,7 @@ import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
 import { createHash } from "node:crypto";
 import { getSetting, setSetting } from "@/lib/setting-store";
+import { foldClosings, type PlaytimeTotal } from "./playtime-years";
 
 /** Where the merge records the version of the games list it last ran for. */
 export const MERGE_MARK = "activity.gamesMergedFor";
@@ -47,11 +48,9 @@ export function mergeFingerprint(): string {
 }
 
 /** One playtime row, as it is stored. */
-export interface PlaytimeRow {
+export interface PlaytimeRow extends PlaytimeTotal {
     readonly key: string;
     readonly name: string;
-    readonly seconds: number;
-    readonly lastReportAt: Date;
 }
 
 /** Rows folded into one: the row kept, the time it gains, and the rows it replaces. */
@@ -61,6 +60,10 @@ export interface PlaytimeMerge {
     /** Seconds of the replaced rows, added to the kept row's own. */
     readonly addSeconds: number;
     readonly lastReportAt: Date;
+    /** When the oldest of the rows began. */
+    readonly createdAt: Date;
+    /** What all of them together stood at when each year ended. */
+    readonly closings: Readonly<Record<string, number>>;
     /** Keys of rows deleted once their time is on the kept row. */
     readonly remove: readonly string[];
 }
@@ -122,6 +125,8 @@ export function planAccountMerge(input: {
             lastReportAt: new Date(
                 Math.max(...group.rows.map((row) => row.lastReportAt.getTime()))
             ),
+            createdAt: new Date(Math.min(...group.rows.map((row) => row.createdAt.getTime()))),
+            closings: foldClosings(group.rows),
             remove: replaced.map((row) => row.key)
         });
     }
@@ -154,11 +159,13 @@ async function applyAccountMerge(userId: string, plan: AccountMerge): Promise<bo
         // landing on it meanwhile keeps its minutes too.
         await prisma.$transaction([
             prisma.$executeRaw`
-                INSERT INTO "UserGameTime" ("userId", "key", "name", "seconds", "lastReportAt")
-                VALUES (${userId}::uuid, ${fold.key}, ${fold.name}, ${fold.addSeconds}, ${fold.lastReportAt})
+                INSERT INTO "UserGameTime" ("userId", "key", "name", "seconds", "lastReportAt", "createdAt", "closings")
+                VALUES (${userId}::uuid, ${fold.key}, ${fold.name}, ${fold.addSeconds}, ${fold.lastReportAt}, ${fold.createdAt}, ${JSON.stringify(fold.closings)}::jsonb)
                 ON CONFLICT ("userId", "key") DO UPDATE SET
                     "seconds" = "UserGameTime"."seconds" + EXCLUDED."seconds",
                     "lastReportAt" = GREATEST(EXCLUDED."lastReportAt", "UserGameTime"."lastReportAt"),
+                    "createdAt" = LEAST(EXCLUDED."createdAt", "UserGameTime"."createdAt"),
+                    "closings" = "UserGameTime"."closings" || EXCLUDED."closings",
                     "name" = EXCLUDED."name"`,
             prisma.userGameTime.deleteMany({ where: { userId, key: { in: [...fold.remove] } } })
         ]);
@@ -187,7 +194,15 @@ export async function mergeDuplicateGames(): Promise<{ accounts: number }> {
         const ids = page.map((row) => row.userId);
         const times = await prisma.userGameTime.findMany({
             where: { userId: { in: ids } },
-            select: { userId: true, key: true, name: true, seconds: true, lastReportAt: true }
+            select: {
+                userId: true,
+                key: true,
+                name: true,
+                seconds: true,
+                lastReportAt: true,
+                createdAt: true,
+                closings: true
+            }
         });
         const byUser = new Map<string, PlaytimeRow[]>();
         for (const row of times) {

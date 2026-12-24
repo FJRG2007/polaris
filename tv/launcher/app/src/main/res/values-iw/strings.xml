@@ -17,6 +17,8 @@
     <string name="good_forenoon">בוקר טוב</string>
     <string name="good_night">לילה טוב</string>
     <string name="festival_dussehra_greeting">חג דוסרה שמח</string>
+    <string name="festival_christmas_greeting">חג מולד שמח</string>
+    <string name="festival_new_year_greeting">שנה אזרחית טובה</string>
     <string name="festival_diwali_greeting">חג דיוואלי שמח</string>
     <string name="festival_halloween_greeting">ליל כל הקדושים שמח</string>
     <string name="ethernet">רשת קווית</string>

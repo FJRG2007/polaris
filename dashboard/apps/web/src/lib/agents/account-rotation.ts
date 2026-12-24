@@ -777,6 +777,28 @@ export async function resumeLimitedSessions(
     return resumed;
 }
 
+/**
+ * Carry on a waiting session now: the provider granted a reset, so its accounts'
+ * cool-downs come off and its turn is sent again. A refusal puts it back to
+ * waiting until the new reset. False when the person has no such wait.
+ */
+export async function retryLimitedSession(userId: string, sessionId: string): Promise<boolean> {
+    const row = await prisma.agentSession.findFirst({
+        where: { id: sessionId, startedById: userId, limitWaitUntil: { not: null } },
+        select: { startedById: true, cli: true, accountId: true }
+    });
+    if (!row) return false;
+    const accounts = await rotationAccounts(row.startedById, row.cli, row.accountId);
+    const { liftPlanLimit } = await import("@/lib/agents/limit-hold");
+    await liftPlanLimit(accounts.map((account) => account.id));
+    await prisma.agentSession.updateMany({
+        where: { id: sessionId, limitWaitUntil: { not: null } },
+        data: { limitWaitUntil: new Date() }
+    });
+    await resumeLimitedSessions();
+    return true;
+}
+
 /** What to call the account a session's turn runs on, for the event log. Null
  *  when it picked none. */
 export async function turnAccountName(sessionId: string): Promise<string | null> {

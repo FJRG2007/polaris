@@ -8,7 +8,7 @@
  */
 
 import { PORTAL_PATH } from "./hotspot";
-import { takesRegistration, takesVouchers, type PortalConfig } from "./schema";
+import { takesAccounts, takesRegistration, takesVouchers, type PortalConfig } from "./schema";
 
 export type PortalLanguage = "en-US" | "es-ES";
 
@@ -18,7 +18,16 @@ export function portalLanguage(acceptLanguage: string | null): PortalLanguage {
     return first.startsWith("es") ? "es-ES" : "en-US";
 }
 
-export type PortalProblem = "badCode" | "form" | "terms" | "router" | "limited" | "refused" | null;
+export type PortalProblem =
+    | "badCode"
+    | "form"
+    | "terms"
+    | "router"
+    | "limited"
+    | "refused"
+    | "account"
+    | "code"
+    | null;
 
 const WORDS = {
     "en-US": {
@@ -26,7 +35,7 @@ const WORDS = {
         lead: "Get online on {name}.",
         voucherTitle: "Have an access code?",
         code: "Access code",
-        codeHint: "Ask the front desk. Letters and numbers, no case.",
+        codeHint: "Letters and numbers, upper or lower case.",
         connect: "Connect",
         registerTitle: "New here?",
         registerLead: "Tell us who you are to get online.",
@@ -35,6 +44,16 @@ const WORDS = {
         terms: "Terms of use",
         accept: "I accept the terms of use",
         or: "or",
+        accountTitle: "Sign in with your {instance} account",
+        accountLead: "Use your email and password. Passkeys do not work on this page, so use your password.",
+        email: "Email",
+        password: "Password",
+        noAccount: "No account yet? Ask whoever runs this network.",
+        codeTitle: "One more step",
+        codeLead: "Enter the code from your authenticator app, or a recovery code.",
+        secondCode: "Code",
+        account: "Those details did not work. Check them and try again.",
+        wrongCode: "That code did not work. Try again.",
         badCode: "That code is not valid. Check it and try again.",
         form: "Check your name and your email or phone.",
         termsMissing: "Accept the terms to continue.",
@@ -48,7 +67,7 @@ const WORDS = {
         lead: "Conéctate a {name}.",
         voucherTitle: "¿Tienes un código de acceso?",
         code: "Código de acceso",
-        codeHint: "Pídelo en recepción. Letras y números, sin importar mayúsculas.",
+        codeHint: "Letras y números, en mayúsculas o minúsculas.",
         connect: "Conectar",
         registerTitle: "¿Primera vez?",
         registerLead: "Dinos quién eres para conectarte.",
@@ -57,6 +76,16 @@ const WORDS = {
         terms: "Condiciones de uso",
         accept: "Acepto las condiciones de uso",
         or: "o",
+        accountTitle: "Entra con tu cuenta de {instance}",
+        accountLead: "Usa tu correo y tu contraseña. Las llaves de acceso no funcionan en esta página, usa tu contraseña.",
+        email: "Correo",
+        password: "Contraseña",
+        noAccount: "¿Sin cuenta? Pídela a quien gestiona esta red.",
+        codeTitle: "Un paso más",
+        codeLead: "Escribe el código de tu app de autenticación, o un código de recuperación.",
+        secondCode: "Código",
+        account: "Esos datos no han funcionado. Revísalos e inténtalo de nuevo.",
+        wrongCode: "Ese código no ha funcionado. Inténtalo de nuevo.",
         badCode: "Ese código no es válido. Revísalo e inténtalo de nuevo.",
         form: "Revisa tu nombre y tu correo o teléfono.",
         termsMissing: "Acepta las condiciones para continuar.",
@@ -98,7 +127,7 @@ h2{font-size:14px;font-weight:600;margin:0}
 p{margin:0}
 .field{display:flex;flex-direction:column;gap:.25rem}
 label{font-size:13px;font-weight:500}
-input[type=text]{width:100%;height:2.25rem;font:inherit;font-size:16px;padding:0 .75rem;border-radius:.375rem;border:1px solid var(--border);background:var(--input);color:var(--fg)}
+input[type=text],input[type=email],input[type=password]{width:100%;height:2.25rem;font:inherit;font-size:16px;padding:0 .75rem;border-radius:.375rem;border:1px solid var(--border);background:var(--input);color:var(--fg)}
 input:focus-visible{outline:2px solid var(--ring);outline-offset:1px}
 .check{display:flex;gap:.5rem;align-items:flex-start;font-size:13px;font-weight:400}
 .check input{margin:.2rem 0 0;accent-color:var(--primary)}
@@ -124,7 +153,15 @@ export interface PortalPageInput {
     readonly dst: string;
     readonly problem: PortalProblem;
     /** What the guest typed, given back after a refusal. Never the code. */
-    readonly typed?: { readonly name?: string; readonly contact?: string };
+    readonly typed?: {
+        readonly name?: string;
+        readonly contact?: string;
+        readonly email?: string;
+    };
+    /** The second step of an account sign-in: what the first step handed back. */
+    readonly challenge?: string;
+    /** What the accounts are called. */
+    readonly instance?: string;
 }
 
 export function renderPortalPage(input: PortalPageInput): string {
@@ -144,9 +181,17 @@ export function renderPortalPage(input: PortalPageInput): string {
         terms: words.termsMissing,
         router: words.router,
         limited: words.limited,
-        refused: words.refused
+        refused: words.refused,
+        account: words.account,
+        code: words.wrongCode
     };
-    const voucher = takesVouchers(config)
+    const instance = input.instance ?? "Polaris";
+    const terms = config.terms
+        ? `<div class="field"><label>${words.terms}</label><div class="terms">${escapeHtml(config.terms)}</div></div>
+<label class="check"><input type="checkbox" name="accept" value="on" required><span>${words.accept}</span></label>`
+        : "";
+    const second = takesAccounts(config) && takesRegistration(config) && input.challenge;
+    const voucher = takesVouchers(config) && !second
         ? `<form method="post" action="${PORTAL_PATH}">${hidden("voucher")}
 <h2>${words.voucherTitle}</h2>
 <div class="field"><label for="code">${words.code}</label>
@@ -154,23 +199,38 @@ export function renderPortalPage(input: PortalPageInput): string {
 <p class="hint">${words.codeHint}</p></div>
 <button type="submit">${words.connect}</button></form>`
         : "";
-    const register = takesRegistration(config)
+    const account = !takesRegistration(config) || !takesAccounts(config)
+        ? ""
+        : second
+          ? `<form method="post" action="${PORTAL_PATH}">${hidden("account-code")}
+<input type="hidden" name="challenge" value="${escapeHtml(input.challenge ?? "")}">
+<div><h2>${words.codeTitle}</h2><p class="hint">${words.codeLead}</p></div>
+<div class="field"><label for="second-code">${words.secondCode}</label>
+<input id="second-code" name="code" type="text" inputmode="text" autocomplete="one-time-code" autocapitalize="none" spellcheck="false" maxlength="24" required></div>
+${config.terms ? '<input type="hidden" name="accept" value="on">' : ""}
+<button type="submit">${words.connect}</button></form>`
+          : `<form method="post" action="${PORTAL_PATH}">${hidden("account")}
+<div><h2>${escapeHtml(words.accountTitle.replace("{instance}", instance))}</h2><p class="hint">${words.accountLead}</p></div>
+<div class="field"><label for="account-email">${words.email}</label>
+<input id="account-email" name="email" type="email" inputmode="email" autocomplete="username" maxlength="254" required value="${escapeHtml(input.typed?.email ?? "")}"></div>
+<div class="field"><label for="account-password">${words.password}</label>
+<input id="account-password" name="password" type="password" autocomplete="current-password" maxlength="256" required></div>
+${terms}
+<button type="submit">${words.connect}</button>
+<p class="hint">${words.noAccount}</p>
+<p class="hint">${words.privacy.replace("{days}", String(config.retentionDays))}</p></form>`;
+    const register = takesRegistration(config) && !takesAccounts(config)
         ? `<form method="post" action="${PORTAL_PATH}">${hidden("register")}
 <div><h2>${words.registerTitle}</h2><p class="hint">${words.registerLead}</p></div>
 <div class="field"><label for="guest-name">${words.name}</label>
 <input id="guest-name" name="name" type="text" autocomplete="name" maxlength="80" required value="${escapeHtml(input.typed?.name ?? "")}"></div>
 <div class="field"><label for="guest-contact">${words.contact}</label>
 <input id="guest-contact" name="contact" type="text" inputmode="email" autocomplete="email" maxlength="254" required value="${escapeHtml(input.typed?.contact ?? "")}"></div>
-${
-    config.terms
-        ? `<div class="field"><label>${words.terms}</label><div class="terms">${escapeHtml(config.terms)}</div></div>
-<label class="check"><input type="checkbox" name="accept" value="on" required><span>${words.accept}</span></label>`
-        : ""
-}
+${terms}
 <button type="submit">${words.connect}</button>
 <p class="hint">${words.privacy.replace("{days}", String(config.retentionDays))}</p></form>`
         : "";
-    const both = voucher && register ? `<p class="or">${words.or}</p>` : "";
+    const both = voucher && (register || account) ? `<p class="or">${words.or}</p>` : "";
     const error = input.problem ? `<div class="error" role="alert">${problem[input.problem]}</div>` : "";
-    return `<!DOCTYPE html><html lang="${input.language === "es-ES" ? "es" : "en"}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>${escapeHtml(`Polaris - ${input.name}`)}</title><style>${STYLE}</style></head><body><main class="card"><header class="head"><span class="mark">${STAR}Polaris</span><h1>${words.title}</h1><p class="lead">${escapeHtml(words.lead.replace("{name}", input.name))}</p></header><div class="body">${error}${voucher}${both}${register}</div></main></body></html>`;
+    return `<!DOCTYPE html><html lang="${input.language === "es-ES" ? "es" : "en"}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>${escapeHtml(`Polaris - ${input.name}`)}</title><style>${STYLE}</style></head><body><main class="card"><header class="head"><span class="mark">${STAR}Polaris</span><h1>${words.title}</h1><p class="lead">${escapeHtml(words.lead.replace("{name}", input.name))}</p></header><div class="body">${error}${voucher}${both}${register}${account}</div></main></body></html>`;
 }

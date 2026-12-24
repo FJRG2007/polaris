@@ -1,10 +1,12 @@
 {
     "network": {
+        "onNetwork": "En la red como {name}",
         "address": "Dirección IP",
         "mac": "Dirección MAC",
         "failed": "No se pudieron leer los datos de red.",
         "addressMovedFrom": "Dirección actualizada a {address} (cambió de red). Antes era {from}.",
-        "addressSuggest": "Usar {address} (encontrada por su MAC)",
+        "addressFoundAt": "Encontrada en {address} por su MAC.",
+        "addressUse": "Usar esta dirección",
         "addressMissing": "Nada responde en esta dirección.",
         "addressFind": "Buscarla",
         "addressFinding": "Buscando...",
@@ -14,7 +16,7 @@
         "addressFindNoMac": "Sin MAC"
     },
     "camera": {
-        "batteryNoPicture": "Sin imagen. Abre sus ajustes para probarla.",
+        "batteryAsleep": "Dormida o fuera de alcance: ábrela para despertarla",
         "batteryOpenToWatch": "Con batería: ábrela para verla",
         "notAnswering": "No responde",
         "notAnsweringSince": "No responde desde {since}",
@@ -24,7 +26,11 @@
         "rec": "REC",
         "recording": "Grabando",
         "starting": "Iniciando",
-        "switchedOff": "Apagada"
+        "switchedOff": "Apagada",
+        "detectingNotRecording": "Detecta movimiento pero no graba",
+        "keepFootage": "Grabar con movimiento",
+        "trying": "Probando {address}",
+        "findAgain": "Buscar de nuevo"
     },
     "cameras": {
         "add": "Añadir cámara",
@@ -205,6 +211,10 @@
         },
         "overview": {
             "description": "Cómo está este sitio ahora mismo: qué está encendido, qué necesita atención y qué han visto las cámaras."
+        },
+        "timeline": {
+            "title": "Cronología",
+            "description": "Todo lo que grabaron las cámaras, a lo largo del tiempo. Pulsa una pista para ver desde ese momento."
         }
     },
     "placeOverview": {
@@ -365,7 +375,7 @@
         "tapo-battery": {
             "label": "TP-Link Tapo (batería, sin RTSP)",
             "method": "Protocolo propio de TP-Link",
-            "note": "Para las que llevan batería (C400, C410, C420, C425, D230), que no publican RTSP se configuren como se configuren. Pasan casi todo el tiempo dormidas y mientras tanto no responden a nada: se despiertan con su propio movimiento o cuando las abre la app de Tapo. Polaris puede verlas mientras están despiertas, pero no despertarlas, así que trátalas como cámaras que consultas de vez en cuando, no como cámaras que siempre están ahí."
+            "note": "Para las que llevan batería (C400, C410, C420, C425, D230), que no publican RTSP se configuren como se configuren. Pasan casi todo el tiempo dormidas y mientras tanto no responden a nada: se despiertan con su propio movimiento o cuando alguien las abre. Al abrirlas en Polaris se despiertan por tu red, sin hub, si este servidor llega a ellas directamente, así que trátalas como cámaras que consultas de vez en cuando, no como cámaras que siempre están ahí."
         },
         "tapo-cloud": {
             "label": "TP-Link Tapo (contraseña de Tapo)",
@@ -379,6 +389,7 @@
         }
     },
     "viewer": {
+        "asleep": "La cámara no se ha despertado. Comprueba la batería y la señal Wi-Fi, y que su dirección no haya cambiado, y vuelve a intentarlo.",
         "fullscreen": "Pantalla completa",
         "leaveFullscreen": "Salir de pantalla completa",
         "mute": "Silenciar",
@@ -386,7 +397,9 @@
         "pause": "Pausar",
         "picturesOnly": "Solo imágenes: la emisión en directo no ha arrancado<retry>Reintentar</retry>",
         "play": "Reproducir",
+        "tryAgain": "Reintentar",
         "unmute": "Activar el sonido",
+        "waking": "Despertando la cámara...",
         "zoomIn": "Acercar",
         "zoomOut": "Alejar",
         "zoomReset": "{scale}x - restablecer"
@@ -417,6 +430,7 @@
             "keep": "Qué guardar"
         },
         "namePlaceholder": "Entrada",
+        "waking": "Despertando la cámara...",
         "zone": "Hacia dónde apunta",
         "zoneHint": "Agrupa el muro. Déjalo vacío si tienes pocas.",
         "zonePlaceholder": "Fuera",
@@ -463,7 +477,8 @@
         "keep": {
             "off": "Nada",
             "motion": "Cuando pasa algo",
-            "continuous": "Todo"
+            "continuous": "Todo",
+            "noDetector": "No se grabará nada: esta cámara no está configurada para detectar movimiento. Elige arriba una opción de detección."
         },
         "storeOn": "Guardar en",
         "storeOnHint": "Lo ya grabado se queda donde está; esto decide adónde va lo siguiente.",
@@ -578,7 +593,7 @@
         "mideaGone": "Ese deshumectador ya no está en la cuenta de MSmartHome.",
         "mideaCloudPassword": "MSmartHome rechazó ese email o esa contraseña.",
         "mideaCloudEnded": "MSmartHome cerró la sesión. Vuelve a iniciar sesión.",
-        "mideaCloudLocked": "MSmartHome bloqueó la cuenta unos cinco minutos tras demasiados intentos. Vuelve a probar pasado ese tiempo.",
+        "mideaCloudLocked": "MSmartHome bloqueó la cuenta unos cinco minutos tras demasiados intentos. Polaris espera a que pase antes de volver a iniciar sesión.",
         "mideaCloudCrowded": "Hay demasiados móviles y apps con sesión iniciada en esa cuenta de MSmartHome. Cierra la sesión en uno y vuelve a probar.",
         "mideaCloudOtherAccount": "Ese aparato pertenece a otra cuenta de MSmartHome.",
         "mideaCloudUnreachable": "No se pudo contactar con MSmartHome. Vuelve a probar en un momento.",
@@ -844,7 +859,33 @@
         "thinqUnreachable": "No se pudo contactar con LG ThinQ. Vuelve a intentarlo en un momento.",
         "thinqOdd": "LG ThinQ respondió algo inesperado.",
         "thinqCannot": "A un aparato LG no se le puede pedir eso",
-        "profileValue": "Ese valor no es uno que acepte este dispositivo"
+        "profileValue": "Ese valor no es uno que acepte este dispositivo",
+        "badStretch": "Eso no es un tramo de tiempo",
+        "longStretch": "Ese tramo es demasiado largo",
+        "tvChoose": "Elige el televisor que quieres conectar.",
+        "tvSayKeyOrApp": "Di qué tecla pulsar o qué app abrir.",
+        "tvCannot": "A un televisor no se le puede pedir eso.",
+        "tvNotPairedYet": "Este televisor todavía no está emparejado.",
+        "tvNotPaired": "Este televisor no está emparejado. Vuelve a conectarlo.",
+        "tvOwnNetwork": "Un televisor siempre está en tu propia red.",
+        "tvPairAgain": "El televisor ya no acepta esta conexión. Emparéjalo de nuevo.",
+        "tvNoAnswer": "El televisor no ha respondido.",
+        "tvNotRoku": "Eso no es un Roku.",
+        "tvNoKey": "Este televisor no tiene esa tecla.",
+        "tvNoApp": "Este televisor no tiene esa app.",
+        "tvAppNotOpened": "El televisor no ha abierto esa app.",
+        "tvNoPairing": "El televisor no ha empezado a emparejar. Comprueba que está encendido y en la misma red (puerto 6467).",
+        "tvPairingRanOut": "El emparejamiento ha caducado. Empieza de nuevo.",
+        "tvCodeMismatch": "Ese código no coincide con el del televisor.",
+        "tvCodeRefused": "El televisor no ha aceptado ese código. Empieza de nuevo.",
+        "tvStayedOff": "El televisor no se ha encendido. En el televisor, activa el ajuste que lo mantiene conectado a la red en reposo (suele llamarse Espera en red, Inicio rápido o Wake on LAN; en un televisor Roku, Inicio rápido de TV) y enciéndelo una vez con su propio mando.",
+        "tvNoApps": "Ese televisor todavía no ha dicho qué apps tiene",
+        "tvNotThatApp": "Ese televisor no tiene esa app",
+        "tvPowerUnknown": "El televisor no ha dicho si está encendido.",
+        "tvNotThatKey": "No tiene esa tecla",
+        "tvNoTyping": "No admite texto escrito",
+        "tvUpdateToType": "Actualiza Polaris para escribir en un televisor.",
+        "tvRokuRestricted": "Este Roku rechaza el control remoto. En el televisor: Ajustes, Sistema, Ajustes avanzados del sistema, Control por aplicaciones móviles, Acceso a la red."
     },
     "connections": {
         "nuki-web": {
@@ -1383,6 +1424,41 @@
                     "placeholder": "192.168.1.40, 192.168.1.41"
                 }
             }
+        },
+        "androidtv": {
+            "label": "Google TV y Android TV",
+            "summary": "Controla un TCL, Sony, Philips o cualquier Google TV o Android TV desde Places: encendido, volumen, apps y mando.",
+            "note": "Funciona como la app de Google TV del móvil, directo por tu red. El televisor debe estar encendido y en la misma red que Polaris. Polaris no puede encender un televisor del todo apagado: sí apagarlo, pulsar sus teclas y abrir sus apps.",
+            "steps": {
+                "s0": "Enciende el televisor y conéctalo a la misma red que Polaris.",
+                "s1": "Elígelo de la lista o escribe su dirección y pulsa Emparejar. En el televisor aparece un código de seis caracteres."
+            },
+            "fields": {
+                "host": {
+                    "label": "Dirección",
+                    "hint": "Deja la dirección del televisor que Polaris encontró, o escríbela.",
+                    "placeholder": "192.168.1.50"
+                }
+            },
+            "pairing": {
+                "prompt": "Escribe el código que se ve en la pantalla del televisor."
+            }
+        },
+        "roku": {
+            "label": "Roku y Roku TV",
+            "summary": "Controla un Roku, o un Roku TV de TCL, Hisense u Onn, desde Places: encendido, apps y mando.",
+            "note": "Roku responde en tu red sin emparejar nada. En los ajustes del televisor, Red, Control por apps móviles no debe estar en Desactivado.",
+            "steps": {
+                "s0": "Enciende el televisor y conéctalo a la misma red que Polaris.",
+                "s1": "Elígelo de la lista o escribe su dirección."
+            },
+            "fields": {
+                "host": {
+                    "label": "Dirección",
+                    "hint": "Deja la dirección del Roku que Polaris encontró, o escríbela.",
+                    "placeholder": "192.168.1.50"
+                }
+            }
         }
     },
     "machinePicker": {
@@ -1518,7 +1594,42 @@
         "deleteAllTitle": "¿Borrar las detecciones en pantalla?",
         "deleteAllBody": "Se borra todo lo que coincide con los filtros actuales, con sus imágenes. Los vídeos no se tocan.",
         "deleteThem": "Borrarlas",
-        "see": "Ver {camera}, {at}"
+        "see": "Ver {camera}, {at}",
+        "favorites": "Favoritos",
+        "favorite": "Conservar este",
+        "unfavorite": "Dejar de conservar este",
+        "watch": "Ver el vídeo",
+        "close": "Cerrar",
+        "linkCopied": "Enlace copiado. Se abre para quien haya iniciado sesión en este Polaris.",
+        "linkNotCopied": "No se pudo copiar el enlace.",
+        "recordingOn": "{camera} ahora graba cuando detecta movimiento.",
+        "downloadImage": "Descargar la imagen",
+        "downloadClip": "Descargar el clip",
+        "copyLink": "Copiar link",
+        "askManager": "Pide a quien administre este lugar que lo cambie.",
+        "viewer": {
+            "zoomIn": "Acercar",
+            "zoomOut": "Alejar",
+            "more": "Más para este evento",
+            "close": "Cerrar",
+            "previous": "Evento anterior",
+            "next": "Siguiente",
+            "position": "{index} de {count}"
+        },
+        "reasons": {
+            "recordingOff": "La grabación de {camera} está desactivada, así que no se guardó nada cuando ocurrió.",
+            "privacy": "La privacidad estaba activada en {camera}, y no se graba mientras lo está.",
+            "disabled": "{camera} está apagada en Polaris, así que no graba.",
+            "unreachable": "{camera} no respondía cuando ocurrió, así que no había vídeo que guardar.",
+            "expired": "El vídeo se eliminó al terminar el periodo de conservación de {camera}. Marcar un evento como favorito lo conserva.",
+            "saving": "Acaba de ocurrir y el clip aún se está guardando. Inténtalo de nuevo en un minuto.",
+            "notSaved": "{camera} estaba configurada para grabar y respondía, pero no se guardó nada. Revisa dónde se guardan sus vídeos.",
+            "notVideo": "Es un problema de la cámara, no un momento de vídeo."
+        },
+        "fix": {
+            "turnOnRecording": "Activar la grabación con movimiento",
+            "openSettings": "Ajustes de la cámara"
+        }
     },
     "zones": {
         "corner": "Esquina {number}",
@@ -1652,7 +1763,8 @@
             "appliance": "Electrodoméstico",
             "litter": "Arenero",
             "machine": "Electrodoméstico",
-            "equipment": "Electrodoméstico"
+            "equipment": "Electrodoméstico",
+            "tv": "Televisor"
         },
         "groups": {
             "lock": "Puertas",
@@ -1668,7 +1780,8 @@
             "appliance": "Cocina",
             "litter": "Gatos",
             "machine": "Electrodomésticos",
-            "equipment": "Electrodomésticos"
+            "equipment": "Electrodomésticos",
+            "tv": "Televisores"
         },
         "states": {
             "locked": "Cerrada",
@@ -1714,7 +1827,9 @@
             "pause": "Pausar",
             "resume": "Seguir",
             "dump": "Vaciar arena",
-            "reset-deodorizer": "Ambientador nuevo"
+            "reset-deodorizer": "Ambientador nuevo",
+            "press": "Pulsar tecla",
+            "launch": "Abrir app"
         },
         "via": {
             "polaris": "desde Polaris",
@@ -2067,9 +2182,35 @@
                 "VERY_BAD": "Muy mala",
                 "monitoringEnabled": "Control del aire",
                 "ON_WORKING": "Mientras funciona",
-                "ALWAYS": "Siempre"
+                "ALWAYS": "Siempre",
+                "volume": "Volumen",
+                "muted": "Mudo",
+                "app": "App",
+                "playing": "En pantalla",
+                "youtube": "YouTube",
+                "netflix": "Netflix",
+                "prime_video": "Prime Video",
+                "disney_plus": "Disney Plus",
+                "spotify": "Spotify",
+                "plex": "Plex",
+                "settings": "Ajustes"
             }
         }
+    },
+    "deviceCards": {
+        "favorites": "Favoritos",
+        "unassigned": "Sin sala",
+        "addFavorite": "Añadir a favoritos",
+        "removeFavorite": "Quitar de favoritos",
+        "tabs": "Salas",
+        "pick": "Elegir sala",
+        "emptyFavorites": "Aún sin favoritos",
+        "emptyFavoritesBody": "Añade uno desde su menú.",
+        "emptyRoom": "Nada en esta sala",
+        "emptyRoomBody": "Mueve uno aquí desde su menú.",
+        "backlight": "Luz de fondo",
+        "allName": "Encender o apagar todo {name}",
+        "channelName": "Encender o apagar {channel} de {name}"
     },
     "devicesView": {
         "accounts": "Cuentas",
@@ -2270,6 +2411,80 @@
             "none": "Este aparato no tiene nada que se pueda ajustar desde aquí.",
             "apply": "Fijar",
             "number": "Nuevo valor de {name}"
+        },
+        "tv": {
+            "ok": "OK",
+            "input": "Entrada",
+            "app": "App",
+            "appPlaceholder": "Abrir...",
+            "keys": {
+                "back": "Atrás",
+                "up": "Arriba",
+                "home": "Inicio",
+                "left": "Izquierda",
+                "ok": "OK",
+                "right": "Derecha",
+                "menu": "Menú",
+                "down": "Abajo",
+                "play_pause": "Reproducir/pausa",
+                "volume_down": "Bajar volumen",
+                "mute": "Silenciar",
+                "volume_up": "Subir volumen",
+                "rewind": "Rebobinar",
+                "forward": "Avanzar",
+                "channel_up": "Subir canal",
+                "channel_down": "Bajar canal",
+                "input_tv": "TV",
+                "input_hdmi1": "HDMI 1",
+                "input_hdmi2": "HDMI 2",
+                "input_hdmi3": "HDMI 3",
+                "input_hdmi4": "HDMI 4",
+                "input_pick": "Fuente",
+                "stop": "Detener",
+                "next": "Próximo",
+                "previous": "Anterior",
+                "replay": "Repetir",
+                "search": "Buscar",
+                "enter": "Intro",
+                "backspace": "Borrar",
+                "info": "Info",
+                "guide": "Guía",
+                "captions": "Subtítulos",
+                "settings": "Ajustes",
+                "last_channel": "Canal anterior",
+                "find_remote": "Buscar mando",
+                "red": "Rojo",
+                "green": "Verde",
+                "yellow": "Amarillo",
+                "blue": "Azul",
+                "num_0": "0",
+                "num_1": "1",
+                "num_2": "2",
+                "num_3": "3",
+                "num_4": "4",
+                "num_5": "5",
+                "num_6": "6",
+                "num_7": "7",
+                "num_8": "8",
+                "num_9": "9"
+            },
+            "openRemote": "Abrir mando",
+            "back": "Ir a dispositivos",
+            "power": "Energía",
+            "dpad": "Botones",
+            "offHint": "Para encenderlo desde aquí, activa la espera en red en sus ajustes.",
+            "touchpad": "Táctil",
+            "touchHint": "Desliza o toca para OK",
+            "keyboard": "Teclado",
+            "numbers": "Números",
+            "colors": "Colores",
+            "apps": "Apps",
+            "textLabel": "Texto para escribir en la TV",
+            "textHint": "Elige un campo de texto en la TV y escribe aquí.",
+            "send": "Enviar",
+            "volume": "Volumen",
+            "channel": "Canal",
+            "shortcuts": "Teclado: flechas, Intro, Retroceso vuelve atrás, Espacio reproduce o pausa, M silencia, + y - cambian el volumen."
         }
     },
     "roomsDialog": {
@@ -2364,7 +2579,9 @@
         "denied": "Se bloqueó el acceso a la cámara. Permítelo para este sitio en el navegador, elige una foto del código o escribe el código.",
         "notFound": "No se encontró ningún código QR en esa foto. Prueba con una más nítida o escribe el código.",
         "notPicture": "No se pudo leer ese archivo como una foto.",
-        "notMatter": "Ese código QR no es de Matter. Usa el del dispositivo o el de su app."
+        "notMatter": "Ese código QR no es de Matter. Usa el del dispositivo o el de su app.",
+        "longCode": "Mi código es más largo o empieza por MT:",
+        "shortCode": "Mi código tiene 11 dígitos"
     },
     "connect": {
         "reconnectTitle": "Reconectar {name}",
@@ -2403,7 +2620,10 @@
             "fileLarge": "Ese archivo es más grande de lo que puede ser una app.",
             "fileFailed": "No se pudo enviar el archivo. Inténtalo de nuevo.",
             "fileReading": "Leyendo la app",
-            "fileSend": "Subir"
+            "fileSend": "Subir",
+            "screenCode": "Código en la TV",
+            "screenShow": "Mostrar el código en la TV",
+            "screenResend": "Mostrar otro código"
         },
         "unsupported": "Conectado. {count, plural, one {Este modelo aún no es compatible} other {Estos modelos aún no son compatibles}} ({models}): se muestran con encendido y lo que {count, plural, one {informa} other {informan}}, pero sus modos aún no se pueden cambiar desde Polaris.",
         "done": "Listo",
@@ -2676,7 +2896,8 @@
             "noTriggerPicked": "Elige al menos un disparador.",
             "triggerGone": "Nombra un disparador que ya no está. Desmárcalo.",
             "allExcluded": "Todo lo de ahí queda fuera.",
-            "mirrorNeedsTwo": "Elige al menos dos dispositivos a igualar."
+            "mirrorNeedsTwo": "Elige al menos dos dispositivos a igualar.",
+            "noTemperatureOff": "Elige una temperatura y un valor."
         },
         "notice": {
             "title": "Automatización: {name}"
@@ -2919,8 +3140,11 @@
                 "appliance": "{count, plural, one {# electrodoméstico} other {# electrodomésticos}}",
                 "litter": "{count, plural, one {# arenero} other {# areneros}}",
                 "machine": "{count, plural, one {# electrodoméstico del hogar} other {# electrodomésticos del hogar}}",
-                "equipment": "{count, plural, one {# electrodoméstico del hogar} other {# electrodomésticos del hogar}}"
-            }
+                "equipment": "{count, plural, one {# electrodoméstico del hogar} other {# electrodomésticos del hogar}}",
+                "tv": "{count, plural, one {# televisor} other {# televisores}}"
+            },
+            "key": "Tecla",
+            "app": "App"
         },
         "log": {
             "title": "Qué hizo",
@@ -2939,7 +3163,13 @@
             "lockAfter": "Cuando lleve abierta",
             "minutes": "Duración",
             "add": "Añadir",
-            "made": "Añadida como {name}. <open>Ábrela</open> para cambiarla."
+            "made": "Añadida como {name}. <open>Ábrela</open> para cambiarla.",
+            "orWhen": "O cuando",
+            "source": "Qué temperatura",
+            "direction": "Hacia dónde",
+            "above": "suba de",
+            "below": "baje de",
+            "value": "Temperatura"
         },
         "templates": {
             "autoOff": {
@@ -2956,6 +3186,10 @@
             "mirror": {
                 "title": "Sincronizar dispositivos",
                 "name": "Sincronizar {names}"
+            },
+            "temperatureOff": {
+                "aboveName": "Apagar {device} cuando {source} suba de {value}°",
+                "belowName": "Apagar {device} cuando {source} baje de {value}°"
             }
         },
         "settingOn": "{option} activado",
@@ -3638,5 +3872,55 @@
         "deleteHint": "Las luces siguen como estaban, sin este grupo.",
         "notDone": "No lo siguieron: {names}",
         "unreachable": "Ninguna luz del grupo responde ahora mismo."
+    },
+    "timeline": {
+        "everyCamera": "Todas",
+        "day": "Día",
+        "goTo": "Ir a un momento",
+        "find": "Buscar un momento",
+        "today": "Hoy",
+        "earlier": "Antes",
+        "later": "Después",
+        "zoomIn": "Acercar",
+        "zoomOut": "Alejar",
+        "scale": "Tiempo que muestran las pistas",
+        "hours": "{count} h",
+        "minutes": "{count} min",
+        "pressATrack": "Pulsa una pista de abajo para ver desde ese momento.",
+        "previousEvent": "Anterior",
+        "nextEvent": "Siguiente",
+        "export": "Exportar",
+        "tracks": "Grabaciones por cámara",
+        "recordingOff": "La grabación de esta cámara está desactivada.",
+        "nothingHere": "No hay grabaciones en este tramo.",
+        "nothingThen": "No se grabó nada en ese momento. Se reproduce desde la siguiente grabación.",
+        "nothingAfter": "No se grabó nada después de ese momento.",
+        "noNextEvent": "No hay un evento posterior.",
+        "noPreviousEvent": "No hay un evento anterior.",
+        "noCamerasTitle": "Aún no hay cámaras",
+        "noCamerasBody": "Añade una cámara y lo que grabe aparecerá aquí.",
+        "legendContinuous": "Grabado siempre",
+        "legendMotion": "Grabado con movimiento",
+        "legendEvents": "Algo detectado",
+        "findTitle": "Buscar un momento",
+        "findNone": "No hay coincidencias.",
+        "exportTitle": "Exportar un rango",
+        "exportBody": "Guarda las grabaciones que cubren este rango, enteras, tal como se conservaron. Cada una dura hasta cinco minutos.",
+        "exportRange": "Elige un inicio anterior al final.",
+        "exportNone": "No se grabó nada en ese rango.",
+        "exportDone": "{count, plural, one {# grabación guardada.} other {# grabaciones guardadas.}}",
+        "exportStart": "Guardar grabaciones",
+        "close": "Cerrar",
+        "views": "Cámaras en pantalla",
+        "viewsOf": "{count, plural, one {# cámara a la vez} other {# cámaras a la vez}}",
+        "nothingHereNow": "No se grabó nada en este momento.",
+        "noDetector": "Configurada para grabar al haber movimiento, pero nada lo detecta aquí. Elige una opción de detección en los ajustes de la cámara.",
+        "startedBy": "Iniciada por {what} a las {time}",
+        "previewNothing": "{time} - sin grabación",
+        "why": {
+            "continuous": "Grabación continua",
+            "motion": "Grabada por movimiento",
+            "manual": "Grabada a mano"
+        }
     }
 }

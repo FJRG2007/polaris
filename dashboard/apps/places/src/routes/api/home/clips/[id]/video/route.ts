@@ -8,7 +8,8 @@
  */
 
 import { homeInstall } from "../../../../../../lib/access";
-import { openClip } from "../../../../../../lib/recording";
+import { getClip, openClip } from "../../../../../../lib/recording";
+import { attachment, footageFileName } from "../../../../../../lib/footage-name";
 import { host } from "@polaris/app-host";
 
 const { apiUser } = host.apiSession;
@@ -49,6 +50,14 @@ export async function GET(
         // cache.
         "cache-control": "private, max-age=3600"
     };
+    // `?download=1` names the file camera-date-time rather than by its id.
+    if (new URL(request.url).searchParams.get("download") === "1") {
+        const named = await getClip(install.id, id);
+        if (named)
+            headers["content-disposition"] = attachment(
+                footageFileName(named.cameraName, new Date(named.startedAt), "mp4")
+            );
+    }
     if (match) {
         headers["content-range"] = `bytes ${start}-${last}/${clip.bytes}`;
         headers["content-length"] = String(Math.max(0, last - start + 1));

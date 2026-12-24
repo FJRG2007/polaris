@@ -70,7 +70,7 @@ let log = "";
 let inspections = 0;
 let stops = 0;
 let audits: Array<{ action: string; actorId: string | null }> = [];
-let notified: Array<{ type: string; body: string }> = [];
+let notified: Array<{ event: string; body: string }> = [];
 
 vi.mock("@polaris/db", () => ({
     prisma: {
@@ -137,8 +137,8 @@ vi.mock("@/lib/apps/install-config", async (importOriginal) => {
     };
 });
 
-vi.mock("@/lib/notification-service", () => ({
-    createNotification: async (input: { type: string; body: string }) => {
+vi.mock("@/lib/notifications/dispatch", () => ({
+    notify: async (input: { event: string; body: string }) => {
         notified.push(input);
     }
 }));

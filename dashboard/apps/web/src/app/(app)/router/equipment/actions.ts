@@ -155,6 +155,15 @@ export async function readNetworkPlanAction(
     }
 }
 
+export async function listApGroupsAction(): Promise<Result<{ groups: networks.ApGroup[] }>> {
+    await requireAdmin();
+    try {
+        return { groups: await networks.listApGroups() };
+    } catch (error) {
+        return failed(error);
+    }
+}
+
 export async function applyNetworkPlanAction(
     input: unknown
 ): Promise<Result<{ result: networks.ApplyResult }>> {

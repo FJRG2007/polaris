@@ -283,7 +283,10 @@ export function domainReputation(
 const EMAIL_SPAM = z
     .object({
         email: z
-            .object({ plugins: z.object({ spam: FLAG }).partial().nullable().optional() })
+            .object({
+                fraud: FLAG,
+                plugins: z.object({ spam: FLAG }).partial().nullable().optional()
+            })
             .nullable()
             .optional()
     })
@@ -294,14 +297,19 @@ const EMAIL_SPAM = z
  * (`isValidDataRaw({ email, plugins: ["spam"] })`, answered as
  * `email.plugins.spam`). The plugin needs a paid plan; an answer without it is
  * `spam: null`, which the mail filter reads as "this plan cannot answer" and
- * stops asking, rather than as a clean sender.
+ * stops asking, rather than as a clean sender. The same answer carries Dymo's
+ * fraud verdict on the address (`email.fraud`), which costs nothing more and is
+ * read alongside: Dymo can hold an address as fraud without listing it as spam.
  */
-export function checkEmailSpam(apiKey: string, email: string): Promise<{ spam: boolean | null }> {
+export function checkEmailSpam(
+    apiKey: string,
+    email: string
+): Promise<{ spam: boolean | null; fraud: boolean }> {
     return whileServing(PROVIDER, NAME, async () => {
         const answer = EMAIL_SPAM.parse(
             await clientFor(apiKey).isValidDataRaw({ email, plugins: ["spam"] })
         );
         const spam = answer.email?.plugins?.spam;
-        return { spam: typeof spam === "boolean" ? spam : null };
+        return { spam: typeof spam === "boolean" ? spam : null, fraud: answer.email?.fraud === true };
     });
 }

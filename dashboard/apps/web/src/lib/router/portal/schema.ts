@@ -11,7 +11,16 @@ import { z } from "zod";
 export const PORTAL_MODES = ["register", "voucher", "both"] as const;
 export type PortalMode = (typeof PORTAL_MODES)[number];
 
-export const SESSION_MINUTES = { min: 5, max: 43200, default: 1440 } as const;
+/** Who may get in through the portal: anyone who fills the form, or only accounts of this Polaris. */
+export const PORTAL_ACCESS = ["anyone", "accounts"] as const;
+export type PortalAccess = (typeof PORTAL_ACCESS)[number];
+
+/**
+ * The longest time the router can count: its time values are 32-bit seconds. A
+ * longer wish is "no limit", not a number this large.
+ */
+export const MAX_ROUTER_MINUTES = 71_582_788;
+export const SESSION_MINUTES = { min: 5, max: MAX_ROUTER_MINUTES, default: 1440 } as const;
 export const RETENTION_DAYS = { min: 1, max: 365, default: 30 } as const;
 export const MAX_TERMS = 4000;
 export const MAX_VOUCHERS_PER_BATCH = 200;
@@ -21,6 +30,8 @@ const TERMS_LINE = /^[^\p{Cc}]*$/u;
 
 export const portalSchema = z.object({
     mode: z.enum(PORTAL_MODES),
+    /** Who the registration form lets in. Old settings have none and keep letting anyone in. */
+    access: z.enum(PORTAL_ACCESS).default("anyone"),
     /** Shown above the accept box; empty asks only for the name and contact. */
     terms: z
         .string()
@@ -28,12 +39,13 @@ export const portalSchema = z.object({
         .max(MAX_TERMS, "tooLong")
         .refine((value) => value.split(/\r?\n/).every((line) => TERMS_LINE.test(line)), "badText")
         .default(""),
-    /** Online time a registered guest gets. */
+    /** Online time a registered guest gets; null is no limit, until removed by hand. */
     sessionMinutes: z
         .number()
         .int("badSession")
         .min(SESSION_MINUTES.min, "badSession")
         .max(SESSION_MINUTES.max, "badSession")
+        .nullable()
         .default(SESSION_MINUTES.default),
     /** How long a registered guest's name and contact are kept. */
     retentionDays: z
@@ -47,11 +59,13 @@ export type PortalConfig = z.infer<typeof portalSchema>;
 
 export const DEFAULT_PORTAL: PortalConfig = {
     mode: "both",
+    access: "anyone",
     terms: "",
     sessionMinutes: SESSION_MINUTES.default,
     retentionDays: RETENTION_DAYS.default
 };
 
+export const takesAccounts = (config: Pick<PortalConfig, "access">) => config.access === "accounts";
 export const takesVouchers = (config: Pick<PortalConfig, "mode">) => config.mode !== "register";
 export const takesRegistration = (config: Pick<PortalConfig, "mode">) => config.mode !== "voucher";
 
@@ -153,6 +167,24 @@ const extras = {
     dst: z.string().default("").transform(normalizeDestination)
 };
 
+/** A password as typed: never trimmed or cased, only bounded. */
+export const accountPasswordSchema = z.string().min(1, "required").max(256, "tooLong");
+
+/** The code of a second step: an authenticator code or a recovery code, spaces dropped. */
+export function normalizeSecondFactor(value: string): string {
+    return value.replace(/\s+/g, "").toLowerCase();
+}
+
+export const secondFactorSchema = z
+    .string()
+    .transform(normalizeSecondFactor)
+    .refine((value) => value.length >= 6 && value.length <= 24, "badCode");
+
+export const accountEmailSchema = z
+    .string()
+    .transform((value) => value.trim().toLowerCase())
+    .refine((value) => value.length <= 254 && EMAIL.test(value), "badContact");
+
 /** What the portal page posts. A checkbox arrives as "on", or not at all. */
 export const portalSubmitSchema = z.discriminatedUnion("action", [
     refSchema.extend({ action: z.literal("voucher"), code: codeSchema, ...extras }),
@@ -162,16 +194,39 @@ export const portalSubmitSchema = z.discriminatedUnion("action", [
         contact: contactSchema,
         accept: z.string().optional(),
         ...extras
+    }),
+    refSchema.extend({
+        action: z.literal("account"),
+        email: accountEmailSchema,
+        password: accountPasswordSchema,
+        accept: z.string().optional(),
+        ...extras
+    }),
+    refSchema.extend({
+        action: z.literal("account-code"),
+        /** What the first step handed back, proving the password was right. */
+        challenge: z.string().min(1).max(400),
+        code: secondFactorSchema,
+        accept: z.string().optional(),
+        ...extras
     })
 ]);
 export type PortalSubmit = z.infer<typeof portalSubmitSchema>;
 
 /* -------------------------------------------------------------- vouchers */
 
+/** Days a code stays valid at most: the span of a date, not a choice. */
+export const MAX_VALID_DAYS = 36_500;
+
 export const voucherBatchSchema = refSchema.extend({
     count: z.number().int().min(1, "badCount").max(MAX_VOUCHERS_PER_BATCH, "badCount"),
     /** Online time the code allows, in minutes; null is no limit. */
-    limitMinutes: z.number().int("badLimit").min(1, "badLimit").max(525600, "badLimit").nullable(),
+    limitMinutes: z
+        .number()
+        .int("badLimit")
+        .min(1, "badLimit")
+        .max(MAX_ROUTER_MINUTES, "badLimit")
+        .nullable(),
     /** Data the code allows, in megabytes; null is no limit. */
     limitMegabytes: z
         .number()
@@ -179,8 +234,17 @@ export const voucherBatchSchema = refSchema.extend({
         .min(1, "badLimit")
         .max(1048576, "badLimit")
         .nullable(),
-    /** Days the code can still be used for, counted from now. */
-    validDays: z.number().int("badValidity").min(1, "badValidity").max(365, "badValidity"),
+    /**
+     * When the codes start working, as an instant; null is at once. The days below then
+     * count from this start. A start in the past is the same as at once.
+     */
+    startsAt: z.string().datetime("badStart").nullable().default(null),
+    /** Days the code can still be used for, counted from its start (now when it has none). */
+    validDays: z
+        .number()
+        .int("badValidity")
+        .min(1, "badValidity")
+        .max(MAX_VALID_DAYS, "badValidity"),
     label: z
         .string()
         .trim()

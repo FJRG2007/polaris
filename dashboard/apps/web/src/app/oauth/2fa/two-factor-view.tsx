@@ -140,8 +140,24 @@ export function TwoFactorView({
         : null;
     const shownError = error ?? sending.error;
 
+    const incomplete = backup ? code.trim() === "" : !isWholeCode(code);
+
+    /** Back to the code field, where the next thing to do is. */
+    function focusCode(form: HTMLFormElement) {
+        form.querySelector<HTMLInputElement>("input[name='code']")?.focus();
+    }
+
     async function onSubmit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
+        const form = event.currentTarget;
+        if (pending) return;
+        // The button says it is not live with aria-disabled, never `disabled`: a
+        // disabled default button makes the browser drop Enter without a word.
+        if (incomplete) {
+            setError(t("form.codeIncomplete"));
+            focusCode(form);
+            return;
+        }
         setPending(true);
         setError(null);
         const { error: verifyError } = backup
@@ -158,6 +174,7 @@ export function TwoFactorView({
         setPending(false);
         if (verifyError) {
             setError(backup ? t("twoFactor.backupInvalid") : t("twoFactor.codeInvalid"));
+            focusCode(form);
             return;
         }
         setPending(true);
@@ -298,11 +315,12 @@ export function TwoFactorView({
                                       })}
                             </label>
                         )}
-                        {shownError ? <p className="text-sm text-danger">{shownError}</p> : null}
-                        <Button
-                            type="submit"
-                            disabled={pending || (backup ? code.trim() === "" : !isWholeCode(code))}
-                        >
+                        {shownError ? (
+                            <p role="alert" className="text-sm text-danger">
+                                {shownError}
+                            </p>
+                        ) : null}
+                        <Button type="submit" disabled={pending} aria-disabled={incomplete}>
                             {pending ? (
                                 <SlowSubmitLabel
                                     busyLabel={t("twoFactor.verifying")}

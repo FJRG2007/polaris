@@ -83,14 +83,15 @@
         "title": "Tracker",
         "intro": "Pageviews, referrers and devices are already being counted from the edge - this service needed no setup for that. The script adds the four things a server-side log cannot see: how long a visit lasted, the screen it was read on, single-page route changes, and your own events.",
         "introExternal": "This site runs elsewhere, so the script is what counts its visits: pageviews, referrers and devices, how long a visit lasted, the screen, route changes, and your own events.",
-        "accept": "Accept beats from the tracker",
-        "acceptHint": "While this is off the endpoint ignores this key, so a script left on a page after you turn it off records nothing.",
+        "accept": "Collect from the page script",
+        "acceptHint": "Visit length, screens, clicks and heatmaps. Off: the script records nothing.",
         "paste": "Paste into the page's head",
         "copied": "Copied",
         "copy": "Copy",
         "noCookies": "No cookies and nothing stored on the visitor's machine, so there is nothing here to ask consent for.",
         "newKey": "New key",
-        "guide": "Integration guide"
+        "guide": "Integration guide",
+        "builtIn": "Polaris loads this by itself on its own screens. Nothing to paste. Vault, chat, account and sign-in screens never reach heatmaps or recordings."
     },
     "settings": {
         "title": "Collection",
@@ -248,7 +249,11 @@
         "viewport": "Viewport",
         "deviceModel": "Device",
         "loadingMore": "Loading more sessions",
-        "tabRecordings": "Recordings"
+        "tabRecordings": "Recordings",
+        "selected": "{count, plural, one {# visit selected} other {# visits selected}}",
+        "select": "Select {id}",
+        "mergeNeedsTwo": "Select visits of at least two different visitors.",
+        "noVisitorId": "No visitor id - turn on visitor recognition to merge."
     },
     "events": {
         "title": "Events",
@@ -794,12 +799,42 @@
         "devices": "Devices",
         "events": "Recent activity",
         "noEvents": "No activity kept.",
-        "none": "Nothing yet."
+        "none": "Nothing yet.",
+        "merge": "Merge",
+        "selected": "{count, plural, one {# visitor selected} other {# visitors selected}}",
+        "select": "Select {name}",
+        "clearSelection": "Clear",
+        "mergeNeedsTwo": "Select at least two different visitors.",
+        "mergeTitle": "Merge {count, plural, one {# visitor} other {# visitors}}",
+        "mergeIntro": "Choose the visitor to keep. The others' visits, browsers and details move to it, and their next visits count for it.",
+        "mergeKeep": "Visitor to keep",
+        "mergeUndo": "You can undo this from the kept visitor's page.",
+        "mergeCancel": "Cancel",
+        "mergeConfirm": "Merge",
+        "merging": "Merging...",
+        "mergeFailed": "They could not be merged. Try again.",
+        "mergeInvalid": "Choose at least two visitors of this site.",
+        "mergeRefused": {
+            "same": "A visitor cannot be merged into itself.",
+            "missing": "One of these visitors no longer exists. Reload the list.",
+            "tooMany": "Merge up to 50 visitors at a time.",
+            "none": "Choose at least two visitors."
+        },
+        "merged": "Merged visitors",
+        "unmerge": "Unmerge",
+        "unmerging": "Unmerging...",
+        "unmergeFailed": "It could not be undone. Try again.",
+        "unmergeRefused": {
+            "missing": "This merge was already undone.",
+            "later": "This visitor was merged into another since. Unmerge that one first.",
+            "gone": "The visitor it was merged into no longer exists.",
+            "unreadable": "This merge cannot be undone: its record is unreadable."
+        }
     },
     "heatmaps": {
         "pages": "Pages",
         "pick": "Pick a page to see where visitors clicked.",
-        "none": "No heatmap data yet. It appears once visitors view a page.",
+        "none": "No heatmap data yet. Pages show up after a visitor has stayed on them for a moment.",
         "off": "Heatmaps are off for this site",
         "offHint": "Turn them on to count clicks and scroll depth. Nothing visitors typed is kept.",
         "turnOn": "Turn on",
@@ -825,7 +860,9 @@
     "recording": {
         "turningOn": "Turning on...",
         "failed": "It could not be turned on. Try again.",
-        "askEditor": "Someone who can edit this site can turn it on."
+        "askEditor": "Someone who can edit this site can turn it on.",
+        "collectingOff": "Collecting is off, so nothing can arrive here. Turn it on to start filling this screen.",
+        "turnOnCollecting": "Turn on collecting"
     },
     "replays": {
         "off": "Session replay is off for this site",

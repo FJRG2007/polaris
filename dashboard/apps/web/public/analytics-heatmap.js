@@ -159,8 +159,14 @@
         return required ? consented === true : consented !== false;
     }
 
+    /** Whether a page is one of the screens the site never collects (a prefix each). */
+    function privatePath(path, list) {
+        const at = String(path || "").toLowerCase();
+        return Array.isArray(list) && list.some((prefix) => at === prefix || at.indexOf(prefix + "/") === 0);
+    }
+
     const helpers = {
-        viewportBucket, clickCell, moveCell, scrollBucket, hash, structure, pathAllowed, collector, consentGranted
+        privatePath, viewportBucket, clickCell, moveCell, scrollBucket, hash, structure, pathAllowed, collector, consentGranted
     };
     if (typeof module === "object" && module && module.exports) module.exports = helpers;
 
@@ -215,6 +221,7 @@
         const path = location.pathname;
         if (typeof context.silenced === "function" && context.silenced()) return;
         if (!pathAllowed(path, options["data-heatmap-paths"])) return;
+        if (privatePath(path, context.privatePaths)) return;
         page = {
             path,
             startedAt: Date.now(),

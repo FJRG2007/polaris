@@ -20,6 +20,7 @@ import { ForwardDialog } from "./forward-dialog";
 import { useVpnRead } from "../vpn/use-vpn-read";
 import { ReadFailure } from "./read-failure";
 import { HelpNote, whoIs } from "./router-field";
+import { ADD_SERVER_HREF } from "@/components/add-server";
 import { ServerPicker } from "@/components/server-picker";
 import { useSearchParams } from "next/navigation";
 import { hostRef } from "@/lib/router/sites";
@@ -47,6 +48,7 @@ import {
     clashFix,
     hostCount,
     linksOf,
+    looksLikePublicServer,
     networkOf,
     portClashes,
     singleWiredPort,
@@ -200,7 +202,9 @@ export function RouterSection() {
                     description={t("noMachinesBody")}
                     action={
                         <ui.Button asChild size="sm">
-                            <Link href="/apps/servers">{t("addMachine")}</Link>
+                            <Link href={ADD_SERVER_HREF} prefetch={false}>
+                                {t("addMachine")}
+                            </Link>
                         </ui.Button>
                     }
                 />
@@ -1195,6 +1199,12 @@ function Status({
                     </IconButton>
                 </span>
             </div>
+            {plan === null && reading !== null && looksLikePublicServer(reading.ports) ? (
+                <div role="alert" className="flex min-w-0 flex-col gap-0.5 text-sm text-warning">
+                    <span className="font-medium">{t("overview.publicTitle")}</span>
+                    <span className="text-xs">{t("overview.publicBody")}</span>
+                </div>
+            ) : null}
             {facts.length > 0 ? (
                 <p className="text-xs text-muted-foreground">{facts.join(" - ")}</p>
             ) : reading !== null ? (

@@ -5,7 +5,9 @@
         "awaitingApproval": "A new sign-in is waiting for your approval",
         "newDevice": "Your account was signed in to from a new device",
         "newDeviceHeld": "A new device is trying to sign in to your account",
-        "newDeviceRefused": "A sign-in from a new device was refused"
+        "newDeviceRefused": "A sign-in from a new device was refused",
+        "geoHeld": "A sign-in was held for a security check",
+        "geoHeldBody": "Its location looked like {country} ({ip}), which this account's rules do not allow, but that could not be confirmed. It had to prove who it was again."
     },
     "breach": {
         "signedOut": "{reason} It has been signed out.",
@@ -715,6 +717,8 @@
         "apOnlineBody": "{names} answers again after {duration}.",
         "newDeviceTitle": "{count, plural, one {A new device joined} other {# new devices joined}}",
         "newDeviceBody": "{count, plural, one {A device} other {# devices}} never seen before connected to {network}.",
+        "linesFoundTitle": "A second internet line was found",
+        "linesFoundBody": "{router}: {primary} is now the primary line and {backups} takes over if it fails. You can change the order in Router.",
         "noNetwork": "a network",
         "unreachableTitle": "{router} is not answering",
         "unreachableBody": "Polaris cannot reach {router}. Check that it has power and is on the network.",

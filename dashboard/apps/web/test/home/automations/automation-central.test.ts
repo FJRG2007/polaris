@@ -44,6 +44,7 @@ vi.mock("@polaris/db", () => ({
 }));
 
 vi.mock("@polaris-app/places/src/lib/automation-runtime", () => ({
+    observePresses: vi.fn(),
     automationEngine: () => ({ placed: (record: unknown) => record }),
     mayOperate: async (_id: string, right: string) => right !== "control" || state.mayControl
 }));

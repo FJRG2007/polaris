@@ -14,6 +14,7 @@
  * newer Polaris"; it never takes the rest of the catalog down with it.
  */
 
+import { MESSAGE_ROWS } from "@/lib/chat/in-game-choice";
 import type {
     AppChatCommandDefinition,
     AppMcpPromptDefinition,
@@ -99,6 +100,50 @@ const KEYS = z
     .array(z.string().regex(/^[a-z][a-zA-Z0-9._:-]{0,95}$/))
     .max(32)
     .default([]);
+
+/** One way of delivery an app adds to Account > Notifications. */
+const notificationChannelSchema = z.object({
+    id: z.string().regex(/^[a-z][a-zA-Z0-9]{1,39}$/),
+    label: localized(80),
+    description: localized(300),
+    rows: z.array(z.enum(MESSAGE_ROWS)).min(1),
+    /** The rows it is on for until the account says otherwise. */
+    default: z.array(z.enum(MESSAGE_ROWS)).default([]),
+    /** Said instead of the toggle while its bundle answers that it cannot be switched yet. */
+    unavailable: z
+        .object({
+            message: localized(300),
+            action: z
+                .object({
+                    label: localized(40),
+                    path: z.string().regex(/^\/[a-z0-9][a-z0-9/_-]{0,100}$/)
+                })
+                .optional()
+        })
+        .optional(),
+    /** Where the host keeps it when the account already held the choice (`NOTIFICATION_CHANNEL_BINDINGS`); unknown, it keeps it in its own table. */
+    binding: z.string().max(40).optional()
+});
+
+/** The choice an entry published before channels declared for Chat in a game: the
+ *  one setting that could exist, read as the channel it became. */
+const legacyInGameSchema = notificationChannelSchema
+    .omit({ rows: true, default: true })
+    .extend({ binding: z.literal("inGameMessages") });
+
+/** An entry's channels, its own or read from what it declared before them. */
+function channelsOf(entry: {
+    notificationChannels: z.infer<typeof notificationChannelSchema>[];
+    notificationSettings: unknown[];
+}): z.infer<typeof notificationChannelSchema>[] {
+    if (entry.notificationChannels.length > 0) return entry.notificationChannels;
+    return entry.notificationSettings.flatMap((setting) => {
+        const parsed = legacyInGameSchema.safeParse(setting);
+        return parsed.success
+            ? [{ ...parsed.data, rows: [...MESSAGE_ROWS], default: [...MESSAGE_ROWS] }]
+            : [];
+    });
+}
 
 export const runtimeAppEntrySchema = z.object({
     id: z.string().regex(APP_ID),
@@ -472,55 +517,14 @@ export const runtimeAppEntrySchema = z.object({
         .max(32)
         .default([]),
     /**
-     * The choices it adds to its own card in Account > Notifications, beside its kinds of
-     * alert. Drawn and saved by the host from this declaration; its bundle only says whether
-     * a choice can be made yet. Absent from an entry published before they existed, and
-     * ignored by a host that predates them.
+     * The ways of delivery it adds beside in-app and email, each a toggle on the Chat
+     * message rows it names (`MESSAGE_ROWS`). Drawn and saved by the host from this
+     * declaration; its bundle only says whether it can be switched yet. Ignored by a host
+     * that predates them.
      */
-    notificationSettings: z
-        .array(
-            z
-                .object({
-                    id: z.string().regex(/^[a-z][a-zA-Z0-9]{1,39}$/),
-                    label: localized(80),
-                    description: localized(300),
-                    options: z
-                        .array(
-                            z.object({
-                                value: z.string().regex(/^[a-z][a-z0-9-]{0,31}$/),
-                                label: localized(40),
-                                hint: localized(200).optional()
-                            })
-                        )
-                        .min(2)
-                        .max(8),
-                    default: z.string().regex(/^[a-z][a-z0-9-]{0,31}$/),
-                    /** Said instead of the choice while its bundle answers that it cannot be made yet. */
-                    unavailable: z
-                        .object({
-                            message: localized(300),
-                            action: z
-                                .object({
-                                    label: localized(40),
-                                    path: z.string().regex(/^\/[a-z0-9][a-z0-9/_-]{0,100}$/)
-                                })
-                                .optional()
-                        })
-                        .optional(),
-                    /** Where the host keeps the choice when it is one the account already holds (`NOTIFICATION_SETTING_BINDINGS`); unknown, it keeps it in its own table. */
-                    binding: z.string().max(40).optional()
-                })
-                .refine((setting) =>
-                    setting.options.some((option) => option.value === setting.default)
-                )
-                .refine(
-                    (setting) =>
-                        new Set(setting.options.map((option) => option.value)).size ===
-                        setting.options.length
-                )
-        )
-        .max(8)
-        .default([]),
+    notificationChannels: z.array(notificationChannelSchema).max(8).default([]),
+    /** What an entry published before channels declared instead (`channelsOf`). */
+    notificationSettings: z.array(z.unknown()).max(8).default([]),
     /** Its settings page among its own screens (`/x/<id>/...`), drawn at Admin > Apps > <app> > Settings. */
     settingsAt: SHELL_PATH.optional(),
     // --- Shell metadata (BUG-0228) ---------------------------------------------
@@ -741,11 +745,8 @@ export type RuntimeAppView = Omit<AppManifest, "icon"> & {
     readonly mcpResources?: readonly AppMcpResourceDefinition[];
     /** Its MCP prompts, worded in the reader's language. */
     readonly mcpPrompts?: readonly AppMcpPromptDefinition[];
-    /** The choices it adds to its notification card and the name over them, in every language so a reader gets theirs. */
-    readonly notificationSettings?: {
-        readonly appName: RuntimeAppEntry["name"];
-        readonly settings: RuntimeAppEntry["notificationSettings"];
-    };
+    /** The ways of delivery it adds to Account > Notifications, in every language so a reader gets theirs. */
+    readonly notificationChannels?: RuntimeAppEntry["notificationChannels"];
     /** Its kinds of alert, labeled in the reader's language. */
     readonly notificationKinds?: readonly {
         id: string;
@@ -864,6 +865,7 @@ export function runtimeViews(
                 ...(permission ? { permission } : {})
             };
         });
+        const channels = channelsOf(entry);
         const notificationKinds = entry.notificationKinds.map((kind) => ({
             ...kind,
             label: entryText(kind.label, locale),
@@ -974,14 +976,7 @@ export function runtimeViews(
             ...(mcpResources.length ? { mcpResources } : {}),
             ...(mcpPrompts.length ? { mcpPrompts } : {}),
             ...(notificationKinds.length ? { notificationKinds } : {}),
-            ...(entry.notificationSettings.length
-                ? {
-                      notificationSettings: {
-                          appName: entry.name,
-                          settings: entry.notificationSettings
-                      }
-                  }
-                : {}),
+            ...(channels.length ? { notificationChannels: channels } : {}),
             ...(automationSteps.length ? { automationSteps } : {}),
             ...(entry.feeds.provides.length || entry.feeds.consumes.length
                 ? { feeds: entry.feeds }

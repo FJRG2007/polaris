@@ -118,9 +118,16 @@ async function fromStore(ref: string): Promise<StoreAnswer | undefined> {
     ]);
     if (body === undefined && infoBody === undefined) return undefined;
     const kind = sources.steamAppKind(ref, infoBody);
-    const candidates = sources.rankCandidates(
+    const own = [
         sources.steamInfoCandidates(ref, infoBody),
         sources.artCandidates(ref, body)
+    ];
+    // Box art alone is a thumbnail of the game, not the game: Wikidata's logo, when it has one, is taken first.
+    const wikidata = sources.lacksIconOrLogo(own.flat()) ? sources.wikidataLogoUrl(ref) : null;
+    const logoBody = wikidata ? await storeJson(wikidata).catch(() => undefined) : undefined;
+    const candidates = sources.rankCandidates(
+        ...own,
+        logoBody === undefined ? [] : sources.wikidataLogoCandidates(logoBody)
     );
     for (const candidate of candidates) {
         const image = await fetchImage(candidate.url, sources.MAX_ART_BYTES).catch(() => null);

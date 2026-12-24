@@ -19,6 +19,7 @@
 import { prisma } from "@polaris/db";
 import { createHash, randomBytes } from "node:crypto";
 import { WIFI_LINK_TTLS, type WifiLinkTtl } from "@/lib/router/wifi-share-options";
+import type { WifiSecurity } from "@/lib/router/equipment/networks";
 import { wifiCredentials } from "@/lib/router/equipment/network-service";
 import { forgetSettingReads, getSetting, setSetting, swapSetting } from "@/lib/setting-store";
 
@@ -49,6 +50,7 @@ export interface WifiShareCredentials {
     readonly ssid: string;
     readonly password: string;
     readonly hidden: boolean;
+    readonly security: WifiSecurity;
 }
 
 export const hashToken = (token: string): string =>

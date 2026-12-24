@@ -147,6 +147,22 @@ async function hostRoutes(): Promise<Map<string, { siteId: string }>> {
         for (const hostname of hostnames) routes.set(hostname, { siteId: site.id });
     }
 
+    // A protected site is somebody's site that the edge fronts: its requests are in the
+    // same log, so it is measured like any other. It is an external site whose scope id
+    // names its owner (`<owner>:<12 hex>`), which is what makes the owner the one who
+    // can open it, exactly as for a site the owner added by hand.
+    const sites = await prisma.protectedSite.findMany({
+        where: { enabled: true, dnsOkAt: { not: null } },
+        select: { id: true, ownerId: true, hostname: true },
+        take: 5000
+    });
+    for (const site of sites) {
+        if (routes.has(site.hostname)) continue;
+        const scope = `${site.ownerId}:${site.id.replace(/-/g, "").slice(-12)}`;
+        const analytics = await ensureAnalyticsSite("external", scope, site.hostname, [site.hostname]);
+        routes.set(site.hostname, { siteId: analytics.id });
+    }
+
     // Polaris's own traffic is a site like any other, so an operator can see who is
     // reaching the dashboard with the same screen they use for everything else.
     const own = await dashboardHosts().catch(() => [] as string[]);

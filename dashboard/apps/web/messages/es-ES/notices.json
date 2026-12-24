@@ -5,7 +5,9 @@
         "awaitingApproval": "Un nuevo inicio de sesión espera tu aprobación",
         "newDevice": "Se inició sesión en tu cuenta desde un dispositivo nuevo",
         "newDeviceHeld": "Un dispositivo nuevo intenta iniciar sesión en tu cuenta",
-        "newDeviceRefused": "Se rechazó un inicio de sesión desde un dispositivo nuevo"
+        "newDeviceRefused": "Se rechazó un inicio de sesión desde un dispositivo nuevo",
+        "geoHeld": "Un inicio de sesión quedó retenido para una comprobación",
+        "geoHeldBody": "Su ubicación parecía {country} ({ip}), que las reglas de esta cuenta no permiten, pero no se pudo confirmar. Tuvo que demostrar de nuevo quién era."
     },
     "breach": {
         "signedOut": "{reason} Se ha cerrado su sesión.",
@@ -715,6 +717,8 @@
         "apOnlineBody": "{names} responde de nuevo tras {duration}.",
         "newDeviceTitle": "{count, plural, one {Se ha conectado un dispositivo nuevo} other {Se han conectado # dispositivos nuevos}}",
         "newDeviceBody": "{count, plural, one {Un dispositivo} other {# dispositivos}} nunca vistos se conectaron a {network}.",
+        "linesFoundTitle": "Hay una segunda línea de internet",
+        "linesFoundBody": "{router}: {primary} es ahora la línea principal y {backups} toma el relevo si falla. Puedes cambiar el orden en Router.",
         "noNetwork": "una red",
         "unreachableTitle": "{router} no responde",
         "unreachableBody": "Polaris no puede llegar a {router}. Comprueba que tiene corriente y está en la red.",

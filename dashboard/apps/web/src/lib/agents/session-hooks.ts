@@ -231,7 +231,7 @@ export function hookScript(
     ingestUrl: string,
     token: string,
     askUrl?: string,
-    { memorySync = false }: { memorySync?: boolean } = {}
+    { memorySync = false, guardUrl = "" }: { memorySync?: boolean; guardUrl?: string } = {}
 ): string {
     return [
         "#!/bin/sh",
@@ -282,6 +282,23 @@ export function hookScript(
         // output. No answer is `{}`: Codex and Gemini CLI read a hook's output
         // as JSON, and an empty object decides nothing, so the agent asks in
         // its terminal.
+        // The rules of the repository, before the tool runs. Anything but an
+        // explicit pass refuses the call: no answer, an error page, no curl.
+        ...(guardUrl
+            ? [
+                  `if printf %s "$payload" | grep -q '"hook_event_name" *: *"PreToolUse"'; then`,
+                  `    verdict=$(printf %s "$payload" | curl -sf -m 20 -X POST ${shellQuote(guardUrl)} \\`,
+                  `      -H ${shellQuote(`Authorization: Bearer ${token}`)} \\`,
+                  '      -H "Content-Type: application/json" \\',
+                  "      --data-binary @- 2>/dev/null || true)",
+                  '    if [ "$verdict" != "{}" ]; then',
+                  `        case "$verdict" in *'"deny"'*) ;; *) verdict=${shellQuote(JSON.stringify(ruleDenial("Polaris could not check this call against the rules of the repository.")))} ;; esac`,
+                  '        printf %s "$verdict"',
+                  "        exit 0",
+                  "    fi",
+                  "fi"
+              ]
+            : []),
         'answer=""',
         ...(askUrl
             ? [
@@ -301,6 +318,18 @@ export function hookScript(
         "exit 0",
         ""
     ].join("\n");
+}
+
+/** Claude Code's own shape for a call a PreToolUse hook refuses. It holds with
+ *  permissions bypassed too. */
+export function ruleDenial(reason: string): Record<string, unknown> {
+    return {
+        hookSpecificOutput: {
+            hookEventName: "PreToolUse",
+            permissionDecision: "deny",
+            permissionDecisionReason: reason
+        }
+    };
 }
 
 /**

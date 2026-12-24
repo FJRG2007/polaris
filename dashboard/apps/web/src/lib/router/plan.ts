@@ -16,12 +16,12 @@ export const ROUTER_DIR = "/etc/polaris-router";
 export const ROUTER_STATE_DIR = "/var/lib/polaris-router";
 /** How long a change has to be confirmed before the machine undoes it. */
 export const ROLLBACK_SECONDS = 120;
-export const MAX_LANS = 16;
-export const MAX_WANS = 4;
-export const MAX_FORWARDS = 64;
-export const MAX_RESERVATIONS = 256;
+export const MAX_LANS = 1024;
+export const MAX_WANS = 64;
+export const MAX_FORWARDS = 10_000;
+export const MAX_RESERVATIONS = 65_534;
 /** The most leases read from a machine: a /16 can hold far more than a screen can use. */
-export const MAX_CLIENTS = 2000;
+export const MAX_CLIENTS = 65_536;
 /** The routing table that holds the line in use. */
 const ROUTE_TABLE = 7100;
 /** Marks a change the machine is still running on approval. */

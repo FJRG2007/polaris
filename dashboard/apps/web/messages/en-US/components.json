@@ -1677,6 +1677,7 @@
         "signoutBody": "Runs {tool}'s own sign-out on the machine your sessions use. They stop being signed in until you sign in again.",
         "signoutOffer": "Removed. {tool} may still be signed in on your sessions' machine.",
         "signoutKeep": "Keep it",
+        "signInAgain": "Sign in again",
         "homeSignin": "Sign in",
         "machineLoginName": "{tool} login",
         "statusOut": "Not signed in",
@@ -2296,7 +2297,12 @@
         "typeName": "Type a repository name, or paste its URL.",
         "yours": "Your repositories",
         "repositories": "Repositories",
-        "public": "Public on GitHub"
+        "public": "Public on GitHub",
+        "allAccounts": "All your accounts",
+        "account": "Account",
+        "searchAccounts": "Search accounts",
+        "noAccount": "No account matches.",
+        "recent": "Recent"
     },
     "metrics": {
         "labels": {
@@ -2721,7 +2727,8 @@
         "placeholder": "Choose a server",
         "placeholderMany": "Choose servers",
         "search": "Search by name or address",
-        "empty": "No server matches"
+        "empty": "No server matches",
+        "add": "Add a server"
     },
     "servicePicker": {
         "placeholder": "Choose a service",
@@ -2805,6 +2812,11 @@
         "selected": "{count} selected",
         "delete": "Delete {count}",
         "clear": "Clear the selection"
+    },
+    "timeZoneSelect": {
+        "label": "Time zone",
+        "search": "Search by city, country or offset",
+        "empty": "No time zone matches."
     },
     "phoneInput": {
         "country": "Country or region",
@@ -3156,5 +3168,29 @@
             "chromeos": "ChromeOS",
             "linux": "Linux"
         }
+    },
+    "player": {
+        "adjust": "Image adjustments",
+        "brightness": "Brightness",
+        "contrast": "Contrast",
+        "gain": "Exposure",
+        "saturation": "Saturation",
+        "sharpness": "Sharpness",
+        "zoomIn": "Zoom in",
+        "zoomOut": "Zoom out",
+        "reset": "Reset the image",
+        "play": "Play",
+        "pause": "Pause",
+        "mute": "Mute",
+        "unmute": "Unmute",
+        "settings": "Settings",
+        "speed": "Speed",
+        "normal": "Normal",
+        "menuBack": "Back",
+        "download": "Download",
+        "enterFullscreen": "Full screen",
+        "exitFullscreen": "Leave full screen",
+        "seek": "Seek",
+        "volume": "Volume"
     }
 }

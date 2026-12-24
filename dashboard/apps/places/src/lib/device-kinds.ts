@@ -53,6 +53,7 @@ import {
     type SwitchCommand,
     type SwitchSettings
 } from "./switch-kinds";
+import { applyTv, tvCommandIssue, tvCommandSchema, type TvCommand } from "./tv-kinds";
 import {
     applyProfile,
     isProfileKind,
@@ -69,6 +70,7 @@ export * from "./litter-kinds";
 export * from "./light-kinds";
 export * from "./switch-kinds";
 export * from "./profile-kinds";
+export * from "./tv-kinds";
 
 /** What a device does, which is what decides the buttons it gets. */
 export const DEVICE_KINDS = [
@@ -85,7 +87,8 @@ export const DEVICE_KINDS = [
     "appliance",
     "litter",
     "machine",
-    "equipment"
+    "equipment",
+    "tv"
 ] as const;
 
 export type DeviceKind = (typeof DEVICE_KINDS)[number];
@@ -104,7 +107,8 @@ export const DEVICE_KIND_LABELS: Readonly<Record<DeviceKind, string>> = {
     appliance: en("devices.kinds.appliance"),
     litter: en("devices.kinds.litter"),
     machine: en("devices.kinds.machine"),
-    equipment: en("devices.kinds.equipment")
+    equipment: en("devices.kinds.equipment"),
+    tv: en("devices.kinds.tv")
 };
 
 /** Devices of the same sort, listed together. A place has a handful of doors and
@@ -123,7 +127,8 @@ export const DEVICE_GROUP_LABELS: Readonly<Record<DeviceKind, string>> = {
     appliance: en("devices.groups.appliance"),
     litter: en("devices.groups.litter"),
     machine: en("devices.groups.machine"),
-    equipment: en("devices.groups.equipment")
+    equipment: en("devices.groups.equipment"),
+    tv: en("devices.groups.tv")
 };
 
 /** Whether a word off a device row is a kind this build knows. A device synced by
@@ -342,7 +347,9 @@ export const DEVICE_ACTIONS = [
     "pause",
     "resume",
     "dump",
-    "reset-deodorizer"
+    "reset-deodorizer",
+    "press",
+    "launch"
 ] as const;
 
 export type DeviceAction = (typeof DEVICE_ACTIONS)[number];
@@ -385,7 +392,9 @@ export const DEVICE_ACTION_LABELS: Readonly<Record<DeviceAction, string>> = {
     pause: en("devices.actions.pause"),
     resume: en("devices.actions.resume"),
     dump: en("devices.actions.dump"),
-    "reset-deodorizer": en("devices.actions.reset-deodorizer")
+    "reset-deodorizer": en("devices.actions.reset-deodorizer"),
+    press: en("devices.actions.press"),
+    launch: en("devices.actions.launch")
 };
 
 /** The same actions as something a sentence can be built out of. The label on a
@@ -410,7 +419,9 @@ export const DEVICE_ACTION_VERBS: Readonly<Record<DeviceAction, string>> = {
     pause: "pause",
     resume: "resume",
     dump: "empty out its litter",
-    "reset-deodorizer": "reset its deodorizer"
+    "reset-deodorizer": "reset its deodorizer",
+    press: "press a key on",
+    launch: "open an app on"
 };
 
 /**
@@ -459,7 +470,10 @@ const KIND_ACTIONS: Readonly<Record<DeviceKind, readonly DeviceAction[]>> = {
     // equipment - and set property by property from its panel. Those settings
     // are a panel of their own, like a switch's, so they are not buttons here.
     machine: ["turn-on", "turn-off"],
-    equipment: []
+    equipment: [],
+    // A TV is switched, and worked like its remote: keys pressed and apps
+    // opened (`tv-kinds`). What a make lacks, its driver refuses.
+    tv: ["turn-on", "turn-off", "press", "launch"]
 };
 
 export function actionsFor(kind: string): readonly DeviceAction[] {
@@ -484,7 +498,8 @@ export function acceptsAction(kind: string, action: DeviceAction): boolean {
     return (
         actionsFor(kind).includes(action) ||
         (action === "set-option" &&
-            (isSwitchSettingsKind(deviceKind(kind)) || isProfileKind(deviceKind(kind))))
+            (isSwitchSettingsKind(deviceKind(kind)) ||
+                (isProfileKind(deviceKind(kind)) && deviceKind(kind) !== "tv")))
     );
 }
 
@@ -616,7 +631,9 @@ export function needsCommand(action: DeviceAction): boolean {
         action === "set-humidity" ||
         action === "set-brightness" ||
         action === "set-color-temp" ||
-        action === "set-color"
+        action === "set-color" ||
+        action === "press" ||
+        action === "launch"
     );
 }
 
@@ -731,7 +748,13 @@ export function applyClimate(settings: ClimateSettings, command: ClimateCommand)
 /** One change to a device that takes a setting: an air conditioner's or a
  *  purifier's. The two share action words and differ in what they carry. */
 export type DeviceCommand =
-    ClimateCommand | AirCommand | LightCommand | LitterCommand | SwitchCommand | ProfileCommand;
+    | ClimateCommand
+    | AirCommand
+    | LightCommand
+    | LitterCommand
+    | SwitchCommand
+    | ProfileCommand
+    | TvCommand;
 
 /** The shape of a setting as it arrives from anywhere, either kind's. Which kind
  *  it has to be is the device's to decide: `commandIssue` checks it again
@@ -742,7 +765,8 @@ export const deviceCommandSchema = z.union([
     lightCommandSchema,
     litterCommandSchema,
     switchCommandSchema,
-    profileCommandSchema
+    profileCommandSchema,
+    tvCommandSchema
 ]);
 
 /** What a device holds that a command is checked against. */
@@ -771,8 +795,13 @@ export function commandFor(
     | { kind: "litter"; command: LitterCommand }
     | { kind: "switch"; command: SwitchCommand }
     | { kind: "profile"; command: ProfileCommand }
+    | { kind: "tv"; command: TvCommand }
     | null {
     const which = deviceKind(kind);
+    if (which === "tv") {
+        const parsed = tvCommandSchema.safeParse(command);
+        return parsed.success ? { kind: "tv", command: parsed.data } : null;
+    }
     if (isProfileKind(which)) {
         const parsed = profileCommandSchema.safeParse(command);
         return parsed.success ? { kind: "profile", command: parsed.data } : null;
@@ -828,6 +857,7 @@ export function commandIssue(device: CommandTarget, command: DeviceCommand): str
     if (read.kind === "switch")
         return switchCommandIssue(device.switchSettings ?? null, read.command);
     if (read.kind === "profile") return profileCommandIssue(device.profile ?? null, read.command);
+    if (read.kind === "tv") return tvCommandIssue(device.profile ?? null, read.command);
     return read.kind === "climate"
         ? climateCommandIssue(device.climate, read.command)
         : airCommandIssue(device.air, read.command);
@@ -848,6 +878,8 @@ export function applyCommand(
     | null {
     const read = commandFor(device.kind, command);
     if (!read) return null;
+    if (read.kind === "tv")
+        return device.profile ? { profile: applyTv(device.profile, read.command) } : null;
     if (read.kind === "profile")
         return device.profile ? { profile: applyProfile(device.profile, read.command) } : null;
     if (read.kind === "light")
@@ -993,6 +1025,10 @@ export interface DeviceView {
     /** The account it is read through, for reading that account again. Null on a
      *  device connected to nothing; absent where a view was built without it. */
     readonly accountId?: string | null;
+    /** Shared by the rows one physical unit is split into (the gangs of a wall
+     *  switch), so a screen can draw them as one. Opaque: not the vendor's id.
+     *  Null, or absent, for a unit that is one row. */
+    readonly unit?: string | null;
     /** `away` when its account stopped listing it (sold, given away, left
      *  behind), `back` when one of this house's connections lists it again and it
      *  waits to be restored. Either way it is off limits. Absent or null: here. */

@@ -30,6 +30,12 @@ const SYSTEMS: readonly (readonly [RegExp, string])[] = [
     [/linux|debian|mint|arch|centos|red ?hat|suse|gentoo|x11/i, "linux"]
 ];
 
+/** Whether a browser name is one of Polaris' own apps ("Polaris Desktop", "Polaris Mobile",
+ *  with or without the version a row carries): those wear Polaris' mark. */
+export function isPolarisClient(name: string | null | undefined): boolean {
+    return !!name && /^polaris (desktop|mobile|extension)\b/i.test(name.trim());
+}
+
 /** Marks drawn in black, to be inverted on a dark background. */
 export const MONOCHROME_MARKS: ReadonlySet<string> = new Set(["macos", "ios"]);
 

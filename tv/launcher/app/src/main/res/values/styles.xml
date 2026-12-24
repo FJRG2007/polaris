@@ -35,22 +35,94 @@
         <item name="android:drawablePadding">0dp</item>
     </style>
 
+    <!-- Launcher settings: a row, a group of choices on one line with its caption, and the groups on the left. -->
+    <!-- Launcher settings: a row, a group of choices on one line with its caption, and the groups on the left. -->
+    <!-- Launcher settings: a row, a group of choices on one line with its caption, and the groups on the left. -->
     <style name="SettingsRow">
         <item name="android:layout_width">match_parent</item>
-        <item name="android:layout_height">52dp</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">54dp</item>
         <item name="android:gravity">center_vertical</item>
         <item name="android:paddingStart">18dp</item>
         <item name="android:paddingEnd">18dp</item>
+        <item name="android:paddingTop">9dp</item>
+        <item name="android:paddingBottom">9dp</item>
         <item name="android:background">@drawable/settings_choice_bg</item>
-        <item name="android:textColor">#FFFFFFFF</item>
-        <item name="android:textSize">18sp</item>
+        <item name="android:textColor">@color/settings_row_text</item>
+        <item name="android:textSize">17sp</item>
+        <item name="android:fontFamily">@string/font_regular</item>
         <item name="android:focusable">true</item>
         <item name="android:clickable">true</item>
     </style>
-    <style name="SettingsColumnChoice" parent="SettingsRow">
+    <style name="SettingsGroup">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">54dp</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:orientation">horizontal</item>
+        <item name="android:paddingStart">18dp</item>
+        <item name="android:paddingEnd">7dp</item>
+        <item name="android:background">@drawable/settings_group_bg</item>
+    </style>
+    <style name="SettingsCaption">
         <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">wrap_content</item>
         <item name="android:layout_weight">1</item>
-        <item name="android:layout_marginEnd">10dp</item>
+        <item name="android:layout_marginEnd">12dp</item>
+        <item name="android:textColor">#FFFFFFFF</item>
+        <item name="android:textSize">17sp</item>
+        <item name="android:fontFamily">@string/font_regular</item>
+    </style>
+    <style name="SettingsSegments">
+        <item name="android:layout_width">296dp</item>
+        <item name="android:layout_height">40dp</item>
+        <item name="android:orientation">horizontal</item>
+    </style>
+    <style name="SettingsSegment">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:layout_marginStart">4dp</item>
         <item name="android:gravity">center</item>
+        <item name="android:background">@drawable/settings_segment_bg</item>
+        <item name="android:textColor">@color/settings_row_text</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:fontFamily">@string/font_medium</item>
+        <item name="android:singleLine">true</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:focusable">true</item>
+        <item name="android:clickable">true</item>
+    </style>
+    <style name="SettingsNav">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">50dp</item>
+        <item name="android:layout_marginBottom">4dp</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:paddingStart">16dp</item>
+        <item name="android:paddingEnd">12dp</item>
+        <item name="android:drawablePadding">14dp</item>
+        <item name="android:drawableTint">@color/settings_row_text</item>
+        <item name="android:background">@drawable/settings_nav_bg</item>
+        <item name="android:textColor">@color/settings_row_text</item>
+        <item name="android:textSize">17sp</item>
+        <item name="android:fontFamily">@string/font_regular</item>
+        <item name="android:maxLines">2</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:focusable">true</item>
+        <item name="android:clickable">true</item>
+    </style>
+
+    <!-- The sheet a choice opens at the side of the screen (Panel). -->
+    <style name="Theme.PolarisTv.Panel" parent="android:Theme.Material.Dialog.NoActionBar">
+        <item name="android:windowIsFloating">false</item>
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:backgroundDimEnabled">true</item>
+        <item name="android:colorAccent">#FF7C4DFF</item>
+        <item name="android:windowAnimationStyle">@style/PanelSlide</item>
+    </style>
+    <style name="PanelSlide">
+        <item name="android:windowEnterAnimation">@anim/panel_in</item>
+        <item name="android:windowExitAnimation">@anim/panel_out</item>
     </style>
 </resources>

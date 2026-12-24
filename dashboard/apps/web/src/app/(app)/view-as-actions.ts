@@ -13,9 +13,10 @@
 
 import { z } from "zod";
 import { prisma } from "@polaris/db";
+import { viewKeyOf } from "@/lib/view-key";
 import { revalidatePath } from "next/cache";
-import { requireUser } from "@/lib/session";
 import { getTranslations } from "@/lib/i18n/request";
+import { backgroundUser, requireUser } from "@/lib/session";
 import { stopViewAs, viewAsRole, viewAsUser } from "@/lib/view-as-service";
 
 const idSchema = z.string().uuid();
@@ -52,6 +53,16 @@ export async function viewAsRoleAction(roleId: unknown): Promise<{ error?: strin
     const result = await viewAsRole(admin, parsed.data);
     if (!result.error) revalidatePath("/", "layout");
     return result;
+}
+
+/**
+ * Which identity the session is acting as now, for a tab that heard another one
+ * change it (`ViewAsSync`). Read as a background caller: a tab checking is not
+ * somebody using Polaris. Null when the session is gone or held by a control.
+ */
+export async function currentViewKeyAction(): Promise<string | null> {
+    const user = await backgroundUser().catch(() => null);
+    return user ? viewKeyOf(user) : null;
 }
 
 /** Go back to being yourself. */

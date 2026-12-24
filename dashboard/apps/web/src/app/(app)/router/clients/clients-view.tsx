@@ -13,13 +13,14 @@
  * view, so a router with thousands of devices costs what one with twenty does.
  */
 
+import * as reads from "../reads";
 import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import * as ui from "@polaris/ui";
 import { ClientSheet } from "./client-sheet";
 import { ReadFailure } from "../read-failure";
 import { NetworkSelect } from "../network-select";
 import { PoliciesDialog } from "./policy-dialog";
-import * as equipment from "../equipment/actions";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { RelativeTime } from "@/components/relative-time";
 import { useVpnRead } from "@/app/(app)/vpn/use-vpn-read";
@@ -36,6 +37,7 @@ import {
     Ban,
     Cable,
     Copy,
+    ExternalLink,
     Gauge,
     Loader2,
     MonitorSmartphone,
@@ -82,12 +84,14 @@ function remember(id: string): void {
 
 export function ClientsSection() {
     const t = useTranslations("router");
-    const list = useVpnRead("router:equipment", equipment.listEquipmentAction, t("errors.generic"));
+    const list = useVpnRead("router:equipment", reads.listEquipmentAction, t("errors.generic"));
     const routers = useMemo(
         () => (list.data?.items ?? []).filter((one) => one.kind === "routeros"),
         [list.data]
     );
-    const [chosen, setChosen] = useState("");
+    // A link from the Wi-Fi table names the router and the network it wants the devices of.
+    const params = useSearchParams();
+    const [chosen, setChosen] = useState(params.get("router") ?? "");
     // The last router is asked for at once; the list of routers only confirms it still exists.
     const [last, setLast] = useState("");
     useEffect(() => setLast(remembered()), []);
@@ -126,6 +130,8 @@ export function ClientsSection() {
             routerId={routerId}
             routers={routers.map((one) => ({ value: one.id, label: one.name }))}
             onRouter={setChosen}
+            network={params.get("network") ?? ""}
+            client={params.get("client") ?? ""}
         />
     );
 }
@@ -133,17 +139,27 @@ export function ClientsSection() {
 function Devices({
     routerId,
     routers,
-    onRouter
+    onRouter,
+    network = "",
+    client = ""
 }: {
+    /** A device a link named: searched for and opened. */
+    client?: string;
+    /** The network the list opens narrowed to; none shows every device. */
+    network?: string;
     /** Null until the first router is known; the frame draws regardless. */
     routerId: string | null;
     routers: readonly { value: string; label: string }[];
     onRouter: (id: string) => void;
 }) {
     const t = useTranslations("router");
-    const [text, setText] = useState("");
-    const [filters, setFilters] = useState<ClientFilters>(NO_FILTERS);
-    const [opened, setOpened] = useState<string | null>(null);
+    const [text, setText] = useState(client);
+    const [filters, setFilters] = useState<ClientFilters>({
+        ...NO_FILTERS,
+        network,
+        q: client
+    });
+    const [opened, setOpened] = useState<string | null>(client || null);
     const [focus, setFocus] = useState<"name" | "access" | null>(null);
     const [policiesOpen, setPoliciesOpen] = useState(false);
     const read = useClientPages(routerId, filters);
@@ -475,7 +491,7 @@ function DeviceRow({
                 className={`${ROW} flex-1 transition-colors hover:bg-muted/50`}
             >
                 <span className="flex min-w-0 items-center gap-3">
-                    <DeviceIcon guess={client.device} title={kind} />
+                    <DeviceIcon guess={client.device} listed={client.listed?.type} title={kind} />
                     <span className="flex min-w-0 flex-1 flex-col">
                         <span className="flex min-w-0 items-center gap-2">
                             <span
@@ -605,6 +621,7 @@ function RowMenu({
 }) {
     const t = useTranslations("router");
     const label = client.name || client.mac;
+    const nav = useRouter();
     const working = run.busy !== null;
     const icon = "size-3.5";
     const actions: RowAction[] = [
@@ -620,6 +637,16 @@ function RowMenu({
             icon: <Pencil className={icon} aria-hidden />,
             onSelect: () => onOpen(client.mac, "name")
         },
+        ...(client.listed
+            ? [
+                  {
+                      key: "open-listed",
+                      label: t("devices.menu.openIn", { app: client.listed.app }),
+                      icon: <ExternalLink className={icon} aria-hidden />,
+                      onSelect: () => nav.push(client.listed!.href)
+                  }
+              ]
+            : []),
         {
             key: "copy-ip",
             label: t("devices.menu.copyIp"),

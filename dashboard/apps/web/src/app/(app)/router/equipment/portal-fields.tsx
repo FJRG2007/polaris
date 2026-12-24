@@ -2,14 +2,22 @@
 
 /** The captive portal setting of a network, inside the network dialog. Off by default. */
 
+import { useState } from "react";
 import * as ui from "@polaris/ui";
+import { Ticket } from "lucide-react";
 import { Field } from "../router-field";
+import { DurationField } from "./duration-field";
+import { NoLimitDialog } from "./no-limit-dialog";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import {
     DEFAULT_PORTAL,
     MAX_TERMS,
+    PORTAL_ACCESS,
     PORTAL_MODES,
     RETENTION_DAYS,
+    takesRegistration,
+    takesVouchers,
+    type PortalAccess,
     type PortalConfig,
     type PortalMode
 } from "@/lib/router/portal/schema";
@@ -17,20 +25,29 @@ import {
 /** Session lengths offered, in minutes. */
 const SESSIONS = [60, 240, 720, 1440, 4320, 10080, 43200];
 
+export interface PortalCodes {
+    /** The router already has this network's portal, so codes can be made. */
+    readonly applied: boolean;
+    readonly onOpen: () => void;
+    /** Applies the network, which is what brings the portal to the router. */
+    readonly onApply: () => void;
+}
+
 export function PortalFields({
     value,
     onChange,
-    error
+    error,
+    codes
 }: {
     value: PortalConfig | null;
     onChange: (next: PortalConfig | null) => void;
     /** Problems the shared schema found, by field path under `portal`, already translated. */
     error: (field: string) => string | null;
+    /** Where codes are made from; null where the network is not on a known router. */
+    codes?: PortalCodes | null;
 }) {
     const t = useTranslations("router");
-    const sessions = value && !SESSIONS.includes(value.sessionMinutes)
-        ? [...SESSIONS, value.sessionMinutes].sort((a, b) => a - b)
-        : SESSIONS;
+    const [asking, setAsking] = useState(false);
     return (
         <>
             <label className="flex min-w-0 items-center gap-2 text-sm font-medium sm:col-span-2">
@@ -66,25 +83,75 @@ export function PortalFields({
                             }))}
                         />
                     </Field>
-                    {value.mode !== "voucher" ? (
-                        <Field
-                            id="net-portal-session"
-                            label={t("portal.session")}
-                            hint={t("portal.sessionHint")}
-                        >
-                            <ui.Select
+                    {takesVouchers(value) && codes ? (
+                        <div className="flex min-w-0 flex-col justify-end gap-1 pb-1">
+                            {codes.applied ? (
+                                <ui.Button type="button" variant="secondary" size="sm" onClick={codes.onOpen}>
+                                    <Ticket aria-hidden />
+                                    {t("portal.makeCodes")}
+                                </ui.Button>
+                            ) : (
+                                <>
+                                    <ui.Button
+                                        type="button"
+                                        variant="secondary"
+                                        size="sm"
+                                        onClick={codes.onApply}
+                                    >
+                                        <Ticket aria-hidden />
+                                        {t("portal.applyFirst")}
+                                    </ui.Button>
+                                    <p className="text-xs text-muted-foreground">
+                                        {t("portal.applyFirstHint")}
+                                    </p>
+                                </>
+                            )}
+                        </div>
+                    ) : null}
+                    {takesRegistration(value) ? (
+                        <>
+                            <Field
+                                id="net-portal-access"
+                                label={t("portal.access")}
+                                hint={t(`portal.accessHints.${value.access}`)}
+                            >
+                                <ui.Select
+                                    id="net-portal-access"
+                                    aria-label={t("portal.access")}
+                                    value={value.access}
+                                    onValueChange={(next) =>
+                                        onChange({
+                                            ...value,
+                                            access:
+                                                PORTAL_ACCESS.find((one) => one === next) ??
+                                                value.access
+                                        })
+                                    }
+                                    options={PORTAL_ACCESS.map((access: PortalAccess) => ({
+                                        value: access,
+                                        label: t(`portal.accesses.${access}`)
+                                    }))}
+                                />
+                            </Field>
+                            <DurationField
                                 id="net-portal-session"
-                                aria-label={t("portal.session")}
-                                value={String(value.sessionMinutes)}
-                                onValueChange={(next) =>
-                                    onChange({ ...value, sessionMinutes: Number(next) || value.sessionMinutes })
+                                label={t("portal.session")}
+                                hint={
+                                    value.sessionMinutes === null
+                                        ? t("portal.sessionNoEnd")
+                                        : t("portal.sessionHint")
                                 }
-                                options={sessions.map((minutes) => ({
-                                    value: String(minutes),
-                                    label: t("portal.minutes", { minutes })
-                                }))}
+                                error={error("portal.sessionMinutes")}
+                                value={value.sessionMinutes}
+                                presets={SESSIONS}
+                                allowNone
+                                onChange={(next) => {
+                                    // No end is a choice that is warned about before it is made.
+                                    if (next === null) setAsking(true);
+                                    else onChange({ ...value, sessionMinutes: next });
+                                }}
                             />
-                        </Field>
+                        </>
                     ) : null}
                     <Field
                         id="net-portal-retention"
@@ -122,6 +189,14 @@ export function PortalFields({
                             />
                         </Field>
                     </div>
+                    <NoLimitDialog
+                        open={asking}
+                        onCancel={() => setAsking(false)}
+                        onAccept={() => {
+                            setAsking(false);
+                            onChange({ ...value, sessionMinutes: null });
+                        }}
+                    />
                 </>
             ) : null}
         </>
