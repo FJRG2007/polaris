@@ -4805,7 +4805,8 @@
             "monthly": "Every month",
             "cadence": "Security analysis for {name}",
             "custom": "A custom schedule is set in the repository's settings.",
-            "last": "Last analysis <time></time>."
+            "last": "Last analysis <time></time>.",
+            "issue": "Open the security issue on GitHub"
         },
         "setup": {
             "title": "Models and how it reviews",
@@ -4866,7 +4867,8 @@
             "runs": "Runs",
             "posted": "Completed",
             "failed": "Failed",
-            "tokens": "Tokens"
+            "tokens": "Tokens",
+            "all": "Usage of every repository"
         },
         "pulls": {
             "repository": "Repository",

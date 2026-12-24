@@ -32,6 +32,8 @@ export interface ConnectedRepo {
     /** Whether its pull or merge requests are reviewed on their own now. */
     on: boolean;
     lastRunAt: string | null;
+    /** How the last run or review ended, or where it stands. */
+    lastRunState: string | null;
     /** Where it runs (GitHub only). */
     execution: string | null;
     /** The model, in words: Automatic, or the catalog's name for it (GitHub only). `id` is the stored one. */
@@ -111,6 +113,7 @@ export async function connectedReposPage(
                 private: row.isPrivate,
                 on: row.enabled && pullRequestsOf(row.repoFullName, row.pullRequests),
                 lastRunAt: row.runs[0]?.createdAt.toISOString() ?? null,
+                lastRunState: row.runs[0]?.state ?? null,
                 execution: row.execution,
                 model: {
                     automatic: stored === null,
@@ -158,7 +161,11 @@ async function fillFromGitlab(
             isPrivate: true,
             pullRequests: true,
             error: true,
-            reviews: { orderBy: { createdAt: "desc" }, take: 1, select: { createdAt: true } }
+            reviews: {
+                orderBy: { createdAt: "desc" },
+                take: 1,
+                select: { createdAt: true, state: true }
+            }
         }
     });
     const page = rows.slice(0, room);
@@ -172,6 +179,7 @@ async function fillFromGitlab(
             private: row.isPrivate,
             on: row.pullRequests ?? byDefault,
             lastRunAt: row.reviews[0]?.createdAt.toISOString() ?? null,
+            lastRunState: row.reviews[0]?.state ?? null,
             execution: null,
             model: null,
             error: row.error

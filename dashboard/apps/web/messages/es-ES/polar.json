@@ -4805,7 +4805,8 @@
             "monthly": "Cada mes",
             "cadence": "Análisis de seguridad de {name}",
             "custom": "Hay un horario propio en los ajustes del repositorio.",
-            "last": "Último análisis <time></time>."
+            "last": "Último análisis <time></time>.",
+            "issue": "Abrir el issue de seguridad en GitHub"
         },
         "setup": {
             "title": "Modelos y forma de revisar",
@@ -4866,7 +4867,8 @@
             "runs": "Usos",
             "posted": "Completadas",
             "failed": "Fallidas",
-            "tokens": "Tokens"
+            "tokens": "Tokens",
+            "all": "Uso de todos los repositorios"
         },
         "pulls": {
             "repository": "Repositorio",

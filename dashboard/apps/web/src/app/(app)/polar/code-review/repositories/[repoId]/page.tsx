@@ -67,7 +67,9 @@ export default async function Page({ params }: { params: Promise<{ repoId: strin
                 row("review-content", t("repoPage.intros.reviewContent")),
                 row("checks", t("repoPage.intros.checks")),
                 row("knowledge", t("repoPage.intros.knowledge")),
-                row("schedule", t("repoPage.intros.schedule"))
+                row("schedule", t("repoPage.intros.schedule")),
+                row("security", t("repoPage.intros.security")),
+                row("usage", t("repoPage.intros.usage"))
             ]}
         />
     );

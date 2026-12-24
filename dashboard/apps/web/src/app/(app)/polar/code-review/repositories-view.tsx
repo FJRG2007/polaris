@@ -1,8 +1,8 @@
 "use client";
 
 /**
- * The repositories connected, one button to connect another, and the weekly
- * security analysis. A repository's own settings are pages of its own.
+ * The repositories connected and one button to connect another. A repository's
+ * own settings are pages of its own.
  */
 
 import Link from "next/link";
@@ -12,16 +12,9 @@ import { AddRepository } from "./add-repository";
 import { Button, settingType } from "@polaris/ui";
 import { ConnectedRepos } from "./connected-repos";
 import { repoPath } from "./repositories/[repoId]/sections";
-import { SecurityCard, type SecurityRow } from "./security-card";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 
-export function RepositoriesView({
-    canManage,
-    securityRows = []
-}: {
-    canManage: boolean;
-    securityRows?: SecurityRow[];
-}) {
+export function RepositoriesView({ canManage }: { canManage: boolean }) {
     const t = useTranslations("polar");
     const [adding, setAdding] = useState(false);
     const [added, setAdded] = useState<{ name: string; repoId: string | null } | null>(null);
@@ -55,7 +48,6 @@ export function RepositoriesView({
                     setVersion((current) => current + 1);
                 }}
             />
-            <SecurityCard rows={securityRows} canManage={canManage} />
         </div>
     );
 }
