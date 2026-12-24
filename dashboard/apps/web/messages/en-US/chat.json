@@ -1034,6 +1034,7 @@
         "nothingKeptYetTheStar": "Nothing kept yet. The star in the corner of any image puts it here - in a message, or in the GIFs beside this.",
         "searchingForGifsAndStickers": "Searching for GIFs and stickers is switched off here. An administrator can turn it on.",
         "trending": "Trending",
+        "featured": "Featured",
         "nothingCameBackForThat": "Nothing came back for that.",
         "sendAPictureOrGif": "Send an image or GIF by its address",
         "send": "Send",
@@ -2367,6 +2368,14 @@
         "graphicsSaid": "The graphics card would not build the background: {said}",
         "tooSlow": "It took too long to start.",
         "silent": "It would not start, and said nothing about why."
+    },
+    "yearRecapCard": {
+        "label": "My Polaris {year}",
+        "shared": "{name} shared their Polaris {year}",
+        "youShared": "You shared your Polaris {year}",
+        "forwarded": "A Polaris {year} recap",
+        "see": "See your {year}",
+        "unavailable": "Your {year} recap is not available."
     },
     "inviteCard": {
         "youWereInvited": "You've been invited to join a server",

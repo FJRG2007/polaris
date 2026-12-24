@@ -40,7 +40,10 @@ import type {
     AppAutomationsFilter,
     AppDeckAction,
     AppExtension,
+    OutsideWeather,
     AppLanDevice,
+    AppTvs,
+    AppTelevision,
     LanAddress,
     AppJob,
     AppWidgetDefinition,
@@ -604,7 +607,9 @@ export const serverHost = {
         tvRead: later(load.tvControl, "tvRead"),
         tvPress: later(load.tvControl, "tvPress"),
         tvLaunch: later(load.tvControl, "tvLaunch"),
+        tvText: later(load.tvControl, "tvText"),
         tvPower: later(load.tvControl, "tvPower"),
+        tvWake: later(load.tvControl, "tvWake"),
         tvPairBegin: later(load.tvControl, "tvPairBegin"),
         tvPairEnd: later(load.tvControl, "tvPairEnd")
     },
@@ -832,7 +837,10 @@ declare module "@polaris/app-host" {
         AppAutomationsFilter: AppAutomationsFilter;
         ApiKeyPrincipal: ApiKeyPrincipal;
         AppExtension: AppExtension;
+        OutsideWeather: OutsideWeather;
         AppLanDevice: AppLanDevice;
+        AppTvs: AppTvs;
+        AppTelevision: AppTelevision;
         LanAddress: LanAddress;
         AppDeckAction: AppDeckAction;
         AppJob: AppJob;

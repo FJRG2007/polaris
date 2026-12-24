@@ -16,9 +16,11 @@ import { castActing } from "./acting";
 import { loadEnv } from "@polaris/config";
 import type { SessionUser } from "@/lib/session";
 import { actingUser } from "@/lib/mcp/acting-user";
+import { isPrivateIp } from "@polaris/core";
+import { appTvs, powerOnAppTv } from "@/lib/app-extensions/registry";
 import { randomUUID, createHmac } from "node:crypto";
 import { castTransport, dlnaTransport, type Transport } from "./transports";
-import { discoverUnits, hostAddresses, pickLocalAddress, type TvUnit } from "./discovery";
+import { discoverAt, discoverUnits, hostAddresses, pickLocalAddress, type TvUnit } from "./discovery";
 import { internalPath, mediaFileName, signGrant, verifyGrant, type CastSource } from "./grant";
 import { allowedCommands, initialCastState, reduceCast, seekTarget, isOver, type CastCommand, type CastEvent, type CastState } from "./cast-session";
 
@@ -26,15 +28,32 @@ import { allowedCommands, initialCastState, reduceCast, seekTarget, isOver, type
 const GRANT_MS = 12 * 60 * 60 * 1000;
 const MAX_PER_USER = 6;
 const KEEP_ENDED_MS = 10 * 60 * 1000;
+/** How long, and how often, a TV that was just switched on is given to start
+ *  answering Cast or DLNA. */
+const READY_FOR_MS = 25_000;
+const READY_EVERY_MS = 1_500;
 
-export class CastRefusal extends Error {}
+/** The refusals the screen says in the reader's language (`cast.errors`). */
+export type CastRefusalCode = "cannotReceive" | "cannotTurnOn";
+
+export class CastRefusal extends Error {
+    constructor(
+        message: string,
+        readonly code?: CastRefusalCode
+    ) {
+        super(message);
+    }
+}
 
 export interface CastDevice {
     readonly id: string;
     readonly name: string;
     readonly model: string;
-    readonly transport: "cast" | "dlna";
+    /** Null for a Places TV that is not answering Cast or DLNA now. */
+    readonly transport: "cast" | "dlna" | null;
     readonly network: string | null;
+    /** A Places TV nothing on the network answered for: playing switches it on. */
+    readonly asleep?: boolean;
 }
 
 export interface CastSessionView {
@@ -76,15 +95,86 @@ function sweep(): void {
     }
 }
 
-function deviceOf(unit: TvUnit): CastDevice | null {
-    const transport = unit.protocols.includes("cast") ? "cast" : unit.protocols.includes("dlna") && unit.renderer ? "dlna" : null;
-    if (!transport) return null;
-    return { id: unit.address, name: unit.name, model: unit.model, transport, network: unit.network?.name ?? unit.network?.cidr ?? null };
+function transportOf(unit: TvUnit): "cast" | "dlna" | null {
+    if (unit.protocols.includes("cast")) return "cast";
+    return unit.protocols.includes("dlna") && unit.renderer ? "dlna" : null;
+}
+
+const networkOf = (unit: TvUnit): string | null => unit.network?.name ?? unit.network?.cidr ?? null;
+
+/** A device as listed, with what starting on it needs and the screen does not. */
+interface Listed {
+    readonly device: CastDevice;
+    readonly unit: TvUnit | null;
+    /** The Places TV this is, for switching it on. */
+    readonly placesId: string | null;
+}
+
+/** What answered the sweep, and the Places TVs this person reaches: the name
+ *  somebody gave one in Places wins over what it calls itself. */
+async function listed(viewer: SessionUser, fresh: boolean): Promise<Listed[]> {
+    const [units, known] = await Promise.all([discoverUnits(fresh), appTvs(viewer)]);
+    const found = new Map<string, Listed>();
+    for (const unit of units) {
+        const transport = transportOf(unit);
+        if (!transport) continue;
+        const device = { id: unit.address, name: unit.name, model: unit.model, transport, network: networkOf(unit) };
+        found.set(unit.address, { device, unit, placesId: null });
+    }
+    for (const tv of known.tvs) {
+        if (!isPrivateIp(tv.address)) continue;
+        const unit = units.find((one) => one.address === tv.address) ?? null;
+        const device: CastDevice = {
+            id: tv.address,
+            name: tv.name,
+            model: unit?.model ?? "",
+            transport: unit ? transportOf(unit) : null,
+            network: unit ? networkOf(unit) : null,
+            ...(unit ? {} : { asleep: true })
+        };
+        found.set(tv.address, { device, unit, placesId: tv.id ?? null });
+    }
+    return [...found.values()].sort((a, b) => a.device.name.localeCompare(b.device.name));
 }
 
 /** Every device something can be played on. */
-export async function castDevices(fresh = false): Promise<CastDevice[]> {
-    return (await discoverUnits(fresh)).flatMap((unit) => deviceOf(unit) ?? []);
+export async function castDevices(viewer: SessionUser, fresh = false): Promise<CastDevice[]> {
+    return (await listed(viewer, fresh)).map((one) => one.device);
+}
+
+/** One switch-on at a time per TV: power is one key that flips, and a second one
+ *  asked before the TV said it came on could switch it off again. */
+const waking = new Map<string, Promise<unknown>>();
+
+async function inTurn<T>(address: string, work: () => Promise<T>): Promise<T> {
+    const next = (waking.get(address) ?? Promise.resolve()).catch(() => undefined).then(work);
+    waking.set(address, next);
+    try {
+        return await next;
+    } finally {
+        if (waking.get(address) === next) waking.delete(address);
+    }
+}
+
+/** Switch a Places TV on the way Places does - which presses power only when the
+ *  TV says it is off - and wait for it to answer Cast or DLNA. */
+async function wakeTv(viewer: SessionUser, address: string, placesId: string): Promise<{ address: string; unit: TvUnit }> {
+    return inTurn(address, async () => {
+        const answer = await powerOnAppTv(viewer, placesId);
+        if (answer?.error) throw new CastRefusal(answer.error);
+        if (!answer) throw new CastRefusal("Polaris could not turn this TV on. Switch it on and try again.", "cannotTurnOn");
+        // Switching it on may have found it at a new address.
+        const now = (await appTvs(viewer)).tvs.find((tv) => tv.id === placesId)?.address;
+        const at = now && isPrivateIp(now) ? now : address;
+        const until = Date.now() + READY_FOR_MS;
+        for (;;) {
+            const unit = await discoverAt(at);
+            if (unit && transportOf(unit)) return { address: at, unit };
+            if (Date.now() >= until) break;
+            await new Promise((resolve) => setTimeout(resolve, READY_EVERY_MS));
+        }
+        throw new CastRefusal("This TV cannot receive casts from Polaris.", "cannotReceive");
+    });
 }
 
 function view(held: Held): CastSessionView {
@@ -165,20 +255,27 @@ export async function startCast(input: StartCast): Promise<CastSessionView> {
     const mine = [...sessions.values()].filter((held) => held.userId === input.userId && !isOver(held.state));
     if (mine.length >= MAX_PER_USER) throw new CastRefusal("Stop one of the running casts before starting another.");
 
-    const device = (await castDevices()).find((one) => one.id === input.deviceId);
-    if (!device) throw new CastRefusal("That device is not on the network any more.");
-    const unit = (await discoverUnits()).find((one) => one.address === device.id);
-    if (!unit) throw new CastRefusal("That device is not on the network any more.");
-
-    // The same read the TV will do, asked once for a single byte.
     const user = await actingUser(input.userId);
     if (!user) throw new CastRefusal("This account cannot cast.");
+    const target = (await listed(user, false)).find((one) => one.device.id === input.deviceId);
+    if (!target) throw new CastRefusal("That device is not on the network any more.");
+
+    // The same read the TV will do, asked once for a single byte.
     const probe = await openAs(user, input.source, new Request("http://polaris.invalid/", { headers: { range: "bytes=0-0" } }));
     const mime = (probe.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase();
     void probe.body?.cancel().catch(() => undefined);
     if (probe.status === 403 || probe.status === 401) throw new CastRefusal("You cannot play this.");
     if (!probe.ok) throw new CastRefusal("Polaris could not read this to send it.");
     if (!/^(video|audio|image)\//.test(mime) && mime !== "application/octet-stream") throw new CastRefusal("This is not something a TV can play.");
+
+    // Only now, with something it may play, is a TV switched on.
+    let { device, unit } = target;
+    if (!unit || !device.transport) {
+        if (!target.placesId) throw new CastRefusal("That device is not on the network any more.");
+        const woken = await wakeTv(user, device.id, target.placesId);
+        unit = woken.unit;
+        device = { id: woken.address, name: device.name, model: unit.model, transport: transportOf(unit), network: networkOf(unit) };
+    }
 
     const local = pickLocalAddress(device.id, await hostAddresses());
     if (!local) throw new CastRefusal("Polaris could not find its own address on the network, so the device cannot reach it.");

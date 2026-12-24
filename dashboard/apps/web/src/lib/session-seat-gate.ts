@@ -13,6 +13,7 @@
 import { prisma } from "@polaris/db";
 import * as seats from "@/lib/session-limits";
 import { resolveSession } from "@/lib/session";
+import { withReturn } from "@/lib/safe-redirect";
 import { guardSession } from "@/lib/session-guard";
 import { describeOrigin } from "@/lib/session-directory";
 
@@ -28,25 +29,28 @@ export interface SeatRow {
 
 /**
  * The session this request holds, when the guard's one objection is `gate`;
- * otherwise where to send it instead.
+ * otherwise where to send it instead: `back` once nothing holds it, or the next
+ * gate, which carries `back` on.
  */
 export async function heldAt(
     gate: SeatGate,
-    touch: boolean
+    touch: boolean,
+    back = "/"
 ): Promise<
     | { held: true; session: NonNullable<Awaited<ReturnType<typeof resolveSession>>> }
     | { held: false; redirect: string }
 > {
     const session = await resolveSession();
-    if (!session) return { held: false, redirect: "/oauth/login" };
+    if (!session) return { held: false, redirect: withReturn("/oauth/login", back) };
     const verdict = await guardSession({
         userId: session.id,
         sessionId: session.sessionId,
         sessionCreatedAt: session.sessionCreatedAt,
         touch
     });
-    if (verdict.ok) return { held: false, redirect: "/" };
-    if (verdict.redirect !== gate) return { held: false, redirect: verdict.redirect };
+    if (verdict.ok) return { held: false, redirect: back };
+    if (verdict.redirect !== gate)
+        return { held: false, redirect: withReturn(verdict.redirect, back) };
     return { held: true, session };
 }
 

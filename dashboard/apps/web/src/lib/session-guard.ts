@@ -1451,7 +1451,8 @@ async function createSessionState(input: {
         platform: userAgentPlatform ?? null,
         country: policy.country,
         // A device still held by the new-device rule is dated once it clears.
-        recordDevice: !device?.held
+        recordDevice: !device?.held,
+        signInMethod: signIn.method
     });
     if (device && !device.known && input.limits.newDeviceSessionMinutes !== null)
         await seats.capNewDeviceSession(input.sessionId, input.limits.newDeviceSessionMinutes);

@@ -1664,6 +1664,12 @@
             "pixel": "Píxel"
         },
         "decorations": {
+            "recap-connector": "Constelación",
+            "recap-voice": "Resonancia",
+            "recap-builder": "Despegue",
+            "recap-finisher": "Laurel",
+            "recap-player": "Récord",
+            "recap-explorer": "Brújula",
             "aurora": "Aurora",
             "ember": "Brasa",
             "frost": "Escarcha",
@@ -2231,10 +2237,13 @@
                 "connectingApp": "Consultando la app de escritorio...",
                 "refused": "La app de escritorio no dejó instalar desde esta página. Usa \"Install on a TV\" en su menú.",
                 "address": "IP de la TV",
-                "addressInvalid": "Escribe la dirección de la TV en esta red, como 192.168.1.50.",
+                "choose": "Elige una TV",
+                "addressInvalid": "Escribe la dirección de la TV, como 172.16.0.20.",
                 "find": "Buscar TVs",
                 "stopSearch": "Parar búsqueda",
-                "noneFound": "Ninguna TV respondió en esta red. Escribe su dirección.",
+                "noneFound": "No se ha encontrado ninguna TV. Escribe su dirección.",
+                "tvOnNetwork": "{name} en {network}",
+                "blocked": "Este ordenador no puede llegar a la TV en {host}, en la red {network}. Comprueba que la TV está encendida y que tu router permite que la red de este ordenador llegue a {network}.",
                 "mode": {
                     "label": "Cómo instalarla",
                     "system": "Como sistema de la TV",
@@ -2721,6 +2730,8 @@
             "offline": "Sin conexión",
             "offlineHint": "Abre Polaris Terminal en ese equipo con esta cuenta. Se vuelve a conectar solo.",
             "neverConnectedHint": "Sesión iniciada, aún sin conectar. Abre Polaris Terminal en ese equipo; se conecta solo. Si sigue así, actualiza Polaris Terminal.",
+            "outdatedHint": "Esta versión de Polaris Terminal no puede conectarse. Instala la última en ese equipo y ábrela.",
+            "download": "Descargar la última versión",
             "controlWithheldHint": "Tu cuenta no tiene acceso a terminales. Pídeselo a un administrador. Si después este terminal sigue sin conectar, cierra sesión y vuelve a iniciarla en Polaris Terminal.",
             "unreachableHint": "Este inicio de sesión no se puede alcanzar desde aquí. En Polaris Terminal, abre Ajustes > Cuenta, cierra sesión y vuelve a iniciarla.",
             "lastSeen": "Visto",
@@ -2754,7 +2765,12 @@
         },
         "viewer": {
             "viewIntro": "Salida en directo. Puedes verla, no escribir.",
-            "controlIntro": "Salida en directo. El texto que insertes va a la entrada del panel.",
+            "controlIntro": "Salida en directo. Puedes escribir aquí mientras el control esté activado en esa terminal.",
+            "controlOff": "El control está desactivado en ese equipo. En Polaris Terminal, abre Settings > Account y activa Let Polaris control this terminal.",
+            "controlOn": "El control está activado. Haz clic en la terminal y escribe: cada tecla llega a ese equipo, Intro incluido.",
+            "insertOnly": "Esa versión de Polaris Terminal solo admite texto insertado en el prompt; pulsa Intro en ese equipo para ejecutarlo. Actualízala para escribir desde aquí.",
+            "keysBusy": "Ese panel no admite teclas ahora mismo. Vuelve a intentarlo en un momento.",
+            "keysTooLarge": "Ese texto pegado es demasiado grande. Pégalo en partes más pequeñas.",
             "pane": "Panel",
             "paneName": "Pestaña {tab}, panel {pane}",
             "noPanes": "Este terminal no tiene ningún panel abierto.",
@@ -2807,12 +2823,14 @@
         "codeLabel": "El código que muestra el terminal",
         "looking": "Buscando",
         "find": "Buscar",
+        "linkOnly": "Ver con qué cuenta ha iniciado sesión",
+        "notIncluded": "Opcional, no incluido",
+        "notIncludedHint": "Tu cuenta no tiene acceso a esto. El terminal inicia sesión sin ello; si un administrador lo permite más adelante, vuelve a iniciar sesión.",
         "errors": {
             "tooMany": "Demasiados códigos probados. Espera unos minutos.",
             "notACode": "Ese no es un código de Polaris Terminal.",
             "nothingWaiting": "No hay nada esperando con ese código. Vuelve a iniciar sesión desde el terminal para obtener uno nuevo.",
-            "cannotAnswer": "No se puede responder a esa solicitud.",
-            "noScopes": "Tu cuenta no puede usar Polar, que es lo único que pide Polaris Terminal. Pide acceso a un administrador."
+            "cannotAnswer": "No se puede responder a esa solicitud."
         }
     },
     "plugins": {

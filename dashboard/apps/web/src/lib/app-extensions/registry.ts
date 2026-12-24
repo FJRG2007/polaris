@@ -15,6 +15,8 @@ import { bundleClientUrl, withBundleSlot } from "@/lib/app-bundles/code";
 import { installedExtensions } from "./installed";
 import { findApp } from "@/lib/apps/catalog";
 import { appMayProvide, type BusyEvent, type Locale } from "@polaris/core";
+import type { OwnTv } from "@polaris/core/tv-compat";
+import type { SessionUser } from "@/lib/session";
 import { isAppInstalled } from "@/lib/apps/install-presence";
 import type { BackupSource } from "@/lib/backups/sources/types";
 import type { GamePortRow, GamePortsPage, GamePortsReading } from "@/lib/apps/port-advice";
@@ -25,7 +27,9 @@ import type {
     AppDeckAction,
     AppExtension,
     AppLanDevice,
+    AppTvs,
     LanAddress,
+    OutsideWeather,
     TextTranslationOffer,
     AppFavorite,
     AppJob,
@@ -616,6 +620,34 @@ export async function playedRecentlyFor(
     return found.sort((a, b) => b.endedAt.getTime() - a.endedAt.getTime()).slice(0, limit);
 }
 
+/** The televisions the installed apps know that this account reaches. */
+export async function appTvs(viewer: import("@/lib/session").SessionUser): Promise<AppTvs> {
+    const found = await Promise.all(
+        (await installedWith("tvsOnNetwork")).map((extension) =>
+            extension.tvsOnNetwork!(viewer).catch((caught: unknown) => {
+                console.error(`polaris: ${extension.id} could not list its TVs:`, caught);
+                return { tvs: [], network: false };
+            })
+        )
+    );
+    return { tvs: found.flatMap((one) => one.tvs), network: found.some((one) => one.network) };
+}
+
+/** Switch on a TV `appTvs` listed. Null when no installed app can. */
+export async function powerOnAppTv(
+    viewer: import("@/lib/session").SessionUser,
+    id: string
+): Promise<{ readonly error?: string } | null> {
+    for (const extension of await installedWith("powerOnTv")) {
+        const answer = await extension.powerOnTv!(viewer, id).catch((caught: unknown) => {
+            console.error(`polaris: ${extension.id} could not switch a TV on:`, caught);
+            return null;
+        });
+        if (answer) return answer;
+    }
+    return null;
+}
+
 /** What the installed apps know these machines on the network as. */
 export async function appLanDevices(
     addresses: readonly LanAddress[]
@@ -628,6 +660,22 @@ export async function appLanDevices(
                     `polaris: ${extension.id} could not say what is on its network:`,
                     caught
                 );
+                return [];
+            });
+            const app = findApp(extension.id)?.name ?? extension.id;
+            // A link somebody else's code made: only a path of this dashboard is followed.
+            return own.filter((one) => /^\/(?!\/)/.test(one.href)).map((one) => ({ ...one, app }));
+        })
+    );
+    return found.flat();
+}
+
+/** The televisions this account has in the installed apps. */
+export async function appTelevisions(user: SessionUser): Promise<OwnTv[]> {
+    const found = await Promise.all(
+        (await installedWith("televisions")).map(async (extension) => {
+            const own = await extension.televisions!(user).catch((caught: unknown) => {
+                console.error(`polaris: ${extension.id} could not list its televisions:`, caught);
                 return [];
             });
             const app = findApp(extension.id)?.name ?? extension.id;
@@ -1131,4 +1179,16 @@ export async function appApiRoutes(): Promise<AppApiRoutes[]> {
         })
     );
     return lists.filter((entry): entry is AppApiRoutes => entry !== null);
+}
+
+/** The weather outside this account's home, from the first app that knows it. */
+export async function appOutsideWeather(user: SessionUser): Promise<OutsideWeather | null> {
+    for (const extension of await installedWith("outsideWeather")) {
+        const weather = await extension.outsideWeather!(user).catch((caught: unknown) => {
+            console.error(`polaris: ${extension.id} could not read the weather:`, caught);
+            return null;
+        });
+        if (weather) return weather;
+    }
+    return null;
 }

@@ -13,6 +13,9 @@ import { appWebhookStatus, githubWebhookUrl } from "@/lib/github-service";
 import { polarShelfOrg } from "@/lib/polar/shelf";
 import { readWebhookSeen, readWebhookWatchingSince } from "@/lib/code-review/webhook-seen";
 import { codeReviewIssues, type HealthIssue } from "@/lib/code-review/health";
+import { getTranslations } from "@/lib/i18n/request";
+import { repoModelNames } from "@/lib/code-review/model-names";
+import { failureSentence } from "@/lib/code-review/run-problem";
 
 export async function readCodeReviewIssues(
     user: Parameters<typeof polarShelfOrg>[0] & { isAdmin: boolean }
@@ -25,10 +28,16 @@ export async function readCodeReviewIssues(
         await Promise.all([
             prisma.agentRepo.aggregate({ where: { id: { in: ids } }, _min: { createdAt: true } }),
             prisma.agentRun.findMany({
-                where: { repoId: { in: ids }, trigger: { not: "manual" } },
+                where: { repoId: { in: ids } },
                 orderBy: { createdAt: "desc" },
                 take: 5,
-                select: { state: true, failureKind: true, createdAt: true, model: true }
+                select: {
+                    state: true,
+                    error: true,
+                    failureKind: true,
+                    createdAt: true,
+                    model: true
+                }
             }),
             readAgentPause(user.id),
             readWebhookSeen(),
@@ -38,6 +47,11 @@ export async function readCodeReviewIssues(
             user.isAdmin ? appWebhookStatus() : Promise.resolve(null),
             publicAppUrl().catch(() => null)
         ]);
+    const newest = runs[0];
+    const [names, t] = await Promise.all([
+        repoModelNames(user.id, newest ? [newest.model] : []),
+        getTranslations("agents")
+    ]);
     return codeReviewIssues({
         now: new Date(),
         enabledRepos: repos.length,
@@ -48,7 +62,11 @@ export async function readCodeReviewIssues(
         lastEventAt,
         webhook: hook ? { ...hook, expectedUrl: base ? githubWebhookUrl(base) : null } : null,
         pause,
-        runs,
+        runs: runs.map(({ error, ...run }) => ({
+            ...run,
+            model: names[run.model] ?? run.model,
+            reason: failureSentence(t, { from: "run", error, failureKind: run.failureKind })
+        })),
         hasModel: providers.length > 0
     });
 }

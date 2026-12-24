@@ -289,7 +289,7 @@ const EXACT: ReadonlyMap<string, PlacesKey> = new Map<string, PlacesKey>([
     ["MSmartHome refused that email or password.", "refusals.mideaCloudPassword"],
     ["MSmartHome ended the sign-in. Sign in again.", "refusals.mideaCloudEnded"],
     [
-        "MSmartHome locked the account for about five minutes after too many tries. Try again then.",
+        "MSmartHome locked the account for about five minutes after too many tries. Polaris waits that out before it signs in again.",
         "refusals.mideaCloudLocked"
     ],
     [
@@ -601,17 +601,31 @@ const EXACT: ReadonlyMap<string, PlacesKey> = new Map<string, PlacesKey>([
     ["A TV is always on your own network.", "refusals.tvOwnNetwork"],
     ["The TV does not accept this connection any more. Pair it again.", "refusals.tvPairAgain"],
     ["The TV did not answer.", "refusals.tvNoAnswer"],
+    [
+        "The TV did not come on. On the TV, turn on the setting that keeps it on the network in standby (often called Network standby, Quick start or Wake on LAN; on a Roku TV, Fast TV start), then switch it on once with its own remote.",
+        "refusals.tvStayedOff"
+    ],
     ["That is not a Roku.", "refusals.tvNotRoku"],
     ["The TV did not say whether it is on.", "refusals.tvPowerUnknown"],
     ["This TV has no such key.", "refusals.tvNoKey"],
     ["This TV does not have that app.", "refusals.tvNoApp"],
     ["The TV did not open that app.", "refusals.tvAppNotOpened"],
-    ["The TV did not start pairing. Check that it is on and on the same network (port 6467).", "refusals.tvNoPairing"],
+    [
+        "The TV did not start pairing. Check that it is on and on the same network (port 6467).",
+        "refusals.tvNoPairing"
+    ],
     ["Pairing ran out of time. Start again.", "refusals.tvPairingRanOut"],
     ["That code does not match the one on the TV.", "refusals.tvCodeMismatch"],
     ["The TV did not accept that code. Start again.", "refusals.tvCodeRefused"],
     ["That TV has not said which apps it has yet", "refusals.tvNoApps"],
     ["That TV does not have that app", "refusals.tvNotThatApp"],
+    ["That TV has no such key", "refusals.tvNotThatKey"],
+    ["That TV cannot be typed into", "refusals.tvNoTyping"],
+    ["Update Polaris to type on a TV.", "refusals.tvUpdateToType"],
+    [
+        "This Roku refuses remote control. On the TV: Settings, System, Advanced system settings, Control by mobile apps, Network access.",
+        "refusals.tvRokuRestricted"
+    ],
     ["That device is not on this account", "refusals.notOnAccount"]
 ]);
 

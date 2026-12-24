@@ -593,7 +593,7 @@
         "mideaGone": "Ese deshumectador ya no está en la cuenta de MSmartHome.",
         "mideaCloudPassword": "MSmartHome rechazó ese email o esa contraseña.",
         "mideaCloudEnded": "MSmartHome cerró la sesión. Vuelve a iniciar sesión.",
-        "mideaCloudLocked": "MSmartHome bloqueó la cuenta unos cinco minutos tras demasiados intentos. Vuelve a probar pasado ese tiempo.",
+        "mideaCloudLocked": "MSmartHome bloqueó la cuenta unos cinco minutos tras demasiados intentos. Polaris espera a que pase antes de volver a iniciar sesión.",
         "mideaCloudCrowded": "Hay demasiados móviles y apps con sesión iniciada en esa cuenta de MSmartHome. Cierra la sesión en uno y vuelve a probar.",
         "mideaCloudOtherAccount": "Ese aparato pertenece a otra cuenta de MSmartHome.",
         "mideaCloudUnreachable": "No se pudo contactar con MSmartHome. Vuelve a probar en un momento.",
@@ -878,9 +878,14 @@
         "tvPairingRanOut": "El emparejamiento ha caducado. Empieza de nuevo.",
         "tvCodeMismatch": "Ese código no coincide con el del televisor.",
         "tvCodeRefused": "El televisor no ha aceptado ese código. Empieza de nuevo.",
+        "tvStayedOff": "El televisor no se ha encendido. En el televisor, activa el ajuste que lo mantiene conectado a la red en reposo (suele llamarse Espera en red, Inicio rápido o Wake on LAN; en un televisor Roku, Inicio rápido de TV) y enciéndelo una vez con su propio mando.",
         "tvNoApps": "Ese televisor todavía no ha dicho qué apps tiene",
         "tvNotThatApp": "Ese televisor no tiene esa app",
-        "tvPowerUnknown": "El televisor no ha dicho si está encendido."
+        "tvPowerUnknown": "El televisor no ha dicho si está encendido.",
+        "tvNotThatKey": "No tiene esa tecla",
+        "tvNoTyping": "No admite texto escrito",
+        "tvUpdateToType": "Actualiza Polaris para escribir en un televisor.",
+        "tvRokuRestricted": "Este Roku rechaza el control remoto. En el televisor: Ajustes, Sistema, Ajustes avanzados del sistema, Control por aplicaciones móviles, Acceso a la red."
     },
     "connections": {
         "nuki-web": {
@@ -2192,6 +2197,21 @@
             }
         }
     },
+    "deviceCards": {
+        "favorites": "Favoritos",
+        "unassigned": "Sin sala",
+        "addFavorite": "Añadir a favoritos",
+        "removeFavorite": "Quitar de favoritos",
+        "tabs": "Salas",
+        "pick": "Elegir sala",
+        "emptyFavorites": "Aún sin favoritos",
+        "emptyFavoritesBody": "Añade uno desde su menú.",
+        "emptyRoom": "Nada en esta sala",
+        "emptyRoomBody": "Mueve uno aquí desde su menú.",
+        "backlight": "Luz de fondo",
+        "allName": "Encender o apagar todo {name}",
+        "channelName": "Encender o apagar {channel} de {name}"
+    },
     "devicesView": {
         "accounts": "Cuentas",
         "noAccountsManage": "Conecta la cuenta de un fabricante, un puente o un hub para traer sus dispositivos.",
@@ -2395,16 +2415,8 @@
         "tv": {
             "ok": "OK",
             "input": "Entrada",
-            "inputPlaceholder": "Cambiar a...",
             "app": "App",
             "appPlaceholder": "Abrir...",
-            "inputs": {
-                "tv": "TV",
-                "hdmi1": "HDMI 1",
-                "hdmi2": "HDMI 2",
-                "hdmi3": "HDMI 3",
-                "hdmi4": "HDMI 4"
-            },
             "keys": {
                 "back": "Atrás",
                 "up": "Arriba",
@@ -2426,8 +2438,53 @@
                 "input_hdmi1": "HDMI 1",
                 "input_hdmi2": "HDMI 2",
                 "input_hdmi3": "HDMI 3",
-                "input_hdmi4": "HDMI 4"
-            }
+                "input_hdmi4": "HDMI 4",
+                "input_pick": "Fuente",
+                "stop": "Detener",
+                "next": "Próximo",
+                "previous": "Anterior",
+                "replay": "Repetir",
+                "search": "Buscar",
+                "enter": "Intro",
+                "backspace": "Borrar",
+                "info": "Info",
+                "guide": "Guía",
+                "captions": "Subtítulos",
+                "settings": "Ajustes",
+                "last_channel": "Canal anterior",
+                "find_remote": "Buscar mando",
+                "red": "Rojo",
+                "green": "Verde",
+                "yellow": "Amarillo",
+                "blue": "Azul",
+                "num_0": "0",
+                "num_1": "1",
+                "num_2": "2",
+                "num_3": "3",
+                "num_4": "4",
+                "num_5": "5",
+                "num_6": "6",
+                "num_7": "7",
+                "num_8": "8",
+                "num_9": "9"
+            },
+            "openRemote": "Abrir mando",
+            "back": "Ir a dispositivos",
+            "power": "Energía",
+            "dpad": "Botones",
+            "offHint": "Para encenderlo desde aquí, activa la espera en red en sus ajustes.",
+            "touchpad": "Táctil",
+            "touchHint": "Desliza o toca para OK",
+            "keyboard": "Teclado",
+            "numbers": "Números",
+            "colors": "Colores",
+            "apps": "Apps",
+            "textLabel": "Texto para escribir en la TV",
+            "textHint": "Elige un campo de texto en la TV y escribe aquí.",
+            "send": "Enviar",
+            "volume": "Volumen",
+            "channel": "Canal",
+            "shortcuts": "Teclado: flechas, Intro, Retroceso vuelve atrás, Espacio reproduce o pausa, M silencia, + y - cambian el volumen."
         }
     },
     "roomsDialog": {
@@ -2522,7 +2579,9 @@
         "denied": "Se bloqueó el acceso a la cámara. Permítelo para este sitio en el navegador, elige una foto del código o escribe el código.",
         "notFound": "No se encontró ningún código QR en esa foto. Prueba con una más nítida o escribe el código.",
         "notPicture": "No se pudo leer ese archivo como una foto.",
-        "notMatter": "Ese código QR no es de Matter. Usa el del dispositivo o el de su app."
+        "notMatter": "Ese código QR no es de Matter. Usa el del dispositivo o el de su app.",
+        "longCode": "Mi código es más largo o empieza por MT:",
+        "shortCode": "Mi código tiene 11 dígitos"
     },
     "connect": {
         "reconnectTitle": "Reconectar {name}",
@@ -2561,7 +2620,10 @@
             "fileLarge": "Ese archivo es más grande de lo que puede ser una app.",
             "fileFailed": "No se pudo enviar el archivo. Inténtalo de nuevo.",
             "fileReading": "Leyendo la app",
-            "fileSend": "Subir"
+            "fileSend": "Subir",
+            "screenCode": "Código en la TV",
+            "screenShow": "Mostrar el código en la TV",
+            "screenResend": "Mostrar otro código"
         },
         "unsupported": "Conectado. {count, plural, one {Este modelo aún no es compatible} other {Estos modelos aún no son compatibles}} ({models}): se muestran con encendido y lo que {count, plural, one {informa} other {informan}}, pero sus modos aún no se pueden cambiar desde Polaris.",
         "done": "Listo",

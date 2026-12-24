@@ -12,6 +12,7 @@
 
 import { prisma } from "@polaris/db";
 import { HomeError } from "./home-error";
+import { dropFavoritesOf } from "./favorites";
 import { loadEnv } from "@polaris/config";
 import {
     cameraVendor,
@@ -470,6 +471,7 @@ export async function deleteCamera(installedAppId: string, id: string): Promise<
     // The shares go by hand: a grant addresses its subject by kind and id rather
     // than by foreign key, so nothing takes them away on the camera's behalf.
     await dropGrantsFor("place.camera", id);
+    await dropFavoritesOf("camera", id);
     await prisma.camera.delete({ where: { id } });
     await endCameraTalk(id);
 }

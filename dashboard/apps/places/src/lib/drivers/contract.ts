@@ -54,15 +54,21 @@ export class DriverError extends Error {
     readonly kind: "unauthorized" | "lapsed" | "unreachable" | "refused";
     readonly reached: readonly DeviceSnapshot[] | null;
 
+    /** When the other side will take a sign-in again (epoch ms), where it said
+     *  to wait: the account is read again then, and not signed in to sooner. */
+    readonly retryAt: number | null;
+
     constructor(
         message: string,
         kind: DriverError["kind"],
-        reached: readonly DeviceSnapshot[] | null = null
+        reached: readonly DeviceSnapshot[] | null = null,
+        retryAt: number | null = null
     ) {
         super(message);
         this.name = "DriverError";
         this.kind = kind;
         this.reached = reached;
+        this.retryAt = retryAt;
     }
 }
 
@@ -228,6 +234,12 @@ export interface DevicePairing {
     file?(path: string): Promise<Readonly<Record<string, string>>>;
 }
 
+/** A hardware address to wake, and the IP it was last at ("" when unknown). */
+export interface WakeTarget {
+    readonly mac: string;
+    readonly address: string;
+}
+
 /**
  * One way of reaching one make's devices.
  *
@@ -265,6 +277,9 @@ export interface DeviceDriver {
      */
     identity?(credentials: Credentials): string | null;
     list(credentials: Credentials): Promise<DeviceSnapshot[]>;
+    /** Whether its devices stop answering when they are switched off, so one
+     *  that stays silent is written as off rather than left as last read. */
+    readonly silentWhenOff?: boolean;
     history?(credentials: Credentials, limit: number): Promise<DeviceHistoryEntry[]>;
     /**
      * Ask the devices to report where they are, rather than reading what was last
@@ -275,6 +290,13 @@ export interface DeviceDriver {
      * let a timer do this would flatten a door in a month.
      */
     probe?(credentials: Credentials, externalIds: readonly string[]): Promise<void>;
+    /**
+     * Switching on a device that did not answer, for one that can be woken over
+     * the network. `targets` are the hardware addresses it is known by; `retry`
+     * sends the switch-on again. Throws what the person should do when it stays
+     * off.
+     */
+    wake?(targets: readonly WakeTarget[], retry: () => Promise<void>): Promise<void>;
     act(
         credentials: Credentials,
         device: { readonly externalId: string; readonly kind: string },

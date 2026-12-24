@@ -34,7 +34,7 @@ import * as places from "../lib/places";
 import type { Coordinate, LanDetails } from "@polaris/core";
 import * as cameraFind from "../lib/camera-find";
 import { addressDetails, listAccountNetworks, type AccountNetwork } from "../lib/network-details";
-import { assignRoom, listPlaceHardware } from "../lib/place-hardware";
+import { assignRoom, listPlaceHardware, reachesListed } from "../lib/place-hardware";
 import { HARDWARE_KINDS, type HardwareView } from "../lib/device-list";
 import { NearbyRefusal, reportedLocation, type NearbyRefused } from "../lib/nearby";
 import { normalizePlaceLocation, placeLocationSchema } from "../lib/place-kinds";
@@ -48,7 +48,7 @@ import * as automations from "../lib/automations";
 import * as devices from "../lib/devices";
 import * as readings from "../lib/readings";
 import * as readingKinds from "../lib/reading-kinds";
-import { operateDevice } from "../lib/device-operation";
+import { operateFromBrowser, type OperateAnswer } from "../lib/device-operation";
 import * as cameras from "../lib/cameras";
 import * as privacy from "../lib/privacy";
 import * as tapoControls from "../lib/tapo-controls";
@@ -86,7 +86,7 @@ import { REACH_TIMEOUT_MS, discoverCameras, portOpen } from "../lib/discovery";
 import { managesHome, requireHome, requireHomeInstall, requireHomeShared } from "../lib/access";
 import { LOCAL_MACHINE, needsSomewhereToRun, type Detector } from "../lib/detection";
 import type { DeviceAction, DeviceEventView, DeviceView } from "../lib/device-kinds";
-import { DEVICE_ACTIONS, deviceCommandSchema } from "../lib/device-kinds";
+import { deviceCommandSchema } from "../lib/device-kinds";
 import { currentPlace, PLACE_COOKIE, PLACE_COOKIE_MAX_AGE } from "../lib/current-place";
 import { openPlaceShelf } from "../lib/shelf";
 import { onlyReachable, reachesDevice, type PlacesReach } from "../lib/sharing";
@@ -110,6 +110,7 @@ import type {
 } from "../lib/drivers/contract";
 import { placesRefusalText } from "../lib/refusal-text";
 import { guard } from "../lib/action-guard";
+import * as favorites from "../lib/favorites";
 import { connectionWords } from "../lib/device-connections";
 
 const { requireUser } = host.session;
@@ -1757,6 +1758,35 @@ export async function liveCamerasAction(): Promise<{ live?: string[]; error?: st
 // door's own history, because "who opened the office at 03:00" has to be
 // answerable from Polaris' own side too, and the door's history is the vendor's.
 
+const favoriteSchema = zod.object({
+    kind: zod.enum(["device", ...HARDWARE_KINDS]),
+    id: zod.string().uuid(),
+    favorite: zod.boolean()
+});
+
+/** This person's own favorites on the devices screen. */
+export async function listFavoritesAction(): Promise<{ keys?: string[]; error?: string }> {
+    const { user, install } = await requireHomeShared();
+    const result = await guard(() => favorites.listFavorites(user.id, install.id));
+    return result.error ? { error: result.error } : { keys: result.value };
+}
+
+/** Keep, or stop keeping, something at the front of this person's own screen.
+ *  Theirs alone, so a visitor may do it to what they were lent. */
+export async function setFavoriteAction(input: unknown): Promise<{ error?: string }> {
+    const { user, install, reach } = await requireHomeShared();
+    const parsed = favoriteSchema.safeParse(input);
+    if (!parsed.success) return { error: await schemaSay(undefined, "actions.checkDetails") };
+    const { kind, id, favorite } = parsed.data;
+    const result = await guard(async () => {
+        // Taking one off needs no check: it may be of something no longer lent.
+        if (favorite && !(await reachesListed(install.id, user, reach, kind, id)))
+            throw new HomeError("You do not have access to that");
+        await favorites.setFavorite(user.id, install.id, `${kind}:${id}`, favorite);
+    });
+    return result.error ? { error: result.error } : {};
+}
+
 /** The devices at this place, and how the accounts they are on are doing. */
 export async function listDevicesAction(): Promise<{
     devices?: DeviceView[];
@@ -1835,37 +1865,10 @@ export async function operateDeviceAction(
     action: DeviceAction,
     command?: unknown,
     where?: unknown
-): Promise<{ device?: DeviceView; error?: string; nearby?: NearbyRefused }> {
+): Promise<OperateAnswer> {
     const user = await requireUser();
     const install = await requireHomeInstall();
-    // Both arrive from the browser, so neither is taken on trust: an action this
-    // app does not have, or a setting in the wrong shape, stops here.
-    const known = (DEVICE_ACTIONS as readonly unknown[]).includes(action);
-    const setting =
-        command === undefined || command === null ? null : deviceCommandSchema.safeParse(command);
-    if (!known || (setting !== null && !setting.success)) {
-        return { error: await say("refusals.deviceCannot") };
-    }
-    // A grant fenced to the place says why it refused, so the screen can ask
-    // the browser where it is and try once more rather than only showing it.
-    let near: NearbyRefused | undefined;
-    const result = await guard(async () => {
-        try {
-            return await operateDevice(
-                user,
-                install.id,
-                String(deviceId),
-                action,
-                setting?.success ? setting.data : undefined,
-                reportedLocation(where)
-            );
-        } catch (caught) {
-            if (caught instanceof NearbyRefusal) near = caught.verdict;
-            throw caught;
-        }
-    });
-    if (result.error) return { error: result.error, ...(near ? { nearby: near } : {}) };
-    return { device: result.value };
+    return operateFromBrowser(user, install.id, String(deviceId), action, command, where);
 }
 
 /** What a door is called, where it is, and whether Polaris may operate it. */

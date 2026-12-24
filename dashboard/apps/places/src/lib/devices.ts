@@ -16,9 +16,11 @@
  */
 
 import { Prisma, prisma } from "@polaris/db";
+import { createHash } from "node:crypto";
 import * as live from "./device-live";
 import * as kinds from "./device-kinds";
 import { HomeError } from "./home-error";
+import { dropFavoritesOf } from "./favorites";
 import * as rooms from "./rooms";
 import * as labels from "./labels";
 import * as names from "./device-names";
@@ -26,6 +28,7 @@ import * as accounts from "./device-accounts";
 import * as handover from "./device-handover";
 import * as litterAlerts from "./litter-alerts";
 import * as absence from "./device-absence";
+import { accountHolds } from "./account-holds";
 import { DriverError, type DeviceHistoryEntry, type DeviceSnapshot } from "./drivers/contract";
 import { parsePressWord } from "./matter-devices";
 import { host } from "@polaris/app-host";
@@ -63,6 +66,7 @@ const PRESS_FRESH_MS = 5 * 60 * 1000;
 const DEVICE_FIELDS = {
     id: true,
     accountId: true,
+    externalId: true,
     vendor: true,
     kind: true,
     name: true,
@@ -99,6 +103,7 @@ const DEVICE_FIELDS = {
 type DeviceRow = {
     id: string;
     accountId: string | null;
+    externalId?: string;
     vendor: string;
     kind: string;
     name: string;
@@ -228,6 +233,17 @@ function climateOf(row: DeviceRow): kinds.ClimateView | null {
     return settings ? { ...settings, current: kinds.readingNumber(row.value) } : null;
 }
 
+/** The unit a `<unit>#<part>` row belongs to, hashed so the vendor's id stays
+ *  here. */
+function unitKey(row: { accountId: string | null; externalId?: string }): string | null {
+    const hash = row.externalId?.lastIndexOf("#") ?? -1;
+    if (hash <= 0 || !row.accountId) return null;
+    return createHash("sha256")
+        .update(`${row.accountId}:${row.externalId?.slice(0, hash)}`)
+        .digest("hex")
+        .slice(0, 16);
+}
+
 function toView(row: DeviceRow): kinds.DeviceView {
     return {
         id: row.id,
@@ -261,6 +277,7 @@ function toView(row: DeviceRow): kinds.DeviceView {
         profile: profileOf(row),
         reach: kinds.deviceReach(row.reach),
         accountId: row.accountId,
+        unit: unitKey(row),
         gone: row.goneAt ? (row.returnedAt ? "back" : "away") : null,
         readingsOff: row.readingsOff ?? []
     };
@@ -548,6 +565,10 @@ export async function actOnDevice(
         throw new HomeError(caught.message);
     }
 
+    // A remote's key changes nothing that is stored, and a history row per
+    // arrow would bury everything that did happen to the TV.
+    if (action === "press") return toView(device);
+
     // Where the make keeps a log of its own, the entry comes from there on the
     // next sync - which is better, because it says what the device did rather
     // than what it was told. Where it does not, this is the only record there
@@ -603,7 +624,12 @@ export async function actOnDevice(
     await tellAutomations(installedAppId, [row, ...unit]);
     const acted = toView(row);
     live.announceDevices(installedAppId, [acted, ...unit.map(toView)]);
-    await followUp(installedAppId, accountId, device.id, action === "unlatch" || action === "unlock");
+    await followUp(
+        installedAppId,
+        accountId,
+        device.id,
+        action === "unlatch" || action === "unlock"
+    );
     if (options.mirror !== false) await mirrorLight(installedAppId, toView(device), acted);
     return acted;
 }
@@ -681,7 +707,9 @@ function mirrorSynced(
     before: ReadonlyMap<string, Pick<DeviceRow, "state" | "light">>,
     read: readonly DeviceRow[]
 ): void {
-    const changed = read.filter((row) => before.has(row.id) && kinds.deviceKind(row.kind) === "light");
+    const changed = read.filter(
+        (row) => before.has(row.id) && kinds.deviceKind(row.kind) === "light"
+    );
     if (changed.length === 0) return;
     void (async () => {
         for (const row of changed) {
@@ -794,9 +822,52 @@ export function overtaken(stateAt: Date | null, listedFrom: Date): boolean {
 }
 
 /** A reading with what a command sets left out, so the newer state stands. */
-export function withoutState<T extends Record<string, unknown>>(reading: T): Omit<T, "state" | "light" | "climate" | "air" | "appliance" | "doorState" | "stateAt"> {
-    const { state: _state, light: _light, climate: _climate, air: _air, appliance: _appliance, doorState: _door, stateAt: _at, ...rest } = reading;
+export function withoutState<T extends Record<string, unknown>>(
+    reading: T
+): Omit<T, "state" | "light" | "climate" | "air" | "appliance" | "doorState" | "stateAt"> {
+    const {
+        state: _state,
+        light: _light,
+        climate: _climate,
+        air: _air,
+        appliance: _appliance,
+        doorState: _door,
+        stateAt: _at,
+        ...rest
+    } = reading;
     return rest;
+}
+
+/** How long a device has to have been silent before it is written as off. */
+const SILENT_FOR_MS = 15_000;
+
+/**
+ * The devices of an account that stop answering when they are switched off,
+ * written as off. Called from the second missed read in a row, which the
+ * account's stored status tells, so one dropped read runs no automation and a
+ * restart forgets nothing. A device read or commanded moments ago is left alone.
+ */
+async function writeSilentAsOff(installedAppId: string, accountId: string): Promise<void> {
+    const silent = {
+        accountId,
+        goneAt: null,
+        state: { not: "off" },
+        OR: [{ stateAt: null }, { stateAt: { lt: new Date(Date.now() - SILENT_FOR_MS) } }]
+    };
+    const held = await prisma.placeDevice.findMany({ where: silent, select: { id: true } });
+    if (held.length === 0) return;
+    const ids = held.map((row) => row.id);
+    const stateAt = new Date();
+    await prisma.placeDevice.updateMany({
+        where: { ...silent, id: { in: ids } },
+        data: { state: "off", stateAt }
+    });
+    const rows = await prisma.placeDevice.findMany({
+        where: { id: { in: ids }, state: "off", stateAt },
+        select: DEVICE_FIELDS
+    });
+    live.announceDevices(installedAppId, rows.map(toView), []);
+    await tellAutomations(installedAppId, rows);
 }
 
 async function syncAccount(
@@ -990,10 +1061,18 @@ async function syncAccount(
             ? await ingestHistory(accountId, await driver.history(credentials, HISTORY_PAGE))
             : [];
         await accounts.markSynced(accountId);
+        accountHolds().delete(accountId);
         await tellAutomations(installedAppId, read, presses);
         return snapshots.length;
     } catch (caught) {
         if (caught instanceof DriverError) {
+            if (
+                driver.silentWhenOff &&
+                caught.kind === "unreachable" &&
+                view.status === "unreachable"
+            )
+                await writeSilentAsOff(installedAppId, accountId);
+            if (caught.retryAt !== null) accountHolds().set(accountId, caught.retryAt);
             await accounts.accountFailed(accountId, caught);
             throw new HomeError(caught.message);
         }
@@ -1124,6 +1203,7 @@ export async function forgetDevice(installedAppId: string, id: string): Promise<
     // The shares are addressed by kind and id rather than by foreign key, so
     // nothing drops them on the device's behalf.
     await dropGrantsFor("place.device", row.id);
+    await dropFavoritesOf("device", row.id);
     await prisma.placeDevice.deleteMany({ where: { id: row.id, goneAt: { not: null } } });
     live.announceDevices(installedAppId, [], [row.id]);
 }

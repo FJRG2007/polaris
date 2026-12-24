@@ -38,7 +38,12 @@ export const MAX_PEOPLE_PER_STYLE_ASK = 200;
 /** A flat color behind a profile, or two of them and an angle. */
 export type BannerFill =
     | { readonly kind: "solid"; readonly color: string }
-    | { readonly kind: "gradient"; readonly angle: number; readonly from: string; readonly to: string };
+    | {
+          readonly kind: "gradient";
+          readonly angle: number;
+          readonly from: string;
+          readonly to: string;
+      };
 
 /** The whole of somebody's appearance, after checking. Every field is null for
  *  an account that has never opened the panel, which is almost all of them. */
@@ -157,7 +162,12 @@ export function fillCss(fill: BannerFill): string {
  * so a mark is placed once and is the same ornament at 20 pixels in a list and
  * at 96 on a card.
  */
-export type ArtMark = { readonly fill?: string; readonly stroke?: string; readonly width?: number; readonly opacity?: number } & (
+export type ArtMark = {
+    readonly fill?: string;
+    readonly stroke?: string;
+    readonly width?: number;
+    readonly opacity?: number;
+} & (
     | { readonly shape: "path"; readonly d: string }
     | { readonly shape: "circle"; readonly cx: number; readonly cy: number; readonly r: number }
     | {
@@ -266,14 +276,45 @@ export interface AvatarDecoration {
     readonly width: number;
     readonly layers: readonly DecorationLayer[];
     readonly glow?: string;
+    /** Worn only by somebody who unlocked it in a year in review; every other one is free. */
+    readonly earned?: boolean;
+}
+
+/** One type's decoration from the year in review: rings and points in its own colors. */
+function recapDecoration(
+    archetype: string,
+    label: string,
+    from: string,
+    to: string,
+    shape: "dot" | "star" | "petal"
+): AvatarDecoration {
+    return {
+        id: `recap-${archetype}`,
+        label,
+        width: 0.095,
+        glow: from,
+        earned: true,
+        layers: [
+            { kind: "ring", at: 0.45, thickness: 0.035, colors: [from, to], opacity: 0.7 },
+            { kind: "arc", at: 0.45, thickness: 0.045, colors: [to, from], sweep: 90, spin: 9 },
+            {
+                kind: "orbit",
+                shape,
+                at: 0.455,
+                size: 0.05,
+                count: 4,
+                colors: ["#ffffff", to],
+                twinkle: 3
+            }
+        ]
+    };
 }
 
 /**
  * The gallery.
  *
- * Every one of them is free and every one is available to everybody. That is the
- * point of a catalog drawn from parameters: it costs nothing to give away, so
- * there is nothing here to buy, earn or unlock.
+ * Every one of them is free and available to everybody, except the `earned` ones
+ * a year in review unlocks: there is nothing here to buy.
  *
  * The seven ids at the top are the ones profiles already hold, so they keep
  * their names and are only drawn better. An id withdrawn from this list stops
@@ -286,7 +327,13 @@ export const AVATAR_DECORATIONS: readonly AvatarDecoration[] = [
         width: 0.09,
         glow: "#5b8def",
         layers: [
-            { kind: "ring", at: 0.45, thickness: 0.035, colors: ["#3fd0c9", "#a06bff"], opacity: 0.5 },
+            {
+                kind: "ring",
+                at: 0.45,
+                thickness: 0.035,
+                colors: ["#3fd0c9", "#a06bff"],
+                opacity: 0.5
+            },
             {
                 kind: "arc",
                 at: 0.45,
@@ -747,8 +794,18 @@ export const AVATAR_DECORATIONS: readonly AvatarDecoration[] = [
                         d: "M 74 32 C 84 24 86 12 80 4 C 74 12 70 22 66 27 Z",
                         fill: "#c0403f"
                     },
-                    { shape: "path", d: "M 24 27 C 19 21 18 14 21 9", stroke: "#8f2726", width: 1.4 },
-                    { shape: "path", d: "M 76 27 C 81 21 82 14 79 9", stroke: "#8f2726", width: 1.4 }
+                    {
+                        shape: "path",
+                        d: "M 24 27 C 19 21 18 14 21 9",
+                        stroke: "#8f2726",
+                        width: 1.4
+                    },
+                    {
+                        shape: "path",
+                        d: "M 76 27 C 81 21 82 14 79 9",
+                        stroke: "#8f2726",
+                        width: 1.4
+                    }
                 ]
             }
         ],
@@ -793,10 +850,30 @@ export const AVATAR_DECORATIONS: readonly AvatarDecoration[] = [
                     // The feathers, as the lines between them. Two a side: three
                     // is a texture nobody can see at twenty pixels and one reads
                     // as a crease.
-                    { shape: "path", d: "M 26 37 C 18 39 11 43 5 48", stroke: "#bfcde9", width: 0.9 },
-                    { shape: "path", d: "M 27 42 C 21 43 16 46 13 50", stroke: "#bfcde9", width: 0.9 },
-                    { shape: "path", d: "M 74 37 C 82 39 89 43 95 48", stroke: "#bfcde9", width: 0.9 },
-                    { shape: "path", d: "M 73 42 C 79 43 84 46 87 50", stroke: "#bfcde9", width: 0.9 }
+                    {
+                        shape: "path",
+                        d: "M 26 37 C 18 39 11 43 5 48",
+                        stroke: "#bfcde9",
+                        width: 0.9
+                    },
+                    {
+                        shape: "path",
+                        d: "M 27 42 C 21 43 16 46 13 50",
+                        stroke: "#bfcde9",
+                        width: 0.9
+                    },
+                    {
+                        shape: "path",
+                        d: "M 74 37 C 82 39 89 43 95 48",
+                        stroke: "#bfcde9",
+                        width: 0.9
+                    },
+                    {
+                        shape: "path",
+                        d: "M 73 42 C 79 43 84 46 87 50",
+                        stroke: "#bfcde9",
+                        width: 0.9
+                    }
                 ]
             }
         ],
@@ -817,10 +894,36 @@ export const AVATAR_DECORATIONS: readonly AvatarDecoration[] = [
                 wake: 2.8,
                 motion: "sway",
                 marks: [
-                    { shape: "path", d: "M 20 24 C 26 19 34 17 41 18", stroke: "#4f8f5b", width: 2 },
-                    { shape: "path", d: "M 80 24 C 74 19 66 17 59 18", stroke: "#4f8f5b", width: 2 },
-                    { shape: "ellipse", cx: 32, cy: 22, rx: 5, ry: 2.6, rotate: -28, fill: "#5fa86c" },
-                    { shape: "ellipse", cx: 68, cy: 22, rx: 5, ry: 2.6, rotate: 28, fill: "#5fa86c" },
+                    {
+                        shape: "path",
+                        d: "M 20 24 C 26 19 34 17 41 18",
+                        stroke: "#4f8f5b",
+                        width: 2
+                    },
+                    {
+                        shape: "path",
+                        d: "M 80 24 C 74 19 66 17 59 18",
+                        stroke: "#4f8f5b",
+                        width: 2
+                    },
+                    {
+                        shape: "ellipse",
+                        cx: 32,
+                        cy: 22,
+                        rx: 5,
+                        ry: 2.6,
+                        rotate: -28,
+                        fill: "#5fa86c"
+                    },
+                    {
+                        shape: "ellipse",
+                        cx: 68,
+                        cy: 22,
+                        rx: 5,
+                        ry: 2.6,
+                        rotate: 28,
+                        fill: "#5fa86c"
+                    },
                     // Left blossom.
                     { shape: "circle", cx: 19, cy: 19, r: 3.4, fill: "#ffc0d8" },
                     { shape: "circle", cx: 25, cy: 17, r: 3.4, fill: "#ffc0d8" },
@@ -896,10 +999,31 @@ export const AVATAR_DECORATIONS: readonly AvatarDecoration[] = [
                         d: "M 96 50 C 96 45 92 42 88 42 C 84 42 80 45 80 50 L 80 62 C 80 67 84 70 88 70 C 92 70 96 67 96 62 Z",
                         fill: "#2c313c"
                     },
-                    { shape: "ellipse", cx: 12, cy: 56, rx: 4.4, ry: 8, fill: "#5b8def", opacity: 0.9 },
-                    { shape: "ellipse", cx: 88, cy: 56, rx: 4.4, ry: 8, fill: "#5b8def", opacity: 0.9 },
+                    {
+                        shape: "ellipse",
+                        cx: 12,
+                        cy: 56,
+                        rx: 4.4,
+                        ry: 8,
+                        fill: "#5b8def",
+                        opacity: 0.9
+                    },
+                    {
+                        shape: "ellipse",
+                        cx: 88,
+                        cy: 56,
+                        rx: 4.4,
+                        ry: 8,
+                        fill: "#5b8def",
+                        opacity: 0.9
+                    },
                     { shape: "path", d: "M 8 48 C 8 52 8 58 9 63", stroke: "#7b8598", width: 1.4 },
-                    { shape: "path", d: "M 92 48 C 92 52 92 58 91 63", stroke: "#7b8598", width: 1.4 }
+                    {
+                        shape: "path",
+                        d: "M 92 48 C 92 52 92 58 91 63",
+                        stroke: "#7b8598",
+                        width: 1.4
+                    }
                 ]
             }
         ],
@@ -930,7 +1054,15 @@ export const AVATAR_DECORATIONS: readonly AvatarDecoration[] = [
                         width: 6,
                         opacity: 0.35
                     },
-                    { shape: "ellipse", cx: 50, cy: 11, rx: 27, ry: 7.5, stroke: "#e8c26a", width: 3.4 },
+                    {
+                        shape: "ellipse",
+                        cx: 50,
+                        cy: 11,
+                        rx: 27,
+                        ry: 7.5,
+                        stroke: "#e8c26a",
+                        width: 3.4
+                    },
                     {
                         shape: "ellipse",
                         cx: 50,
@@ -988,7 +1120,13 @@ export const AVATAR_DECORATIONS: readonly AvatarDecoration[] = [
             }
         ],
         glow: "#e8c26a"
-    }
+    },
+    recapDecoration("connector", "Constellation", "#4f8cff", "#3fd0c9", "dot"),
+    recapDecoration("voice", "Resonance", "#ff6fae", "#a06bff", "dot"),
+    recapDecoration("builder", "Launch", "#ff9a3c", "#ffd166", "star"),
+    recapDecoration("finisher", "Laurel", "#4cc38a", "#c7f464", "petal"),
+    recapDecoration("player", "High score", "#8b5cf6", "#22d3ee", "star"),
+    recapDecoration("explorer", "Compass", "#f4b740", "#ff6b6b", "star")
 ];
 
 /**
@@ -1000,7 +1138,10 @@ export const AVATAR_DECORATIONS: readonly AvatarDecoration[] = [
  * first panel it scrolls inside. Written out here so the catalog can be
  * checked rather than eyeballed - see the test beside this file.
  */
-export function layerReach(layer: DecorationLayer): { readonly outer: number; readonly inner: number } {
+export function layerReach(layer: DecorationLayer): {
+    readonly outer: number;
+    readonly inner: number;
+} {
     // A drawing is a box rather than a radius, so its reach is how far its
     // corners are from the middle. The near corner can be well inside the band -
     // that is what `front` is for - and the far one is what must not leave the
@@ -1048,7 +1189,9 @@ export function fittedDash(
 export function decorationColors(decoration: AvatarDecoration): readonly string[] {
     const colors = decoration.layers.flatMap((layer) =>
         layer.kind === "art"
-            ? layer.marks.flatMap((mark) => [mark.fill, mark.stroke].filter((c): c is string => !!c))
+            ? layer.marks.flatMap((mark) =>
+                  [mark.fill, mark.stroke].filter((c): c is string => !!c)
+              )
             : [...layer.colors]
     );
     return decoration.glow ? [...colors, decoration.glow] : colors;
@@ -1153,7 +1296,12 @@ export const PROFILE_EFFECTS: readonly ProfileEffect[] = [
     { id: "sheen", label: "Sheen", sheen: "#ffffff" },
     { id: "halo", label: "Halo", sheen: "#a06bff", frame: { from: "#a06bff", to: "#5b8def" } },
     { id: "gilded", label: "Gilded", frame: { from: "#e8c26a", to: "#b8862b" } },
-    { id: "current", label: "Current", sheen: "#3fd0c9", frame: { from: "#3fd0c9", to: "#134e5e" } },
+    {
+        id: "current",
+        label: "Current",
+        sheen: "#3fd0c9",
+        frame: { from: "#3fd0c9", to: "#134e5e" }
+    },
     { id: "coal", label: "Coal", frame: { from: "#4d5561", to: "#20242c" } }
 ];
 
@@ -1283,7 +1431,9 @@ export function nameLookOf(value: string | null | undefined): NameLook | null {
     const [effect, font, ...colors] = value.split(":");
     if (!NAME_EFFECTS.includes(effect as NameEffect)) return null;
     if (!NAME_FONTS.includes(font as NameFont)) return null;
-    const read = colors.map((color) => readHex(color)).filter((color): color is string => color !== null);
+    const read = colors
+        .map((color) => readHex(color))
+        .filter((color): color is string => color !== null);
     if (read.length === 0) return null;
     return {
         effect: effect as NameEffect,
@@ -1387,13 +1537,18 @@ export function nameStyleOf(id: unknown): NameStyle | null {
  * stop being drawn everywhere at once, and a row still naming it would otherwise
  * be a decoration nothing knows how to draw and something has to guess about.
  */
-export function readProfileStyle(row: {
-    readonly banner?: unknown;
-    readonly decoration?: unknown;
-    readonly nameplate?: unknown;
-    readonly effect?: unknown;
-    readonly nameStyle?: unknown;
-} | null | undefined): ProfileStyle {
+export function readProfileStyle(
+    row:
+        | {
+              readonly banner?: unknown;
+              readonly decoration?: unknown;
+              readonly nameplate?: unknown;
+              readonly effect?: unknown;
+              readonly nameStyle?: unknown;
+          }
+        | null
+        | undefined
+): ProfileStyle {
     if (!row) return NO_PROFILE_STYLE;
     return {
         banner: readFill(row.banner),

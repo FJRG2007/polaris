@@ -593,7 +593,7 @@
         "mideaGone": "That dehumidifier is no longer on the MSmartHome account.",
         "mideaCloudPassword": "MSmartHome refused that email or password.",
         "mideaCloudEnded": "MSmartHome ended the sign-in. Sign in again.",
-        "mideaCloudLocked": "MSmartHome locked the account for about five minutes after too many tries. Try again then.",
+        "mideaCloudLocked": "MSmartHome locked the account for about five minutes after too many tries. Polaris waits that out before it signs in again.",
         "mideaCloudCrowded": "Too many phones and apps are signed in to that MSmartHome account. Sign out of one and try again.",
         "mideaCloudOtherAccount": "That appliance belongs to another MSmartHome account.",
         "mideaCloudUnreachable": "MSmartHome could not be reached. Try again in a moment.",
@@ -878,9 +878,14 @@
         "tvPairingRanOut": "Pairing ran out of time. Start again.",
         "tvCodeMismatch": "That code does not match the one on the TV.",
         "tvCodeRefused": "The TV did not accept that code. Start again.",
+        "tvStayedOff": "The TV did not come on. On the TV, turn on the setting that keeps it on the network in standby (often called Network standby, Quick start or Wake on LAN; on a Roku TV, Fast TV start), then switch it on once with its own remote.",
         "tvNoApps": "That TV has not said which apps it has yet",
         "tvNotThatApp": "That TV does not have that app",
-        "tvPowerUnknown": "The TV did not say whether it is on."
+        "tvPowerUnknown": "The TV did not say whether it is on.",
+        "tvNotThatKey": "That TV has no such key",
+        "tvNoTyping": "That TV cannot be typed into",
+        "tvUpdateToType": "Update Polaris to type on a TV.",
+        "tvRokuRestricted": "This Roku refuses remote control. On the TV: Settings, System, Advanced system settings, Control by mobile apps, Network access."
     },
     "connections": {
         "nuki-web": {
@@ -2192,6 +2197,21 @@
             }
         }
     },
+    "deviceCards": {
+        "favorites": "Favorites",
+        "unassigned": "Unassigned",
+        "addFavorite": "Add to favorites",
+        "removeFavorite": "Remove from favorites",
+        "tabs": "Rooms",
+        "pick": "Pick a room",
+        "emptyFavorites": "No favorites yet",
+        "emptyFavoritesBody": "Add a device from its menu.",
+        "emptyRoom": "Nothing in this room",
+        "emptyRoomBody": "Move a device here from its menu.",
+        "backlight": "Backlight",
+        "allName": "Turn all of {name} on or off",
+        "channelName": "Turn {channel} of {name} on or off"
+    },
     "devicesView": {
         "accounts": "Accounts",
         "noAccountsManage": "Connect a maker's account, a bridge or a hub to bring its devices in.",
@@ -2395,16 +2415,8 @@
         "tv": {
             "ok": "OK",
             "input": "Input",
-            "inputPlaceholder": "Switch to...",
             "app": "App",
             "appPlaceholder": "Open...",
-            "inputs": {
-                "tv": "TV tuner",
-                "hdmi1": "HDMI 1",
-                "hdmi2": "HDMI 2",
-                "hdmi3": "HDMI 3",
-                "hdmi4": "HDMI 4"
-            },
             "keys": {
                 "back": "Back",
                 "up": "Move up",
@@ -2426,8 +2438,53 @@
                 "input_hdmi1": "HDMI 1",
                 "input_hdmi2": "HDMI 2",
                 "input_hdmi3": "HDMI 3",
-                "input_hdmi4": "HDMI 4"
-            }
+                "input_hdmi4": "HDMI 4",
+                "input_pick": "Source",
+                "stop": "Stop",
+                "next": "Next",
+                "previous": "Previous",
+                "replay": "Instant replay",
+                "search": "Search",
+                "enter": "Enter",
+                "backspace": "Delete",
+                "info": "Info",
+                "guide": "Guide",
+                "captions": "Captions",
+                "settings": "Settings",
+                "last_channel": "Last channel",
+                "find_remote": "Find remote",
+                "red": "Red",
+                "green": "Green",
+                "yellow": "Yellow",
+                "blue": "Blue",
+                "num_0": "0",
+                "num_1": "1",
+                "num_2": "2",
+                "num_3": "3",
+                "num_4": "4",
+                "num_5": "5",
+                "num_6": "6",
+                "num_7": "7",
+                "num_8": "8",
+                "num_9": "9"
+            },
+            "openRemote": "Open remote",
+            "back": "Back to devices",
+            "power": "Power",
+            "dpad": "Buttons",
+            "offHint": "To switch it on from here, the TV needs network standby turned on in its settings.",
+            "touchpad": "Touchpad",
+            "touchHint": "Swipe to move, tap for OK",
+            "keyboard": "Keyboard",
+            "numbers": "Numbers",
+            "colors": "Color keys",
+            "apps": "Apps",
+            "textLabel": "Text to type on the TV",
+            "textHint": "Select a text field on the TV, then type here.",
+            "send": "Send",
+            "volume": "Volume",
+            "channel": "Channel",
+            "shortcuts": "Keyboard: arrows, Enter, Backspace goes back, Space plays or pauses, M mutes, + and - change volume."
         }
     },
     "roomsDialog": {
@@ -2522,7 +2579,9 @@
         "denied": "Camera access was blocked. Allow it for this site in the browser, choose a photo of the code, or type the code.",
         "notFound": "No QR code was found in that photo. Try a sharper one, or type the code.",
         "notPicture": "That file could not be read as a photo.",
-        "notMatter": "That QR code is not a Matter code. Use the one on the device or in its app."
+        "notMatter": "That QR code is not a Matter code. Use the one on the device or in its app.",
+        "longCode": "My code is longer, or starts with MT:",
+        "shortCode": "My code has 11 digits"
     },
     "connect": {
         "reconnectTitle": "Reconnect {name}",
@@ -2561,7 +2620,10 @@
             "fileLarge": "That file is larger than an app file can be.",
             "fileFailed": "The file could not be sent. Try again.",
             "fileReading": "Reading the app file",
-            "fileSend": "Upload"
+            "fileSend": "Upload",
+            "screenCode": "Code on the TV screen",
+            "screenShow": "Show the code on the TV",
+            "screenResend": "Show a new code"
         },
         "unsupported": "Connected. {count, plural, one {This model is} other {These models are}} not supported yet ({models}): listed with power and what {count, plural, one {it reports} other {they report}}, but modes cannot be set from Polaris yet.",
         "done": "Done",

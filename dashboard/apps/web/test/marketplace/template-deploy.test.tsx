@@ -31,6 +31,7 @@ const targets = vi.hoisted(() => ({
     templateEnvironmentOptionsAction: vi.fn(async () => ({ items: [], next: null }))
 }));
 const serverOptions = vi.hoisted(() => ({
+    mayAddServerAction: async () => false,
     listServerOptionsAction: vi.fn(async () => ({
         items: [
             {

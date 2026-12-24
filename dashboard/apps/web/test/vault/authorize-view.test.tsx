@@ -64,10 +64,10 @@ afterEach(() => {
 describe("the approval screen", () => {
     it("refuses a request whose key cannot be sealed to, and stays usable", async () => {
         render(<AuthorizeView />, { wrapper: MessagesWrapper });
-        fireEvent.change(screen.getByPlaceholderText("XXXX-XXXX"), {
+        // The last character sends the code by itself.
+        fireEvent.change(screen.getByRole("textbox", { name: "The code the app is showing" }), {
             target: { value: "BCDFGHJK" }
         });
-        fireEvent.click(screen.getByRole("button", { name: "Find it" }));
 
         fireEvent.click(await screen.findByRole("button", { name: "Let it in" }));
 

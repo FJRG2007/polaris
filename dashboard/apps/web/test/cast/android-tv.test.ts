@@ -18,7 +18,8 @@ import { selfSignedCertificate } from "@/lib/cast/x509";
 import { decode, enc, firstBytes, firstUint, splitDelimited } from "@/lib/cast/protobuf";
 
 const body = (framed: Buffer): Uint8Array => splitDelimited(framed).messages[0]!;
-const text = (bytes: Uint8Array | null): string => Buffer.from(bytes ?? new Uint8Array()).toString();
+const text = (bytes: Uint8Array | null): string =>
+    Buffer.from(bytes ?? new Uint8Array()).toString();
 
 describe("x509", () => {
     const made = selfSignedCertificate("Polaris");
@@ -77,7 +78,12 @@ describe("pairing", () => {
     });
 
     it("frames its messages with the protocol version and a status", () => {
-        const all = [pairing.request("Polaris"), pairing.options(), pairing.configuration(), pairing.secret(Buffer.alloc(32, 1))];
+        const all = [
+            pairing.request("Polaris"),
+            pairing.options(),
+            pairing.configuration(),
+            pairing.secret(Buffer.alloc(32, 1))
+        ];
         for (const framed of all) {
             const fields = decode(body(framed));
             expect(firstUint(fields, 1)).toBe(2);
@@ -101,13 +107,17 @@ describe("pairing", () => {
 
 describe("remote messages", () => {
     it("presses a key with a short press", () => {
-        const inject = decode(firstBytes(decode(body(remoteMessage.key(ANDROID_KEYS.volume_up!))), 10)!);
+        const inject = decode(
+            firstBytes(decode(body(remoteMessage.key(ANDROID_KEYS.volume_up!))), 10)!
+        );
         expect(firstUint(inject, 1)).toBe(24);
         expect(firstUint(inject, 2)).toBe(3);
     });
 
     it("opens an app by its link", () => {
-        const launch = decode(firstBytes(decode(body(remoteMessage.appLink("https://www.youtube.com"))), 90)!);
+        const launch = decode(
+            firstBytes(decode(body(remoteMessage.appLink("https://www.youtube.com"))), 90)!
+        );
         expect(text(firstBytes(launch, 1))).toBe("https://www.youtube.com");
     });
 
@@ -116,7 +126,10 @@ describe("remote messages", () => {
     });
 
     it("asks only for the features it can use", () => {
-        const features = firstUint(decode(firstBytes(decode(body(remoteMessage.configure(0xffff))), 1)!), 1)!;
+        const features = firstUint(
+            decode(firstBytes(decode(body(remoteMessage.configure(0xffff))), 1)!),
+            1
+        )!;
         expect(features & ~(1 | 2 | 4 | 32 | 64 | 512)).toBe(0);
     });
 });
@@ -136,13 +149,20 @@ describe("remote events", () => {
     });
 
     it("reads the volume and the mute", () => {
-        const event = readRemoteEvent(wrap(50, [...enc.uint(6, 100), ...enc.uint(7, 23), ...enc.uint(8, 1)]));
+        const event = readRemoteEvent(
+            wrap(50, [...enc.uint(6, 100), ...enc.uint(7, 23), ...enc.uint(8, 1)])
+        );
         expect(event).toEqual({ type: "volume", level: 23, max: 100, muted: true });
     });
 
     it("reads the open app", () => {
         const info = enc.string(12, "com.netflix.ninja");
-        expect(readRemoteEvent(wrap(20, enc.message(1, info)))).toEqual({ type: "app", app: "com.netflix.ninja" });
+        expect(readRemoteEvent(wrap(20, enc.message(1, info)))).toEqual({
+            type: "app",
+            app: "com.netflix.ninja",
+            imeCounter: 0,
+            fieldCounter: 0
+        });
     });
 
     it("reads a ping, an error and anything else", () => {
@@ -155,7 +175,10 @@ describe("remote events", () => {
 describe("vocabulary", () => {
     it("maps every remote key Places speaks to an Android key code", async () => {
         const { TV_KEYS } = await import("@polaris-app/places/src/lib/tv-kinds");
-        const missing = TV_KEYS.filter((key) => !(key in ANDROID_KEYS) && key !== "mute");
+        // The two only a Roku has.
+        const missing = TV_KEYS.filter(
+            (key) => !(key in ANDROID_KEYS) && !["replay", "find_remote"].includes(key)
+        );
         expect(missing).toEqual([]);
     });
 

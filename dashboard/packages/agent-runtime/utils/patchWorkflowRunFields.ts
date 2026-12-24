@@ -29,6 +29,10 @@ const STRING_KEYS = [
   // runner, and would have to read the prose for phrases to find out.
   "failure",
   "failureKind",
+  // Polaris-only. What the run turned out to be: the mode the agent chose, and
+  // the commit it checked out, which may be newer than the one it was sent for.
+  "mode",
+  "headSha",
 ] as const;
 
 /**
@@ -43,6 +47,8 @@ const NUMBER_KEYS = [
   "cacheReadTokens",
   "cacheWriteTokens",
   "costUsd",
+  // The pull request `headSha` was checked out of.
+  "headPr",
 ] as const;
 
 export type WorkflowRunPatch = Partial<Record<(typeof STRING_KEYS)[number], string>> &

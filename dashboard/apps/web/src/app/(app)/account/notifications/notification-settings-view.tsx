@@ -12,13 +12,11 @@
  */
 
 import type { QuietHours } from "@polaris/core";
-import Link from "next/link";
 import { DeliveryLog } from "./delivery-log";
 import { EventGroups } from "./event-groups";
 import { applyAppMuteMentions, applyHoldMute } from "@/lib/app-mutes";
 import { setAppMuteMentionsAction } from "@/app/(app)/app-launcher-actions";
 import { useClient, useTranslations } from "@/components/i18n/i18n-provider";
-import { useConnectionsHref } from "@/components/use-connections-href";
 import { DestinationsCard } from "./destinations-card";
 import { QuietHoursCard } from "./quiet-hours-card";
 import { PushCard } from "./push-card";
@@ -26,15 +24,14 @@ import { CallSoundsCard } from "./call-sounds-card";
 import {
     saveNotificationRuleAction,
     saveSoundVolumeAction,
-    setAppNotificationSettingAction,
+    setAppNotificationChannelAction,
     setBadgesClearOnVisitAction,
     setNotificationMuteAction,
     setNotificationScheduleAction
 } from "./actions";
 import { DEFAULT_SOUND_VOLUME } from "@/lib/notifications/sound-volume";
-import type { AppNotificationSettingsCard } from "@/lib/notifications/app-settings";
-import { PolarisAppIcon } from "@/components/polaris-app-icon";
-import { aliasedAppId } from "@/lib/app-aliases";
+import type { AppNotificationChannel } from "@/lib/notifications/app-channels";
+import type { MessageRow } from "@/lib/chat/in-game-choice";
 import {
     useCallback,
     useEffect,
@@ -100,12 +97,15 @@ import {
     type NotificationSchedule
 } from "@polaris/core";
 
+/** One app's channel, among every app's. */
+const channelKey = (channel: { appId: string; id: string }) => `${channel.appId}:${channel.id}`;
+
 export function NotificationSettingsView({
     rules,
     destinations,
     senders,
     deliveries,
-    appSettings = [],
+    channels: initialChannels = [],
     badgesClearOnVisit = null,
     quiet = null,
     holds: initialHolds = EMPTY_NOTIFICATION_HOLDS,
@@ -116,8 +116,8 @@ export function NotificationSettingsView({
     destinations: DestinationView[];
     senders: SmsSenderView[];
     deliveries: DeliveryView[];
-    /** The choices installed apps declared for their own cards, drawn after their alerts. */
-    appSettings?: readonly AppNotificationSettingsCard[];
+    /** The ways of delivery installed apps add to the Chat message rows. */
+    channels?: readonly AppNotificationChannel[];
     /** Whether opening a screen clears its badge, or null for an account with
      *  no such badge. */
     badgesClearOnVisit?: boolean | null;
@@ -149,6 +149,39 @@ export function NotificationSettingsView({
                 setError(result.error);
                 if (previous) setState((current) => new Map(current).set(event, previous));
             }
+        });
+    }
+
+    // Only what was pressed here is kept: the rest is read from the page, so a
+    // refresh (another language, a player linked) is drawn.
+    const [pressed, setPressed] = useState<ReadonlyMap<string, readonly MessageRow[]>>(new Map());
+    const [savingChannels, setSavingChannels] = useState<ReadonlySet<string>>(new Set());
+    const channels = initialChannels.map((channel) => {
+        const on = pressed.get(channelKey(channel));
+        return on ? { ...channel, on } : channel;
+    });
+
+    /** Switch one app channel for one kind of message: shown at once, put back if
+     *  refused. One save at a time per channel, since each sends every row. */
+    function toggleChannel(channel: AppNotificationChannel, row: MessageRow) {
+        const key = channelKey(channel);
+        const next = channel.on.includes(row)
+            ? channel.on.filter((one) => one !== row)
+            : [...channel.on, row];
+        setPressed((current) => new Map(current).set(key, next));
+        setSavingChannels((current) => new Set(current).add(key));
+        setError(null);
+        startSaving(async () => {
+            const result = await setAppNotificationChannelAction(
+                channel.appId,
+                channel.id,
+                next
+            ).catch(() => ({ error: t("errors.notSavedTryAgain") }));
+            if (result.error) {
+                setPressed((current) => new Map(current).set(key, channel.on));
+                setError(result.error);
+            }
+            setSavingChannels((current) => new Set([...current].filter((one) => one !== key)));
         });
     }
 
@@ -233,13 +266,10 @@ export function NotificationSettingsView({
                     onMuteMentions: muteMentions
                 }}
                 appHolds={appHolds}
+                channels={channels}
+                onToggleChannel={toggleChannel}
+                savingChannels={savingChannels}
             />
-
-            {/* Each installed app that declares choices of its own (its manifest's
-                notificationSettings) gets a card, drawn like a group. */}
-            {appSettings.map((card) => (
-                <AppSettingsCard key={card.appId} card={card} />
-            ))}
 
             <DestinationsCard
                 destinations={destinations}
@@ -251,121 +281,6 @@ export function NotificationSettingsView({
     );
 }
 
-/** An installed app's own choices, as it declared them. */
-function AppSettingsCard({ card }: { card: AppNotificationSettingsCard }) {
-    return (
-        <Card>
-            <CardHeader className="flex-row items-center gap-2">
-                <PolarisAppIcon appId={aliasedAppId(card.appId)} label={card.appName} />
-                <CardTitle className="min-w-0 truncate" title={card.appName}>
-                    {card.appName}
-                </CardTitle>
-            </CardHeader>
-            <CardBody className="p-0">
-                <ul className="divide-y divide-border">
-                    {card.settings.map((setting) => (
-                        <li key={setting.id} className="px-4 py-3">
-                            <AppChoiceRow appId={card.appId} setting={setting} />
-                        </li>
-                    ))}
-                </ul>
-            </CardBody>
-        </Card>
-    );
-}
-
-/** The sentence a hint ends: one full stop, whatever the app wrote. */
-const sentence = (text: string) => (/[.!?]$/.test(text) ? text : `${text}.`);
-
-/**
- * One declared choice.
- *
- * On the account rather than the device, unlike the chime: it is about the
- * person, not which machine they are at. Optimistic, and put back with the
- * reason if the save is refused.
- */
-function AppChoiceRow({
-    appId,
-    setting
-}: {
-    appId: string;
-    setting: AppNotificationSettingsCard["settings"][number];
-}) {
-    const t = useTranslations("accountNotifications");
-    const connectionsLink = useConnectionsHref();
-    const ready = setting.ready;
-    const [choice, setChoice] = useState(setting.value);
-    const [problem, setProblem] = useState<string | null>(null);
-    const [, startSaving] = useTransition();
-
-    function choose(next: string) {
-        if (next === choice) return;
-        const previous = choice;
-        setChoice(next);
-        setProblem(null);
-        startSaving(async () => {
-            const result = await setAppNotificationSettingAction(appId, setting.id, next).catch(
-                () => ({
-                    error: t("errors.notSavedTryAgain")
-                })
-            );
-            if ("error" in result && result.error) {
-                setChoice(previous);
-                setProblem(result.error);
-            }
-        });
-    }
-
-    const hint = setting.options.find((option) => option.value === choice)?.hint;
-    const unavailable = setting.unavailable;
-    return (
-        <div className="flex flex-col gap-2">
-            {/* Wraps instead of squeezing: beside a three-way choice the
-                description would be a column of single words. */}
-            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-                <div className="min-w-[min(100%,16rem)] flex-1">
-                    <p className={cn(settingType.body, "font-medium")}>{setting.label}</p>
-                    <p className={settingType.hint}>
-                        {ready && hint
-                            ? `${setting.description} ${sentence(hint)}`
-                            : setting.description}
-                    </p>
-                </div>
-                <SegmentedControl
-                    value={choice}
-                    onValueChange={choose}
-                    aria-label={setting.label}
-                    className="shrink-0"
-                    options={setting.options.map((option) => ({
-                        value: option.value,
-                        label: option.label,
-                        title: ready ? option.hint : unavailable?.message,
-                        disabled: !ready
-                    }))}
-                />
-            </div>
-            {ready || !unavailable ? null : (
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border px-3 py-2">
-                    <p className={cn(settingType.hint, "min-w-0")}>{unavailable.message}</p>
-                    {unavailable.action ? (
-                        <Button asChild size="sm" variant="outline" className="shrink-0">
-                            <Link
-                                href={
-                                    unavailable.action.path === "/account/connections"
-                                        ? connectionsLink
-                                        : unavailable.action.path
-                                }
-                            >
-                                {unavailable.action.label}
-                            </Link>
-                        </Button>
-                    ) : null}
-                </div>
-            )}
-            {problem ? <p className={settingType.error}>{problem}</p> : null}
-        </div>
-    );
-}
 /**
  * What this browser may draw outside the tab, and which of it.
  *

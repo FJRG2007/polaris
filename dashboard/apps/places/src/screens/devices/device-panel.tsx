@@ -43,6 +43,7 @@ import { ClimateControls } from "./climate-controls";
 import { LightControls } from "./light-controls";
 import { ApplianceControls } from "./appliance-controls";
 import { TvControls } from "./tv-controls";
+import type { RemoteAct } from "./tv-remote";
 import { LitterControls } from "./litter-controls";
 import { SwitchSettings } from "./switch-settings";
 import { ProfileControls } from "./profile-controls";
@@ -202,7 +203,7 @@ export function DeviceControls({
     device: DeviceView;
     canControl: boolean;
     busy: DeviceAction | null;
-    onAct: (action: DeviceAction, command?: DeviceCommand) => void;
+    onAct: RemoteAct;
     /** The panel's version, where a kind has more than fits on a row. */
     detailed?: boolean;
     className?: string;
@@ -462,18 +463,21 @@ export function DevicePanel({
         [used, format.preferences.timeZone]
     );
 
-    const act = async (action: DeviceAction, command?: DeviceCommand) => {
-        if (!device) return;
+    /** Whether it landed; a refusal is shown here. */
+    const act = async (action: DeviceAction, command?: DeviceCommand): Promise<boolean> => {
+        if (!device) return false;
         setBusy(action);
         setError("");
         try {
             await onAct(device, action, command);
             // The account's own log is where the entry comes from, and it arrives
             // a moment behind the press, so the history is asked again rather than
-            // written to here.
-            await load();
+            // written to here. A remote's key leaves no entry.
+            if (action !== "press") await load();
+            return true;
         } catch (caught) {
             setError(caught instanceof Error ? caught.message : t("devicePanel.failed"));
+            return false;
         } finally {
             setBusy(null);
         }
@@ -558,9 +562,7 @@ export function DevicePanel({
                                                     device={device}
                                                     canControl={canControl}
                                                     busy={busy}
-                                                    onAct={(action, command) =>
-                                                        void act(action, command)
-                                                    }
+                                                    onAct={act}
                                                     detailed
                                                 />
                                                 <p className="text-xs text-foreground-subtle">
@@ -606,7 +608,9 @@ export function DevicePanel({
                                                         ))}
                                                         <OnNetwork
                                                             mac={lan.networks[0]!.details.mac}
-                                                            address={lan.networks[0]!.details.address}
+                                                            address={
+                                                                lan.networks[0]!.details.address
+                                                            }
                                                         />
                                                         {lan.shared && (
                                                             <p className="text-xs text-foreground-subtle">

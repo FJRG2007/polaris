@@ -67,6 +67,10 @@ import {
 } from "@/lib/public-ip-access-token";
 
 const PATH_HEADER = "x-polaris-path";
+/** The query of that path, kept apart: readers of the path compare it bare, and
+ *  only the sign-in return address needs the rest. Always set, so one sent by
+ *  the browser never survives. */
+const QUERY_HEADER = "x-polaris-query";
 
 export function middleware(request: NextRequest) {
     if (request.headers.get(API_HOST_HEADER) === "1") return apiHost(request);
@@ -282,6 +286,7 @@ function pass(request: NextRequest): NextResponse {
         )
     );
     headers.set(PATH_HEADER, request.nextUrl.pathname);
+    headers.set(QUERY_HEADER, request.nextUrl.search);
     // The strict script policy, report-only (lib/integrity/csp). On the request
     // too, which is where Next.js reads the nonce it puts on its own scripts.
     const policy = strictCsp(cspNonce());
