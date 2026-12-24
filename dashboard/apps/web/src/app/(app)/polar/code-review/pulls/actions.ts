@@ -6,6 +6,7 @@
 import { z } from "zod";
 import { prisma } from "@polaris/db";
 import { revalidatePath } from "next/cache";
+import { codeReviewRefusal } from "../access";
 import { agentText, knownAgentText } from "@/lib/agents/words";
 import { polarShelfOrg } from "@/lib/polar/shelf";
 import { backgroundUser, requirePermission, sessionCan } from "@/lib/session";
@@ -46,6 +47,8 @@ export async function listReviewPullsAction(
     input: unknown
 ): Promise<ReviewPullsPage | { error: string }> {
     const user = await requirePermission("agents.read");
+    const refused = await codeReviewRefusal(user.id);
+    if (refused) return { error: refused };
     const parsed = pullsQuerySchema.safeParse(input);
     if (!parsed.success) return { error: await say("request") };
     try {
@@ -72,6 +75,8 @@ export async function reviewStatesAction(
 ): Promise<{ states: ReviewState[] } | { error: string }> {
     const user = await backgroundUser();
     if (!user || !(await sessionCan(user, "agents.read"))) return { error: await say("failed") };
+    const refused = await codeReviewRefusal(user.id);
+    if (refused) return { error: refused };
     const parsed = statesQuerySchema.safeParse(input);
     if (!parsed.success) return { error: await say("request") };
     const states = await readReviewStates(user.id, parsed.data.pulls);
@@ -89,6 +94,8 @@ export async function reviewPullAction(
     input: unknown
 ): Promise<{ runId?: string; error?: string }> {
     const user = await requirePermission("agents.manage");
+    const refused = await codeReviewRefusal(user.id);
+    if (refused) return { error: refused };
     const parsed = pullActionSchema.extend({ full: z.boolean() }).safeParse(input);
     if (!parsed.success) return { error: await say("request") };
     const { repoId, number, full } = parsed.data;
@@ -125,6 +132,8 @@ export async function resolveThreadsAction(
     input: unknown
 ): Promise<{ resolved?: number; total?: number; error?: string }> {
     const user = await requirePermission("agents.manage");
+    const refused = await codeReviewRefusal(user.id);
+    if (refused) return { error: refused };
     const parsed = pullActionSchema.safeParse(input);
     if (!parsed.success) return { error: await say("request") };
     const repo = await prisma.agentRepo.findFirst({
@@ -138,6 +147,8 @@ export async function resolveThreadsAction(
 
 export async function pausePullAction(input: unknown): Promise<{ error?: string }> {
     const user = await requirePermission("agents.manage");
+    const refused = await codeReviewRefusal(user.id);
+    if (refused) return { error: refused };
     const parsed = pullActionSchema.extend({ paused: z.boolean() }).safeParse(input);
     if (!parsed.success) return { error: await say("request") };
     const done = await setPullPaused(

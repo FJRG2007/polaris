@@ -8,6 +8,7 @@
 
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
+import { codeReviewRefusal } from "./access";
 import { requireUser, requirePermission } from "@/lib/session";
 import { getTranslations } from "@/lib/i18n/request";
 import { publicAppUrl } from "@/lib/domain-service";
@@ -27,6 +28,8 @@ async function say(key: string): Promise<string> {
 /** Point the GitHub App's webhook at this instance. Administrators only. */
 export async function fixWebhookAddressAction(): Promise<{ error?: string }> {
     const user = await requireUser();
+    const refused = await codeReviewRefusal(user.id);
+    if (refused) return { error: refused };
     if (!user.isAdmin) return { error: await say("adminOnly") };
     const base = await publicAppUrl().catch(() => null);
     if (!base || !(await setAppWebhookUrl(githubWebhookUrl(base))))
@@ -38,6 +41,8 @@ export async function fixWebhookAddressAction(): Promise<{ error?: string }> {
 /** Let the paused runs start again. */
 export async function resumeReviewRunsAction(): Promise<{ error?: string }> {
     const user = await requirePermission("agents.manage");
+    const refused = await codeReviewRefusal(user.id);
+    if (refused) return { error: refused };
     await resumeAgentRuns(user.id);
     revalidatePath(CODE_REVIEW_PATH);
     return {};
@@ -50,6 +55,8 @@ const securitySchema = z
 /** Choose how often one repository is analyzed for security problems. */
 export async function setSecurityAnalysisAction(input: unknown): Promise<{ error?: string }> {
     const user = await requirePermission("agents.manage");
+    const refused = await codeReviewRefusal(user.id);
+    if (refused) return { error: refused };
     const parsed = securitySchema.safeParse(input);
     if (!parsed.success) return { error: await say("checkRequest") };
     const repo = await getAgentRepo(user.id, parsed.data.repoId, await polarShelfOrg(user));

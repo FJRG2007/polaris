@@ -4775,7 +4775,8 @@
             "adminOnly": "Solo un administrador puede cambiar el webhook de la App.",
             "webhookFailed": "GitHub no aceptó la nueva dirección. Comprueba que la App sigue conectada y vuelve a intentarlo.",
             "noAgent": "Conecta antes un proveedor de IA, para que haya un agente que haga el análisis.",
-            "tooManySchedules": "Este repositorio ya tiene el máximo de horarios que admite."
+            "tooManySchedules": "Este repositorio ya tiene el máximo de horarios que admite.",
+            "noAccess": "Tu cuenta no puede usar Polar."
         },
         "health": {
             "title": "Puede que la revisión de código no te llegue",

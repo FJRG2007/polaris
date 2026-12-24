@@ -5,6 +5,7 @@
 import { z } from "zod";
 import { after } from "next/server";
 import { revalidatePath } from "next/cache";
+import { codeReviewRefusal } from "../../access";
 import { rulesSchema } from "@polaris/core";
 import { polarShelfOrg } from "@/lib/polar/shelf";
 import { requirePermission } from "@/lib/session";
@@ -57,7 +58,7 @@ async function holdsOnGithub(
 
 async function ownRepo(repoId: string) {
     const user = await requirePermission("agents.manage");
-    if (user.viewingAs) return null;
+    if (user.viewingAs || (await codeReviewRefusal(user.id))) return null;
     const repo = await getAgentRepo(user.id, repoId, await polarShelfOrg(user));
     return repo ? { user, repo } : null;
 }

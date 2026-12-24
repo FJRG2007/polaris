@@ -18,6 +18,8 @@ vi.mock("@/lib/session", () => ({
     backgroundUser: background,
     sessionCan: can
 }));
+const polar = vi.fn(async (_userId: string) => ({ use: true }));
+vi.mock("@/lib/polar/access", () => ({ polarAccessFor: polar }));
 vi.mock("@/lib/polar/shelf", () => ({ polarShelfOrg: async () => null }));
 vi.mock("@/lib/i18n/request", () => ({ getTranslations: async () => (key: string) => key }));
 vi.mock("@/lib/agents/words", () => ({
@@ -41,7 +43,13 @@ vi.mock("@/lib/code-review/pull-requests", async () => {
     };
 });
 
-const { reviewPullAction, reviewStatesAction } = await import("./actions");
+const {
+    listReviewPullsAction,
+    pausePullAction,
+    resolveThreadsAction,
+    reviewPullAction,
+    reviewStatesAction
+} = await import("./actions");
 
 const input = { repoId: "019283f0-0000-7000-8000-000000000001", number: 7 };
 
@@ -91,5 +99,22 @@ describe("reviewStatesAction", () => {
         can.mockResolvedValueOnce(false);
         expect(await reviewStatesAction({})).toHaveProperty("error");
         expect(states).not.toHaveBeenCalled();
+    });
+});
+
+describe("an account without Polar", () => {
+    it.each([
+        ["listReviewPullsAction", () => listReviewPullsAction({})],
+        ["reviewStatesAction", () => reviewStatesAction({})],
+        ["reviewPullAction", () => reviewPullAction({ ...input, full: true })],
+        ["resolveThreadsAction", () => resolveThreadsAction(input)],
+        ["pausePullAction", () => pausePullAction({ ...input, paused: true })]
+    ])("is refused by %s, whatever its agent permissions", async (_name, call) => {
+        polar.mockResolvedValueOnce({ use: false });
+        expect(await call()).toEqual({ error: "codeReview.errors.noAccess" });
+        expect(polar).toHaveBeenCalledWith("owner");
+        expect(pull).not.toHaveBeenCalled();
+        expect(states).not.toHaveBeenCalled();
+        expect(dispatch).not.toHaveBeenCalled();
     });
 });
