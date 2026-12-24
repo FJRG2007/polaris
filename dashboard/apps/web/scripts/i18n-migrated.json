@@ -803,6 +803,7 @@
         "web/src/app/(app)/apps/containers/container-words.ts",
         "web/src/app/(app)/apps/containers/containers-view.tsx",
         "web/src/app/(app)/apps/containers/docker-connection-dialog.tsx",
+        "web/src/app/(app)/apps/containers/helpers-toggle.tsx",
         "web/src/app/(app)/apps/containers/layout.tsx",
         "web/src/app/(app)/apps/containers/page.tsx",
         "web/src/app/(app)/apps/containers/polaris-footprint.tsx",
