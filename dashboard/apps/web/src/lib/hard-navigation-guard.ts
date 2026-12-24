@@ -17,15 +17,23 @@
  * full load is answered here instead with an empty flight answer from this
  * build: the router keeps the screen it has, and the call goes on. The new
  * build is reported to `new-build`, whose banner takes it once nothing is held.
- * A request for another screen is left alone: that is somebody going somewhere,
- * and on a replaced build getting there is a full load.
+ * A request for another screen is somebody going somewhere, and on a replaced
+ * build getting there is a full load - which `call-resume` carries the call
+ * through. What it cannot carry it through is a load while nothing answers: the
+ * page becomes the edge's 404 or the vacant page, and the call goes with it
+ * (BUG-0027). So during a call such a request is held, and asked again, until
+ * Polaris answers.
  */
 
-import { checkForNewBuild } from "@/lib/new-build";
+import { isCallLive } from "@/lib/keep-call";
 import { safeToReload } from "@/lib/reload-safety";
+import { checkForNewBuild, fetchCurrentBuild } from "@/lib/new-build";
 
 /** Next's content type for flight data. */
 const FLIGHT_TYPE = "text/x-component";
+
+/** The longest wait between two asks of a navigation held during a call. */
+const HELD_MAX_MS = 8_000;
 
 /** How much of an answer is read looking for its build id before giving up. */
 const PEEK_LIMIT = 256 * 1024;
@@ -74,18 +82,70 @@ export function resetDocumentBuildId(): void {
     ownBuild = null;
 }
 
-/** Whether a request is the router asking for the screen this tab is on. */
-function inPlaceFlightRequest(input: RequestInfo | URL, init: RequestInit | undefined): boolean {
+/** What the router is asking for: the screen this tab is on, another one, or
+ *  nothing this guard looks at. */
+function flightRequest(
+    input: RequestInfo | URL,
+    init: RequestInit | undefined
+): "here" | "away" | null {
     const request = input instanceof Request ? input : null;
     const method = (init?.method ?? request?.method ?? "GET").toUpperCase();
-    if (method !== "GET") return false;
+    if (method !== "GET") return null;
     const headers = new Headers(init?.headers ?? request?.headers);
-    if (headers.get("rsc") !== "1" || headers.has("next-action")) return false;
+    if (headers.get("rsc") !== "1" || headers.has("next-action")) return null;
     try {
         const url = new URL(request ? request.url : String(input), location.href);
-        return url.origin === location.origin && url.pathname === location.pathname;
+        if (url.origin !== location.origin) return null;
+        return url.pathname === location.pathname ? "here" : "away";
     } catch {
-        return false;
+        return null;
+    }
+}
+
+/** Resolves after `ms`, or as soon as the request is given up on. */
+function pause(ms: number, signal: AbortSignal | null | undefined): Promise<void> {
+    return new Promise((resolve) => {
+        const done = (): void => {
+            clearTimeout(timer);
+            signal?.removeEventListener("abort", done);
+            resolve();
+        };
+        const timer = setTimeout(done, ms);
+        signal?.addEventListener("abort", done);
+    });
+}
+
+/**
+ * A request for another screen made during a call. Whatever is not flight data
+ * becomes a full load, so that is only let through once Polaris answers. Until
+ * then the router keeps the screen it has, and the call with it.
+ */
+async function heldWhileAway(
+    send: () => Promise<Response>,
+    signal: AbortSignal | null | undefined
+): Promise<Response> {
+    for (let tries = 0; ; tries++) {
+        let response: Response | null = null;
+        let failure: unknown;
+        try {
+            response = await send();
+        } catch (error) {
+            failure = error;
+        }
+        const flight =
+            response?.ok &&
+            (response.headers.get("content-type") ?? "").startsWith(FLIGHT_TYPE);
+        const settled =
+            flight ||
+            signal?.aborted ||
+            !isCallLive() ||
+            (await fetchCurrentBuild()) !== undefined;
+        if (settled) {
+            if (response) return response;
+            throw failure;
+        }
+        void response?.body?.cancel().catch(() => undefined);
+        await pause(Math.min(1_000 * 2 ** tries, HELD_MAX_MS), signal);
     }
 }
 
@@ -166,12 +226,15 @@ export function guardHardNavigations(): void {
     installed = true;
     const original = window.fetch;
     window.fetch = function (input: RequestInfo | URL, init?: RequestInit) {
-        if (!inPlaceFlightRequest(input, init)) return original.call(this, input, init);
+        const asked = flightRequest(input, init);
+        const send = () => original.call(this, input, init);
+        const signal = init?.signal ?? (input instanceof Request ? input.signal : null);
+        if (asked === "away" && isCallLive()) return heldWhileAway(send, signal);
+        if (asked !== "here") return send();
         const url = new URL(
             input instanceof Request ? input.url : String(input),
             location.href
         ).toString();
-        const signal = init?.signal ?? (input instanceof Request ? input.signal : null);
-        return settle(original.call(this, input, init), url, signal);
+        return settle(send(), url, signal);
     };
 }

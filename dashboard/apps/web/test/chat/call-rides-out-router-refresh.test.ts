@@ -16,8 +16,11 @@ import { createRequire } from "node:module";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const checkForNewBuild = vi.fn(async () => false);
+/** What `/api/version` says: undefined while nothing answers. */
+let version: string | undefined;
 vi.mock("@/lib/new-build", () => ({
-    checkForNewBuild: (...args: unknown[]) => checkForNewBuild(...(args as []))
+    checkForNewBuild: (...args: unknown[]) => checkForNewBuild(...(args as [])),
+    fetchCurrentBuild: async () => version
 }));
 
 const OWN = "build-own";
@@ -161,6 +164,44 @@ describe("a refresh during a call, across an update", () => {
         release = holdReload();
         answer = async () => flight(NEW);
         expect(loadsPage(await refresh("/chat/c/room-two"))).toBe(true);
+    });
+});
+
+describe("going to another screen during a call", () => {
+    beforeEach(async () => {
+        release = holdReload();
+        (await import("@/lib/keep-call")).setCallLive(true);
+        version = undefined;
+    });
+
+    afterEach(async () => {
+        (await import("@/lib/keep-call")).setCallLive(false);
+    });
+
+    it("waits for Polaris to answer rather than loading an error page", async () => {
+        answer = async () =>
+            new Response("404 page not found", {
+                status: 404,
+                headers: { "content-type": "text/plain" }
+            });
+        let result: { flightData: unknown } | null = null;
+        void refresh("/tasks").then((got) => (result = got));
+        // Asked again rather than handed to the router.
+        await vi.waitFor(() => expect(seen.length).toBeGreaterThan(1), { timeout: 4_000 });
+        expect(result).toBeNull();
+
+        // Back, on the new build: the full load goes ahead, onto Polaris.
+        version = NEW;
+        answer = async () => flight(NEW);
+        await vi.waitFor(() => expect(result).not.toBeNull(), { timeout: 6_000 });
+        expect(loadsPage(result!)).toBe(true);
+    }, 15_000);
+
+    it("lets the router have an answer Polaris itself gave", async () => {
+        version = OWN;
+        answer = async () => new Response("<html></html>", { headers: { "content-type": "text/html" } });
+        expect(loadsPage(await refresh("/status"))).toBe(true);
+        expect(seen).toHaveLength(1);
     });
 });
 
