@@ -48,7 +48,8 @@ describe("anyone", () => {
     it("links to the HTTPS sign-in as the other way in", () => {
         const html = renderPortalPage(base({ terms: "Be kind" }, { signInUrl: link }));
         expect(html).toContain('name="action" value="register"');
-        expect(html).toContain("Sign in with your Polaris account");
+        expect(html).toContain("Have a Polaris account?");
+        expect(html).toContain(">Sign in with Polaris</a>");
         expect(html).toContain(`href="${link}"`);
         expect(html.split('<p class="or">or</p>')).toHaveLength(3);
         expect(html).not.toContain("No account yet?");
@@ -94,12 +95,18 @@ describe("the guest network page", () => {
 describe("the HTTPS sign-in page", () => {
     const html = signIn({ access: "accounts" });
 
+    it("offers no registration, since accounts of a Polaris are invite only", () => {
+        expect(html).toContain("No account yet? Ask whoever runs this network.");
+        expect(names(html)).not.toContain("name");
+        expect(names(html)).not.toContain("contact");
+    });
+
     it("asks for email and password and carries the ticket, not the device", () => {
         expect(html).toContain('name="action" value="account"');
         expect(html).toContain('name="ticket" value="ticket.signed"');
         expect(html).toContain('type="password"');
         expect(names(html)).not.toContain("mac");
-        expect(html).toMatch(/Passkeys do not work on this page, so use your password/);
+        expect(html).toMatch(/Use a passkey or another way to sign in/);
         expect(html).not.toMatch(/<script|http:\/\/(?!www\.w3\.org)/);
     });
 

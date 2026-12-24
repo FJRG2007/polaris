@@ -7,6 +7,7 @@
  * Everything that varies is escaped. Pure.
  */
 
+import { signInHref } from "../../safe-redirect";
 import { PORTAL_PATH, SIGN_IN_PATH } from "./hotspot";
 import { takesAccounts, takesRegistration, takesVouchers, type PortalConfig } from "./schema";
 
@@ -46,8 +47,10 @@ const WORDS = {
         accept: "I accept the terms of use",
         or: "or",
         accountTitle: "Sign in with your {instance} account",
-        accountLead: "Use your email and password. Passkeys do not work on this page, so use your password.",
-        accountOpen: "Sign in on a secure page",
+        accountLead: "Use your email and password.",
+        accountHave: "Have a {instance} account?",
+        accountOpen: "Sign in with {instance}",
+        accountOther: "Use a passkey or another way to sign in",
         accountAway: "Account sign-in is not available on this network. Ask whoever runs it.",
         session: "You are signed in as {name}.",
         expired: "This page has expired. Go back to the Wi-Fi sign-in page and try again.",
@@ -84,8 +87,10 @@ const WORDS = {
         accept: "Acepto las condiciones de uso",
         or: "o",
         accountTitle: "Entra con tu cuenta de {instance}",
-        accountLead: "Usa tu correo y tu contraseña. Las llaves de acceso no funcionan en esta página, usa tu contraseña.",
-        accountOpen: "Entrar en una página segura",
+        accountLead: "Usa tu correo y tu contraseña.",
+        accountHave: "¿Tienes cuenta de {instance}?",
+        accountOpen: "Entrar con {instance}",
+        accountOther: "Usar una llave de acceso u otra forma",
         accountAway: "En esta red no se puede entrar con cuenta. Pregunta a quien la gestiona.",
         session: "Has iniciado sesión como {name}.",
         expired: "La página ha caducado. Vuelve a la página de acceso de la Wi-Fi e inténtalo de nuevo.",
@@ -230,7 +235,9 @@ export function renderPortalPage(input: PortalPageInput): string {
             `<input type="hidden" name="mac" value="${escapeHtml(input.mac)}">`,
             `<input type="hidden" name="dst" value="${escapeHtml(input.dst)}">`
         ].join("");
-    const title = escapeHtml(words.accountTitle.replace("{instance}", input.instance ?? "Polaris"));
+    const instance = input.instance ?? "Polaris";
+    const have = escapeHtml(words.accountHave.replace("{instance}", instance));
+    const open = escapeHtml(words.accountOpen.replace("{instance}", instance));
     const voucher = takesVouchers(config)
         ? `<form method="post" action="${PORTAL_PATH}">${hidden("voucher")}
 <h2>${words.voucherTitle}</h2>
@@ -242,8 +249,8 @@ export function renderPortalPage(input: PortalPageInput): string {
     const account = !takesRegistration(config)
         ? ""
         : input.signInUrl
-          ? `<div class="field"><h2>${title}</h2>
-<a class="button" href="${escapeHtml(input.signInUrl)}">${words.accountOpen}</a></div>`
+          ? `<div class="field"><h2>${have}</h2>
+<a class="button" href="${escapeHtml(input.signInUrl)}">${open}</a></div>`
           : takesAccounts(config)
             ? `<p class="hint">${words.accountAway}</p>`
             : "";
@@ -307,6 +314,7 @@ ${config.terms ? '<input type="hidden" name="accept" value="on">' : ""}
 <input id="account-password" name="password" type="password" autocomplete="current-password" maxlength="256" required></div>
 ${termsBlock(words, config.terms)}
 <button type="submit">${words.connect}</button>
+<a class="hint" href="${escapeHtml(signInHref(`${SIGN_IN_PATH}?t=${input.ticket}`))}">${words.accountOther}</a>
 <p class="hint">${words.noAccount}</p>
 <p class="hint">${words.privacy.replace("{days}", String(config.retentionDays))}</p></form>`;
     return shell(input.language, input.name, input.problem, form);

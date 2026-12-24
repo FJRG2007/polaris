@@ -74,9 +74,8 @@ export async function GET(request: Request): Promise<Response> {
     const user = await guardedUser({ touch: false });
     const signedIn = user && !user.viewingAs ? user : null;
     const { name, config } = open.view;
-    // Terms still have to be accepted, so they are asked with one button.
-    if (signedIn && config.terms === "")
-        return back(language, grantReturn(open.ticket, signedIn.id));
+    // One button, nothing to type: a link somebody else made for their own device
+    // must not spend this account's session just by being opened.
     return html(
         renderSignInPage({
             language,

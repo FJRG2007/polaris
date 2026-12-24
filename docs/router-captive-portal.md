@@ -38,7 +38,11 @@ and the files and records are written by the same apply flow as the rest of the 
 
 "Who can get in" is per network. With "Anyone" the page shows the registration form and, under
 it, a link to sign in with an account of this Polaris. With "Only accounts of this Polaris" the
-registration form is gone. A code-only network offers neither. An account access is a guest
+registration form is gone; codes staff issued still work. A code-only network offers neither.
+
+Polaris has no open registration (accounts are made by the first-run setup, an invite, or single
+sign-on where its provider may create them), so the portal offers none: a visitor with no account
+is told to ask whoever runs the network. An account access is a guest
 record with `userId`.
 
 A password or second factor never crosses the guest network unencrypted. The HTTP page holds no
@@ -49,9 +53,12 @@ account field and its handler rejects account posts. The flow:
    signed 10 minute ticket naming the network and that device. The walled garden accepts that
    one host on TCP 443 (`dst-host`, comment `polaris:hs:<id>:signin`); the record is written by
    the apply flow and, when missing or stale, when the link is made.
-2. The HTTPS page takes email, password and second factor. A visitor already signed in to
-   Polaris in that browser is not asked (with terms of use, one button accepts them). The
-   captive-portal sheet of a phone usually has no cookies, so it shows the form there.
+2. The HTTPS page takes email, password and second factor, and links to Polaris's own sign-in
+   screen (passkeys and every other way in) which comes back to it. A visitor already signed in
+   to Polaris in that browser types nothing: one button connects the device (and accepts the
+   terms of use). It is a button so that a link somebody else made for their own device cannot
+   spend a session by being opened. The captive-portal sheet of a phone usually has no cookies,
+   so it shows the form there.
 3. It moves the browser back to the HTTP portal with a signed grant: 2 minutes, one use, and
    only for the device the router reports at the address presenting it.
 

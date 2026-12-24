@@ -86,12 +86,23 @@ describe("the HTTPS sign-in page", () => {
         expect(state.granted).toHaveLength(0);
     });
 
-    it("lets a signed-in visitor straight back to the guest network", async () => {
+    it("lets a signed-in visitor back with one button and nothing to type", async () => {
         state.user = { id: "u1", name: "Ana" };
         const page = await (await get()).text();
-        expect(page).toContain('http-equiv="refresh"');
+        expect(page).toContain("You are signed in as Ana.");
         expect(page).not.toContain('type="password"');
+        expect(page).not.toContain('type="email"');
+        // Opening the link alone spends nothing.
+        expect(state.granted).toHaveLength(0);
+        const answer = await post({ action: "session" });
+        expect(await answer.text()).toContain('http-equiv="refresh"');
         expect(state.granted).toEqual(["u1"]);
+    });
+
+    it("links to the dashboard's own sign-in, coming back here", async () => {
+        expect(await (await get()).text()).toContain(
+            'href="/oauth/login?redirect=%2Fapi%2Frouter%2Fportal%2Faccount%3Ft%3Dgood"'
+        );
     });
 
     it("asks a signed-in visitor to accept the terms first", async () => {
