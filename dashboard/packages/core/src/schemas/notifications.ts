@@ -1116,6 +1116,15 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         defaults: { inapp: true, email: false }
     },
     {
+        id: "year.recap",
+        group: "system",
+        label: "Your year in review is ready",
+        description: "Once a year, when your recap can be watched.",
+        level: "info",
+        target: "/year",
+        defaults: { inapp: true, email: false }
+    },
+    {
         id: "integration.attention",
         group: "system",
         label: "An integration needs attention",

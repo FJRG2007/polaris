@@ -11,12 +11,18 @@
 import { redirect } from "next/navigation";
 import { SessionLimitView } from "./session-limit-view";
 import { SESSION_LIMIT_PATH } from "@/lib/session-limits";
+import { returnTarget } from "@/lib/safe-redirect";
 import { heldAt, limitsOf, signedInSessions } from "@/lib/session-seat-gate";
 
 export const dynamic = "force-dynamic";
 
-export default async function SessionLimitPage() {
-    const gate = await heldAt(SESSION_LIMIT_PATH, true);
+export default async function SessionLimitPage({
+    searchParams
+}: {
+    searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+    const back = returnTarget((await searchParams).redirect);
+    const gate = await heldAt(SESSION_LIMIT_PATH, true, back);
     if (!gate.held) redirect(gate.redirect);
     const [limits, sessions] = await Promise.all([
         limitsOf(gate.session),

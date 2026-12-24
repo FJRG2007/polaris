@@ -1664,6 +1664,12 @@
             "pixel": "Píxel"
         },
         "decorations": {
+            "recap-connector": "Constelación",
+            "recap-voice": "Resonancia",
+            "recap-builder": "Despegue",
+            "recap-finisher": "Laurel",
+            "recap-player": "Récord",
+            "recap-explorer": "Brújula",
             "aurora": "Aurora",
             "ember": "Brasa",
             "frost": "Escarcha",
@@ -2231,6 +2237,7 @@
                 "connectingApp": "Consultando la app de escritorio...",
                 "refused": "La app de escritorio no dejó instalar desde esta página. Usa \"Install on a TV\" en su menú.",
                 "address": "IP de la TV",
+                "choose": "Elige una TV",
                 "addressInvalid": "Escribe la dirección de la TV, como 172.16.0.20.",
                 "find": "Buscar TVs",
                 "stopSearch": "Parar búsqueda",
@@ -2723,6 +2730,8 @@
             "offline": "Sin conexión",
             "offlineHint": "Abre Polaris Terminal en ese equipo con esta cuenta. Se vuelve a conectar solo.",
             "neverConnectedHint": "Sesión iniciada, aún sin conectar. Abre Polaris Terminal en ese equipo; se conecta solo. Si sigue así, actualiza Polaris Terminal.",
+            "outdatedHint": "Esta versión de Polaris Terminal no puede conectarse. Instala la última en ese equipo y ábrela.",
+            "download": "Descargar la última versión",
             "controlWithheldHint": "Tu cuenta no tiene acceso a terminales. Pídeselo a un administrador. Si después este terminal sigue sin conectar, cierra sesión y vuelve a iniciarla en Polaris Terminal.",
             "unreachableHint": "Este inicio de sesión no se puede alcanzar desde aquí. En Polaris Terminal, abre Ajustes > Cuenta, cierra sesión y vuelve a iniciarla.",
             "lastSeen": "Visto",
@@ -2756,7 +2765,8 @@
         },
         "viewer": {
             "viewIntro": "Salida en directo. Puedes verla, no escribir.",
-            "controlIntro": "Salida en directo. El texto que insertes va a la entrada del panel.",
+            "controlIntro": "Salida en vivo. El texto que insertas se queda en la línea del panel; pulsa Intro en ese equipo para ejecutarlo.",
+            "controlOff": "Escribir desde aquí está desactivado en ese equipo. En Polaris Terminal, abre Ajustes > Cuenta y activa la opción para que Polaris controle este terminal.",
             "pane": "Panel",
             "paneName": "Pestaña {tab}, panel {pane}",
             "noPanes": "Este terminal no tiene ningún panel abierto.",
@@ -2809,12 +2819,14 @@
         "codeLabel": "El código que muestra el terminal",
         "looking": "Buscando",
         "find": "Buscar",
+        "linkOnly": "Ver con qué cuenta ha iniciado sesión",
+        "notIncluded": "Opcional, no incluido",
+        "notIncludedHint": "Tu cuenta no tiene acceso a esto. El terminal inicia sesión sin ello; si un administrador lo permite más adelante, vuelve a iniciar sesión.",
         "errors": {
             "tooMany": "Demasiados códigos probados. Espera unos minutos.",
             "notACode": "Ese no es un código de Polaris Terminal.",
             "nothingWaiting": "No hay nada esperando con ese código. Vuelve a iniciar sesión desde el terminal para obtener uno nuevo.",
-            "cannotAnswer": "No se puede responder a esa solicitud.",
-            "noScopes": "Tu cuenta no puede usar Polar, que es lo único que pide Polaris Terminal. Pide acceso a un administrador."
+            "cannotAnswer": "No se puede responder a esa solicitud."
         }
     },
     "plugins": {

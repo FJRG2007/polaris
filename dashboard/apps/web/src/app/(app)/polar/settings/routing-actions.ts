@@ -11,7 +11,9 @@
 
 import { usageInsights } from "@/lib/polar/usage-insights";
 import { z } from "zod";
+import { prisma } from "@polaris/db";
 import { requireUser } from "@/lib/session";
+import { retryLimitedSession } from "@/lib/agents/account-rotation";
 import { scopesAvailableTo } from "@polaris/auth";
 import { polarAccessFor } from "@/lib/polar/access";
 import * as core from "@polaris/core";
@@ -69,17 +71,44 @@ export async function loadUsageReportAction(
 }
 
 /** An agent's name as the catalog gives it, else its id. */
-export type LabelledCodeUsage = CodeUsage & { readonly labels: Readonly<Record<string, string>> };
+export type LabelledCodeUsage = CodeUsage & {
+    readonly labels: Readonly<Record<string, string>>;
+    /** The sessions still waiting on a limit, which can be tried now. */
+    readonly waiting: readonly string[];
+};
 
 /** What this person's Code sessions spent this month and the limits they hit. */
-export async function loadCodeUsageAction(): Promise<{ usage?: LabelledCodeUsage; error?: string }> {
+export async function loadCodeUsageAction(): Promise<{
+    usage?: LabelledCodeUsage;
+    error?: string;
+}> {
     const found = await caller();
     if (!found) return { error: (await getTranslations("polar"))("routing.errors.noAccess") };
     const usage = await codeUsageFor(found.user.id);
     const labels: Record<string, string> = {};
-    for (const cli of new Set([...usage.byAgent.map((row) => row.cli), ...usage.limits.map((row) => row.cli)]))
+    for (const cli of new Set([
+        ...usage.byAgent.map((row) => row.cli),
+        ...usage.limits.map((row) => row.cli)
+    ]))
         labels[cli] = core.agentCliById(cli)?.label ?? cli;
-    return { usage: { ...usage, labels } };
+    const held = await prisma.agentSession.findMany({
+        where: { startedById: found.user.id, limitWaitUntil: { gt: new Date() } },
+        select: { id: true },
+        take: 50
+    });
+    return { usage: { ...usage, labels, waiting: held.map((row) => row.id) } };
+}
+
+/** Try a session waiting on a limit now: the provider granted a reset. */
+export async function retryLimitedSessionAction(input: unknown): Promise<{ error?: string }> {
+    const t = await getTranslations("polar");
+    const found = await caller();
+    if (!found) return { error: t("routing.errors.noAccess") };
+    if (found.user.viewingAs) return { error: t("routing.errors.viewingAs") };
+    const parsed = z.object({ sessionId: z.string().uuid() }).safeParse(input);
+    if (!parsed.success || !(await retryLimitedSession(found.user.id, parsed.data.sessionId)))
+        return { error: t("codeUsage.tryNowFailed") };
+    return {};
 }
 
 /** Save this person's own routing, held to the keys they may spend. */
@@ -106,12 +135,18 @@ const ROUTING_WRITES_PER_MINUTE = 60;
  * becomes their own - checked whole, and stored. Answers the routing as
  * stored, so the screen shows exactly what was kept.
  */
-export async function applyProfileOpAction(input: unknown): Promise<{ routing?: PolarRouting; error?: string }> {
+export async function applyProfileOpAction(
+    input: unknown
+): Promise<{ routing?: PolarRouting; error?: string }> {
     const t = await getTranslations("polar");
     const found = await caller();
     if (!found) return { error: t("routing.errors.noAccess") };
     if (found.user.viewingAs) return { error: t("routing.errors.viewingAs") };
-    const limited = await rateLimit(`polar-routing:${found.user.id}`, ROUTING_WRITES_PER_MINUTE, 60_000);
+    const limited = await rateLimit(
+        `polar-routing:${found.user.id}`,
+        ROUTING_WRITES_PER_MINUTE,
+        60_000
+    );
     if (!limited.ok) return { error: t("gatewayRouting.errors.tooFast") };
     const op = profileOpSchema.safeParse(input);
     if (!op.success) return { error: t("routing.errors.invalid") };
@@ -130,7 +165,9 @@ export async function loadRouteScoresAction(): Promise<{ rows?: RouteScoreRow[];
     const found = await caller();
     if (!found) return { error: (await getTranslations("polar"))("routing.errors.noAccess") };
     const screen = await routingScreenFor(found.user.id, found.access);
-    return { rows: await routeScoresFor(found.user.id, screen.own ?? screen.deployment, found.access) };
+    return {
+        rows: await routeScoresFor(found.user.id, screen.own ?? screen.deployment, found.access)
+    };
 }
 
 /** Go back to the deployment's routing. */

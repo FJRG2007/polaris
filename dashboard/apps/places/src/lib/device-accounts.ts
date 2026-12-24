@@ -353,12 +353,14 @@ export function mergeRenewal(
 }
 
 /** Where each connected account of an install is reached on the network: the value
- *  of each address field, and the hardware address it was learned to answer as. */
+ *  of each address field, and the hardware address it was learned to answer as.
+ *  Given `accountIds`, only those accounts are read and opened. */
 export async function listAccountAddresses(
-    installedAppId: string
+    installedAppId: string,
+    accountIds?: readonly string[]
 ): Promise<{ id: string; label: string; addresses: { value: string; mac: string | null }[] }[]> {
     const rows = await prisma.placeDeviceAccount.findMany({
-        where: { installedAppId },
+        where: { installedAppId, ...(accountIds ? { id: { in: [...accountIds] } } : {}) },
         select: { id: true, label: true, connection: true, secret: true }
     });
     return rows.flatMap((row) => {

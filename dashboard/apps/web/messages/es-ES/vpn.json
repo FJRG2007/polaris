@@ -345,7 +345,7 @@
         "saving": "Guardando...",
         "adding": "Preparando...",
         "empty": "Aún no hay servidores. Nadie puede conectarse hasta que añadas uno.",
-        "noMachines": "Todas las máquinas con root ya son servidores. Añade otra en Servidores.",
+        "noMachines": "Todas las máquinas con root ya son servidores. Añade otra a Polaris antes.",
         "machine": "Máquina",
         "name": "Nombre",
         "endpoint": "Dirección pública",

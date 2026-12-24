@@ -57,6 +57,7 @@ import { runAction } from "@/lib/run-action";
 import { parseConnectionUrl } from "@/lib/data/connection-url";
 import * as schema from "@/lib/data/connection-schema";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useMayAddServer } from "@/components/add-server";
 import { ServerPicker } from "@/components/server-picker";
 import { DbEngineSelect } from "@/components/db-engine-select";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -138,6 +139,8 @@ export function ConnectionDialog({
     const [engines, setEngines] = useState<Engine[]>([]);
     const [managed, setManaged] = useState<ManagedOption[]>([]);
     const [servers, setServers] = useState<TunnelServer[]>([]);
+    const [noServers, setNoServers] = useState(false);
+    const mayAddServer = useMayAddServer();
     const [kind, setKind] = useState<"managed" | "manual">(
         connection?.managedDatabaseId || prefill ? "managed" : "manual"
     );
@@ -205,6 +208,7 @@ export function ConnectionDialog({
         void polls.managedDatabases().then((result) => setManaged(result.databases ?? []));
         void polls.tunnelServers().then((result) => {
             setServers(result.servers);
+            setNoServers(result.servers.length === 0);
             // Nothing to pick from: the login typed here is the only way in.
             if (result.servers.length === 0 && saved?.mode !== "server") setTunnelKind("manual");
         });
@@ -669,7 +673,9 @@ export function ConnectionDialog({
                             />
                             {tunnelled && (
                                 <div className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-3">
-                                    {servers.length > 0 || saved?.mode === "server" ? (
+                                    {servers.length > 0 ||
+                                    saved?.mode === "server" ||
+                                    mayAddServer ? (
                                         <SegmentedControl
                                             className="self-start"
                                             aria-label={t("dialog.whichLogin")}
@@ -688,32 +694,28 @@ export function ConnectionDialog({
                                         </p>
                                     )}
                                     {tunnelKind === "server" ? (
-                                        servers.length === 0 ? (
-                                            <p className="text-sm text-muted-foreground">
-                                                {t("dialog.noServers")}
-                                            </p>
-                                        ) : (
-                                            <Field
-                                                label={t("dialog.server")}
-                                                error={
-                                                    serverGone && serverId === ""
-                                                        ? t("dialog.serverGone")
-                                                        : undefined
-                                                }
-                                                hint={
-                                                    serverId === ""
-                                                        ? dataText(t, issues["ssh.hostId"])
-                                                        : undefined
-                                                }
-                                            >
-                                                <ServerPicker
-                                                    value={serverId || null}
-                                                    onValueChange={(id) => setServerId(id)}
-                                                    aria-label={t("dialog.tunnelServer")}
-                                                    placeholder={t("dialog.pickOne")}
-                                                />
-                                            </Field>
-                                        )
+                                        <Field
+                                            label={t("dialog.server")}
+                                            error={
+                                                serverGone && serverId === ""
+                                                    ? t("dialog.serverGone")
+                                                    : undefined
+                                            }
+                                            hint={
+                                                serverId === ""
+                                                    ? noServers
+                                                        ? t("dialog.noServers")
+                                                        : dataText(t, issues["ssh.hostId"])
+                                                    : undefined
+                                            }
+                                        >
+                                            <ServerPicker
+                                                value={serverId || null}
+                                                onValueChange={(id) => setServerId(id)}
+                                                aria-label={t("dialog.tunnelServer")}
+                                                placeholder={t("dialog.pickOne")}
+                                            />
+                                        </Field>
                                     ) : (
                                         <>
                                             <div className="flex gap-3">

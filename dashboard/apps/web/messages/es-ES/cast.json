@@ -11,7 +11,13 @@
         "castVia": "Chromecast y Google TV",
         "dlnaVia": "DLNA",
         "starting": "Empezando en {device}...",
+        "asleep": "Apagada: se enciende al reproducir",
+        "turningOn": "Encendiendo {device}...",
         "failed": "No se han podido cargar los dispositivos. Inténtalo de nuevo."
+    },
+    "errors": {
+        "cannotReceive": "Esta tele no puede recibir envíos desde Polaris.",
+        "cannotTurnOn": "Polaris no pudo encender esta tele. Enciéndela y vuelve a probar."
     },
     "remote": {
         "heading": "Reproduciendo en {device}",

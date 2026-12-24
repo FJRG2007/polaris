@@ -35,7 +35,7 @@ let deployed: string[] = [];
 let deployFails = false;
 let writeFails = false;
 let redeployed = false;
-let notified: Array<{ type: string; title: string; body: string }> = [];
+let notified: Array<{ event: string; title: string; body: string }> = [];
 let machines: Array<{ id: string; memoryTotalBytes: number | null; committedMb: number }> = [];
 
 vi.mock("@polaris/db", () => ({
@@ -81,8 +81,8 @@ vi.mock("@/lib/deploy-service", () => ({
     }
 }));
 
-vi.mock("@/lib/notification-service", () => ({
-    createNotification: async (input: { type: string; title: string; body: string }) => {
+vi.mock("@/lib/notifications/dispatch", () => ({
+    notify: async (input: { event: string; title: string; body: string }) => {
         notified.push(input);
     }
 }));
@@ -150,7 +150,7 @@ describe("the memory sweep", () => {
 
         expect(swept.raised).toBe(1);
         expect(saved).toEqual([{ key: "MEMORY", value: "3G", isSecret: false }]);
-        expect(notified[0]?.type).toBe("games.memory-raised");
+        expect(notified[0]?.event).toBe("game-servers.resources-low");
         // Nothing has run out, so nothing is restarted for it.
         expect(deployed).toEqual([]);
         expect(swept.restarted).toBe(0);
@@ -297,7 +297,7 @@ describe("the memory sweep", () => {
         expect(swept.raised).toBe(0);
         expect(saved).toEqual([]);
         expect(notified).toHaveLength(1);
-        expect(notified[0]?.type).toBe("games.memory-exhausted");
+        expect(notified[0]?.event).toBe("game-servers.resources-low");
         expect(notified[0]?.body).toContain("memory limit");
     });
 

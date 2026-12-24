@@ -23,19 +23,19 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("next/navigation", () => ({
-    usePathname: () => "/polar/settings/code-review",
+    usePathname: () => "/polar/code-review/repositories",
     useRouter: () => ({ push: () => undefined, refresh: () => undefined })
 }));
 vi.mock("@/components/polar/polar-state", () => ({ usePolarAllowed: () => true }));
-vi.mock("@/app/(app)/polar/settings/code-review/repos-poll", () => ({
+vi.mock("@/app/(app)/polar/code-review/repos-poll", () => ({
     codeReviewRepos: mocks.gitlab
 }));
-vi.mock("@/app/(app)/polar/settings/code-review/actions", () => ({
+vi.mock("@/app/(app)/polar/code-review/actions", () => ({
     setCodeReviewRepoAction: mocks.toggle,
     saveCodeReviewPreferencesAction: mocks.save,
     listConnectedReposAction: mocks.list
 }));
-vi.mock("@/app/(app)/polar/settings/code-review/health-actions", () => ({
+vi.mock("@/app/(app)/polar/code-review/health-actions", () => ({
     setSecurityAnalysisAction: vi.fn(),
     fixWebhookAddressAction: vi.fn(),
     resumeReviewRunsAction: vi.fn()
@@ -45,7 +45,8 @@ vi.mock("@/app/(app)/automations/code-review/actions", () => ({
     searchAgentRepoChoices: mocks.search
 }));
 
-import { CodeReviewSettings } from "@/app/(app)/polar/settings/code-review/code-review-settings";
+import { PreferencesCard } from "@/app/(app)/polar/code-review/preferences-card";
+import { RepositoriesView } from "@/app/(app)/polar/code-review/repositories-view";
 
 const row = (fullName: string, over: Record<string, unknown> = {}) => ({
     provider: "github",
@@ -62,14 +63,7 @@ const row = (fullName: string, over: Record<string, unknown> = {}) => ({
 });
 
 function draw(canManage = true) {
-    return render(
-        <CodeReviewSettings
-            initialPreferences={{ autoReview: true, trigger: "open", exhaustive: false }}
-            canManage={canManage}
-            hasModel
-        />,
-        { wrapper: MessagesWrapper }
-    );
+    return render(<RepositoriesView canManage={canManage} />, { wrapper: MessagesWrapper });
 }
 
 beforeEach(() => {
@@ -93,7 +87,9 @@ describe("the Code review page, first visit", () => {
     it("says in one line that nothing is connected and offers Add repository", async () => {
         draw();
         expect(await screen.findByText("No repositories yet")).toBeTruthy();
-        expect(screen.getByText("Add a repository and Polar reviews its pull requests.")).toBeTruthy();
+        expect(
+            screen.getByText("Add a repository and Polar reviews its pull requests.")
+        ).toBeTruthy();
         // No model, option or settings field sits on the page itself.
         expect(screen.queryByRole("combobox", { name: /model/i })).toBeNull();
         expect(screen.getAllByRole("button", { name: "Add repository" }).length).toBeGreaterThan(0);
@@ -120,7 +116,7 @@ describe("the Code review page, first visit", () => {
         expect(await screen.findByText("acme/app added.")).toBeTruthy();
         // The way on: the pages of the repository that was just connected.
         const open = screen.getByRole("link", { name: "Open its settings" });
-        expect(open.getAttribute("href")).toBe("/polar/settings/code-review/repo-9");
+        expect(open.getAttribute("href")).toBe("/polar/code-review/repositories/repo-9");
         // The table is read again so the new row shows without a reload.
         await waitFor(() => expect(mocks.list.mock.calls.length).toBeGreaterThan(1));
     });
@@ -161,7 +157,7 @@ describe("the connected repositories", () => {
         draw();
         const app = await screen.findByRole("link", { name: "acme/app" });
         expect(app.getAttribute("href")).toBe(
-            "/polar/settings/code-review/0190c6a0-0000-7000-8000-000000000001"
+            "/polar/code-review/repositories/0190c6a0-0000-7000-8000-000000000001"
         );
         expect(screen.getByText("Claude Opus 4.1")).toBeTruthy();
         expect(screen.getByText("Automatic")).toBeTruthy();
@@ -209,12 +205,15 @@ describe("the connected repositories", () => {
     });
 });
 
-describe("what applies to every repository", () => {
-    it("sits behind Advanced and saves only a changed preference", async () => {
-        draw();
-        const details = screen.getByText("Defaults and security").closest("details")!;
-        expect(details.open).toBe(false);
-        details.open = true;
+describe("a person's review defaults", () => {
+    it("saves only a changed preference", async () => {
+        render(
+            <PreferencesCard
+                initial={{ autoReview: true, trigger: "open", exhaustive: false }}
+                canManage
+            />,
+            { wrapper: MessagesWrapper }
+        );
         fireEvent.click(screen.getByRole("switch", { name: "Exhaustive review" }));
         await waitFor(() =>
             expect(mocks.save).toHaveBeenCalledWith({

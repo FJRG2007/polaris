@@ -748,7 +748,13 @@ export function applyClimate(settings: ClimateSettings, command: ClimateCommand)
 /** One change to a device that takes a setting: an air conditioner's or a
  *  purifier's. The two share action words and differ in what they carry. */
 export type DeviceCommand =
-    ClimateCommand | AirCommand | LightCommand | LitterCommand | SwitchCommand | ProfileCommand | TvCommand;
+    | ClimateCommand
+    | AirCommand
+    | LightCommand
+    | LitterCommand
+    | SwitchCommand
+    | ProfileCommand
+    | TvCommand;
 
 /** The shape of a setting as it arrives from anywhere, either kind's. Which kind
  *  it has to be is the device's to decide: `commandIssue` checks it again
@@ -872,7 +878,8 @@ export function applyCommand(
     | null {
     const read = commandFor(device.kind, command);
     if (!read) return null;
-    if (read.kind === "tv") return device.profile ? { profile: applyTv(device.profile, read.command) } : null;
+    if (read.kind === "tv")
+        return device.profile ? { profile: applyTv(device.profile, read.command) } : null;
     if (read.kind === "profile")
         return device.profile ? { profile: applyProfile(device.profile, read.command) } : null;
     if (read.kind === "light")
@@ -1018,6 +1025,10 @@ export interface DeviceView {
     /** The account it is read through, for reading that account again. Null on a
      *  device connected to nothing; absent where a view was built without it. */
     readonly accountId?: string | null;
+    /** Shared by the rows one physical unit is split into (the gangs of a wall
+     *  switch), so a screen can draw them as one. Opaque: not the vendor's id.
+     *  Null, or absent, for a unit that is one row. */
+    readonly unit?: string | null;
     /** `away` when its account stopped listing it (sold, given away, left
      *  behind), `back` when one of this house's connections lists it again and it
      *  waits to be restored. Either way it is off limits. Absent or null: here. */

@@ -109,6 +109,10 @@
         "description": "Pon un agente de código en tus repositorios. Revisa pull requests, responde issues, arregla checks que fallan y abre pull requests cuando se lo pides."
     },
     "text": {
+        "runFailed": "La última ejecución falló. Abre las ejecuciones para ver por qué.",
+        "setupFailed": "Polaris no pudo preparar este repositorio. Guarda sus ajustes para reintentarlo.",
+        "runUsageLimit": "Se alcanzó el límite de uso del proveedor del modelo.",
+        "runNoCredit": "La cuenta del proveedor del modelo no tiene saldo.",
         "acpBusy": "El agente sigue con el último mensaje. Detenlo o espera a que termine.",
         "acpNoMode": "Este agente no tiene ese modo en Chat.",
         "acpExited": "El agente se cerró nada más empezar.",
@@ -147,6 +151,9 @@
         "signInClosed": "Ese inicio de sesión ya no está abierto.",
         "typeSomething": "Escribe algo",
         "tooLongForCode": "Es más largo que un código",
+        "noProvider": "No hay ningún proveedor de IA conectado, así que no hay modelo con el que ejecutar.",
+        "instanceModelUnreachable": "Este modelo pasa por Polaris, y los runners de GitHub no llegan a este Polaris desde internet. Elige un modelo de una clave de API o ejecuta este repositorio en tus propios runners.",
+        "runNotStarted": "No se pudo iniciar la ejecución",
         "limitStopped": "Un límite de uso detuvo esta ejecución.",
         "pausedStopped": "Las ejecuciones automáticas están pausadas.",
         "cancelled": "Cancelada desde Polaris.",
@@ -199,7 +206,15 @@
         "accountMoved": "Movida a {to} desde {from}.",
         "accountMovedFresh": "Movida a {to}.",
         "overloadedRetry": "El proveedor está saturado. Polaris vuelve a enviar el turno en {count} segundos.",
-        "resendYourself": "Vuelve a enviar tu último mensaje para seguir."
+        "resendYourself": "Vuelve a enviar tu último mensaje para seguir.",
+        "reviewRateLimited": "El proveedor del modelo rechazó la petición por límite de uso.",
+        "reviewKeyRefused": "El proveedor del modelo rechazó la clave o sesión de la revisión.",
+        "reviewOutOfCredit": "La cuenta del modelo no tiene crédito ni presupuesto.",
+        "reviewModelUnavailable": "El modelo elegido no está disponible para esta cuenta.",
+        "reviewNoKeys": "La revisión no tuvo acceso a las claves que necesita.",
+        "reviewTooLarge": "El cambio es demasiado grande para el modelo.",
+        "reviewHung": "El agente dejó de responder.",
+        "reviewProviderDown": "El proveedor del modelo no estaba disponible."
     },
     "errors": {
         "checkSettings": "Revisa los ajustes",
@@ -216,6 +231,7 @@
         "checkRequest": "Revisa la solicitud",
         "notEnabled": "Ese repositorio no está activado para ejecuciones del agente",
         "runNotFound": "Ejecución no encontrada",
+        "runNotWaiting": "Esta ejecución ya no está en espera",
         "poolNotYours": "Ese grupo de runners no es tuyo.",
         "githubAppMissing": "Polaris no está instalado en {owner} en GitHub, así que tu cuenta no llega a este repositorio. Instálalo allí y vuelve a probar.",
         "githubAppPrivate": "La app de GitHub de Polaris es privada, así que no se puede instalar en {owner} y tu cuenta no llega a este repositorio. Hazla pública, instálala allí y vuelve a probar.",
@@ -865,6 +881,8 @@
         "startedBy": "Iniciada por",
         "ranOn": "Ejecutó en",
         "state": "Estado",
+        "waitingLimit": "Esperando el límite del plan - empieza el {time}",
+        "tryNow": "Probar ya",
         "openJob": "Abrir el trabajo que lo ejecutó",
         "stop": "Detener ejecución",
         "paused": {

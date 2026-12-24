@@ -19,7 +19,10 @@ vi.mock("@polaris/db", () => ({
             findUnique: async () => db.security,
             upsert: async (args: { update: { lockedApps: string[] } }) => {
                 db.upserts.push(args);
-                db.security = { pinHash: db.security?.pinHash ?? null, lockedApps: args.update.lockedApps };
+                db.security = {
+                    pinHash: db.security?.pinHash ?? null,
+                    lockedApps: args.update.lockedApps
+                };
             }
         },
         sessionState: {
@@ -86,7 +89,9 @@ describe("app-locks rules", () => {
         expect(locks.safeReturnPath("/chat/c/1", "/chat")).toBe("/chat/c/1");
         expect(locks.safeReturnPath("//evil.example", "/chat")).toBe("/chat");
         expect(locks.safeReturnPath("https://evil.example", "/chat")).toBe("/chat");
-        expect(locks.safeReturnPath("/" + String.fromCharCode(92) + "evil.example", "/chat")).toBe("/chat");
+        expect(locks.safeReturnPath("/" + String.fromCharCode(92) + "evil.example", "/chat")).toBe(
+            "/chat"
+        );
     });
 
     it("reads a malformed unlock column as no unlock", () => {
@@ -99,6 +104,12 @@ describe("appLockRedirect", () => {
     it("sends a locked app to the lock screen", async () => {
         expect(await appLockRedirect("user-1", "session-1", "/chat/c/1", NOW)).toBe(
             "/app-lock?app=chat&next=%2Fchat%2Fc%2F1"
+        );
+    });
+
+    it("brings the query back with the screen", async () => {
+        expect(await appLockRedirect("user-1", "session-1", "/chat?invite=abc", NOW)).toBe(
+            "/app-lock?app=chat&next=%2Fchat%3Finvite%3Dabc"
         );
     });
 

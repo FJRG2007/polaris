@@ -111,6 +111,7 @@
     "account.session-binding.updated": "Changed how sessions are tied to a device",
     "account.session-limits.updated": "Changed the session limits",
     "account.session.compromised": "Ended a session that looked stolen",
+    "account.session.device-cleared": "Trusted a flagged device again after a passkey sign-in",
     "account.session.device-bound": "Bound to the browser's key ({via}, {alg})",
     "account.session.expired": "A session reached its time limit",
     "account.session.limit-ended": "Ended a session to stay within the limit",

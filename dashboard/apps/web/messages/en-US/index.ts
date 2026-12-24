@@ -28,6 +28,7 @@ import setup from "./setup.json";
 import vault from "./vault.json";
 import automations from "./automations.json";
 import watch from "./watch.json";
+import year from "./year.json";
 import agents from "./agents.json";
 import common from "./common.json";
 import deploy from "./deploy.json";
@@ -170,6 +171,7 @@ export default {
     vault,
     automations,
     watch,
+    year,
     badges,
     auditActions
 };

@@ -82,6 +82,7 @@ vi.mock("next/navigation", async (original) => ({
 vi.mock("@polaris-app/places/src/screens/actions", () => ({
     listRoomsAction: async () => ({ rooms: [] }),
     listPlaceHardwareAction: async () => ({ hardware: [] }),
+    listFavoritesAction: async () => ({ keys: [] }),
     readingHistoryAction: async (input: { measure: string; range: string }) => ({
         history: { ...input, from: 0, to: 0, points: [], stats: null }
     }),

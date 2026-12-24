@@ -21,7 +21,7 @@
  */
 
 import { Tv } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
     Button,
     CodeInput,
@@ -33,11 +33,19 @@ import {
     DialogTitle,
     Input,
     SegmentedControl,
+    Select,
     cn,
     settingType
 } from "@polaris/ui";
 import { TvChecker } from "@polaris/ui/tv-checker";
-import { debuggingById, debuggingFor, type TvPlatform } from "@polaris/core/tv-compat";
+import {
+    debuggingById,
+    debuggingFor,
+    ownTvAnswer,
+    TV_MODELS,
+    type OwnTv,
+    type TvPlatform
+} from "@polaris/core/tv-compat";
 import { DownloadCard } from "@polaris/ui/download-card";
 import { TvPreview } from "@polaris/ui/account-downloads/download-previews";
 import { useLiveAnswer, type LiveAnswerOptions } from "@polaris/ui/account-downloads/live-answer";
@@ -61,6 +69,8 @@ const OPEN_PARAM = "tv";
 const OPEN_VALUE = "install";
 /** How long the desktop app has to take the window's focus before it counts as absent. */
 const OPEN_WAIT_MS = 2_500;
+/** The most TVs offered as buttons; past it they are picked from a searchable list. */
+const TV_BUTTONS = 6;
 /** A private IPv4 address, the only kind the app installs to; it checks again. */
 const PRIVATE_IPV4 = /^(?:10\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])|192\.168)\.\d{1,3}\.\d{1,3}$/;
 
@@ -144,9 +154,15 @@ function TvLoader({ label }: { label: string }) {
 function InstallSteps({
     tv,
     platform,
+    own,
+    picked,
     onClose
 }: {
     tv: DesktopTv;
+    /** The reader's connected TVs, offered beside the ones the app finds. */
+    own: readonly OwnTv[];
+    /** The one the checker was answered for, whose address is filled in. */
+    picked: OwnTv | null;
     /** The TV's platform as the checker answered it, so its menus show before Install; null when skipped. */
     platform: TvPlatform | null;
     onClose: () => void;
@@ -154,7 +170,7 @@ function InstallSteps({
     const t = useTranslations("account");
     const locale = useLocale();
     const [state, setState] = useState<DesktopTvState | null>(null);
-    const [address, setAddress] = useState("");
+    const [address, setAddress] = useState(picked?.address ?? "");
     const [mode, setMode] = useState<DesktopTvInstallMode>("system");
     const [searched, setSearched] = useState(false);
     const [server, setServer] = useState(networkTvs.NO_NETWORK_TVS);
@@ -167,6 +183,23 @@ function InstallSteps({
     const [code, setCode] = useState("");
     const typed = useRef(address);
     const arrived = state?.outcome ?? null;
+    const reachable = useMemo(() => {
+        const byHost = new Map<
+            string,
+            { host: string; name: string; platform: TvPlatform | null }
+        >();
+        for (const one of own) {
+            if (!one.address || byHost.has(one.address)) continue;
+            const answer = ownTvAnswer(TV_MODELS, one);
+            if (answer?.tier === "network") continue;
+            byHost.set(one.address, {
+                host: one.address,
+                name: one.name,
+                platform: answer?.platform ?? null
+            });
+        }
+        return [...byHost.values()];
+    }, [own]);
 
     useEffect(() => {
         typed.current = address;
@@ -225,7 +258,30 @@ function InstallSteps({
     const blocked = outcome === "unreachable" ? (state.blocked ?? null) : null;
     // The app names the TV it found; before that, the platform the checker answered.
     const waiting = state.waiting ?? null;
-    const menus = platform ? debuggingFor(platform, locale) : undefined;
+    const chosen = reachable.find((one) => one.host === address.trim());
+    const system = chosen?.platform ?? platform;
+    const menus = system ? debuggingFor(system, locale) : undefined;
+    const offered = [
+        ...reachable.map(({ host, name }) => ({
+            host,
+            name,
+            network:
+                tvs.find((one) => one.host === host)?.network ??
+                networkTvs.networkLabel(host, server.networks)
+        })),
+        ...tvs.filter(({ host }) => !reachable.some((one) => one.host === host))
+    ].map(({ host, name, network }) => ({
+        host,
+        label: t("downloads.tv.dialog.tvOnNetwork", {
+            name: name ? `${name} - ${host}` : host,
+            network
+        })
+    }));
+    const choose = (host: string) => {
+        setAddress(host);
+        setUsbId(null);
+        setNotStarted(false);
+    };
     const showBefore = !waiting && idle && menus && (!outcome || outcome === "adb-off");
     const usbPicked = usbListed.some((one) => one.id === usbId)
         ? usbId
@@ -286,9 +342,19 @@ function InstallSteps({
                             {addressError ?? t("downloads.tv.dialog.notStarted")}
                         </p>
                     ) : null}
-                    {tvs.length > 0 ? (
+                    {offered.length > TV_BUTTONS ? (
+                        <Select
+                            searchable
+                            aria-label={t("downloads.tv.dialog.choose")}
+                            placeholder={t("downloads.tv.dialog.choose")}
+                            value={address.trim()}
+                            disabled={!idle}
+                            onValueChange={choose}
+                            options={offered.map(({ host, label }) => ({ value: host, label }))}
+                        />
+                    ) : offered.length > 0 ? (
                         <div className="flex min-w-0 flex-wrap gap-2">
-                            {tvs.map(({ host, name, network }) => (
+                            {offered.map(({ host, label }) => (
                                 <Button
                                     key={host}
                                     size="sm"
@@ -296,34 +362,25 @@ function InstallSteps({
                                     className="min-w-0 max-w-full"
                                     variant={host === address.trim() ? "primary" : "outline"}
                                     disabled={!idle}
-                                    onClick={() => {
-                                        setAddress(host);
-                                        setUsbId(null);
-                                    }}
+                                    onClick={() => choose(host)}
                                 >
                                     <Tv className="size-3.5 shrink-0" />
-                                    <span className="truncate">
-                                        {t("downloads.tv.dialog.tvOnNetwork", {
-                                            name: name ? `${name} - ${host}` : host,
-                                            network
-                                        })}
-                                    </span>
+                                    <span className="truncate">{label}</span>
                                 </Button>
                             ))}
                         </div>
-                    ) : searched && idle && !asking ? (
-                        <p className={settingType.hint}>
-                            {t("downloads.tv.dialog.noneFound")}
-                        </p>
+                    ) : null}
+                    {tvs.length === 0 && searched && idle && !asking ? (
+                        <p className={settingType.hint}>{t("downloads.tv.dialog.noneFound")}</p>
                     ) : null}
                 </div>
 
                 {findUsb ? (
                     <div className="flex min-w-0 flex-col gap-1.5">
-                        <span className={cn(settingType.body, "font-medium")}>{t("downloads.tv.dialog.usb")}</span>
-                        <p className={settingType.hint}>
-                            {t("downloads.tv.dialog.usbHint")}
-                        </p>
+                        <span className={cn(settingType.body, "font-medium")}>
+                            {t("downloads.tv.dialog.usb")}
+                        </span>
+                        <p className={settingType.hint}>{t("downloads.tv.dialog.usbHint")}</p>
                         <div className="flex min-w-0 flex-wrap gap-2">
                             <Button
                                 variant="secondary"
@@ -353,9 +410,7 @@ function InstallSteps({
                             ))}
                         </div>
                         {state.usb && state.usb.length === 0 && idle ? (
-                            <p className={settingType.hint}>
-                                {t("downloads.tv.dialog.usbNone")}
-                            </p>
+                            <p className={settingType.hint}>{t("downloads.tv.dialog.usbNone")}</p>
                         ) : null}
                     </div>
                 ) : null}
@@ -385,9 +440,7 @@ function InstallSteps({
                             : t("downloads.tv.dialog.mode.appHint")}
                     </p>
                 </div>
-                <p className={settingType.hint}>
-                    {t("downloads.tv.dialog.backupNote")}
-                </p>
+                <p className={settingType.hint}>{t("downloads.tv.dialog.backupNote")}</p>
 
                 {usbListing ? (
                     <TvLoader label={t("downloads.tv.dialog.steps.usbListing")} />
@@ -429,7 +482,9 @@ function InstallSteps({
                     <TvControlReport control={state.control} />
                 ) : null}
                 {state.phase === "done" && state.linking ? (
-                    <p className={cn(settingType.body, "text-foreground")}>{t("downloads.tv.dialog.linking")}</p>
+                    <p className={cn(settingType.body, "text-foreground")}>
+                        {t("downloads.tv.dialog.linking")}
+                    </p>
                 ) : null}
                 {asksCode ? (
                     <div className="flex min-w-0 flex-col gap-1.5">
@@ -461,9 +516,7 @@ function InstallSteps({
                     </p>
                 ) : null}
                 {!idle && !searching && !waiting ? (
-                    <p className={settingType.hint}>
-                        {t("downloads.tv.dialog.keepsGoing")}
-                    </p>
+                    <p className={settingType.hint}>{t("downloads.tv.dialog.keepsGoing")}</p>
                 ) : null}
             </div>
             <DialogFooter>
@@ -506,15 +559,13 @@ function TvControlReport({ control }: { control: readonly DesktopTvControl[] }) 
     const t = useTranslations("account");
     const known = knownControl(control);
     if (control.length === 0)
-        return (
-            <p className={settingType.hint}>
-                {t("downloads.tv.dialog.control.appOnly")}
-            </p>
-        );
+        return <p className={settingType.hint}>{t("downloads.tv.dialog.control.appOnly")}</p>;
     if (known.length === 0) return null;
     return (
         <div className="flex min-w-0 flex-col gap-1">
-            <p className={cn(settingType.body, "font-medium")}>{t("downloads.tv.dialog.control.title")}</p>
+            <p className={cn(settingType.body, "font-medium")}>
+                {t("downloads.tv.dialog.control.title")}
+            </p>
             <ul className={cn(settingType.small, "flex min-w-0 flex-col gap-0.5")}>
                 {known.map((one) => (
                     <li key={one.rung} className="flex min-w-0 justify-between gap-3">
@@ -593,7 +644,9 @@ function OpenInApp({ download, onClose }: { download: ReactNode; onClose: () => 
     if (phone) {
         return (
             <>
-                <p className={cn(settingType.body, "text-muted-foreground")}>{t("downloads.tv.dialog.phone")}</p>
+                <p className={cn(settingType.body, "text-muted-foreground")}>
+                    {t("downloads.tv.dialog.phone")}
+                </p>
                 <DialogFooter>
                     <Button variant="ghost" onClick={onClose}>
                         {t("downloads.tv.dialog.close")}
@@ -640,9 +693,12 @@ const RELEASED: LiveAnswerOptions<boolean> = {
 
 export function TvOffer({
     download,
+    own: reading,
     released
 }: {
     download: ReactNode;
+    /** The TVs the reader has connected in Polaris; the dialog draws before it settles. */
+    own: Promise<readonly OwnTv[]>;
     /** Whether a TV release with the APK is out; the card draws before it settles. */
     released: Promise<boolean>;
 }) {
@@ -656,6 +712,19 @@ export function TvOffer({
     const [open, setOpen] = useState(false);
     const [step, setStep] = useState<Step>("check");
     const [platform, setPlatform] = useState<TvPlatform | null>(null);
+    const [own, setOwn] = useState<readonly OwnTv[]>([]);
+    const [picked, setPicked] = useState<OwnTv | null>(null);
+
+    useEffect(() => {
+        let live = true;
+        void reading.then(
+            (found) => live && setOwn(found),
+            () => undefined
+        );
+        return () => {
+            live = false;
+        };
+    }, [reading]);
 
     useEffect(() => {
         const bridge = desktopBridge();
@@ -694,14 +763,18 @@ export function TvOffer({
             preview={<TvPreview />}
         >
             {available === false ? (
-                <p className={cn(settingType.body, "text-muted-foreground")}>{t("downloads.tv.notReleased")}</p>
+                <p className={cn(settingType.body, "text-muted-foreground")}>
+                    {t("downloads.tv.notReleased")}
+                </p>
             ) : (
                 <div>
                     <Button onClick={press}>{t("downloads.tv.install")}</Button>
                 </div>
             )}
             {reach === "old-app" ? (
-                <p className={cn(settingType.body, "text-muted-foreground")}>{t("downloads.tv.updateApp")}</p>
+                <p className={cn(settingType.body, "text-muted-foreground")}>
+                    {t("downloads.tv.updateApp")}
+                </p>
             ) : null}
             <p className={settingType.hint}>{t("downloads.tv.supported")}</p>
 
@@ -730,12 +803,14 @@ export function TvOffer({
                         <>
                             <TvChecker
                                 heading={false}
-                                action={(tier, answered) =>
+                                own={own}
+                                action={(tier, answered, one) =>
                                     tier === "network" ? null : (
                                         <Button
                                             size="sm"
                                             onClick={() => {
                                                 setPlatform(answered);
+                                                setPicked(one ?? null);
                                                 setStep("install");
                                             }}
                                         >
@@ -752,6 +827,7 @@ export function TvOffer({
                                     variant="outline"
                                     onClick={() => {
                                         setPlatform(null);
+                                        setPicked(null);
                                         setStep("install");
                                     }}
                                 >
@@ -766,7 +842,13 @@ export function TvOffer({
                             </Button>
                         </DialogFooter>
                     ) : tv ? (
-                        <InstallSteps tv={tv} platform={platform} onClose={close} />
+                        <InstallSteps
+                            tv={tv}
+                            platform={platform}
+                            own={own}
+                            picked={picked}
+                            onClose={close}
+                        />
                     ) : (
                         <OpenInApp download={download} onClose={() => setOpen(false)} />
                     )}

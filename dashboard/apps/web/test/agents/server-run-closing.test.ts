@@ -49,7 +49,10 @@ vi.mock("@polaris/db", () => {
     return {
         prisma: {
             agentRun: {
+                findUnique: async () => null,
                 findMany: async ({ where }: { where: Where }) => found(where),
+                // What the rules check reads after a run closes: no pull request.
+                findUnique: async () => null,
                 updateMany: async ({ where, data }: { where: Where; data: Partial<Row> }) => {
                     const rows = found(where);
                     rows.forEach((row) => Object.assign(row, data));
@@ -60,9 +63,23 @@ vi.mock("@polaris/db", () => {
     };
 });
 vi.mock("@/lib/agents/agent-notices", () => ({ noticeRunFinished: mocks.notice }));
+// Closing a run reports its status on the pull request without waiting for it.
+// Left real, that loaded GitHub and logged its failure after the file had
+// finished, which vitest reports as an error in whichever shard ran it.
+vi.mock("@/lib/agents/run-status-comment", () => ({
+    reportRunStatus: vi.fn(async () => undefined)
+}));
+vi.mock("@/lib/rules/enforce", () => ({ enforcePull: vi.fn(async () => undefined) }));
+// Starting a run clears finished containers first. Real, it reached the database
+// mock for a table it does not have and logged that while the file was closing.
+vi.mock("@/lib/agents/leftover-containers", () => ({
+    reapLeftoverContainers: vi.fn(async () => undefined)
+}));
 vi.mock("@/lib/agents/server-run-slots", () => ({
     startWaitingServerRuns: vi.fn(async () => new Map())
 }));
+// Plan-limit holds have their own suite (`limit-hold.test.ts`).
+vi.mock("@/lib/agents/limit-hold", () => ({ holdRefusedRun: async () => false }));
 vi.mock("@/lib/domain-service", () => ({
     appBaseUrl: vi.fn(async () => "https://polaris.example")
 }));

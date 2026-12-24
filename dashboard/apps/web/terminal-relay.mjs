@@ -75,7 +75,9 @@ export const TERMINAL_CLOSE = Object.freeze({
     replaced: 4002,
     protocol: 4003,
     flood: 4004,
-    slow: 4005
+    slow: 4005,
+    /** The key is good but may never hold this socket; redialling cannot help. */
+    refused: 4006
 });
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -88,7 +90,14 @@ const PANE = /^[\x21-\x7e]{1,200}$/;
  * a link may make: without `pane.list` a viewer could not pick what to watch.
  * Everything else - input, history, settings, files - needs control.
  */
-const VIEW_KINDS = new Set(["pane.list", "pane.inspect", "tab.list", "tab.inspect", "window.list", "window.inspect"]);
+const VIEW_KINDS = new Set([
+    "pane.list",
+    "pane.inspect",
+    "tab.list",
+    "tab.inspect",
+    "window.list",
+    "window.inspect"
+]);
 
 /** The roles a socket may take, by its `?role=`. */
 const ROLES = new Set(["instance", "controller", "viewer"]);
@@ -160,7 +169,8 @@ export function createTerminalRelay(deps) {
         if (entry.local.size > 0 || entry.remote.size > 0) return;
         watches.delete(entry.key);
         const instance = instances.get(entry.instanceId);
-        if (entry.attached && instance && !instance.closed) send(instance, { type: "detach", pane: entry.pane });
+        if (entry.attached && instance && !instance.closed)
+            send(instance, { type: "detach", pane: entry.pane });
         if (entry.holder)
             void deps
                 .app({
@@ -230,12 +240,22 @@ export function createTerminalRelay(deps) {
         conn.closed = true;
         if (!connections.delete(conn)) return;
         for (const key of [...(conn.watching ?? [])]) unwatch(conn, key);
-        if (conn.role === "instance" && conn.identity && instances.get(conn.identity.instanceId) === conn) {
+        if (
+            conn.role === "instance" &&
+            conn.identity &&
+            instances.get(conn.identity.instanceId) === conn
+        ) {
             instances.delete(conn.identity.instanceId);
             for (const entry of [...watches.values()])
-                if (entry.instanceId === conn.identity.instanceId && !entry.holder) endWatch(entry, "offline");
+                if (entry.instanceId === conn.identity.instanceId && !entry.holder)
+                    endWatch(entry, "offline");
             void deps
-                .app({ op: "presence", instanceId: conn.identity.instanceId, node: deps.node, online: false })
+                .app({
+                    op: "presence",
+                    instanceId: conn.identity.instanceId,
+                    node: deps.node,
+                    online: false
+                })
                 .catch(() => null);
         }
         for (const [id, request] of requests) if (request.conn === conn) requests.delete(id);
@@ -325,14 +345,19 @@ export function createTerminalRelay(deps) {
             answer(wait, { type: "response", envelope: frame.envelope ?? null });
             return;
         }
-        if (frame.type === "output" && typeof frame.pane === "string" && typeof frame.data === "string") {
+        if (
+            frame.type === "output" &&
+            typeof frame.pane === "string" &&
+            typeof frame.data === "string"
+        ) {
             const entry = watches.get(watchKey(conn.identity.instanceId, frame.pane));
             // Output nobody asked for is dropped rather than relayed.
             if (!entry || entry.holder) return;
             const at = now();
             entry.tokens = Math.min(
                 TERMINAL_LIMITS.outputBurstBytes,
-                entry.tokens + ((at - entry.refilledAt) / 1000) * TERMINAL_LIMITS.outputBytesPerSecond
+                entry.tokens +
+                    ((at - entry.refilledAt) / 1000) * TERMINAL_LIMITS.outputBytesPerSecond
             );
             entry.refilledAt = at;
             if (entry.tokens < frame.data.length) {
@@ -340,13 +365,24 @@ export function createTerminalRelay(deps) {
                 return;
             }
             entry.tokens -= frame.data.length;
-            const out = { type: "output", instance: entry.instanceId, pane: entry.pane, data: frame.data };
+            const out = {
+                type: "output",
+                instance: entry.instanceId,
+                pane: entry.pane,
+                data: frame.data
+            };
             if (entry.gap) out.gap = true;
             entry.gap = false;
             fanOut(entry, out);
             for (const node of entry.remote)
                 void deps
-                    .app({ op: "stream", node, instanceId: entry.instanceId, pane: entry.pane, frame: out })
+                    .app({
+                        op: "stream",
+                        node,
+                        instanceId: entry.instanceId,
+                        pane: entry.pane,
+                        frame: out
+                    })
                     .catch(() => null);
             return;
         }
@@ -356,7 +392,8 @@ export function createTerminalRelay(deps) {
     /** Where a controller's or viewer's frame for `instanceId` goes, asked each time. */
     async function routeFor(conn, instanceId, need) {
         // A viewer's ticket names the one terminal it may reach.
-        if (conn.role === "viewer" && conn.identity.bound !== instanceId) return { allowed: false, node: null };
+        if (conn.role === "viewer" && conn.identity.bound !== instanceId)
+            return { allowed: false, node: null };
         return deps
             .app({
                 op: "route",
@@ -421,12 +458,19 @@ export function createTerminalRelay(deps) {
             await onWatchFrame(conn, frame);
             return;
         }
-        if (frame.type !== "request" || typeof frame.instance !== "string" || !UUID.test(frame.instance)) {
+        if (
+            frame.type !== "request" ||
+            typeof frame.instance !== "string" ||
+            !UUID.test(frame.instance)
+        ) {
             close(conn, TERMINAL_CLOSE.protocol, "invalid frame");
             return;
         }
         const instanceId = frame.instance;
-        const requestId = typeof frame.envelope?.request_id === "string" ? frame.envelope.request_id.slice(0, 200) : null;
+        const requestId =
+            typeof frame.envelope?.request_id === "string"
+                ? frame.envelope.request_id.slice(0, 200)
+                : null;
         const fail = (code) => {
             const out = { type: "error", instance: instanceId, code };
             if (requestId) out.request_id = requestId;
@@ -454,7 +498,14 @@ export function createTerminalRelay(deps) {
             return;
         }
         const sent = await deps
-            .app({ op: "forward", node: route.node, origin: deps.node, id, instanceId, envelope: frame.envelope ?? null })
+            .app({
+                op: "forward",
+                node: route.node,
+                origin: deps.node,
+                id,
+                instanceId,
+                envelope: frame.envelope ?? null
+            })
             .catch(() => null);
         if (!sent?.ok && requests.delete(id)) fail("offline");
     }
@@ -503,8 +554,14 @@ export function createTerminalRelay(deps) {
             }
             // One at a time, so a terminal's hello lands before what follows it.
             chain = chain
-                .then(() => (role === "instance" ? onInstanceFrame(conn, frame) : onControllerFrame(conn, frame)))
-                .catch((caught) => log(`polaris ws: terminal frame failed - ${caught?.message ?? caught}`));
+                .then(() =>
+                    role === "instance"
+                        ? onInstanceFrame(conn, frame)
+                        : onControllerFrame(conn, frame)
+                )
+                .catch((caught) =>
+                    log(`polaris ws: terminal frame failed - ${caught?.message ?? caught}`)
+                );
         };
 
         if (!ROLES.has(role)) {
@@ -521,6 +578,10 @@ export function createTerminalRelay(deps) {
                     (role === "controller" ||
                         (role === "instance" && typeof identity.instanceId === "string") ||
                         (role === "viewer" && typeof identity.bound === "string"));
+                if (identity?.refused === true) {
+                    close(conn, TERMINAL_CLOSE.refused, "not allowed");
+                    return;
+                }
                 if (!valid) {
                     close(conn, TERMINAL_CLOSE.unauthorized, "unauthorized");
                     return;
@@ -535,7 +596,8 @@ export function createTerminalRelay(deps) {
             message: (raw) => {
                 if (conn.closed) return;
                 if (ready) handle(raw);
-                else if (pending.length < 16 && raw.length <= TERMINAL_LIMITS.frameBytes) pending.push(raw);
+                else if (pending.length < 16 && raw.length <= TERMINAL_LIMITS.frameBytes)
+                    pending.push(raw);
                 else close(conn, TERMINAL_CLOSE.flood, "too many frames");
             },
             close: () => cleanup(conn)
@@ -546,14 +608,19 @@ export function createTerminalRelay(deps) {
     function sweep() {
         const at = now();
         for (const conn of connections) {
-            if (conn.role === "instance" && !conn.greeted && at - conn.openedAt > TERMINAL_LIMITS.helloMs)
+            if (
+                conn.role === "instance" &&
+                !conn.greeted &&
+                at - conn.openedAt > TERMINAL_LIMITS.helloMs
+            )
                 close(conn, TERMINAL_CLOSE.protocol, "no hello");
         }
         for (const [id, request] of requests) {
             if (at - request.at <= TERMINAL_LIMITS.requestMs) continue;
             finish(id, { type: "error", code: "timeout" });
         }
-        for (const [id, wait] of awaiting) if (at - wait.at > TERMINAL_LIMITS.requestMs) awaiting.delete(id);
+        for (const [id, wait] of awaiting)
+            if (at - wait.at > TERMINAL_LIMITS.requestMs) awaiting.delete(id);
     }
 
     /** The web app's loopback calls (`POST /terminal/deliver`, `/terminal/reply`). */
@@ -567,7 +634,12 @@ export function createTerminalRelay(deps) {
             // Not held here after all: the controller is told rather than left waiting.
             if (!ok && typeof body?.id === "string" && typeof body.origin === "string")
                 void deps
-                    .app({ op: "reply", node: body.origin, id: body.id, frame: { type: "error", code: "offline" } })
+                    .app({
+                        op: "reply",
+                        node: body.origin,
+                        id: body.id,
+                        frame: { type: "error", code: "offline" }
+                    })
                     .catch(() => null);
             return { status: 200, body: { held: ok } };
         }
@@ -625,12 +697,18 @@ export function createTerminalRelay(deps) {
                     ? watches.get(watchKey(body.instanceId, body.pane))
                     : null;
             const frame = body?.frame;
-            if (!entry || !entry.holder || !frame) return { status: 200, body: { delivered: false } };
+            if (!entry || !entry.holder || !frame)
+                return { status: 200, body: { delivered: false } };
             if (frame.type === "watch_end") {
                 entry.holder = null;
                 endWatch(entry, String(frame.code ?? "offline").slice(0, 40));
             } else if (frame.type === "output" && typeof frame.data === "string") {
-                const out = { type: "output", instance: entry.instanceId, pane: entry.pane, data: frame.data };
+                const out = {
+                    type: "output",
+                    instance: entry.instanceId,
+                    pane: entry.pane,
+                    data: frame.data
+                };
                 if (frame.gap) out.gap = true;
                 fanOut(entry, out);
             }
@@ -663,7 +741,12 @@ export function createTerminalRelay(deps) {
             .app({
                 op: "standing",
                 instanceIds: held,
-                watches: watching.map(({ userId, keyId, linkId, instanceId }) => ({ userId, keyId, linkId, instanceId }))
+                watches: watching.map(({ userId, keyId, linkId, instanceId }) => ({
+                    userId,
+                    keyId,
+                    linkId,
+                    instanceId
+                }))
             })
             .catch(() => null);
         const ended = Array.isArray(answer?.ended) ? answer.ended : [];
@@ -675,7 +758,10 @@ export function createTerminalRelay(deps) {
         for (const index of withdrawn) {
             const watch = Number.isInteger(index) ? watching[index] : null;
             if (!watch || !watch.conn.watching?.has(watch.key)) continue;
-            const [instanceId, pane] = [watch.instanceId, watch.key.slice(watch.instanceId.length + 1)];
+            const [instanceId, pane] = [
+                watch.instanceId,
+                watch.key.slice(watch.instanceId.length + 1)
+            ];
             unwatch(watch.conn, watch.key);
             send(watch.conn, { type: "watch_end", instance: instanceId, pane, code: "not_found" });
         }

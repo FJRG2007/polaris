@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta
+            http-equiv="Content-Security-Policy"
+            content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'"
+        />
+        <title>Screen sharing - Polaris</title>
+        <link rel="stylesheet" href="styles.css" />
+    </head>
+    <body class="support-bar">
+        <span class="support-dot" aria-hidden="true"></span>
+        <span id="who" class="support-who" role="status"></span>
+        <button id="pause" type="button">Pause</button>
+        <button id="stop" class="danger" type="button">Stop</button>
+        <script src="support-bar.js"></script>
+    </body>
+</html>

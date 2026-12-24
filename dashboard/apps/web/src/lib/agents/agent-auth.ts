@@ -237,7 +237,7 @@ async function runForRepository(
     const row =
         claimed ??
         (await prisma.agentRun.findFirst({
-            where: { ...open, githubRunId: null, execution: { not: "server" } },
+            where: { ...open, githubRunId: null, heldUntil: null, execution: { not: "server" } },
             orderBy: { createdAt: "asc" },
             select
         }));
