@@ -2823,12 +2823,14 @@
         "codeLabel": "El código que muestra el terminal",
         "looking": "Buscando",
         "find": "Buscar",
+        "linkOnly": "Ver con qué cuenta ha iniciado sesión",
+        "notIncluded": "Opcional, no incluido",
+        "notIncludedHint": "Tu cuenta no tiene acceso a esto. El terminal inicia sesión sin ello; si un administrador lo permite más adelante, vuelve a iniciar sesión.",
         "errors": {
             "tooMany": "Demasiados códigos probados. Espera unos minutos.",
             "notACode": "Ese no es un código de Polaris Terminal.",
             "nothingWaiting": "No hay nada esperando con ese código. Vuelve a iniciar sesión desde el terminal para obtener uno nuevo.",
-            "cannotAnswer": "No se puede responder a esa solicitud.",
-            "noScopes": "Tu cuenta no puede usar Polar, que es lo único que pide Polaris Terminal. Pide acceso a un administrador."
+            "cannotAnswer": "No se puede responder a esa solicitud."
         }
     },
     "plugins": {

@@ -101,7 +101,8 @@ export async function POST(request: Request): Promise<Response> {
         return Response.json({ error: "forbidden" }, { status: 403 });
     const raw = await request.text();
     // i18n-ignore read by a machine, not shown to a person
-    if (raw.length > TERMINAL_BODY_BYTES) return Response.json({ error: "too large" }, { status: 413 });
+    if (raw.length > TERMINAL_BODY_BYTES)
+        return Response.json({ error: "too large" }, { status: 413 });
     let json: unknown;
     try {
         json = JSON.parse(raw);
@@ -122,7 +123,8 @@ export async function POST(request: Request): Promise<Response> {
                 ip: originIp(origin),
                 userAgent: originUserAgent(origin)
             });
-            if (identity?.instanceId) listenForTerminalCalls();
+            if (identity && "instanceId" in identity && identity.instanceId)
+                listenForTerminalCalls();
             return Response.json(identity);
         }
         case "presence":
@@ -145,18 +147,31 @@ export async function POST(request: Request): Promise<Response> {
             return Response.json({
                 ok: await sendRemoteCall(body.node, {
                     path: "/terminal/deliver",
-                    body: { instanceId: body.instanceId, id: body.id, origin: body.origin, envelope: body.envelope }
+                    body: {
+                        instanceId: body.instanceId,
+                        id: body.id,
+                        origin: body.origin,
+                        envelope: body.envelope
+                    }
                 })
             });
         case "reply":
             return Response.json({
-                ok: await sendRemoteCall(body.node, { path: "/terminal/reply", body: { id: body.id, frame: body.frame } })
+                ok: await sendRemoteCall(body.node, {
+                    path: "/terminal/reply",
+                    body: { id: body.id, frame: body.frame }
+                })
             });
         case "watch":
             return Response.json({
                 ok: await sendRemoteCall(body.node, {
                     path: "/terminal/watch",
-                    body: { instanceId: body.instanceId, pane: body.pane, origin: body.origin, on: body.on }
+                    body: {
+                        instanceId: body.instanceId,
+                        pane: body.pane,
+                        origin: body.origin,
+                        on: body.on
+                    }
                 })
             });
         case "stream":

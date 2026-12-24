@@ -80,6 +80,9 @@ export interface PendingCliSignIn {
     readonly os: string;
     readonly kind: SignInKind;
     readonly scopes: readonly SignInScope[];
+    /** Asked for and not held by the approving account, so left off the key.
+     *  Only a terminal's request is approved with any missing. */
+    readonly withheld?: readonly SignInScope[];
     readonly requestIp: string | null;
     readonly host: string | null;
     readonly requestedAt: string;
@@ -269,7 +272,8 @@ export async function answerCliSignIn(input: {
  * The scopes are narrowed here, to what the account holds now: the request was
  * the CLI's to word, the approval was for this account, and a key never carries
  * more than its owner. Nothing left after that is a refusal rather than a key
- * that can do nothing.
+ * that can do nothing, except for a TV or a terminal, whose key still says which
+ * account it is linked to.
  */
 export async function claimCliSignIn(
     deviceCode: string,
@@ -320,8 +324,9 @@ export async function claimCliSignIn(
     const companion =
         kind === "streamdeck" && /^polaris-companion\//.test(row.requestUserAgent ?? "");
     const scopes = storedScopes(row.scopes, kind).filter((scope) => held.has(scope));
-    // A TV's key carries no scope at all: it reaches /api/tv and nothing else.
-    if (scopes.length === 0 && kind !== "tv") return { status: "denied" };
+    // A TV's key carries no scope at all: it reaches /api/tv and nothing else. A
+    // terminal's may carry none too: it is then only linked to the account.
+    if (scopes.length === 0 && kind !== "tv" && kind !== "terminal") return { status: "denied" };
 
     // The schema supplies every default a key needs; the scopes are then put
     // back to exactly the ones the approval screen listed. The schema would
@@ -335,7 +340,7 @@ export async function claimCliSignIn(
             description: companion ? COMPANION_KEY_DESCRIPTION : label.description,
             environment: kind === "cli" ? "development" : "production",
             // Only to pass the form's own rule; the line after this puts back the real list.
-            scopes: kind === "tv" ? ["deploy.read"] : scopes,
+            scopes: scopes.length === 0 ? ["deploy.read"] : scopes,
             expiresInDays: label.days
         }),
         scopes
