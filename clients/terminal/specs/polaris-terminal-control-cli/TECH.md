@@ -1,5 +1,5 @@
 # Context
-`PRODUCT.md` defines a local Polaris Terminal control CLI (`ptermctrl`) with an allowlisted catalog of exactly 84 actions, deterministic addressing across multiple running Polaris Terminal app processes, and a simple enabled/disabled Scripting setting. `SECURITY.md` is the normative security architecture. If this technical plan and `SECURITY.md` disagree, update the plan before implementing.
+`PRODUCT.md` defines a local Polaris Terminal control CLI (`ptermctrl`) with an allowlisted catalog of exactly 85 actions, deterministic addressing across multiple running Polaris Terminal app processes, and a simple enabled/disabled Scripting setting. `SECURITY.md` is the normative security architecture. If this technical plan and `SECURITY.md` disagree, update the plan before implementing.
 The design is external-only: all callers are same-user processes. There is no inside-Polaris Terminal/outside-Polaris Terminal distinction, no verified-terminal invocation context, and no authenticated-user identity layer. Security relies on owner-only filesystem discovery, same-user Unix credential broker with kernel peer credentials, short-lived instance-bound exact-action credentials, loopback HTTP transport, and app-side enforcement.
 ## Existing building blocks
 - `crates/http_server/src/lib.rs` runs a native-only loopback Axum server on fixed port `9277`.
