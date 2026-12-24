@@ -862,7 +862,7 @@
     "router.equipment.add": "Añadió equipo de red",
     "router.equipment.ap.*": "Acción de punto de acceso: {what}",
     "router.equipment.ap.adopt": "Adoptó un punto de acceso",
-    "router.equipment.client.block": "Bloqueó un dispositivo de la red",
+    "router.equipment.client.block": "Baneó un dispositivo de la red",
     "router.equipment.client.fixed": "Cambió la dirección fija de un dispositivo",
     "router.equipment.client.limit": "Cambió el límite de velocidad de un dispositivo",
     "router.equipment.client.restrict": "Cambió a qué puede acceder un dispositivo",
@@ -876,7 +876,7 @@
     "router.equipment.access.grant-remove": "Quitó el acceso temporal de un dispositivo",
     "router.equipment.policy.delete": "Eliminó una política de dispositivos",
     "router.equipment.client.rename": "Renombró un dispositivo de la red",
-    "router.equipment.client.unblock": "Desbloqueó un dispositivo de la red",
+    "router.equipment.client.unblock": "Quitó el baneo de un dispositivo",
     "router.equipment.wifi.reveal": "Mostró una contraseña de Wi-Fi",
     "router.equipment.wifi.share.create": "Creó un enlace público a una red Wi-Fi",
     "router.equipment.wifi.share.revoke": "Revocó un enlace público a una red Wi-Fi",
@@ -1062,5 +1062,8 @@
     "waf.jails.ignore": "Cambió las direcciones que ignora el cortafuegos",
     "waf.jails.set": "Cambió las reglas de veto del cortafuegos",
     "analytics.visitor.merge": "Unió visitantes de la analítica en uno",
-    "analytics.visitor.unmerge": "Deshizo una unión de visitantes de la analítica"
+    "analytics.visitor.unmerge": "Deshizo una unión de visitantes de la analítica",
+    "router.equipment.client.kick": "Expulsó un dispositivo de la red",
+    "router.equipment.client.timeout": "Aisló un dispositivo de la red",
+    "router.equipment.client.timeoutEnd": "Terminó un aislamiento"
 }
