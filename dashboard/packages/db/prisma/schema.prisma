@@ -7507,6 +7507,24 @@ model PublicIpChange {
 
     @@index([at])
 }
+// What the Starlink dish itself says happened: an outage it recorded (cause,
+// start, length) or a reboot Polaris saw as its uptime starting over. Read back
+// to say which of them a public-address change belongs to. `dishKey` is the
+// dish's own start stamp, so listing the same outage on every pass updates one
+// row instead of adding another. Bounded by the same retention as the address history.
+model StarlinkEvent {
+    id         String   @id @default(uuid(7)) @db.Uuid
+    // outage | reboot
+    kind       String
+    // The dish's name for why: noSats, obstructed, booting... null for a reboot.
+    cause      String?
+    startedAt  DateTime
+    durationMs Int      @default(0)
+    didSwitch  Boolean  @default(false)
+    dishKey    String   @unique
+
+    @@index([startedAt])
+}
 // ---------------------------------------------------------------------------
 // Organizations and teams
 // ---------------------------------------------------------------------------
@@ -10632,6 +10650,12 @@ model AgentRun {
     // on the run rather than in the log so the screen can show the pipeline
     // without reading a container's output.
     gateSteps   String?
+    // What a server run reported for its pull request's status comment: its
+    // checklist and its review's findings, as stringified JSON.
+    report      String?
+    // The request this run answers, for one that may arrive twice (a webhook
+    // delivery), so only one run is opened for it.
+    dispatchKey String?  @unique
     createdAt   DateTime @default(now())
     updatedAt   DateTime @updatedAt
 
@@ -24117,9 +24141,19 @@ model RouterPortalVoucher {
     networkId      String
     code           String    @unique
     label          String    @default("")
+    // Who the code was handed to, as staff wrote it down. Deleted with the code.
+    assignedName    String?
+    assignedContact String?
+    // What the router last counted for the code, kept after its user is gone.
+    usedSeconds    Int?
+    usedBytes      BigInt?
+    // When a time or data limit was first seen reached.
+    spentAt        DateTime?
     // Online time and data the code allows; null is no limit.
     limitMinutes   Int?
     limitMegabytes Int?
+    // Devices that may be online with the code at once.
+    devices        Int       @default(1)
     // A code made for a future time cannot be entered before this; null can be entered at once.
     startsAt       DateTime?
     expiresAt      DateTime

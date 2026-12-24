@@ -69,7 +69,7 @@ const WORDS = {
         termsMissing: "Accept the terms to continue.",
         router: "We could not connect you right now. Try again in a moment.",
         limited: "Too many tries. Wait a few minutes and try again.",
-        refused: "This access could not be used. It may have reached its time or data limit.",
+        refused: "This access could not be used. It may have reached its time, data or device limit.",
         privacy: "Your details are kept for {days} days and then deleted."
     },
     "es-ES": {
@@ -109,7 +109,7 @@ const WORDS = {
         termsMissing: "Acepta las condiciones para continuar.",
         router: "No hemos podido conectarte ahora. Prueba de nuevo en un momento.",
         limited: "Demasiados intentos. Espera unos minutos e inténtalo de nuevo.",
-        refused: "Este acceso no se pudo usar. Puede que haya llegado a su límite de tiempo o datos.",
+        refused: "Este acceso no se pudo usar. Puede que haya llegado a su límite de tiempo, datos o equipos.",
         privacy: "Tus datos se guardan {days} días y después se borran."
     }
 } as const;

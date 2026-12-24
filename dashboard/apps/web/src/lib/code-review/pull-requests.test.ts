@@ -8,7 +8,7 @@ vi.mock("@polaris/db", () => ({
     prisma: {
         agentRepo: { findMany: repos },
         $executeRaw: execute,
-        agentRun: { findMany: runs }
+        $queryRaw: runs
     }
 }));
 vi.mock("@/lib/polar/shelf", () => ({ polarScope: () => ({}) }));
@@ -56,7 +56,7 @@ describe("listReviewPulls", () => {
             vi.fn(async () => json([pull(1), pull(2, "stranger/api")]))
         );
 
-        const page = await lib.listReviewPulls("owner", null, { repoId: null, cursor: null });
+        const page = await lib.listReviewPulls("owner", null, lib.pullsQuerySchema.parse({ repoId: null, cursor: null }));
 
         expect(page.next).toBeNull();
         expect(page.rows[0]).toMatchObject({
@@ -82,10 +82,52 @@ describe("listReviewPulls", () => {
             )
         );
 
-        const page = await lib.listReviewPulls("owner", null, { repoId: null, cursor: null });
+        const page = await lib.listReviewPulls("owner", null, lib.pullsQuerySchema.parse({ repoId: null, cursor: null }));
 
         expect(page.unreachable).toEqual(["acme/api"]);
         expect(page.next).toBe("acme/web#2");
+    });
+});
+
+describe("open findings", () => {
+    it("counts the app's unresolved threads and narrows the page to them", async () => {
+        repos.mockResolvedValue([{ id: "r1", repoFullName: "acme/api", skippedPrs: [] }]);
+        const reviewed = [1, 2].map((prNumber) => ({ repoId: "r1", prNumber, headSha: "abc" }));
+        runs.mockResolvedValueOnce([]).mockResolvedValueOnce(reviewed);
+        const thread = (login: string, isResolved: boolean) => ({
+            isResolved,
+            comments: { nodes: [{ author: { login } }] }
+        });
+        const counted = (nodes: unknown[]) => ({
+            reviewThreads: { nodes, pageInfo: { hasPreviousPage: false } }
+        });
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(async (url: string) =>
+                url.endsWith("/graphql")
+                    ? json({
+                          data: {
+                              repository: {
+                                  p1: counted([
+                                      thread("polaris-bot", false),
+                                      thread("polaris-bot", true),
+                                      thread("octocat", false)
+                                  ]),
+                                  p2: counted([])
+                              }
+                          }
+                      })
+                    : json([pull(1), pull(2)])
+            )
+        );
+
+        const page = await lib.listReviewPulls(
+            "owner",
+            null,
+            lib.pullsQuerySchema.parse({ repoId: null, cursor: null, findings: true })
+        );
+
+        expect(page.rows.map((row) => [row.number, row.openFindings])).toEqual([[1, 1]]);
     });
 });
 
@@ -115,7 +157,18 @@ describe("resolveReviewThreads", () => {
             return json(
                 query.startsWith("mutation")
                     ? resolve(Object.values(variables), requests++)
-                    : { data: { repository: { pullRequest: { reviewThreads: { nodes } } } } }
+                    : {
+                          data: {
+                              repository: {
+                                  pullRequest: {
+                                      reviewThreads: {
+                                          nodes,
+                                          pageInfo: { hasNextPage: false, endCursor: null }
+                                      }
+                                  }
+                              }
+                          }
+                      }
             );
         });
         vi.stubGlobal("fetch", call);
