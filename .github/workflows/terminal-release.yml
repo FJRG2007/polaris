@@ -14,7 +14,7 @@ name: terminal release
 # with the `publish` job as the check that it happened. Each platform used to publish the release itself as it
 # finished, so the release was public - the newest on the Downloads page, the
 # newest the in-app updater saw - half an hour before the Windows installer
-# existed (docs/bugs/BUG-0135). A platform that fails leaves the release a
+# existed (docs/bugs/terminal-and-remote-desktops/BUG-0135). A platform that fails leaves the release a
 # draft, nobody is offered it, and the run is red; `publish_partial` on a
 # manual run is the only way to publish it without that platform.
 on:
@@ -76,7 +76,7 @@ jobs:
 
       # The notes name only what changed the terminal since its last release:
       # GitHub's generated notes start from the newest tag of any product and
-      # listed every pull request in the repository (docs/bugs/BUG-0287).
+      # listed every pull request in the repository (docs/bugs/ci-and-releases/BUG-0287).
       - name: Write the release notes
         env:
           TAG: ${{ steps.tag.outputs.value }}

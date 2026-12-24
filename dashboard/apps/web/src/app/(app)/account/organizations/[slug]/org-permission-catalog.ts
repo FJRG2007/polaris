@@ -69,6 +69,9 @@ export interface OrgPermissionItem {
     readonly label: string;
 }
 
+/** Which group an app's permission is listed in: its app, or its area when it names none. */
+const appGroup = (permission: AppOrgPermissionView): string => permission.app ?? permission.area;
+
 /**
  * The catalog as sections: the organization's own group first, then one per app
  * in core's order, then each installed app's own under its name. A group with
@@ -100,11 +103,13 @@ export function useOrgPermissionSections(
                             }))
                     };
                 }),
-                ...[...new Set(fromApps.map((permission) => permission.area))].map((area) => {
-                    const entries = fromApps.filter((permission) => permission.area === area);
+                // One group per app, whatever areas its permissions name: two
+                // groups under one logo read as the same app listed twice.
+                ...[...new Set(fromApps.map(appGroup))].map((group) => {
+                    const entries = fromApps.filter((permission) => appGroup(permission) === group);
                     return {
-                        id: `app:${area}`,
-                        label: area,
+                        id: `app:${group}`,
+                        label: entries[0]!.area,
                         app: entries[0]?.app ?? null,
                         items: entries
                             .filter((permission) => listed.has(permission.key))

@@ -19,8 +19,8 @@ android {
         applicationId providers.gradleProperty('launcherApplicationId').getOrElse('app.polaris.tv')
         minSdk 26
         targetSdk 34
-        versionCode 21
-        versionName '3.12'
+        versionCode 22
+        versionName '3.13'
         manifestPlaceholders = [homeCategory: homeCategory ? 'android.intent.category.HOME' : 'app.polaris.tv.category.HOME_KEY']
         buildConfigField 'boolean', 'HOME_CATEGORY', String.valueOf(homeCategory)
     }
@@ -54,6 +54,12 @@ android {
         }
     }
 
+    testOptions {
+        unitTests {
+            includeAndroidResources = true
+        }
+    }
+
     buildFeatures {
         buildConfig true
     }
@@ -72,4 +78,5 @@ dependencies {
     // Test only (never in the APK): plain JVM tests for the module card validators, src/test.
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.json:json:20240303'
+    testImplementation 'org.robolectric:robolectric:4.13'
 }

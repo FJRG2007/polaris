@@ -79,3 +79,20 @@ describe("which accounts are due", () => {
         expect(plan.due).toEqual([]);
     });
 });
+
+describe("an account its maker said to wait for", () => {
+    const account = [{ id: "midea", connection: "midea-lan", lastSyncedAt: ago(60 * 60_000) }];
+    const failures = new Map([["midea", { count: 9, at: NOW }]]);
+    const holds = new Map([["midea", NOW + 330_000]]);
+
+    it("is read when the wait ends, not sooner and not on the backoff's clock", () => {
+        const waiting = dueAccounts(account, failures, NOW + 300_000, { holds });
+        expect(waiting).toEqual({ due: [], nextInMs: 30_000 });
+        expect(dueAccounts(account, failures, NOW + 330_000, { holds }).due).toEqual(["midea"]);
+    });
+
+    it("is paced as any other once read after the wait", () => {
+        const read = [{ ...account[0]!, lastSyncedAt: new Date(NOW + 331_000).toISOString() }];
+        expect(dueAccounts(read, new Map(), NOW + 332_000, { holds }).due).toEqual([]);
+    });
+});

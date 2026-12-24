@@ -19,6 +19,18 @@ let throttledBucket: string | null = null;
 let appActions: AppDeckAction[] = [];
 let presence = "auto";
 const presenceWrites: string[] = [];
+/** The one device places_devices answers with, and the sentence its control
+ *  tool refuses with when there is one. */
+const DEFAULT_DEVICE: Record<string, unknown> = {
+    id: "d1",
+    name: "Lamp",
+    state: "on",
+    online: true,
+    operable: true,
+    actions: []
+};
+let deviceNow: Record<string, unknown> = DEFAULT_DEVICE;
+let controlRefusal: string | null = null;
 
 vi.mock("@polaris/db", () => ({
     prisma: { notification: { count: async () => 3 } }
@@ -105,19 +117,24 @@ vi.mock("@/lib/mcp/catalog", () => {
             tool("deploy_restart", "deploy.manage", z.object({ service: z.string() })),
             tool("places_camera_snapshot", "places.cameras", z.object({}), { image: "x" }),
             tool("databases_query", "databases.read", z.object({}), { rows: [] }),
-            tool("places_device_control", "places.control", z.object({}).passthrough()),
-            tool("places_devices", "places.read", z.object({}).passthrough(), {
-                devices: [
-                    {
-                        id: "d1",
-                        name: "Lamp",
-                        state: "on",
-                        online: true,
-                        operable: true,
-                        actions: []
+            {
+                ...tool("places_device_control", "places.control", z.object({}).passthrough()),
+                run: async (args: unknown, caller: { scopes: readonly string[] }) => {
+                    calls.push({ name: "places_device_control", input: args, scopes: caller.scopes });
+                    if (controlRefusal) {
+                        const { McpRefusal } = await import("@/lib/mcp/protocol");
+                        throw new McpRefusal(controlRefusal);
                     }
-                ]
-            })
+                    return { text: "", structured: null };
+                }
+            },
+            {
+                ...tool("places_devices", "places.read", z.object({}).passthrough(), {}),
+                run: async (args: unknown, caller: { scopes: readonly string[] }) => {
+                    calls.push({ name: "places_devices", input: args, scopes: caller.scopes });
+                    return { text: "", structured: { devices: [deviceNow] } };
+                }
+            }
         ]
     };
 });
@@ -171,6 +188,8 @@ beforeEach(() => {
     presenceWrites.length = 0;
     presence = "auto";
     appActions = [];
+    deviceNow = DEFAULT_DEVICE;
+    controlRefusal = null;
 });
 
 describe("deckCatalogue", () => {
@@ -678,5 +697,48 @@ describe("a deck connected without a permission its owner holds", () => {
             { key: "a", state: { tone: "bad", detail: "deck.status.reconnect" } },
             { key: "b", state: { tone: "idle" } }
         ]);
+    });
+});
+
+describe("a key pressed on a device that left its connections", () => {
+    const DEVICE = "22222222-2222-4222-8222-222222222222";
+    const SENTENCE = "Kitchen has not been seen on any of this house's connections for days";
+
+    beforeEach(async () => {
+        const { placesDeckActions } = await import("@polaris-app/places/src/lib/deck-actions");
+        appActions = placesDeckActions().filter((action) => action.id === "places.device-toggle");
+        deviceNow = {
+            id: DEVICE,
+            name: "Kitchen",
+            state: "off",
+            online: true,
+            gone: "away",
+            operable: false,
+            actions: []
+        };
+        controlRefusal = SENTENCE;
+    });
+
+    it("answers the refusal with its sentence, which is what a 422 carries", async () => {
+        const result = await service.runDeckAction(
+            caller(["home.read", "home.control"]),
+            { action: "places.device-toggle", options: { deviceId: DEVICE } },
+            words
+        );
+        expect(result).toEqual({ ok: false, message: SENTENCE });
+    });
+
+    it("draws the key as not here, in the reader's language, instead of going quiet", async () => {
+        for (const [locale, detail] of [
+            ["en-US", "Not here"],
+            ["es-ES", "No está"]
+        ] as const) {
+            const { readings } = await service.readDeckStates(
+                { ...caller(["home.read", "home.control"]), locale },
+                [{ key: "k", action: "places.device-toggle", options: { deviceId: DEVICE } }],
+                words
+            );
+            expect(readings[0]!.state).toEqual({ tone: "bad", detail });
+        }
     });
 });

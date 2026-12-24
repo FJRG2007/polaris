@@ -11,6 +11,7 @@
 
 import { prisma } from "@polaris/db";
 import { currentReceiptKey } from "./keys";
+import { displayReceipt } from "./format";
 import { appBaseUrl } from "@/lib/domain-service";
 import type { EmailMessage } from "@/lib/mail/types";
 import { wordsFor } from "@/lib/notifications/notice-words";
@@ -88,7 +89,7 @@ export async function receiptLine(
     channel: ReceiptChannel,
     token: string
 ): Promise<string> {
-    const shown = channel === "sms" ? groupedReceipt(token) : token;
+    const shown = channel === "sms" ? groupedReceipt(token) : displayReceipt(token);
     try {
         return (await wordsFor(accountId, "notices"))("receipt.line", { token: shown });
     } catch {
@@ -160,8 +161,9 @@ export async function stampEmail(
         });
         if (!token) return message;
         const [t, base] = await Promise.all([wordsFor(accountId, "notices"), appBaseUrl()]);
-        const url = `${base.replace(/\/+$/, "")}/account/security#receipt=${token}`;
-        const line = t("receipt.mailLine", { token });
+        const shown = displayReceipt(token);
+        const url = `${base.replace(/\/+$/, "")}/account/security#receipt=${shown}`;
+        const line = t("receipt.mailLine", { token: shown });
         const check = t("receipt.mailCheck", { url });
         const link = `<a href="${escapeHtml(url)}" style="color:#6b7280">${escapeHtml(t("receipt.mailCheckLink"))}</a>`;
         const footer = `<p style="margin-top:24px;font-size:12px;color:#6b7280">${escapeHtml(line)}<br>${link}</p>`;
@@ -174,7 +176,7 @@ export async function stampEmail(
             ...message,
             text: `${message.text}\n\n--\n${line}\n${check}`,
             ...(html ? { html } : {}),
-            headers: { ...message.headers, [RECEIPT_HEADER]: token }
+            headers: { ...message.headers, [RECEIPT_HEADER]: shown }
         };
     } catch (error) {
         console.error(

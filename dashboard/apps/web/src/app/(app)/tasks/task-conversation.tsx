@@ -20,8 +20,12 @@
  * a conversation, so nothing here announces that somebody is typing, and it does
  * not have chat's files either: a task's attachments live in its own panel, and
  * two places to put a file on one task is one too many.
+ *
+ * A file dropped anywhere over this stream, not only over the composer, stages
+ * it into the comment being written.
  */
 
+import { FileDropOverlay, FileDropSinkProvider, useFileDropArea } from "@/components/file-drop";
 import * as actions from "./actions";
 import * as core from "@polaris/core";
 import { formatBytes } from "@polaris/core";
@@ -155,6 +159,9 @@ export function ActivityStream({
 }) {
     const t = useTranslations("tasksDetail");
     const tc = useTranslations("common");
+    const tChat = useTranslations("chat");
+    // Files dropped anywhere over the conversation go to its box.
+    const fileDrop = useFileDropArea();
     const [busy, setBusy] = useState(false);
     const [filter, setFilter] = useState<ConversationFilter>("all");
     const [replyTo, setReplyTo] = useState<string | null>(null);
@@ -385,70 +392,73 @@ export function ActivityStream({
         // beside the task and holds its own bottom. Below that it is the last thing
         // on a single scrolling page, and a nested scroller there collapsed the
         // whole thread to the height of one line.
-        <div className="flex flex-col md:min-h-0 md:flex-1">
-            <header className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
-                <h2 className="text-sm font-semibold">{t("conversation.title")}</h2>
-                <SegmentedControl
-                    aria-label={t("conversation.show")}
-                    size="sm"
-                    value={filter}
-                    onValueChange={setFilter}
-                    options={[
-                        { value: "all", label: t("conversation.everything") },
-                        { value: "comments", label: t("conversation.comments") }
-                    ]}
-                />
-            </header>
+        <FileDropSinkProvider value={fileDrop.register}>
+            <div {...fileDrop.dropProps} className="relative flex flex-col md:min-h-0 md:flex-1">
+                <header className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
+                    <h2 className="text-sm font-semibold">{t("conversation.title")}</h2>
+                    <SegmentedControl
+                        aria-label={t("conversation.show")}
+                        size="sm"
+                        value={filter}
+                        onValueChange={setFilter}
+                        options={[
+                            { value: "all", label: t("conversation.everything") },
+                            { value: "comments", label: t("conversation.comments") }
+                        ]}
+                    />
+                </header>
 
-            <div
-                ref={follow.ref}
-                onScroll={follow.onScroll}
-                className="flex flex-col gap-4 p-4 md:min-h-0 md:flex-1 md:overflow-y-auto overscroll-contain"
-            >
-                {stream.length === 0 && (
-                    <p className="text-xs text-muted-foreground">{t("conversation.empty")}</p>
-                )}
-                {stream.map((item) =>
-                    item.kind === "comment" ? (
-                        <div key={item.comment.id} className="flex flex-col gap-3">
-                            {bubble(item.comment, false)}
-                            {repliesOf(item.comment.id).map((reply) => bubble(reply, true))}
-                        </div>
-                    ) : (
-                        <div
-                            key={item.line.id}
-                            className="flex items-start gap-2 text-xs text-muted-foreground"
-                        >
-                            <span
-                                aria-hidden
-                                className="mt-1.5 size-1.5 shrink-0 rounded-full bg-border"
-                            />
-                            <span className="flex-1">{describeActivity(t, item.line)}</span>
-                            <RelativeTime iso={item.line.createdAt} />
-                        </div>
-                    )
-                )}
-            </div>
+                <div
+                    ref={follow.ref}
+                    onScroll={follow.onScroll}
+                    className="flex flex-col gap-4 p-4 md:min-h-0 md:flex-1 md:overflow-y-auto overscroll-contain"
+                >
+                    {stream.length === 0 && (
+                        <p className="text-xs text-muted-foreground">{t("conversation.empty")}</p>
+                    )}
+                    {stream.map((item) =>
+                        item.kind === "comment" ? (
+                            <div key={item.comment.id} className="flex flex-col gap-3">
+                                {bubble(item.comment, false)}
+                                {repliesOf(item.comment.id).map((reply) => bubble(reply, true))}
+                            </div>
+                        ) : (
+                            <div
+                                key={item.line.id}
+                                className="flex items-start gap-2 text-xs text-muted-foreground"
+                            >
+                                <span
+                                    aria-hidden
+                                    className="mt-1.5 size-1.5 shrink-0 rounded-full bg-border"
+                                />
+                                <span className="flex-1">{describeActivity(t, item.line)}</span>
+                                <RelativeTime iso={item.line.createdAt} />
+                            </div>
+                        )
+                    )}
+                </div>
 
-            {/* The box draws the rule above itself; a bordered wrapper here
+                {/* The box draws the rule above itself; a bordered wrapper here
                 drew a second one right on top of it. */}
-            <div>
-                {/* Files, pictures, voice notes and screen clips, which is the
+                <div>
+                    {/* Files, pictures, voice notes and screen clips, which is the
                     same composer the chat uses and therefore the same set of
                     affordances - a task thread is a conversation, and the one
                     thing it could not do was hand somebody the screenshot they
                     were describing. */}
-                <Composer
-                    channelId={null}
-                    polarMentions
-                    rules={COMMENT_RULES}
-                    fixedLimits
-                    disabled={busy}
-                    placeholder={t("conversation.commentPlaceholder")}
-                    onSend={(body, files) => post(body, null, files)}
-                />
+                    <Composer
+                        channelId={null}
+                        polarMentions
+                        rules={COMMENT_RULES}
+                        fixedLimits
+                        disabled={busy}
+                        placeholder={t("conversation.commentPlaceholder")}
+                        onSend={(body, files) => post(body, null, files)}
+                    />
+                </div>
+                <FileDropOverlay over={fileDrop.over} label={tChat("composer.dropToAttach")} />
             </div>
-        </div>
+        </FileDropSinkProvider>
     );
 }
 

@@ -1,6 +1,6 @@
-/** Every screen of the Router app, an administrator's alone. Its two halves -
- *  a Linux machine as the router, and network equipment - are the app's rail
- *  (`APP_SECTIONS.router`). */
+/** Every screen of the Router app, an administrator's alone: the overview, network
+ *  equipment, Wi-Fi, clients, sites and a Linux machine as the router are the app's
+ *  rail (`APP_SECTIONS.router`). */
 
 import type { ReactNode } from "react";
 import { PageHeader } from "@polaris/ui";

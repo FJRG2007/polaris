@@ -138,6 +138,19 @@
     "errors": {
         "unreachable": "Servidor inaccesible"
     },
+    "wifiShare": {
+        "name": "Nombre de red",
+        "password": "Contraseña",
+        "qrLabel": "Código QR para unirse a {name}",
+        "qrHint": "Apunta la cámara del móvil al código para unirte.",
+        "public": {
+            "title": "Red Wi-Fi",
+            "gone": "Este enlace ha caducado o se ha revocado.",
+            "busy": "Demasiados intentos. Inténtalo de nuevo en un minuto.",
+            "oneTime": "Este enlace funciona una vez. Muestra la red solo cuando estés listo para unirte.",
+            "show": "Mostrar red"
+        }
+    },
     "publicShell": {
         "open": "Abrir Polaris",
         "signIn": "Entrar",
@@ -155,6 +168,8 @@
         "close": "Cerrar",
         "showPassword": "Mostrar clave",
         "hidePassword": "Ocultar clave",
+        "generatePassword": "Generar clave",
+        "passwordGenerated": "Clave generada y visible",
         "noData": "Sin datos",
         "noDataInRange": "Sin datos en este intervalo",
         "seriesAverage": "media",
@@ -1585,8 +1600,7 @@
         "expires": "Caduca",
         "lastUsed": "Último uso",
         "never": "Nunca",
-        "moveUp": "Subir",
-        "moveDown": "Bajar",
+        "reorder": "Reordenar {name} con las flechas",
         "editNamed": "Editar {name}",
         "more": "Más",
         "moreNamed": "Más para {name}",
@@ -1664,6 +1678,7 @@
         "signoutBody": "Ejecuta el cierre de sesión de {tool} en la máquina de tus sesiones. Dejan de tener sesión hasta que vuelvas a entrar.",
         "signoutOffer": "Eliminada. {tool} puede seguir con sesión en la máquina de tus sesiones.",
         "signoutKeep": "Dejarla",
+        "signInAgain": "Volver a entrar",
         "homeSignin": "Entrar",
         "machineLoginName": "Sesión de {tool}",
         "statusOut": "Sin sesión",
@@ -1925,6 +1940,10 @@
             "accountProfile": {
                 "title": "Confirma que eres tú",
                 "description": "Esto rebaja la protección de tu cuenta, así que pide una prueba reciente. Vale hasta dos minutos."
+            },
+            "routerWifi": {
+                "title": "Confirma que eres tú",
+                "description": "Esto muestra o comparte una contraseña de Wi-Fi, así que necesita una prueba reciente. Vale hasta dos minutos."
             }
         },
         "usePasskey": "Usar llave",
@@ -2279,7 +2298,12 @@
         "typeName": "Escribe el nombre de un repositorio o pega su URL.",
         "yours": "Tus repositorios",
         "repositories": "Repositorios",
-        "public": "Públicos en GitHub"
+        "public": "Públicos en GitHub",
+        "allAccounts": "Todas tus cuentas",
+        "account": "Cuenta",
+        "searchAccounts": "Buscar cuentas",
+        "noAccount": "Ninguna cuenta coincide.",
+        "recent": "Recientes"
     },
     "metrics": {
         "labels": {
@@ -2465,6 +2489,16 @@
         "body": "La dirección de este servidor en tu red cambió desde {from}. Los enlaces a la dirección anterior ya no funcionan; usa uno de estos.",
         "copy": "Copiar",
         "dismiss": "Descartar"
+    },
+    "diskHealth": {
+        "copy": "Copiar ahora",
+        "copying": "Copiando",
+        "copied": "Polaris está copiando sus propios datos fuera de esta máquina.",
+        "copiedLocal": "Polaris está copiando sus propios datos, pero solo a este mismo disco. Añade un NAS en Copias para guardar una copia fuera de él.",
+        "copyFailed": "Polaris no pudo iniciar la copia. Abre Copias para ver el motivo.",
+        "backups": "Abrir Copias",
+        "details": "Detalles",
+        "dismiss": "Ocultar"
     },
     "diskAlert": {
         "low": "{name} se está quedando sin disco: {free} libres ({percent}% usado)",
@@ -2694,7 +2728,8 @@
         "placeholder": "Elige un servidor",
         "placeholderMany": "Elige servidores",
         "search": "Busca por nombre o dirección",
-        "empty": "Sin servidores así"
+        "empty": "Sin servidores así",
+        "add": "Añadir servidor"
     },
     "servicePicker": {
         "placeholder": "Elige un servicio",
@@ -2778,6 +2813,11 @@
         "selected": "{count} seleccionados",
         "delete": "Eliminar {count}",
         "clear": "Quitar la selección"
+    },
+    "timeZoneSelect": {
+        "label": "Zona horaria",
+        "search": "Busca por ciudad, país o desfase",
+        "empty": "Ninguna zona horaria coincide."
     },
     "phoneInput": {
         "country": "País o región",
@@ -2878,6 +2918,7 @@
         "title": "Elige qué mostrar",
         "open": "Cambiar lo que se muestra: {current}"
     },
+    "recentPlayed": "{time} de juego",
     "recentServers": {
         "seeAll": "Ver servidores",
         "hide": "Ocultarlos",
@@ -3128,5 +3169,29 @@
             "chromeos": "ChromeOS",
             "linux": "Linux"
         }
+    },
+    "player": {
+        "adjust": "Ajustes de imagen",
+        "brightness": "Brillo",
+        "contrast": "Contraste",
+        "gain": "Exposición",
+        "saturation": "Saturación",
+        "sharpness": "Nitidez",
+        "zoomIn": "Acercar",
+        "zoomOut": "Alejar",
+        "reset": "Restablecer imagen",
+        "play": "Ver",
+        "pause": "Pausar",
+        "mute": "Callar",
+        "unmute": "Con voz",
+        "settings": "Ajustes",
+        "speed": "Rapidez",
+        "normal": "Normal",
+        "menuBack": "Volver",
+        "download": "Descargar",
+        "enterFullscreen": "Ampliar",
+        "exitFullscreen": "Reducir",
+        "seek": "Buscar",
+        "volume": "Volumen"
     }
 }

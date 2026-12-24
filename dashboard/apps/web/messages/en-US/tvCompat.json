@@ -61,6 +61,17 @@
         "vidaa": "Hisense VIDAA",
         "other": "Something else"
     },
+    "own": {
+        "title": "Your TVs",
+        "from": "Connected in {app}",
+        "unknown": "Its connection does not say which system it runs. Look in Settings > About on the TV and answer below."
+    },
+    "unlisted": {
+        "otherBrands": "No {name} TV matches. In other brands:",
+        "series": "That exact model is not listed. The {name} series is, in another size:",
+        "brand": "That model is not listed, and it does not need to be. Other {name} TVs:",
+        "none": "That model is not listed, and it does not need to be. What decides is its system: answer below."
+    },
     "missing": {
         "title": "Not on the list?",
         "intro": "Open Settings > About on the TV (Device Preferences > About on some sets). What does it say?",

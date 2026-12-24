@@ -1185,6 +1185,18 @@
         }
     },
     "notify": {
+        "updateFailedTitle": "Could not update {name}",
+        "updateFailedBody": "A new version or setting could not be applied. Open the server to see why.",
+        "updateFinishedTitle": "{name} was updated",
+        "updateFinishedBody": "The new version or settings are running.",
+        "backupFinishedTitle": "{name} was backed up",
+        "diskFullTitle": "{name} is running out of disk space",
+        "diskFullBody": "Its disk is {percent}% full. Remove old worlds or backups, or free up space on the machine.",
+        "outOfMemorySetByHand": "It ran out at {size}, the memory set by hand. Raise it under Memory and restart it.",
+        "accessRequestTitle": "{player} asked to join {server}",
+        "accessRequestBody": "They were turned away. Allow them under Players if you want them in.",
+        "firstJoinTitle": "{player} joined {server} for the first time",
+        "firstJoinBody": "They have not played on this server before.",
         "playerAddedTitle": "{actor} added you to {server}",
         "joinAt": "Join at {address} as {player}.",
         "joinAtAsk": "Join as {player}; ask {actor} for the address.",

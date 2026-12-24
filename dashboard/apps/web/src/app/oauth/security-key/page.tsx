@@ -15,6 +15,7 @@
 import { prisma } from "@polaris/db";
 import { redirect } from "next/navigation";
 import { resolveSession } from "@/lib/session";
+import { returnTarget, withReturn } from "@/lib/safe-redirect";
 import { passkeyHostReader } from "@/lib/passkey-directory";
 import { SecurityKeyView } from "./security-key-view";
 import { Messages } from "@/components/i18n/messages";
@@ -22,11 +23,16 @@ import { owesPhishingResistantSignIn } from "@/lib/instance-security";
 
 export const dynamic = "force-dynamic";
 
-export default async function SecurityKeyPage() {
+export default async function SecurityKeyPage({
+    searchParams
+}: {
+    searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+    const back = returnTarget((await searchParams).redirect);
     const session = await resolveSession();
-    if (!session) redirect("/oauth/login");
+    if (!session) redirect(withReturn("/oauth/login", back));
     // Nothing owed is also how a finished sign-in leaves this page.
-    if (!(await owesPhishingResistantSignIn(session.id, session.sessionId))) redirect("/");
+    if (!(await owesPhishingResistantSignIn(session.id, session.sessionId))) redirect(back);
 
     const keys = await prisma.passkey.findMany({
         where: { userId: session.id },

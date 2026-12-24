@@ -103,6 +103,9 @@ export interface DeckField {
     readonly choices?: readonly { readonly value: string; readonly label: string }[];
     readonly min?: number;
     readonly max?: number;
+    /** For `choice`: any number may be picked; the setting is their values
+     *  joined by commas. */
+    readonly multiple?: boolean;
 }
 
 export interface DeckState {

@@ -102,6 +102,7 @@
         "sayExport": "Say what to export",
         "exportFailed": "That could not be exported",
         "notAnOrganization": "That is not an organization.",
+        "presentationPartsSkipped": "{count, plural, one {# object on the slides could not be brought in} other {# objects on the slides could not be brought in}}",
         "fileOpenFailed": "That file could not be opened.",
         "rangeBackwards": "The start of the range is after its end.",
         "fileLargerThan": "That file is larger than {megabytes} MB.",

@@ -52,6 +52,8 @@ const EXACT: ReadonlyMap<string, PlacesKey> = new Map<string, PlacesKey>([
     ["Choose who to tell", "refusals.chooseWho"],
     ["Alert not found", "refusals.alertGone"],
     ["Camera not found", "refusals.cameraGone"],
+    ["That is not a stretch of time", "refusals.badStretch"],
+    ["That is too long a stretch", "refusals.longStretch"],
     ["UPS not found", "refusals.upsGone"],
     ["NAS not found", "refusals.nasGone"],
     ["That device is no longer connected", "refusals.deviceDisconnected"],
@@ -69,6 +71,41 @@ const EXACT: ReadonlyMap<string, PlacesKey> = new Map<string, PlacesKey>([
     ["The camera relay is still starting", "refusals.relayStarting"],
     ["The Matter bridge was installed but is not answering yet", "refusals.matterBridgeSilent"],
     ["The Matter bridge is still starting", "refusals.matterBridgeStarting"],
+    ["Type the pairing code the device shows", "refusals.matterDeviceMissing"],
+    ["That pairing code is not one a Matter device gives", "refusals.matterDeviceInvalid"],
+    [
+        "The device refused that pairing code. Share it again from its app",
+        "refusals.matterDeviceRefused"
+    ],
+    [
+        "That device needs a Thread border router on this network and none answered. Set one up, then add the device again",
+        "refusals.matterDeviceThread"
+    ],
+    [
+        "The device did not answer. If it is a Thread device, a Thread border router has to be on this network. Share its code again and add it within a few minutes",
+        "refusals.matterDeviceNoAnswer"
+    ],
+    [
+        "The device could not prove it is a certified Matter device",
+        "refusals.matterDeviceNotCertified"
+    ],
+    [
+        "The device could not be added. Share its code again from its app and try once more",
+        "refusals.matterDeviceAddFailed"
+    ],
+    [
+        "This Matter device was never added. Remove it and add it with its pairing code.",
+        "refusals.matterDeviceNeverAdded"
+    ],
+    [
+        "The Matter bridge is not running. Remove this device and add it again.",
+        "refusals.matterBridgeGone"
+    ],
+    ["The Matter bridge did not answer for this device", "refusals.matterBridgeNoDevice"],
+    ["The Matter bridge did not answer", "refusals.matterBridgeNoAnswer"],
+    ["The device did not take that", "refusals.matterDeviceNoTake"],
+    ["A Matter remote cannot be told to do that", "refusals.matterRemoteNoAct"],
+    ["A Matter device cannot be told to do that", "refusals.matterDeviceNoAct"],
     ["Type the pairing code the camera's app shared", "refusals.matterCodeMissing"],
     ["This Matter camera has not been added yet", "refusals.matterNotAdded"],
     ["That pairing code is not one a Matter camera gives", "refusals.matterCodeInvalid"],
@@ -166,6 +203,14 @@ const EXACT: ReadonlyMap<string, PlacesKey> = new Map<string, PlacesKey>([
     ["That floor is at another place", "refusals.floorElsewhere"],
     ["Label not found", "refusals.labelGone"],
     ["A label with that name is already here", "refusals.labelTaken"],
+    ["Light group not found", "refusals.lightGroupGone"],
+    ["Choose lights at this place", "refusals.chooseLights"],
+    ["Choose at least one light", "refusals.chooseOneLight"],
+    ["This group has no lights yet", "refusals.groupEmpty"],
+    ["None of the lights could do that", "refusals.groupNone"],
+    ["Choose another device to replace", "refusals.replaceSelf"],
+    ["A device can only replace one of the same kind", "refusals.replaceKind"],
+    ["Those devices are at different places", "refusals.replacePlaces"],
     ["This place has all the labels it can", "refusals.labelsFull"],
     ["That label is at another place", "refusals.labelElsewhere"],
     ["Camera set not found", "refusals.setGone"],
@@ -244,7 +289,7 @@ const EXACT: ReadonlyMap<string, PlacesKey> = new Map<string, PlacesKey>([
     ["MSmartHome refused that email or password.", "refusals.mideaCloudPassword"],
     ["MSmartHome ended the sign-in. Sign in again.", "refusals.mideaCloudEnded"],
     [
-        "MSmartHome locked the account for about five minutes after too many tries. Try again then.",
+        "MSmartHome locked the account for about five minutes after too many tries. Polaris waits that out before it signs in again.",
         "refusals.mideaCloudLocked"
     ],
     [
@@ -402,6 +447,10 @@ const EXACT: ReadonlyMap<string, PlacesKey> = new Map<string, PlacesKey>([
         "refusals.thinqCountry"
     ],
     [
+        "LG says the token's account is not in the country picked. Pick the country your LG account was made in, which can differ from where you are now, and connect again.",
+        "refusals.thinqCountryMismatch"
+    ],
+    [
         "LG refused the access token. It may have expired or been deleted. Make a new one and connect again.",
         "refusals.thinqToken"
     ],
@@ -544,6 +593,39 @@ const EXACT: ReadonlyMap<string, PlacesKey> = new Map<string, PlacesKey>([
     ],
     ["There is nothing running on it to pause or resume", "refusals.litterNothingRunning"],
     ["This box's deodorizer cannot be reset from here", "refusals.litterNoDeodorizerReset"],
+    ["Choose the TV to connect.", "refusals.tvChoose"],
+    ["Say which key to press or which app to open.", "refusals.tvSayKeyOrApp"],
+    ["A TV cannot be told to do that.", "refusals.tvCannot"],
+    ["This TV has not been paired yet.", "refusals.tvNotPairedYet"],
+    ["This TV is not paired. Connect it again.", "refusals.tvNotPaired"],
+    ["A TV is always on your own network.", "refusals.tvOwnNetwork"],
+    ["The TV does not accept this connection any more. Pair it again.", "refusals.tvPairAgain"],
+    ["The TV did not answer.", "refusals.tvNoAnswer"],
+    [
+        "The TV did not come on. On the TV, turn on the setting that keeps it on the network in standby (often called Network standby, Quick start or Wake on LAN; on a Roku TV, Fast TV start), then switch it on once with its own remote.",
+        "refusals.tvStayedOff"
+    ],
+    ["That is not a Roku.", "refusals.tvNotRoku"],
+    ["The TV did not say whether it is on.", "refusals.tvPowerUnknown"],
+    ["This TV has no such key.", "refusals.tvNoKey"],
+    ["This TV does not have that app.", "refusals.tvNoApp"],
+    ["The TV did not open that app.", "refusals.tvAppNotOpened"],
+    [
+        "The TV did not start pairing. Check that it is on and on the same network (port 6467).",
+        "refusals.tvNoPairing"
+    ],
+    ["Pairing ran out of time. Start again.", "refusals.tvPairingRanOut"],
+    ["That code does not match the one on the TV.", "refusals.tvCodeMismatch"],
+    ["The TV did not accept that code. Start again.", "refusals.tvCodeRefused"],
+    ["That TV has not said which apps it has yet", "refusals.tvNoApps"],
+    ["That TV does not have that app", "refusals.tvNotThatApp"],
+    ["That TV has no such key", "refusals.tvNotThatKey"],
+    ["That TV cannot be typed into", "refusals.tvNoTyping"],
+    ["Update Polaris to type on a TV.", "refusals.tvUpdateToType"],
+    [
+        "This Roku refuses remote control. On the TV: Settings, System, Advanced system settings, Control by mobile apps, Network access.",
+        "refusals.tvRokuRestricted"
+    ],
     ["That device is not on this account", "refusals.notOnAccount"]
 ]);
 

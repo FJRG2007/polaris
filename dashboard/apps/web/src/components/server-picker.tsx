@@ -14,6 +14,7 @@ import * as ui from "@polaris/ui";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { listServerOptionsAction } from "@/app/(app)/server-options-actions";
+import { openAddServer, pickedServer, useAddServerEntry } from "@/components/add-server";
 import type { ServerFilter, ServerOption, ServerPurpose } from "@/lib/server-options-schema";
 
 /**
@@ -128,11 +129,14 @@ export function ServerPicker({
         environmentId,
         purpose
     });
+    // A project's servers are its owner's; one added here would be the reader's own.
+    const create = useAddServerEntry(!environmentId);
     return (
         <ui.AsyncSelect<ServerOption>
             {...rest}
             value={value}
-            onValueChange={onValueChange}
+            onValueChange={pickedServer(onValueChange)}
+            create={create}
             selectedLabel={selectedLabel}
             load={load}
             cacheKey={cacheKey}
@@ -169,9 +173,12 @@ export function ServerMultiPicker({
         environmentId,
         purpose
     });
+    const create = useAddServerEntry(!environmentId);
     return (
         <ui.AsyncMultiSelect<ServerOption>
             {...rest}
+            create={create}
+            onCreate={openAddServer}
             values={values}
             onValuesChange={onValuesChange}
             selectedLabels={selectedLabels}

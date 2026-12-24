@@ -20,6 +20,7 @@ import {
     takeRelaunchedCall,
     takeRememberedCall
 } from "@/app/(app)/chat/call-resume";
+import { resetDocumentBuildId } from "@/lib/hard-navigation-guard";
 
 const SESSION: CallSession = {
     meetingId: "019f8506-683f-7dd0-9c13-1e9ee9237fe3",
@@ -60,6 +61,56 @@ function loadedBy(type: string) {
         { type } as unknown as PerformanceEntry
     ]);
 }
+
+/** The build the document on screen was drawn by, as Next inlines it. */
+function drawnBy(build: string) {
+    resetDocumentBuildId();
+    (globalThis as { __next_f?: unknown[] }).__next_f = [[1, `0:{"P":null,"b":"${build}"}\n`]];
+}
+
+describe("a full load after a server update (BUG-0027)", () => {
+    afterEach(() => {
+        delete (globalThis as { __next_f?: unknown[] }).__next_f;
+        resetDocumentBuildId();
+    });
+
+    /** Leave `from` mid-call and arrive on `to`, as a plain navigation. */
+    function go(from: string, to: string, fromBuild: string, toBuild: string) {
+        const at = { pathname: from, search: "" };
+        Object.assign((globalThis as { window: object }).window, { location: at });
+        drawnBy(fromBuild);
+        rememberCall(SESSION, true, VIEWER, "leaving");
+        at.pathname = to;
+        drawnBy(toBuild);
+        loadedBy("navigate");
+        return takeCallNote(VIEWER);
+    }
+
+    it("walks back in when the load landed on a newer build", () => {
+        expect(go("/chat/c/one", "/tasks", "old", "new")).toEqual({
+            kind: "resume",
+            session: SESSION,
+            video: true
+        });
+    });
+
+    it("does not rejoin somebody who returns to the newer build later", () => {
+        const now = Date.now();
+        const clock = vi.spyOn(Date, "now").mockReturnValue(now);
+        const at = { pathname: "/chat/c/one", search: "" };
+        Object.assign((globalThis as { window: object }).window, { location: at });
+        drawnBy("old");
+        rememberCall(SESSION, true, VIEWER, "leaving");
+        clock.mockReturnValue(now + 30_000);
+        drawnBy("new");
+        loadedBy("navigate");
+        expect(takeCallNote(VIEWER)).toEqual({ kind: "lost", session: SESSION });
+    });
+
+    it("still calls it lost when the same build loaded another address", () => {
+        expect(go("/chat/c/one", "/tasks", "old", "old")?.kind).toBe("lost");
+    });
+});
 
 describe("the note a reload carries", () => {
     it("brings back the call, and whether the camera was on", () => {

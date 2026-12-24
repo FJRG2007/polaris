@@ -11,7 +11,7 @@
 
 import { beforeEach, describe, expect, it } from "vitest";
 import * as registry from "@polaris-app/places/src/lib/device-connections";
-import { withAddresses } from "@polaris-app/places/src/lib/driver-addresses";
+import { resetFollowing, withAddresses } from "@polaris-app/places/src/lib/driver-addresses";
 import { DriverError, type DeviceDriver } from "@polaris-app/places/src/lib/drivers/contract";
 import {
     locateMac,
@@ -28,6 +28,7 @@ let knocks = 0;
 let reads = 0;
 
 beforeEach(() => {
+    resetFollowing();
     table = new Map();
     onKnock = new Map();
     knocks = 0;
@@ -198,12 +199,68 @@ describe("a driver handed a MAC", () => {
         expect(shelly(new Set()).driver.listen).toBeUndefined();
     });
 
-    it("leaves an address that is an IP or a name alone, and never looks anything up", async () => {
+    it("leaves an address that is an IP or a name alone, and never sweeps for it", async () => {
         const { driver, handed } = shelly(new Set(["10.0.1.40", "shelly-plug.local"]));
         await driver.list({ host: "10.0.1.40" });
         await driver.list({ host: "shelly-plug.local" });
         expect(handed).toEqual(["10.0.1.40", "shelly-plug.local"]);
-        expect(reads).toBe(0);
+        expect(knocks).toBe(0);
+    });
+});
+
+describe("a driver given an IP is followed by the MAC it answered as", () => {
+    const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+    it("records the MAC after the first answer, and nothing when the table has none", async () => {
+        const { driver } = shelly(new Set(["10.0.1.40"]));
+        await driver.list({ host: "10.0.1.40" });
+        await flush();
+        // Not in the table: nothing to record, nothing invented.
+        await expect(driver.renew!({ host: "10.0.1.40" })).resolves.toBeNull();
+
+        resetFollowing();
+        table.set("10.0.1.40", "c8:f7:42:1a:2b:3c");
+        await driver.list({ host: "10.0.1.40" });
+        await flush();
+        await expect(driver.renew!({ host: "10.0.1.40" })).resolves.toEqual({
+            host: "10.0.1.40",
+            "host@mac": MAC
+        });
+    });
+
+    it("moves the stored address to where the MAC answers when the old one is silent", async () => {
+        table.set("10.0.1.40", "c8:f7:42:1a:2b:3c");
+        const answering = new Set(["10.0.1.40"]);
+        const { driver, handed } = shelly(answering);
+        await driver.list({ host: "10.0.1.40" });
+        await flush();
+        const stored = (await driver.renew!({ host: "10.0.1.40" }))!;
+
+        // A new VLAN: the old address is silent, the same MAC answers elsewhere.
+        answering.clear();
+        answering.add("10.20.0.102");
+        table.delete("10.0.1.40");
+        table.set("10.20.0.102", "c8:f7:42:1a:2b:3c");
+        await expect(driver.list(stored)).resolves.toEqual([]);
+        expect(handed.at(-1)).toBe("10.20.0.102");
+
+        // The next renew writes the move down, keeping the MAC.
+        await expect(driver.renew!(stored)).resolves.toEqual({
+            host: "10.20.0.102",
+            "host@mac": MAC
+        });
+    });
+
+    it("passes the failure on when the MAC is nowhere", async () => {
+        table.set("10.0.1.40", "c8:f7:42:1a:2b:3c");
+        const answering = new Set(["10.0.1.40"]);
+        const { driver } = shelly(answering);
+        await driver.list({ host: "10.0.1.40" });
+        await flush();
+        const stored = (await driver.renew!({ host: "10.0.1.40" }))!;
+        answering.clear();
+        table.clear();
+        await expect(driver.list(stored)).rejects.toBeInstanceOf(DriverError);
     });
 });
 

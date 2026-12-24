@@ -167,9 +167,12 @@ export async function githubReposAction(): Promise<{ connected: boolean; login: 
  * Called as the operator types, so a query GitHub will not answer - too short,
  * rate limited, no such repository - is an empty list rather than an error.
  */
-export async function searchGithubReposAction(query: string): Promise<{ repos: GithubRepo[] }> {
+export async function searchGithubReposAction(
+    query: string,
+    owner?: string
+): Promise<{ repos: GithubRepo[] }> {
     const user = await requirePermission("system.manage");
-    return { repos: await pickerRepoSearch(user.id, query) };
+    return { repos: await pickerRepoSearch(user.id, query, { owner }) };
 }
 
 /**

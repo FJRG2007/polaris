@@ -1,0 +1,3 @@
+ALTER TABLE "SessionDevice" ADD COLUMN IF NOT EXISTS "customLabel" TEXT;
+ALTER TABLE "SessionDevice" ADD COLUMN IF NOT EXISTS "customLabelAt" TIMESTAMP(3);
+ALTER TABLE "SessionDeviceProof" ADD COLUMN IF NOT EXISTS "joinedByUserAt" TIMESTAMP(3);

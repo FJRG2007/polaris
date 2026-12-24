@@ -607,6 +607,8 @@ async function tellRecipient(
     await createNotification({
         userId: row.userId,
         type: "polar.shared",
+        // Somebody's own act: two alike are two messages, never folded.
+        dedupKey: null,
         title: words("sharing.notice", { name: senderName || words("sharing.somebody") }),
         body: note ? `${title} - ${note}` : title,
         href: `/polar/shared/${row.id}`,

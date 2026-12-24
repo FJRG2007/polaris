@@ -108,3 +108,31 @@ export function viewportOff(viewport: Viewport, wanted: Rect, zoom: number): boo
     const scale = Number.isFinite(zoom) && zoom > 0 ? zoom : 1;
     return Math.abs(viewport.width * scale - wanted.width) > 2 || Math.abs(viewport.height * scale - wanted.height) > 2;
 }
+
+/** Most one show may correct its window, so a page that never agrees cannot loop. */
+export const MAX_RESEATS = 6;
+
+/** Bounds a correction may ask for, as a multiple of the wanted size: past it the report is nonsense, not a scale factor. */
+const MAX_SCALE = 4;
+
+/**
+ * The bounds to ask for on the next correction, `attempt` counting from 0.
+ * The first retry asks for the wanted bounds again (from a small hop, see
+ * `reseat`). When that came out the same wrong size, Windows is applying
+ * another scale factor to what it is asked: the next ask is the size that,
+ * scaled the way the window was just scaled, comes out as the wanted one. The
+ * ask is relative to the last one asked, so a report that arrives late only
+ * moves it a step and the next report corrects it again. The corner stays at
+ * the wanted one.
+ */
+export function nextAsk(asked: Rect, wanted: Rect, viewport: Viewport, zoom: number, attempt: number): Rect {
+    if (attempt < 1) return wanted;
+    const scale = Number.isFinite(zoom) && zoom > 0 ? zoom : 1;
+    const factor = (got: number, want: number) => {
+        const ratio = got > 0 ? want / got : 1;
+        return Number.isFinite(ratio) ? Math.min(Math.max(ratio, 1 / MAX_SCALE), MAX_SCALE) : 1;
+    };
+    const width = Math.max(1, Math.round(asked.width * factor(viewport.width * scale, wanted.width)));
+    const height = Math.max(1, Math.round(asked.height * factor(viewport.height * scale, wanted.height)));
+    return { x: wanted.x, y: wanted.y, width, height };
+}

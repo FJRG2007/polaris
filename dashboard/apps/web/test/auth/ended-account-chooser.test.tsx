@@ -38,7 +38,9 @@ afterEach(() => {
 describe("an account Polaris signed out, on the chooser", () => {
     it("is listed with its reason and offers to sign in again with its address", () => {
         const onSignInAgain = vi.fn();
-        render(<AccountChooser accounts={[]} ended={[OWNER]} onSignInAgain={onSignInAgain} />, { wrapper: MessagesWrapper });
+        render(<AccountChooser accounts={[]} ended={[OWNER]} onSignInAgain={onSignInAgain} />, {
+            wrapper: MessagesWrapper
+        });
         expect(screen.getByText("Owner Fixture")).toBeTruthy();
         expect(screen.getByText("owner@fixture.test")).toBeTruthy();
         expect(screen.getByText("Signed out: not allowed from this location")).toBeTruthy();
@@ -49,12 +51,15 @@ describe("an account Polaris signed out, on the chooser", () => {
     it("leaves at once when dismissed, and returns if the server refuses", async () => {
         let settle: (value: { error?: string }) => void = () => undefined;
         dismissEndedAccountAction.mockImplementationOnce(
-            () => new Promise((resolve) => {
-                settle = resolve;
-            })
+            () =>
+                new Promise((resolve) => {
+                    settle = resolve;
+                })
         );
         render(<AccountChooser accounts={[]} ended={[OWNER]} />, { wrapper: MessagesWrapper });
-        fireEvent.click(screen.getByRole("button", { name: "Remove Owner Fixture from this list" }));
+        fireEvent.click(
+            screen.getByRole("button", { name: "Remove Owner Fixture from this list" })
+        );
         expect(screen.queryByText("Owner Fixture")).toBeNull();
         expect(dismissEndedAccountAction).toHaveBeenCalledWith(OWNER.id);
         await act(async () => settle({ error: "Something went wrong. Try again." }));
@@ -68,12 +73,29 @@ describe("the owner's activity", () => {
 
     it("names the rule that ended the session", () => {
         expect(
-            endedDetail({ action: "account.signin.blocked", metadata: JSON.stringify({ reason: "rule", rule: "Only from Spain" }) }, t)
+            endedDetail(
+                {
+                    action: "account.signin.blocked",
+                    metadata: JSON.stringify({ reason: "rule", rule: "Only from Spain" })
+                },
+                t
+            )
         ).toBe('Signed out by your rule "Only from Spain"');
-        expect(endedDetail({ action: "account.signin.blocked", metadata: JSON.stringify({ reason: "enforced", rule: null }) }, t)).toBe(
-            "Signed out by a limit your administrator set"
+        expect(
+            endedDetail(
+                {
+                    action: "account.signin.blocked",
+                    metadata: JSON.stringify({ reason: "enforced", rule: null })
+                },
+                t
+            )
+        ).toBe("Signed out by a limit your administrator set");
+        expect(endedDetail({ action: "account.device.refused", metadata: "" }, t)).toBe(
+            "Signed out: this device is blocked"
         );
-        expect(endedDetail({ action: "account.device.refused", metadata: "" }, t)).toBe("Signed out: this device is blocked");
+        expect(endedDetail({ action: "account.session.expired", metadata: "{}" }, t)).toBe(
+            "Signed out: the session reached its time limit"
+        );
         expect(endedDetail({ action: "drive.file.uploaded", metadata: "" }, t)).toBeNull();
     });
 });

@@ -1050,8 +1050,9 @@ pub fn page_separator_color(screen: &Screen) -> (u8, u8, u8) {
     (median(&counts[0]), median(&counts[1]), median(&counts[2]))
 }
 
-/// The pixels the separators ([`display::SEPARATOR_ROW`]) are drawn over.
-fn separator_pixels() -> impl Iterator<Item = (usize, usize)> {
+/// The pixels the separators ([`display::SEPARATOR_ROW`]) are drawn over,
+/// with a pixel's reach either side of each line.
+pub fn separator_pixels() -> impl Iterator<Item = (usize, usize)> {
     let row = display::SEPARATOR_ROW;
     let across = (row - 1..=row + 1).flat_map(|y| (0..WIDTH).map(move |x| (x, y)));
     let down = display::SEPARATOR_COLUMNS.iter().flat_map(move |column| {
@@ -1281,15 +1282,51 @@ const COLUMN: usize = WIDTH / 4;
 const LABEL_Y: usize = 18;
 const VALUE_Y: usize = 52;
 const BAR_TOP: usize = 104;
-const BAR_HEIGHT: usize = 148;
+/// The bars stop above the firmware's separators ([`display::SEPARATOR_ROW`],
+/// drawn over the page with [`separator_pixels`]' reach), so the line across
+/// never cuts them: one clear row between the bars' end and the line.
+const BAR_HEIGHT: usize = display::SEPARATOR_ROW - 2 - BAR_TOP;
+/// The top of the four buttons' names, in the cells the firmware's
+/// separators draw under the line.
+const ZONE_TOP: usize = display::SEPARATOR_ROW + 4;
+/// The page dots' top, under the buttons' names.
+const PAGE_DOT_TOP: usize = 259;
 const BAR_WIDTH: usize = 28;
 
 /// Space kept clear at the screen's left and right edges.
 const MARGIN: usize = 16;
 
-/// The page as an image. `Off` draws nothing: the screen is switched off.
-/// `Call` with no call and `NowPlaying` with nothing playing show the knobs.
+/// The page as an image, as the panel shows it. `Off` draws nothing: the
+/// screen is switched off. `Call` with no call and `NowPlaying` with nothing
+/// playing show the knobs.
+///
+/// The firmware draws its separators ([`display::SEPARATOR_ROW`]) over
+/// whatever is sent, in one color ([`page_separator`]); the image carries
+/// them in that same color, so the preview drawn from it (`latest_png`) is
+/// what the panel shows, line for line (BUG-0400).
 pub fn render(screen: &Screen) -> Option<IndexedFrame> {
+    let mut frame = draw(screen)?;
+    let line = page_separator_index(screen);
+    for (x, y) in separator_pixels() {
+        frame.pixels[y * WIDTH + x] = line;
+    }
+    Some(frame)
+}
+
+/// The color the firmware draws its separators in on `screen`'s page: the
+/// palette color nearest [`page_separator_color`], so the line the panel
+/// draws and the one [`render`] puts in the image are the same color.
+pub fn page_separator(screen: &Screen) -> (u8, u8, u8) {
+    let index = page_separator_index(screen);
+    theme::shown_color(screen.theme.palette[usize::from(index)])
+}
+
+fn page_separator_index(screen: &Screen) -> u8 {
+    screen.theme.index_of(page_separator_color(screen))
+}
+
+/// [`render`] before the separators.
+fn draw(screen: &Screen) -> Option<IndexedFrame> {
     if screen.is_off() {
         return None;
     }
@@ -1334,15 +1371,10 @@ fn mixer_page(
     buttons: &[String; 4],
     icons: &[Option<Glyph>; 4],
 ) {
-    // The bars give up the bottom of the screen to the four buttons' names
-    // only when one of them has a name or an icon to show.
+    // The four buttons' names go under the firmware's line, in its cells,
+    // when one of them has a name or an icon to show.
     let zone =
         buttons.iter().any(|name| !name.trim().is_empty()) || icons.iter().any(Option::is_some);
-    let bar_height = if zone {
-        BAR_HEIGHT - ACTION_ZONE
-    } else {
-        BAR_HEIGHT
-    };
     for (index, knob) in knobs.iter().enumerate() {
         let left = index * COLUMN;
         let center = left + COLUMN / 2;
@@ -1372,10 +1404,10 @@ fn mixer_page(
             0
         };
         let bar_left = center - (BAR_WIDTH + meter_room) / 2;
-        bar(canvas, index, bar_left, bar_height);
-        meter(canvas, index, bar_left + BAR_WIDTH + METER_GAP, bar_height);
+        bar(canvas, index, bar_left, BAR_HEIGHT);
+        meter(canvas, index, bar_left + BAR_WIDTH + METER_GAP, BAR_HEIGHT);
         if zone {
-            let zone_top = BAR_TOP + bar_height + 4;
+            let zone_top = ZONE_TOP;
             let name = buttons[index].trim();
             let lit = !name.is_empty() || icons[index].is_some();
             match canvas.theme.look().action_zone {
@@ -1387,7 +1419,7 @@ fn mixer_page(
                 }
                 _ => {}
             }
-            let top = BAR_TOP + bar_height + (ACTION_ZONE - ACTION_CAP) / 2 + 2;
+            let top = ZONE_TOP + (ACTION_ZONE - ACTION_CAP) / 2 - 2;
             canvas.action(name, icons[index], center, top, ACTION_CAP, COLUMN - 8);
         }
     }
@@ -1404,8 +1436,15 @@ fn page_mark(canvas: &mut Canvas<'_>, mark: PageMark) {
         return;
     }
     let span = count * PAGE_DOT + (count - 1) * PAGE_GAP;
-    let left = (WIDTH - span) / 2;
-    let top = BAR_TOP + BAR_HEIGHT + (HEIGHT - BAR_TOP - BAR_HEIGHT - PAGE_DOT) / 2;
+    // An odd count would center a dot on the firmware's middle separator
+    // (x = 240): half a step to the right puts that line in a gap instead.
+    let nudge = if count % 2 == 1 {
+        (PAGE_DOT + PAGE_GAP) / 2
+    } else {
+        0
+    };
+    let left = (WIDTH - span) / 2 + nudge;
+    let top = PAGE_DOT_TOP;
     for dot in 0..count {
         let role = if dot == usize::from(mark.index) {
             FILL
@@ -1737,7 +1776,7 @@ impl Painter {
         }
         self.next_cache.set(None);
         self.held = None;
-        self.configuration = Some(display::screen_configuration(page_separator_color(screen)));
+        self.configuration = Some(display::screen_configuration(page_separator(screen)));
         let Some(mut frame) = render(screen) else {
             if self.set_up || previous.is_none() {
                 self.queue.push_back([&SCREEN_OFF[..], &[END]].concat());
@@ -2363,7 +2402,7 @@ mod tests {
         assert_ne!(painter.configuration, open, "the lock page brings its own");
         assert_eq!(
             painter.configuration,
-            Some(display::screen_configuration(locked))
+            Some(display::screen_configuration(page_separator(&screen)))
         );
         screen.locked = false;
         painter.show(&screen);

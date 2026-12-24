@@ -377,6 +377,7 @@ function CreateAlarmDialog({ onClose, onCreated }: { onClose: () => void; onCrea
                             read={alarmTargetOptionsAction}
                             scope={{ kind: targetType }}
                             cache="watch:alarm-targets"
+                            addServer={targetType === "host"}
                             value={targetId || null}
                             onValueChange={(value, item) => {
                                 setTargetId(value);

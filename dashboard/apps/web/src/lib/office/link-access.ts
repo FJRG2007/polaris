@@ -28,6 +28,7 @@ export type OfficeLinkDenial =
     | "outside_hours"
     | "sign_in_required"
     | "not_invited"
+    | "sharing_blocked"
     | "ip_flagged"
     | "password_required";
 
@@ -54,7 +55,11 @@ export async function gateOfficeLink(token: string): Promise<OfficeLinkGate> {
     // reason. It means the same thing here as every other refusal does from
     // outside - the link does not work - and is folded in rather than leaking a
     // word nobody wrote a sentence for.
-    if (visit.refusal === "outside_hours" || visit.refusal === "not_invited") {
+    if (
+        visit.refusal === "outside_hours" ||
+        visit.refusal === "not_invited" ||
+        visit.refusal === "sharing_blocked"
+    ) {
         return { ok: false, status: 403, reason: visit.refusal };
     }
     if (visit.refusal === "sign_in_required") {
@@ -102,6 +107,7 @@ export async function officeLinkDenial(reason: OfficeLinkDenial): Promise<string
         case "outside_hours":
         case "sign_in_required":
         case "not_invited":
+        case "sharing_blocked":
             return linkDenialMessage(reason);
         default:
             return t("office.denied.other");

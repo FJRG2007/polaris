@@ -31,6 +31,7 @@ import { getDriverForConnection } from "@/lib/storage-service";
 import { ensureOrganizationDrive } from "@/lib/organization-drive";
 import { requireDriveDriver, DriveAccessError } from "@/lib/drive-authz";
 import { memberOrgIds, resolveOrgAccess, orgCan } from "@/lib/orgs/org-service";
+import { assertPrincipalsAllowed, type SharePrincipal } from "@/lib/external-sharing";
 
 /**
  * How long an unanswered offer stands.
@@ -124,6 +125,15 @@ async function mayOfferToOrg(senderId: string, orgId: string): Promise<boolean> 
     return orgCan(access, "drive.manage");
 }
 
+/** Who an offer reaches, as the owning organization's sharing level judges it. */
+function recipientOf(target: {
+    readonly userId?: string | null;
+    readonly orgId?: string | null;
+}): SharePrincipal[] {
+    if (target.orgId) return [{ type: "org", id: target.orgId }];
+    return target.userId ? [{ type: "user", id: target.userId }] : [];
+}
+
 export interface SendInput {
     readonly senderId: string;
     readonly connectionId: string;
@@ -182,6 +192,7 @@ export async function sendTransfer(input: SendInput): Promise<string[]> {
             throw new TransferRefused("That is not somewhere you can send to.");
         }
     }
+    await assertPrincipalsAllowed(input.connectionId, input.to.flatMap(recipientOf));
 
     // Only the branches that actually name somebody. An empty object inside an
     // `OR` is an empty filter, which matches every row - so a send to one kind
@@ -464,6 +475,10 @@ export async function acceptTransfer(
 ): Promise<{ path: string }> {
     const row = await answerableBy(transferId, userId);
     if (!row) throw new TransferRefused("That is not waiting for you any more.");
+    await assertPrincipalsAllowed(
+        row.connectionId,
+        recipientOf({ userId: row.recipientId, orgId: row.recipientOrg })
+    );
 
     // Where it is going, worked out while the offer is still waiting. Both of
     // these can refuse - a folder that came from a browser as `../elsewhere`,

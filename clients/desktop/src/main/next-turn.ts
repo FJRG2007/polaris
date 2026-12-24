@@ -13,7 +13,7 @@ export function nextTurn(): Promise<void> {
  * newer pass replaced this one. Reading or writing a shortcut is a synchronous
  * shell call on the main process; a Start menu holds hundreds, and read all in
  * one go they held the window for seconds (`shortcut-icon.ts`, `launcher-apps.ts`;
- * docs/bugs/BUG-0382). Free of Electron, for the tests.
+ * docs/bugs/desktop-and-clients/BUG-0382). Free of Electron, for the tests.
  */
 export async function eachInTurn<T>(
     items: readonly T[],

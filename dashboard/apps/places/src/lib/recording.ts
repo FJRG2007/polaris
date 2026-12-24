@@ -27,6 +27,7 @@ import { getCamera } from "./cameras";
 import { footageTarget } from "./stills";
 import { relayEndpoint, relayServerFor, relayStream, streamPath } from "./relay";
 import { LOCAL_TARGET } from "@polaris/core";
+import { footageReason, type FootageReason } from "./footage-reason";
 import { host } from "@polaris/app-host";
 
 const { driverForTarget, safeName } = host.storageTarget;
@@ -248,6 +249,51 @@ export async function momentOf(
         Math.floor((event.at.getTime() - clip.startedAt.getTime()) / 1000) - 2
     );
     return { clipId: clip.id, offsetSeconds: offset };
+}
+
+/** What opening an event's footage found: the moment, or why there is none. */
+export type Footage =
+    | { readonly moment: { clipId: string; offsetSeconds: number } }
+    | { readonly reason: FootageReason };
+
+/**
+ * The footage of an event, or the reason there is none.
+ *
+ * "Nothing was kept" is never the whole answer: the camera's own state decides
+ * whether the fix is a switch, a cable or nothing at all.
+ */
+export async function footageOf(installedAppId: string, eventId: string): Promise<Footage | null> {
+    const moment = await momentOf(installedAppId, eventId);
+    if (moment) return { moment };
+    const event = await prisma.cameraEvent.findFirst({
+        where: { id: eventId, camera: { installedAppId } },
+        select: {
+            at: true,
+            kind: true,
+            camera: {
+                select: {
+                    recording: true,
+                    enabled: true,
+                    privacy: true,
+                    retentionDays: true,
+                    offlineSince: true
+                }
+            }
+        }
+    });
+    if (!event) return null;
+    return {
+        reason: footageReason({
+            kind: event.kind,
+            at: event.at,
+            now: new Date(),
+            recording: event.camera.recording,
+            enabled: event.camera.enabled,
+            privacy: event.camera.privacy,
+            retentionDays: event.camera.retentionDays,
+            offlineSince: event.camera.offlineSince
+        })
+    };
 }
 
 /** Keep this one whatever the retention says, or stop keeping it. */

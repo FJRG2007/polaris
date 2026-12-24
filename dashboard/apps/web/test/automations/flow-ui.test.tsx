@@ -221,11 +221,11 @@ describe("Try, Wait for a condition, and the finished event", () => {
         const setConfig = fields(node("try1", "core.try", { recover: false }));
         expect(
             screen.getByText(
-                "The run still ends as failed once the On error and Always steps finish."
+                "The run still ends as failed once the On error and final steps finish."
             )
         ).toBeTruthy();
         expect(
-            screen.getByText("On error and Always read what failed as {{steps.try1.error}}.")
+            screen.getByText("On error and the final steps read what failed as {{steps.try1.error}}.")
         ).toBeTruthy();
         fireEvent.click(screen.getByRole("switch", { name: "Mark as recovered" }));
         expect(setConfig).toHaveBeenLastCalledWith({ recover: true });
@@ -305,7 +305,7 @@ describe("Try, Wait for a condition, and the finished event", () => {
             );
         }
         render(<Labels />, { wrapper: MessagesWrapper });
-        expect(screen.getByText("Steps|Then|On error|Always")).toBeTruthy();
+        expect(screen.getByText("Steps|Then|On error|Finally")).toBeTruthy();
         expect(passOf("0/try1:try")).toBeNull();
         expect(passOf("0/each1:1/try1:try")).toBe("2");
     });

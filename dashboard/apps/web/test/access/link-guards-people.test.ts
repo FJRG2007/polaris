@@ -6,7 +6,7 @@
 
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("@/lib/geo-service", () => ({
+vi.mock("@/lib/ip-location", () => ({
     geoAllowedForIp: vi.fn(async () => true)
 }));
 

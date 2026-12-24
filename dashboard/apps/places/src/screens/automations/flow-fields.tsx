@@ -1241,6 +1241,55 @@ export function SettingFields({
     const t = usePlacesT();
     const climate = device?.climate ?? null;
     const at = [...path, "setting"];
+    if (setting.action === "press") {
+        const has = kinds.tvRemoteOf(device?.profile).keys;
+        return (
+            <Field label={t("automations.fields.key")} path={[...at, "key"]} required>
+                {(id, invalid) => (
+                    <Select
+                        id={id}
+                        value={setting.key}
+                        disabled={disabled}
+                        className={invalid ? "border-danger-edge" : undefined}
+                        // The saved key stays listed, or the field would read as empty.
+                        options={kinds.TV_KEYS.filter(
+                            (key) => has.has(key) || key === setting.key
+                        ).map((key) => ({
+                            value: key,
+                            label: words.tvKeyText(key, t)
+                        }))}
+                        onValueChange={(next) => {
+                            const key = kinds.TV_KEYS.find((entry) => entry === next);
+                            if (key) onChange({ action: "press", key });
+                        }}
+                    />
+                )}
+            </Field>
+        );
+    }
+    if (setting.action === "launch") {
+        const apps = device?.profile?.properties.find(
+            (entry) => entry.id === kinds.TV_PROPERTY.app
+        );
+        return (
+            <Field label={t("automations.fields.app")} path={[...at, "app"]} required>
+                {(id, invalid) => (
+                    <Select
+                        id={id}
+                        value={setting.app}
+                        disabled={disabled}
+                        placeholder={t("automations.fields.chooseValue")}
+                        className={invalid ? "border-danger-edge" : undefined}
+                        options={(apps?.choices ?? []).map((choice) => ({
+                            value: String(choice),
+                            label: kinds.profileWord(String(choice), t)
+                        }))}
+                        onValueChange={(app) => onChange({ action: "launch", app })}
+                    />
+                )}
+            </Field>
+        );
+    }
     if (device && kinds.isAirKind(device.kind)) {
         return (
             <AirSettingFields

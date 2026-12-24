@@ -13,7 +13,7 @@
  */
 
 import { join } from "node:path";
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@polaris/db", () => ({ prisma: {} }));
@@ -22,6 +22,7 @@ import { PERMISSIONS, PERMISSION_META } from "@polaris/core";
 import { SCOPE_GROUPS, SCOPE_HINTS, SCOPE_LABELS } from "@/lib/api-key-scopes";
 import { MCP_ONLY_SCOPES, PERMISSION_CATEGORIES } from "@/lib/mcp/scope-table";
 import { MCP_LEVEL_AREAS } from "@/lib/mcp/scope-areas";
+import { readAppPackage } from "../../../../scripts/app-package.mjs";
 
 /**
  * Optional apps' permissions core still lists, by app. Every one predates
@@ -43,13 +44,24 @@ const STILL_IN_CORE: Readonly<Record<string, readonly string[]>> = {
     arcade: ["arcade.open", "arcade.calls"],
     "game-servers": ["games.read", "games.moderate", "games.console", "games.manage"],
     home: ["home.read", "home.control", "home.manage"],
-    // Tools is an official app built into the dashboard, not a package.
+    // Analytics and Tools are official apps built into the dashboard, not packages.
+    analytics: ["analytics.write"],
     tools: ["tools.use", "tools.manage"]
 };
 
 /** The finer MCP scopes and level areas that stand on those, until their apps move. */
 const MCP_STILL_IN_WEB = {
-    scopes: ["calendar.read", "calendar.manage", "places.read", "places.control", "places.routines", "places.cameras", "gameservers.read", "gameservers.moderate", "gameservers.manage"],
+    scopes: [
+        "calendar.read",
+        "calendar.manage",
+        "places.read",
+        "places.control",
+        "places.routines",
+        "places.cameras",
+        "gameservers.read",
+        "gameservers.moderate",
+        "gameservers.manage"
+    ],
     levels: ["Calendar", "Home", "Game servers"]
 };
 
@@ -59,8 +71,10 @@ const APPS = join(__dirname, "../../..");
 function manifestPermissions(): { app: string; key: string }[] {
     return readdirSync(APPS).flatMap((name) => {
         try {
-            const polaris = JSON.parse(readFileSync(join(APPS, name, "package.json"), "utf8")).polaris ?? {};
-            return ((polaris.catalog?.permissionDefs ?? []) as { key: string }[]).map((definition) => ({ app: polaris.id as string, key: definition.key }));
+            const polaris = readAppPackage(join(APPS, name, "package.json")).polaris ?? {};
+            return ((polaris.catalog?.permissionDefs ?? []) as { key: string }[]).map(
+                (definition) => ({ app: polaris.id as string, key: definition.key })
+            );
         } catch {
             return [];
         }
@@ -78,8 +92,12 @@ describe("an optional app's permissions are its manifest's", () => {
         expect(Object.keys(SCOPE_LABELS)).not.toContain(key);
         expect(Object.keys(SCOPE_HINTS)).not.toContain(key);
         expect(Object.keys(PERMISSION_CATEGORIES)).not.toContain(key);
-        expect(SCOPE_GROUPS.flatMap((group) => group.scopes as readonly string[])).not.toContain(key);
-        expect(Object.values(MCP_ONLY_SCOPES).map((rule) => rule.requires as string)).not.toContain(key);
+        expect(SCOPE_GROUPS.flatMap((group) => group.scopes as readonly string[])).not.toContain(
+            key
+        );
+        expect(Object.values(MCP_ONLY_SCOPES).map((rule) => rule.requires as string)).not.toContain(
+            key
+        );
     });
 
     it("lists no other optional app's permission in core than the ones waiting to move", () => {
@@ -97,7 +115,13 @@ describe("an optional app's permissions are its manifest's", () => {
             .filter(([, rule]) => PERMISSION_META[rule.requires].app || optional.has(rule.requires))
             .map(([scope]) => scope);
         expect(finer.sort()).toEqual([...MCP_STILL_IN_WEB.scopes].sort());
-        const appAreas = new Set(SCOPE_GROUPS.filter((group) => group.scopes.every((scope) => PERMISSION_META[scope].app)).map((group) => group.title));
-        expect(MCP_LEVEL_AREAS.filter((area) => appAreas.has(area)).sort()).toEqual([...MCP_STILL_IN_WEB.levels].sort());
+        const appAreas = new Set(
+            SCOPE_GROUPS.filter((group) =>
+                group.scopes.every((scope) => PERMISSION_META[scope].app)
+            ).map((group) => group.title)
+        );
+        expect(MCP_LEVEL_AREAS.filter((area) => appAreas.has(area)).sort()).toEqual(
+            [...MCP_STILL_IN_WEB.levels].sort()
+        );
     });
 });

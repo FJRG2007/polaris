@@ -74,9 +74,21 @@ const GROUPS: readonly { id: GroupId; sections: readonly PolarSettingsSection[] 
     { id: "personal", sections: ["memory", "display", "extras", "writing"] },
     {
         id: "abilities",
-        sections: ["tools", "connectors", "skills", "agents", "hooks", "browser", "coding-tools", "environments"]
+        sections: [
+            "tools",
+            "connectors",
+            "skills",
+            "agents",
+            "hooks",
+            "browser",
+            "coding-tools",
+            "environments"
+        ]
     },
-    { id: "models", sections: ["providers", "marketplace", "routing", "quality", "local-models", "api", "usage"] },
+    {
+        id: "models",
+        sections: ["providers", "marketplace", "routing", "quality", "local-models", "api", "usage"]
+    },
     { id: "privacy", sections: ["permissions", "data"] }
 ];
 
@@ -158,7 +170,12 @@ function SettingsNav({
                             className="flex flex-col gap-0.5 pt-3 first:pt-0"
                         >
                             {heading ? (
-                                <p className={cn(settingType.hint, "truncate px-2 pb-1 font-medium")}>
+                                <p
+                                    className={cn(
+                                        settingType.hint,
+                                        "truncate px-2 pb-1 font-medium"
+                                    )}
+                                >
                                     {heading}
                                 </p>
                             ) : null}
@@ -173,7 +190,8 @@ function SettingsNav({
                                         href={href}
                                         aria-current={current ? "page" : undefined}
                                         className={cn(
-                                            settingType.body, "flex min-w-0 items-center gap-2 rounded-md px-2 py-1.5 hover:bg-card hover:text-foreground",
+                                            settingType.body,
+                                            "flex min-w-0 items-center gap-2 rounded-md px-2 py-1.5 hover:bg-card hover:text-foreground",
                                             current
                                                 ? "bg-card text-foreground"
                                                 : "text-muted-foreground"

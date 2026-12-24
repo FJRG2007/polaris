@@ -34,7 +34,7 @@ vi.mock("@/lib/agents/session-service", () => {
 });
 vi.mock("@/lib/agents/session-runtime", () => ({}));
 vi.mock("@/lib/agents/session-queue", () => ({}));
-vi.mock("@/lib/polar/models", () => ({ polarModelOptions: mocks.polarModels }));
+vi.mock("@/lib/polar/models", () => ({ polarCatalogue: mocks.polarModels, onComputer: (provider: string) => provider === "chatgpt-plan" || provider === "claude-subscription" }));
 vi.mock("@/lib/polar/access", () => ({ polarCredentialFor: mocks.credential }));
 vi.mock("@/lib/polar/agents/defaults", () => ({ agentDefaultsFor: mocks.defaults }));
 vi.mock("@/lib/agents/agent-readiness", () => ({ agentOptionsFor: async () => [] }));
@@ -148,6 +148,18 @@ describe("startModel", () => {
         await expect(api.startModel("u", "opencode", "openai/other")).rejects.toThrow(/not a model/);
         mocks.credential.mockResolvedValue(null);
         await expect(api.startModel("u", "opencode", "openai/gpt-5")).rejects.toThrow(/not a model/);
+    });
+
+    it("starts a session on a ChatGPT plan model with no key to pin", async () => {
+        mocks.polarModels.mockResolvedValue([{ provider: "chatgpt-plan", models: [{ model: "gpt-plan" }] }]);
+        mocks.defaults.mockResolvedValue(new Map());
+        mocks.credential.mockResolvedValue(null);
+        expect(await api.startModel("u", "opencode", "chatgpt-plan/gpt-plan")).toEqual({
+            provider: "chatgpt-plan",
+            model: "gpt-plan",
+            payer: "own"
+        });
+        await expect(api.startModel("u", "opencode", "chatgpt-plan/other")).rejects.toThrow(/not a model/);
     });
 
     it("keeps to Polar's own list where its settings require it", async () => {

@@ -55,6 +55,54 @@ describe("the new automation dialog", () => {
         );
     });
 
+    it("shows an app's own templates in the same list, searchable, and opens that app's builder", async () => {
+        const linked = ["autoOff", "schedule", "follow", "mirror"].map((key) => ({
+            key: `home.${key}`,
+            app: "home",
+            name: `Places ${key} template`,
+            description: "A device does it by itself.",
+            href: `/places/devices/automations/new?template=${key}`
+        }));
+        creatableShelvesAction.mockResolvedValue({
+            ok: true,
+            orgs: [],
+            openOrgId: null,
+            templates: ["internetBack", "deployFailed"],
+            appTemplates: [],
+            linkedTemplates: linked
+        });
+        render(<CreateDialog onClose={vi.fn()} />, { wrapper: MessagesWrapper });
+        await screen.findByText("Places mirror template");
+        screen.getByText("Tell me when the internet comes back");
+        fireEvent.change(screen.getByPlaceholderText("Search templates"), {
+            target: { value: "MIRROR" }
+        });
+        expect(screen.queryByText("Tell me when the internet comes back")).toBeNull();
+        fireEvent.click(screen.getByText("Places mirror template"));
+        expect(push).toHaveBeenCalledWith("/places/devices/automations/new?template=mirror");
+        expect(createAutomationAction).not.toHaveBeenCalled();
+    });
+
+    it("says so when the search finds no template", async () => {
+        creatableShelvesAction.mockResolvedValue({
+            ok: true,
+            orgs: [],
+            openOrgId: null,
+            templates: ["internetBack", "deployFailed", "forwardAlerts"],
+            appTemplates: [],
+            linkedTemplates: [
+                { key: "home.a", app: "home", name: "A", description: "a", href: "/a" },
+                { key: "home.b", app: "home", name: "B", description: "b", href: "/b" }
+            ]
+        });
+        render(<CreateDialog onClose={vi.fn()} />, { wrapper: MessagesWrapper });
+        await screen.findByText("Tell me when the internet comes back");
+        fireEvent.change(screen.getByPlaceholderText("Search templates"), {
+            target: { value: "zzz" }
+        });
+        expect(screen.getByText('No template matches "zzz"')).toBeTruthy();
+    });
+
     it("starts blank without asking for a name or a shelf", async () => {
         render(<CreateDialog onClose={vi.fn()} />, { wrapper: MessagesWrapper });
         await screen.findByText("Tell me when the internet comes back");

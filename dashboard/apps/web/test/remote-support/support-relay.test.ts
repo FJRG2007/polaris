@@ -94,7 +94,11 @@ describe("support relay admission", () => {
     it("closes a socket whose ticket the web app refuses", async () => {
         const { relay } = setup();
         const { socket } = await dial(relay, "host", "bad");
-        expect(socket.closed?.code).toBe(SUPPORT_CLOSE.unauthorized);
+        // The reason is what an end reads to tell the person why.
+        expect(socket.closed).toEqual({
+            code: SUPPORT_CLOSE.unauthorized,
+            reason: "unauthorized"
+        });
     });
 
     it("refuses an unknown role or no ticket without asking the web app", async () => {
@@ -280,9 +284,10 @@ describe("support relay limits", () => {
         const id = (n: number) => `0190a1b2-c3d4-7e5f-8a9b-${String(n).padStart(12, "0")}`;
         for (let n = 0; n < SUPPORT_LIMITS.sessionsPerAccount; n++)
             expect((await dial(relay, "viewer", `same:${id(n)}`)).socket.closed).toBeNull();
-        expect((await dial(relay, "viewer", `same:${id(99)}`)).socket.closed?.code).toBe(
-            SUPPORT_CLOSE.busy
-        );
+        expect((await dial(relay, "viewer", `same:${id(99)}`)).socket.closed).toEqual({
+            code: SUPPORT_CLOSE.busy,
+            reason: "busy"
+        });
         for (let n = 100; relay.size < SUPPORT_LIMITS.sessions; n++)
             await dial(relay, "viewer", `other:${id(n)}`);
         expect((await dial(relay, "viewer", `other:${id(999)}`)).socket.closed?.code).toBe(

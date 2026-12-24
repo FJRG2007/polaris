@@ -62,7 +62,7 @@ pub fn status_words(status: u16) -> String {
             "Polaris did not accept this terminal's sign-in. Sign in again in Settings > Account."
                 .to_owned()
         }
-        403 => "Your Polaris account cannot use the assistant. An administrator can allow it."
+        403 => "Your Polaris account has no access to Polar. If an administrator allows it, sign in again in Settings > Account."
             .to_owned(),
         404 => "This Polaris does not offer the assistant yet. Update it from Settings on Polaris."
             .to_owned(),

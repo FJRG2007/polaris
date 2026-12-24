@@ -10,11 +10,25 @@
 import type { AnalyticsScope } from "./site-catalog";
 import { useEffect, useState, useTransition } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { Card, CardBody, CardHeader, CardTitle, Skeleton, Switch } from "@polaris/ui";
+import { Card, CardBody, CardHeader, CardTitle, Input, Skeleton, Switch } from "@polaris/ui";
 import { getTrackerOptionsAction, setTrackerOptionsAction } from "./actions";
 import type { TrackerOptions } from "@/lib/analytics-tracker-options";
+import { RecordingOptions } from "./recording-options";
 
-const SWITCHES = ["outbound", "downloads", "forms", "hash", "vitals", "excludeSearch", "doNotTrack"] as const;
+const SWITCHES = [
+    "outbound",
+    "downloads",
+    "forms",
+    "hash",
+    "vitals",
+    "excludeSearch",
+    "groupIds",
+    "doNotTrack",
+    "visitorId",
+    "consentRequired",
+    "storeIp",
+    "deviceDetail"
+] as const;
 
 export function TrackerOptionsCard({ scope, siteId, canEdit }: { scope: AnalyticsScope; siteId: string; canEdit: boolean }) {
     const t = useTranslations("analytics");
@@ -36,10 +50,12 @@ export function TrackerOptionsCard({ scope, siteId, canEdit }: { scope: Analytic
         };
     }, [scope, siteId]);
 
-    const toggle = (name: (typeof SWITCHES)[number], checked: boolean) => {
-        if (!options || options[name] === checked) return;
+    const change = (patch: Partial<TrackerOptions>) => {
+        if (!options) return;
+        const next = { ...options, ...patch };
+        // Nothing to save when the values are what was loaded.
+        if (JSON.stringify(next) === JSON.stringify(options)) return;
         const before = options;
-        const next = { ...options, [name]: checked };
         setOptions(next);
         setFailure(null);
         startTransition(async () => {
@@ -73,7 +89,7 @@ export function TrackerOptionsCard({ scope, siteId, canEdit }: { scope: Analytic
                                         checked={options[name]}
                                         disabled={!canEdit || pending}
                                         aria-label={t(`trackerOptions.${name}`)}
-                                        onChange={(checked) => toggle(name, checked)}
+                                        onChange={(checked) => change({ [name]: checked })}
                                     />
                                     <span className="flex min-w-0 flex-col">
                                         <span className="font-medium">{t(`trackerOptions.${name}`)}</span>
@@ -82,10 +98,66 @@ export function TrackerOptionsCard({ scope, siteId, canEdit }: { scope: Analytic
                                 </label>
                             ))}
                         </div>
+                        <label className="flex min-w-0 items-start gap-2 text-sm">
+                            <Switch
+                                checked={options.placeLookup ?? scope !== "external"}
+                                disabled={!canEdit || pending}
+                                aria-label={t("trackerOptions.placeLookup")}
+                                onChange={(placeLookup) => change({ placeLookup })}
+                            />
+                            <span className="flex min-w-0 flex-col">
+                                <span className="font-medium">{t("trackerOptions.placeLookup")}</span>
+                                <span className="text-xs text-muted-foreground">{t("trackerOptions.placeLookupHint")}</span>
+                            </span>
+                        </label>
+                        {options.groupIds ? (
+                            <IdPatterns
+                                patterns={options.idPatterns}
+                                disabled={!canEdit || pending}
+                                onChange={(idPatterns) => change({ idPatterns })}
+                            />
+                        ) : null}
+                        <RecordingOptions options={options} disabled={!canEdit || pending} onChange={change} />
                         {failure && <p className="text-sm text-danger">{failure}</p>}
                     </>
                 )}
             </CardBody>
         </Card>
+    );
+}
+
+/** Extra id patterns, one text field of comma-separated paths where `*` is the id. */
+function IdPatterns({
+    patterns,
+    disabled,
+    onChange
+}: {
+    patterns: string[];
+    disabled: boolean;
+    onChange: (patterns: string[]) => void;
+}) {
+    const t = useTranslations("analytics");
+    const [text, setText] = useState(patterns.join(", "));
+    useEffect(() => setText(patterns.join(", ")), [patterns]);
+    return (
+        <label className="flex min-w-0 flex-col gap-1 text-sm">
+            <span className="font-medium">{t("trackerOptions.idPatterns")}</span>
+            <Input
+                value={text}
+                disabled={disabled}
+                placeholder={t("trackerOptions.idPatternsPlaceholder")}
+                onChange={(event) => setText(event.target.value)}
+                onBlur={() =>
+                    onChange(
+                        text
+                            .split(",")
+                            .map((part) => part.trim())
+                            .filter(Boolean)
+                            .slice(0, 20)
+                    )
+                }
+            />
+            <span className="text-xs text-muted-foreground">{t("trackerOptions.idPatternsHint")}</span>
+        </label>
     );
 }

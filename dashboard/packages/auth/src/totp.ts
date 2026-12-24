@@ -17,9 +17,9 @@
  */
 
 import { prisma } from "@polaris/db";
-import { createHmac } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { loadEnv } from "@polaris/config";
-import { symmetricDecrypt } from "better-auth/crypto";
+import { symmetricDecrypt, symmetricEncrypt } from "better-auth/crypto";
 
 /** Seconds a code is good for. */
 const PERIOD = 30;
@@ -91,4 +91,53 @@ export async function verifyTotpForUser(userId: string, code: string): Promise<b
         matched = hotp(secret, counter) === trimmed || matched;
     }
     return matched;
+}
+
+const fingerprint = (value: string) => createHash("sha256").update(value).digest();
+
+/**
+ * Spends a recovery code of an account that has no session, true once per code.
+ *
+ * better-auth keeps the set as a JSON list encrypted under this instance's
+ * secret and strikes a code off as it is used; this does the same strike, with
+ * the same encryption functions, for a caller that has no sign-in challenge
+ * cookie for better-auth's own endpoint to read. The row is rewritten only if it
+ * still holds what was read, so two guests entering one code at once spend it
+ * once. Every kind of no is false, like the check above.
+ */
+export async function spendRecoveryCodeForUser(userId: string, code: string): Promise<boolean> {
+    const wanted = code.replace(/\s+/g, "").toLowerCase();
+    if (wanted.length < 6 || wanted.length > 24) return false;
+
+    const row = await prisma.twoFactor.findFirst({
+        where: { userId, verified: true },
+        select: { id: true, backupCodes: true }
+    });
+    if (!row) return false;
+
+    const key = loadEnv().POLARIS_AUTH_SECRET;
+    let codes: unknown;
+    try {
+        codes = JSON.parse(await symmetricDecrypt({ key, data: row.backupCodes }));
+    } catch {
+        return false;
+    }
+    if (!Array.isArray(codes)) return false;
+
+    const left: string[] = [];
+    let matched = false;
+    for (const one of codes) {
+        if (typeof one !== "string") continue;
+        const same = timingSafeEqual(fingerprint(one.toLowerCase()), fingerprint(wanted));
+        if (same && !matched) matched = true;
+        else left.push(one);
+    }
+    if (!matched) return false;
+
+    const next = await symmetricEncrypt({ key, data: JSON.stringify(left) });
+    const spent = await prisma.twoFactor.updateMany({
+        where: { id: row.id, backupCodes: row.backupCodes },
+        data: { backupCodes: next }
+    });
+    return spent.count === 1;
 }

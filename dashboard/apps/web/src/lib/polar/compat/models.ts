@@ -12,7 +12,7 @@
 import { compatCaller } from "@/lib/polar/compat/auth";
 import { GATEWAY_PREFIX, NO_THINKING_PREFIX, TIER_MODEL_IDS } from "@/lib/polar/compat/route-model";
 import { errorResponse, isCompatError } from "@/lib/polar/compat/errors";
-import { polarModelOptions, withServerModels, type PolarProviderOption } from "@/lib/polar/models";
+import { polarCatalogue, type PolarProviderOption } from "@/lib/polar/models";
 import { polarRouting } from "@/lib/polar/router/store";
 import { routeAliasList, type RouteAliasEntry } from "@/lib/polar/routing";
 
@@ -82,7 +82,7 @@ export async function listModels(request: Request): Promise<Response> {
     const caller = await compatCaller(request);
     if (isCompatError(caller)) return errorResponse(caller, "anthropic");
     const [options, routing] = await Promise.all([
-        polarModelOptions(caller.userId, caller.access).then((listed) => withServerModels(listed, caller.access)),
+        polarCatalogue(caller.userId, caller.access),
         polarRouting(caller.userId)
     ]);
     // Fusion is listed once the person holds more than one model to put on a panel.

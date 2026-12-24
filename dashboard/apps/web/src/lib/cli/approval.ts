@@ -76,6 +76,12 @@ export async function describeSignInFor(
     if (kind === "tv") return { pending: found.pending };
     const held = new Set<string>(await scopesAvailableTo(user.id, user.isAdmin));
     const scopes = found.pending.scopes.filter((scope) => held.has(scope));
+    // Linking a terminal never depends on what it may then do: whatever the
+    // account lacks, Polar above all, is left off the key and said so.
+    if (kind === "terminal") {
+        const withheld = found.pending.scopes.filter((scope) => !held.has(scope));
+        return { pending: { ...found.pending, scopes, withheld } };
+    }
     if (scopes.length === 0)
         return { error: (await getTranslations("account"))(`${kind}.errors.noScopes`) };
     return { pending: { ...found.pending, scopes } };

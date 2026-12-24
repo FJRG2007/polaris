@@ -27,6 +27,8 @@ const fake = vi.hoisted(() => ({
         name: string;
         seconds: number;
         lastReportAt: Date;
+        createdAt: Date;
+        closings: Record<string, number>;
     }[],
     updates: [] as { userId: string; data: Record<string, string> }[],
     folds: [] as { values: unknown[]; removed: string[] }[],
@@ -75,6 +77,7 @@ const { mergeDuplicateGames, planAccountMerge } =
     await import("@/lib/presence-activity/game-merge");
 
 const at = (iso: string) => new Date(iso);
+const BEGAN = at("2026-11-01T00:00:00.000Z");
 
 beforeEach(() => {
     fake.settings = [];
@@ -108,19 +111,25 @@ describe("planning one account's merge", () => {
                     key: FORTNITE,
                     name: "Fortnite",
                     seconds: 600,
-                    lastReportAt: at("2026-12-07T10:00:00.000Z")
+                    lastReportAt: at("2026-12-07T10:00:00.000Z"),
+                    createdAt: BEGAN,
+                    closings: {}
                 },
                 {
                     key: "fortnitelauncher.exe",
                     name: "FortniteGame",
                     seconds: 30,
-                    lastReportAt: at("2026-12-06T10:00:00.000Z")
+                    lastReportAt: at("2026-12-06T10:00:00.000Z"),
+                    createdAt: BEGAN,
+                    closings: {}
                 },
                 {
                     key: "fortniteclient-win64-shipping_eac_eos.exe",
                     name: "FortniteGame",
                     seconds: 3600,
-                    lastReportAt: at("2026-12-08T10:00:00.000Z")
+                    lastReportAt: at("2026-12-08T10:00:00.000Z"),
+                    createdAt: BEGAN,
+                    closings: {}
                 }
             ]
         });
@@ -134,6 +143,8 @@ describe("planning one account's merge", () => {
                 name: "Fortnite",
                 addSeconds: 3630,
                 lastReportAt: at("2026-12-08T10:00:00.000Z"),
+                createdAt: BEGAN,
+                closings: {},
                 remove: ["fortniteclient-win64-shipping_eac_eos.exe", "fortnitelauncher.exe"]
             }
         ]);
@@ -149,7 +160,9 @@ describe("planning one account's merge", () => {
                     key: "fortnitelauncher.exe",
                     name: "FortniteGame",
                     seconds: 90,
-                    lastReportAt: at("2026-12-01T00:00:00.000Z")
+                    lastReportAt: at("2026-12-01T00:00:00.000Z"),
+                    createdAt: BEGAN,
+                    closings: {}
                 }
             ]
         });
@@ -159,9 +172,38 @@ describe("planning one account's merge", () => {
                 name: "Fortnite",
                 addSeconds: 90,
                 lastReportAt: at("2026-12-01T00:00:00.000Z"),
+                createdAt: BEGAN,
+                closings: {},
                 remove: ["fortnitelauncher.exe"]
             }
         ]);
+    });
+
+    it("keeps when the game began and what every year ended at", () => {
+        const [fold] = planAccountMerge({
+            seen: [],
+            hidden: [],
+            custom: new Set(),
+            playtime: [
+                {
+                    key: FORTNITE,
+                    name: "Fortnite",
+                    seconds: 900,
+                    lastReportAt: at("2028-02-01T00:00:00.000Z"),
+                    createdAt: at("2027-03-01T00:00:00.000Z"),
+                    closings: { 2027: 400 }
+                },
+                {
+                    key: "fortnitelauncher.exe",
+                    name: "FortniteGame",
+                    seconds: 90,
+                    lastReportAt: at("2026-12-01T00:00:00.000Z"),
+                    createdAt: BEGAN,
+                    closings: {}
+                }
+            ]
+        }).playtime;
+        expect(fold).toMatchObject({ createdAt: BEGAN, closings: { 2026: 90, 2027: 490 } });
     });
 
     it("never merges two games because both were named after a folder", () => {
@@ -174,13 +216,17 @@ describe("planning one account's merge", () => {
                     key: "one.exe",
                     name: "bin",
                     seconds: 10,
-                    lastReportAt: at("2026-12-01T00:00:00.000Z")
+                    lastReportAt: at("2026-12-01T00:00:00.000Z"),
+                    createdAt: BEGAN,
+                    closings: {}
                 },
                 {
                     key: "two.exe",
                     name: "bin",
                     seconds: 20,
-                    lastReportAt: at("2026-12-02T00:00:00.000Z")
+                    lastReportAt: at("2026-12-02T00:00:00.000Z"),
+                    createdAt: BEGAN,
+                    closings: {}
                 }
             ]
         });
@@ -197,7 +243,9 @@ describe("planning one account's merge", () => {
                     key: FORTNITE,
                     name: "Fortnite",
                     seconds: 600,
-                    lastReportAt: at("2026-12-07T10:00:00.000Z")
+                    lastReportAt: at("2026-12-07T10:00:00.000Z"),
+                    createdAt: BEGAN,
+                    closings: {}
                 }
             ]
         });
@@ -236,21 +284,27 @@ describe("the merge at start", () => {
                 key: FORTNITE,
                 name: "Fortnite",
                 seconds: 600,
-                lastReportAt: at("2026-12-07T10:00:00.000Z")
+                lastReportAt: at("2026-12-07T10:00:00.000Z"),
+                createdAt: BEGAN,
+                closings: {}
             },
             {
                 userId: "ada",
                 key: "fortnitelauncher.exe",
                 name: "FortniteGame",
                 seconds: 30,
-                lastReportAt: at("2026-12-06T10:00:00.000Z")
+                lastReportAt: at("2026-12-06T10:00:00.000Z"),
+                createdAt: BEGAN,
+                closings: {}
             },
             {
                 userId: "bob",
                 key: "celeste.exe",
                 name: "Celeste",
                 seconds: 60,
-                lastReportAt: at("2026-12-07T10:00:00.000Z")
+                lastReportAt: at("2026-12-07T10:00:00.000Z"),
+                createdAt: BEGAN,
+                closings: {}
             }
         ];
         expect(await mergeDuplicateGames()).toEqual({ accounts: 1 });
@@ -267,7 +321,15 @@ describe("the merge at start", () => {
         ]);
         expect(fake.folds).toEqual([
             {
-                values: ["ada", FORTNITE, "Fortnite", 30, at("2026-12-07T10:00:00.000Z")],
+                values: [
+                    "ada",
+                    FORTNITE,
+                    "Fortnite",
+                    30,
+                    at("2026-12-07T10:00:00.000Z"),
+                    BEGAN,
+                    "{}"
+                ],
                 removed: ["fortnitelauncher.exe"]
             }
         ]);
