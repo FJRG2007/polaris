@@ -1,12 +1,13 @@
 ---
 id: BUG-0027
 title: A call is lost when Polaris desktop or the phone app updates, instead of carrying on
-status: fixed-watching
+status: regressed
 area: calls / desktop / mobile
 location: dashboard/apps/web/src/app/(app)/chat/call-resume.ts
 related:
   - dashboard/apps/web/src/app/(app)/chat/call-session.tsx
   - dashboard/apps/web/src/lib/desktop-bridge.ts
+  - dashboard/apps/web/src/lib/hard-navigation-guard.ts
   - clients/desktop/src/shared/relaunch.ts
   - clients/desktop/src/main/relaunch.ts
   - clients/desktop/src/main/updates.ts
@@ -43,9 +44,8 @@ else.
   the app (`SelfUpdate.installWhenLeaving`, from `onStop`). Installing over the
   app ends its process. Somebody who switched to another app mid-call had the
   update installed under them, and the call in the page ended with the process.
-- **Server update** (the dashboard image replaced) was not affected: the page
-  reloads, or the framework loads the same address again, and the existing
-  session-storage note covers both.
+- **Server update** (the dashboard image replaced) was thought not to be
+  affected. That was wrong: see "Recurrence 2026-12-24".
 - **iPhone** has no self-update (installed from Xcode; App Store or TestFlight
   updates are the system's, not Polaris's). **TV** hosts no calls.
 
@@ -91,12 +91,71 @@ else.
 - That WebView keeps `MODE_IN_COMMUNICATION` for the whole of a background
   call is relied on as the launcher-icon switch already did, not measured.
 
+## Recurrence 2026-12-24
+
+### What was seen
+
+The owner, about 00:05 local: an update took them out of the call they were in,
+"again". Not known whether it was a browser tab or Polaris desktop.
+
+Server facts: a dashboard image update through Settings > Update recreated
+`polaris-web` at 2026-12-23 23:36:23 UTC. LiveKit (up since 12-16) and Traefik
+were not restarted, so the media server never stopped carrying the room.
+
+### Cause (confirmed in code and by test; not confirmed as what happened that night)
+
+A tab still on the old build gets a full page load for any screen it goes to
+after the update: Next's `fetchServerResponse` turns an RSC answer from another
+build, or no usable answer, into one. `hard-navigation-guard` covered only a
+refresh of the screen already open and left other addresses alone.
+
+- New build answering: the call note was written for the old address, the new
+  page was a plain navigation to a different one, so `takeCallNote` read it as
+  leaving (`lost`). No rejoin, only a notice with a Rejoin button.
+- Dashboard not answering yet (the recreate): the full load went to the edge's
+  404 or the vacant page, which replaced Polaris and the call with it.
+
+Ruled out by reading: the seat beat failing while the server is away (never
+gives up, and ends nothing), the sweep (grace after start), an automatic reload
+(a call holds it, including the one that ends an update in Settings).
+
+### Fix
+
+- The call note carries the build of the page that wrote it. A page on another
+  build rejoins, whatever address the load landed on (`call-resume.ts`).
+- During a call, a request for another screen that gets no usable answer while
+  `/api/version` does not answer either is held and asked again, so nothing
+  loads over the call until Polaris is back (`hard-navigation-guard.ts`).
+
+### Verified
+
+- `test/chat/call-resume.test.ts` and
+  `test/chat/call-rides-out-router-refresh.test.ts` (through Next's own
+  `fetchServerResponse`); the two new cases fail without the fix.
+  `test/lib/keep-call.test.ts` still passes.
+
+### Not verified
+
+- No real update was run during a call, in a browser or the desktop app.
+- The rejoin after a full load is a short gap in the call, not none.
+- The tab that takes this update is on the build from before the fix, so the
+  first update after installing it can still drop a call.
+- A tab whose seat is refused (410) while a new server starts would also end
+  the call; nothing in code was found that does that to a signed-in person.
+
 ## If it happens again
 
-- Desktop: `settings.json` in the app's data folder right after the restart -
-  a `relaunch` key means the app wrote the call down; its absence means the
-  restart did not go through `markRelaunch`.
-- Note which update path ran (Windows installer, macOS, AppImage) and how long
-  the restart took; past 90 s the call is deliberately not rejoined.
+- Browser tab or Polaris desktop, and the desktop version.
+- Whether anything was pressed (a link, a channel, a section) around the drop.
+- What the screen showed: a notice offering Rejoin, "the call has ended", an
+  error or vacant page, or a dashboard with no call and no word.
+- From the browser console or network tab if still open: the last
+  `/api/chat/meetings/<id>/seat` statuses (410 means the server refused the
+  seat), and whether the page was loaded again.
+- Server: the `polaris-web` recreate time, and the meeting's `endedAt` and
+  each participant's `leftAt` around it (both set means the server closed the
+  call; neither means the page lost it).
+- Desktop: `settings.json` in the app's data folder right after a restart - a
+  `relaunch` key means the app wrote the call down.
 - Android: whether the person was on the call with the app in the background
   when the update installed.
