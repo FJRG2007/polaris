@@ -60,6 +60,8 @@ export function DocView({
     // the default theme is exactly backwards. `pageIsDark` is the one place
     // that question is answered.
     const theme = pageIsDark() ? ("dark" as const) : ("light" as const);
+    // A file on this computer is read again from what was last saved to it.
+    const latest = target?.local?.url() ?? src;
 
     useEffect(() => {
         let alive = true;
@@ -71,7 +73,7 @@ export function DocView({
                     import("mammoth"),
                     // No cache, because this same address is re-read after a
                     // save and the browser would hand back the old document.
-                    fetch(src, { cache: "no-store" })
+                    fetch(latest, { cache: "no-store" })
                 ]);
                 const arrayBuffer = await response.arrayBuffer();
                 if (!alive) return;
@@ -86,7 +88,7 @@ export function DocView({
         return () => {
             alive = false;
         };
-    }, [src, revision]);
+    }, [latest, revision]);
 
     if (error) return <ViewerError>{t("doc.thisDocumentCouldNotBe")}</ViewerError>;
     if (html === null) return <Loading />;
@@ -156,7 +158,7 @@ export function DocView({
             {editing && target ? (
                 <div className="min-h-0 flex-1 overflow-hidden">
                     <WordEditor
-                        src={src}
+                        src={latest}
                         name={target.name}
                         theme={theme}
                         control={control}

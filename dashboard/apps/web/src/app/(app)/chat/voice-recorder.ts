@@ -164,6 +164,8 @@ export interface VoiceRecording {
     readonly stop: () => void;
     /** Stop and throw it away. */
     readonly cancel: () => void;
+    /** Clear `error` once it has been read. */
+    readonly dismissError: () => void;
 }
 
 /**
@@ -378,5 +380,7 @@ export function useVoiceRecording(
         };
     }, [release]);
 
-    return { recording, seconds, levels, silent, error, start, stop, cancel };
+    const dismissError = useCallback(() => setError(null), []);
+
+    return { recording, seconds, levels, silent, error, start, stop, cancel, dismissError };
 }

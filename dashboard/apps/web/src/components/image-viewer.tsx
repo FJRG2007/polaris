@@ -8,6 +8,7 @@
  */
 
 import { useAppUrl } from "@/components/app-url";
+import { MediaPlayer } from "@/components/media-player";
 import { imageItems, savable } from "@/components/image-actions";
 import { downloadFile } from "@/app/(app)/chat/links";
 import { Download } from "lucide-react";
@@ -54,6 +55,17 @@ export function ImageViewer({
         <SharedViewer
             {...props}
             labels={labels}
+            videoPlayer={(image, ref) => (
+                <MediaPlayer
+                    kind="video"
+                    src={image.url}
+                    name={image.name}
+                    poster={image.poster}
+                    elementRef={(node) => ref(node as HTMLVideoElement | null)}
+                    maxVideoHeight="80vh"
+                    gestureZoom
+                />
+            )}
             menu={({ image, announce, Item, Separator }) =>
                 // A video in the viewer offers saving it and nothing else, and
                 // nothing at all where whoever sent it does not allow that.

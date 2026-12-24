@@ -243,7 +243,8 @@ function unitsOf(credentials: Credentials): gree.GreeUnit[] {
 }
 
 /** Where a scan for units is sent when nobody typed an address: the broadcast,
- *  and every address on this server's own network. */
+ *  and every address on this server's own network and on every network it
+ *  holds a leg on. */
 async function scanTargets(): Promise<string[]> {
     return [GREE_BROADCAST, ...(await subnetTargets())];
 }
@@ -256,19 +257,25 @@ const moved = new Map<string, string>();
 const looked = new Map<string, number>();
 const LOOK_AGAIN_MS = 5 * 60 * 1000;
 
+/** Units that answered the scan but not their stored key - reset, or paired
+ *  again in the Gree+ app - bound again and kept with the new key, so the
+ *  connection does not have to be removed and added once more. */
+const rekeyed = new Map<string, Pick<gree.GreeUnit, "key" | "cipher">>();
+
 function located(unit: gree.GreeUnit): gree.GreeUnit {
     const address = moved.get(unit.mac);
-    return address ? { ...unit, address } : unit;
+    const key = rekeyed.get(unit.mac);
+    return { ...unit, ...(address ? { address } : {}), ...(key ?? {}) };
 }
 
 /** Look for units that are not where they were, at most every few minutes. */
-async function relocate(units: readonly gree.GreeUnit[]): Promise<void> {
+async function relocate(units: readonly gree.GreeUnit[]): Promise<gree.GreeFound[]> {
     const key = units
         .map((unit) => unit.mac)
         .sort()
         .join(",");
     const now = Date.now();
-    if (now - (looked.get(key) ?? 0) < LOOK_AGAIN_MS) return;
+    if (now - (looked.get(key) ?? 0) < LOOK_AGAIN_MS) return [];
     looked.set(key, now);
     const found = await gree.scanGree(await scanTargets());
     for (const unit of units) {
@@ -277,6 +284,17 @@ async function relocate(units: readonly gree.GreeUnit[]): Promise<void> {
             moved.set(unit.mac, seen.address);
         }
     }
+    return found;
+}
+
+/** Bind again a unit the scan found that still would not answer with its key. */
+async function rebind(unit: gree.GreeUnit, found: readonly gree.GreeFound[]): Promise<boolean> {
+    const seen = found.find((entry) => entry.mac === unit.mac);
+    if (!seen || forbiddenAddress(seen.address)) return false;
+    const bound = await gree.bindGree(seen).catch(() => null);
+    if (!bound || bound.key === located(unit).key) return false;
+    rekeyed.set(unit.mac, { key: bound.key, cipher: bound.cipher });
+    return true;
 }
 
 async function unitOf(credentials: Credentials, mac: string): Promise<gree.GreeUnit> {
@@ -372,8 +390,16 @@ export const greeLocalDriver: DeviceDriver = {
         const lost = units.filter((_, index) => statuses[index] === null);
         if (lost.length > 0) {
             const before = lost.map((unit) => located(unit).address);
-            await relocate(units);
+            const found = await relocate(units);
             if (lost.some((unit, index) => located(unit).address !== before[index])) {
+                statuses = await Promise.all(
+                    units.map((unit, index) => statuses[index] ?? read(unit))
+                );
+            }
+            // Found where it is and still silent: its key changed (a reset).
+            const silent = units.filter((_, index) => statuses[index] === null);
+            const again = await Promise.all(silent.map((unit) => rebind(unit, found)));
+            if (again.some(Boolean)) {
                 statuses = await Promise.all(
                     units.map((unit, index) => statuses[index] ?? read(unit))
                 );
@@ -403,7 +429,13 @@ export const greeLocalDriver: DeviceDriver = {
         } catch {
             return null;
         }
-        if (!units.some((unit) => located(unit).address !== unit.address)) return null;
+        if (
+            !units.some((unit) => {
+                const now = located(unit);
+                return now.address !== unit.address || now.key !== unit.key;
+            })
+        )
+            return null;
         return { ...credentials, units: JSON.stringify(units.map(located)) };
     }
 };

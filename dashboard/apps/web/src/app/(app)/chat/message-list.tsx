@@ -93,6 +93,8 @@ import { RelativeTime } from "@/components/relative-time";
 import { MessageTime } from "@/components/message-time";
 import { ActivityCard } from "./activity-card";
 import { activityIdIn } from "@/lib/chat/activity-card";
+import { yearRecapIn } from "@/lib/chat/year-recap-card";
+import { YearRecapCard } from "./year-recap-card";
 import { GameInviteCard, GameServerAccessCard, GameServerCard } from "./game-server-card";
 import { gameInviteIn, gameServerIdIn } from "@/lib/chat/game-server-card";
 import { MessageInfoDialog } from "./message-info-dialog";
@@ -1182,10 +1184,13 @@ const Message = memo(function Message({
     // A game server the reader was let onto, sent by whoever did it: the same
     // card, in that person's row.
     const access = notice || message.deleted || invite ? null : gameServerIdIn(message.body);
+    // A recap somebody shared: a card around the picture they sent.
+    const recap = notice || message.deleted ? null : yearRecapIn(message.body);
     const captionBelow =
         !notice &&
         !invite &&
         !access &&
+        !recap &&
         !message.deleted &&
         captionGoesBelow(captionPosition, message);
 
@@ -1334,6 +1339,240 @@ const Message = memo(function Message({
             )}
             <TranslationNote id={message.id} body={message.body} translated={message.translated} />
         </div>
+    );
+
+    const attached = message.attachments.length > 0 && (
+        <ul className="mt-1 flex flex-col gap-1">
+            {message.attachments.map((file, at) => {
+                // The sender's own copy, while it goes and
+                // until the server's has arrived - see
+                // `local-media`.
+                const index = sending ? outgoingFileIndex(file.id) : null;
+                const local = index !== null ? sending?.files[index] : landed?.files[at]?.file;
+                const going =
+                    sending !== undefined &&
+                    (sending.phase === "failed" || (index !== null && isGoing(sending, index)));
+                const state =
+                    sending && index !== null ? (
+                        <OutgoingFileState one={sending} index={index} name={file.name} />
+                    ) : null;
+                const smallState =
+                    sending && index !== null ? (
+                        <OutgoingFileState one={sending} index={index} name={file.name} small />
+                    ) : null;
+                const pendingUrl = sending && local ? localUrl(local) : undefined;
+                return (
+                    // Named for the message menu, which offers
+                    // this one file's download only when the
+                    // right-click was on it - see `messageTarget`.
+                    <li
+                        key={landed?.files[at]?.key ?? file.id}
+                        // Not a seen-once file: it has no download to offer.
+                        data-attachment={sending || file.viewOnce ? undefined : file.id}
+                    >
+                        {file.viewOnce ? (
+                            sending ? (
+                                // Nothing to open until it is stored.
+                                <span className="flex items-center gap-2">
+                                    <span className="pointer-events-none">
+                                        <ViewOnceCard
+                                            file={{ ...file, viewOnce: file.viewOnce }}
+                                            mine={mine}
+                                            direct={inDirect}
+                                        />
+                                    </span>
+                                    {smallState}
+                                </span>
+                            ) : (
+                                <ViewOnceCard
+                                    file={{ ...file, viewOnce: file.viewOnce }}
+                                    mine={mine}
+                                    direct={inDirect}
+                                />
+                            )
+                        ) : (
+                            <>
+                                {/* Covered where the sender said so. The
+                    file is drawn underneath either way, so
+                    uncovering it is the cover coming off
+                    rather than a second load. */}
+                                <Spoiler
+                                    kind={
+                                        file.inline
+                                            ? "picture"
+                                            : isWatchableVideo(file.contentType)
+                                              ? "video"
+                                              : "file"
+                                    }
+                                    className={file.spoiler || coverAll ? undefined : "contents"}
+                                    covered={file.spoiler || coverAll}
+                                >
+                                    {file.sealed && !file.openedUrl && !sending ? (
+                                        // Sealed, and not opened on this page yet (or not
+                                        // openable here): its name, opened on a tap when it
+                                        // did not open by itself.
+                                        <SentFile
+                                            file={file}
+                                            at={message.createdAt}
+                                            onOpen={onOpenFile}
+                                            pending
+                                            fetchable={!file.viewOnce}
+                                        />
+                                    ) : file.inline && sending ? (
+                                        <KeepableImage
+                                            href={pendingUrl ?? ""}
+                                            shape={file}
+                                            alt={file.name}
+                                            source=""
+                                            name={file.name}
+                                            going={going}
+                                            state={state}
+                                        />
+                                    ) : file.inline ? (
+                                        <HeldPictureIf
+                                            held={message.autoLoad === false && !local}
+                                            file={file}
+                                        >
+                                            <KeepableImage
+                                                href={
+                                                    wantsPreview(file)
+                                                        ? previewUrl(file.id)
+                                                        : attachmentImageUrl(file)
+                                                }
+                                                shape={file}
+                                                alt={file.name}
+                                                source={`attachment:${file.id}`}
+                                                name={file.name}
+                                                local={local ? heldLocalUrl(local) : undefined}
+                                                onLocalDone={
+                                                    local ? () => releaseLocal(local) : undefined
+                                                }
+                                                onOpen={() =>
+                                                    onOpenImage({
+                                                        url: attachmentImageUrl(file),
+                                                        name: file.name,
+                                                        messageId: message.id,
+                                                        forwardable: message.forwardable,
+                                                        placeholder: placeholderUrl(file.thumbhash)
+                                                    })
+                                                }
+                                            />
+                                        </HeldPictureIf>
+                                    ) : sending && pendingUrl && isPlayable(file.contentType) ? (
+                                        <span className="flex min-w-0 max-w-full items-center gap-2">
+                                            <VoiceNote
+                                                href={pendingUrl}
+                                                name={file.name}
+                                                recorded={isVoiceMessage(
+                                                    file.name,
+                                                    file.contentType
+                                                )}
+                                                waveform={file.waveform}
+                                                durationMs={file.durationMs}
+                                            />
+                                            {smallState}
+                                        </span>
+                                    ) : sending &&
+                                      pendingUrl &&
+                                      isWatchableVideo(file.contentType) ? (
+                                        <span className="relative block w-fit max-w-full">
+                                            <span
+                                                className={cn(
+                                                    "block transition-[filter] duration-300 motion-reduce:transition-none",
+                                                    going && "brightness-75 blur-[2px]"
+                                                )}
+                                            >
+                                                <VideoPreview
+                                                    name={file.name}
+                                                    size={file.size}
+                                                    src={pendingUrl}
+                                                    aspect={
+                                                        file.width && file.height
+                                                            ? file.width / file.height
+                                                            : undefined
+                                                    }
+                                                />
+                                            </span>
+                                            {state && (
+                                                <span className="absolute inset-0 grid place-items-center">
+                                                    {state}
+                                                </span>
+                                            )}
+                                        </span>
+                                    ) : sending ? (
+                                        <span className="flex items-center gap-2">
+                                            <SentFile
+                                                file={file}
+                                                at={message.createdAt}
+                                                onOpen={onOpenFile}
+                                                pending
+                                            />
+                                            {smallState}
+                                        </span>
+                                    ) : isPlayable(file.contentType) ? (
+                                        <VoiceNote
+                                            href={attachmentFileUrl(file)}
+                                            name={file.name}
+                                            recorded={isVoiceMessage(file.name, file.contentType)}
+                                            waveform={file.waveform}
+                                            durationMs={file.durationMs}
+                                        />
+                                    ) : isWatchableVideo(file.contentType) ? (
+                                        // Watched where it was sent, and not a
+                                        // byte of it fetched until somebody
+                                        // presses play: a room with four clips
+                                        // in it would otherwise pull four files
+                                        // off the disk to draw the text above
+                                        // them. See `VideoPreview`.
+                                        <VideoPreview
+                                            name={file.name}
+                                            size={file.size}
+                                            src={attachmentFileUrl(file)}
+                                            // A frame of the video itself, taken
+                                            // by the browser that sent it. A few
+                                            // kilobytes, and the difference
+                                            // between a list of black rectangles
+                                            // and a list somebody can read.
+                                            // Not even the still for a reader who
+                                            // chose not to have media load on its
+                                            // own (`auto-download`): play is the ask.
+                                            poster={
+                                                file.sealed
+                                                    ? file.openedPosterUrl
+                                                    : file.hasPoster && message.autoLoad !== false
+                                                      ? `/api/chat/attachments/${file.id}?poster=1`
+                                                      : undefined
+                                            }
+                                            // Its blur under the still, and its own
+                                            // shape rather than 16:9, so the frame
+                                            // is right before the still has come.
+                                            placeholder={placeholderUrl(file.thumbhash)}
+                                            aspect={
+                                                file.width && file.height
+                                                    ? file.width / file.height
+                                                    : undefined
+                                            }
+                                            download={
+                                                message.shielded
+                                                    ? undefined
+                                                    : attachmentFileUrl(file, "download")
+                                            }
+                                        />
+                                    ) : (
+                                        <SentFile
+                                            file={file}
+                                            at={message.createdAt}
+                                            onOpen={onOpenFile}
+                                            shielded={message.shielded}
+                                        />
+                                    )}
+                                </Spoiler>
+                            </>
+                        )}
+                    </li>
+                );
+            })}
+        </ul>
     );
 
     return (
@@ -1609,7 +1848,7 @@ const Message = memo(function Message({
                             />
                         ) : access ? (
                             <GameServerAccessCard serverId={access} message={message} />
-                        ) : captionBelow ? null : (
+                        ) : captionBelow || recap ? null : (
                             bodyText
                         )}
 
@@ -1675,298 +1914,34 @@ const Message = memo(function Message({
                             </>
                         )}
 
-                        {message.attachments.length > 0 && (
-                            <ul className="mt-1 flex flex-col gap-1">
-                                {message.attachments.map((file, at) => {
-                                    // The sender's own copy, while it goes and
-                                    // until the server's has arrived - see
-                                    // `local-media`.
-                                    const index = sending ? outgoingFileIndex(file.id) : null;
-                                    const local =
-                                        index !== null
-                                            ? sending?.files[index]
-                                            : landed?.files[at]?.file;
-                                    const going =
-                                        sending !== undefined &&
-                                        (sending.phase === "failed" ||
-                                            (index !== null && isGoing(sending, index)));
-                                    const state =
-                                        sending && index !== null ? (
-                                            <OutgoingFileState
-                                                one={sending}
-                                                index={index}
-                                                name={file.name}
+                        {recap ? (
+                            <YearRecapCard
+                                year={recap}
+                                sharer={
+                                    message.sealedForwarded || message.quote?.forwarded
+                                        ? null
+                                        : message.authorName
+                                }
+                                mine={mine}
+                                // The ticks and the clock of one still going, which the words would have carried.
+                                status={
+                                    <>
+                                        {message.receipt && !continued && (
+                                            <Ticks
+                                                receipt={message.receipt}
+                                                onOpen={() => onExplain(message)}
                                             />
-                                        ) : null;
-                                    const smallState =
-                                        sending && index !== null ? (
-                                            <OutgoingFileState
-                                                one={sending}
-                                                index={index}
-                                                name={file.name}
-                                                small
-                                            />
-                                        ) : null;
-                                    const pendingUrl =
-                                        sending && local ? localUrl(local) : undefined;
-                                    return (
-                                        // Named for the message menu, which offers
-                                        // this one file's download only when the
-                                        // right-click was on it - see `messageTarget`.
-                                        <li
-                                            key={landed?.files[at]?.key ?? file.id}
-                                            // Not a seen-once file: it has no download to offer.
-                                            data-attachment={
-                                                sending || file.viewOnce ? undefined : file.id
-                                            }
-                                        >
-                                            {file.viewOnce ? (
-                                                sending ? (
-                                                    // Nothing to open until it is stored.
-                                                    <span className="flex items-center gap-2">
-                                                        <span className="pointer-events-none">
-                                                            <ViewOnceCard
-                                                                file={{
-                                                                    ...file,
-                                                                    viewOnce: file.viewOnce
-                                                                }}
-                                                                mine={mine}
-                                                                direct={inDirect}
-                                                            />
-                                                        </span>
-                                                        {smallState}
-                                                    </span>
-                                                ) : (
-                                                    <ViewOnceCard
-                                                        file={{ ...file, viewOnce: file.viewOnce }}
-                                                        mine={mine}
-                                                        direct={inDirect}
-                                                    />
-                                                )
-                                            ) : (
-                                                <>
-                                                    {/* Covered where the sender said so. The
-                                        file is drawn underneath either way, so
-                                        uncovering it is the cover coming off
-                                        rather than a second load. */}
-                                                    <Spoiler
-                                                        kind={
-                                                            file.inline
-                                                                ? "picture"
-                                                                : isWatchableVideo(file.contentType)
-                                                                  ? "video"
-                                                                  : "file"
-                                                        }
-                                                        className={
-                                                            file.spoiler || coverAll
-                                                                ? undefined
-                                                                : "contents"
-                                                        }
-                                                        covered={file.spoiler || coverAll}
-                                                    >
-                                                        {file.sealed &&
-                                                        !file.openedUrl &&
-                                                        !sending ? (
-                                                            // Sealed, and not opened on this page yet (or not
-                                                            // openable here): its name, opened on a tap when it
-                                                            // did not open by itself.
-                                                            <SentFile
-                                                                file={file}
-                                                                at={message.createdAt}
-                                                                onOpen={onOpenFile}
-                                                                pending
-                                                                fetchable={!file.viewOnce}
-                                                            />
-                                                        ) : file.inline && sending ? (
-                                                            <KeepableImage
-                                                                href={pendingUrl ?? ""}
-                                                                shape={file}
-                                                                alt={file.name}
-                                                                source=""
-                                                                name={file.name}
-                                                                going={going}
-                                                                state={state}
-                                                            />
-                                                        ) : file.inline ? (
-                                                            <HeldPictureIf
-                                                                held={
-                                                                    message.autoLoad === false &&
-                                                                    !local
-                                                                }
-                                                                file={file}
-                                                            >
-                                                                <KeepableImage
-                                                                    href={
-                                                                        wantsPreview(file)
-                                                                            ? previewUrl(file.id)
-                                                                            : attachmentImageUrl(
-                                                                                  file
-                                                                              )
-                                                                    }
-                                                                    shape={file}
-                                                                    alt={file.name}
-                                                                    source={`attachment:${file.id}`}
-                                                                    name={file.name}
-                                                                    local={
-                                                                        local
-                                                                            ? heldLocalUrl(local)
-                                                                            : undefined
-                                                                    }
-                                                                    onLocalDone={
-                                                                        local
-                                                                            ? () =>
-                                                                                  releaseLocal(
-                                                                                      local
-                                                                                  )
-                                                                            : undefined
-                                                                    }
-                                                                    onOpen={() =>
-                                                                        onOpenImage({
-                                                                            url: attachmentImageUrl(
-                                                                                file
-                                                                            ),
-                                                                            name: file.name,
-                                                                            messageId: message.id,
-                                                                            forwardable:
-                                                                                message.forwardable,
-                                                                            placeholder:
-                                                                                placeholderUrl(
-                                                                                    file.thumbhash
-                                                                                )
-                                                                        })
-                                                                    }
-                                                                />
-                                                            </HeldPictureIf>
-                                                        ) : sending &&
-                                                          pendingUrl &&
-                                                          isPlayable(file.contentType) ? (
-                                                            <span className="flex min-w-0 max-w-full items-center gap-2">
-                                                                <VoiceNote
-                                                                    href={pendingUrl}
-                                                                    name={file.name}
-                                                                    recorded={isVoiceMessage(
-                                                                        file.name,
-                                                                        file.contentType
-                                                                    )}
-                                                                    waveform={file.waveform}
-                                                                    durationMs={file.durationMs}
-                                                                />
-                                                                {smallState}
-                                                            </span>
-                                                        ) : sending &&
-                                                          pendingUrl &&
-                                                          isWatchableVideo(file.contentType) ? (
-                                                            <span className="relative block w-fit max-w-full">
-                                                                <span
-                                                                    className={cn(
-                                                                        "block transition-[filter] duration-300 motion-reduce:transition-none",
-                                                                        going &&
-                                                                            "brightness-75 blur-[2px]"
-                                                                    )}
-                                                                >
-                                                                    <VideoPreview
-                                                                        name={file.name}
-                                                                        size={file.size}
-                                                                        src={pendingUrl}
-                                                                        aspect={
-                                                                            file.width &&
-                                                                            file.height
-                                                                                ? file.width /
-                                                                                  file.height
-                                                                                : undefined
-                                                                        }
-                                                                    />
-                                                                </span>
-                                                                {state && (
-                                                                    <span className="absolute inset-0 grid place-items-center">
-                                                                        {state}
-                                                                    </span>
-                                                                )}
-                                                            </span>
-                                                        ) : sending ? (
-                                                            <span className="flex items-center gap-2">
-                                                                <SentFile
-                                                                    file={file}
-                                                                    at={message.createdAt}
-                                                                    onOpen={onOpenFile}
-                                                                    pending
-                                                                />
-                                                                {smallState}
-                                                            </span>
-                                                        ) : isPlayable(file.contentType) ? (
-                                                            <VoiceNote
-                                                                href={attachmentFileUrl(file)}
-                                                                name={file.name}
-                                                                recorded={isVoiceMessage(
-                                                                    file.name,
-                                                                    file.contentType
-                                                                )}
-                                                                waveform={file.waveform}
-                                                                durationMs={file.durationMs}
-                                                            />
-                                                        ) : isWatchableVideo(file.contentType) ? (
-                                                            // Watched where it was sent, and not a
-                                                            // byte of it fetched until somebody
-                                                            // presses play: a room with four clips
-                                                            // in it would otherwise pull four files
-                                                            // off the disk to draw the text above
-                                                            // them. See `VideoPreview`.
-                                                            <VideoPreview
-                                                                name={file.name}
-                                                                size={file.size}
-                                                                src={attachmentFileUrl(file)}
-                                                                // A frame of the video itself, taken
-                                                                // by the browser that sent it. A few
-                                                                // kilobytes, and the difference
-                                                                // between a list of black rectangles
-                                                                // and a list somebody can read.
-                                                                // Not even the still for a reader who
-                                                                // chose not to have media load on its
-                                                                // own (`auto-download`): play is the ask.
-                                                                poster={
-                                                                    file.sealed
-                                                                        ? file.openedPosterUrl
-                                                                        : file.hasPoster &&
-                                                                            message.autoLoad !==
-                                                                                false
-                                                                          ? `/api/chat/attachments/${file.id}?poster=1`
-                                                                          : undefined
-                                                                }
-                                                                // Its blur under the still, and its own
-                                                                // shape rather than 16:9, so the frame
-                                                                // is right before the still has come.
-                                                                placeholder={placeholderUrl(
-                                                                    file.thumbhash
-                                                                )}
-                                                                aspect={
-                                                                    file.width && file.height
-                                                                        ? file.width / file.height
-                                                                        : undefined
-                                                                }
-                                                                download={
-                                                                    message.shielded
-                                                                        ? undefined
-                                                                        : attachmentFileUrl(
-                                                                              file,
-                                                                              "download"
-                                                                          )
-                                                                }
-                                                            />
-                                                        ) : (
-                                                            <SentFile
-                                                                file={file}
-                                                                at={message.createdAt}
-                                                                onOpen={onOpenFile}
-                                                                shielded={message.shielded}
-                                                            />
-                                                        )}
-                                                    </Spoiler>
-                                                </>
-                                            )}
-                                        </li>
-                                    );
-                                })}
-                            </ul>
+                                        )}
+                                        {(message.id.startsWith("outbox:") ||
+                                            message.changeWaiting) &&
+                                            waitingMark}
+                                    </>
+                                }
+                            >
+                                {attached}
+                            </YearRecapCard>
+                        ) : (
+                            attached
                         )}
                         {captionBelow && bodyText}
                         {sending && <OutgoingFailure one={sending} />}

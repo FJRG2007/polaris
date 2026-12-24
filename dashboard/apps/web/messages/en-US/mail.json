@@ -402,6 +402,8 @@
     "body": {
         "readerTheme": "Show this in the Polaris theme",
         "ownPage": "Show this on its own white page",
+        "actualSize": "Show at actual size",
+        "fitWidth": "Fit to screen",
         "empty": "This message has nothing in it.",
         "and": " and ",
         "trackers": "Trackers from {named} were served through Polaris, so they learned nothing about you.",
@@ -870,6 +872,7 @@
         "blocked": "You blocked this sender",
         "marked": "You marked this as junk",
         "dymoSpam": "Dymo API lists this sender as spam",
+        "dymoFraud": "Dymo API lists this sender as fraudulent",
         "linkSays": "A link says {said} and goes to {target}",
         "subjectAddress": "The subject has an email address in it ({address})",
         "subjectUrgent": "The subject pushes for a decision (\"{words}\")",

@@ -100,6 +100,17 @@ describe("taking an update by itself", () => {
         expect(reloadNow).not.toHaveBeenCalled();
     });
 
+    it("offers the update when a call ends in sight, and takes it once out of sight", () => {
+        held = { session: { meetingId: "m1" } };
+        const view = render(withMessages(<NewBuildBanner served="b1" />));
+        held = { session: null };
+        view.rerender(withMessages(<NewBuildBanner served="b1" />));
+        expect(reloadNow).not.toHaveBeenCalled();
+        expect(view.container.querySelector('[role="status"]')).not.toBeNull();
+        goToBackground();
+        expect(reloadNow).toHaveBeenCalledTimes(1);
+    });
+
     it("waits while something is in progress", () => {
         safe = false;
         render(withMessages(<NewBuildBanner served="b1" />));

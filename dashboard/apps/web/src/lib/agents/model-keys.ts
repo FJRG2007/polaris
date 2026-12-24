@@ -27,6 +27,7 @@
  * themselves appear in is the same list read from the top.
  */
 
+import { forgetKeyLimit } from "@/lib/polar/router/health";
 import { prisma } from "@polaris/db";
 import { loadEnv } from "@polaris/config";
 import { getSetting, setSetting } from "@/lib/setting-store";
@@ -621,6 +622,8 @@ export async function clearModelKeyCooling(owner: KeyOwner, id: string): Promise
         where: { id, ...ownerWhere(owner) },
         data: { coolingUntil: null, coolingReason: null }
     });
+    // The router holds a named limit in memory too.
+    if (result.count > 0) forgetKeyLimit(id);
     return result.count > 0;
 }
 
@@ -1412,9 +1415,18 @@ async function signinRows(userId: string, env: string): Promise<StoredKey[]> {
  * same tool: a Polar Chat turn on the person's Claude subscription run on the
  * server. Null when nothing usable is stored or the store could not be read.
  */
-export async function signinSecretFor(userId: string, env: string): Promise<string | null> {
+export async function signinSecretFor(
+    userId: string,
+    env: string,
+    accountId?: string
+): Promise<string | null> {
     try {
-        const picked = firstUsable(await signinRows(userId, env), signinSlug(env));
+        const rows = await signinRows(userId, env);
+        // One named row of the sign-in (an account), else the first by priority.
+        const picked = firstUsable(
+            accountId ? rows.filter((row) => row.id === accountId) : rows,
+            signinSlug(env)
+        );
         if (!picked?.secret) return null;
         const secret = (await unwrapLogin(picked.row, picked.secret)).secret;
         await noteUsed([picked.row.id]);
@@ -1422,6 +1434,101 @@ export async function signinSecretFor(userId: string, env: string): Promise<stri
     } catch {
         return null;
     }
+}
+
+/** `coolingReason` of a sign-in the issuer refused for good: the person has to
+ *  sign in again. Cleared by any write of a new secret. */
+export const SIGNIN_EXPIRED_REASON = "signin";
+
+/** A stored sign-in row as the renewal of its login reads it. */
+export interface SigninRow {
+    readonly id: string;
+    /** The name the person gave the account. */
+    readonly name: string;
+    readonly provider: string;
+    readonly config: string;
+    readonly secret: string;
+    /** The stored ciphertext: a write that names it only lands while nobody
+     *  else has written the row since (compare-and-swap). */
+    readonly cipher: Uint8Array;
+    /** The row is flagged as needing a new sign-in. */
+    readonly expired: boolean;
+}
+
+function toSigninRow(picked: { row: StoredKey; secret: string }): SigninRow {
+    const { row } = picked;
+    return {
+        id: row.id,
+        name: row.name ?? "",
+        provider: row.provider,
+        config: row.config,
+        secret: picked.secret,
+        cipher: row.encryptedSecret,
+        expired:
+            row.coolingReason === SIGNIN_EXPIRED_REASON &&
+            !!row.coolingUntil &&
+            row.coolingUntil > new Date()
+    };
+}
+
+/** The sign-in row `signinSecretFor` would read, with what a renewal needs.
+ *  `accountId` names one row of the sign-in instead of the first by priority. */
+export async function signinRowFor(
+    userId: string,
+    env: string,
+    accountId?: string
+): Promise<SigninRow | null> {
+    try {
+        const rows = await signinRowsFor(userId, env);
+        const row = accountId ? rows.find((entry) => entry.id === accountId) : rows[0];
+        return row ?? null;
+    } catch {
+        return null;
+    }
+}
+
+/** Every usable row of one sign-in, best first: each is its own account. */
+export async function signinRowsFor(userId: string, env: string): Promise<SigninRow[]> {
+    try {
+        const slug = signinSlug(env);
+        const rows: SigninRow[] = [];
+        for (const row of await signinRows(userId, env)) {
+            if (row.provider !== slug) continue;
+            const secret = readSecret(row);
+            if (secret) rows.push(toSigninRow({ row, secret }));
+        }
+        return rows;
+    } catch {
+        return [];
+    }
+}
+
+/** Replace a sign-in's secret with its renewed one, only if the row still holds
+ *  what `row` read. False when another write got there first. */
+export async function rewriteSigninSecret(row: SigninRow, secret: string): Promise<boolean> {
+    const written = await prisma.userModelKey.updateMany({
+        where: { id: row.id, encryptedSecret: new Uint8Array(row.cipher) },
+        data: {
+            ...envelope(secret, row.provider, parseConfig(row.config)),
+            coolingUntil: null,
+            coolingReason: null
+        }
+    });
+    return written.count > 0;
+}
+
+/** Flag a sign-in as expired: the status badge and the pickers read it. A new
+ *  secret (`updateModelKey`, `rewriteSigninSecret`) clears it. */
+export async function flagSigninExpired(id: string): Promise<void> {
+    await prisma.userModelKey
+        .update({
+            where: { id },
+            data: {
+                coolingUntil: new Date(Date.now() + 10 * 365 * 24 * 3_600_000),
+                coolingReason: SIGNIN_EXPIRED_REASON
+            }
+        })
+        .catch(() => undefined);
 }
 
 /** Whether such a sign-in is stored, without reading any secret: what a

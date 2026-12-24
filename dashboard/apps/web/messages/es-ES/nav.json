@@ -206,6 +206,9 @@
         "mail-server": {
             "description": "Aloja tu propio correo en tus máquinas"
         },
+        "firewall": {
+            "description": "Decide quién y qué llega a tu red, tus apps y Polaris"
+        },
         "router": {
             "description": "Gestiona el router, los puntos de acceso y el wifi de tu red"
         },
@@ -232,7 +235,9 @@
         }
     },
     "labels": {
+        "Device": "Equipo",
         "Device plugins": "Plugins de equipos",
+        "Heatmaps": "Heatmaps",
         "Network filter": "Filtro de red",
         "Your terminals": "Tus terminales",
         "AI assistants": "Asistentes de IA",
@@ -328,7 +333,6 @@
         "Notes": "Notas",
         "Notifications": "Notificaciones",
         "Office": "Office",
-        "Network": "Red",
         "Orchestration": "Orquestación",
         "Organizations": "Organizaciones",
         "Overview": "Resumen",
@@ -350,6 +354,10 @@
         "Repositories": "Repositorios",
         "Resources": "Recursos",
         "Roles": "Roles",
+        "Traffic": "Tráfico",
+        "Trusted": "Fiables",
+        "Blocked": "Bloqueos",
+        "Jails": "Jaulas",
         "Rules": "Reglas",
         "Runners": "Runners",
         "Running it": "Funcionamiento",
@@ -371,6 +379,7 @@
         "Settings": "Ajustes",
         "Shared": "Compartido",
         "Shared links": "Enlaces compartidos",
+        "On this computer": "En este equipo",
         "Shared with me": "Compartido conmigo",
         "Side panel": "Panel lateral",
         "Signature": "Firma",
@@ -386,6 +395,7 @@
         "Tasks": "Tareas",
         "Teams": "Equipos",
         "Telemetry": "Telemetría",
+        "Timeline": "Cronología",
         "Timesheet": "Horas",
         "Tools": "Herramientas",
         "Trash": "Papelera",
@@ -472,6 +482,9 @@
         "Router": "Router",
         "Linux machine": "Máquina Linux",
         "Network equipment": "Equipos de red",
+        "Wi-Fi": "Wi-Fi",
+        "Clients": "Clientes",
+        "Sites": "Sitios",
         "All tools": "Todas",
         "Images": "Imágenes",
         "Glossaries": "Glosarios",

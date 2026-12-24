@@ -10,6 +10,7 @@
 
 import { z } from "zod";
 import { parseGithubRepo } from "@/lib/repo-reference";
+import { GITHUB_OWNER } from "@/lib/repo-picker-accounts";
 import { resolveGithubRepo, searchGithubRepos, type GithubRepo } from "@/lib/github-service";
 import {
     githubCredentialsForUser,
@@ -53,7 +54,7 @@ const repoQuerySchema = z.string().trim().min(2).max(200);
 export async function pickerRepoSearch(
     userId: string,
     query: unknown,
-    options: { installGaps?: boolean } = {}
+    options: { installGaps?: boolean; owner?: string } = {}
 ): Promise<GithubRepo[]> {
     const parsed = repoQuerySchema.safeParse(query);
     if (!parsed.success) return [];
@@ -72,7 +73,10 @@ export async function pickerRepoSearch(
                     return [{ fullName, defaultBranch: "main", private: true }];
             }
         }
-        return await searchGithubRepos(parsed.data, await githubTokenForUser(userId));
+        // Narrowed to one account or organization the way GitHub's own search is.
+        const owner = options.owner && GITHUB_OWNER.test(options.owner) ? options.owner : null;
+        const term = owner ? `${parsed.data} user:${owner}` : parsed.data;
+        return await searchGithubRepos(term, await githubTokenForUser(userId, owner ?? undefined));
     } catch {
         return [];
     }

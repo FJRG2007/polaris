@@ -9,9 +9,8 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
 import type { MarkInput } from "@/shared/annotate";
 import type { WidgetView } from "@/shared/voice-widget";
-import { applyTextSize } from "./text-size";
-import { readTextSize } from "@/shared/text-size";
-import { CHANNELS, SEASON_ARGUMENT, TEXT_SIZE_ARGUMENT, type PolarisLocal, type PushEvent, type TvInstallState } from "@/shared/bridge";
+import { followTextSize } from "./own-text-size";
+import { CHANNELS, SEASON_ARGUMENT, type PolarisLocal, type PushEvent, type TvInstallState } from "@/shared/bridge";
 
 const bridge: PolarisLocal = {
     season: process.argv.find((arg) => arg.startsWith(SEASON_ARGUMENT))?.slice(SEASON_ARGUMENT.length) ?? null,
@@ -79,15 +78,4 @@ const bridge: PolarisLocal = {
 
 contextBridge.exposeInMainWorld("polarisLocal", bridge);
 
-// Every window of the app's own reads at the account's text size from before the
-// page draws: it arrives as an argument of the window, never as a synchronous
-// call, which would hold this page until the main process is free. A window
-// reloaded after the size changed asks once more, and redraws only then.
-const given = readTextSize(process.argv.find((arg) => arg.startsWith(TEXT_SIZE_ARGUMENT))?.slice(TEXT_SIZE_ARGUMENT.length));
-if (given !== null) applyTextSize(given);
-void ipcRenderer.invoke(CHANNELS.textSize).then((size: unknown) => {
-    if (typeof size === "number" && size !== given) applyTextSize(size);
-});
-ipcRenderer.on(CHANNELS.textSizeChanged, (_event: unknown, size: unknown) => {
-    if (typeof size === "number") applyTextSize(size);
-});
+followTextSize();

@@ -30,6 +30,7 @@ import { ownerLocale, ownerWords } from "./owner-words";
 import { prisma } from "@polaris/db";
 import { host } from "@polaris/app-host";
 import * as plan from "./minecraft/memory-plan";
+import { GAME_ALERTS, tellGameOwner } from "./games-alerts";
 import { isGameServerApp } from "./games-service";
 import { formatMemory } from "./minecraft/blueprints";
 import { PROJECTS_KEY, SOFTWARE_KEY } from "./minecraft/join-guard";
@@ -37,7 +38,6 @@ import { loaderForType, parseProjectList } from "./minecraft/modrinth";
 import { listGameMachines, parseMemoryMb, type GameMachine } from "./games-service";
 
 const { readAppRuntimeLog } = host.deployService;
-const { createNotification } = host.notificationService;
 const { listEnvVars, setEnvVars } = host.envVarService;
 const { patchInstallConfig, readInstallConfig } = host.appsInstallConfig;
 
@@ -279,7 +279,9 @@ export async function sweepMemoryPlans(
         const applicationId = install.applicationId;
         if (!applicationId || !isGameServerApp(install.catalogId)) continue;
         const config = readInstallConfig(install.config);
-        if (plan.memoryMode(config[plan.MEMORY_MODE_KEY]) !== "auto") continue;
+        // A heap somebody set by hand is never moved, but running out of it is
+        // still theirs to hear about.
+        const auto = plan.memoryMode(config[plan.MEMORY_MODE_KEY]) === "auto";
 
         const app = await prisma.application
             .findFirst({ where: { id: applicationId }, select: { desiredState: true } })
@@ -297,7 +299,7 @@ export async function sweepMemoryPlans(
         machines ??= await listGameMachines(ownerId, false).catch(() => []);
         const planned = await plannedMemoryFor(context, now, machines);
         if (!planned) continue;
-        checked += 1;
+        if (auto) checked += 1;
 
         // Has it actually run out? Only asked of a server that has not been asked
         // recently, because this is the one expensive read here.
@@ -309,6 +311,30 @@ export async function sweepMemoryPlans(
             exhausted =
                 OUT_OF_MEMORY.test(log) &&
                 (await redeployedSince(applicationId, recordedAt(config[MEMORY_EXHAUSTED_KEY])));
+        }
+
+        if (!auto) {
+            if (due) {
+                await patchInstallConfig(install.id, {
+                    [MEMORY_WATCH_KEY]: now.toISOString(),
+                    ...(exhausted ? { [MEMORY_EXHAUSTED_KEY]: now.toISOString() } : {})
+                }).catch(() => undefined);
+            }
+            if (exhausted) {
+                const t = await ownerWords(ownerId, "games");
+                await tellGameOwner({
+                    userId: ownerId,
+                    event: GAME_ALERTS.resourcesLow,
+                    title: t("notify.outOfMemoryTitle", { name: install.name }),
+                    body: t("notify.outOfMemorySetByHand", {
+                        size: formatMemory(planned.currentMb)
+                    }),
+                    href: `/game-servers/${install.id}`,
+                    level: "warning",
+                    actionRequired: true
+                });
+            }
+            continue;
         }
 
         let failed = false;
@@ -326,9 +352,9 @@ export async function sweepMemoryPlans(
         if (!applied) {
             if (exhausted) {
                 const t = await ownerWords(ownerId, "games");
-                await createNotification({
+                await tellGameOwner({
                     userId: ownerId,
-                    type: "games.memory-exhausted",
+                    event: GAME_ALERTS.resourcesLow,
                     title: t("notify.outOfMemoryTitle", { name: install.name }),
                     body: t(
                         planned.currentMb >= plan.memoryCeilingMb(config[plan.MEMORY_CEILING_KEY])
@@ -339,7 +365,7 @@ export async function sweepMemoryPlans(
                     href: `/game-servers/${install.id}`,
                     level: "warning",
                     actionRequired: true
-                }).catch(() => undefined);
+                });
             }
             continue;
         }
@@ -367,9 +393,9 @@ export async function sweepMemoryPlans(
         const locale = await ownerLocale(ownerId);
         const t = gameCatalogs.translator(locale, "games");
         const heap = { from: formatMemory(applied.fromMb), to: formatMemory(applied.toMb) };
-        await createNotification({
+        await tellGameOwner({
             userId: ownerId,
-            type: "games.memory-raised",
+            event: GAME_ALERTS.resourcesLow,
             title: t("notify.memoryRaisedTitle", { name: install.name }),
             body: exhausted
                 ? t(
@@ -387,7 +413,7 @@ export async function sweepMemoryPlans(
             href: `/game-servers/${install.id}`,
             level: exhausted ? "warning" : "info",
             actionRequired: false
-        }).catch(() => undefined);
+        });
     }
     return { checked, raised, restarted };
 }

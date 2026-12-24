@@ -22,6 +22,7 @@
  * and a honeypot placed while the settings are saved is never forgotten.
  */
 
+import { GAME_ALERTS, tellGameOwner } from "../games-alerts";
 import { gameCatalogs } from "../../../messages";
 import { ownerLocale, ownerWords } from "../owner-words";
 import { gameMessage } from "../game-message";
@@ -39,7 +40,6 @@ import { IN_ARENA as IN_STAGE } from "./events/kinds/stage";
 import { IN_ARENA as IN_EVENT_ARENA } from "./events/kinds/arena";
 
 const { readInstallConfig } = host.appsInstallConfig;
-const { createNotification } = host.notificationService;
 
 const TICK_MS = 4_000;
 const PLACE_EVERY_MS = 60_000;
@@ -349,15 +349,15 @@ async function act(
             : warned
               ? ` ${t("notify.xrayWarned")}`
               : "";
-        await createNotification({
+        await tellGameOwner({
             userId: loop.ownerId,
-            type: "games.xray",
+            event: GAME_ALERTS.anticheat,
             title: t("notify.xrayTitle", { name: evidence.name, count: hits, server: serverName }),
             body: `${t("notify.xrayBody")}${done}`,
             href: `/game-servers/${installedAppId}/security`,
             level: "warning",
             actionRequired: !banned
-        }).catch(() => undefined);
+        });
     }
 }
 
@@ -731,9 +731,9 @@ async function reportMovement(
     const locale = await ownerLocale(loop.ownerId);
     const t = gameCatalogs.translator(locale, "games");
     const said = gameCatalogs.translator(locale, "minecraft");
-    await createNotification({
+    await tellGameOwner({
         userId: loop.ownerId,
-        type: "games.xray",
+        event: GAME_ALERTS.anticheat,
         title: t("notify.movementTitle", { name, server: serverName }),
         body: t("notify.movementBody", {
             reasons: score.why.map((reason) => reasonLine(reason, said)).join(". ")
@@ -741,7 +741,7 @@ async function reportMovement(
         href: `/game-servers/${installedAppId}/security`,
         level: "warning",
         actionRequired: true
-    }).catch(() => undefined);
+    });
 }
 
 /** Switched off: every honeypot back to rock, the ones it cannot reach yet kept to retry. */

@@ -164,6 +164,8 @@ export function ChangePasswordDialog({
                             <Input
                                 name="newPassword"
                                 type="password"
+                                generate="account"
+                                twinName="confirmPassword"
                                 required
                                 autoComplete="new-password"
                             />
@@ -243,10 +245,17 @@ export function RecoverPasswordDialog({
 
     async function onSubmit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
+        if (busy) return;
         const form = new FormData(event.currentTarget);
         const next = String(form.get("newPassword") ?? "");
         if (next !== String(form.get("confirmPassword") ?? "")) {
             setError(t("password.mismatch"));
+            return;
+        }
+        // aria-disabled, never `disabled`: a disabled default button makes the
+        // browser drop Enter without a word.
+        if ((method === "totp" && !isWholeCode(totpCode)) || (method === "questions" && !sentCode)) {
+            setError(t("errors.checkForm"));
             return;
         }
         setBusy(true);
@@ -372,6 +381,8 @@ export function RecoverPasswordDialog({
                             <Input
                                 name="newPassword"
                                 type="password"
+                                generate="account"
+                                twinName="confirmPassword"
                                 required
                                 autoComplete="new-password"
                             />
@@ -396,8 +407,8 @@ export function RecoverPasswordDialog({
                             </Button>
                             <Button
                                 type="submit"
-                                disabled={
-                                    busy ||
+                                disabled={busy}
+                                aria-disabled={
                                     (method === "totp" && !isWholeCode(totpCode)) ||
                                     (method === "questions" && !sentCode)
                                 }

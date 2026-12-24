@@ -27,6 +27,7 @@ import { FactRow as Row } from "../settings/fact-row";
 import { useSettingsOverview } from "../settings/use-overview";
 import * as shared from "@/lib/update-status-shared";
 import { checkForNewBuild } from "@/lib/new-build";
+import { reloadWhenSafe } from "@/lib/reload-when-safe";
 import { useHeldCall } from "@/app/(app)/chat/call-hold";
 import { clearUpdateInProgress, markUpdateInProgress } from "@/lib/update-in-progress";
 import { LogViewer } from "@/components/log-viewer";
@@ -319,6 +320,9 @@ export function UpdatesView({
     const startBuild = useRef<string | null>(null);
     const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
     const waitRef = useRef<ReturnType<typeof setInterval> | null>(null);
+    /** Calls off the reload that ends an update, while it is still waiting. */
+    const stopReload = useRef<(() => void) | null>(null);
+    useEffect(() => () => stopReload.current?.(), []);
     // The host's clock when this browser last had an update accepted. Everything
     // written to the log before it belongs to the run before this one - see
     // `logIsFromRun`, which is the whole reason this is kept.
@@ -676,7 +680,9 @@ export function UpdatesView({
      * builds goes through its error screen, which is a navigation the call is
      * never walked back from - so the person was out of the call without being
      * told. The update notice takes over instead: it offers the reload and
-     * carries the call through it (`call-resume`).
+     * carries the call through it (`call-resume`). Anything else the page still
+     * holds - a field not saved, an open dialog, a transfer, a call joined since -
+     * makes the reload wait until it is let go of.
      */
     function finish(message: string): void {
         stopPolling();
@@ -689,7 +695,14 @@ export function UpdatesView({
             return;
         }
         setUpdateMsg(message);
-        setTimeout(() => window.location.reload(), 1200);
+        stopReload.current?.();
+        const timer = setTimeout(() => {
+            stopReload.current = reloadWhenSafe({
+                claim: () => true,
+                onHeld: () => setUpdateMsg(t("settings.run.doneHeld"))
+            });
+        }, 1200);
+        stopReload.current = () => clearTimeout(timer);
     }
 
     // Tail the shared update log by byte offset, so progress streams live and the

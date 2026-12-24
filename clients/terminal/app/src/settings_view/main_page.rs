@@ -8,10 +8,16 @@ use pterm_core::context_flag::ContextFlag;
 use pterm_errors::{report_error, report_if_error};
 #[cfg(not(target_family = "wasm"))]
 use pterm_server_client::iap::{IapCredentialsState, IapManager, IapManagerEvent};
+#[cfg(feature = "local_fs")]
+use ptermui::clipboard::ClipboardContent;
 use ptermui::elements::{
     Align, ConstrainedBox, Container, CrossAxisAlignment, Element, Empty, Flex, MouseStateHandle,
     ParentElement, Shrinkable, Text,
 };
+#[cfg(feature = "local_fs")]
+use ptermui::elements::{SelectableArea, SelectionHandle};
+#[cfg(feature = "local_fs")]
+use ptermui::fonts::{Properties, Weight};
 use ptermui::keymap::ContextPredicate;
 use ptermui::platform::Cursor;
 use ptermui::ui_components::button::ButtonVariant;
@@ -47,6 +53,9 @@ use crate::workspaces::user_workspaces::UserWorkspaces;
 use crate::{TelemetryEvent, send_telemetry_from_ctx};
 
 const REGULAR_TEXT_FONT_SIZE: f32 = 12.;
+/// The sign-in code is read off one screen and typed or checked on another.
+#[cfg(feature = "local_fs")]
+const SIGN_IN_CODE_FONT_SIZE: f32 = 28.;
 const VERTICAL_MARGIN: f32 = 24.;
 const LOG_OUT_TEXT: &str = "Log out";
 lazy_static! {
@@ -127,6 +136,9 @@ pub enum MainPageAction {
     PolarisSignIn,
     #[cfg(feature = "local_fs")]
     PolarisCancelSignIn,
+    /// Puts the sign-in code, or the part of it selected, on the clipboard.
+    #[cfg(feature = "local_fs")]
+    PolarisCopyCode(String),
     #[cfg(feature = "local_fs")]
     PolarisSignOut,
     /// Makes another signed-in Polaris the active one, by host id.
@@ -180,6 +192,8 @@ pub struct MainSettingsPageView {
     /// The Polaris address the person signs in with.
     #[cfg(feature = "local_fs")]
     polaris_address: ViewHandle<EditorView>,
+    /// The sign-in code last copied, so its button can say so.
+    polaris_copied: Option<String>,
     /// The new name for the active Polaris.
     #[cfg(feature = "local_fs")]
     polaris_host_label: ViewHandle<EditorView>,
@@ -264,6 +278,13 @@ impl TypedActionView for MainSettingsPageView {
             }
             #[cfg(feature = "local_fs")]
             MainPageAction::PolarisSignIn => self.sign_in_to_polaris(ctx),
+            #[cfg(feature = "local_fs")]
+            MainPageAction::PolarisCopyCode(text) => {
+                ctx.clipboard()
+                    .write(ClipboardContent::plain_text(text.clone()));
+                self.polaris_copied = Some(text.clone());
+                ctx.notify();
+            }
             #[cfg(feature = "local_fs")]
             MainPageAction::PolarisCancelSignIn => {
                 PolarisSignIn::handle(ctx).update(ctx, |sign_in, ctx| sign_in.cancel(ctx));
@@ -389,6 +410,7 @@ impl MainSettingsPageView {
             page,
             #[cfg(feature = "local_fs")]
             polaris_address,
+            polaris_copied: None,
             #[cfg(feature = "local_fs")]
             polaris_host_label,
         }
@@ -1142,10 +1164,86 @@ fn signed_in_words(origin: &str, app: &AppContext) -> String {
 struct PolarisAccountWidget {
     primary_button: MouseStateHandle,
     secondary_button: MouseStateHandle,
+    copy_button: MouseStateHandle,
+    code_selection: SelectionHandle,
 }
 
 #[cfg(feature = "local_fs")]
 impl PolarisAccountWidget {
+    /// The code to approve, large and selectable, with copying it, opening the
+    /// page again and giving up.
+    fn waiting_code(
+        &self,
+        view: &MainSettingsPageView,
+        appearance: &Appearance,
+        user_code: &str,
+        approve_url: &str,
+    ) -> Box<dyn Element> {
+        let shown = crate::polaris_sign_in::grouped_code(user_code);
+        let code = Text::new_inline(
+            shown.clone(),
+            appearance.monospace_font_family(),
+            SIGN_IN_CODE_FONT_SIZE,
+        )
+        .with_style(Properties::default().weight(Weight::Bold))
+        .with_color(appearance.theme().active_ui_text_color().into())
+        .with_selectable(true)
+        .finish();
+        // Selecting copies, as it does in the terminal itself.
+        let code = SelectableArea::new(
+            self.code_selection.clone(),
+            |selected, ctx, _| {
+                if let Some(text) = selected.selection.filter(|text| !text.is_empty()) {
+                    ctx.dispatch_typed_action(MainPageAction::PolarisCopyCode(text));
+                }
+            },
+            code,
+        )
+        .finish();
+
+        let copied = view.polaris_copied.as_deref() == Some(shown.as_str());
+        let copy = appearance
+            .ui_builder()
+            .button(ButtonVariant::Secondary, self.copy_button.clone())
+            .with_text_label(if copied { "Copied" } else { "Copy code" }.to_owned())
+            .build()
+            .on_click(move |ctx, _, _| {
+                ctx.dispatch_typed_action(MainPageAction::PolarisCopyCode(shown.clone()))
+            })
+            .finish();
+
+        let buttons = Flex::row()
+            .with_cross_axis_alignment(CrossAxisAlignment::Center)
+            .with_child(copy)
+            .with_child(
+                Container::new(self.button(
+                    appearance,
+                    true,
+                    "Open the page again",
+                    Some(MainPageAction::OpenUrl(approve_url.to_owned())),
+                ))
+                .with_margin_left(8.)
+                .finish(),
+            )
+            .with_child(
+                Container::new(self.button(
+                    appearance,
+                    false,
+                    "Cancel",
+                    Some(MainPageAction::PolarisCancelSignIn),
+                ))
+                .with_margin_left(8.)
+                .finish(),
+            )
+            .finish();
+
+        Flex::column()
+            .with_cross_axis_alignment(CrossAxisAlignment::Start)
+            .with_child(Container::new(code).with_margin_bottom(8.).finish())
+            .with_child(buttons)
+            .finish()
+    }
+
     fn button(
         &self,
         appearance: &Appearance,
@@ -1332,23 +1430,9 @@ impl SettingsWidget for PolarisAccountWidget {
                     user_code,
                     approve_url,
                 } => (
-                    format!(
-                        "Approve code {user_code} in Polaris Desktop or on the page that opened in your browser."
-                    ),
-                    row(
-                        self.button(
-                            appearance,
-                            true,
-                            "Open the approval page",
-                            Some(MainPageAction::OpenUrl(approve_url.clone())),
-                        ),
-                        self.button(
-                            appearance,
-                            false,
-                            "Cancel",
-                            Some(MainPageAction::PolarisCancelSignIn),
-                        ),
-                    ),
+                    "Approve this code in Polaris Desktop or on the page that opened in your browser."
+                        .to_owned(),
+                    self.waiting_code(view, appearance, user_code, approve_url),
                 ),
                 SignInState::Idle | SignInState::Failed(_) => (
                     match state {

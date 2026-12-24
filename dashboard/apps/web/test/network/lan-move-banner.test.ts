@@ -27,7 +27,7 @@ const { recentLanMove, lanMoveLinks, LAN_MOVE_SHOWN_MS } =
 const { lanAddressMoveAction } = await import("../../src/app/(app)/lan-address-actions");
 
 const now = Date.parse("2026-10-26T12:00:00.000Z");
-const move = (at: string, to = "10.0.0.5") => ({ from: "192.168.1.40", to, at });
+const move = (at: string, to = "10.0.0.5") => ({ from: "10.10.0.40", to, at });
 
 beforeEach(() => {
     history = null;
@@ -87,5 +87,27 @@ describe("lanMoveLinks", () => {
                 { POLARIS_MDNS_HOSTNAME: "nas", POLARIS_LOCAL_HOSTNAME: "casa" }
             )
         ).toEqual(["https://10.0.0.5", "http://nas.local"]);
+    });
+});
+
+describe("when the banner is shown", () => {
+    const move = { to: "10.20.0.142", at: "2026-12-16T10:00:00.000Z" };
+
+    it("shows a move nobody has dismissed", async () => {
+        const { lanMoveShown } = await import("@/lib/lan-move-visibility");
+        expect(lanMoveShown({ move, dismissedAt: null, hostname: "polaris.local" })).toBe(true);
+    });
+
+    it("stays hidden once this move was dismissed, and returns for the next", async () => {
+        const { lanMoveShown } = await import("@/lib/lan-move-visibility");
+        expect(lanMoveShown({ move, dismissedAt: move.at, hostname: null })).toBe(false);
+        const next = { to: "192.168.20.5", at: "2026-12-17T10:00:00.000Z" };
+        expect(lanMoveShown({ move: next, dismissedAt: move.at, hostname: null })).toBe(true);
+    });
+
+    it("is not shown to somebody already at the new address", async () => {
+        const { lanMoveShown } = await import("@/lib/lan-move-visibility");
+        expect(lanMoveShown({ move, dismissedAt: null, hostname: "10.20.0.142" })).toBe(false);
+        expect(lanMoveShown({ move: null, dismissedAt: null, hostname: null })).toBe(false);
     });
 });

@@ -213,6 +213,7 @@ Counts on 2026-11-23: present 27, partial 10, missing 7.
 | Server resource dashboard                | done   | P2   |                                                                                                                                                                                          |
 | Auto-install Docker on a fresh server    | done   | P2   | a Linux server enrolled with root sets itself up right after enrollment - Docker, the builder and its own edge - unless it already runs one; other servers still need Set this server up |
 | Move a whole instance to another machine | done   | P2   | sealed export and import                                                                                                                                                                 |
+| Disk health detection                    | done   | P1   | NVMe health log, kernel I/O errors and ext4 error counts (this host through hostd, a server over SSH; smartctl used when present); a banner and a notification, and Polaris's own database copied off a failing local disk at once |
 
 ## 10. Extras
 

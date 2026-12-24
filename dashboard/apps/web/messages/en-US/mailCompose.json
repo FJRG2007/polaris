@@ -1,7 +1,13 @@
 {
     "recipients": {
         "remove": "Remove {address}",
-        "invalid": "That is not an email address."
+        "invalid": "That is not an email address.",
+        "chip": "{address}, open options",
+        "chipInvalid": "{address}, not a valid address, open options",
+        "copy": "Copy address",
+        "copied": "Address copied",
+        "edit": "Edit",
+        "removeOne": "Remove"
     },
     "compose": {
         "tooBig": "{name} is bigger than most mail servers will accept.",

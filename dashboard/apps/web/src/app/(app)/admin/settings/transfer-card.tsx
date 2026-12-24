@@ -160,6 +160,11 @@ export function TransferCard({ identity }: { identity: readonly string[] }) {
                             fed this account's name and address, and exportInstanceAction repeats it. */}
                         <Input
                             type="password"
+                            generate="generic"
+                            onGenerate={(made) => {
+                                setExportPass(made);
+                                setExportConfirm(made);
+                            }}
                             value={exportPass}
                             onChange={(event) => setExportPass(event.target.value)}
                             placeholder={t("settings.transfer.passphrase")}
@@ -253,7 +258,12 @@ export function TransferCard({ identity }: { identity: readonly string[] }) {
                         </Button>
                     </div>
                     {preview && (
-                        <div className={cn(settingType.small, "flex flex-col gap-2 rounded-md border border-border p-3")}>
+                        <div
+                            className={cn(
+                                settingType.small,
+                                "flex flex-col gap-2 rounded-md border border-border p-3"
+                            )}
+                        >
                             <p>
                                 {t("settings.transfer.summary", {
                                     when: format.dateTime(preview.summary.exportedAt),

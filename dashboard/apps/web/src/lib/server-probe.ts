@@ -71,6 +71,10 @@ export interface ServerMetrics {
     /** The machine's AMD and Intel cards, and whether a container can be handed
      *  them. Absent from a reading taken before they were read. */
     readonly drm?: DrmReport;
+    /** The machine's default gateway (IPv4) and its MAC, when it could see them.
+     *  Absent from a reading taken before gateways were read. */
+    readonly gateway?: string | null;
+    readonly gatewayMac?: string | null;
     readonly probedAt: string;
 }
 
@@ -144,6 +148,20 @@ if [ -r /proc/net/dev ]; then
         END { if (counted) printf "net_rx=%.0f\\nnet_tx=%.0f\\n", rx, tx }' /proc/net/dev
 fi
 
+# The default gateway and its hardware address, for the Router app's sites: a
+# server's way out is a router, and the MAC tells one router from another at the
+# same address in another house. Linux first, then the BSD spelling (macOS).
+GW=$(ip -4 route show default 2>/dev/null | awk '\$1 == "default" && \$2 == "via" { print \$3; exit }')
+[ -n "\$GW" ] || GW=$(route -n get default 2>/dev/null | awk '\$1 == "gateway:" { print \$2; exit }')
+case "\$GW" in
+    ""|*[!0-9.]*) ;;
+    *)
+        emit gateway "\$GW"
+        emit gateway_mac "$({ ip neigh show "\$GW" 2>/dev/null; arp -n "\$GW" 2>/dev/null; } \\
+            | awk '{ for (i = 1; i <= NF; i++) if (\$i ~ /^[0-9a-fA-F]+:[0-9a-fA-F]+:[0-9a-fA-F]+:[0-9a-fA-F]+:[0-9a-fA-F]+:[0-9a-fA-F]+\$/) { print tolower(\$i); exit } }')"
+        ;;
+esac
+
 if command -v docker >/dev/null 2>&1; then
     docker stats --no-stream --format '{{.Name}}\\t{{.CPUPerc}}\\t{{.MemUsage}}' 2>/dev/null \\
         | head -${CONSUMER_LIMIT} \\
@@ -206,6 +224,8 @@ export function parseProbe(output: string): ServerMetrics {
         consumers: rank(consumers),
         gpu: parseGpuReport(output),
         drm: parseDrmReport(output),
+        gateway: ipv4Of(fields.get("gateway")),
+        gatewayMac: macOf(fields.get("gateway_mac")),
         probedAt: new Date().toISOString()
     };
 }
@@ -283,4 +303,19 @@ function numberOf(value: string | undefined): number | null {
     if (value === undefined || value === "") return null;
     const parsed = Number(value);
     return Number.isFinite(parsed) ? parsed : null;
+}
+
+const IPV4 = /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
+
+/** An IPv4 address the machine printed, or null for anything else. */
+function ipv4Of(value: string | undefined): string | null {
+    return value !== undefined && IPV4.test(value) ? value : null;
+}
+
+/** A MAC the machine printed, zero-padded ("0:1b:..." on macOS), or null. */
+function macOf(value: string | undefined): string | null {
+    const parts = value?.toLowerCase().split(":") ?? [];
+    if (parts.length !== 6 || !parts.every((part) => /^[0-9a-f]{1,2}$/.test(part))) return null;
+    const mac = parts.map((part) => part.padStart(2, "0")).join(":");
+    return mac === "00:00:00:00:00:00" ? null : mac;
 }

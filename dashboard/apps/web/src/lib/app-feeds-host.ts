@@ -14,6 +14,14 @@ import { actingUser } from "@/lib/mcp/acting-user";
 import { isAppInstalled } from "@/lib/apps/install-presence";
 import { installedExtensions } from "@/lib/app-extensions/installed";
 
+/**
+ * The host's own screens (the Router among them) are not an app and have no manifest
+ * to declare a feed in: they read as this consumer, and still only reach a provider a
+ * person holds the permission of.
+ */
+export const HOST_CONSUMER = "polaris";
+const declares = (consumer: string, contract: string) => consumer === HOST_CONSUMER || core.appConsumesFeed(consumer, contract);
+
 /** The most a single feed answer may weigh, as JSON. */
 const MAX_ANSWER_BYTES = 4 * 1024 * 1024;
 
@@ -24,7 +32,7 @@ export interface FeedProvider {
 
 /** The installed apps providing `contract` that `userId` may read, when `consumer` declared it consumes it. */
 export async function feedProviders(consumer: string, contract: string, userId: string): Promise<FeedProvider[]> {
-    if (!core.appConsumesFeed(consumer, contract)) return [];
+    if (!declares(consumer, contract)) return [];
     const user = await actingUser(userId);
     if (!user) return [];
     const offered = core.appFeedProviders(contract).filter((one) => one.app !== consumer);
@@ -42,7 +50,7 @@ export async function readFeed(
     userId: string,
     input: Readonly<Record<string, unknown>>
 ): Promise<{ readonly output?: unknown; readonly refused?: string }> {
-    if (!core.appConsumesFeed(consumer, contract)) return { refused: "This app did not declare the feed it asked for." };
+    if (!declares(consumer, contract)) return { refused: "This app did not declare the feed it asked for." };
     const declared = core.appFeedProviders(contract).find((one) => one.app === provider);
     if (!declared || !(await isAppInstalled(provider))) return { refused: "The app that provided this is no longer installed." };
     const user = await actingUser(userId);

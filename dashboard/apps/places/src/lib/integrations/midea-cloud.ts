@@ -120,8 +120,10 @@ export function decryptWithSession(keys: SessionKeys, hex: string): string {
  * The codes are midea-local's (`exceptions.CLOUD_ERRORS`).
  */
 export class MideaCloudError extends Error {
-    readonly reason: "password" | "locked" | "crowded" | "unreachable" | "refused";
+    readonly reason: "password" | "ended" | "locked" | "crowded" | "unreachable" | "refused";
     readonly code: number | null;
+    /** When Polaris will sign in again (epoch ms), where it is waiting. */
+    retryAt: number | null = null;
 
     constructor(message: string, reason: MideaCloudError["reason"], code: number | null = null) {
         super(message);
@@ -134,15 +136,18 @@ export class MideaCloudError extends Error {
 function cloudFailure(code: number, message: string): MideaCloudError {
     if (code === 3101 || code === 3102)
         return new MideaCloudError("MSmartHome refused that email or password.", "password", code);
-    if (code === 3106 || code === 3144)
+    // 40001/40002: the newer MSmartHome API's "user token not exist" - the
+    // session was ended on their side (another sign-in, an expiry), exactly
+    // what 3106 says on the older one. Signed in again, not reported.
+    if (code === 3106 || code === 3144 || code === 40001 || code === 40002)
         return new MideaCloudError(
             "MSmartHome ended the sign-in. Sign in again.",
-            "password",
+            "ended",
             code
         );
     if (code === 7610)
         return new MideaCloudError(
-            "MSmartHome locked the account for about five minutes after too many tries. Try again then.",
+            "MSmartHome locked the account for about five minutes after too many tries. Polaris waits that out before it signs in again.",
             "locked",
             code
         );

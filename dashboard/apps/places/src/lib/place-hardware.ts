@@ -19,14 +19,22 @@ import * as devices from "./devices";
 import { host } from "@polaris/app-host";
 import { HomeError } from "./home-error";
 import type { AppHostTypes } from "@polaris/app-host";
-import { onlyReachable, type PlacesReach } from "./sharing";
-import type { HardwareKind, HardwareView } from "./device-list";
+import { onlyReachable, reachesCamera, reachesDevice, type PlacesReach } from "./sharing";
+import { NAS_KIND, type HardwareKind, type HardwareView } from "./device-list";
 
 type SessionUser = AppHostTypes["SessionUser"];
 
 /** More than any one place holds; a list is bounded whatever is in the table. */
 const LIMIT = 200;
-const NAS_KIND = "unifi-unas";
+
+/** The NASes this account may open: its own, and the ones it was lent. */
+async function openableNas(user: SessionUser) {
+    const lent = [...(await host.accessGrants.grantedSubjects(user.id, "place.nas")).keys()];
+    return {
+        kind: NAS_KIND,
+        OR: [{ ownerId: user.id }, ...(lent.length > 0 ? [{ id: { in: lent } }] : [])]
+    };
+}
 
 export async function listPlaceHardware(
     installedAppId: string,
@@ -36,12 +44,11 @@ export async function listPlaceHardware(
     managesHome: boolean
 ): Promise<HardwareView[]> {
     const lentUps = [...reach.upses.keys()];
-    const [cameraList, administers, lentNas] = await Promise.all([
+    const [cameraList, administers, nasWhere] = await Promise.all([
         cameras.listCameras(installedAppId, placeId),
         host.session.sessionCan(user, "system.manage"),
-        host.accessGrants.grantedSubjects(user.id, "place.nas")
+        openableNas(user)
     ]);
-    const lentNasIds = [...lentNas.keys()];
     const [upses, nases] = await Promise.all([
         administers || lentUps.length > 0
             ? prisma.ups.findMany({
@@ -52,14 +59,7 @@ export async function listPlaceHardware(
               })
             : [],
         prisma.storageConnection.findMany({
-            where: {
-                kind: NAS_KIND,
-                placeId,
-                OR: [
-                    { ownerId: user.id },
-                    ...(lentNasIds.length > 0 ? [{ id: { in: lentNasIds } }] : [])
-                ]
-            },
+            where: { ...nasWhere, placeId },
             select: { id: true, name: true, roomId: true, ownerId: true },
             orderBy: [{ name: "asc" }, { id: "asc" }],
             take: LIMIT
@@ -94,6 +94,32 @@ export async function listPlaceHardware(
             canArrange: managesHome && nas.ownerId === user.id
         }))
     ];
+}
+
+/** Whether this account may open one thing the devices screen lists, by the same
+ *  rules the list is made with. */
+export async function reachesListed(
+    installedAppId: string,
+    user: SessionUser,
+    reach: PlacesReach,
+    kind: "device" | HardwareKind,
+    id: string
+): Promise<boolean> {
+    if (kind === "device") {
+        if (!reachesDevice(reach, id)) return false;
+        return (await prisma.placeDevice.count({ where: { id, installedAppId } })) > 0;
+    }
+    if (kind === "camera") {
+        if (!reachesCamera(reach, id)) return false;
+        return (await prisma.camera.count({ where: { id, installedAppId } })) > 0;
+    }
+    if (kind === "ups") {
+        if (!reach.upses.has(id) && !(await host.session.sessionCan(user, "system.manage")))
+            return false;
+        return (await prisma.ups.count({ where: { id } })) > 0;
+    }
+    const openable = await openableNas(user);
+    return (await prisma.storageConnection.count({ where: { AND: [openable, { id }] } })) > 0;
 }
 
 /**

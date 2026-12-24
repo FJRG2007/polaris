@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import * as login from "@polaris-app/game-servers/src/lib/minecraft/polaris-login";
+import { readAppPackage } from "../../../../scripts/app-package.mjs";
 
 const BASE = "https://polaris.example";
 const JAR = "polaris-neoforge-1.21.4.jar";
@@ -78,8 +79,8 @@ describe("which servers have a build", () => {
             join(__dirname, "..", "..", "..", "..", "docker", "Dockerfile"),
             "utf8"
         );
-        const assets = JSON.parse(
-            readFileSync(join(__dirname, "..", "..", "..", "game-servers", "package.json"), "utf8")
+        const assets = readAppPackage(
+            join(__dirname, "..", "..", "..", "game-servers", "package.json")
         ).polaris.assets as Record<string, string>;
         const staged = `./apps/game-servers/${assets["minecraft-mods"]?.replace(/^\.\//, "")}`;
         for (const stage of ["minecraft-mods", "minecraft-plugins"]) {

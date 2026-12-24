@@ -39,6 +39,7 @@ import { MusicWatcher } from "./media-detect";
 import { installedGames, lastListedApps } from "./launcher-apps";
 import { gameKinds, gameKindsRevision, onGameKindsChange } from "./game-kinds";
 import { showNotice } from "./notices";
+import { forgetHandoffTickets, keepHandoffTickets as persistHandoffTickets, loadHandoffTickets } from "./handoff-ticket-store";
 import { forgetIpAccess, ipAccessEntries, keepIpAccess } from "./ip-access-store";
 import { domainReplySchema, domainToOffer, IP_ACCESS_PATH, ipAccessHeaderFor, ipAccessPinScope, parseAccessLink, redeemReplySchema, type AccessLink } from "@/shared/access-link";
 import { dropApiKey } from "./key-flow";
@@ -58,7 +59,9 @@ import { handledSquirrelEvent } from "./squirrel";
 import { learnServedIcon, restoreAppIcon } from "./app-icon";
 import { closeOnceShown } from "./window-front";
 import { installScreenShare, sharedSource } from "./screen-share";
-import { installTray } from "./tray";
+import { installTray, setTrayHelping } from "./tray";
+import { openHelp, startSupport, supportActive } from "./support/electron";
+import { helpLinkIn } from "@/shared/support";
 import { appItems, hideMenuBar, installMenu, type MenuActions, type MenuUpdate } from "./menu";
 import { sameHost, serverAddressSchema } from "@/shared/server-address";
 import { describeServer, listServers, normalizeServerName, renameServer, replaceServer, sameInstanceWords, SERVER_NAME_MAX, withoutServer, withServer } from "@/shared/servers";
@@ -251,6 +254,15 @@ function startedFor(argv: readonly string[]) {
     return deepLinkIn(argv) ?? (mail ? { server: null, path: mail } : null);
 }
 
+/** A `polaris://help/...` link that arrived before the app was ready. */
+let helpLink = helpLinkIn(process.argv);
+
+/** Get help, with the link's code filled in; connecting still takes a press. */
+function arriveHelp(link: string): void {
+    if (app.isReady()) openHelp(link);
+    else helpLink = link;
+}
+
 const deepLinks = new DeepLinks(
     {
         current: () => current,
@@ -268,6 +280,8 @@ const deepLinks = new DeepLinks(
 function showOpening(): void {
     deepLinks.opened();
     if (!main && !connect) showPolaris();
+    if (helpLink) openHelp(helpLink);
+    helpLink = null;
 }
 
 /** Where each start's timings go (`startup-log.ts`). */
@@ -360,6 +374,9 @@ function moveTo(window: BrowserWindow, to: string | null, from = window.webConte
     const primary = current;
     if (!primary) return;
     const origin = to ?? primary;
+    // After a restart the page has not handed any over yet, and the usual address
+    // may be the one that is gone: the ones kept from the last run are used.
+    if (to) handoffTickets ??= loadHandoffTickets(primary);
     if (to) {
         alternate = to;
         watchForPrimary(window);
@@ -371,6 +388,7 @@ function moveTo(window: BrowserWindow, to: string | null, from = window.webConte
     if (to && signedIn) {
         const { [to]: _used, ...rest } = handoffTickets ?? {};
         handoffTickets = rest;
+        persistHandoffTickets(primary, rest);
         void window.loadURL(signedIn.url, {
             postData: [{ type: "rawData", bytes: Buffer.from(signedIn.body) }],
             extraHeaders: "Content-Type: application/x-www-form-urlencoded\nX-Polaris-Handoff: 1"
@@ -422,7 +440,9 @@ function keepHandoffTickets(window: BrowserWindow): void {
         .executeJavaScript(`sessionStorage.getItem(${JSON.stringify(HANDOFF_STORAGE_KEY)})`)
         .then((raw: unknown) => {
             const read = readHandoffTickets(raw);
-            if (read) handoffTickets = read;
+            if (!read) return;
+            handoffTickets = read;
+            if (current) persistHandoffTickets(current, read);
         })
         .catch(() => undefined);
 }
@@ -1204,6 +1224,7 @@ function removeServer(origin: string): Outcome {
         setServerAddress(null);
         current = null;
         handoffTickets = null;
+        forgetHandoffTickets();
         void runner().use(null);
         dropAlternate();
         leaveServer();
@@ -1289,6 +1310,7 @@ function start(): void {
                 });
             },
             openApiKeys: () => showPolaris("/account/api-keys"),
+            getHelp: () => openHelp(),
             // In the dashboard's own dialog when there is a Polaris to show it,
             // in a window of its own when there is not.
             installOnTv: () => (current && !loadError ? showPolaris("/account/downloads?tv=install") : openTvInstall()),
@@ -1326,7 +1348,7 @@ function start(): void {
         // the page it unlocks see the same rule.
         // An address reached by an access link (`shared/access-link`) gets the same
         // check against the CA the link named, on that address only.
-        session.defaultSession.setCertificateVerifyProc((request, callback) => {
+        const trustKnownAddresses = (target: Electron.Session) => target.setCertificateVerifyProc((request, callback) => {
             if (request.errorCode !== AUTHORITY_INVALID) {
                 callback(USE_CHROMIUM);
                 return;
@@ -1340,6 +1362,7 @@ function start(): void {
             }
             callback(verdict);
         });
+        trustKnownAddresses(session.defaultSession);
         session.defaultSession.setPermissionRequestHandler((_contents, permission, callback, details) => {
             callback(allowPermission(permission, details.requestingUrl, server()));
         });
@@ -1351,6 +1374,14 @@ function start(): void {
         // list can group this app with the other Polaris apps on the machine.
         // And an access credential to an address reached by an access link.
         installDeviceHeaders(session.defaultSession, server, (url) => ipAccessHeaderFor(url, ipAccessEntries()));
+        startSupport({
+            server,
+            prepare: (partition) => {
+                trustKnownAddresses(partition);
+                installDeviceHeaders(partition, server, (url) => ipAccessHeaderFor(url, ipAccessEntries()));
+            },
+            running: setTrayHelping
+        });
         // Hospitality's receipt printers: the USB and serial choosers, for this Polaris only.
         installDeviceChoosers(session.defaultSession, server);
         // Lets the browser extension on this computer prove it runs here, so the
@@ -1610,7 +1641,7 @@ function start(): void {
                 lastActiveAt,
                 ready: updates.current() !== null,
                 call: anyCallHeld(),
-                sharing: sharedSource() !== null,
+                sharing: sharedSource() !== null || supportActive(),
                 remoteDesktop: remoteDesktopsOpen() > 0,
                 pushing: pushRunning(),
                 pageBusy: anyPageBusy()
@@ -1624,12 +1655,16 @@ function start(): void {
     });
 
     app.on("second-instance", (_event, argv) => {
+        const help = helpLinkIn(argv);
+        if (help) return arriveHelp(help);
         const link = startedFor(argv);
         if (link) deepLinks.arrive(link);
         if (!link) showPolaris();
     });
     app.on("open-url", (event, url) => {
         event.preventDefault();
+        const help = helpLinkIn([url]);
+        if (help) return arriveHelp(help);
         const mail = mailtoPath(url);
         const link = readDeepLink(url) ?? (mail ? { server: null, path: mail } : null);
         if (link) deepLinks.arrive(link);

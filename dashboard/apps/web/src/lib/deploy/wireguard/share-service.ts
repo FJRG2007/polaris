@@ -214,7 +214,8 @@ function toView(row: ShareRow, address: string | null): ShareView {
 /** The owner's shares, newest first. */
 export async function listShares(ownerId: string): Promise<ShareView[]> {
     const rows = await prisma.portShare.findMany({
-        where: { ownerId },
+        // A site's tunnel is managed from its site, not from the list of shares.
+        where: { ownerId, site: { is: null } },
         orderBy: { createdAt: "desc" },
         take: 200,
         select: SHARE_SELECT
@@ -253,6 +254,15 @@ export interface OpenShareInput {
     readonly publicKey?: string;
     /** For a server share: the server whose port is shared. */
     readonly originServerId?: string;
+    /** Set when the share is the tunnel of a protected site: named after the site, no
+     *  hostname of its own (the site's route reaches it), and not counted against the
+     *  owner's cap of shares. */
+    readonly siteId?: string;
+}
+
+/** A site tunnel's share name: `site-` and the last twelve hex digits of the site id. */
+export function siteShareName(siteId: string): string {
+    return `site-${siteId.replace(/[^a-f0-9]/gi, "").slice(-12).toLowerCase()}`;
 }
 
 /** The lowest free port in a range, or null. */
@@ -273,8 +283,8 @@ function randomName(): string {
 export async function openShare(ownerId: string, input: OpenShareInput): Promise<ShareOpened> {
     const opens = await rateLimit(`port-share-open:${ownerId}`, OPENS_PER_HOUR, 3_600_000);
     if (!opens.ok) throw new ShareRefusal("slowDown");
-    const held = await prisma.portShare.count({ where: { ownerId } });
-    if (held >= MAX_SHARES_PER_OWNER) throw new ShareRefusal("tooMany");
+    const held = await prisma.portShare.count({ where: { ownerId, site: { is: null } } });
+    if (held >= MAX_SHARES_PER_OWNER && !input.siteId) throw new ShareRefusal("tooMany");
 
     const target = input.serverId
         ? await prisma.deployTarget.findFirst({
@@ -310,12 +320,14 @@ export async function openShare(ownerId: string, input: OpenShareInput): Promise
         orgId = memberships[0]!.orgId;
     }
 
-    const named = input.name !== undefined;
-    const parsedName = shareNameSchema.safeParse(input.name ?? randomName());
+    const named = input.name !== undefined || input.siteId !== undefined;
+    const parsedName = input.siteId
+        ? { success: true as const, data: siteShareName(input.siteId) }
+        : shareNameSchema.safeParse(input.name ?? randomName());
     if (!parsedName.success) throw new ShareRefusal("name");
     const name = parsedName.data;
     let hostname: string | null = null;
-    if (input.protocol === "http") {
+    if (input.protocol === "http" && !input.siteId) {
         const minted = await deployHostname(name, { subdomain: name });
         if (typeof minted === "string") throw new ShareRefusal(minted === "bad-name" ? "name" : "noDomain");
         hostname = minted.hostname;
@@ -429,6 +441,35 @@ async function endpointOf(row: ShareRow): Promise<string> {
     const host = await publicHostOf(row.publicTarget);
     if (!host) throw new ShareRefusal("noAddress");
     return `${host.includes(":") ? `[${host}]` : host}:${row.listenPort}`;
+}
+
+/**
+ * What the connector of a site's tunnel needs to dial the public end: where, with whose
+ * public key, and its own private key. Polaris made that key pair (the connector is a
+ * plain command, not a signed-in CLI), so the private half is opened here for the owner
+ * of the site only; null when the share is not that owner's or is not a site's.
+ */
+export async function siteConnectorKeys(
+    ownerId: string,
+    id: string
+): Promise<{ endpoint: string; serverPublicKey: string; privateKey: string } | null> {
+    const row = await prisma.portShare.findFirst({
+        where: { id, ownerId, site: { isNot: null } },
+        select: {
+            listenPort: true,
+            publicKey: true,
+            peerPrivateKeySealed: true,
+            publicTarget: { select: TARGET_SELECT }
+        }
+    });
+    if (!row || !row.peerPrivateKeySealed) return null;
+    const host = await publicHostOf(row.publicTarget);
+    if (!host) return null;
+    return {
+        endpoint: `${host.includes(":") ? `[${host}]` : host}:${row.listenPort}`,
+        serverPublicKey: row.publicKey,
+        privateKey: openKey(row.peerPrivateKeySealed)
+    };
 }
 
 /** Start the public end (and the sharing end of a server share), then the route. */
@@ -725,4 +766,3 @@ export async function homeSharePorts(): Promise<{ port: number; protocol: "tcp" 
             : [])
     ]);
 }
-
