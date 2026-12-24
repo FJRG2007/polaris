@@ -16,7 +16,7 @@ import { IntegrationLogo } from "@/components/logos";
 import { RelativeTime } from "@/components/relative-time";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { ConnectedRepo } from "@/lib/code-review/connected-repos";
-import { Button, EmptyState, Switch, cn, settingType } from "@polaris/ui";
+import { Badge, Button, EmptyState, Switch, cn, settingType } from "@polaris/ui";
 import {
     ACTIONS_CELL,
     ACTIONS_ROW,
