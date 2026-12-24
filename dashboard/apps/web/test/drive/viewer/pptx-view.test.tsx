@@ -90,13 +90,13 @@ describe("the presentation viewer on a phone", () => {
     it("keeps a page sideways on a phone short enough for the controls to stay on screen", async () => {
         Object.defineProperty(window, "innerHeight", { configurable: true, value: 300 });
         await open();
-        const frame = screen.getAllByTestId("drawn")[0]!.parentElement!;
+        const frame = (await screen.findAllByTestId("drawn"))[0]!.parentElement!;
         // 300 * 0.75 * 16/9 = 400, wider than the row, so the row's width wins...
         expect(frame.style.width).toBe(`${WIDTH}px`);
         cleanup();
         Object.defineProperty(window, "innerHeight", { configurable: true, value: 200 });
         await open();
         // ...and at 200 high the page is 266 wide, not 360.
-        expect(screen.getAllByTestId("drawn")[0]!.parentElement!.style.width).toBe("266px");
+        expect((await screen.findAllByTestId("drawn"))[0]!.parentElement!.style.width).toBe("266px");
     });
 });
