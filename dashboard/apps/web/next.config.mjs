@@ -91,6 +91,7 @@ export const TOKEN_PATH_PREFIXES = [
     "sa",
     "t",
     "tr",
+    "tv-show",
     "vs",
     "w"
 ];

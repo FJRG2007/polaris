@@ -1,0 +1,34 @@
+/**
+ * POST /api/tv/show/open - the TV's page exchanges the ticket it was opened with
+ * for an HttpOnly cookie scoped to /api/tv/show, and learns what to draw. No
+ * session and no TV key: the ticket names one show on one TV and works once.
+ */
+
+import { z } from "zod";
+import { callServer } from "@/lib/chat/call-server";
+import { openShow, screenTicket } from "@/lib/tv/show/service";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+const bodySchema = z.object({ ticket: z.string().min(1).max(600) });
+
+export async function POST(request: Request): Promise<Response> {
+    const body = bodySchema.safeParse(await request.json().catch(() => null));
+    const protocol = request.headers.get("x-forwarded-proto") ?? new URL(request.url).protocol;
+    const opened = body.success
+        ? await openShow(body.data.ticket, protocol.startsWith("https"))
+        : null;
+    if (!opened) return new Response(null, { status: 404 });
+    const { show, cookie } = opened;
+    const endpoint = show.content.kind === "screen" ? await callServer() : null;
+    return Response.json(
+        {
+            kind: show.content.kind,
+            media: show.content.kind === "file" ? show.content.media : null,
+            title: show.title,
+            call: endpoint ? await screenTicket(endpoint, show, "tv") : null
+        },
+        { headers: { "set-cookie": cookie, "cache-control": "no-store" } }
+    );
+}

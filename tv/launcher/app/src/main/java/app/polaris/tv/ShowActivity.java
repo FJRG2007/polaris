@@ -1,0 +1,152 @@
+package app.polaris.tv;
+
+import android.annotation.SuppressLint;
+import android.app.Activity;
+import android.content.Context;
+import android.graphics.Color;
+import android.net.Uri;
+import android.os.Bundle;
+import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.WindowManager;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.TextView;
+
+import java.util.Objects;
+
+/**
+ * What somebody sent this TV, full screen: the Polaris page that draws it, in a WebView that can go nowhere else.
+ * The page holds its own short-lived proof; this TV's key is never given to it. Back returns to Home and tells the
+ * Polaris the show is over.
+ */
+public final class ShowActivity extends Activity {
+
+    static final String EXTRA_ID = "id";
+    static final String EXTRA_URL = "url";
+    private static final String CLOSE_SCHEME = "polaris-tv";
+
+    private WebView web;
+    private String id;
+    private boolean failed;
+
+    @Override
+    protected void attachBaseContext(Context base) {
+        super.attachBaseContext(LauncherLocale.wrap(base));
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    @Override
+    protected void onCreate(Bundle saved) {
+        super.onCreate(saved);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        id = getIntent().getStringExtra(EXTRA_ID);
+        String url = getIntent().getStringExtra(EXTRA_URL);
+        if (id == null || url == null) {
+            finish();
+            return;
+        }
+        try {
+            web = new WebView(this);
+        } catch (RuntimeException noWebView) {
+            // Some firmwares ship without a WebView.
+            showFailure();
+            return;
+        }
+        Uri home = Uri.parse(url);
+        web.setBackgroundColor(Color.BLACK);
+        WebSettings settings = web.getSettings();
+        settings.setJavaScriptEnabled(true);
+        settings.setMediaPlaybackRequiresUserGesture(false);
+        settings.setAllowFileAccess(false);
+        settings.setAllowContentAccess(false);
+        web.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                Uri to = request.getUrl();
+                if (CLOSE_SCHEME.equals(to.getScheme())) {
+                    finish();
+                    return true;
+                }
+                return !(Objects.equals(to.getScheme(), home.getScheme())
+                        && Objects.equals(to.getAuthority(), home.getAuthority()));
+            }
+
+            @Override
+            public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+                if (request.isForMainFrame()) showFailure();
+            }
+        });
+        setContentView(web);
+        web.requestFocus();
+        web.loadUrl(url);
+    }
+
+    private void showFailure() {
+        failed = true;
+        TextView text = new TextView(this);
+        text.setText(R.string.polaris_show_failed);
+        text.setTextColor(Color.WHITE);
+        text.setBackgroundColor(Color.BLACK);
+        text.setTextSize(24);
+        text.setGravity(Gravity.CENTER);
+        setContentView(text);
+    }
+
+    /** The remote's media keys do not reach a page by themselves: they are passed to it by name. */
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        String key = mediaKey(event.getKeyCode());
+        if (key == null || web == null) return super.dispatchKeyEvent(event);
+        if (event.getAction() == KeyEvent.ACTION_DOWN) {
+            web.evaluateJavascript("window.dispatchEvent(new KeyboardEvent('keydown',{key:'" + key + "'}))", null);
+        }
+        return true;
+    }
+
+    static String mediaKey(int code) {
+        switch (code) {
+            case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:
+                return "MediaPlayPause";
+            case KeyEvent.KEYCODE_MEDIA_PLAY:
+                return "MediaPlay";
+            case KeyEvent.KEYCODE_MEDIA_PAUSE:
+                return "MediaPause";
+            case KeyEvent.KEYCODE_MEDIA_REWIND:
+                return "MediaRewind";
+            case KeyEvent.KEYCODE_MEDIA_FAST_FORWARD:
+                return "MediaFastForward";
+            default:
+                return null;
+        }
+    }
+
+    /** Leaving (Home or another app included) ends the show: nothing keeps playing out of sight. */
+    @Override
+    protected void onStop() {
+        super.onStop();
+        if (!isFinishing()) finish();
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        if (web != null) web.destroy();
+        if (id == null || !isFinishing()) return;
+        Context app = getApplicationContext();
+        String shown = id;
+        boolean broken = failed;
+        new Thread(() -> {
+            PolarisLink link = PolarisLink.load(app);
+            if (link == null) return;
+            try {
+                link.closeShow(shown, broken);
+            } catch (java.io.IOException unreachable) {
+                // The Polaris ends it itself once the page stops checking in.
+            }
+        }, "polaris-show-end").start();
+    }
+}

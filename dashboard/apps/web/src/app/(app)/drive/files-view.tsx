@@ -26,6 +26,9 @@ import { formatBytes } from "@polaris/core";
 import { searchItems } from "@polaris/core/search-text";
 import type { DriveAbilities } from "@/lib/drive-authz";
 import { keyboardIsBusy } from "@/lib/keyboard";
+import { showMedia } from "@/lib/tv/show/media";
+import { ShowOnTvDialog } from "@/components/cast/show-on-tv-dialog";
+import { mimeForName } from "@/lib/mime";
 import { ArchiveDialog } from "./archive-dialog";
 import { EntryIcon, GridIcon } from "./grid-icon";
 import { ViewModeToggle } from "./view-toggle";
@@ -161,7 +164,8 @@ import {
     Upload,
     Users,
     X,
-    type LucideIcon
+    type LucideIcon,
+    Tv
 } from "lucide-react";
 import { writeClipboardText } from "@polaris/ui/clipboard";
 
@@ -278,6 +282,11 @@ const ACTIVITY_ICONS: Record<string, LucideIcon> = {
 
 function activityIcon(action: string): LucideIcon {
     return ACTIVITY_ICONS[action] ?? Info;
+}
+
+/** What a TV would draw this file as, or null. */
+function tvMediaOf(entry: DriveEntry) {
+    return showMedia(mimeForName(entry.name) ?? "");
 }
 
 function downloadUrl(connectionId: string, path: string): string {
@@ -593,6 +602,7 @@ export function FilesView({
     const [moveDest, setMoveDest] = useState("");
     const [activity, setActivity] = useState<ActivityItem[]>([]);
     const [archiveTarget, setArchiveTarget] = useState<DriveEntry | null>(null);
+    const [tvTarget, setTvTarget] = useState<DriveEntry | null>(null);
     const [activityLoading, setActivityLoading] = useState(false);
 
     // Folder weights and archive locks: measured in the background once the
@@ -1624,6 +1634,12 @@ export function FilesView({
                     <ContextMenuItem onSelect={() => onSharePeople(entry)}>
                         <Users className="size-4" />
                         {t("filesView.menu.sharePeople")}
+                    </ContextMenuItem>
+                ) : null}
+                {!many && entry.kind !== "dir" && tvMediaOf(entry) ? (
+                    <ContextMenuItem onSelect={() => setTvTarget(entry)}>
+                        <Tv className="size-4" />
+                        {t("filesView.menu.showOnTv")}
                     </ContextMenuItem>
                 ) : null}
                 {onSend && !many ? (
@@ -3948,6 +3964,14 @@ export function FilesView({
                 onOpenChange={(open) => !open && setProfileUserId(null)}
             />
 
+            {tvTarget ? (
+                <ShowOnTvDialog
+                    title={tvTarget.name}
+                    source={{ kind: "drive", connection: connectionId, path: tvTarget.path }}
+                    media={tvMediaOf(tvTarget) ?? undefined}
+                    onClose={() => setTvTarget(null)}
+                />
+            ) : null}
             <ArchiveDialog
                 key={archiveTarget?.path ?? "none"}
                 connectionId={connectionId}
