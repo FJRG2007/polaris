@@ -1253,7 +1253,7 @@
     },
     "portal": {
         "on": "Captive portal",
-        "onHint": "Guests get a web page first and reach the internet only after they register or enter a code. Polaris holds an address on this network for the page.",
+        "onHint": "Guests get a web page first and reach the internet only after they sign in, register or enter a code. Polaris holds an address on this network for the page.",
         "mode": "Guests can",
         "modes": {
             "register": "Register",
@@ -1262,11 +1262,11 @@
         },
         "modeHints": {
             "register": "Name, email or phone, and accepting the terms.",
-            "voucher": "A code staff hand out, with its own time and data limits.",
+            "voucher": "A code staff hand out, or an account of this Polaris.",
             "both": "Guests choose. Codes let staff set their own limits."
         },
-        "session": "Time online after registering",
-        "sessionHint": "Total online time. When it runs out, the guest registers again.",
+        "session": "Time online after signing in",
+        "sessionHint": "Total online time. When it runs out, the guest signs in or registers again.",
         "units": {
             "m": "{n} min",
             "h": "{n} h",

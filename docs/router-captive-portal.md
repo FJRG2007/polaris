@@ -36,9 +36,10 @@ and the files and records are written by the same apply flow as the rest of the 
 
 ## Polaris accounts
 
-"Who can get in" is per network. With "Anyone" the page shows the registration form and, under
-it, a link to sign in with an account of this Polaris. With "Only accounts of this Polaris" the
-registration form is gone; codes staff issued still work. A code-only network offers neither.
+"Sign in with Polaris" is on the page in every mode, code-only included; where it cannot be
+offered (no public domain, or a device the router does not report) the page says so. "Who can
+get in" is per network and governs the registration form: with "Only accounts of this Polaris"
+it is gone, and codes staff issued still work.
 
 Polaris has no open registration (accounts are made by the first-run setup, an invite, or single
 sign-on where its provider may create them), so the portal offers none: a visitor with no account

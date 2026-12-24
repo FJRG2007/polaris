@@ -535,11 +535,18 @@ describe("accounts only", () => {
         expect(db.guests[0]).toMatchObject({ userId: "u1" });
     });
 
-    it("has no account sign-in on a code-only network", async () => {
-        const ticket = await ticketFor();
-        setPlan({ mode: "voucher", access: "accounts", terms: "" });
-        await expect(submit(ticket)).rejects.toMatchObject({ code: "mode" });
-        expect(await service.signInLink(ref, { address, dst: "" }, deps())).toBeNull();
+    it.each([
+        ["register", "anyone"],
+        ["register", "accounts"],
+        ["voucher", "anyone"],
+        ["voucher", "accounts"],
+        ["both", "anyone"],
+        ["both", "accounts"]
+    ])("signs an account in with mode %s and access %s", async (mode, access) => {
+        setPlan({ mode, access, terms: "", sessionMinutes: 60 });
+        expect((await enter()).kind).toBe("redirect");
+        expect(db.guests[0]).toMatchObject({ userId: "u1" });
+        expect(hotspot.users).toHaveLength(1);
     });
 
     it("offers the sign-in over HTTPS only, and opens the walled garden to it", async () => {
@@ -709,11 +716,9 @@ describe("accounts only", () => {
             expect(await remembered(deps(), later, { mac: "" })).toBeNull();
         });
 
-        it("is asked again on new terms, past the rate limit, and on a code-only network", async () => {
+        it("is asked again on new terms and past the rate limit", async () => {
             expect(await remembered(deps({ allow: async () => false }))).toBeNull();
             setPlan({ mode: "both", terms: "New rules", sessionMinutes: 60 });
-            expect(await remembered()).toBeNull();
-            setPlan({ mode: "voucher", terms: "" });
             expect(await remembered()).toBeNull();
         });
 

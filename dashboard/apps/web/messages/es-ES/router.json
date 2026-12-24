@@ -1253,7 +1253,7 @@
     },
     "portal": {
         "on": "Portal cautivo",
-        "onHint": "Los invitados ven primero una página web y solo tienen internet después de registrarse o introducir un código. Polaris tiene una dirección en esta red para la página.",
+        "onHint": "Los invitados ven primero una página web y solo tienen internet tras entrar, registrarse o usar un código. Polaris tiene una dirección en esta red para la página.",
         "mode": "Acceso con",
         "modes": {
             "register": "Registro",
@@ -1262,11 +1262,11 @@
         },
         "modeHints": {
             "register": "Nombre, correo o teléfono y aceptar las condiciones.",
-            "voucher": "Un código que reparte el personal, con su propio límite de tiempo y datos.",
+            "voucher": "Un código que reparte el personal, o una cuenta de este Polaris.",
             "both": "El invitado elige. Los códigos permiten al personal fijar límites propios."
         },
-        "session": "Tiempo conectado tras registrarse",
-        "sessionHint": "Tiempo total conectado. Cuando se acaba, el invitado se registra de nuevo.",
+        "session": "Tiempo conectado tras entrar",
+        "sessionHint": "Tiempo total conectado. Cuando se acaba, el invitado entra o se registra de nuevo.",
         "units": {
             "m": "{n} min",
             "h": "{n} h",

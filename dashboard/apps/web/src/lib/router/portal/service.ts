@@ -323,7 +323,7 @@ export async function signInLink(
 ): Promise<string | null> {
     try {
         const target = await portalTarget(ref.r, ref.n);
-        if (!target || !takesRegistration(target.config)) return null;
+        if (!target) return null;
         const host = await (await import("./sign-in-host")).signInHost();
         if (!host) return null;
         const mac = await deviceAt(target, guest.address);
@@ -357,7 +357,6 @@ export async function grantReturn(
 ): Promise<string> {
     const target = await portalTarget(ticket.r, ticket.n);
     if (!target) throw new PortalRefusal("gone");
-    if (!takesRegistration(target.config)) throw new PortalRefusal("mode");
     const real = await accountDeps(deps);
     const grant = sealGrant(real.secret(), {
         ...ticket,
@@ -385,7 +384,6 @@ export async function enterWithAccount(
 ): Promise<AccountEntry> {
     const target = await portalTarget(ticket.r, ticket.n);
     if (!target) throw new PortalRefusal("gone");
-    if (!takesRegistration(target.config)) throw new PortalRefusal("mode");
     if (target.config.terms !== "" && input.accept !== "on") throw new PortalRefusal("terms");
     const real = await accountDeps(deps);
     const outcome = await signInAccount(input, { r: ticket.r, n: ticket.n }, real);
@@ -409,7 +407,6 @@ export async function admitGrant(
 ): Promise<string> {
     const target = await portalTarget(ref.r, ref.n);
     if (!target) throw new PortalRefusal("gone");
-    if (!takesRegistration(target.config)) throw new PortalRefusal("mode");
     const real = await accountDeps(deps);
     const grant = openGrant(real.secret(), token, real.now());
     if (!grant || grant.r !== ref.r || grant.n !== ref.n) throw new PortalRefusal("account");
@@ -467,7 +464,7 @@ export async function rememberedEntry(
     if (!device.mac) return null;
     try {
         const target = await portalTarget(ref.r, ref.n);
-        if (!target || !takesRegistration(target.config)) return null;
+        if (!target) return null;
         // The latest access of the device, whoever made it: an ended one is not skipped over.
         const row = await prisma.routerPortalGuest.findFirst({
             where: { routerId: ref.r, networkId: ref.n, mac: device.mac },

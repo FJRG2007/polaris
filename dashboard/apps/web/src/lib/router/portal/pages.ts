@@ -246,14 +246,11 @@ export function renderPortalPage(input: PortalPageInput): string {
 <p class="hint">${words.codeHint}</p></div>
 <button type="submit">${words.connect}</button></form>`
         : "";
-    const account = !takesRegistration(config)
-        ? ""
-        : input.signInUrl
-          ? `<div class="field"><h2>${have}</h2>
+    // Offered in every mode; where it cannot be, the page says so instead of hiding it.
+    const account = input.signInUrl
+        ? `<div class="field"><h2>${have}</h2>
 <a class="button" href="${escapeHtml(input.signInUrl)}">${open}</a></div>`
-          : takesAccounts(config)
-            ? `<p class="hint">${words.accountAway}</p>`
-            : "";
+        : `<p class="hint">${words.accountAway}</p>`;
     // Where anyone may register, an account is the other way in, below the form.
     const register =
         takesRegistration(config) && !takesAccounts(config)

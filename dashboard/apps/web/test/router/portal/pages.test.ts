@@ -55,14 +55,20 @@ describe("anyone", () => {
         expect(html).not.toContain("No account yet?");
     });
 
-    it("says nothing about accounts when there is no secure page to offer", () => {
-        const html = renderPortalPage(base({}));
-        expect(html).not.toContain("account");
+    it("offers Sign in with Polaris in every mode and access", () => {
+        for (const access of ["anyone", "accounts"])
+            for (const mode of ["register", "voucher", "both"]) {
+                const html = renderPortalPage(base({ access, mode }, { signInUrl: link }));
+                expect(html).toContain(`href="${link}">Sign in with Polaris</a>`);
+            }
     });
 
-    it("has no account sign-in on a code-only network", () => {
-        const html = renderPortalPage(base({ mode: "voucher" }, { signInUrl: link }));
-        expect(html).not.toContain(link);
+    it("says accounts are not available, in every mode, when there is no secure page", () => {
+        for (const access of ["anyone", "accounts"])
+            for (const mode of ["register", "voucher", "both"])
+                expect(renderPortalPage(base({ access, mode }))).toContain(
+                    "Account sign-in is not available on this network"
+                );
     });
 
     it("is what a setting made before the choice existed renders", () => {
