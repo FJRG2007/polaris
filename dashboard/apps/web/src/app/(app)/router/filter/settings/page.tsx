@@ -1,4 +1,4 @@
-/** Network filter, Settings (/network-filter/settings). The layout carries the settings. */
+/** Network filter, Settings (/router/filter/settings). The layout carries the settings. */
 
 import { requireAdmin } from "@/lib/session";
 import { DnsSettingsSection } from "../settings-section";

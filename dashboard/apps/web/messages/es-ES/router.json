@@ -1376,6 +1376,7 @@
             "invalid": "Revisa los campos marcados.",
             "noCertificates": "Este router no tiene autoridades de certificación de confianza y no puede comprobar el certificado de un servidor DNS sobre HTTPS. Instálalas antes desde los ajustes de DNS.",
             "noNetworks": "No se encontró ninguna red con dirección de router por la que enviar el DNS.",
+            "filterOff": "Activa antes el Filtro de red.",
             "forcedNeedsRemote": "El DNS está forzado a través de este router, así que tiene que responder a los dispositivos. Deja de forzar el DNS antes de desactivar las consultas remotas.",
             "listed": "El router ya tiene esa entrada.",
             "noServers": "DNS sobre HTTPS necesita al menos un servidor de salida para encontrar el resolutor por nombre.",
@@ -1431,6 +1432,16 @@
             "cacheIntro": "Lo que el router recuerda para responder al instante las consultas repetidas.",
             "accessTitle": "Quién consulta",
             "forceTitle": "Dispositivos con su propio DNS"
+        },
+        "forceFilter": {
+            "title": "Forzar el filtro de Polaris",
+            "hint": "El DNS va al Filtro de red y se bloquea el DNS cifrado que lo evita.",
+            "paused": "En pausa por el router: el filtro no responde.",
+            "off": "Activa el Filtro de red para usar esto.",
+            "open": "Abrir el filtro",
+            "confirmTitle": "¿Forzar el filtro de Polaris?",
+            "confirmBody": "Los equipos reciben las respuestas del filtro, aunque usen DNS privado. Si el filtro deja de responder, el router quita estas reglas hasta que vuelva.",
+            "confirm": "Forzar el filtro"
         },
         "force": {
             "title": "Enviar el DNS de todos los dispositivos por el router",

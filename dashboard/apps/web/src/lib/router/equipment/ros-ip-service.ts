@@ -9,6 +9,9 @@
 
 import * as dns from "./ros-dns";
 import * as net from "./ros-internet";
+import { getHostLanIp } from "@/lib/host-address";
+import { DNS_CHECK_NAME } from "@/lib/dns-blocker/settings";
+import { answerBlocks, probeDns } from "@/lib/dns-blocker/probe";
 import { rootCertificates } from "node:tls";
 import type { Transport } from "./transport";
 import { X509Certificate } from "node:crypto";
@@ -22,6 +25,7 @@ export type IpRefusalCode =
     | "noNetworks"
     | "noServers"
     | "forcedNeedsRemote"
+    | "filterOff"
     | "unknownNetwork"
     | "unknownInterface"
     | "notEditable"
@@ -40,6 +44,15 @@ export class IpRefusal extends Error {
 async function open(routerId: string, transport?: Transport): Promise<RouterOs> {
     return routerOf(await findRouter(routerId), transport);
 }
+
+/** The Polaris filter's address, while it answers and blocks; null otherwise. */
+export type FilterProbe = () => Promise<string | null>;
+
+const answeringFilter: FilterProbe = async () => {
+    const address = await getHostLanIp().catch(() => null);
+    if (!address) return null;
+    return answerBlocks(await probeDns(address, DNS_CHECK_NAME)) ? address : null;
+};
 
 /** A menu this router does not have (a package not installed) is an empty answer, not a failure. */
 async function optional<T>(read: Promise<T>, otherwise: T): Promise<T> {
@@ -79,7 +92,11 @@ function heldRead(
 /* --------------------------------------------------------------------- DNS */
 
 export interface ForceView {
-    readonly networks: (dns.LanNetwork & { forced: boolean })[];
+    readonly networks: (dns.LanNetwork & { forced: boolean; filtered: boolean })[];
+    /** The Polaris filter answers and blocks, so a network can be sent to it. */
+    readonly filterReady: boolean;
+    /** The router switched the filter rules off: the filter stopped answering. */
+    readonly filterPaused: boolean;
 }
 
 export interface DnsView {
@@ -96,7 +113,8 @@ async function lanOf(router: RouterOs, routerId: string): Promise<dns.LanNetwork
         id: one.id,
         name: one.name,
         cidr: one.cidr,
-        gateway: one.gateway
+        gateway: one.gateway,
+        legged: one.polarisReach
     }));
     if (planned.length > 0) return planned;
     return dns.lanNetworks([], await optional(router.list("/ip/dhcp-server/network"), []));
@@ -117,20 +135,34 @@ const NAT_FIELDS = [
     "dynamic"
 ];
 
-export async function readDns(routerId: string, transport?: Transport): Promise<DnsView> {
+export async function readDns(
+    routerId: string,
+    transport?: Transport,
+    filter: FilterProbe = answeringFilter
+): Promise<DnsView> {
     const router = await open(routerId, transport);
-    const [settings, entries, networks, nat, certificates] = await Promise.all([
+    const [settings, entries, networks, nat, certificates, address] = await Promise.all([
         router.one("/ip/dns"),
         router.list("/ip/dns/static"),
         lanOf(router, routerId),
         router.list("/ip/firewall/nat", NAT_FIELDS, { chain: "dstnat" }),
-        optional(router.list("/certificate", ["trusted", "private-key"]), [])
+        optional(router.list("/certificate", ["trusted", "private-key"]), []),
+        filter()
     ]);
     const forced = new Set(dns.forcedNetworkIds(nat));
+    const sent = dns.filteredNetworks(nat);
     return {
         settings: dns.readDnsSettings(settings),
         entries: dns.readStaticEntries(entries),
-        force: { networks: networks.map((one) => ({ ...one, forced: forced.has(one.id) })) },
+        force: {
+            networks: networks.map((one) => ({
+                ...one,
+                forced: forced.has(one.id),
+                filtered: sent.ids.includes(one.id)
+            })),
+            filterReady: address !== null,
+            filterPaused: sent.paused
+        },
         authorities: dns.hasTrustedAuthorities(certificates)
     };
 }
@@ -141,7 +173,8 @@ export async function saveDnsSettings(input: unknown, transport?: Transport): Pr
     if (!parsed.allowRemote) {
         const nat = await router.list("/ip/firewall/nat", NAT_FIELDS, { chain: "dstnat" });
         // Forced DNS sends every device's queries to the router: it has to answer them.
-        if (dns.forcedNetworkIds(nat).length > 0) throw new IpRefusal("forcedNeedsRemote");
+        if (dns.forcedNetworkIds(nat).length > 0 || dns.filteredNetworks(nat).ids.length > 0)
+            throw new IpRefusal("forcedNeedsRemote");
     }
     if (parsed.doh.provider !== "off") {
         const [certificates, current] = await Promise.all([
@@ -251,30 +284,90 @@ export async function flushDnsCache(routerId: string, transport?: Transport): Pr
 }
 
 /** Sends the DNS of the chosen networks (all, when none is named) through the router, or stops. */
-export async function setForceDns(input: unknown, transport?: Transport): Promise<void> {
+export async function setForceDns(
+    input: unknown,
+    transport?: Transport,
+    filter: FilterProbe = answeringFilter
+): Promise<void> {
     const parsed = dns.forceSchema.parse(input);
     const router = await open(parsed.routerId, transport);
+    if (parsed.target === "filter") return setForceFilter(router, parsed, filter);
     const nat = await router.list("/ip/firewall/nat", NAT_FIELDS, { chain: "dstnat" });
     let wanted: Record<string, string>[] = [];
     if (parsed.enabled) {
-        const lan = await lanOf(router, parsed.routerId);
-        if (lan.length === 0) throw new IpRefusal("noNetworks");
-        const chosen = parsed.networkIds.length
-            ? parsed.networkIds.map((id) => {
-                  const found = lan.find((one) => one.id === id);
-                  if (!found) throw new IpRefusal("unknownNetwork");
-                  return found;
-              })
-            : lan;
-        wanted = dns.forceRules(chosen);
+        wanted = dns.forceRules(await chosenNetworks(router, parsed));
         // The rules point at the router: it has to answer devices to be of any use.
-        const settings = dns.readDnsSettings(await router.one("/ip/dns"));
-        if (!settings.allowRemote)
-            await router.command("/ip/dns/set", { "allow-remote-requests": "yes" });
+        await answerDevices(router);
     }
     const { add, remove } = dns.planForce(nat, wanted);
     for (const id of remove) await router.remove("/ip/firewall/nat", id);
     for (const rule of add) await router.add("/ip/firewall/nat", rule);
+}
+
+async function chosenNetworks(
+    router: RouterOs,
+    input: dns.ForceInput
+): Promise<dns.LanNetwork[]> {
+    const lan = await lanOf(router, input.routerId);
+    if (lan.length === 0) throw new IpRefusal("noNetworks");
+    if (input.networkIds.length === 0) return lan;
+    return input.networkIds.map((id) => {
+        const found = lan.find((one) => one.id === id);
+        if (!found) throw new IpRefusal("unknownNetwork");
+        return found;
+    });
+}
+
+async function answerDevices(router: RouterOs): Promise<void> {
+    const settings = dns.readDnsSettings(await router.one("/ip/dns"));
+    if (!settings.allowRemote)
+        await router.command("/ip/dns/set", { "allow-remote-requests": "yes" });
+}
+
+/** Replaces one menu's filter rules, ahead of everything else there. */
+async function writeFilterRules(
+    router: RouterOs,
+    menu: string,
+    records: readonly RosRecord[],
+    plan: { add: Record<string, string>[]; remove: string[] }
+): Promise<void> {
+    if (plan.add.length === 0 && plan.remove.length === 0) return;
+    for (const id of plan.remove) await router.remove(menu, id);
+    const anchor = records.find(
+        (one) => one.dynamic !== "true" && !(one.comment ?? "").startsWith(dns.FILTER_PREFIX)
+    )?.[".id"];
+    for (const rule of plan.add)
+        await router.add(menu, anchor ? { ...rule, "place-before": anchor } : rule);
+}
+
+/**
+ * Sends the chosen networks to the Polaris filter, or stops. The router's watch on
+ * the filter goes in first and comes out last, so a change cut halfway never
+ * leaves rules that nothing would switch off.
+ */
+async function setForceFilter(
+    router: RouterOs,
+    input: dns.ForceInput,
+    filter: FilterProbe
+): Promise<void> {
+    let wanted: dns.FilterForce = { nat: [], filter: [], watch: [] };
+    if (input.enabled) {
+        const address = await filter();
+        if (!address) throw new IpRefusal("filterOff");
+        wanted = dns.filterRules(await chosenNetworks(router, input), address);
+        await answerDevices(router);
+    }
+    const [nat, rules, watches] = await Promise.all([
+        router.list("/ip/firewall/nat"),
+        router.list("/ip/firewall/filter"),
+        router.list("/tool/netwatch")
+    ]);
+    const watch = dns.planFilter(watches, wanted.watch);
+    const addWatch = () => writeFilterRules(router, "/tool/netwatch", [], watch);
+    if (input.enabled) await addWatch();
+    await writeFilterRules(router, "/ip/firewall/filter", rules, dns.planFilter(rules, wanted.filter));
+    await writeFilterRules(router, "/ip/firewall/nat", nat, dns.planFilter(nat, wanted.nat));
+    if (!input.enabled) await addWatch();
 }
 
 /* ------------------------------------------------------- IP Cloud and UPnP */

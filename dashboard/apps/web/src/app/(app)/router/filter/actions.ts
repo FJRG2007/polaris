@@ -40,7 +40,7 @@ async function failed(error: unknown): Promise<{ error: string }> {
 }
 
 function refresh(): void {
-    revalidatePath("/network-filter");
+    revalidatePath("/router/filter");
 }
 
 /** Install the app from its own screen. Runs nothing: the DNS server starts only

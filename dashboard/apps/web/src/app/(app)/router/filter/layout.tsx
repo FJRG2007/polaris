@@ -1,5 +1,5 @@
 /**
- * Every screen of the Network filter (/network-filter and its sections).
+ * Every screen of Router > Filter (/router/filter and its sections).
  *
  * A marketplace app: until it is installed every section offers the install.
  * The settings are one row, read here once and shared by the sections, so moving
@@ -53,12 +53,14 @@ export default async function DnsBlockerLayout({ children }: { children: ReactNo
     ]);
     return (
         <Messages namespaces={["dnsBlocker"]}>
-            <div className="mx-auto flex w-full max-w-6xl flex-col">
-                <PageHeader
-                    title={t("page.title")}
-                    description={t("page.description")}
-                    actions={settings ? <DnsShareButton /> : undefined}
-                />
+            <div className="flex min-w-0 flex-col">
+                <div className="mb-4 flex min-w-0 flex-wrap items-start justify-between gap-3">
+                    <div className="min-w-0">
+                        <h2 className="text-lg font-semibold">{t("page.title")}</h2>
+                        <p className="text-sm text-muted-foreground">{t("page.description")}</p>
+                    </div>
+                    {settings ? <DnsShareButton /> : null}
+                </div>
                 {settings ? (
                     <DnsBlockerProvider initial={settings}>{children}</DnsBlockerProvider>
                 ) : (

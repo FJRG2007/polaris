@@ -1,4 +1,4 @@
-/** Network filter, Local DNS (/network-filter/local-dns). The layout carries the settings. */
+/** Network filter, Local DNS (/router/filter/local-dns). The layout carries the settings. */
 
 import { requireAdmin } from "@/lib/session";
 import { DnsLocalSection } from "../local-dns-section";

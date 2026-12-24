@@ -16,8 +16,7 @@ import {
 
 const APPS = [
     ["vpn", "/vpn", "/vpn/devices"],
-    ["router", "/router", "/router"],
-    ["dns-blocker", "/network-filter", "/network-filter/lists"]
+    ["router", "/router", "/router/filter/lists"]
 ] as const;
 
 describe.each(APPS)("the %s app", (id, href, inner) => {
@@ -36,9 +35,9 @@ describe.each(APPS)("the %s app", (id, href, inner) => {
     });
 });
 
-it("finds the Network filter by what people call it", () => {
-    const overview = APP_SECTIONS["dns-blocker"]?.[0];
-    expect(overview?.keywords).toEqual(expect.arrayContaining(["pi-hole", "adguard", "adblock"]));
+it("finds the filter by what people call it", () => {
+    const filter = APP_SECTIONS.router?.find((section) => section.href === "/router/filter");
+    expect(filter?.keywords).toEqual(expect.arrayContaining(["pi-hole", "adguard", "adblock"]));
 });
 
 describe("who is offered them", () => {
@@ -94,7 +93,13 @@ describe("the Router app's rail", () => {
             "/router/wifi",
             "/router/clients",
             "/router/sites",
-            "/router/linux"
+            "/router/linux",
+            "/router/filter",
+            "/router/filter/log",
+            "/router/filter/lists",
+            "/router/filter/devices",
+            "/router/filter/local-dns",
+            "/router/filter/settings"
         ]);
         expect(visible.every((section) => section.adminOnly)).toBe(true);
     });

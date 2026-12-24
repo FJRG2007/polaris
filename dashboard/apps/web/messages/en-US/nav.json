@@ -235,6 +235,8 @@
         }
     },
     "labels": {
+        "Filter": "Filter",
+        "Filter overview": "Filter overview",
         "Device": "Device",
         "Device plugins": "Device plugins",
         "Heatmaps": "Heatmaps",

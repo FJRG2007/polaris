@@ -270,16 +270,11 @@ const nextConfig = {
         { source: "/apps/servers/ups", destination: "/places/ups", permanent: false },
         { source: "/apps/servers/ups/:path*", destination: "/places/ups/:path*", permanent: false },
         { source: "/house/:path*", destination: "/places/:path*", permanent: false },
-        // The Network filter's screens took its name; they were under the
-        // engine's id. Bookmarks, alerts and widgets saved before still land on
-        // the same screen, with the query kept. Kept for good, temporary for
-        // the reason above.
         // Official apps live at the top level. Temporary, like every moved screen: a
         // browser keeps a permanent redirect and it could never be taken back.
         ...[
             ["/apps/router", "/router"],
             ["/apps/vpn", "/vpn"],
-            ["/apps/network-filter", "/network-filter"],
             ["/apps/mail-server", "/mail-server"],
             ["/apps/games", "/game-servers"],
             ["/apps/analytics", "/analytics"],
@@ -293,12 +288,6 @@ const nextConfig = {
                 permanent: false
             }
         ]),
-        { source: "/apps/dns-blocker", destination: "/network-filter", permanent: false },
-        {
-            source: "/apps/dns-blocker/:path*",
-            destination: "/network-filter/:path*",
-            permanent: false
-        },
         // Management's screens were spread between /admin and the top level, so
         // the URL said nothing about which part of Polaris you were in. They are
         // all under /admin now, and Drive's two stray screens under /drive.

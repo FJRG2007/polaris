@@ -359,15 +359,15 @@ export const POLARIS_APP_CATALOG: readonly AppManifest[] = [
         instanceWide: true
     },
     {
-        // A Pi-hole for the house. Installing it runs nothing: it puts the Ad
-        // blocker screen here, and the DNS engine starts only when somebody
+        // A Pi-hole for the house. Installing it runs nothing: it puts Router >
+        // Filter's screens here, and the DNS engine starts only when somebody
         // presses Turn on in it - a DNS server answers for every device on the
         // network, so it is never something an install or an update starts.
         id: "dns-blocker",
         name: "Network filter",
         category: "Tools",
         icon: ShieldBan,
-        opensAt: "/network-filter",
+        opensAt: "/router/filter",
         summary: "Blocks ads, trackers and malware for every device on your network.",
         keywords: DNS_BLOCKER_KEYWORDS,
         description:
