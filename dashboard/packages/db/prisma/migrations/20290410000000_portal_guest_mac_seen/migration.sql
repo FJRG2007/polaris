@@ -1,2 +1,2 @@
 -- AlterTable
-ALTER TABLE "RouterPortalGuest" ADD COLUMN     "macSeen" BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE "RouterPortalGuest" ADD COLUMN IF NOT EXISTS "macSeen" BOOLEAN NOT NULL DEFAULT false;

@@ -8,7 +8,7 @@ import { Ticket } from "lucide-react";
 import { Field } from "../router-field";
 import { DurationField } from "./duration-field";
 import { NoLimitDialog } from "./no-limit-dialog";
-import { signInAddressAction } from "./portal-actions";
+import { guestSignInHostAction } from "./sign-in-address-action";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import {
     DEFAULT_PORTAL,
@@ -55,9 +55,9 @@ export function PortalFields({
     useEffect(() => {
         if (!accounts) return;
         let live = true;
-        void signInAddressAction()
+        void guestSignInHostAction()
             .then((answer) => {
-                if (live && answer && "host" in answer) setSignIn(answer.host);
+                if (live && answer) setSignIn(answer.host);
             })
             .catch(() => undefined);
         return () => {

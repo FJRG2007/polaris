@@ -13,7 +13,6 @@ import { getTranslations } from "@/lib/i18n/request";
 import * as portal from "@/lib/router/portal/service";
 import { refSchema } from "@/lib/router/portal/schema";
 import { readSlots, slotSources, type SlotSource } from "@/lib/router/portal/slot-sources";
-import { signInHost } from "@/lib/router/portal/sign-in-host";
 
 
 type Result<T = object> = { error: string } | ({ error?: undefined } & T);
@@ -31,16 +30,6 @@ export interface PortalOverview {
     readonly guests: portal.GuestView[];
     /** Null when the router could not be asked. */
     readonly sessions: portal.SessionView[] | null;
-}
-
-/** Where guests would sign in with an account, or null when there is no public domain. */
-export async function signInAddressAction(): Promise<Result<{ host: string | null }>> {
-    await requireAdmin();
-    try {
-        return { host: await signInHost() };
-    } catch (error) {
-        return failed(error);
-    }
 }
 
 export async function readPortalAction(input: unknown): Promise<Result<PortalOverview>> {
