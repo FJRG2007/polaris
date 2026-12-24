@@ -1,4 +1,4 @@
-// A note made, saved, moved, changed or deleted. A route, not an action: a
+// A note made, saved, moved, changed, deleted, restored or deleted for good. A route, not an action: a
 // tab's server actions run one at a time with every refresh and navigation, so
 // a delete waited behind a line of autosaves (BUG-0400). See lib/poll-route.
 import { z } from "zod";
@@ -18,7 +18,10 @@ const write = z.discriminatedUnion("op", [
     z.object({ op: z.literal("update"), input: z.unknown() }),
     z.object({ op: z.literal("move"), input: z.unknown() }),
     z.object({ op: z.literal("text"), input: z.unknown() }),
-    z.object({ op: z.literal("delete"), input: z.object({ noteId: z.string().uuid() }) })
+    z.object({ op: z.literal("delete"), input: z.object({ noteId: z.string().uuid() }) }),
+    z.object({ op: z.literal("restore"), input: z.object({ noteId: z.string().uuid() }) }),
+    z.object({ op: z.literal("purge"), input: z.object({ noteId: z.string().uuid() }) }),
+    z.object({ op: z.literal("empty") })
 ]);
 
 export const POST = actionRoute(write, (body) => {
@@ -33,5 +36,11 @@ export const POST = actionRoute(write, (body) => {
             return actions.saveNoteTextAction(body.input);
         case "delete":
             return actions.deleteNoteAction(body.input.noteId);
+        case "restore":
+            return actions.restoreNoteAction(body.input.noteId);
+        case "purge":
+            return actions.deleteForeverAction(body.input.noteId);
+        case "empty":
+            return actions.emptyTrashAction();
     }
 }, { maxBody: NOTE_WRITE_MAX });

@@ -9,13 +9,18 @@
  */
 
 import { useState } from "react";
+import { sendAction } from "@/lib/poll-fetch";
 import { runAction } from "@/lib/run-action";
 import { RelativeTime } from "@/components/relative-time";
 import { FileText, RotateCcw, Trash2 } from "lucide-react";
 import type { TrashedNote } from "@/lib/notes/note-service";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { Button, ConfirmDeleteDialog, EmptyState } from "@polaris/ui";
-import { deleteForeverAction, emptyTrashAction, restoreNoteAction } from "../actions";
+
+/** A change to the trash. A route sent with `keepalive`, not an action: it has to land even when the
+ *  screen is left as soon as the row is gone. */
+const writeTrash = (body: { op: "restore" | "purge"; input: { noteId: string } } | { op: "empty" }) =>
+    sendAction<{ error?: string }>("/api/notes/write", body, undefined, true);
 
 export function TrashView({ notes: served }: { notes: readonly TrashedNote[] }) {
     const t = useTranslations("notes");
@@ -91,7 +96,7 @@ export function TrashView({ notes: served }: { notes: readonly TrashedNote[] }) 
                                 size="xs"
                                 variant="ghost"
                                 aria-label={t("trash.restoreNamed", { name: note.title })}
-                                onClick={() => void run([note.id], () => restoreNoteAction(note.id))}
+                                onClick={() => void run([note.id], () => writeTrash({ op: "restore", input: { noteId: note.id } }))}
                             >
                                 <RotateCcw className="size-3.5" />
                                 {t("trash.restore")}
@@ -130,7 +135,7 @@ export function TrashView({ notes: served }: { notes: readonly TrashedNote[] }) 
                 onConfirm={() => {
                     const note = deleting;
                     setDeleting(null);
-                    if (note) void run([note.id], () => deleteForeverAction(note.id));
+                    if (note) void run([note.id], () => writeTrash({ op: "purge", input: { noteId: note.id } }));
                 }}
             />
             <ConfirmDeleteDialog
@@ -148,7 +153,7 @@ export function TrashView({ notes: served }: { notes: readonly TrashedNote[] }) 
                     setBusy(true);
                     await run(
                         notes.map((note) => note.id),
-                        () => emptyTrashAction()
+                        () => writeTrash({ op: "empty" })
                     );
                     setBusy(false);
                     setEmptying(false);

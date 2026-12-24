@@ -105,7 +105,7 @@ export function QuickSwitcher({
                         className="h-12 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
                     />
                 </div>
-                <ul id="note-switcher-list" ref={list} role="listbox" className="max-h-80 overflow-y-auto p-1">
+                <ul id="note-switcher-list" ref={list} role="listbox" className="max-h-80 overflow-y-auto overscroll-contain p-1">
                     {hits.map((note, index) => (
                         <li
                             key={note.id}

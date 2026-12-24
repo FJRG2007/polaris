@@ -129,8 +129,11 @@ describe("notes in a browser", () => {
             name: session.text("trash.restoreNamed", { name: "Field guide, second edition" })
         });
         await restore.waitFor({ timeout: SETTLED });
+        const restored = page.waitForResponse((response) => response.url().endsWith("/api/notes/write"), { timeout: SETTLED });
         await restore.click();
         await restore.waitFor({ state: "detached", timeout: AT_ONCE });
+        // Drawn before the answer; the next page is only asked for once the server has it.
+        expect((await restored).ok()).toBe(true);
         await page.getByText(session.text("trash.emptyTitle")).waitFor({ timeout: SETTLED });
 
         await openNotes();

@@ -98,11 +98,14 @@ function saveHere(title: string, body: string): void {
     URL.revokeObjectURL(url);
 }
 
+/** One list for "no backlinks": a new one on every render would read as a new note each time. */
+const NO_BACKLINKS: readonly Backlink[] = [];
+
 export function NotesView({
     shelves: served,
     note: servedNote,
     shared: servedShared = null,
-    backlinks: servedBacklinks = []
+    backlinks: servedBacklinks = NO_BACKLINKS
 }: {
     shelves: readonly ShelfData[];
     note: NoteView | null;
