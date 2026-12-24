@@ -854,9 +854,7 @@
         }
     },
     "wifiShare": {
-        "column": "Share",
         "share": "Share Wi-Fi",
-        "shareNamed": "Share {name}",
         "title": "Password of {name}",
         "shareTitle": "Share {name}",
         "body": "Anyone who scans the code or reads the password can join this network.",
@@ -905,7 +903,8 @@
             "security": "Security",
             "bands": "Bands",
             "hidden": "Hidden",
-            "isolation": "Isolation"
+            "isolation": "Isolation",
+            "actions": "Actions"
         },
         "filters": {
             "security": "Security",
@@ -931,7 +930,73 @@
         "full": "The router has the most networks it can take.",
         "noRouter": "No MikroTik router",
         "noRouterBody": "Add one under Network equipment and its Wi-Fi networks appear here.",
-        "needsTrunk": "Wi-Fi needs the router port your access point is plugged into."
+        "needsTrunk": "Wi-Fi needs the router port your access point is plugged into.",
+        "offBadge": "Paused",
+        "hoursBadge": "{from} - {to}",
+        "switchHint": "Switch this Wi-Fi network on or off",
+        "switchNamed": "Broadcast {name}",
+        "notChanged": "Nothing was changed",
+        "passwordChangeWarning": "Devices on {name} will need the new password to join again.",
+        "offOwn": {
+            "title": "Switch off {name}?",
+            "body": "This device is connected through this network. Switching it off ends your connection to it.",
+            "confirm": "Switch off"
+        },
+        "disconnect": {
+            "title": "Disconnect everyone on {name}?",
+            "body": "Every device drops for a few seconds and rejoins by itself. Other networks are not touched.",
+            "confirm": "Disconnect",
+            "done": "Devices on {name} are rejoining."
+        },
+        "delete": {
+            "title": "Delete {name}?",
+            "intro": "This stops:",
+            "confirm": "Delete network",
+            "effects": {
+                "wifi": "The Wi-Fi {ssid} stops broadcasting.",
+                "network": "VLAN {vlan} and its subnet {cidr} are removed.",
+                "dhcp": "Its devices lose their addresses.",
+                "reservations": "{count} reserved addresses are lost.",
+                "portal": "Its guest portal and codes stop working.",
+                "ports": "{count} router ports go back to the default.",
+                "leg": "Polaris loses its address there."
+            }
+        },
+        "hours": {
+            "title": "Hours of {name}",
+            "body": "Outside these hours the network has no access. The Wi-Fi name stays visible.",
+            "badDays": "Pick at least one day.",
+            "badTime": "The start must be before the end.",
+            "routerKeeps": "The router keeps this schedule on its own clock, so it holds even when Polaris is off.",
+            "remove": "Remove schedule",
+            "save": "Save hours"
+        },
+        "menu": {
+            "for": "Actions for {name}",
+            "more": "More",
+            "items": {
+                "share": "Share Wi-Fi",
+                "password": "Show password",
+                "edit": "Edit Wi-Fi",
+                "open": "Open network page",
+                "guests": "Guests and codes",
+                "pause": "Pause",
+                "resume": "Resume",
+                "schedule": "Schedule hours",
+                "duplicate": "Duplicate",
+                "devices": "Connected devices",
+                "disconnect": "Disconnect everyone",
+                "changePassword": "Change password",
+                "delete": "Delete network"
+            },
+            "reasons": {
+                "noPassword": "Retype the password in Edit first",
+                "full": "The router has the most networks it can take",
+                "off": "The network is switched off",
+                "places": "Places uses this network",
+                "busy": "A change is being applied"
+            }
+        }
     },
     "devices": {
         "title": "Clients",
@@ -971,6 +1036,7 @@
             "badge": "Internet side"
         },
         "menu": {
+            "openIn": "Open in {app}",
             "for": "Actions for {name}",
             "details": "Open details",
             "rename": "Rename",
@@ -1053,6 +1119,7 @@
             "never": "-",
             "type": "Type",
             "basis": {
+                "app": "Known in {app}",
                 "class": "Guessed from what it announces to the router",
                 "name": "Guessed from its name",
                 "maker": "Guessed from its maker"
@@ -1072,6 +1139,18 @@
         "thisDevice": "This device",
         "restrictedBadge": "Restricted",
         "updated": "Updated",
+        "listedKind": {
+            "camera": "Camera",
+            "plug": "Plug",
+            "light": "Light",
+            "lock": "Lock",
+            "tv": "TV",
+            "climate": "Climate",
+            "sensor": "Sensor",
+            "appliance": "Appliance",
+            "speaker": "Speaker",
+            "device": "Smart device"
+        },
         "kind": {
             "computer": "Computer",
             "phone": "Phone",

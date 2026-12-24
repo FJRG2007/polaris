@@ -21,7 +21,8 @@ vi.mock("@polaris/db", () => ({ prisma: {} }));
 vi.mock("@/lib/automations/code-events", () => ({ announceRepoEvent: async () => false }));
 vi.mock("@/lib/agents/agent-run-service", () => ({
     finishAgentRun: vi.fn(),
-    sweepStaleRuns: vi.fn(async () => 0)
+    sweepStaleRuns: vi.fn(async () => 0),
+    closeDeadServerRuns: vi.fn(async () => 0)
 }));
 vi.mock("@/lib/agents/agent-dispatch", () => ({ dispatchRun: mocks.dispatchRun }));
 vi.mock("@/lib/agents/agent-fallback", () => ({ considerFallback: vi.fn(async () => undefined) }));
@@ -95,6 +96,7 @@ function commentEvent(body: string, extra: Record<string, unknown> = {}, isPriva
         isPrivate,
         repoFullName: "acme/app",
         review: null,
+        skippedPrs: [],
         automations: []
     });
     return handleAgentWebhook({
@@ -133,6 +135,7 @@ beforeEach(() => {
         isPrivate: true,
         repoFullName: "acme/app",
         review: null,
+        skippedPrs: [],
         automations: [rule("pr.opened"), rule("pr.updated"), rule("pr.review_requested")]
     });
 });
@@ -209,6 +212,7 @@ describe("automatic reviews", () => {
             isPrivate: true,
             repoFullName: "acme/app",
             review: null,
+            skippedPrs: [],
             automations: [rule("pr.merged")]
         });
         expect(await prEvent("closed", { merged: false })).toEqual([]);

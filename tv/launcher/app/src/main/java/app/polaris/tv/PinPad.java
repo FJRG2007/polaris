@@ -2,7 +2,6 @@ package app.polaris.tv;
 
 import android.animation.ObjectAnimator;
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.app.Dialog;
 import android.content.Context;
 import android.graphics.Color;
@@ -183,7 +182,7 @@ final class PinPad {
         }
         String[] names = new String[parents.size()];
         for (int i = 0; i < names.length; i++) names[i] = ProfilePicker.displayName(activity, parents.get(i));
-        new AlertDialog.Builder(activity)
+        new Panel(activity)
                 .setTitle(R.string.kids_parent_pick)
                 .setItems(names, (d, which) -> {
                     if (!padShowing()) new PinPad(activity, parents.get(which), Step.CHECK, onUnlocked).parentPrompt();

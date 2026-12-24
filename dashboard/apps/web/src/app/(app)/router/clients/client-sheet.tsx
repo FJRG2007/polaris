@@ -6,7 +6,9 @@
  * row already in hand, so it opens with nothing to wait for.
  */
 
+import Link from "next/link";
 import * as ui from "@polaris/ui";
+import { ExternalLink } from "lucide-react";
 import type { ReactNode } from "react";
 import { formatBytes } from "@polaris/core";
 import { useDisplayFormat } from "@/components/display-format";
@@ -106,7 +108,11 @@ function Body({
         <div className="flex min-h-0 flex-1 flex-col">
             <header className="flex min-w-0 flex-col gap-1 border-b border-border px-4 py-3 pe-12">
                 <div className="flex min-w-0 items-center gap-3">
-                    <DeviceIcon guess={client.device} title={kindText} />
+                    <DeviceIcon
+                        guess={client.device}
+                        listed={client.listed?.type}
+                        title={kindText}
+                    />
                     <ui.DialogTitle className="min-w-0 break-words">{label}</ui.DialogTitle>
                 </div>
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -137,6 +143,14 @@ function Body({
                 </div>
             </header>
             <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto overscroll-contain px-4 py-4">
+                {client.listed ? (
+                    <ui.Button size="sm" variant="outline" className="self-start" asChild>
+                        <Link href={client.listed.href}>
+                            <ExternalLink className="size-4" aria-hidden />
+                            {t("devices.menu.openIn", { app: client.listed.app })}
+                        </Link>
+                    </ui.Button>
+                ) : null}
                 <ClientActions
                     routerId={routerId}
                     client={client}
@@ -168,7 +182,9 @@ function Body({
                     </Row>
                     <Row label={t("devices.detail.type")}>
                         <span className="inline-flex min-w-0 flex-wrap items-center gap-x-2">
-                            {t(`devices.kind.${client.device.kind}`)}
+                            {client.listed?.type
+                                ? kindText
+                                : t(`devices.kind.${client.device.kind}`)}
                             {client.device.model ? (
                                 <span className="text-muted-foreground">{client.device.model}</span>
                             ) : null}
@@ -178,7 +194,11 @@ function Body({
                         </span>
                         {client.device.basis ? (
                             <span className="block text-xs text-muted-foreground">
-                                {t(`devices.detail.basis.${client.device.basis}`)}
+                                {client.device.basis === "app"
+                                    ? t("devices.detail.basis.app", {
+                                          app: client.listed?.app ?? ""
+                                      })
+                                    : t(`devices.detail.basis.${client.device.basis}`)}
                             </span>
                         ) : null}
                     </Row>

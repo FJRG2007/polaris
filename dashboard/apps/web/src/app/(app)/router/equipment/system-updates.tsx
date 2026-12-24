@@ -2,6 +2,7 @@
 
 /** RouterOS and RouterBOARD firmware versions, installing them, and rebooting. */
 
+import * as reads from "../reads";
 import { useState } from "react";
 import * as ui from "@polaris/ui";
 import * as actions from "./system-actions";
@@ -17,7 +18,7 @@ export function SystemUpdates({ routerId }: { routerId: string }) {
     const [confirm, confirmElement] = useConfirm();
     const read = useVpnRead(
         `router:system:update:${routerId}`,
-        () => actions.readUpdateAction({ routerId }),
+        () => reads.readUpdateAction({ routerId }),
         t("errors.generic")
     );
     const [busy, setBusy] = useState<string | null>(null);

@@ -28,6 +28,7 @@ import setup from "./setup.json";
 import vault from "./vault.json";
 import automations from "./automations.json";
 import watch from "./watch.json";
+import year from "./year.json";
 import agents from "./agents.json";
 import common from "./common.json";
 import deploy from "./deploy.json";
@@ -57,6 +58,7 @@ import deployData from "./deployData.json";
 import mailServer from "./mailServer.json";
 import dnsBlocker from "./dnsBlocker.json";
 import tvCompat from "./tvCompat.json";
+import cast from "./cast.json";
 import vpn from "./vpn.json";
 import router from "./router.json";
 import tasksViews from "./tasksViews.json";
@@ -135,6 +137,7 @@ export default {
     mailServer,
     dnsBlocker,
     tvCompat,
+    cast,
     vpn,
     router,
     mailSettings,
@@ -168,6 +171,7 @@ export default {
     vault,
     automations,
     watch,
+    year,
     badges,
     auditActions
 };

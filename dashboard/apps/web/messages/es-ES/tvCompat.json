@@ -61,6 +61,17 @@
         "vidaa": "Hisense VIDAA",
         "other": "Otro"
     },
+    "own": {
+        "title": "Tus teles",
+        "from": "Conectadas en {app}",
+        "unknown": "Su conexión no dice qué sistema usa. Míralo en Ajustes > Información de la tele y responde abajo."
+    },
+    "unlisted": {
+        "otherBrands": "Ninguna TV {name} coincide. De otras marcas:",
+        "series": "Ese modelo exacto no está en la lista. Sí está la serie {name}, en otro tamaño:",
+        "brand": "Ese modelo no está en la lista, y no hace falta. Otras teles {name}:",
+        "none": "Ese modelo no está en la lista, y no hace falta. Lo que decide es su sistema: responde abajo."
+    },
     "missing": {
         "title": "¿No está en la lista?",
         "intro": "Abre Ajustes > Información en la tele (Preferencias del dispositivo > Información en algunas). ¿Qué dice?",

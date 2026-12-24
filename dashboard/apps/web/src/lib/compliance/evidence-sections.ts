@@ -551,7 +551,7 @@ function firewall(readings: EvidenceReadings, { t }: EvidenceWords): SectionDraf
     return {
         id: "firewall",
         title: t("sections.firewall.title"),
-        where: [{ label: t("sections.firewall.title"), href: "/apps/firewall" }],
+        where: [{ label: t("sections.firewall.title"), href: "/firewall" }],
         facts: [
             {
                 id: "firewall.instance-packs",

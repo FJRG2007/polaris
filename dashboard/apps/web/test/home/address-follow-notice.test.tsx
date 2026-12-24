@@ -2,8 +2,8 @@
 
 /**
  * What the camera dialog's Address field actually draws once the owner's
- * camera has moved networks (BUG-0422): the "Use X (found by its MAC)"
- * one-click suggestion, the "Find it" list of candidates when no MAC is
+ * camera has moved networks (BUG-0422): the "Found at X by its MAC" note
+ * with its one-click "Use this address", the "Find it" list of candidates when no MAC is
  * known yet, and the "moved networks" notice on a camera already relocated.
  *
  * `address-follow.test.ts` pins the pure decisions; this pins that the
@@ -52,7 +52,8 @@ describe("a camera whose MAC answers on the new VLAN", () => {
         render(<AddressFollowNotice camera={camera} typed={camera.address} onUse={onUse} />);
         await painted();
 
-        const button = screen.getByText("Use 10.20.0.102 (found by its MAC)");
+        expect(screen.getByText("Found at 10.20.0.102 by its MAC.")).toBeDefined();
+        const button = screen.getByText("Use this address");
         expect(button).toBeDefined();
         button.click();
         expect(onUse).toHaveBeenCalledWith("10.20.0.102");

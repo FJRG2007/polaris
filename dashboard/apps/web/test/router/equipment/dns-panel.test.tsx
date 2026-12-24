@@ -40,6 +40,9 @@ const view = {
     ]
 };
 
+vi.mock("@/app/(app)/router/reads", async () => ({
+    ...(await import("@/app/(app)/router/equipment/ip-actions"))
+}));
 vi.mock("@/app/(app)/router/equipment/ip-actions", () => ({
     readDnsAction: vi.fn(async () => ({ view })),
     saveDnsSettingsAction: vi.fn(async () => ({})),

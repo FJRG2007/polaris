@@ -67,6 +67,25 @@ it("seeds the Polar Code scenarios", { timeout: 120_000 }, async () => {
         config: {}
     });
 
+    // Codex's key, and the deployment's own model endpoint the native agent
+    // reaches through Polaris's gateway: both end at the stub. The OpenAI key is
+    // sent to the stub by the session image (`OPENAI_BASE_URL`, the workflow);
+    // the endpoint's address is Polaris's own call to it, so it is set here.
+    const stub = process.env.E2E_STUB_URL ?? "";
+    if (!stub) throw new Error("E2E_STUB_URL must be set");
+    await modelKeys.createModelKey(modelKeys.INSTANCE, {
+        provider: "openai",
+        name: "E2E stub OpenAI key",
+        secret: "sk-e2e-stub-openai-key-not-a-secret",
+        config: {}
+    });
+    await modelKeys.createModelKey(modelKeys.INSTANCE, {
+        provider: "enigma",
+        name: "E2E stub endpoint",
+        secret: "e2e-stub-endpoint-not-a-secret",
+        config: { baseUrl: `${stub}/v1`, model: "e2e-model", context: 100_000, maxOutput: 8_000 }
+    });
+
     const cli = await createApiKey(
         userId,
         createApiKeySchema.parse({ name: "plr e2e", scopes: ["agents.read", "agents.manage"] })

@@ -107,12 +107,38 @@ export interface Client {
     readonly policy: ClientPolicy | null;
     /** What it probably is, and how that was worked out. */
     readonly device: DeviceGuess;
+    /** What an installed app knows it as, when one does (`app-devices.ts`). */
+    readonly listed?: ClientListing;
     /** The DHCP vendor class it announced; empty when the router does not say. */
     readonly classId: string;
     /** Its DHCP lease, as the router holds it; null when it has none. */
     readonly lease: ClientLease | null;
     /** It is the machine asking: the address the request came from is its own. */
     readonly self: boolean;
+}
+
+export const LISTED_TYPES = [
+    "camera",
+    "plug",
+    "light",
+    "lock",
+    "tv",
+    "climate",
+    "sensor",
+    "appliance",
+    "speaker",
+    "device"
+] as const;
+export type ListedType = (typeof LISTED_TYPES)[number];
+
+export interface ClientListing {
+    /** The app that knows it, by the name a reader sees. */
+    readonly app: string;
+    readonly name: string;
+    /** What it is there, finer than the router's kinds; null for a hub holding several things. */
+    readonly type: ListedType | null;
+    /** The page of the thing in that app. */
+    readonly href: string;
 }
 
 export interface ClientPolicy {
@@ -454,6 +480,8 @@ function haystack(client: Client): string {
         client.ips.join(" "),
         client.network?.name ?? "",
         client.device.model ?? "",
+        client.listed?.type ?? "",
+        client.listed?.name ?? "",
         client.device.kind === "unknown" ? "" : client.device.kind,
         client.policy?.name ?? "",
         path?.kind === "wifi"

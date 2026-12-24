@@ -18,6 +18,7 @@
 import * as actions from "../actions";
 import Link from "next/link";
 import type { CameraActivity } from "../../lib/vision-activity";
+import { MatterCodeInput } from "../matter-code-input";
 import { useEffect, useRef, useState } from "react";
 import type { CameraView } from "../../lib/cameras";
 import { CircleCheck, Loader2, Sparkles } from "lucide-react";
@@ -33,6 +34,7 @@ import { usePlacesT } from "../use-places-t";
 import { MatterScan } from "../matter-scan";
 import { MachinePicker } from "../machine-picker";
 import { CameraRoutes } from "./camera-routes";
+import { OnNetwork } from "../on-network";
 import { AddressFollowNotice } from "./address-follow-notice";
 import {
     MATTER_VENDOR,
@@ -681,6 +683,9 @@ export function CameraDialog({
                                 failed={t("network.failed")}
                             />
                         ) : null}
+                        {camera ? (
+                            <OnNetwork mac={camera.hardwareAddress} address={camera.address} />
+                        ) : null}
                         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                             {usesRtsp ? (
                                 <Field label={t("dialog.account")}>
@@ -708,16 +713,12 @@ export function CameraDialog({
                                               : undefined
                                     }
                                 >
-                                    <Input
+                                    <MatterCodeInput
                                         value={form.password}
-                                        onChange={(event) => set("password", event.target.value)}
-                                        autoComplete="off"
-                                        spellCheck={false}
+                                        onValueChange={(code) => set("password", code)}
                                         disabled={matterAdded}
-                                        placeholder="3497-0112-332"
-                                        aria-invalid={
-                                            codeIssue === "format" || codeIssue === "check"
-                                        }
+                                        invalid={codeIssue === "format" || codeIssue === "check"}
+                                        label={t("dialog.matterCode")}
                                     />
                                     {matterAdded ? null : (
                                         <MatterScan onCode={(code) => set("password", code)} />
@@ -780,7 +781,7 @@ export function CameraDialog({
                                     ) : (
                                         <Sparkles className="size-4 shrink-0" />
                                     )}
-                                    {t("dialog.ask")}
+                                    {testing && battery ? t("dialog.waking") : t("dialog.ask")}
                                 </Button>
                                 {tested ? (
                                     <span className="flex items-center gap-1.5 text-[0.75rem] text-muted-foreground">
@@ -1037,6 +1038,11 @@ export function CameraDialog({
                                 { value: "continuous", label: t("dialog.keep.continuous") }
                             ]}
                         />
+                        {form.recording === "motion" && form.detector === "none" ? (
+                            <p className="text-[0.75rem] leading-relaxed text-warning">
+                                {t("dialog.keep.noDetector")}
+                            </p>
+                        ) : null}
                         {battery && form.recording !== "off" ? (
                             <p className="text-[0.75rem] leading-relaxed text-warning">
                                 {t(BATTERY_COST_WARNING)}

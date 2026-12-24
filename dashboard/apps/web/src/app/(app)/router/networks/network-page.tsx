@@ -13,14 +13,14 @@
  * so.
  */
 
+import * as reads from "../reads";
 import Link from "next/link";
 import * as ui from "@polaris/ui";
 import { ArrowLeft } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { ReadFailure } from "../read-failure";
-import * as actions from "../equipment/actions";
 import { useEffect, useMemo, useState } from "react";
-import { useLeaveWarning } from "./use-leave-warning";
+import { useLeaveWarning } from "@/components/use-leave-warning";
 import { NetworkAccess } from "./access/network-access";
 import { TimedAccess } from "./access/timed-access";
 import { usePlanDraft } from "../equipment/plan-draft";
@@ -64,7 +64,7 @@ export function NetworkPage({
     const creating = networkId === "new";
     const read = useVpnRead(
         `router:equipment:networks:${routerId}`,
-        () => actions.readNetworkPlanAction({ id: routerId }),
+        () => reads.readNetworkPlanAction({ id: routerId }),
         t("errors.generic")
     );
     const saved = read.data?.plan ?? null;
@@ -108,8 +108,14 @@ export function NetworkPage({
             setPasswords({});
         }
     });
-    const [confirmLeave, leaveElement] = useLeaveWarning(dirty && !saving, (href) =>
-        router.push(href)
+    const [confirmLeave, leaveElement] = useLeaveWarning(
+        dirty && !saving,
+        (href, replace) => (replace ? router.replace(href) : router.push(href)),
+        {
+            title: t("equipment.networkPage.leaveTitle"),
+            body: t("equipment.networkPage.leaveBody"),
+            confirm: t("equipment.networkPage.leaveConfirm")
+        }
     );
 
     const kept = new Set([
@@ -148,7 +154,9 @@ export function NetworkPage({
     }
 
     const full = creating && plan !== null && plan.networks.length >= MAX_NETWORKS;
-    const title = creating ? t("equipment.networkPage.newTitle") : t("equipment.networkPage.editTitle");
+    const title = creating
+        ? t("equipment.networkPage.newTitle")
+        : t("equipment.networkPage.editTitle");
     let body: React.ReactNode;
     if (read.error && plan === null) {
         body = <ReadFailure error={read.error} onRetry={read.reload} />;

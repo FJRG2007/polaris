@@ -16,6 +16,7 @@ import { SessionKeeper } from "@/components/session-keeper";
 import { SessionRiskKeeper } from "@/components/session-risk/session-risk-keeper";
 import { AccountWatcher } from "@/components/account-watcher";
 import { OfflineWrites } from "@/components/offline-writes";
+import { DesktopStaleBanner } from "@/components/desktop-stale-banner";
 import { DeviceKeyHandover } from "@/components/device-key-handover";
 import { ComputerAutoPair } from "@/components/polar/computers/computer-auto-pair";
 import { ComputersDialogHost } from "@/components/polar/computers/computers-dialog";
@@ -58,6 +59,10 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
             {/* The real account behind the session: an administrator looking at
                 Polaris as somebody else is still signed in as themselves. */}
             <AccountWatcher userId={user.viewingAs?.actorId ?? user.id} />
+            {/* A Windows desktop app several releases behind, which could not update itself. */}
+            <Messages namespaces={["appSettings"]}>
+                <DesktopStaleBanner />
+            </Messages>
             {/* What this device wrote while Polaris could not be reached. */}
             <OfflineWrites userId={user.id} />
             {/* A new device of this account gets its end-to-end keys from the others, and they hand them over.

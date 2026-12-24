@@ -35,7 +35,7 @@ import * as cameraSets from "../../lib/camera-sets";
 import { privacyGroups } from "../../lib/privacy-kinds";
 import { moveAutomationNow } from "../../lib/automation-move";
 import { draftGraph } from "../../lib/automation-convert";
-import { autoOffName, issueText } from "../../lib/automation-words";
+import { autoOffName, issueText, temperatureOffName } from "../../lib/automation-words";
 import type { DeviceView } from "../../lib/device-kinds";
 import type { FloorView, LabelView, RoomView } from "../../lib/room-kinds";
 
@@ -396,6 +396,49 @@ export async function addAutoOffAction(
     if (!definition) return { error: t("automations.errors.noAutoOff") };
     return saveAutomationAction(null, {
         name: autoOffName(device, Number(minutes), t),
+        enabled: true,
+        placeId,
+        definition
+    });
+}
+
+const temperatureOffInput = z
+    .object({
+        deviceId: z.string().trim().min(1).max(100),
+        sourceId: z.string().trim().min(1).max(100),
+        direction: z.enum(["above", "below"]),
+        value: z.number().finite().min(-100).max(200),
+        timeZone: z.string().trim().min(1).max(100)
+    })
+    .strict();
+
+/** "Turn it off when the temperature goes past this": an ordinary automation,
+ *  watching a temperature this place has - the device's own or another's. */
+export async function addTemperatureOffAction(
+    input: unknown
+): Promise<{ automation?: auto.AutomationView; issues?: AutomationFieldIssue[]; error?: string }> {
+    const { install } = await requireHome("home.manage");
+    const t = await placesT();
+    const parsed = temperatureOffInput.safeParse(input);
+    if (!parsed.success) return { error: t("automations.errors.noTemperatureOff") };
+    const { deviceId, sourceId, direction, value, timeZone } = parsed.data;
+    const found = await guard(async () => {
+        const device = await devices.getDevice(install.id, deviceId);
+        const source = sourceId === deviceId ? device : await devices.getDevice(install.id, sourceId);
+        const { current } = await currentPlace(install.id);
+        return { device, source, placeId: device.placeId ?? current.id };
+    });
+    if (found.error || !found.value) return { error: found.error ?? t("refusals.failed") };
+    const { device, source, placeId } = found.value;
+    // Only a temperature this device's place has on offer, read the same way the
+    // panel offered it.
+    const offered = auto.temperatureSources(source, []).find((one) => one.deviceId === source.id);
+    const definition = offered
+        ? auto.temperatureOffDefinition(device, offered, direction, value, timeZone)
+        : null;
+    if (!definition) return { error: t("automations.errors.noTemperatureOff") };
+    return saveAutomationAction(null, {
+        name: temperatureOffName(device, source, direction, value, t),
         enabled: true,
         placeId,
         definition

@@ -97,8 +97,7 @@ function fakeModel() {
 vi.mock("@/lib/polar/models", () => ({
     answeredBy: <T>(resolved: T) => resolved,
     failedTurn: <T>(resolved: T) => ({ ...resolved, tried: [] }),
-    withServerModels: async <T>(options: T) => options,
-    polarModelOptions: async () => [
+    polarCatalogue: async () => [
         { provider: "openrouter", name: "OpenRouter", payers: ["own"], models: [OPTION] }
     ],
     resolvePolarModel: async (_userId: string, choice: unknown, ...rest: unknown[]) => {

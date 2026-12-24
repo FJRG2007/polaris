@@ -19,6 +19,15 @@ const router = () => ({
     name: "Core router"
 });
 
+// The screen reads the link's router and network from the address.
+vi.mock("next/navigation", () => ({
+    useRouter: () => ({ push: () => undefined }),
+    useSearchParams: () => new URLSearchParams()
+}));
+
+vi.mock("@/app/(app)/router/reads", async () => ({
+    ...(await import("@/app/(app)/router/equipment/actions"))
+}));
 vi.mock("@/app/(app)/router/equipment/actions", () => ({
     listEquipmentAction: vi.fn(async () => ({ items: [router()] }))
 }));
@@ -150,6 +159,17 @@ afterEach(() => {
 
 const open = () => render(<ClientsSection />, { wrapper: MessagesWrapper });
 
+/**
+ * The screen draws the routers and the list kept from the test before, then
+ * swaps to this test's own router - a new key, so the whole list remounts. A row
+ * touched in between is gone with its menu, so wait for this router's own read.
+ */
+async function openListed() {
+    open();
+    await waitFor(() => expect(asked.some((url) => url.includes(router().id))).toBe(true));
+    return screen.findByText("Kitchen display");
+}
+
 describe("the list", () => {
     it("shows each device with its maker, address, network and how it is connected", async () => {
         open();
@@ -267,8 +287,7 @@ describe("a row's menu", () => {
     };
 
     it("sits on every row, so a right-click finds it", async () => {
-        open();
-        await screen.findByText("Kitchen display");
+        await openListed();
         const rows = screen.getAllByRole("listitem");
         for (const row of rows) expect(row.querySelectorAll("[data-menu-trigger]")).toHaveLength(1);
         expect(rowMenuTrigger(rows[0]!.querySelector("button")!)).toBe(
@@ -277,8 +296,7 @@ describe("a row's menu", () => {
     });
 
     it("blocks after the same question the sheet asks", async () => {
-        open();
-        await screen.findByText("Kitchen display");
+        await openListed();
         const menu = await menuOf("Kitchen display");
         fireEvent.click(within(menu).getByRole("menuitem", { name: "Block device" }));
         await screen.findByText("Block this device?");
@@ -293,16 +311,14 @@ describe("a row's menu", () => {
     });
 
     it("opens the sheet for details", async () => {
-        open();
-        await screen.findByText("Kitchen display");
+        await openListed();
         const menu = await menuOf("Kitchen display");
         fireEvent.click(within(menu).getByRole("menuitem", { name: "Open details" }));
         expect(await screen.findByText("Identity")).toBeTruthy();
     });
 
     it("asks the server for the internet side only when switched on", async () => {
-        open();
-        await screen.findByText("Kitchen display");
+        await openListed();
         expect(asked.at(-1)).toContain("internet=false");
         fireEvent.click(screen.getByRole("switch", { name: "Show internet side" }));
         await waitFor(() => expect(asked.at(-1)).toContain("internet=true"));
@@ -311,11 +327,7 @@ describe("a row's menu", () => {
 
 describe("a device's sheet", () => {
     /** The routers kept from the test before are drawn first: wait for this one's own. */
-    async function listed() {
-        open();
-        await waitFor(() => expect(asked.some((url) => url.includes(router().id))).toBe(true));
-        return screen.findByText("Kitchen display");
-    }
+    const listed = openListed;
 
     async function opened() {
         fireEvent.click(await listed());

@@ -22,6 +22,8 @@ const MOVED = [
     ["/apps/mail-server/abc", "/mail-server/abc"],
     ["/apps/games", "/game-servers"],
     ["/apps/analytics", "/analytics"],
+    ["/apps/firewall", "/firewall"],
+    ["/apps/firewall/bans", "/firewall/bans"],
     ["/apps/telemetry", "/telemetry"]
 ] as const;
 

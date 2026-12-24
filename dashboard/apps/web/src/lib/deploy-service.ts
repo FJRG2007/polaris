@@ -47,6 +47,7 @@ import { closingInFlight, mustCloseDirectPort } from "@/lib/deploy/direct-port";
 import { appBaseUrl, getPublicIp } from "./domain-service";
 import { balancedOver, copiesOf } from "./deploy/replicas";
 import { resolveWaf, resolveWafBatch } from "./waf-service";
+import { loadSiteRoutes } from "./firewall/site-routes";
 import { passthroughWaf } from "./vpn/edge";
 import { VPN_ENGINE_APP } from "./vpn/settings";
 import { projectEntryWhere } from "./deploy-project-access";
@@ -1808,6 +1809,15 @@ async function publishAppRoutes(
             });
         }
     }
+    // Protected sites - hostnames hosted elsewhere that the firewall fronts - ride the
+    // same file. A failure reading them never costs the deployed services their routes.
+    const siteRoutes = await loadSiteRoutes(appBaseUrl, edgeLoginKeys, flooded).catch(
+        (error: unknown) => {
+            console.error("polaris: the routes of protected sites could not be read:", error);
+            return [];
+        }
+    );
+    localRoutes.push(...siteRoutes);
     await new LocalRouter(await deployZoneHosts(), force).sync(localRoutes);
     // Every name this edge now routes gets its address on the tailnet too, through
     // the same routers. Quick-tunnel names are internal and get none, and neither does
@@ -1817,7 +1827,12 @@ async function publishAppRoutes(
         localRoutes.filter((route) => !holdsOnTailnet(route)).map((route) => route.hostname)
     );
     const tailnetNames = localRoutes
-        .filter((route) => !route.id.startsWith("qtunnel-") && !offTailnet.has(route.hostname))
+        .filter(
+            (route) =>
+                !route.id.startsWith("qtunnel-") &&
+                !route.id.startsWith("site-") &&
+                !offTailnet.has(route.hostname)
+        )
         .map((route) => route.hostname);
     // Without the server's own address nothing was routed this pass, which says
     // nothing about which names are gone.

@@ -320,7 +320,7 @@ describe("judgeSessionRisk", () => {
         expect(revoked).toEqual([]);
     });
 
-    it("gives the previous generation the rotation's grace after the rotor was lost, and no longer", async () => {
+    it("gives the previous generation the rotation's grace after the rotor was lost, then refuses it", async () => {
         const risk = row({
             rotorIssued: 4,
             rotorSeen: 4,
@@ -332,9 +332,17 @@ describe("judgeSessionRisk", () => {
         expect(await judge(rows.get("session-a") as Row)).toBeNull();
         expect(revoked).toEqual([]);
         (rows.get("session-a") as Row).rotorLostAt = new Date(Date.now() - 3 * 60_000);
-        expect(await judge(rows.get("session-a") as Row)).toEqual(
-            expect.objectContaining({ breach: "token-reuse" })
+        expect(await judge(rows.get("session-a") as Row)).toBe("stale");
+        expect(revoked).toEqual([]);
+    });
+
+    it("refuses a phone's request stalled across a network change instead of ending the session", async () => {
+        request.cookie = `polaris.session_rotor=${rotorValue("session-a", 32)}`;
+        const verdict = await judge(
+            row({ rotorIssued: 33, rotorSeen: 33, rotorSeenAt: new Date(Date.now() - 5 * 60_000) })
         );
+        expect(verdict).toBe("stale");
+        expect(revoked).toEqual([]);
     });
 
     it("still ends a session shown a generation older than the newest after the rotor was lost", async () => {

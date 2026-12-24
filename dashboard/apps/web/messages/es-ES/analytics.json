@@ -252,7 +252,8 @@
         "tabRecordings": "Grabaciones",
         "selected": "{count, plural, one {# visita seleccionada} other {# visitas seleccionadas}}",
         "select": "Seleccionar {id}",
-        "mergeNeedsTwo": "Selecciona visitas de al menos dos visitantes distintos."
+        "mergeNeedsTwo": "Selecciona visitas de al menos dos visitantes distintos.",
+        "noVisitorId": "Sin id de visitante - activa el reconocimiento de visitantes para fusionar."
     },
     "events": {
         "title": "Eventos",

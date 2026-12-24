@@ -83,7 +83,7 @@ vi.mock("@polaris/ssh", async (importOriginal) => ({
     execCommand: async () => ({ code: 0 })
 }));
 
-const actions = await import("../../src/app/(app)/apps/firewall/actions");
+const actions = await import("../../src/app/(app)/firewall/actions");
 const { liftHostBlocks } = await import("../../src/lib/waf-ssh-service");
 
 beforeEach(() => {

@@ -717,6 +717,8 @@
         "apOnlineBody": "{names} responde de nuevo tras {duration}.",
         "newDeviceTitle": "{count, plural, one {Se ha conectado un dispositivo nuevo} other {Se han conectado # dispositivos nuevos}}",
         "newDeviceBody": "{count, plural, one {Un dispositivo} other {# dispositivos}} nunca vistos se conectaron a {network}.",
+        "linesFoundTitle": "Hay una segunda línea de internet",
+        "linesFoundBody": "{router}: {primary} es ahora la línea principal y {backups} toma el relevo si falla. Puedes cambiar el orden en Router.",
         "noNetwork": "una red",
         "unreachableTitle": "{router} no responde",
         "unreachableBody": "Polaris no puede llegar a {router}. Comprueba que tiene corriente y está en la red.",

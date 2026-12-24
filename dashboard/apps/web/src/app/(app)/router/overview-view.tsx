@@ -8,6 +8,7 @@
  * own skeleton. With nothing set up it offers the two ways in.
  */
 
+import * as reads from "./reads";
 import Link from "next/link";
 import * as ui from "@polaris/ui";
 import { ReadFailure } from "./read-failure";
@@ -16,13 +17,12 @@ import { OverviewCard } from "./overview-card";
 import { equipmentRef } from "@/lib/router/sites";
 import { SiteSwitcher } from "./sites/site-switcher";
 import { useVpnRead } from "@/app/(app)/vpn/use-vpn-read";
-import { listEquipmentAction } from "./equipment/actions";
 import { onSite, useRouterSites } from "./sites/use-router-site";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 
 export function OverviewSection() {
     const t = useTranslations("router");
-    const list = useVpnRead("router:equipment", listEquipmentAction, t("errors.generic"));
+    const list = useVpnRead("router:equipment", reads.listEquipmentAction, t("errors.generic"));
     const sites = useRouterSites();
     const items =
         list.data?.items.filter(
@@ -64,13 +64,21 @@ export function OverviewSection() {
                                         className="size-4 shrink-0 text-muted-foreground"
                                         aria-hidden
                                     />
-                                    <span className="min-w-0 truncate font-medium" title={machine.name}>
+                                    <span
+                                        className="min-w-0 truncate font-medium"
+                                        title={machine.name}
+                                    >
                                         {machine.name}
                                     </span>
                                     <span className="min-w-0 truncate font-mono text-xs text-muted-foreground">
                                         {machine.address}
                                     </span>
-                                    <ui.Button asChild variant="ghost" size="sm" className="ms-auto">
+                                    <ui.Button
+                                        asChild
+                                        variant="ghost"
+                                        size="sm"
+                                        className="ms-auto"
+                                    >
                                         <Link
                                             href={`/router/linux?host=${encodeURIComponent(machine.targetId ?? "")}`}
                                         >

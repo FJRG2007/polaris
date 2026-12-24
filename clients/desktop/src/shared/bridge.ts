@@ -785,6 +785,8 @@ export interface TvUsbDevice {
 }
 
 export interface TvInstallState {
+    /** An address on another network that could not be reached at all; `outcome` is then "unreachable". */
+    readonly blocked?: string | null;
     readonly phase: TvPhase;
     /** Addresses on this network that answer on the ADB port. */
     readonly found: readonly string[];

@@ -18,13 +18,14 @@
  * that missed a scheduler (it was off) is put right the next time Polaris writes.
  */
 
-import type { Hours } from "./shapes";
 import * as rules from "../clients/rules";
 import type { RosRecord } from "../routeros";
 import type { Client } from "../clients/merge";
 import type { OwnedRecord } from "../reconcile";
-import { WEEK_DAYS, timeOf } from "../firewall-time";
+import { closedWindows } from "../firewall-time";
 import type { AccessStore, Grant, NetworkAccess } from "../clients/policy-store";
+
+export { closedWindows };
 
 export const SCHEDULER = "/system/scheduler";
 const NET = "client:acc:net:";
@@ -162,17 +163,6 @@ export function clockStamp(record: RosRecord | null | undefined): string | null 
         if (old && month > 0) day = `${old[3]}-${String(month).padStart(2, "0")}-${old[2]}`;
     }
     return day && time ? `${day}T${time[1]}:${time[2]}` : null;
-}
-
-/** The weekly hours' complement: the times of the week the device may not use the network. */
-export function closedWindows(hours: Hours): { part: string; time: string }[] {
-    const windows = [
-        { part: "h0", time: timeOf("00:00", hours.from, hours.days) },
-        { part: "h1", time: timeOf(hours.to, "23:59:59", hours.days) }
-    ];
-    const others = WEEK_DAYS.filter((day) => !hours.days.includes(day));
-    if (others.length > 0) windows.push({ part: "h2", time: timeOf("00:00", "23:59:59", others) });
-    return windows;
 }
 
 const scriptFor = (grant: Grant, disabled: "yes" | "no") =>

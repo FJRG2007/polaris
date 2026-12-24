@@ -580,6 +580,12 @@ export function CamerasView({
                             ? (camera) => <CameraMenu camera={camera} manage={manage} full />
                             : undefined
                     }
+                    onFind={canManage ? manage.edit : undefined}
+                    onKeepFootage={
+                        canManage
+                            ? (camera) => void manage.switchCamera(camera, { recording: "motion" })
+                            : undefined
+                    }
                     onPrivacyPreset={(cameraId, preset) =>
                         setCameras((current) =>
                             (current ?? []).map((camera) =>

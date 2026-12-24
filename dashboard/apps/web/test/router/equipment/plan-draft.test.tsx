@@ -35,6 +35,9 @@ const actions = vi.hoisted(() => ({
     readJoinAlertsAction: vi.fn(async () => ({ choices: {} })),
     setJoinAlertAction: vi.fn(async () => ({}))
 }));
+vi.mock("@/app/(app)/router/reads", async () => ({
+    ...(await import("@/app/(app)/router/equipment/actions"))
+}));
 vi.mock("@/app/(app)/router/equipment/actions", () => actions);
 vi.mock("@/app/(app)/router/wifi/share-actions", () => ({
     revealWifiAction: vi.fn(),
@@ -768,7 +771,10 @@ describe("the home network in Places", () => {
         })!;
 
     it("says a trusted network picked as the home one is not where smart devices belong", async () => {
-        actions.readNetworkPlanAction.mockResolvedValue({ plan: plan("home1"), passwordsKept: ["home1", "netb"] });
+        actions.readNetworkPlanAction.mockResolvedValue({
+            plan: plan("home1"),
+            passwordsKept: ["home1", "netb"]
+        });
         draw("r-home", true);
         expect(await screen.findByText(/Home is a trusted network/)).toBeTruthy();
         expect(screen.getByLabelText("Network for home devices")).toBeTruthy();
@@ -777,7 +783,10 @@ describe("the home network in Places", () => {
     });
 
     it("says nothing more when the home network is the home automation one", async () => {
-        actions.readNetworkPlanAction.mockResolvedValue({ plan: plan("netb"), passwordsKept: ["home1", "netb"] });
+        actions.readNetworkPlanAction.mockResolvedValue({
+            plan: plan("netb"),
+            passwordsKept: ["home1", "netb"]
+        });
         draw("r-iot", true);
         expect(await screen.findByLabelText("Network for home devices")).toBeTruthy();
         expect(screen.queryByText(/is a trusted network/)).toBeNull();

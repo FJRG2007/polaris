@@ -13,6 +13,7 @@
  * one by one when the turn ends - stopping a turn keeps them.
  */
 
+import { readProblems, type SourceProblem } from "@/lib/polar/source-problems";
 import { CHAT_MODEL_PARAM, modelFromAddress } from "@/lib/polar/chat-link";
 import * as serverCommand from "@/lib/polar/server-command";
 import * as codeSteps from "@/lib/polar/code-steps";
@@ -295,7 +296,7 @@ import {
 import { pickedContext, PICKS_MAX, type PickedElement } from "@/lib/agents/preview-picker";
 import {
     PolarContext,
-    onPolarPage,
+    onPolarChat,
     reloaded,
     takePanelCameBack,
     type ExtraContext,
@@ -305,7 +306,7 @@ import {
 // The shell's side of Polar lives in `./polar-state`, so a page never loads the
 // chat to draw a closed panel. Re-exported for the callers that import it here.
 export {
-    onPolarPage,
+    onPolarChat,
     PolarAside,
     PolarProvider,
     PolarRecord,
@@ -638,6 +639,7 @@ export function PolarChat({
     // opened empty until a second click found its id already in place.
     const [opening, setOpening] = useState<UIMessage[]>([]);
     const [providers, setProviders] = useState<ModelSelectorProvider[] | null>(null);
+    const [problems, setProblems] = useState<SourceProblem[]>([]);
     // The routing aliases offered under Automatic (`auto:fast`, a profile's own).
     const [routes, setRoutes] = useState<RouteAliasEntry[]>([]);
     const [tools, setTools] = useState<Record<string, ToolDescription>>({});
@@ -838,13 +840,13 @@ export function PolarChat({
 
     // The page this person is on, sent as background context and never shown
     // in the composer: whether it goes is the "Share the page you're on"
-    // switch in Polar's settings. Polar's own screens are not a page to ask
+    // switch in Polar's settings. Polar's own chat is not a page to ask
     // about - "/polar" under Polar is the chat quoting itself.
     const context = useMemo(
         () =>
             site !== undefined
                 ? site && { route: pathname, title: site.title, site }
-                : onPolarPage(pathname)
+                : onPolarChat(pathname)
                   ? null
                   : pageContextFrom(
                         pathname,
@@ -1078,6 +1080,7 @@ export function PolarChat({
                 (
                     data: {
                         providers: ModelSelectorProvider[];
+                        problems?: unknown;
                         routes?: RouteAliasEntry[];
                         tools?: Record<string, ToolDescription>;
                         isAdmin: boolean;
@@ -1089,6 +1092,7 @@ export function PolarChat({
                 ) => {
                     if (!data) return setProviders([]);
                     setProviders(data.providers);
+                    setProblems(readProblems(data.problems));
                     setRoutes(Array.isArray(data.routes) ? data.routes : []);
                     setTools(data.tools ?? {});
                     setIsAdmin(data.isAdmin);
@@ -2461,6 +2465,7 @@ export function PolarChat({
             }}
             hide={hide}
             newLabel={chatMode ? undefined : t("code.newTask")}
+            codeReview={code.access !== null && code.access !== "none"}
             code={
                 !listsCodeSessions(code.mode, code.access)
                     ? null
@@ -2779,6 +2784,7 @@ export function PolarChat({
                     <>
                         <ModelSelector
                             providers={providers ?? []}
+                            problems={problems}
                             routes={routes}
                             choice={choice}
                             onChoice={pickModel}

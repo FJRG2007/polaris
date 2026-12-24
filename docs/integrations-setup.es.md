@@ -111,8 +111,9 @@ empieza desactivado.
 
 ## Spotify
 
-Permite mostrar qué está escuchando cada persona y escuchar a la vez. Crea una
-app en el panel de desarrolladores de Spotify con los valores que lista la
+Permite mostrar qué está escuchando cada persona, escuchar a la vez, y leer
+sus canciones y artistas más escuchados en el resumen del año. Crea una app
+en el panel de desarrolladores de Spotify con los valores que lista la
 tarjeta y Web API marcada, añade en User Management a cada persona que vaya a
 vincular y pega el id y el secreto del cliente. Spotify exige una dirección
 https para Polaris, y escuchar a la vez requiere Premium.
@@ -183,6 +184,8 @@ la misma red o desde donde sea, y lista sus pasos.
 | Nuki en tu propia red             | En la misma red | La dirección y las credenciales del bróker MQTT que pusiste en la app Nuki                                                                                                                                                                                                                                      |
 | Un bróker en tu propia red        | En la misma red | La dirección y las credenciales de un bróker MQTT en el que los dispositivos se anuncian                                                                                                                                                                                                                        |
 | Luz, enchufe, interruptor o mando Matter | En la misma red | El código de 11 dígitos, o el texto del QR que empieza por `MT:`, de la app del propio dispositivo (compartir con otra app); su dirección solo si Polaris no lo encuentra por sí mismo |
+| Google TV o Android TV (TCL, Sony, Philips, Xiaomi, Hisense, Nvidia Shield) | En la misma red | El código de seis caracteres que la tele muestra en su propia pantalla, escrito una vez; Polaris guarda después su propio certificado |
+| Tele Roku (TCL, Hisense, Onn, Philips) | En la misma red | Nada que escribir; si se niega, activa en la tele Configuración > Sistema > Opciones avanzadas del sistema > Control por apps móviles > Acceso de red |
 
 Un dispositivo con una de estas direcciones "En la misma red" también se sigue
 por su MAC: si más tarde responde en otra dirección, por ejemplo tras pasar a
@@ -191,6 +194,12 @@ Bluetooth y los televisores Philips aparecen en la lista pero no se pueden
 conectar; la pantalla explica por qué. Un dispositivo Matter que necesita Thread
 en vez de Wi-Fi también necesita un border router de Thread ya en tu red; la
 pantalla lo dice por su nombre si ninguno responde.
+
+Una Google TV, Android TV o tele Roku también necesita la opción que la
+mantiene en la red mientras está apagada - suele llamarse Network standby,
+Quick start o Wake on LAN, y Fast TV start en una tele Roku - para que Places
+pueda encenderla una vez se haya dormido; sin ella, encenderla desde Places
+exige despertarla antes a mano con su propio mando.
 
 ## Linear y Jira
 

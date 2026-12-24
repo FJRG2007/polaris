@@ -48,10 +48,12 @@ import {
     storedEquipment,
     unifiMapKey,
     wanKey,
+    wanMakerKey,
     wifiKey
 } from "./service";
 import { forgetDrift, stuckControllers } from "./wifi-drift-state";
 import { anyWifiPasswordBreached } from "../wifi-breach";
+import { autoPlan, parsePlanMaker, uplinksOf, wantsAutoPlan, type PlanMaker } from "./wan-auto";
 import {
     EMPTY_WAN_PLAN,
     heldLines,
@@ -419,7 +421,7 @@ function wlanBody(
     return {
         ...where,
         name: network.wifi!.ssid,
-        enabled: true,
+        enabled: network.wifi!.enabled,
         ...mode,
         wlan_bands: network.wifi!.bands.length ? network.wifi!.bands : DEFAULT_BANDS,
         hide_ssid: network.wifi!.hidden,
@@ -782,14 +784,37 @@ export async function applyWanPlan(
     const wan = wanPlanSchema.parse(parsed.wan);
     const stored = await findEquipment(parsed.routerId);
     if (stored.kind !== "routeros") throw new EquipmentRefusal("missing");
+    const outcome = await applyWanIn(
+        stored,
+        () => wan,
+        { by: "user" },
+        parsed.allowFiltering,
+        transport
+    );
+    return outcome ?? "unchanged";
+}
+
+/**
+ * Applies the plan `choose` makes of what is saved, under the router's hold, and
+ * records who made it. Null when `choose` has nothing to do.
+ */
+async function applyWanIn(
+    stored: StoredEquipment,
+    choose: (saved: WanPlan) => WanPlan | null | Promise<WanPlan | null>,
+    maker: PlanMaker,
+    allowFiltering: boolean,
+    transport?: Transport
+): Promise<RouterApplyOutcome | null> {
     const leaveNetworks = await unreadable(planKey(stored.id), networkPlanSchema);
     if (leaveNetworks && !(await unreadable(wanKey(stored.id), wanPlanSchema)))
         throw new EquipmentRefusal("networksUnreadable");
     return holdingRouter(stored.id, async () => {
         const [plan, previous] = await Promise.all([storedPlan(stored.id), storedWan(stored.id)]);
+        const wan = await choose(previous);
+        if (!wan) return null;
         let outcome: RouterApplyOutcome;
         try {
-            await keepsFiltering(routerOf(stored, transport), plan, plan, parsed.allowFiltering);
+            await keepsFiltering(routerOf(stored, transport), plan, plan, allowFiltering);
             outcome = await applyToRouter(
                 routerOf(stored, transport),
                 plan,
@@ -805,8 +830,81 @@ export async function applyWanPlan(
             throw refusalFrom(error);
         }
         await setSetting(wanKey(stored.id), JSON.stringify(wan));
+        await setSetting(wanMakerKey(stored.id), JSON.stringify(maker));
         return outcome;
     });
+}
+
+/** A router whose internet lines Polaris just made a plan for. */
+export interface FoundLines {
+    readonly routerId: string;
+    /** The line in use, then the ones that take over, by name. */
+    readonly primary: string;
+    readonly backups: readonly string[];
+}
+
+/** Uplink sets already tried, and when: a refusal is not retried every pass. */
+const tried = new Map<string, number>();
+export const AUTO_RETRY_MS = 30 * 60_000;
+
+/**
+ * Two or more internet lines and no plan: Polaris makes the failover plan itself and
+ * applies it, the faster wired line first. The line carrying the internet is never
+ * interrupted (the plan's routes are added before the old ones go, under the
+ * router's own undo), and a plan a person saved is never touched. `candidates` is
+ * how many lines the last status read showed, so a router with one costs nothing.
+ */
+export async function adoptLines(
+    routerId: string,
+    candidates: number,
+    transport?: Transport,
+    now = Date.now()
+): Promise<FoundLines | null> {
+    if (candidates < 2) return null;
+    const stored = await findEquipment(routerId);
+    if (stored.kind !== "routeros") return null;
+    if (await unreadable(wanKey(stored.id), wanPlanSchema)) return null;
+    const maker = parsePlanMaker(await getSetting(wanMakerKey(stored.id)));
+    let found: FoundLines | null = null;
+    try {
+        const router = routerOf(stored, transport);
+        const [clients, routes, addresses, interfaces, dns] = await Promise.all([
+            router.list("/ip/dhcp-client"),
+            router.list("/ip/route"),
+            router.list("/ip/address"),
+            router.list("/interface", ["name", "comment"]),
+            router.one("/ip/dns").then(dnsServersOf, () => new Set<string>())
+        ]);
+        const uplinks = uplinksOf({ clients, routes, addresses, interfaces });
+        const saved = await storedWan(stored.id);
+        if (!wantsAutoPlan(saved, maker, uplinks)) return null;
+        const key = `${stored.id}:${uplinks.map((one) => one.interface).sort().join(",")}`;
+        if (now - (tried.get(key) ?? 0) < AUTO_RETRY_MS) return null;
+        tried.set(key, now);
+        const outcome = await applyWanIn(
+            stored,
+            (current) => {
+                // Looked at again under the hold: a person may have saved one since.
+                if (!wantsAutoPlan(current, maker, uplinks)) return null;
+                const plan = autoPlan(uplinks, dns, current);
+                if (plan) {
+                    found = {
+                        routerId: stored.id,
+                        primary: plan.lines[0]!.name,
+                        backups: plan.lines.slice(1).map((line) => line.name)
+                    };
+                }
+                return plan;
+            },
+            { by: "auto" },
+            false,
+            transport
+        );
+        return outcome === null ? null : found;
+    } catch (error) {
+        console.error("polaris: internet lines could not be set up on their own:", error);
+        return null;
+    }
 }
 
 export async function readWanPlan(routerId: string): Promise<WanPlan> {

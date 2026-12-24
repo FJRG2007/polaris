@@ -15,11 +15,14 @@ vi.mock("@/lib/setting-store", () => ({
 }));
 
 const created: string[] = [];
-vi.mock("@polaris/db", () => ({ prisma: { agentRepo: { update: vi.fn(async () => ({})) } } }));
+vi.mock("@polaris/db", () => ({ prisma: { agentRepo: { update: vi.fn(async () => ({})), updateMany: vi.fn(async () => ({ count: 0 })) } } }));
 vi.mock("@/lib/domain-service", () => ({
     appBaseUrl: vi.fn(async () => "https://polaris.example")
 }));
 vi.mock("@/lib/github-service", () => ({ githubAppInstallationToken: vi.fn(async () => "token") }));
+vi.mock("@/lib/agents/server-run-slots", () => ({
+    startWaitingServerRuns: vi.fn(async () => new Map())
+}));
 vi.mock("@/lib/agents/agent-server-executor", () => ({
     startServerRun: vi.fn(async () => undefined)
 }));
@@ -37,8 +40,7 @@ vi.mock("@/lib/agents/agent-workflow", () => ({
     AGENT_WORKFLOW_PATH: ".github/workflows/polaris-agent.yml",
     installWorkflow: vi.fn(),
     renderWorkflow: vi.fn(),
-    resolveRunsOn: vi.fn(),
-    TIMEOUT_MINUTES: 60
+    resolveRunsOn: vi.fn()
 }));
 
 import * as pause from "@/lib/agents/agent-pause";

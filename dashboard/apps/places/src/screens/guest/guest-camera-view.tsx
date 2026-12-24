@@ -11,6 +11,7 @@
 import { useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { usePlacesT } from "../use-places-t";
+import { hostUi } from "@polaris/app-host/client";
 
 function prefersHls(): boolean {
     if (typeof document === "undefined") return false;
@@ -21,6 +22,8 @@ type Opened = { watch?: string; error?: string; code?: string };
 
 /** One open per token for the life of this page, so an effect run twice (React
  *  does that in development) never spends two uses. */
+const { MediaPlayer } = hostUi.mediaPlayer;
+
 const opened = new Map<string, Promise<Opened>>();
 
 function watchKey(token: string, cameraId?: string): string {
@@ -154,16 +157,19 @@ export function GuestCameraView({
                         {t("guestCamera.private")}
                     </p>
                 ) : src && !failed && !error ? (
-                    <video
+                    <MediaPlayer
                         key={src}
-                        className="size-full object-contain"
-                        src={src}
-                        poster={`${base}/snapshot`}
-                        autoPlay
+                        kind="video"
+                        live
+                        fill
                         muted
-                        playsInline
-                        controls
-                        aria-label={t("guestCamera.live", { name })}
+                        autoPlay
+                        className="size-full"
+                        src={src}
+                        // A guest has no Polaris account to cast as.
+                        cast={null}
+                        poster={`${base}/snapshot`}
+                        name={t("guestCamera.live", { name })}
                         onError={() => void stopped()}
                         onEnded={() => void stopped()}
                     />

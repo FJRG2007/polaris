@@ -267,10 +267,10 @@ export function PolarComposer({
                     onChange={(event) => onValueChange(event.target.value)}
                     onSubmitKey={onSubmit}
                 />
-                {/* On a phone the pickers wrap onto a second row rather than
-                    squeezing each other to nothing. */}
-                <PromptInputFooter className="max-sm:items-end">
-                    <PromptInputTools className="max-sm:flex-wrap">
+                {/* Whenever the panel is narrow, not only on a phone, the controls
+                    wrap onto a second row instead of running past the edge. */}
+                <PromptInputFooter>
+                    <PromptInputTools>
                         <ComposerPlusMenu
                             attach={attach}
                             attachId={attachId}

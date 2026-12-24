@@ -20,6 +20,7 @@ import { ForwardDialog } from "./forward-dialog";
 import { useVpnRead } from "../vpn/use-vpn-read";
 import { ReadFailure } from "./read-failure";
 import { HelpNote, whoIs } from "./router-field";
+import { ADD_SERVER_HREF } from "@/components/add-server";
 import { ServerPicker } from "@/components/server-picker";
 import { useSearchParams } from "next/navigation";
 import { hostRef } from "@/lib/router/sites";
@@ -201,7 +202,9 @@ export function RouterSection() {
                     description={t("noMachinesBody")}
                     action={
                         <ui.Button asChild size="sm">
-                            <Link href="/apps/servers">{t("addMachine")}</Link>
+                            <Link href={ADD_SERVER_HREF} prefetch={false}>
+                                {t("addMachine")}
+                            </Link>
                         </ui.Button>
                     }
                 />

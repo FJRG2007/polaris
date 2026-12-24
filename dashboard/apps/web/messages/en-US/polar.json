@@ -2810,6 +2810,7 @@
             "busy": "Model busy",
             "down": "Provider down",
             "model": "Model unavailable",
+            "signin": "Sign-in expired",
             "other": "Failed"
         },
         "admin": {
@@ -2995,6 +2996,27 @@
             "terminated": "Ended",
             "no_signal": "No signal"
         }
+    },
+    "sourceProblems": {
+        "line": "{source}: {reason}",
+        "accountLine": "{account}: {reason}",
+        "reconnect": "Reconnect",
+        "sources": {
+            "chatgpt-plan": "ChatGPT plan",
+            "claude-subscription": "Claude subscription",
+            "provider-keys": "Your provider keys",
+            "agent-models": "Coding tools"
+        },
+        "reasons": {
+            "signed-out": "not signed in",
+            "expired": "sign-in expired",
+            "unreachable": "could not be reached",
+            "failed": "models could not be read"
+        }
+    },
+    "chatgptPlan": {
+        "label": "ChatGPT (your plan)",
+        "note": "Runs on your ChatGPT plan, the sign-in Codex uses."
     },
     "claudeSubscription": {
         "label": "Claude (your subscription)",
@@ -3364,6 +3386,8 @@
             "rotated": "{agent} hit a limit and moved to another account",
             "waiting": "{agent} hit a limit and waited for an account"
         },
+        "tryNow": "Try now",
+        "tryNowFailed": "Couldn't try this session. Reload the page to see where it stands.",
         "resets": "Lifts",
         "error": "Couldn't load Code session usage. Reload the page to try again."
     },
@@ -4710,28 +4734,19 @@
     "codeReview": {
         "nav": "Code review",
         "title": "Code review",
-        "intro": "Choose which repositories Polar reviews on its own, and how.",
+        "intro": "The repositories Polar reviews on its own.",
         "noModel": "Connect an <link>AI provider</link> so Polar has a model to review with.",
         "readOnly": "You can see these settings but not change them: changing them needs permission to manage the code review agent.",
         "repos": {
-            "title": "Repositories",
+            "on": "On",
+            "off": "Off",
             "provider": "Code host",
             "search": "Search repositories",
-            "notConnected": "No {provider} account connected",
-            "notConnectedHint": "Connect one to choose which of its repositories Polar reviews.",
-            "connect": "Connect {provider}",
-            "none": "This account reaches no repositories yet.",
             "noMatch": "No repositories match your search.",
             "private": "Private",
-            "followsDefault": "Follows your Automatic review default",
             "turnOn": "Review {name}",
             "turnOff": "Stop reviewing {name}",
-            "more": "Load more",
-            "retry": "Try again",
-            "settings": "Repository settings",
-            "remove": "Remove",
-            "kind": "repository",
-            "removeBody": "Polar stops working on this repository and forgets its settings, rules and run history. Its pull requests stay as they are."
+            "settings": "Repository settings"
         },
         "prefs": {
             "title": "Personal preferences",
@@ -4757,11 +4772,11 @@
             "notConnected": "Connect a GitLab account first.",
             "unreachable": "Your GitLab account cannot reach that project any more. Check its access on GitLab, then try again.",
             "hookFailed": "GitLab refused the webhook reviews arrive through. Adding one needs the Maintainer role on the project, and Polaris must be reachable from the internet.",
-            "noModel": "Connect an AI provider first, so Polar has a model to review with.",
             "adminOnly": "Only an administrator can change the App's webhook.",
             "webhookFailed": "GitHub did not accept the new address. Check that the App is still connected, then try again.",
             "noAgent": "Connect an AI provider first, so there is an agent to run the analysis.",
-            "tooManySchedules": "This repository already has the most schedules it can keep."
+            "tooManySchedules": "This repository already has the most schedules it can keep.",
+            "noAccess": "Your account cannot use Polar."
         },
         "health": {
             "title": "Code review may not be reaching you",
@@ -4777,7 +4792,8 @@
             "silentSinceMember": "No events from GitHub since <time></time>. An administrator can check the App's webhook.",
             "silentEverMember": "No event from GitHub has arrived yet. An administrator can check the App's webhook.",
             "providerCredit": "The last reviews failed because {model} is out of credit. Add credit or pick another model in <link>AI providers</link>.",
-            "runsFailing": "The last {count} reviews failed. <link>See the runs</link> for the reason."
+            "runsFailing": "The last {count} reviews failed. <link>See the runs</link> for the reason.",
+            "runsFailingBecause": "The last {count} reviews failed. {reason} <link>See the runs</link>."
         },
         "security": {
             "title": "Security analysis",
@@ -4797,6 +4813,102 @@
             "runsHint": "A repository set to GitHub Actions runs on this server instead while its Actions queue has five or more runs waiting.",
             "private": "Private",
             "public": "Public"
+        },
+        "add": {
+            "button": "Add repository",
+            "title": "Add a repository",
+            "body": "Pick one. It starts on your defaults, and everything else is on its own page.",
+            "adding": "Adding {name}...",
+            "added": "{name} added.",
+            "notListed": "Not in the list? Check your {provider} connection under <link>Connections</link>.",
+            "close": "Close",
+            "open": "Open its settings"
+        },
+        "table": {
+            "repository": "Repository",
+            "reviews": "Reviews",
+            "lastRun": "Last run",
+            "runsOn": "Runs on",
+            "model": "Model",
+            "actions": "Actions",
+            "never": "Never"
+        },
+        "empty": {
+            "title": "No repositories yet",
+            "body": "Add a repository and Polar reviews its pull requests."
+        },
+        "advanced": {
+            "title": "Defaults and security",
+            "body": "These apply to every repository unless it sets its own."
+        },
+        "pages": {
+            "overview": "Overview",
+            "pulls": "Pull requests",
+            "repositories": "Repositories",
+            "agent": "Agent",
+            "usage": "Usage"
+        },
+        "overview": {
+            "repos": "Repositories reviewed",
+            "runs": "Runs, last 30 days",
+            "posted": "Completed",
+            "failed": "Failed",
+            "openPulls": "See open pull requests",
+            "noRepos": "No repository is reviewed yet. <link>Add one</link>."
+        },
+        "agent": {
+            "perRepo": "Rules and what the agent has learned are set <link>per repository</link>."
+        },
+        "usage": {
+            "intro": "Pull request runs in the last {days} days.",
+            "empty": "No runs in this period",
+            "repository": "Repository",
+            "runs": "Runs",
+            "posted": "Completed",
+            "failed": "Failed",
+            "tokens": "Tokens"
+        },
+        "pulls": {
+            "repository": "Repository",
+            "allRepositories": "All repositories",
+            "empty": "No open pull requests",
+            "noRepos": "No repository is reviewed yet",
+            "unreachable": "GitHub did not list: {names}.",
+            "retry": "Try again",
+            "more": "Load more",
+            "openOnGithub": "Open on GitHub",
+            "openRun": "Open run",
+            "draft": "Draft",
+            "paused": "Paused",
+            "pause": "Pause",
+            "resume": "Resume",
+            "reviewNow": "Review now",
+            "reviewAgain": "Review again",
+            "fullReview": "Full review",
+            "resolve": "Resolve threads",
+            "resolved": "{count, plural, one {# thread resolved} other {# threads resolved}}",
+            "resolvedSome": "{resolved} of {total} threads resolved. Try again for the rest.",
+            "reviewedLatest": "Reviewed at {sha}, up to date",
+            "reviewedOlder": "Reviewed at {sha}, newer commits",
+            "states": {
+                "none": "Not reviewed",
+                "queued": "Queued",
+                "running": "Running",
+                "succeeded": "Completed",
+                "failed": "Failed",
+                "cancelled": "Canceled"
+            },
+            "errors": {
+                "notStarted": "The review could not be started. Try again in a moment.",
+                "request": "That request was not valid.",
+                "notConnected": "This repository is not reviewed.",
+                "unreachable": "GitHub did not answer. Try again.",
+                "closed": "This pull request is closed.",
+                "fork": "Forks are not run, for safety.",
+                "running": "A run is already in progress.",
+                "resolve": "GitHub could not resolve the threads.",
+                "failed": "Something went wrong. Try again."
+            }
         }
     }
 }

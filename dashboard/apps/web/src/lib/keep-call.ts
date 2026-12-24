@@ -176,6 +176,14 @@ export function leavePage(href: string): void {
 }
 
 /**
+ * Open an address on this Polaris in a new tab, leaving this page - a call, a
+ * half-filled form - as it is. In this tab when the browser refuses a new one.
+ */
+export function openBeside(href: string): void {
+    if (!openTab(href)) navigateInApp(href);
+}
+
+/**
  * A new tab with no way back to this one. Opened without `noopener` and the
  * link severed by hand, because `noopener` hands back null either way and a
  * blocked popup would then be a press that did nothing at all.
