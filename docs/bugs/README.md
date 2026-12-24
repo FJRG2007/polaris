@@ -439,6 +439,7 @@ A new folder is for a subject with several reports, never for one. A report left
 | [BUG-0443](dashboard/BUG-0443-camera-watch-resubscribes-every-minute.md) | A camera set to record on movement is reported as never recording | dashboard | Places | Partly fixed, watching | dashboard/apps/places/src/lib/watcher.ts | 2026-12-22 |
 | [BUG-0444](infrastructure/BUG-0444-review-runs-overload-the-server.md) | Code review runs overload the server Polaris runs on | infrastructure | Agents | Fixed, watching | dashboard/apps/web/src/lib/agents/run-admission.ts | 2026-12-22 |
 | [BUG-0446](calls/BUG-0446-screen-share-one-fps-over-relay.md) | A screen shared through the relay arrives at about one frame a second | calls | Calls | Open, diagnostic added | dashboard/apps/web/src/app/(app)/chat/call-share-report.ts | 2026-12-24 |
+| [BUG-0451](dashboard/BUG-0451-copy-button-silent-on-iphone.md) | A copy button on an iPhone showed no check and copied nothing | dashboard | Dashboard, shared UI | Open, hardened | dashboard/packages/ui/src/lib/clipboard.ts, dashboard/packages/ui/src/components/copy-button.tsx | 2026-12-24 |
 | [BUG-0445](accounts-and-security/BUG-0445-view-as-banner-stays-in-other-tabs.md) | Leaving "Using Polaris as" in one tab left the other tabs still showing it | accounts-and-security | Accounts | Fixed, watching | dashboard/apps/web/src/components/view-as-sync.tsx | 2026-12-24 |
 | ID | Title | Category | Area | Status | Location | Reported |
 | -- | ----- | -------- | ---- | ------ | -------- | -------- |
