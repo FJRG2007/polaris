@@ -83,6 +83,11 @@ export async function turnOffSidecar(
             await saveBackupAccessAction({ ...(await readConfig()), path: null });
             return { ok: true };
         }
+        case "unifi-controller": {
+            const { stopControllerAction } = await import("@/app/(app)/router/equipment/actions");
+            const result = await stopControllerAction();
+            return { ok: !result.error };
+        }
         default: {
             const appId = await serviceOf(sidecar.appProject);
             if (!appId) return { ok: false };

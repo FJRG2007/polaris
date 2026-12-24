@@ -38,9 +38,40 @@ const MEDIA = "polaris-chat-media";
  * the `(app)` route group, less the Vault (secrets) and the PIN screen. A test
  * holds this list to the route group, so a new app is not silently left out. */
 const KEPT_SECTIONS = [
-    "account", "admin", "analytics", "announcements", "apps", "automations", "calendar", "chat", "crm",
-    "drive", "game-servers", "games", "home", "mail", "mail-server", "network-filter", "notes", "office",
-    "places", "polar", "remote-desktops", "router", "status-pages", "finance", "hospitality", "tasks", "telemetry", "tools", "translate", "vpn", "watch", "x"
+    "account",
+    "admin",
+    "analytics",
+    "announcements",
+    "apps",
+    "automations",
+    "calendar",
+    "chat",
+    "crm",
+    "drive",
+    "game-servers",
+    "games",
+    "home",
+    "mail",
+    "mail-server",
+    "network-filter",
+    "notes",
+    "office",
+    "places",
+    "polar",
+    "remote-desktops",
+    "router",
+    "status-pages",
+    "finance",
+    "firewall",
+    "hospitality",
+    "tasks",
+    "telemetry",
+    "tools",
+    "translate",
+    "vpn",
+    "watch",
+    "x",
+    "year"
 ];
 /* Pages outside the signed-in app kept the same way, by their exact address: the
  * screen a linked till, handheld or kitchen display is left open on, so one that
@@ -62,8 +93,12 @@ function keepable(answer) {
     return answer.ok && !answer.redirected && answer.type === "basic" && type.includes("text/html");
 }
 
-/* The same statuses as `isGatewayFailure` in `@polaris/core/instance-fallback`. */
-function isGatewayFailure(status) {
+/* The same rule as `isGatewayFailure` in `@polaris/core/instance-fallback`: a page
+   the edge guard wrote (its browser check, its block page) is an answer, shown as
+   it stands, never the offline page. */
+function isGatewayFailure(answer) {
+    if (answer.headers.get("x-polaris-guard-answer")) return false;
+    const status = answer.status;
     return status === 502 || status === 503 || status === 504 || (status >= 520 && status <= 530);
 }
 
@@ -80,7 +115,9 @@ function offlinePage(answer) {
 function trimStatic(cache) {
     return cache.keys().then((keys) => {
         const files = keys.filter((key) => new URL(key.url).pathname.startsWith("/_next/static/"));
-        return Promise.all(files.slice(0, Math.max(0, files.length - 400)).map((key) => cache.delete(key)));
+        return Promise.all(
+            files.slice(0, Math.max(0, files.length - 400)).map((key) => cache.delete(key))
+        );
     });
 }
 
@@ -89,7 +126,9 @@ function trimStatic(cache) {
 function trimPages(cache) {
     return cache.keys().then((keys) => {
         const pages = keys.filter((key) => !new URL(key.url).pathname.startsWith("/_next/static/"));
-        return Promise.all(pages.slice(0, Math.max(0, pages.length - PAGES_KEPT)).map((key) => cache.delete(key)));
+        return Promise.all(
+            pages.slice(0, Math.max(0, pages.length - PAGES_KEPT)).map((key) => cache.delete(key))
+        );
     });
 }
 
@@ -109,7 +148,8 @@ function keepPage(path, copy) {
  * `<link rel="stylesheet">` and `<script src>` tags. A preload or prefetch hint,
  * and a `nomodule` script, are left out, since the browser may never have
  * fetched them. */
-const BUILD_FILE = /<(?:link\b[^>]*\brel="stylesheet"[^>]*\bhref|script\b(?![^>]*\bnomodule\b)[^>]*\bsrc)="(\/_next\/static\/[^"?#]+)/gi;
+const BUILD_FILE =
+    /<(?:link\b[^>]*\brel="stylesheet"[^>]*\bhref|script\b(?![^>]*\bnomodule\b)[^>]*\bsrc)="(\/_next\/static\/[^"?#]+)/gi;
 
 /** Whether every script and style a kept page loads is still kept. A page from a
  *  build whose files were trimmed since draws as a bare icon with no styles and
@@ -141,7 +181,13 @@ function keptPage(url, answer) {
                     found.then(
                         (kept) =>
                             kept ||
-                            cache.match(path).then((page) => (page ? whole(cache, page).then((ok) => (ok ? page : undefined)) : undefined))
+                            cache
+                                .match(path)
+                                .then((page) =>
+                                    page
+                                        ? whole(cache, page).then((ok) => (ok ? page : undefined))
+                                        : undefined
+                                )
                     ),
                 Promise.resolve(undefined)
             )
@@ -168,7 +214,9 @@ function warmPages(paths) {
                         kept
                             ? undefined
                             : fetch(self.location.origin + path, { credentials: "same-origin" })
-                                  .then((answer) => (keepable(answer) ? keepPage(path, answer) : undefined))
+                                  .then((answer) =>
+                                      keepable(answer) ? keepPage(path, answer) : undefined
+                                  )
                                   .catch(() => undefined)
                     )
                 ),
@@ -179,6 +227,11 @@ function warmPages(paths) {
 
 self.addEventListener("message", (event) => {
     const data = event.data;
+    // A tab asking whether this worker answers encrypted Drive streams before it plays one.
+    if (data && data.type === "polaris:e2ee-ping" && event.ports[0]) {
+        event.ports[0].postMessage("polaris:e2ee-pong");
+        return;
+    }
     if (!data || data.type !== "keep-pages" || !Array.isArray(data.paths)) return;
     const paths = data.paths
         .filter((path) => typeof path === "string" && WARMABLE.test(path))
@@ -211,9 +264,40 @@ self.addEventListener("activate", (event) => {
     );
 });
 
+const E2EE_STREAM = "/__polaris/e2ee-stream/";
+/** How long a tab gets to open a range before the media element is told it failed. */
+const E2EE_ANSWER_MS = 60_000;
+
+async function e2eeRange(event, token) {
+    const client = event.clientId ? await self.clients.get(event.clientId) : null;
+    if (!client || !/^[0-9a-f-]{36}$/i.test(token)) return new Response(null, { status: 404 });
+    const channel = new MessageChannel();
+    const answer = new Promise((resolve) => {
+        const timer = setTimeout(() => resolve(null), E2EE_ANSWER_MS);
+        channel.port1.onmessage = (message) => {
+            clearTimeout(timer);
+            resolve(message.data);
+        };
+    });
+    client.postMessage(
+        { type: "polaris:e2ee-range", token, range: event.request.headers.get("range") },
+        [channel.port2]
+    );
+    const data = await answer;
+    if (!data || typeof data.status !== "number") return new Response(null, { status: 504 });
+    return new Response(data.body, { status: data.status, headers: data.headers });
+}
+
 self.addEventListener("fetch", (event) => {
     const url = new URL(event.request.url);
     if (url.origin !== self.location.origin || event.request.method !== "GET") return;
+    // An encrypted Drive file being played (docs/drive-e2ee-proposal.md 3.4):
+    // the tab that opened it holds the key, so the range is asked of that tab,
+    // which fetches and opens only the sealed chunks it needs. Nothing is kept.
+    if (url.pathname.startsWith(E2EE_STREAM)) {
+        event.respondWith(e2eeRange(event, url.pathname.slice(E2EE_STREAM.length)));
+        return;
+    }
     // A build's scripts and styles, kept with the pages that use them: their
     // names are content hashes, so the kept copy is the same file.
     if (url.pathname.startsWith("/_next/static/")) {
@@ -263,7 +347,7 @@ self.addEventListener("fetch", (event) => {
                         keepPage(url.pathname, answer.clone());
                         return answer;
                     }
-                    return isGatewayFailure(answer.status) ? keptPage(url, answer) : answer;
+                    return isGatewayFailure(answer) ? keptPage(url, answer) : answer;
                 })
                 .catch(() => keptPage(url))
         );
@@ -271,7 +355,7 @@ self.addEventListener("fetch", (event) => {
     }
     event.respondWith(
         fetch(event.request)
-            .then((answer) => (isGatewayFailure(answer.status) ? offlinePage(answer) : answer))
+            .then((answer) => (isGatewayFailure(answer) ? offlinePage(answer) : answer))
             .catch(() => offlinePage())
     );
 });
@@ -326,7 +410,9 @@ self.addEventListener("notificationclick", (event) => {
 
 /** A path on this Polaris, or null: never another origin, never `//host`. */
 function inAppPath(value) {
-    return typeof value === "string" && value.startsWith("/") && !value.startsWith("//") ? value : null;
+    return typeof value === "string" && value.startsWith("/") && !value.startsWith("//")
+        ? value
+        : null;
 }
 
 /** Whether a button's request was turned down: a failed status, or an action
@@ -342,15 +428,13 @@ function refused(answer) {
 }
 
 function openOn(href) {
-    return (
-        self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((windows) => {
-            const target = windows.find((one) => one.focused) || windows[0];
-            if (!target) return self.clients.openWindow(href || "/");
-            return target.focus().then((focused) => {
-                if (href) (focused || target).postMessage({ kind: "polaris-notice-open", href });
-            });
-        })
-    );
+    return self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((windows) => {
+        const target = windows.find((one) => one.focused) || windows[0];
+        if (!target) return self.clients.openWindow(href || "/");
+        return target.focus().then((focused) => {
+            if (href) (focused || target).postMessage({ kind: "polaris-notice-open", href });
+        });
+    });
 }
 
 /*

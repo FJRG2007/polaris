@@ -12,22 +12,43 @@ import { recordAudit } from "@/lib/audit-service";
 import { getTranslations } from "@/lib/i18n/request";
 import * as service from "@/lib/router/equipment/service";
 import * as networks from "@/lib/router/equipment/network-service";
+import * as controller from "@/lib/router/equipment/controller-service";
+import * as native from "@/lib/router/equipment/inform/service";
+import { normalizeAddressInput } from "@/lib/router/equipment/inform/adopt-input";
 import type { WanPlan } from "@/lib/router/equipment/wan";
 import type { EquipmentSummary } from "@/lib/router/equipment/schema";
+import { readJoinChoices, reportApplyFailure, setJoinChoice } from "@/lib/router/alerts/service";
+import * as discovery from "@/lib/router/discovery/service";
+import { placeNewRouter } from "@/lib/router/sites-service";
+import { equipmentRef } from "@/lib/router/sites";
 
-type Result<T = object> = { error: string } | ({ error?: undefined } & T);
+type Result<T = object> =
+    { error: string; code?: service.EquipmentRefusalCode } | ({ error?: undefined } & T);
 
 const idSchema = z.object({ id: z.string().uuid() });
 
-async function failed(error: unknown): Promise<{ error: string }> {
+async function failed(
+    error: unknown
+): Promise<{ error: string; code?: service.EquipmentRefusalCode }> {
     const t = await getTranslations("router");
     if (error instanceof z.ZodError) return { error: t("equipment.errors.invalid") };
     try {
         const refusal = service.refusalFrom(error);
-        return { error: t(`equipment.errors.${refusal.code}`) };
+        return { error: t(`equipment.errors.${refusal.code}`), code: refusal.code };
     } catch {
         console.error("polaris: a network equipment action failed:", error);
         return { error: t("errors.generic") };
+    }
+}
+
+/** A router's refusal of a change, told to the people who run it as well as shown here. */
+async function refused(error: unknown, routerId: unknown): Promise<void> {
+    const id = z.string().uuid().safeParse(routerId);
+    if (!id.success) return;
+    try {
+        await reportApplyFailure(id.data, service.refusalFrom(error).code);
+    } catch {
+        // Not a refusal from a router: nothing to announce.
     }
 }
 
@@ -51,12 +72,23 @@ export async function probeEquipmentAction(
     }
 }
 
+/** The site the screen had chosen, read apart from the equipment so neither schema bends. */
+const placeSchema = z.object({ siteId: z.string().uuid().nullable().optional() });
+
 export async function addEquipmentAction(
     input: unknown
 ): Promise<Result<{ item: EquipmentSummary }>> {
     const user = await requireAdmin();
     try {
         const item = await service.addEquipment(input);
+        const place = placeSchema.safeParse(input);
+        const t = await getTranslations("router");
+        await placeNewRouter(
+            user.id,
+            t("sites.home"),
+            equipmentRef(item.id),
+            place.success ? (place.data.siteId ?? null) : null
+        );
         await recordAudit({
             actorId: user.id,
             action: "router.equipment.add",
@@ -69,11 +101,36 @@ export async function addEquipmentAction(
     }
 }
 
+const discoverSchema = z.object({ fresh: z.boolean().default(false) });
+
+/** UniFi devices, controllers and the router on this server's network: nothing to type. */
+export async function discoverNetworkAction(
+    input: unknown
+): Promise<Result<{ result: discovery.DiscoveryResult }>> {
+    await requireAdmin();
+    try {
+        const { fresh } = discoverSchema.parse(input ?? {});
+        return { result: await discovery.discoverShared(fresh) };
+    } catch (error) {
+        return failed(error);
+    }
+}
+
+/** The router this server reaches the internet through, read without a search. */
+export async function hostGatewayAction(): Promise<Result<{ gateway: string | null }>> {
+    await requireAdmin();
+    try {
+        return { gateway: await discovery.hostGateway() };
+    } catch (error) {
+        return failed(error);
+    }
+}
+
 export async function removeEquipmentAction(input: unknown): Promise<Result> {
     const user = await requireAdmin();
     try {
         const { id } = idSchema.parse(input);
-        await service.removeEquipment(id);
+        await controller.removeAnyEquipment(id);
         await recordAudit({
             actorId: user.id,
             action: "router.equipment.remove",
@@ -98,6 +155,15 @@ export async function readNetworkPlanAction(
     }
 }
 
+export async function listApGroupsAction(): Promise<Result<{ groups: networks.ApGroup[] }>> {
+    await requireAdmin();
+    try {
+        return { groups: await networks.listApGroups() };
+    } catch (error) {
+        return failed(error);
+    }
+}
+
 export async function applyNetworkPlanAction(
     input: unknown
 ): Promise<Result<{ result: networks.ApplyResult }>> {
@@ -111,6 +177,29 @@ export async function applyNetworkPlanAction(
             targetId: networks.applyInputSchema.parse(input).routerId
         });
         return { result };
+    } catch (error) {
+        await refused(error, (input as { routerId?: unknown } | null)?.routerId);
+        return failed(error);
+    }
+}
+
+export async function guessServerPortAction(
+    routerId: string
+): Promise<Result<{ guess: Awaited<ReturnType<typeof networks.guessServerPort>> }>> {
+    await requireAdmin();
+    try {
+        return { guess: await networks.guessServerPort(z.string().uuid().parse(routerId)) };
+    } catch (error) {
+        return failed(error);
+    }
+}
+
+export async function guessTrunkPortsAction(
+    routerId: string
+): Promise<Result<{ ports: string[] }>> {
+    await requireAdmin();
+    try {
+        return { ports: await networks.guessTrunkPorts(z.string().uuid().parse(routerId)) };
     } catch (error) {
         return failed(error);
     }
@@ -136,6 +225,165 @@ export async function applyWanPlanAction(input: unknown): Promise<Result> {
             targetType: "network-equipment",
             targetId: networks.applyWanSchema.parse(input).routerId
         });
+        return {};
+    } catch (error) {
+        await refused(error, (input as { routerId?: unknown } | null)?.routerId);
+        return failed(error);
+    }
+}
+
+export async function controllerViewAction(): Promise<Result<{ view: controller.ControllerView }>> {
+    await requireAdmin();
+    try {
+        return { view: await controller.controllerView() };
+    } catch (error) {
+        return failed(error);
+    }
+}
+
+export async function startControllerAction(): Promise<
+    Result<{ view: controller.ControllerView }>
+> {
+    const user = await requireAdmin();
+    try {
+        await controller.startController();
+        await recordAudit({
+            actorId: user.id,
+            action: "router.equipment.controller.start",
+            targetType: "network-equipment",
+            targetId: "unifi-controller"
+        });
+        return { view: await controller.controllerView() };
+    } catch (error) {
+        return failed(error);
+    }
+}
+
+export async function stopControllerAction(): Promise<Result> {
+    const user = await requireAdmin();
+    try {
+        await controller.stopController();
+        await recordAudit({
+            actorId: user.id,
+            action: "router.equipment.controller.stop",
+            targetType: "network-equipment",
+            targetId: "unifi-controller"
+        });
+        return {};
+    } catch (error) {
+        return failed(error);
+    }
+}
+
+export async function revealControllerPasswordAction(): Promise<
+    Result<{ username: string; password: string }>
+> {
+    const user = await requireAdmin();
+    try {
+        const found = await controller.controllerPassword();
+        if (!found) return failed(new service.EquipmentRefusal("missing"));
+        await recordAudit({
+            actorId: user.id,
+            action: "router.equipment.controller.reveal",
+            targetType: "network-equipment",
+            targetId: "unifi-controller"
+        });
+        return found;
+    } catch (error) {
+        return failed(error);
+    }
+}
+
+export async function nativeViewAction(): Promise<Result<{ view: native.NativeView }>> {
+    await requireAdmin();
+    try {
+        return { view: await native.nativeView() };
+    } catch (error) {
+        return failed(error);
+    }
+}
+
+export async function checkInformAction(): Promise<Result<{ check: native.InformCheck }>> {
+    await requireAdmin();
+    try {
+        return { check: await native.checkInformRoute() };
+    } catch (error) {
+        return failed(error);
+    }
+}
+
+export async function adoptWaitingAction(input: unknown): Promise<Result> {
+    const user = await requireAdmin();
+    try {
+        await native.adoptWaiting(input);
+        await recordAudit({
+            actorId: user.id,
+            action: "router.equipment.ap.adopt",
+            targetType: "network-equipment",
+            targetId: native.macSchema.parse(input).mac
+        });
+        return {};
+    } catch (error) {
+        return failed(error);
+    }
+}
+
+export async function adoptByAddressAction(input: unknown): Promise<Result> {
+    const user = await requireAdmin();
+    try {
+        await native.adoptByAddress(input);
+        await recordAudit({
+            actorId: user.id,
+            action: "router.equipment.ap.adopt",
+            targetType: "network-equipment",
+            targetId: normalizeAddressInput((input ?? {}) as object).address
+        });
+        return {};
+    } catch (error) {
+        return failed(error);
+    }
+}
+
+export async function deviceCommandAction(input: unknown): Promise<Result> {
+    const user = await requireAdmin();
+    try {
+        await native.queueCommand(input);
+        const parsed = native.commandSchema.parse(input);
+        await recordAudit({
+            actorId: user.id,
+            action: `router.equipment.ap.${parsed.command}`,
+            targetType: "network-equipment",
+            targetId: parsed.mac
+        });
+        return {};
+    } catch (error) {
+        return failed(error);
+    }
+}
+
+const joinChoiceSchema = z.object({
+    routerId: z.string().uuid(),
+    networkId: z.string().trim().min(1).max(64),
+    on: z.boolean()
+});
+
+export async function readJoinAlertsAction(
+    input: unknown
+): Promise<Result<{ choices: Record<string, boolean> }>> {
+    await requireAdmin();
+    try {
+        const { id } = idSchema.parse(input);
+        return { choices: await readJoinChoices(id) };
+    } catch (error) {
+        return failed(error);
+    }
+}
+
+export async function setJoinAlertAction(input: unknown): Promise<Result> {
+    await requireAdmin();
+    try {
+        const { routerId, networkId, on } = joinChoiceSchema.parse(input);
+        await setJoinChoice(routerId, networkId, on);
         return {};
     } catch (error) {
         return failed(error);

@@ -1,0 +1,150 @@
+/**
+ * "ChatGPT (your plan)" in Polar Chat: a turn on the models the person's
+ * ChatGPT plan offers through Codex, called the way OpenCode's Codex login
+ * calls it - the Responses API at `chatgpt.com/backend-api/codex`, the plan's
+ * access token as the bearer and its account id in a header - so the turn runs
+ * through the same `streamText`, router, approvals and saved history as any
+ * other model, with Polar's own tools.
+ *
+ * The token is the one the Codex sign-in stored for Polar Code, read on every
+ * request through `planAccess`, which renews it first when it is about to end
+ * (a refresh token is single use, so there is one renewal at a time). Each
+ * stored sign-in is its own account: a model is routed with the credential of
+ * the account that lists it. A login
+ * the issuer refuses for good answers 401 and the turn says the sign-in expired.
+ *
+ * Server-only.
+ */
+
+import type { LanguageModel } from "ai";
+import { createOpenAI } from "@ai-sdk/openai";
+import { planAccess } from "@/lib/agents/chatgpt-plan-credential";
+import type { NativeModel } from "@/lib/agents/native-models";
+import { planCredential } from "@/lib/agents/plan-models";
+import { configuredFetch } from "@/lib/safe-fetch";
+import type { PolarProviderOption } from "@/lib/polar/models";
+import {
+    CHATGPT_PLAN_PROVIDER,
+    isChatgptPlanProvider,
+    planAccountOf,
+    planProviderFor,
+    planProviderOf
+} from "@/lib/polar/chatgpt-plan/accounts";
+
+export { CHATGPT_PLAN_PROVIDER, isChatgptPlanProvider, planAccountOf, planProviderFor, planProviderOf };
+
+export const CODEX_BASE_URL = "https://chatgpt.com/backend-api/codex";
+/** Sent as `originator`, the way Codex's own CLI names itself. */
+const ORIGINATOR = "codex_cli_rs";
+const CONTEXT_TOKENS = 272_000;
+const STREAM_MS = 15 * 60_000;
+
+/** One ChatGPT account as a provider in the picker, named for the account
+ *  ("ChatGPT Team - name"). Nothing is spent from any key. Pure. */
+export function chatgptPlanProvider(
+    account: { readonly id: string; readonly label: string },
+    models: readonly NativeModel[],
+    note?: string
+): PolarProviderOption {
+    const provider = planProviderOf(account.id);
+    return {
+        provider,
+        name: account.label,
+        payers: ["own"],
+        models: models.map((entry) => ({
+            provider,
+            providerName: account.label,
+            model: entry.id,
+            name: entry.name,
+            reasoning: true,
+            attachment: false,
+            contextTokens: CONTEXT_TOKENS,
+            providerContextTokens: null,
+            costInput: null,
+            costOutput: null,
+            inputs: [],
+            releaseDate: null
+        })),
+        ...(note ? { note } : {})
+    };
+}
+
+/** Fields the Codex backend refuses on a Responses call. */
+const REFUSED_FIELDS = ["max_output_tokens", "max_tool_calls", "temperature", "top_p", "truncation", "metadata", "prompt_cache_retention"];
+
+const textOf = (content: unknown): string =>
+    typeof content === "string"
+        ? content
+        : Array.isArray(content)
+          ? content.map((part) => (part && typeof (part as { text?: unknown }).text === "string" ? (part as { text: string }).text : "")).join("\n")
+          : "";
+
+/**
+ * The body Codex's backend takes: `instructions` carries the system prompt
+ * (the backend requires it, and does not read a system item in `input`),
+ * nothing is stored, the answer streams, reasoning travels encrypted, and the
+ * fields it refuses are dropped. Pure.
+ */
+export function codexRequestBody(raw: string): string {
+    let body: Record<string, unknown>;
+    try {
+        body = JSON.parse(raw) as Record<string, unknown>;
+    } catch {
+        return raw;
+    }
+    const input = Array.isArray(body.input) ? (body.input as Record<string, unknown>[]) : [];
+    const system: string[] = typeof body.instructions === "string" && body.instructions ? [body.instructions] : [];
+    const rest = input.filter((item) => {
+        if (item?.role !== "system" && item?.role !== "developer") return true;
+        const text = textOf(item.content);
+        if (text) system.push(text);
+        return false;
+    });
+    for (const field of REFUSED_FIELDS) delete body[field];
+    const include = Array.isArray(body.include) ? (body.include as string[]) : [];
+    return JSON.stringify({
+        ...body,
+        input: rest,
+        instructions: system.join("\n\n") || "You are a helpful assistant.",
+        store: false,
+        stream: true,
+        include: include.includes("reasoning.encrypted_content") ? include : [...include, "reasoning.encrypted_content"]
+    });
+}
+
+const refused = (status: number, message: string): Response =>
+    new Response(JSON.stringify({ error: { message } }), { status, headers: { "content-type": "application/json" } });
+
+/** Every request carries the plan's own token and account, read now. A plan
+ *  that is gone or lapsed answers 401 without leaving the server, which the
+ *  turn reports as a sign-in to renew. */
+export function chatgptPlanFetch(userId: string, account?: string): typeof fetch {
+    const guarded = configuredFetch(STREAM_MS);
+    return (async (input: RequestInfo | URL, init?: RequestInit) => {
+        const access = await planAccess(userId, { account });
+        if (access.state === "expired") return refused(401, "ChatGPT plan sign-in expired");
+        if (access.state === "unreachable") return refused(503, "ChatGPT plan sign-in could not be renewed");
+        const credential = access.state === "ready" ? planCredential(access.stored) : null;
+        if (!credential) return refused(401, "ChatGPT plan is not signed in");
+        const headers = new Headers(init?.headers);
+        headers.set("authorization", `Bearer ${credential.token}`);
+        headers.set("originator", ORIGINATOR);
+        headers.set("openai-beta", "responses=experimental");
+        headers.set("accept", "text/event-stream");
+        if (credential.accountId) headers.set("chatgpt-account-id", credential.accountId);
+        const body = typeof init?.body === "string" ? codexRequestBody(init.body) : init?.body;
+        return guarded(input, { ...init, headers, body });
+    }) as typeof fetch;
+}
+
+/** A model on one of the person's ChatGPT accounts (`account` is its row id;
+ *  absent, the first by priority). */
+export function chatgptPlanLanguageModel(userId: string, model: string, account?: string): LanguageModel {
+    return createOpenAI({
+        name: CHATGPT_PLAN_PROVIDER,
+        baseURL: CODEX_BASE_URL,
+        // The real token is set per request above; this satisfies the client's own check.
+        apiKey: "chatgpt-plan",
+        fetch: chatgptPlanFetch(userId, account)
+    }).responses(model);
+}

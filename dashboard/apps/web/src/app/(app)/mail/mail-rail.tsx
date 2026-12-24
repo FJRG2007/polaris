@@ -566,7 +566,7 @@ function RenameFolderDialog({ folder, onClose }: { folder: MailFolderView; onClo
                         />
                     </label>
                     <p className="text-[12px] text-foreground-subtle">{t("rail.renameHint")}</p>
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         <Button type="button" variant="ghost" onClick={onClose}>
                             {tc("actions.cancel")}
                         </Button>

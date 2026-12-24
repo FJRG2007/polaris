@@ -69,6 +69,10 @@ export interface McpCaller {
      *  discovery tools. Absent for a key or a grant, which see every tool their
      *  scopes reach. */
     readonly hidden?: ReadonlySet<string> | null;
+    /** Set for Polar's own chat: the provider and model answering the turn
+     *  that made the call, so work it hands off (a coding session) runs on the
+     *  model the person picked rather than on a default of the tool's. */
+    readonly chatModel?: { readonly provider: string; readonly model: string } | null;
 }
 
 /** Whether a tool is offered to this caller at all: not one it switched off. */
@@ -161,6 +165,11 @@ export interface McpTool<Input = never> {
      *  caller may not see it. Polar shows the name on its approval card and
      *  scopes an "Always allow" for a destructive tool to this id. */
     target?(input: Input, caller: McpCaller): Promise<McpToolTarget | null>;
+    /** Every call is put to the person: no "Always allow" is offered, and a
+     *  grant stored before this was set covers nothing. For a tool whose each
+     *  call commits the person to something new (starting an agent on their
+     *  account), where a standing yes would let a model do it on its own. */
+    readonly askEveryTime?: boolean;
     run(input: Input, caller: McpCaller): Promise<McpToolResult>;
 }
 
@@ -387,12 +396,18 @@ async function answerFeature(
             callerMayUse({ scope }, caller)
         );
         if (!answer) return fail(id, RPC_METHOD_NOT_FOUND, `Polaris does not answer ${method}`);
-        return "result" in answer ? ok(id, answer.result) : fail(id, answer.error.code, answer.error.message);
+        return "result" in answer
+            ? ok(id, answer.result)
+            : fail(id, answer.error.code, answer.error.message);
     } catch (error) {
         // As for a tool: a refusal reaches the caller as written, anything else is logged here.
         if (error instanceof McpRefusal) return fail(id, RPC_INVALID_PARAMS, error.message);
         console.error(`mcp: ${method} failed`, error);
-        return fail(id, RPC_INTERNAL_ERROR, `${method} could not be completed. Polaris has logged why.`);
+        return fail(
+            id,
+            RPC_INTERNAL_ERROR,
+            `${method} could not be completed. Polaris has logged why.`
+        );
     }
 }
 
@@ -403,9 +418,7 @@ async function callTool(
     caller: McpCaller
 ): Promise<JsonRpcResponse> {
     const name = typeof params.name === "string" ? params.name : "";
-    const tool = tools.find(
-        (candidate) => candidate.name === name && offeredTo(candidate, caller)
-    );
+    const tool = tools.find((candidate) => candidate.name === name && offeredTo(candidate, caller));
     if (!tool)
         return fail(id, RPC_INVALID_PARAMS, `There is no tool called ${name || "(unnamed)"}`);
 

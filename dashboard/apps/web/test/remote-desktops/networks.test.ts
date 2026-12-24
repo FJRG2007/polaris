@@ -52,6 +52,8 @@ vi.mock("@polaris/app-host", () => ({
             sessionCan: vi.fn(async () => true)
         },
         accessGrants: {
+            orgResourceAccess: vi.fn(async () => ({ allowed: false, via: null, member: false })),
+            outsideGrantedIds: vi.fn(async () => []),
             liveGrants: vi.fn(async () => []),
             grantedSubjects: vi.fn(async () => new Map()),
             dropGrantsFor: vi.fn()

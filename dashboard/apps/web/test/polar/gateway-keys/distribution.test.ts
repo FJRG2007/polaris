@@ -19,16 +19,28 @@ vi.mock("@polaris/db", () => ({
         modelKeyStrategy: {
             findMany: vi.fn(async (args: { where: { userId: string | null }; take: number }) => {
                 state.reads += 1;
-                return state.rows.filter((row) => row.userId === args.where.userId).slice(0, args.take);
+                return state.rows
+                    .filter((row) => row.userId === args.where.userId)
+                    .slice(0, args.take);
             }),
             deleteMany: vi.fn(async (args: unknown) => {
                 state.writes.push({ op: "deleteMany", args });
                 return { count: 1 };
             }),
-            updateMany: vi.fn(async (args: { where: { userId: string | null; provider: string } }) => {
-                state.writes.push({ op: "updateMany", args });
-                return { count: state.rows.some((row) => row.userId === args.where.userId && row.provider === args.where.provider) ? 1 : 0 };
-            }),
+            updateMany: vi.fn(
+                async (args: { where: { userId: string | null; provider: string } }) => {
+                    state.writes.push({ op: "updateMany", args });
+                    return {
+                        count: state.rows.some(
+                            (row) =>
+                                row.userId === args.where.userId &&
+                                row.provider === args.where.provider
+                        )
+                            ? 1
+                            : 0
+                    };
+                }
+            ),
             create: vi.fn(async (args: unknown) => {
                 state.writes.push({ op: "create", args });
                 if (state.createFails) throw Object.assign(new Error("unique"), { code: "P2002" });
@@ -39,8 +51,16 @@ vi.mock("@polaris/db", () => ({
             groupBy: vi.fn(async (args: { _count?: unknown; _sum?: unknown }) =>
                 args._count && args._sum
                     ? [
-                          { keyId: "a", _count: { _all: 9 }, _sum: { inputTokens: 0, outputTokens: 0 } },
-                          { keyId: "b", _count: { _all: 2 }, _sum: { inputTokens: 0, outputTokens: 0 } }
+                          {
+                              keyId: "a",
+                              _count: { _all: 9 },
+                              _sum: { inputTokens: 0, outputTokens: 0 }
+                          },
+                          {
+                              keyId: "b",
+                              _count: { _all: 2 },
+                              _sum: { inputTokens: 0, outputTokens: 0 }
+                          }
                       ]
                     : []
             )
@@ -70,14 +90,34 @@ describe("distribute", () => {
     const keys = [key("a"), key("b"), key("c")];
 
     it("keeps the owner's order on failover", () => {
-        expect(ids(dist.distribute(keys, "failover", { turn: 2, now: NOW }))).toEqual(["a", "b", "c"]);
+        expect(ids(dist.distribute(keys, "failover", { turn: 2, now: NOW }))).toEqual([
+            "a",
+            "b",
+            "c"
+        ]);
     });
 
     it("turns over the keys on round-robin", () => {
-        expect(ids(dist.distribute(keys, "round_robin", { turn: 0, now: NOW }))).toEqual(["a", "b", "c"]);
-        expect(ids(dist.distribute(keys, "round_robin", { turn: 1, now: NOW }))).toEqual(["b", "c", "a"]);
-        expect(ids(dist.distribute(keys, "round_robin", { turn: 5, now: NOW }))).toEqual(["c", "a", "b"]);
-        expect(ids(dist.distribute(keys, "round_robin", { turn: -1, now: NOW }))).toEqual(["c", "a", "b"]);
+        expect(ids(dist.distribute(keys, "round_robin", { turn: 0, now: NOW }))).toEqual([
+            "a",
+            "b",
+            "c"
+        ]);
+        expect(ids(dist.distribute(keys, "round_robin", { turn: 1, now: NOW }))).toEqual([
+            "b",
+            "c",
+            "a"
+        ]);
+        expect(ids(dist.distribute(keys, "round_robin", { turn: 5, now: NOW }))).toEqual([
+            "c",
+            "a",
+            "b"
+        ]);
+        expect(ids(dist.distribute(keys, "round_robin", { turn: -1, now: NOW }))).toEqual([
+            "c",
+            "a",
+            "b"
+        ]);
     });
 
     it("starts with the key used least today, ties in the owner's order", () => {
@@ -86,17 +126,32 @@ describe("distribute", () => {
             ["b", 2],
             ["c", 2]
         ]);
-        expect(ids(dist.distribute(keys, "least_used", { used, now: NOW }))).toEqual(["b", "c", "a"]);
+        expect(ids(dist.distribute(keys, "least_used", { used, now: NOW }))).toEqual([
+            "b",
+            "c",
+            "a"
+        ]);
     });
 
     it("sends a cooling key to the back under every spread, never out", () => {
         const cooling = [key("a", new Date(NOW + 60_000)), key("b"), key("c")];
-        expect(ids(dist.distribute(cooling, "round_robin", { turn: 0, now: NOW }))).toEqual(["b", "c", "a"]);
-        expect(ids(dist.distribute(cooling, "round_robin", { turn: 1, now: NOW }))).toEqual(["c", "b", "a"]);
+        expect(ids(dist.distribute(cooling, "round_robin", { turn: 0, now: NOW }))).toEqual([
+            "b",
+            "c",
+            "a"
+        ]);
+        expect(ids(dist.distribute(cooling, "round_robin", { turn: 1, now: NOW }))).toEqual([
+            "c",
+            "b",
+            "a"
+        ]);
         expect(ids(dist.distribute(cooling, "least_used", { now: NOW }))).toEqual(["b", "c", "a"]);
         // A cool-down that ended counts as healthy again.
         const ended = [key("a", new Date(NOW - 1)), key("b")];
-        expect(ids(dist.distribute(ended, "round_robin", { turn: 1, now: NOW }))).toEqual(["b", "a"]);
+        expect(ids(dist.distribute(ended, "round_robin", { turn: 1, now: NOW }))).toEqual([
+            "b",
+            "a"
+        ]);
     });
 
     it("reads anything unknown as failover", () => {
@@ -133,17 +188,25 @@ describe("the strategy store", () => {
 
     it("stores the default as no row, and every write names its owner", async () => {
         await store.setKeyStrategy("u1", "groq", "failover");
-        expect(state.writes).toEqual([{ op: "deleteMany", args: { where: { userId: "u1", provider: "groq" } } }]);
+        expect(state.writes).toEqual([
+            { op: "deleteMany", args: { where: { userId: "u1", provider: "groq" } } }
+        ]);
         state.writes = [];
         await store.setKeyStrategy("u1", "groq", "round_robin");
         expect(state.writes.map((write) => write.op)).toEqual(["updateMany", "create"]);
-        expect(state.writes[1]!.args).toEqual({ data: { userId: "u1", provider: "groq", strategy: "round_robin" } });
+        expect(state.writes[1]!.args).toEqual({
+            data: { userId: "u1", orgId: null, provider: "groq", strategy: "round_robin" }
+        });
     });
 
     it("survives two requests creating the same row at once", async () => {
         state.createFails = true;
         await expect(store.setKeyStrategy(null, "groq", "least_used")).resolves.toBeUndefined();
-        expect(state.writes.map((write) => write.op)).toEqual(["updateMany", "create", "updateMany"]);
+        expect(state.writes.map((write) => write.op)).toEqual([
+            "updateMany",
+            "create",
+            "updateMany"
+        ]);
     });
 
     it("forgets the owner's cached strategies when they change", async () => {

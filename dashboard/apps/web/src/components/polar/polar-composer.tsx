@@ -20,10 +20,22 @@ import type { Payer } from "@/lib/polar/shared";
 import type { VoiceAvailability } from "@/lib/polar/voice-call";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { BorderBeam } from "@/components/polar/motion/border-beam";
-import { useCallback, useMemo, useRef, type ReactNode, type Ref, type TextareaHTMLAttributes } from "react";
+import {
+    useCallback,
+    useMemo,
+    useRef,
+    type ReactNode,
+    type Ref,
+    type TextareaHTMLAttributes
+} from "react";
 import { readPromptBudget } from "@/lib/polar/subagents/sizing";
-import { ComposerPlusMenu, isAttachShortcut, type PlusMenuView } from "@/components/polar/composer-plus-menu";
+import {
+    ComposerPlusMenu,
+    isAttachShortcut,
+    type PlusMenuView
+} from "@/components/polar/composer-plus-menu";
 import { ImproveButton } from "@/components/polar/improve-button";
+import { PermissionModeSwitch } from "@/components/polar/permission-mode-switch";
 import { AttachmentList, type AttachmentData } from "@/components/polar/elements/attachments";
 import { DictationButton, VoiceModeButton, type VoiceNotice } from "@/components/polar/polar-voice";
 import {
@@ -89,12 +101,14 @@ export function PolarComposer({
     attachId,
     voiceMode,
     views,
+    meter,
     submit,
     streaming = false,
     hidden = false,
     inCall = false,
     highlighted = false,
     sendable = false,
+    permissionMode = false,
     className
 }: {
     kit: PolarVoiceKit;
@@ -124,6 +138,8 @@ export function PolarComposer({
     voiceMode: ComposerVoiceMode;
     /** The session's panes the "+" menu opens, for a Code session. */
     views?: readonly PlusMenuView[];
+    /** Beside send: how full the context is (`ContextRing`). */
+    meter?: ReactNode;
     submit: {
         busy: boolean;
         disabled: boolean;
@@ -145,6 +161,8 @@ export function PolarComposer({
     /** There is something to send besides the box and the files - an issue a
      *  task starts from - so the button sends rather than opening voice. */
     sendable?: boolean;
+    /** Shows the permission mode chip, switched with Shift+Tab (Chat). */
+    permissionMode?: boolean;
     className?: string;
 }) {
     const t = useTranslations("polar");
@@ -152,6 +170,10 @@ export function PolarComposer({
     const openFiles = useRef<(() => void) | null>(null);
     const registerOpenFiles = useCallback((open: (() => void) | null) => {
         openFiles.current = open;
+    }, []);
+    const cycleMode = useRef<(() => void) | null>(null);
+    const registerCycle = useCallback((cycle: () => void) => {
+        cycleMode.current = cycle;
     }, []);
     // A transcription lands after the recording ends: it joins what is in the
     // box then, not what was there when the microphone was pressed.
@@ -184,6 +206,20 @@ export function PolarComposer({
             <PromptInput
                 onSubmit={onSubmit}
                 onKeyDownCapture={(event) => {
+                    // Shift+Tab moves to the next permission mode, as in Claude Code.
+                    if (
+                        permissionMode &&
+                        cycleMode.current &&
+                        event.key === "Tab" &&
+                        event.shiftKey &&
+                        !event.altKey &&
+                        !event.ctrlKey &&
+                        !event.metaKey
+                    ) {
+                        event.preventDefault();
+                        cycleMode.current();
+                        return;
+                    }
                     // Ctrl+U attaches, as in Claude; only while the focus is in
                     // this composer, so a hidden one never answers it.
                     if (!isAttachShortcut(event) || !openFiles.current) return;
@@ -231,10 +267,10 @@ export function PolarComposer({
                     onChange={(event) => onValueChange(event.target.value)}
                     onSubmitKey={onSubmit}
                 />
-                {/* On a phone the pickers wrap onto a second row rather than
-                    squeezing each other to nothing. */}
-                <PromptInputFooter className="max-sm:items-end">
-                    <PromptInputTools className="max-sm:flex-wrap">
+                {/* Whenever the panel is narrow, not only on a phone, the controls
+                    wrap onto a second row instead of running past the edge. */}
+                <PromptInputFooter>
+                    <PromptInputTools>
                         <ComposerPlusMenu
                             attach={attach}
                             attachId={attachId}
@@ -268,7 +304,14 @@ export function PolarComposer({
                             disabled={disabled}
                         />
                         {picker}
+                        {permissionMode ? (
+                            <PermissionModeSwitch
+                                disabled={disabled}
+                                registerCycle={registerCycle}
+                            />
+                        ) : null}
                     </PromptInputTools>
+                    {meter}
                     {/* One button, as in ChatGPT: with nothing typed or attached
                         it starts a voice conversation, and it sends once there is
                         something to send. */}

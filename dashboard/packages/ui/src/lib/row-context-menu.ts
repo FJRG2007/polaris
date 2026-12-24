@@ -5,30 +5,49 @@
  * dots, at the pointer: every list and table in Polaris that has a row menu
  * gets it, with nothing to wire per screen. A screen that draws its own
  * right-click menu keeps it (its handler runs first and claims the event), and
- * a field, a text selection or Shift held keep the browser's.
+ * a link, an image, a field, a text selection or Shift held keep the browser's.
  *
  * A row is a table row, an element marked `role="row"` or `data-row`, or -
  * for the lists drawn as plain boxes - an element holding exactly one menu
- * trigger whose siblings hold one each.
+ * trigger beside a sibling drawn the same way: one trigger, reached through
+ * the same elements. Two parts of a page that each happen to hold one menu
+ * (a header's and a panel's) are not rows, so a right-click on empty space
+ * there opens neither.
  */
 
 /** Set on every `DropdownMenuTrigger`, so a row's menu can be found. */
 export const MENU_TRIGGER_ATTR = "data-menu-trigger";
 
 const EXPLICIT_ROW = "tr, [role='row'], [data-row]";
-const KEEP_NATIVE = "input, textarea, select, [contenteditable=''], [contenteditable='true'], [data-native-context-menu]";
+const KEEP_NATIVE =
+    "a[href], img, input, textarea, select, [contenteditable=''], [contenteditable='true'], [data-native-context-menu]";
 
 function triggersIn(element: Element): HTMLElement[] {
     return [...element.querySelectorAll<HTMLElement>(`[${MENU_TRIGGER_ATTR}]`)].filter(
-        (trigger) => !trigger.hasAttribute("disabled") && trigger.getAttribute("aria-disabled") !== "true"
+        (trigger) =>
+            !trigger.hasAttribute("disabled") && trigger.getAttribute("aria-disabled") !== "true"
     );
 }
 
-/** Whether `element` repeats: its parent holds at least one other child with a menu trigger of its own. */
-function repeats(element: Element): boolean {
+/** The tags from `root` down to `trigger`, the shape of the template that drew it. */
+function pathTo(root: Element, trigger: Element): string {
+    const tags: string[] = [];
+    for (let at: Element | null = trigger; at && at !== root; at = at.parentElement) {
+        tags.push(at.tagName);
+    }
+    return tags.join("<");
+}
+
+/** Whether `element`, holding only `trigger`, repeats: a sibling of the same tag holds one trigger, reached the same way. */
+function repeats(element: Element, trigger: Element): boolean {
     const parent = element.parentElement;
     if (!parent) return false;
-    return [...parent.children].some((sibling) => sibling !== element && triggersIn(sibling).length > 0);
+    const shape = pathTo(element, trigger);
+    return [...parent.children].some((sibling) => {
+        if (sibling === element || sibling.tagName !== element.tagName) return false;
+        const found = triggersIn(sibling);
+        return found.length === 1 && pathTo(sibling, found[0]!) === shape;
+    });
 }
 
 /** The menu trigger of the row `target` is in, or null when it is in no row with exactly one. Pure on the DOM. */
@@ -39,10 +58,14 @@ export function rowMenuTrigger(target: Element): HTMLElement | null {
         const found = triggersIn(explicit);
         return found.length === 1 ? found[0]! : null;
     }
-    for (let at: Element | null = target; at && at !== at.ownerDocument.body; at = at.parentElement) {
+    for (
+        let at: Element | null = target;
+        at && at !== at.ownerDocument.body;
+        at = at.parentElement
+    ) {
         const found = triggersIn(at);
         if (found.length > 1) return null;
-        if (found.length === 1 && found[0] !== at && repeats(at)) return found[0]!;
+        if (found.length === 1 && found[0] !== at && repeats(at, found[0]!)) return found[0]!;
     }
     return null;
 }
@@ -67,7 +90,9 @@ export function openAtPoint(trigger: HTMLElement, x: number, y: number): void {
     watch.observe(trigger, { attributes: true, attributeFilter: ["aria-expanded"] });
     const view = trigger.ownerDocument.defaultView;
     const Pointer = view?.PointerEvent ?? view?.MouseEvent ?? MouseEvent;
-    trigger.dispatchEvent(new Pointer("pointerdown", { bubbles: true, cancelable: true, button: 0, ctrlKey: false }));
+    trigger.dispatchEvent(
+        new Pointer("pointerdown", { bubbles: true, cancelable: true, button: 0, ctrlKey: false })
+    );
     // A trigger that never opened gives its box back.
     setTimeout(() => {
         if (!opened && trigger.getAttribute("aria-expanded") !== "true") restore();

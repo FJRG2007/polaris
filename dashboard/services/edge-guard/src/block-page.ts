@@ -27,6 +27,7 @@ import {
     type WafBlockCause
 } from "@polaris/core";
 import { createWafBlockLog } from "@polaris/core/waf";
+import { GUARD_ANSWER_HEADER } from "@polaris/core/instance-fallback";
 import type { ServerResponse } from "node:http";
 
 /** The request facts the page shows. All of them arrive in headers. */
@@ -104,10 +105,16 @@ export function sendBlocked(res: ServerResponse, ctx: BlockContext): void {
     };
     console.log(JSON.stringify({ event: "waf.block", ...record }));
     blockLog.add(record);
-    const statement = { cause, message: ctx.message, until: ctx.until ?? ctx.release?.until ?? null };
+    const statement = {
+        cause,
+        message: ctx.message,
+        until: ctx.until ?? ctx.release?.until ?? null
+    };
     const { locale, dir } = wafBlockLocale(ctx.acceptLanguage);
     const until =
-        wafBlockStatesUntil(cause) && typeof statement.until === "number" && Number.isFinite(statement.until)
+        wafBlockStatesUntil(cause) &&
+        typeof statement.until === "number" &&
+        Number.isFinite(statement.until)
             ? statement.until
             : null;
     const json = !document && wantsJson(ctx.accept);
@@ -115,6 +122,7 @@ export function sendBlocked(res: ServerResponse, ctx: BlockContext): void {
     // nothing else.
     const nonce = randomBytes(16).toString("base64");
     res.writeHead(403, {
+        [GUARD_ANSWER_HEADER]: "blocked",
         "content-type": document
             ? "text/html; charset=utf-8"
             : json
@@ -126,7 +134,9 @@ export function sendBlocked(res: ServerResponse, ctx: BlockContext): void {
               }
             : {}),
         // A client that honours it waits instead of hammering a ban it cannot pass.
-        ...(until !== null ? { "retry-after": String(Math.max(1, Math.ceil((until - Date.now()) / 1000))) } : {}),
+        ...(until !== null
+            ? { "retry-after": String(Math.max(1, Math.ceil((until - Date.now()) / 1000))) }
+            : {}),
         "content-language": locale,
         "cache-control": "no-store",
         "x-content-type-options": "nosniff",

@@ -33,7 +33,10 @@ export async function GET(
         return NextResponse.json({ error: t("equipment.errors.invalid") }, { status: 400 });
     }
     try {
+        const started = Date.now();
         const reading = await readEquipment(id.data);
+        const took = Date.now() - started;
+        if (took >= 250) console.info(`polaris: a network device was read in ${took} ms`);
         const t = await readerWords("router");
         return NextResponse.json(
             { reading, message: reading.ok ? null : t(`equipment.errors.${reading.code}`) },

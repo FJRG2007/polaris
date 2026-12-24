@@ -133,7 +133,10 @@ function Copyable({ label, value }: { label: string; value: string }) {
             <span className={settingType.hint}>{label}</span>
             <div className="flex min-w-0 items-center gap-2">
                 <code
-                    className={cn(settingType.small, "min-w-0 flex-1 truncate rounded bg-muted px-2 py-1")}
+                    className={cn(
+                        settingType.small,
+                        "min-w-0 flex-1 truncate rounded bg-muted px-2 py-1"
+                    )}
                     title={value}
                 >
                     {value}
@@ -216,7 +219,9 @@ function ProviderForm({
                     </Field>
                 </div>
                 <div className="flex flex-col gap-2">
-                    <span className={cn(settingType.body, "font-medium")}>{t("sso.form.source")}</span>
+                    <span className={cn(settingType.body, "font-medium")}>
+                        {t("sso.form.source")}
+                    </span>
                     <SegmentedControl
                         aria-label={t("sso.form.source")}
                         value={draft.kind}
@@ -303,7 +308,9 @@ function ProviderForm({
                     </div>
                 )}
                 <div className="flex flex-col gap-2">
-                    <span className={cn(settingType.body, "font-medium")}>{t("sso.form.mapping")}</span>
+                    <span className={cn(settingType.body, "font-medium")}>
+                        {t("sso.form.mapping")}
+                    </span>
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                         <Field
                             label={`${t("sso.form.mapEmail")} *`}
@@ -345,10 +352,10 @@ function ProviderForm({
                 </div>
                 <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                        <p className={cn(settingType.body, "font-medium")}>{t("sso.form.allowSignUp")}</p>
-                        <p className={settingType.hint}>
-                            {t("sso.form.allowSignUpHint")}
+                        <p className={cn(settingType.body, "font-medium")}>
+                            {t("sso.form.allowSignUp")}
                         </p>
+                        <p className={settingType.hint}>{t("sso.form.allowSignUpHint")}</p>
                     </div>
                     <Switch
                         checked={draft.allowSignUp}
@@ -358,10 +365,10 @@ function ProviderForm({
                 </div>
                 <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                        <p className={cn(settingType.body, "font-medium")}>{t("sso.form.enforced")}</p>
-                        <p className={settingType.hint}>
-                            {t("sso.form.enforcedHint")}
+                        <p className={cn(settingType.body, "font-medium")}>
+                            {t("sso.form.enforced")}
                         </p>
+                        <p className={settingType.hint}>{t("sso.form.enforcedHint")}</p>
                     </div>
                     <Switch
                         checked={draft.enforced}
@@ -436,7 +443,9 @@ function ProviderCard({
                 </div>
             </CardHeader>
             <CardBody className="flex flex-col gap-4">
-                <p className={cn(settingType.body, "text-muted-foreground")}>{provider.domains.join(", ")}</p>
+                <p className={cn(settingType.body, "text-muted-foreground")}>
+                    {provider.domains.join(", ")}
+                </p>
                 <div className="grid gap-3">
                     <Copyable
                         label={t("sso.card.spEntityId")}
@@ -455,7 +464,10 @@ function ProviderCard({
                     <div className="flex flex-col gap-2">
                         <p className={settingType.body}>{t("sso.card.recordsIntro")}</p>
                         {provider.records.map((record) => (
-                            <div key={record.name} className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                            <div
+                                key={record.name}
+                                className="grid grid-cols-1 gap-2 sm:grid-cols-2"
+                            >
                                 <Copyable label={t("sso.card.recordName")} value={record.name} />
                                 <Copyable label={t("sso.card.recordValue")} value={record.value} />
                             </div>
@@ -537,7 +549,7 @@ export function SsoAdmin({ providers: initial }: { providers: SamlProviderView[]
     }
 
     return (
-        <div className="flex max-w-3xl flex-col gap-3">
+        <div className="flex flex-col gap-3">
             {providers.length === 0 && editing !== "new" ? (
                 <p className={cn(settingType.body, "text-muted-foreground")}>{t("sso.empty")}</p>
             ) : null}

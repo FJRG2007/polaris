@@ -1,12 +1,12 @@
 {
     "name": "@polaris-app/remote-desktops",
-    "version": "0.1.2",
+    "version": "0.1.3",
     "private": true,
     "type": "module",
     "description": "Remote desktops: the office computers a person may use, opened in the browser over RDP or VNC, or a Polaris server's terminal over SSH. An installable Polaris app.",
     "polaris": {
         "id": "remote-desktops",
-        "hostApi": "1.20",
+        "hostApi": "1.22",
         "extension": "src/lib/remote-desktops-extension.ts#remoteDesktopsExtension",
         "integrations": {
             "screenKinds": [
@@ -45,7 +45,9 @@
             },
             "permissions": [
                 "remote-desktops.use",
-                "remote-desktops.manage"
+                "remote-desktops.manage",
+                "remote-desktops.help",
+                "remote-desktops.devices"
             ],
             "permissionDefs": [
                 {
@@ -71,6 +73,37 @@
                     },
                     "implies": [
                         "remote-desktops.use"
+                    ],
+                    "writes": true
+                },
+                {
+                    "key": "remote-desktops.help",
+                    "label": {
+                        "en-US": "Help people on their computers",
+                        "es-ES": "Ayudar a otros en sus equipos"
+                    },
+                    "hint": {
+                        "en-US": "Connect to a computer with Polaris desktop using a one-time code, once the person there allows it.",
+                        "es-ES": "Conectarse a un equipo con Polaris desktop mediante un código de un solo uso, cuando la persona allí lo permite."
+                    },
+                    "grantedBy": [
+                        "remote-desktops.use",
+                        "remote-desktops.manage"
+                    ]
+                },
+                {
+                    "key": "remote-desktops.devices",
+                    "label": {
+                        "en-US": "Reach their own computers without anyone there",
+                        "es-ES": "Acceder a sus propios equipos sin nadie delante"
+                    },
+                    "hint": {
+                        "en-US": "Turn on remote access for their own computers with Polaris desktop.",
+                        "es-ES": "Activar el acceso remoto en sus propios equipos con Polaris desktop."
+                    },
+                    "grantedBy": [
+                        "remote-desktops.use",
+                        "remote-desktops.manage"
                     ],
                     "writes": true
                 }
@@ -161,9 +194,59 @@
                         }
                     ]
                 }
-            ]
+            ],
+            "keywords": [],
+            "events": [],
+            "automationSteps": [],
+            "automationNodes": [],
+            "notificationKinds": [],
+            "mcpTools": [],
+            "mcpSearch": [],
+            "mcpResources": [],
+            "mcpPrompts": [],
+            "polarTools": [],
+            "launcherCommands": [],
+            "chatCommands": [],
+            "chatComponents": [],
+            "deepLinks": [],
+            "auditTypes": [],
+            "userSettingsAt": null,
+            "settingsAt": null,
+            "apiRoutes": [
+                "/api/apps"
+            ],
+            "provides": {
+                "overviewCards": [],
+                "deckActions": [],
+                "automationNodes": [],
+                "backupSources": [],
+                "favorites": false,
+                "searchRecords": false
+            }
         },
         "orgPermissionDefs": [
+            {
+                "key": "remote-desktops.view",
+                "label": {
+                    "en-US": "See the organization's remote computers",
+                    "es-ES": "Ver los equipos remotos de la organización"
+                },
+                "area": {
+                    "en-US": "Remote desktops",
+                    "es-ES": "Escritorios remotos"
+                }
+            },
+            {
+                "key": "remote-desktops.connect",
+                "label": {
+                    "en-US": "Connect to the organization's remote computers",
+                    "es-ES": "Conectarse a los equipos remotos de la organización"
+                },
+                "area": {
+                    "en-US": "Remote desktops",
+                    "es-ES": "Escritorios remotos"
+                }
+            },
             {
                 "key": "remote-desktops.manage",
                 "label": {

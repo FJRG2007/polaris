@@ -262,7 +262,12 @@ export function DomainSetupWizard({ onState }: { onState?: (state: DomainSetupSt
             >
                 {loadError ? (
                     <>
-                        <p className={cn(settingType.small, "flex items-start gap-2 rounded-md border border-danger-edge bg-danger-soft px-3 py-2 text-danger-ink")}>
+                        <p
+                            className={cn(
+                                settingType.small,
+                                "flex items-start gap-2 rounded-md border border-danger-edge bg-danger-soft px-3 py-2 text-danger-ink"
+                            )}
+                        >
                             <TriangleAlert className="mt-0.5 size-3.5 shrink-0" /> {loadError}
                         </p>
                         <Button size="sm" variant="secondary" className="w-fit" onClick={load}>
@@ -393,7 +398,12 @@ export function DomainSetupWizard({ onState }: { onState?: (state: DomainSetupSt
             }
         >
             {resumed && step <= 2 && (
-                <div className={cn(settingType.small, "flex items-center justify-between gap-2 rounded-md border border-border/60 bg-surface/40 px-3 py-2 text-muted-foreground")}>
+                <div
+                    className={cn(
+                        settingType.small,
+                        "flex items-center justify-between gap-2 rounded-md border border-border/60 bg-surface/40 px-3 py-2 text-muted-foreground"
+                    )}
+                >
                     <span>{t("domainsSetup.resumed")}</span>
                     <button
                         type="button"
@@ -460,12 +470,17 @@ export function DomainSetupWizard({ onState }: { onState?: (state: DomainSetupSt
             )}
 
             {error && (
-                <p className={cn(settingType.small, "flex items-start gap-2 rounded-md border border-danger-edge bg-danger-soft px-3 py-2 text-danger-ink")}>
+                <p
+                    className={cn(
+                        settingType.small,
+                        "flex items-start gap-2 rounded-md border border-danger-edge bg-danger-soft px-3 py-2 text-danger-ink"
+                    )}
+                >
                     <TriangleAlert className="mt-0.5 size-3.5 shrink-0" /> {error}
                 </p>
             )}
 
-            <div className="flex items-center justify-between gap-3 border-t border-border/60 pt-3">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 pt-3">
                 <Button
                     variant="ghost"
                     size="sm"
@@ -499,7 +514,9 @@ export function DomainSetupWizard({ onState }: { onState?: (state: DomainSetupSt
                     </Button>
                 )}
                 {step === 3 && (
-                    <span className={cn(settingType.body, "flex items-center gap-1.5 text-success")}>
+                    <span
+                        className={cn(settingType.body, "flex items-center gap-1.5 text-success")}
+                    >
                         <CheckCircle2 className="size-4" /> {t("domainsSetup.saved")}
                     </span>
                 )}
@@ -543,7 +560,12 @@ function EnvironmentStep({
                                     : "border-border/60 hover:bg-muted/40"
                             }`}
                         >
-                            <span className={cn(settingType.body, "flex items-center gap-2 font-medium")}>
+                            <span
+                                className={cn(
+                                    settingType.body,
+                                    "flex items-center gap-2 font-medium"
+                                )}
+                            >
                                 {meta.label}
                                 {detected === option && (
                                     <Badge variant="neutral">
@@ -556,7 +578,12 @@ function EnvironmentStep({
                     );
                 })}
             </div>
-            <p className={cn(settingType.small, "rounded-md border border-border/60 bg-surface/40 px-3 py-2 text-muted-foreground")}>
+            <p
+                className={cn(
+                    settingType.small,
+                    "rounded-md border border-border/60 bg-surface/40 px-3 py-2 text-muted-foreground"
+                )}
+            >
                 {environmentWords(tc, selected).routing}
             </p>
         </div>
@@ -631,7 +658,12 @@ function StrategyStep({
                                         : "border-border/60 hover:bg-muted/40"
                                 }`}
                             >
-                                <span className={cn(settingType.body, "flex flex-wrap items-center gap-2 font-medium")}>
+                                <span
+                                    className={cn(
+                                        settingType.body,
+                                        "flex flex-wrap items-center gap-2 font-medium"
+                                    )}
+                                >
                                     {option.id === "tunnel" ? (
                                         <Cable className="size-4 text-primary" />
                                     ) : (
@@ -678,7 +710,12 @@ function StrategyStep({
                     })}
                 </div>
                 {approach === "ports" && forwardable && (
-                    <div className={cn(settingType.small, "flex flex-col gap-2 rounded-md border border-border/60 bg-surface/40 px-3 py-2 text-muted-foreground")}>
+                    <div
+                        className={cn(
+                            settingType.small,
+                            "flex flex-col gap-2 rounded-md border border-border/60 bg-surface/40 px-3 py-2 text-muted-foreground"
+                        )}
+                    >
                         <p className="font-medium text-foreground">
                             {t("domainsSetup.strategy.routerTitle")}
                         </p>
@@ -727,7 +764,12 @@ function StrategyStep({
                                         : "border-border/60 hover:bg-muted/40"
                                 } ${option.available ? "" : "cursor-not-allowed opacity-50"}`}
                             >
-                                <span className={cn(settingType.body, "flex flex-wrap items-center gap-2 font-medium")}>
+                                <span
+                                    className={cn(
+                                        settingType.body,
+                                        "flex flex-wrap items-center gap-2 font-medium"
+                                    )}
+                                >
                                     {strategyWords(t, option.id).label}
                                     {option.id === choice.recommended ? (
                                         <Badge variant="success">
@@ -772,7 +814,10 @@ function StrategyStep({
                                 )}
                                 {option.note && (
                                     <span
-                                        className={cn(settingType.small, option.available ? "text-primary" : "text-warning")}
+                                        className={cn(
+                                            settingType.small,
+                                            option.available ? "text-primary" : "text-warning"
+                                        )}
                                     >
                                         {strategyNote(t, option)}
                                     </span>
@@ -854,7 +899,12 @@ function DomainStep({
                             : t("domainsSetup.domain.nothingHint")
                     }
                 />
-                <p className={cn(settingType.small, "rounded-md border border-border/60 bg-surface/40 px-3 py-2 text-muted-foreground")}>
+                <p
+                    className={cn(
+                        settingType.small,
+                        "rounded-md border border-border/60 bg-surface/40 px-3 py-2 text-muted-foreground"
+                    )}
+                >
                     {strategyWords(t, strategy).summary}
                 </p>
                 {meta.needsDomain ? (
@@ -865,9 +915,7 @@ function DomainStep({
                         {t("domainsSetup.domain.openIntegrations")}
                     </a>
                 ) : (
-                    <p className={settingType.hint}>
-                        {t("domainsSetup.domain.comeBack")}
-                    </p>
+                    <p className={settingType.hint}>{t("domainsSetup.domain.comeBack")}</p>
                 )}
             </div>
         );
@@ -939,7 +987,9 @@ function DomainStep({
 
             <div className="flex flex-col gap-2">
                 <div className="flex items-center justify-between gap-2">
-                    <span className={cn(settingType.body, "font-medium")}>{t("domainsSetup.domain.zones")}</span>
+                    <span className={cn(settingType.body, "font-medium")}>
+                        {t("domainsSetup.domain.zones")}
+                    </span>
                     <Button
                         size="sm"
                         variant="secondary"
@@ -983,7 +1033,12 @@ function DomainStep({
                         {zone.primary ? (
                             <Badge variant="neutral">{t("domainsSetup.domain.default")}</Badge>
                         ) : (
-                            <Button className="ms-auto" size="sm" variant="ghost" onClick={() => makePrimary(index)}>
+                            <Button
+                                className="ms-auto"
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => makePrimary(index)}
+                            >
                                 {t("domainsSetup.domain.makeDefault")}
                             </Button>
                         )}
@@ -1004,9 +1059,7 @@ function DomainStep({
                         ) : null}
                     </div>
                 ))}
-                <p className={settingType.hint}>
-                    {t("domainsSetup.domain.zonesHint")}
-                </p>
+                <p className={settingType.hint}>{t("domainsSetup.domain.zonesHint")}</p>
             </div>
 
             {/* Only offered while there is a Polaris zone to move onto: with the zone
@@ -1158,7 +1211,12 @@ function DnsStep({
                             : t("domainsSetup.dns.noRecordsHint")
                     }
                 />
-                <p className={cn(settingType.small, "rounded-md border border-success-edge bg-success-soft px-3 py-2 text-muted-foreground")}>
+                <p
+                    className={cn(
+                        settingType.small,
+                        "rounded-md border border-success-edge bg-success-soft px-3 py-2 text-muted-foreground"
+                    )}
+                >
                     {duckdns
                         ? t("domainsSetup.dns.duckdnsBody", { domain: state.zones.baseDomain })
                         : t("domainsSetup.dns.noRecordsBody")}
@@ -1176,9 +1234,7 @@ function DnsStep({
                             />{" "}
                             {t("domainsSetup.dns.check")}
                         </Button>
-                        {message && (
-                            <span className={settingType.hint}>{message}</span>
-                        )}
+                        {message && <span className={settingType.hint}>{message}</span>}
                     </div>
                 )}
                 {duckdns && (
@@ -1309,7 +1365,12 @@ function DnsStep({
             {message && <p className={settingType.hint}>{message}</p>}
 
             {conflicts.length > 0 && (
-                <div className={cn(settingType.small, "flex flex-col gap-2 rounded-md border border-warning-edge bg-warning-soft px-3 py-2")}>
+                <div
+                    className={cn(
+                        settingType.small,
+                        "flex flex-col gap-2 rounded-md border border-warning-edge bg-warning-soft px-3 py-2"
+                    )}
+                >
                     <span className="flex items-start gap-2 text-muted-foreground">
                         <TriangleAlert className="mt-0.5 size-3.5 shrink-0 text-warning" />
                         {t("domainsSetup.dns.conflicts")}
@@ -1407,7 +1468,12 @@ function CloudflareConnect({
     }
 
     return (
-        <div className={cn(settingType.small, "flex flex-col gap-2 rounded-md border border-primary/30 bg-primary/5 px-3 py-2")}>
+        <div
+            className={cn(
+                settingType.small,
+                "flex flex-col gap-2 rounded-md border border-primary/30 bg-primary/5 px-3 py-2"
+            )}
+        >
             <span className="text-muted-foreground">
                 {t.rich("domainsSetup.cloudflare.intro", {
                     zone: zone ? (

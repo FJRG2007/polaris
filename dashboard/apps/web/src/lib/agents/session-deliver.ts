@@ -7,8 +7,10 @@
  * The message goes the way a typed one would, and never further: into the
  * queue while a turn runs or a question is open (`session-prompt-queue`, sent
  * when the turn ends - a webhook never answers a permission prompt), straight
- * in when the agent is at its prompt, and to a session that ended it starts it
- * again on its own conversation, the way a reply to it does. Only a session the
+ * in when the agent is at its prompt, and to a session that ended on its own
+ * (failed, or stopped by Polaris to free a slot) it starts it again on its own conversation, the way a reply to it
+ * does. A session somebody stopped stays stopped: a webhook, a schedule or
+ * another session never brings it back - only its person does. Only a session the
  * person started is reached: a webhook or a schedule is theirs, and so is the
  * session it may talk to.
  *
@@ -34,12 +36,15 @@ export type DeliveryRefusal =
     | "gone"
     /** Its work is held in a kept container and cannot start again yet. */
     | "kept"
+    /** Somebody stopped it, and only its person starts it again. */
+    | "stopped"
     /** Its queue is full. */
     | "queueFull"
     /** The machine would not take it. */
     | "failed";
 
-export type DeliveryResult = { outcome: DeliveryOutcome } | { refusal: DeliveryRefusal; message?: string };
+export type DeliveryResult =
+    { outcome: DeliveryOutcome } | { refusal: DeliveryRefusal; message?: string };
 
 /** The ports a delivery reaches, so the routing is asserted without a machine. */
 export interface DeliveryPorts {
@@ -77,19 +82,27 @@ export async function deliverIntoSession(
     sessionId: string,
     ownerId: string,
     text: string,
-    ports: DeliveryPorts = PORTS
+    ports: DeliveryPorts = PORTS,
+    /** The person themselves is sending it, which may start a stopped session
+     *  again; anything automatic may not. */
+    byPerson = false
 ): Promise<DeliveryResult> {
     try {
         const session = await ports.session(sessionId, ownerId);
         if (!session) return { refusal: "gone" };
         if (core.isSessionOver(session.state)) {
             if (session.work?.state === "kept") return { refusal: "kept" };
+            if (session.state === "stopped" && !session.retired && !byPerson)
+                return { refusal: "stopped" };
             const admission = await ports.reopen(sessionId, ownerId, text);
             if (admission) {
                 if (admission.startError)
                     return {
                         refusal: "failed",
-                        message: sessions.readableFailure(admission.startError, `reopening ${sessionId} for a delivery`)
+                        message: sessions.readableFailure(
+                            admission.startError,
+                            `reopening ${sessionId} for a delivery`
+                        )
                     };
                 if (admission.queuedAt !== null) return { outcome: "queued" };
                 // The terminal is a clone and an install away; the delivery
@@ -105,7 +118,10 @@ export async function deliverIntoSession(
         // Awaited here, so a failure below is caught here.
         return await live(session, ownerId, text, ports);
     } catch (error) {
-        return { refusal: "failed", message: sessions.readableFailure(error, `delivering into ${sessionId}`) };
+        return {
+            refusal: "failed",
+            message: sessions.readableFailure(error, `delivering into ${sessionId}`)
+        };
     }
 }
 

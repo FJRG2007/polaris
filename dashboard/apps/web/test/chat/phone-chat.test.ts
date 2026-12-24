@@ -76,6 +76,17 @@ describe("previewText", () => {
         expect(previewText({ deleted: false, kind: "text", body: " a\n\n b  c " }, t)).toBe("a b c");
         expect(previewText({ deleted: false, kind: "text", body: "  " }, t)).toBe("[listView.attachment]");
     });
+
+    it("says nothing for a sealed line not opened yet, and never leaves an opened or failed one blank", () => {
+        const sealed = { deleted: false, kind: "text", body: "", sealedId: "m1" };
+        expect(previewText(sealed, t)).toBe("");
+        // Opened here, and only files: what an unsealed one with no words says.
+        expect(previewText({ ...sealed, sealedOpen: "opened" }, t)).toBe("[listView.attachment]");
+        expect(previewText({ ...sealed, body: "hola", sealedOpen: "opened" }, t)).toBe("hola");
+        // Tried and not opened, in the list or in a peek.
+        expect(previewText({ ...sealed, sealedOpen: "failed" }, t)).toBe("[listView.notOpened]");
+        expect(previewText({ deleted: false, kind: "text", body: "", sealed: true, sealedUnopened: true }, t)).toBe("[listView.notOpened]");
+    });
 });
 
 describe("peekLines", () => {

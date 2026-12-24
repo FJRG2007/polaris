@@ -135,6 +135,11 @@
                 "label": "Free stand-in for everyone",
                 "hint": "When every model refuses a turn, a free model answers it, also for people with keys of their own.",
                 "off": "Turn on free models with no account first."
+            },
+            "maxMode": {
+                "label": "Most Polar may do without asking",
+                "hint": "Nobody can pick a permission mode above this one.",
+                "modes": { "ask": "Ask", "auto": "Auto", "bypass": "Bypass" }
             }
         }
     },
@@ -3274,7 +3279,6 @@
             "translate": "Translate",
             "polar": "Polar",
             "terminal": "Terminal",
-            "alerts": "Alerts",
             "hospitality": "Hospitality",
             "remoteDesktops": "Remote desktops"
         },
@@ -3651,12 +3655,25 @@
                 "keep": "Keep it",
                 "confirm": "Lower it"
             }
+        },
+        "profile": {
+            "title": "Security profile",
+            "hint": "One level for every account on this instance. People can raise their own, never go below it.",
+            "needOwnKey": "Add a passkey or security key to your own account first, so you can still sign in.",
+            "addKey": "Add a passkey",
+            "applies": "Each person meets the new rules at their next sign-in. Nobody is signed out.",
+            "keepsSecondFactor": "The security profile still asks for it at every new sign-in.",
+            "alwaysAskHint": "No device is remembered: everyone gets the second step at every sign-in. Devices already remembered ask again at their next sign-in."
         }
     },
     "uploads": {
         "title": "Uploads",
-        "description": "Where people’s own drives, organizations’ shelves, files, photos, things sent in chat and camera footage are stored, and how big one may be.",
+        "description": "Where files, photos, things sent in chat and camera footage are stored, and how big one may be.",
         "saved": "Saved.",
+        "driveMoved": {
+            "title": "People’s own drives and organizations’ shelves",
+            "body": "Where these are kept is now set in <link>Drive’s settings</link>."
+        },
         "whereThem": "Where to keep them",
         "automatic": {
             "files": "Worked out from what this instance has connected. Connect a NAS and new files follow it.",
@@ -3749,6 +3766,7 @@
             "followed": "Moved from {from} to {to}, and Polaris follows it. Reserve {to} for {mac} in your router so it stays there.",
             "followedNoMac": "Moved from {from} to {to}, and Polaris follows it. Reserve {to} for it in your router so it stays there.",
             "gone": "Not at {address} and not anywhere else on the network: it is off or disconnected.",
+            "unverified": "{device} answers at {address}, but Polaris could not check that it is this device, so its password is not sent there. If it is yours, confirm it below.",
             "impostor": "A different device answers at {address} ({device}), so its password is not sent there, and it was not found anywhere else on the network.",
             "thisIsMine": "This is my {device}",
             "signInOk": "No sign-in problems.",
@@ -3845,9 +3863,33 @@
             "limited": "limited",
             "expires": "Expires {expires}",
             "expiresEmailed": "Expires {expires} - emailed {sent}",
-            "revokeLabel": "Revoke the invite for {email}",
             "revoke": "Revoke",
-            "noMail": "No email channel is nominated, so Polaris cannot send invites itself."
+            "noMail": "No email channel is nominated, so Polaris cannot send invites itself.",
+            "revokeTitle": "Revoke the invite for {email}?",
+            "search": "Search invites by email or role",
+            "noMatch": "No invite matches.",
+            "fromOrg": "organization",
+            "expired": "Expired",
+            "emailed": "Emailed",
+            "pending": "Waiting",
+            "actionsFor": "Actions for the invite for {email}",
+            "changeRole": "Change role",
+            "changeRoleIntro": "{email} joins with this role. The link or code already sent keeps working.",
+            "extend": "Give it another week",
+            "extended": "The invite for {email} now lasts another week.",
+            "resend": "Send again",
+            "resent": "The invite was sent to {email} again, under a new link.",
+            "roleChanged": "{email} now joins as {role}.",
+            "changeFailed": "That change did not save. Try again.",
+            "cancel": "Cancel",
+            "save": "Save",
+            "columns": {
+                "email": "Email",
+                "role": "Role",
+                "status": "Status",
+                "expires": "Expires",
+                "actions": "Actions"
+            }
         },
         "ban": {
             "lengths": {
@@ -3870,7 +3912,7 @@
         },
         "recovery": {
             "title": "Locked out",
-            "hint": "Approving lets them set a new password themselves and signs out everything already on the account. Their encrypted chats open only with their own recovery kit or a device that still has them. Make sure you know who is asking.",
+            "hint": "Approving lets them set a new password themselves and signs out everything already on the account. Their encrypted chats and Drive files open only with their own recovery kit or a device that still has them. Make sure you know who is asking.",
             "verified": "answered their questions",
             "unverified": "nothing verified",
             "asked": "Asked {asked} - expires {expires}",
@@ -3921,6 +3963,20 @@
             "checkDays": "Check the number of days.",
             "checkSettings": "Check the settings and try again",
             "alreadyDecided": "That request has already been decided."
+        },
+        "tabs": {
+            "label": "People and invites",
+            "people": "People ({count})",
+            "invites": "Invites ({count})"
+        },
+        "counts": {
+            "total": "Accounts",
+            "activeToday": "Active today",
+            "newThisMonth": "New in 30 days",
+            "admins": "Administrators",
+            "limited": "Limited",
+            "banned": "Suspended",
+            "invites": "Pending invites"
         }
     },
     "usersDetail": {
@@ -4043,14 +4099,16 @@
                     "project": "Project",
                     "domain": "Domain",
                     "space": "Space",
-                    "drive": "Drive folder"
+                    "drive": "Drive folder",
+                    "automation": "Automation"
                 },
                 "every": {
                     "install": "Every installed app",
                     "project": "Every project",
                     "domain": "Every domain",
                     "space": "Every space",
-                    "drive": "Every drive folder"
+                    "drive": "Every drive folder",
+                    "automation": "Every automation"
                 }
             }
         },
@@ -4125,7 +4183,6 @@
                 "hint": "Tell them this password. They must change it when they next sign in, and every device is signed out.",
                 "label": "Temporary password",
                 "placeholder": "At least 10 characters",
-                "generate": "Generate password",
                 "copy": "Copy password",
                 "set": "Set password",
                 "done": "{name} must change it at next sign-in."
@@ -4341,6 +4398,7 @@
             "serving": "The new build is serving - reloading...",
             "complete": "Update complete - reloading...",
             "doneInCall": "Update installed. You are in a call, so this page does not reload by itself: press Reload on the update notice when it suits you, and you stay in the call.",
+            "doneHeld": "Update installed. Something on this page is not finished or not saved. The page reloads by itself when it is.",
             "failed": "Update failed (exit code {code}). See the log below.",
             "failedUnknown": "Update failed (exit code unknown). See the log below."
         },
@@ -4486,6 +4544,7 @@
             "manageLink": "Open Drive"
         },
         "form": {
+            "taken": "Already on your list as {name}.",
             "title": "Add a NAS share",
             "description": "Polaris mounts it on the server that runs each service. The password is stored encrypted.",
             "protocol": "Protocol",
@@ -4758,6 +4817,12 @@
             "label": "Remove unused devices after",
             "hint": "A device past this limit leaves every sealed conversation at the next message and rejoins on its own when opened again, with its history. Shorter is safer for lost devices.",
             "days": "{count, plural, one {# day} other {# days}}"
+        }
+    },
+    "driveApp": {
+        "page": {
+            "title": "Drive",
+            "description": "Where people’s own drives and organizations’ shelves are kept, and how much each person may store."
         }
     },
     "mailApp": {

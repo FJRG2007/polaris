@@ -70,6 +70,30 @@
         "noRuntime": {
             "embedding": "Embedding models do not run in chat.",
             "media": "Speech, voice and image models need a runtime Polaris does not install yet."
+        },
+        "local": {
+            "on": "Estimated on {place}",
+            "speed": "~{count} tokens/s",
+            "params": "Parameters",
+            "price": "Price",
+            "free": "Free",
+            "freeHint": "Runs on your own hardware: no per-token price.",
+            "files": "{count} files ({range}), {sizes}",
+            "weights": "Full weights only ({size}). Download a GGUF build to run it.",
+            "fit": "On {place}: {quant} takes {memory} of memory and {disk} of disk.",
+            "fitBuild": "On {place}: a {quant} build would take about {memory} of memory and {disk} of disk.",
+            "picker": "Estimates for",
+            "why": {
+                "nowhere": "There is nowhere to run it yet. Connect Polaris Desktop or turn on a model server.",
+                "unmeasured": "This machine has not reported its memory yet.",
+                "unread": "Hugging Face could not be read just now. Reopen the page to try again.",
+                "unsized": "Its publisher does not say its size, so there is no estimate."
+            },
+            "missing": {
+                "gated": "The repository is gated: its publisher shares this only after you accept its terms.",
+                "unpublished": "Its publisher does not say."
+            },
+            "engine": "Fastest there on {engine}."
         }
     },
     "empty": "No models match these filters.",
@@ -156,7 +180,7 @@
         "noFiles": "This repository has no GGUF files to download.",
         "findBuilds": "Find downloadable builds",
         "nowhere": "There is nowhere to download it to yet. Connect Polaris Desktop on your computer, or turn on a model server.",
-        "setUp": "Open Local models",
+        "setUp": "Open Installed models",
         "target": "Download to",
         "context": "Context",
         "contextOption": "{tokens} tokens",
@@ -170,7 +194,7 @@
             "update-desktop": "needs an update"
         },
         "reasonHint": {
-            "engine-off": "Its model server is off. Turn it on in Local models.",
+            "engine-off": "Its model server is off. Turn it on in Installed models.",
             "offline": "This computer is offline. Open Polaris Desktop on it.",
             "update-desktop": "Update Polaris Desktop on this computer to download models from here."
         },
@@ -243,5 +267,53 @@
             "unreachable": "That server could not be reached.",
             "unavailable": "Hugging Face could not be reached. Try again."
         }
+    },
+    "table": {
+        "caption": "Models",
+        "unknown": "Not published",
+        "sortBy": "Sort by {column}",
+        "open": "Open {name}",
+        "added": "Added",
+        "loadingMore": "Loading more models",
+        "columns": {
+            "model": "Model",
+            "maker": "Maker",
+            "providers": "Providers",
+            "context": "Context",
+            "maxOutput": "Max output",
+            "maxInput": "Max input",
+            "priceIn": "Input $/M",
+            "priceCachedIn": "Cached $/M",
+            "priceOut": "Output $/M",
+            "speed": "Speed",
+            "modalities": "Inputs -> outputs",
+            "license": "License",
+            "score": "Score",
+            "added": "Added",
+            "actions": "Actions"
+        },
+        "tokensPerSec": "{count}/s",
+        "download": "Download {name}",
+        "downloaded": "{name} is downloaded. Download another build"
+    },
+    "drawer": {
+        "providers": "Providers",
+        "providersHint": "Prices and limits each provider publishes. Success and latency are what Polar measured over the last 7 days.",
+        "providersEmpty": "No provider lists this model.",
+        "providersFailed": "Could not load the providers.",
+        "measured": "{rate} success over {calls} calls",
+        "latency": "{seconds} s average",
+        "unmeasured": "Not called from here yet",
+        "context": "Context",
+        "maxOutput": "Max output",
+        "priceIn": "Input",
+        "priceCachedIn": "Cached",
+        "priceOut": "Output"
+    },
+    "picks": {
+        "title": "Picked for {place}",
+        "hint": "Hand-picked models in the size that suits this machine. Install one to run it there; Installed models keeps what it has.",
+        "empty": "Every hand-picked model is already installed here.",
+        "unread": "Could not read {place}. It may be offline."
     }
 }

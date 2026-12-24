@@ -11,7 +11,7 @@
 import { prisma } from "@polaris/db";
 import { lines, type TransferDestination, type TransferImpact } from "../kinds";
 import type { TransferAdapter, TransferSubject, Tx } from "../adapter";
-import { countOrgShares, destinationOrgId, dropOrgShares, holdsGlobally, holdsInOrg } from "../helpers";
+import { countOrgShares, destinationOrgId, dropOrgShares, holdsGlobally, holdsInOrg, restampShares } from "../helpers";
 
 const MANAGE = "remote-desktops.manage";
 const SHARE_SUBJECT = "remote-desktops.computer";
@@ -91,7 +91,10 @@ export async function moveComputer(db: Tx, subject: TransferSubject, destination
     if (droppedRoutes.length > 0) await db.remoteComputerRoute.deleteMany({ where: { computerId: subject.id, userId: { in: droppedRoutes } } });
     // The cloud account behind a power link belongs to whoever connected it.
     await db.remoteComputerPower.deleteMany({ where: { computerId: subject.id } });
-    if (subject.orgId !== orgId) await dropOrgShares(db, SHARE_SUBJECT, subject.id);
+    if (subject.orgId !== orgId) {
+        await dropOrgShares(db, SHARE_SUBJECT, subject.id);
+        await restampShares(db, SHARE_SUBJECT, subject.id, orgId);
+    }
     await db.remoteDesktopSession.updateMany({ where: { computerId: subject.id }, data: { orgId } });
     const keepPath = computer?.path ? pathBelongsAt(computer.path, destination) : true;
     await db.remoteComputer.update({

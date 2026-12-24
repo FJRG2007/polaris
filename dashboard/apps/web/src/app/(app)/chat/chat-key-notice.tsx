@@ -25,6 +25,8 @@ import { KeyRound, Loader2 } from "lucide-react";
 import * as kit from "@/lib/chat/e2ee/recovery-kit-client";
 import { KeyRequestLine, useKeyRequest } from "@/components/device-key-handover";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import { useAppUrl } from "@/components/app-url";
+import { sealedCryptoAvailable, secureAddressOf } from "@/lib/chat/e2ee/secure-origin";
 import type { UnlockResult } from "@/lib/chat/e2ee/account-key-client";
 import { useEffect, useId, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 import { onSealedKeyHere, onSealedWaiting, sealedKeyMissingHere, sealedWaitingIn } from "@/lib/chat/e2ee/sealed-chat";
@@ -60,6 +62,8 @@ export function ChatKeyNotice({ channelId, sealed }: { channelId: string; sealed
         setHidden(new Set(dismissed));
     };
 
+    // A plain http page cannot open or send anything sealed: said before anything about keys, which would not help.
+    if (sealed && !sealedCryptoAvailable()) return <InsecureNotice t={t} />;
     if (!sealed || !status || status.kind === "none") return null;
 
     if (status.kind === "missing") {
@@ -142,6 +146,30 @@ export function ChatKeyNotice({ channelId, sealed }: { channelId: string; sealed
                         {t("recoveryKitNotice.action")}
                     </Link>
                 </Button>
+            }
+        />
+    );
+}
+
+/**
+ * This page was opened at the server's plain http address, where the browser
+ * gives out no cryptography (`secure-origin.ts`): nothing sealed opens or goes
+ * out until it is opened at the secure one. Names it, and links to the same
+ * screen there, when the server's address is a known https one.
+ */
+function InsecureNotice({ t }: { t: Translate }) {
+    const configured = useAppUrl();
+    const secure = secureAddressOf(configured, typeof window === "undefined" ? null : window.location);
+    const host = secure ? new URL(secure).host : null;
+    return (
+        <NoticeBar
+            text={host ? t("sealedHere.insecureNamed", { address: host }) : t("sealedHere.insecure")}
+            action={
+                secure ? (
+                    <Button size="sm" variant="outline" asChild>
+                        <a href={secure}>{t("sealedHere.openSecure")}</a>
+                    </Button>
+                ) : null
             }
         />
     );

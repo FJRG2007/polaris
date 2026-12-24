@@ -631,7 +631,12 @@ function ProviderCard({
 
                 {error ? <p className={settingType.error}>{error}</p> : null}
                 {notice ? (
-                    <p className={cn(settingType.body, notice.bad ? "text-danger" : "text-success")}>
+                    <p
+                        className={cn(
+                            settingType.body,
+                            notice.bad ? "text-danger" : "text-success"
+                        )}
+                    >
                         {notice.text}
                     </p>
                 ) : null}
@@ -735,7 +740,7 @@ function DisconnectDialog({
                         {disconnectSays(account, providerName, t)}
                     </DialogDescription>
                 </DialogHeader>
-                <div className="flex justify-end gap-2">
+                <div className="flex flex-wrap justify-end gap-2">
                     <Button variant="ghost" onClick={onCancel}>
                         {tc("actions.cancel")}
                     </Button>
@@ -819,16 +824,16 @@ function AwsDialog({ onClose, onDone }: { onClose: () => void; onDone: () => voi
                         />
                     </label>
                     <label className="flex flex-col gap-1.5">
-                        <span className={cn(settingType.body, "font-medium")}>{t("connections.aws.region")}</span>
+                        <span className={cn(settingType.body, "font-medium")}>
+                            {t("connections.aws.region")}
+                        </span>
                         <Input
                             autoComplete="off"
                             value={region}
                             placeholder="eu-west-1"
                             onChange={(event) => setRegion(event.target.value)}
                         />
-                        <span className={settingType.hint}>
-                            {t("connections.aws.regionHint")}
-                        </span>
+                        <span className={settingType.hint}>{t("connections.aws.regionHint")}</span>
                     </label>
                     {error ? <p className={settingType.error}>{error}</p> : null}
                 </div>
@@ -951,7 +956,10 @@ function TypedNameDialog({
                     />
                     <p
                         id={`${kind}-name-hint`}
-                        className={cn(settingType.small, problem ? "text-danger" : "text-muted-foreground")}
+                        className={cn(
+                            settingType.small,
+                            problem ? "text-danger" : "text-muted-foreground"
+                        )}
                     >
                         {problem ?? t(`connections.${kind}.hint`)}
                     </p>
@@ -1024,7 +1032,10 @@ function TokenDialog({
                     </DialogDescription>
                 </DialogHeader>
                 <div className="flex flex-col gap-2">
-                    <label className={cn(settingType.body, "font-medium")} htmlFor="connection-token">
+                    <label
+                        className={cn(settingType.body, "font-medium")}
+                        htmlFor="connection-token"
+                    >
                         {label}
                     </label>
                     <Input
@@ -1041,7 +1052,10 @@ function TokenDialog({
                             href={tokenUrl}
                             target="_blank"
                             rel="noreferrer noopener"
-                            className={cn(settingType.small, "inline-flex items-center gap-1 text-muted-foreground hover:text-foreground")}
+                            className={cn(
+                                settingType.small,
+                                "inline-flex items-center gap-1 text-muted-foreground hover:text-foreground"
+                            )}
                         >
                             {t("connections.token.createOne")}
                             <ExternalLink className="size-3" />

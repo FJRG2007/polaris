@@ -29,6 +29,7 @@ import { isAppInstalled } from "@/lib/apps/install-presence";
 import { callActivityGames, playedRecentlyFor } from "@/lib/app-extensions/registry";
 import { artRefFor, artRoute } from "./game-art-sources";
 import { nameRefOf } from "./game-art-lookup";
+import { playedSecondsOf, totalSecondsByGame } from "./played";
 
 /** How far back "recent" reaches. */
 export const RECENT_WINDOW_MS = 90 * 24 * 60 * 60_000;
@@ -52,6 +53,8 @@ export interface RecentActivityView {
     readonly gameId: string | null;
     /** When it ended. */
     readonly endedAt: string;
+    /** Total time played on their computer, in seconds; null when not known or under a minute. */
+    readonly playedSeconds?: number | null;
     /** Every server it was played on, newest first, for the "see all" list. */
     readonly servers?: readonly RecentServerView[];
 }
@@ -140,16 +143,19 @@ function visitEntries(
             .sort((a, b) => b.endedAt.localeCompare(a.endedAt))[0];
         if (own) servers.push({ name: "", endedAt: own.endedAt });
         servers.sort((a, b) => b.endedAt.localeCompare(a.endedAt));
-        return [{
-            source: "minecraft" as const,
-            key: `server:${newest.installedAppId}`,
-            name: newest.game,
-            details: newest.server,
-            imageUrl: newest.imageUrl ?? null,
-            gameId: newest.gameId ?? null,
-            endedAt: servers[0]?.endedAt ?? newest.endedAt.toISOString(),
-            servers
-        }];
+        return [
+            {
+                source: "minecraft" as const,
+                key: `server:${newest.installedAppId}`,
+                name: newest.game,
+                details: newest.server,
+                imageUrl: newest.imageUrl ?? null,
+                gameId: newest.gameId ?? null,
+                playedSeconds: own?.playedSeconds ?? null,
+                endedAt: servers[0]?.endedAt ?? newest.endedAt.toISOString(),
+                servers
+            }
+        ];
     });
 }
 
@@ -216,9 +222,11 @@ async function playedOnComputerRecently(
         where: {
             userId: personId,
             lastReportAt: { gte: since },
-            ...(hidden.length > 0 ? { key: { notIn: [...hidden] } } : {})
+            // Every program of a hidden game, for a hide saved before its
+            // programs were folded into one key.
+            ...(hidden.length > 0 ? { key: { notIn: hidden.flatMap(core.gameProgramsOf) } } : {})
         },
-        select: { key: true, name: true, lastReportAt: true },
+        select: { key: true, name: true, seconds: true, lastReportAt: true },
         orderBy: { lastReportAt: "desc" },
         // Room for the Minecraft a server visit stands in for, which may have
         // been reported under more than one program, and for the rows an older
@@ -227,19 +235,21 @@ async function playedOnComputerRecently(
     });
     // "bin", "java": a folder or runtime an older desktop app reported as a
     // game. The row is kept (it holds playtime) and left out here instead.
-    // "Fortnite" and "FortniteGame": rows that differ only by an alias are one
-    // game, the newest row (they arrive newest first) naming it. Read-time only;
-    // nothing stored is rewritten.
+    // "Fortnite" and "FortniteGame": rows of one game (`identifyGame`) are one
+    // entry, named by the game's listed name or the newest row (they arrive
+    // newest first). New reports are stored under one key and the start-up
+    // merge (`mergeDuplicateGames`) folds the old rows; this holds meanwhile.
     const seenGames = new Set<string>();
-    const rows = stored
-        .filter((row) => !core.isGenericGameName(row.name))
-        .map((row) => ({ ...row, name: core.canonicalGameName(row.name) }))
-        .filter((row) => {
-            const game = row.name.trim().toLowerCase();
-            if (seenGames.has(game)) return false;
-            seenGames.add(game);
-            return true;
-        });
+    const named = stored
+        .filter((row) => !core.isGenericGameName(row.name) && !core.isAmbientGame(row))
+        .map((row) => ({ ...row, name: core.identifyGame(row).name }));
+    const playtime = totalSecondsByGame(named);
+    const rows = named.filter((row) => {
+        const game = row.name.trim().toLowerCase();
+        if (seenGames.has(game)) return false;
+        seenGames.add(game);
+        return true;
+    });
     if (rows.length === 0) return [];
     const learned = await prisma.gameArtKey
         .findMany({
@@ -257,7 +267,10 @@ async function playedOnComputerRecently(
             details: "",
             imageUrl: art ? artRoute(art) : null,
             gameId: null,
-            endedAt: row.lastReportAt.toISOString()
+            endedAt: row.lastReportAt.toISOString(),
+            playedSeconds: playedSecondsOf(
+                playtime.get(row.name.trim().toLowerCase()) ?? row.seconds
+            )
         };
     });
 }

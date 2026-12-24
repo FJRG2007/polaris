@@ -24,6 +24,7 @@ const ref = z.string().max(240);
 
 const actionSchema = z.discriminatedUnion("kind", [
     z.object({ kind: z.literal("turn-on") }).strict(),
+    z.object({ kind: z.literal("restart") }).strict(),
     z.object({ kind: z.literal("download"), repo: z.string().max(192), quant: z.string().max(40) }).strict(),
     z.object({ kind: z.enum(["pause", "resume", "cancel", "clear"]), ref }).strict(),
     z.object({ kind: z.enum(["load", "unload", "remove"]), tag }).strict(),
@@ -48,6 +49,11 @@ export async function POST(request: Request): Promise<Response> {
         switch (action.kind) {
             case "turn-on": {
                 const refusal = await serverModelAction(actor, server, { kind: "runtime" });
+                return refusal ? refuse(refusal, 409) : NextResponse.json({});
+            }
+            case "restart": {
+                const { restartEngine } = await import("@/lib/polar/server-models/service");
+                const refusal = await restartEngine(server);
                 return refusal ? refuse(refusal, 409) : NextResponse.json({});
             }
             case "download": {

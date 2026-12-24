@@ -10,6 +10,9 @@ references
 clients
 target
 dashboard
+# ...except the script that compiles the Docker CLI and its plugins, which the
+# hostd image shares with the updater's.
+!dashboard/docker/go-tools/build.sh
 **/node_modules
 **/target
 **/*.log

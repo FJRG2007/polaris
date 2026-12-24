@@ -18,8 +18,12 @@ export interface DirectTarget {
     readonly port: number;
 }
 
-export type DirectProbe = { readonly reachable: true; readonly ms: number } | { readonly reachable: false; readonly reason: string };
-export type DirectOpen = { readonly ok: true; readonly url: string; readonly token: string } | { readonly ok: false; readonly error: string };
+export type DirectProbe =
+    | { readonly reachable: true; readonly ms: number }
+    | { readonly reachable: false; readonly reason: string };
+export type DirectOpen =
+    | { readonly ok: true; readonly url: string; readonly token: string }
+    | { readonly ok: false; readonly error: string };
 
 /** What the desktop app exposes; matches `remoteDesktop` in the web app's desktop bridge. */
 export interface DirectBridge {
@@ -31,7 +35,10 @@ export function routeKey(computerId: string): string {
     return `polaris.remoteDesktops.route.${computerId}`;
 }
 
-export function readRoute(computerId: string, storage: Pick<Storage, "getItem"> | null = safeStorage()): Route {
+export function readRoute(
+    computerId: string,
+    storage: Pick<Storage, "getItem"> | null = safeStorage()
+): Route {
     try {
         return storage?.getItem(routeKey(computerId)) === "local" ? "local" : "server";
     } catch {
@@ -39,7 +46,11 @@ export function readRoute(computerId: string, storage: Pick<Storage, "getItem"> 
     }
 }
 
-export function saveRoute(computerId: string, route: Route, storage: Pick<Storage, "setItem" | "removeItem"> | null = safeStorage()): void {
+export function saveRoute(
+    computerId: string,
+    route: Route,
+    storage: Pick<Storage, "setItem" | "removeItem"> | null = safeStorage()
+): void {
     try {
         if (route === "local") storage?.setItem(routeKey(computerId), "local");
         else storage?.removeItem(routeKey(computerId));
@@ -57,9 +68,13 @@ function safeStorage(): Storage | null {
 }
 
 /** The desktop app's remote desktop bridge, or null in a plain browser or an app too old to have it. */
-export function directBridge(scope: { polarisDesktop?: { remoteDesktop?: unknown } } | undefined = globalThis as never): DirectBridge | null {
+export function directBridge(
+    scope: { polarisDesktop?: { remoteDesktop?: unknown } } | undefined = globalThis as never
+): DirectBridge | null {
     const bridge = scope?.polarisDesktop?.remoteDesktop as Partial<DirectBridge> | undefined;
-    return bridge && typeof bridge.probe === "function" && typeof bridge.open === "function" ? (bridge as DirectBridge) : null;
+    return bridge && typeof bridge.probe === "function" && typeof bridge.open === "function"
+        ? (bridge as DirectBridge)
+        : null;
 }
 
 /** The computer to dial from `host:port` (an IPv6 address may be bracketed), or null when it names none. */
@@ -74,12 +89,25 @@ export function directTarget(protocol: string, destination: string): DirectTarge
 }
 
 /** A server route that ended as out of reach is worth one try from here, when the app is there. */
-export function shouldTryDirect(input: { failure: string | null; hasBridge: boolean; local: boolean }): boolean {
-    return (input.failure === "unreachable" || input.failure === "closed" || input.failure === "notFound") && input.hasBridge && !input.local;
+export function shouldTryDirect(input: {
+    failure: string | null;
+    hasBridge: boolean;
+    local: boolean;
+}): boolean {
+    return (
+        (input.failure === "unreachable" ||
+            input.failure === "closed" ||
+            input.failure === "notFound") &&
+        input.hasBridge &&
+        !input.local
+    );
 }
 
 /** Whether this computer reaches the target, asked of the app; false on any failure. */
-export async function reachableDirect(bridge: DirectBridge, target: DirectTarget): Promise<boolean> {
+export async function reachableDirect(
+    bridge: DirectBridge,
+    target: DirectTarget
+): Promise<boolean> {
     try {
         return (await bridge.probe(target)).reachable === true;
     } catch {
@@ -88,10 +116,15 @@ export async function reachableDirect(bridge: DirectBridge, target: DirectTarget
 }
 
 /** The loopback address and ticket for the target, or null when the app could not open it. */
-export async function openDirect(bridge: DirectBridge, target: DirectTarget): Promise<{ url: string; token: string } | null> {
+export async function openDirect(
+    bridge: DirectBridge,
+    target: DirectTarget
+): Promise<{ url: string; token: string } | null> {
     try {
         const answer = await bridge.open(target);
-        return answer.ok && /^ws:\/\/127\.0\.0\.1:\d+\/(rdp|vnc)$/.test(answer.url) && answer.token ? { url: answer.url, token: answer.token } : null;
+        return answer.ok && /^ws:\/\/127\.0\.0\.1:\d+\/(rdp|vnc)$/.test(answer.url) && answer.token
+            ? { url: answer.url, token: answer.token }
+            : null;
     } catch {
         return null;
     }

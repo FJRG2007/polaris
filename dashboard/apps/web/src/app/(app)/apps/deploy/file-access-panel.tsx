@@ -172,6 +172,7 @@ export function FileAccessPanel({ applicationId }: { applicationId: string }) {
                         <span>{t("fileAccess.password")}</span>
                         <Input
                             type="password"
+                            generate="readable"
                             value={form.password}
                             autoComplete="new-password"
                             onChange={(event) => setForm({ ...form, password: event.target.value })}
@@ -204,7 +205,7 @@ export function FileAccessPanel({ applicationId }: { applicationId: string }) {
                             {t("fileAccess.firstStarts")}
                         </p>
                     ) : null}
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         <Button
                             type="button"
                             variant="ghost"

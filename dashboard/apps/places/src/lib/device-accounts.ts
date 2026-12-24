@@ -21,7 +21,9 @@ import { HomeError } from "./home-error";
 import { ATTENTION_STATUSES, tellConnectionFailed } from "./account-alerts";
 import * as registry from "./device-connections";
 import * as handover from "./device-handover";
-import { withAddresses } from "./driver-addresses";
+import { accountName } from "./account-names";
+import { announceMoves, withAddresses } from "./driver-addresses";
+import { legNetworkLookup } from "./integrations/lan-unit";
 import { decryptSecret, encryptSecret } from "@polaris/storage";
 import { NUKI_WEB, nukiWebDriver } from "./drivers/nuki-web";
 import { NUKI_LOCAL, nukiLocalDriver } from "./drivers/nuki-local";
@@ -29,13 +31,16 @@ import { TUYA_APP, tuyaAppDriver } from "./drivers/tuya-app";
 import { TUYA_CLOUD, tuyaCloudDriver } from "./drivers/tuya-cloud";
 import { MQTT_DISCOVERY, mqttDiscoveryDriver } from "./drivers/mqtt-discovery";
 import { SWITCHBOT_CLOUD, switchBotCloudDriver } from "./drivers/switchbot-cloud";
+import { LG_THINQ, lgThinqDriver } from "./drivers/lg-thinq";
 import { PETKIT_CLOUD, petkitCloudDriver } from "./drivers/petkit-cloud";
 import { HOME_ASSISTANT, homeAssistantDriver } from "./drivers/home-assistant";
 import { DIRIGERA_HUB, dirigeraHubDriver } from "./drivers/dirigera-hub";
 import { HUE_BRIDGE, hueBridgeDriver } from "./drivers/hue-bridge";
+import { MATTER, matterDriver } from "./drivers/matter";
 import { PHILIPS_DYNALITE, philipsDynaliteDriver } from "./drivers/philips-dynalite";
 import { SHELLY_LOCAL, shellyLocalDriver } from "./drivers/shelly-local";
 import { GREE_LOCAL, greeLocalDriver } from "./drivers/gree-local";
+import { ANDROID_TV, ROKU_TV, androidTvDriver, rokuDriver } from "./drivers/tv";
 import { MIDEA_LAN, mideaLanDriver } from "./drivers/midea-lan";
 import { PHILIPS_COAP, philipsCoapDriver } from "./drivers/philips-coap";
 import { PHILIPS_CLOUD, philipsCloudDriver } from "./drivers/philips-cloud";
@@ -67,14 +72,18 @@ const BUILT: Readonly<Record<string, DeviceDriver>> = {
     [PETKIT_CLOUD]: petkitCloudDriver,
     [SHELLY_LOCAL]: shellyLocalDriver,
     [HUE_BRIDGE]: hueBridgeDriver,
+    [MATTER]: matterDriver,
     [DIRIGERA_HUB]: dirigeraHubDriver,
     [HOME_ASSISTANT]: homeAssistantDriver,
     [SWITCHBOT_CLOUD]: switchBotCloudDriver,
+    [LG_THINQ]: lgThinqDriver,
     [GREE_LOCAL]: greeLocalDriver,
     [MIDEA_LAN]: mideaLanDriver,
     [PHILIPS_COAP]: philipsCoapDriver,
     [PHILIPS_CLOUD]: philipsCloudDriver,
-    [PHILIPS_DYNALITE]: philipsDynaliteDriver
+    [PHILIPS_DYNALITE]: philipsDynaliteDriver,
+    [ANDROID_TV]: androidTvDriver,
+    [ROKU_TV]: rokuDriver
 };
 
 /** The drivers as everything here uses them: an address field may hold a MAC,
@@ -240,6 +249,7 @@ export async function installsWithAccounts(): Promise<string[]> {
 
 export async function listAccounts(installedAppId: string): Promise<DeviceAccountView[]> {
     await adoptLegacyAccount(installedAppId);
+    await settleTwins(installedAppId);
     const rows = await prisma.placeDeviceAccount.findMany({
         where: { installedAppId },
         orderBy: [{ createdAt: "asc" }],
@@ -248,13 +258,14 @@ export async function listAccounts(installedAppId: string): Promise<DeviceAccoun
     const views = rows.map(toView);
     const moves = views.length > 1 ? await handover.recentHandovers(installedAppId) : [];
     if (moves.length === 0) return views;
-    const named = new Map(views.map((view) => [view.id, view.connectionLabel]));
+    const named = new Map(views.map((view) => [view.id, accountName(view, views)]));
     return views.map((view) => {
         const movedIn = moves.flatMap((move) => {
             const from = named.get(move.from);
             return move.to === view.id && from ? [{ from, count: move.count }] : [];
         });
-        const out = view.deviceCount === 0 ? moves.find((move) => move.from === view.id) : undefined;
+        const out =
+            view.deviceCount === 0 ? moves.find((move) => move.from === view.id) : undefined;
         const to = out ? named.get(out.to) : undefined;
         return {
             ...view,
@@ -315,9 +326,54 @@ async function renewed(
     const renewal = next;
     const written = await rewriteSecret({ id }, (current) => ({
         ...optionsOf(connection, current),
-        ...renewal
+        ...mergeRenewal(credentials, renewal, current)
     }));
+    if (written) void announceMoves(id, connection, credentials, written);
     return written ?? { ...optionsOf(connection, credentials), ...renewal };
+}
+
+/**
+ * A renewal worked out from `read`, laid over what is stored now: a field the
+ * renewal changed takes the renewal's value, and a field it left as it was read
+ * keeps whatever was written since, so a switch flipped or a link added during
+ * the renewal is not put back.
+ */
+export function mergeRenewal(
+    read: Credentials,
+    renewal: Credentials,
+    current: Credentials
+): Record<string, string> {
+    const merged: Record<string, string> = {};
+    const keys = new Set([...Object.keys(read), ...Object.keys(renewal), ...Object.keys(current)]);
+    for (const key of keys) {
+        const value = renewal[key] === read[key] ? current[key] : renewal[key];
+        if (value !== undefined) merged[key] = value;
+    }
+    return merged;
+}
+
+/** Where each connected account of an install is reached on the network: the value
+ *  of each address field, and the hardware address it was learned to answer as.
+ *  Given `accountIds`, only those accounts are read and opened. */
+export async function listAccountAddresses(
+    installedAppId: string,
+    accountIds?: readonly string[]
+): Promise<{ id: string; label: string; addresses: { value: string; mac: string | null }[] }[]> {
+    const rows = await prisma.placeDeviceAccount.findMany({
+        where: { installedAppId, ...(accountIds ? { id: { in: [...accountIds] } } : {}) },
+        select: { id: true, label: true, connection: true, secret: true }
+    });
+    return rows.flatMap((row) => {
+        const fields = registry.deviceConnection(row.connection)?.fields ?? [];
+        const addressed = fields.filter((field) => field.address === true);
+        if (addressed.length === 0) return [];
+        const stored = readCredentials(row.secret);
+        const addresses = addressed.flatMap((field) => {
+            const value = stored?.[field.key]?.trim();
+            return value ? [{ value, mac: stored?.[`${field.key}@mac`] ?? null }] : [];
+        });
+        return addresses.length ? [{ id: row.id, label: row.label, addresses }] : [];
+    });
 }
 
 /**
@@ -377,17 +433,78 @@ export async function connectAccount(
         throw new HomeError("Polaris cannot connect that yet");
     }
     const paired = await speaking(() => driverFor(connection.id).verify(input.fields));
-    const row = await prisma.placeDeviceAccount.create({
-        data: {
-            installedAppId,
-            brand: connection.brand,
-            connection: connection.id,
-            label: input.label.trim() || connection.brand,
-            secret: sealCredentials(paired ?? input.fields),
-            status: "ok"
-        },
-        select: ACCOUNT_FIELDS
+    const fields = paired ?? input.fields;
+    const identityKey = identityOf(connection.id, fields);
+    if (identityKey) {
+        // The same account at the maker is the connection already here: a code
+        // scanned twice, or a poll asked again while the first answer was being
+        // written, gives it the new sign-in instead of adding a second.
+        await settleTwins(installedAppId, true);
+        const same = await joinSameAccount(installedAppId, connection.id, identityKey, fields);
+        if (same) return same;
+    }
+    try {
+        const row = await prisma.placeDeviceAccount.create({
+            data: {
+                installedAppId,
+                brand: connection.brand,
+                connection: connection.id,
+                label: input.label.trim() || connection.brand,
+                secret: sealCredentials(fields),
+                status: "ok",
+                identityKey
+            },
+            select: ACCOUNT_FIELDS
+        });
+        return toView(row);
+    } catch (caught) {
+        // Two answers for the same sign-in raced here: the other one is the row.
+        if (identityKey && isUniqueViolation(caught)) {
+            const same = await joinSameAccount(installedAppId, connection.id, identityKey, fields);
+            if (same) return same;
+        }
+        throw caught;
+    }
+}
+
+function isUniqueViolation(caught: unknown): boolean {
+    return (caught as { code?: string } | null)?.code === "P2002";
+}
+
+/**
+ * Put a fresh sign-in on the connection that already is this account at the
+ * maker, keeping its name, options and local link, and clearing any refusal it
+ * was showing - the sign-in that just worked is the answer to it. Null when
+ * there is no such connection.
+ */
+async function joinSameAccount(
+    installedAppId: string,
+    connection: string,
+    identityKey: string,
+    fields: Readonly<Record<string, string>>
+): Promise<DeviceAccountView | null> {
+    const existing = await prisma.placeDeviceAccount.findFirst({
+        where: { installedAppId, connection, identityKey },
+        select: { id: true, secret: true }
     });
+    if (!existing) return null;
+    const previous = readCredentials(existing.secret);
+    const row = await prisma.placeDeviceAccount.update({
+        where: { id: existing.id },
+        data: {
+            secret: sealCredentials({
+                ...localLinkOf(previous),
+                ...optionsOf(connection, previous),
+                ...fields
+            }),
+            status: "ok",
+            statusNote: null
+        },
+        select: { ...ACCOUNT_FIELDS, _count: { select: { devices: true } } }
+    });
+    if (previous && !(previous.terminalId && previous.terminalId === fields.terminalId)) {
+        await signOut(connection, existing.secret);
+    }
     return toView(row);
 }
 
@@ -416,26 +533,74 @@ export async function reconnectAccount(
     const connection = registry.deviceConnection(existing.connection);
     if (!connection) throw new HomeError("Polaris cannot connect that yet");
     const paired = await speaking(() => driverFor(connection.id).verify(input.fields));
-    const row = await prisma.placeDeviceAccount.update({
-        where: { id: existing.id },
-        data: {
-            label: input.label.trim() || existing.label,
-            secret: sealCredentials({
-                ...localLinkOf(readCredentials(existing.secret)),
-                ...optionsOf(existing.connection, readCredentials(existing.secret)),
-                ...(paired ?? input.fields)
-            }),
-            status: "ok",
-            statusNote: null
-        },
-        select: ACCOUNT_FIELDS
-    });
+    const identityKey = identityOf(connection.id, paired ?? input.fields);
+    if (identityKey) {
+        const other = await prisma.placeDeviceAccount.findFirst({
+            where: { installedAppId, connection: connection.id, identityKey, id: { not: id } },
+            select: { label: true }
+        });
+        if (other) {
+            throw new HomeError(
+                `That sign-in is already connected here as ${other.label}. Remove one of the two first.`
+            );
+        }
+    }
     const previous = readCredentials(existing.secret);
     const next = paired ?? input.fields;
+    const carried = await carriedDevices(existing.id, connection.id, previous, next);
+    const [row] = await prisma.$transaction([
+        prisma.placeDeviceAccount.update({
+            where: { id: existing.id },
+            data: {
+                ...(identityKey ? { identityKey } : {}),
+                label: input.label.trim() || existing.label,
+                secret: sealCredentials({
+                    ...localLinkOf(previous),
+                    ...optionsOf(existing.connection, previous),
+                    ...next
+                }),
+                status: "ok",
+                statusNote: null
+            },
+            select: ACCOUNT_FIELDS
+        }),
+        ...carried.map((move) =>
+            prisma.placeDevice.update({
+                where: { id: move.id },
+                data: { externalId: move.externalId }
+            })
+        )
+    ]);
     if (previous && !(previous.terminalId && previous.terminalId === next.terminalId)) {
         await signOut(existing.connection, existing.secret);
     }
     return toView(row);
+}
+
+/**
+ * The account's devices under the ids a reconnect moves them to, for a driver
+ * whose devices change id when they are paired again. A device whose new id is
+ * already taken on the account stays as it is.
+ */
+async function carriedDevices(
+    accountId: string,
+    connection: string,
+    previous: Credentials | null,
+    next: Credentials
+): Promise<{ id: string; externalId: string }[]> {
+    const carry = previous ? driverFor(connection).carryIds?.(previous, next) : null;
+    if (!carry) return [];
+    const rows = await prisma.placeDevice.findMany({
+        where: { accountId },
+        select: { id: true, externalId: true }
+    });
+    const taken = new Set(rows.map((row) => row.externalId));
+    return rows.flatMap((row) => {
+        const externalId = carry(row.externalId);
+        if (!externalId || externalId === row.externalId || taken.has(externalId)) return [];
+        taken.add(externalId);
+        return [{ id: row.id, externalId }];
+    });
 }
 
 /** The connection's options as they are set on these fields, which a
@@ -562,7 +727,9 @@ async function signOut(connection: string, sealed: string): Promise<void> {
 
 /** How the last call went, remembered rather than acted on. A refused credential
  *  stays stored so the screen can say so and offer the one button that fixes it,
- *  instead of a house quietly losing its doors to one bad answer. */
+ *  instead of a house quietly losing its doors to one bad answer. Never touches
+ *  a row already `replaced` - its devices moved on, so a sync against its old
+ *  credentials must not undo the retirement. */
 export async function markAccount(
     id: string,
     status: string,
@@ -572,11 +739,14 @@ export async function markAccount(
     // the one that changed it - which is what rings the bell once rather than on
     // every failed press. Two racing callers cannot both see a change.
     const changed = await prisma.placeDeviceAccount.updateMany({
-        where: { id, status: { not: status } },
+        where: { id, status: { notIn: [status, handover.REPLACED] } },
         data: { status, statusNote: note }
     });
     if (changed.count > 0) return true;
-    await prisma.placeDeviceAccount.updateMany({ where: { id }, data: { statusNote: note } });
+    await prisma.placeDeviceAccount.updateMany({
+        where: { id, status: { not: handover.REPLACED } },
+        data: { statusNote: note }
+    });
     return false;
 }
 
@@ -610,6 +780,215 @@ export async function markSynced(id: string): Promise<void> {
 }
 
 // ---------------------------------------------------------------------------
+// One account at the maker, one connection
+// ---------------------------------------------------------------------------
+
+/** Which account at the maker these fields sign in to, per the driver. */
+function identityOf(
+    connection: string,
+    fields: Readonly<Record<string, string>> | null
+): string | null {
+    const identity = fields ? DRIVERS[connection]?.identity?.(fields) : null;
+    return identity ? identity.slice(0, 300) : null;
+}
+
+/** The connections whose driver can say which account it signed in to. */
+const IDENTIFIED: readonly string[] = Object.entries(DRIVERS)
+    .filter(([, driver]) => driver.identity)
+    .map(([connection]) => connection);
+
+/** Per install: the pass in flight, and whether one finished in this process. */
+const twinPasses = new Map<string, Promise<void>>();
+const twinsSettled = new Set<string>();
+
+/**
+ * Fold connections that are the same account at the maker into one.
+ *
+ * Before `identityKey` existed every sign-in was a new row, so a QR code
+ * answered while the previous answer was still being written left two or three
+ * Smart Life connections for one app account, the devices passed from one to
+ * the next. Each such group becomes the one holding devices: the others'
+ * devices are moved onto it, ids kept, so names, rooms, automations and history
+ * stay with them, their move notes are re-pointed, and the emptied rows are
+ * removed. The freshest working sign-in among them is the one kept.
+ *
+ * Runs once per install per process from `listAccounts` - which the background
+ * reads call from boot - and again whenever an account is connected. Idempotent:
+ * a row is keyed once it is looked at, and keyed rows cannot repeat.
+ */
+export function settleTwins(installedAppId: string, again = false): Promise<void> {
+    if (IDENTIFIED.length === 0 || (!again && twinsSettled.has(installedAppId))) {
+        return Promise.resolve();
+    }
+    const running = twinPasses.get(installedAppId);
+    if (running) return running;
+    const pass = foldTwins(installedAppId)
+        .then(() => {
+            twinsSettled.add(installedAppId);
+        })
+        .catch((caught: unknown) => {
+            // Never in the way of the list it runs before: the next pass tries again.
+            console.error("places: duplicate connections could not be merged", caught);
+        })
+        .finally(() => twinPasses.delete(installedAppId));
+    twinPasses.set(installedAppId, pass);
+    return pass;
+}
+
+type TwinRow = {
+    id: string;
+    connection: string;
+    secret: string;
+    status: string;
+    identityKey: string | null;
+    createdAt: Date;
+    updatedAt: Date;
+    _count: { devices: number };
+};
+
+async function foldTwins(installedAppId: string): Promise<void> {
+    const unkeyed = await prisma.placeDeviceAccount.count({
+        where: { installedAppId, connection: { in: [...IDENTIFIED] }, identityKey: null }
+    });
+    if (unkeyed === 0) return;
+    const rows: TwinRow[] = await prisma.placeDeviceAccount.findMany({
+        where: { installedAppId, connection: { in: [...IDENTIFIED] } },
+        orderBy: { createdAt: "asc" },
+        take: 200,
+        select: {
+            id: true,
+            connection: true,
+            secret: true,
+            status: true,
+            identityKey: true,
+            createdAt: true,
+            updatedAt: true,
+            _count: { select: { devices: { where: { goneAt: null } } } }
+        }
+    });
+    const groups = new Map<string, { identityKey: string; members: TwinRow[] }>();
+    for (const row of rows) {
+        const identityKey =
+            row.identityKey ?? identityOf(row.connection, readCredentials(row.secret));
+        if (!identityKey) continue;
+        const key = `${row.connection}\n${identityKey}`;
+        const group = groups.get(key) ?? { identityKey, members: [] };
+        group.members.push(row);
+        groups.set(key, group);
+    }
+    for (const { identityKey, members } of groups.values()) {
+        if (members.length === 1 && members[0]!.identityKey === identityKey) continue;
+        await foldGroup(installedAppId, members, identityKey);
+    }
+}
+
+/** The row a group of twins becomes: the one holding devices, then one that
+ *  works, then the newest. */
+export function keeperOf<T extends Pick<TwinRow, "status" | "createdAt" | "_count">>(
+    members: readonly T[]
+): T {
+    return [...members].sort(
+        (a, b) =>
+            b._count.devices - a._count.devices ||
+            Number(b.status === "ok") - Number(a.status === "ok") ||
+            b.createdAt.getTime() - a.createdAt.getTime()
+    )[0]!;
+}
+
+async function foldGroup(
+    installedAppId: string,
+    members: readonly TwinRow[],
+    identityKey: string
+): Promise<void> {
+    const keeper = keeperOf(members);
+    for (const other of members) {
+        if (other.id === keeper.id) continue;
+        const devices = await prisma.placeDevice.findMany({
+            where: { accountId: other.id },
+            select: { id: true }
+        });
+        for (const device of devices) {
+            // Conditional on where it still is; the keeper already holding a row
+            // of the same id makes the unique key refuse it, and then this twin
+            // is kept with that device rather than anything being lost.
+            await prisma.placeDevice
+                .updateMany({
+                    where: { id: device.id, accountId: other.id },
+                    data: { accountId: keeper.id }
+                })
+                .catch(() => ({ count: 0 }));
+        }
+        await repointMoves(installedAppId, other.id, keeper.id);
+        const left = await prisma.placeDevice.count({ where: { accountId: other.id } });
+        if (left > 0) {
+            console.warn("places: a duplicate connection still holds devices and was kept");
+            continue;
+        }
+        await prisma.placeDeviceAccount.deleteMany({ where: { id: other.id } });
+    }
+    // The freshest working sign-in of the group: twins made from one answer
+    // share a refresh token, and whichever renewed last holds the live one.
+    const donor = members
+        .filter((member) => member.status === "ok")
+        .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime())[0];
+    const fresh = donor && donor.id !== keeper.id ? readCredentials(donor.secret) : null;
+    const kept = readCredentials(keeper.secret);
+    await prisma.placeDeviceAccount
+        .updateMany({
+            where: { id: keeper.id },
+            data: {
+                identityKey,
+                ...(fresh
+                    ? {
+                          secret: sealCredentials({
+                              ...localLinkOf(kept),
+                              ...optionsOf(keeper.connection, kept),
+                              ...fresh
+                          }),
+                          status: "ok",
+                          statusNote: null
+                      }
+                    : {})
+            }
+        })
+        // Another process keyed the same account first: its pass wins, and the
+        // next pass here finds the rest.
+        .catch((caught: unknown) => {
+            if (!isUniqueViolation(caught)) throw caught;
+        });
+}
+
+/** Move notes that name a folded twin name the row it was folded into, so the
+ *  note above the list still says where the devices came from. */
+async function repointMoves(installedAppId: string, from: string, to: string): Promise<void> {
+    let cursor: string | undefined;
+    for (;;) {
+        const entries = await prisma.placeDeviceEvent.findMany({
+            where: {
+                action: handover.MOVED_ACTION,
+                externalId: { startsWith: handover.MOVED_PREFIX, contains: from },
+                device: { installedAppId }
+            },
+            orderBy: { id: "asc" },
+            take: REPOINT_PAGE,
+            ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+            select: { id: true, externalId: true }
+        });
+        for (const entry of entries) {
+            const next = entry.externalId?.split(from).join(to);
+            if (!next || next === entry.externalId) continue;
+            await prisma.placeDeviceEvent
+                .updateMany({ where: { id: entry.id }, data: { externalId: next } })
+                .catch(() => undefined);
+        }
+        if (entries.length < REPOINT_PAGE) return;
+        cursor = entries[entries.length - 1]!.id;
+    }
+}
+
+const REPOINT_PAGE = 500;
+
+// ---------------------------------------------------------------------------
 // Finding units
 // ---------------------------------------------------------------------------
 
@@ -618,6 +997,16 @@ export async function markSynced(id: string): Promise<void> {
 const scans = new Map<string, { at: number; running: boolean; value: Promise<DiscoveredUnit[]> }>();
 /** A scan answers for this long before the network is asked again. */
 const SCAN_TTL_MS = 15_000;
+
+/** Each unit tagged with the leg network it is on, where it is not on Polaris's own. */
+async function withNetworks(units: DiscoveredUnit[]): Promise<DiscoveredUnit[]> {
+    if (units.length === 0) return units;
+    const networkOf = await legNetworkLookup();
+    return units.map((unit) => {
+        const network = networkOf(unit.address);
+        return network ? { ...unit, network } : unit;
+    });
+}
 
 /** The units a connection finds on the network by itself, for the connect
  *  dialog to offer. `fresh` is somebody pressing "look again"; a scan that is
@@ -634,7 +1023,7 @@ export async function discoverUnits(connection: string, fresh = false): Promise<
     const entry = {
         at: Date.now(),
         running: true,
-        value: speaking(() => driver.discover!())
+        value: speaking(async () => withNetworks(await driver.discover!()))
     };
     scans.set(connection, entry);
     entry.value.then(

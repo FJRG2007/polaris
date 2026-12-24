@@ -11,10 +11,16 @@
 import { relativeTime } from "@/lib/relative-time";
 import { useDisplayFormat } from "@/components/display-format";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import type { Counted, ImageFindingRow, ImageScanView } from "@/lib/security/image-findings";
-import { Badge, TagList, VulnerabilityTable, type VulnerabilityTableLabels } from "@polaris/ui";
+import { COUNTED } from "@/lib/security/image-scan-export";
+import type { ImageFindingRow, ImageScanView } from "@/lib/security/image-findings";
+import {
+    Badge,
+    TagList,
+    VulnerabilityTable,
+    type FindingFilters,
+    type VulnerabilityTableLabels
+} from "@polaris/ui";
 
-const COUNTED = ["critical", "high", "medium", "low"] as const satisfies readonly Counted[];
 const ERRORS = new Set([
     "failed",
     "notFound",
@@ -105,7 +111,9 @@ export function ImageScanFindings({
     failed = false,
     loading = false,
     onRetry,
-    notYet
+    notYet,
+    filters,
+    onFiltersChange
 }: {
     scan: ImageScanView | null;
     findings: readonly ImageFindingRow[] | null;
@@ -115,6 +123,9 @@ export function ImageScanFindings({
     onRetry?: () => void;
     /** The sentence for an image nobody scanned yet. */
     notYet?: string;
+    /** The table's filters, when the caller keeps them (to export what it shows). */
+    filters?: FindingFilters;
+    onFiltersChange?: (filters: FindingFilters) => void;
 }) {
     const t = useTranslations("imageScans");
     const labels = useImageScanLabels();
@@ -135,5 +146,12 @@ export function ImageScanFindings({
             <p className="text-xs text-danger-ink">{t(imageScanErrorKey(scan.error) as never)}</p>
         );
     }
-    return <VulnerabilityTable labels={labels} findings={findings} />;
+    return (
+        <VulnerabilityTable
+            labels={labels}
+            findings={findings}
+            filters={filters}
+            onFiltersChange={onFiltersChange}
+        />
+    );
 }

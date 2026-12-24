@@ -19,7 +19,8 @@
  */
 
 import { gameCatalogs } from "../../../messages";
-import { ownerLocale } from "../owner-words";
+import { ownerLocale, ownerWords } from "../owner-words";
+import { GAME_ALERTS, tellGameOwner } from "../games-alerts";
 import { gameMessage, gameMessageIn, readGameMessage } from "../game-message";
 import * as world from "./world";
 import * as parse from "./parse";
@@ -46,7 +47,6 @@ import {
 import { host } from "@polaris/app-host";
 
 const { listEnvVars, setEnvVars } = host.envVarService;
-const { createNotification } = host.notificationService;
 const { deployApplication, setApplicationRunning } = host.deployService;
 const { patchInstallConfig, readInstallConfig } = host.appsInstallConfig;
 
@@ -1272,6 +1272,15 @@ async function sweepOne(
             }
             const taken = await writeBackup(ownerId, server);
             await forgetBackupFailure(install);
+            const words = await ownerWords(ownerId, "games");
+            await tellGameOwner({
+                userId: ownerId,
+                event: GAME_ALERTS.jobFinished,
+                title: words("notify.backupFinishedTitle", { name: install.name }),
+                body: taken.name,
+                href: `/game-servers/${install.id}/world`,
+                level: "success"
+            });
             return {
                 installedAppId: install.id,
                 name: taken.name,
@@ -1297,9 +1306,9 @@ async function sweepOne(
             return null;
         if (rules.notifyOnFailure && (await noteBackupFailure(install, message))) {
             const locale = await ownerLocale(ownerId);
-            await createNotification({
+            await tellGameOwner({
                 userId: ownerId,
-                type: "games.backup-failed",
+                event: GAME_ALERTS.jobFailed,
                 title: gameCatalogs.translator(locale, "games")("notify.backupFailedTitle", {
                     name: install.name
                 }),

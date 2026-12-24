@@ -46,26 +46,9 @@
         "volume": "Pick a volume between 0 and 100.",
         "checkChoice": "Check the choice.",
         "destinationGone": "One of those destinations no longer exists.",
+        "destinationTaken": "Already on your list as {name}.",
         "checkForm": "Check the form.",
         "tooManyTests": "Too many tests. Wait a moment before sending another."
-    },
-    "inGame": {
-        "title": "Messages in Minecraft",
-        "description": "While you play on a server here, your Chat messages also appear in its game chat. Only you see them.",
-        "descriptionWith": "While you play on a server here, your Chat messages also appear in its game chat. Only you see them. {hint}.",
-        "label": "Which Chat messages to show in Minecraft while I play",
-        "choices": {
-            "auto": "Direct",
-            "all": "Everything",
-            "off": "Off"
-        },
-        "hints": {
-            "auto": "Direct messages and groups of up to {size} people",
-            "all": "Every conversation, channels and large groups included",
-            "off": "None of them"
-        },
-        "notReady": "No server knows which player is you yet. Add your Minecraft username in Connected accounts, or ask whoever runs the server to link your player to your account.",
-        "connectedAccounts": "Connected accounts"
     },
     "browser": {
         "title": "{clientKind, select, desktop {System notifications} phone {Notifications} other {Browser notifications}}",
@@ -131,6 +114,16 @@
                 "label": "Nothing",
                 "hint": "The plain icon, whatever is waiting."
             }
+        }
+    },
+    "messageRows": {
+        "direct": {
+            "title": "Direct messages",
+            "hint": "Messages to you and groups of up to 10 people."
+        },
+        "rooms": {
+            "title": "Channels and large groups",
+            "hint": "Messages in channels and groups of more than 10."
         }
     },
     "rules": {
@@ -478,6 +471,38 @@
             "label": "The connection's speed recovers",
             "description": "Speed tests are back to what the line usually gives."
         },
+        "networkRouterLineDown": {
+            "label": "A router's internet line goes down",
+            "description": "A line stayed down for several checks in a row."
+        },
+        "networkRouterLineUp": {
+            "label": "A router's internet line comes back",
+            "description": "The line works again, with how long it was down."
+        },
+        "networkRouterApOffline": {
+            "label": "An access point goes offline",
+            "description": "An access point stopped answering for several checks in a row."
+        },
+        "networkRouterApOnline": {
+            "label": "An access point comes back",
+            "description": "The access point answers again, with how long it was gone."
+        },
+        "networkRouterNewDevice": {
+            "label": "A new device joins a network",
+            "description": "A device never seen on a network connects. Chosen per network in Router; on for trusted networks, off for guest and IoT."
+        },
+        "networkRouterApplyFailed": {
+            "label": "A router refuses a change",
+            "description": "A change saved from Router was not applied, with the reason the router gave."
+        },
+        "networkRouterLinesFound": {
+            "label": "A router has a second internet line",
+            "description": "A second line was found and Polaris set up the failover by itself: which line is primary and which takes over."
+        },
+        "networkRouterUnreachable": {
+            "label": "A router stops answering",
+            "description": "Polaris cannot reach a router or controller it manages."
+        },
         "integrationAttention": {
             "label": "An integration needs attention",
             "description": "A service somebody tried to connect an account of refused the authorization."
@@ -676,8 +701,8 @@
         "places": "Places",
         "mail": "Mail",
         "network": "Network",
+        "chat": "Chat",
         "people": "People",
-        "agents": "Agents",
         "polar": "Polar",
         "system": "Polaris",
         "apps": "From your apps",
@@ -788,6 +813,7 @@
             "notFound": "That endpoint no longer exists.",
             "invalid": "Check the form: a name, a full URL and at least one event.",
             "notSaved": "That did not save. Try again.",
+            "taken": "That URL is already on your list.",
             "missingSecret": "Type the secret: none is stored for it yet."
         },
         "request": {

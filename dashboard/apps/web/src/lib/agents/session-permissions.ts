@@ -42,7 +42,10 @@ export const permissionAnswerSchema = z.object({
 
 /** The hunks an answer kept, or null for an answer that named none. Pure. */
 export function keptHunks(answer: unknown): number[] | null {
-    const kept = answer && typeof answer === "object" ? (answer as { keptHunks?: unknown }).keptHunks : undefined;
+    const kept =
+        answer && typeof answer === "object"
+            ? (answer as { keptHunks?: unknown }).keptHunks
+            : undefined;
     const parsed = keptHunksSchema.safeParse(kept);
     return parsed.success ? parsed.data : null;
 }
@@ -64,7 +67,10 @@ export const DENIAL_REASON_MAX = MAX_ANSWER_CHARS;
  * Claude what to do differently"), else the plain refusal. Pure.
  */
 export function denialMessage(answer: unknown): string {
-    const given = answer && typeof answer === "object" ? (answer as { feedback?: unknown; byMessage?: unknown }) : {};
+    const given =
+        answer && typeof answer === "object"
+            ? (answer as { feedback?: unknown; byMessage?: unknown })
+            : {};
     const reason = typeof given.feedback === "string" ? given.feedback.trim() : "";
     if (reason) return `The user declined this and said instead: ${reason}`;
     if (given.byMessage === true) return "The user declined this and sent a new message instead.";
@@ -72,7 +78,13 @@ export function denialMessage(answer: unknown): string {
 }
 
 /** The kinds of event after which a prompt is no longer the one on screen. */
-const SETTLING_KINDS = new Set(["prompt", "turn.end", "turn.failed", "session.end", "session.clear"]);
+const SETTLING_KINDS = new Set([
+    "prompt",
+    "turn.end",
+    "turn.failed",
+    "session.end",
+    "session.clear"
+]);
 
 export function settlesPermissions(kind: string): boolean {
     return SETTLING_KINDS.has(kind);
@@ -170,8 +182,10 @@ export function hookDecision(
     return { hookSpecificOutput: { hookEventName: "PermissionRequest", decision } };
 }
 
-/** Record a new prompt. Any older pending one of the session is over: the agent
- *  shows one prompt at a time. */
+/** Record a new prompt. Other pending ones stay open: an agent that runs tools
+ *  in parallel asks for each at once, and expiring the earlier ones made each of
+ *  those calls fall back and ask again. Each still ends on its own - answered,
+ *  timed out in `awaitPermission`, or `expirePermissions` when the agent moves on. */
 export async function openPermissionRequest(
     sessionId: string,
     request: {
@@ -186,10 +200,6 @@ export async function openPermissionRequest(
         carriesReason?: boolean;
     }
 ): Promise<string> {
-    await prisma.agentPermissionRequest.updateMany({
-        where: { sessionId, status: "pending" },
-        data: { status: "expired" }
-    });
     const row = await prisma.agentPermissionRequest.create({
         data: {
             sessionId,

@@ -15,7 +15,13 @@ import type { TurnSignals } from "@/lib/polar/automatic";
 import { polarAgentDefault } from "@/lib/polar/agents/defaults";
 import { pinnedByHand, turnStandIns } from "@/lib/polar/turn-fallback";
 import { agentTurnChoices, polarTurnChoices, type AgentWork } from "@/lib/polar/agents/shared";
-import { automaticChoice, isAutomatic, modelChoiceSchema, type ModelChoice } from "@/lib/polar/shared";
+import {
+    automaticChoice,
+    isAutomatic,
+    modelChoiceSchema,
+    withoutKeyOwner,
+    type ModelChoice
+} from "@/lib/polar/shared";
 import {
     followedBy,
     polarModelOptions,
@@ -52,7 +58,14 @@ export async function planPolarTurn(
     ask?: RouteAsk
 ): Promise<TurnPlan | ModelRefusal> {
     const resolve = (next: ModelChoice) =>
-        ask ? resolvePolarModel(userId, next, signals, access, { ask }) : resolvePolarModel(userId, next, signals, access);
+        ask
+            ? resolvePolarModel(userId, next, signals, access, { ask })
+            : resolvePolarModel(userId, next, signals, access);
+    if (picked.keyOwner !== undefined) {
+        const resolved = await resolve(picked);
+        if (typeof resolved === "string") return resolved;
+        return { resolved, choice: picked, fellBackFrom: null, keptToPick: false };
+    }
     const polarWork = agent ? null : await polarAgentDefault(userId);
     const tries = agent ? agentTurnChoices(agent, picked) : polarTurnChoices(polarWork, picked);
     const listed = agent ?? polarWork;
@@ -72,7 +85,12 @@ export async function planPolarTurn(
         const first = (await polarModelOptions(userId, access))[0]?.models[0];
         if (first) {
             fellBackFrom = choice.model;
-            choice = { ...choice, provider: first.provider, model: first.model, payer: null };
+            choice = {
+                ...withoutKeyOwner(choice),
+                provider: first.provider,
+                model: first.model,
+                payer: null
+            };
             resolved = await resolve(choice);
         }
     }
@@ -87,14 +105,24 @@ export async function planPolarTurn(
         routing?.pinnedFallsBack ?? true
     );
     const others: ResolvedModel[] = [];
-    const twin = resolved.automatic ? null : await sameModelElsewhere(userId, resolved.option, access);
+    const twin = resolved.automatic
+        ? null
+        : await sameModelElsewhere(userId, resolved.option, access);
     if (twin) others.push(twin);
     for (const next of later) {
         const attempt = await resolve(next);
         if (typeof attempt !== "string") others.push(attempt);
     }
     const keptToPick = routing !== null && !routing.pinnedFallsBack;
-    return { resolved: followedBy(userId, resolved, others), choice, fellBackFrom, keptToPick };
+    // A model picked by hand and kept to itself is still handed on when it is
+    // rate limited or overloaded, after it was retried: it could not answer at
+    // all, and the answer says who did and why.
+    const whenBusy: ResolvedModel[] = [];
+    if (keptToPick && !keepsToList && !resolved.automatic) {
+        const stand = await resolve(automaticChoice(choice.intelligence));
+        if (typeof stand !== "string") whenBusy.push(stand);
+    }
+    return { resolved: followedBy(userId, resolved, others, whenBusy), choice, fellBackFrom, keptToPick };
 }
 
 /**

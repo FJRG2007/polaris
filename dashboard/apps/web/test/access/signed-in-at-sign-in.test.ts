@@ -28,6 +28,7 @@ class Redirected extends Error {
 
 let session: { id: string } | null = null;
 let pendingChallenge: string | null = null;
+let rememberWindowUnreadable = false;
 
 vi.mock("next/navigation", () => ({
     redirect: (to: string) => {
@@ -43,7 +44,15 @@ vi.mock("@polaris/auth", () => ({
     hasAnyUser: async () => true,
     listDeviceAccounts: async () => [],
     deviceAccountRoom: () => 4,
-    MAX_DEVICE_ACCOUNTS: 5
+    MAX_DEVICE_ACCOUNTS: 5,
+    securityProfileFor: async () => {
+        if (rememberWindowUnreadable) throw new Error("database unreachable");
+        return null;
+    },
+    alwaysAskSecondStepFor: async () => {
+        if (rememberWindowUnreadable) throw new Error("database unreachable");
+        return false;
+    }
 }));
 vi.mock("@/lib/auth", () => ({ auth: {} }));
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
@@ -78,6 +87,7 @@ const noParams = Promise.resolve({});
 beforeEach(() => {
     session = null;
     pendingChallenge = null;
+    rememberWindowUnreadable = false;
 });
 
 describe("the sign-in page", () => {
@@ -131,6 +141,12 @@ describe("the challenge page", () => {
     it("still falls back to the authenticator for somebody who is not signed in", async () => {
         // The challenge cannot be resolved from here, but better-auth may still
         // honor the cookie. Somebody mid-sign-in keeps the code field.
+        expect(await landing(() => TwoFactorPage())).toBeNull();
+    });
+
+    it("stays answerable when the remembered-device window cannot be read", async () => {
+        pendingChallenge = "grace";
+        rememberWindowUnreadable = true;
         expect(await landing(() => TwoFactorPage())).toBeNull();
     });
 });

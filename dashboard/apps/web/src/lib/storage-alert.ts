@@ -94,7 +94,7 @@ export function unreachableBody(t: Words, name: string, outcome: Outcome | null)
     if (outcome?.kind === "answering")
         return t("storage.unreachableAnswering", { name, address: outcome.address });
     if (outcome?.kind === "impostor") {
-        return t("storage.unreachableImpostor", {
+        return t(outcome.unverified ? "storage.unreachableUnverified" : "storage.unreachableImpostor", {
             name,
             address: outcome.address,
             device: outcome.label ?? outcome.address

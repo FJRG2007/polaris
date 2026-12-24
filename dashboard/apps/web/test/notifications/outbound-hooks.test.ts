@@ -285,10 +285,12 @@ const PAYLOAD = {
     at: "2026-10-15T00:00:00.000Z"
 };
 
+/** Each one at its own URL: the same URL twice is refused (see "limits"). */
+let hookPath = 0;
 async function addHook(events = ["deploy.failed"]): Promise<{ id: string; secret: string }> {
     const created = await createOutboundHook("u1", {
         name: "Ops",
-        url: "https://hooks.example.test/in",
+        url: `https://hooks.example.test/in/${++hookPath}`,
         events
     });
     if ("error" in created) throw new Error(created.error);
@@ -517,6 +519,41 @@ describe("limits", () => {
         ).toEqual({
             error: "limit"
         });
+    });
+
+    it("refuses a URL the account already posts to, however it is spelled", async () => {
+        await createOutboundHook("u1", {
+            name: "Ops",
+            url: "https://hooks.example.test/in/Same",
+            events: ["deploy.failed"]
+        });
+        for (const url of [
+            "HTTPS://HOOKS.example.test:443/in/Same/",
+            "https://hooks.example.test/in/Same"
+        ]) {
+            expect(
+                await createOutboundHook("u1", { name: "Again", url, events: ["deploy.failed"] })
+            ).toEqual({
+                error: "taken"
+            });
+        }
+        // The path is the token: another case there is another endpoint, and another account is free to add it.
+        expect(
+            "hook" in
+                (await createOutboundHook("u1", {
+                    name: "Other",
+                    url: "https://hooks.example.test/in/same",
+                    events: ["deploy.failed"]
+                }))
+        ).toBe(true);
+        expect(
+            "hook" in
+                (await createOutboundHook("u2", {
+                    name: "Ops",
+                    url: "https://hooks.example.test/in/Same",
+                    events: ["deploy.failed"]
+                }))
+        ).toBe(true);
     });
 
     it("refuses a private address", async () => {

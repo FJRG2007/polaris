@@ -15,14 +15,19 @@ import { useRouter } from "next/navigation";
 import { authClient } from "@/lib/auth-client";
 import { abandonChallengeAction } from "./actions";
 import { SlowSubmitLabel } from "@/components/slow-submit-label";
-import { dropHeldPassword, holdsPassword, settleAfterSecondFactor } from "@/lib/chat/e2ee/held-password";
+import {
+    dropHeldPassword,
+    holdsPassword,
+    settleAfterSecondFactor
+} from "@/lib/chat/e2ee/held-password";
 import { landAfterSignIn } from "../login/post-login-target";
 import { KeyRound, Mail, MessageSquare, Smartphone } from "lucide-react";
 import { WhatsAppLogo } from "./whatsapp-logo";
 import { TelegramLogo } from "./telegram-logo";
 import type { ChallengeOptions } from "@/lib/two-factor-delivery";
 import { PhoneApproval } from "./phone-approval";
-import { useCallback, useState, type ComponentType, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type ComponentType, type FormEvent } from "react";
+import { detectPrivateMode } from "@/lib/session-risk/private-mode";
 import { useCodeSending } from "@/components/use-code-sending";
 import { TWO_FACTOR_RESEND_SECONDS } from "@/lib/two-factor-resend";
 import {
@@ -35,10 +40,17 @@ import {
     Input,
     PolarisMark
 } from "@polaris/ui";
-import { TWO_FACTOR_METHOD_HEADER, type TwoFactorMethod } from "@polaris/core";
+import {
+    DEFAULT_TRUSTED_DEVICE_MS,
+    TWO_FACTOR_METHOD_HEADER,
+    type TwoFactorMethod
+} from "@polaris/core";
 import { safeRedirect } from "@/lib/safe-redirect";
 import { CodeInput, isWholeCode } from "@/components/code-input";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
 
 /** Post-verification destination: a safe same-origin redirect, else the drive. */
 function target(): string {
@@ -56,13 +68,21 @@ const METHOD_ICON: Record<TwoFactorMethod, ComponentType<{ className?: string }>
 export function TwoFactorView({
     options,
     phoneApproval,
-    steps = 1
+    steps = 1,
+    rememberOffered = true,
+    rememberMs = DEFAULT_TRUSTED_DEVICE_MS
 }: {
     options: ChallengeOptions;
     phoneApproval: boolean;
+    /** Whether "remember this device" may be offered: only on a browser the
+     *  account already knows (lib/session-risk), and never in a private window. */
+    rememberOffered?: boolean;
     /** How many steps this sign-in is expected to take, the account's policy
      *  applied. Only shown when there is more than one. */
     steps?: number;
+    /** How long "remember this device" skips the second step for this account;
+     *  0 when it always asks, and the box is not offered. */
+    rememberMs?: number;
 }) {
     const router = useRouter();
     const t = useTranslations("auth");
@@ -70,6 +90,18 @@ export function TwoFactorView({
     const [backup, setBackup] = useState(false);
     const [code, setCode] = useState("");
     const [trustDevice, setTrustDevice] = useState(false);
+    // A private window is told on the page alone; until it is, the box stays hidden.
+    const [privateWindow, setPrivateWindow] = useState<boolean | null>(null);
+    useEffect(() => {
+        let live = true;
+        void detectPrivateMode().then((answer) => {
+            if (live) setPrivateWindow(answer === true);
+        });
+        return () => {
+            live = false;
+        };
+    }, []);
+    const canRemember = rememberOffered && rememberMs > 0 && privateWindow === false;
     const [pending, setPending] = useState(false);
     const [securing, setSecuring] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -90,8 +122,13 @@ export function TwoFactorView({
             });
             if (!sendError) return {};
             if (sendError.status === 429) {
-                const wait = Number((sendError as { retryAfterSeconds?: unknown }).retryAfterSeconds);
-                return { retryAfterSeconds: Number.isFinite(wait) && wait > 0 ? wait : TWO_FACTOR_RESEND_SECONDS };
+                const wait = Number(
+                    (sendError as { retryAfterSeconds?: unknown }).retryAfterSeconds
+                );
+                return {
+                    retryAfterSeconds:
+                        Number.isFinite(wait) && wait > 0 ? wait : TWO_FACTOR_RESEND_SECONDS
+                };
             }
             return { error: t("twoFactor.sendFailed") };
         }
@@ -103,18 +140,41 @@ export function TwoFactorView({
         : null;
     const shownError = error ?? sending.error;
 
+    const incomplete = backup ? code.trim() === "" : !isWholeCode(code);
+
+    /** Back to the code field, where the next thing to do is. */
+    function focusCode(form: HTMLFormElement) {
+        form.querySelector<HTMLInputElement>("input[name='code']")?.focus();
+    }
+
     async function onSubmit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
+        const form = event.currentTarget;
+        if (pending) return;
+        // The button says it is not live with aria-disabled, never `disabled`: a
+        // disabled default button makes the browser drop Enter without a word.
+        if (incomplete) {
+            setError(t("form.codeIncomplete"));
+            focusCode(form);
+            return;
+        }
         setPending(true);
         setError(null);
         const { error: verifyError } = backup
             ? await authClient.twoFactor.verifyBackupCode({ code: code.trim() })
             : method === "totp"
-              ? await authClient.twoFactor.verifyTotp({ code, trustDevice })
-              : await authClient.twoFactor.verifyOtp({ code, trustDevice });
+              ? await authClient.twoFactor.verifyTotp({
+                    code,
+                    trustDevice: trustDevice && canRemember
+                })
+              : await authClient.twoFactor.verifyOtp({
+                    code,
+                    trustDevice: trustDevice && canRemember
+                });
         setPending(false);
         if (verifyError) {
             setError(backup ? t("twoFactor.backupInvalid") : t("twoFactor.codeInvalid"));
+            focusCode(form);
             return;
         }
         setPending(true);
@@ -126,13 +186,16 @@ export function TwoFactorView({
     /** The phone approved: spend the code it handed over, exactly as a typed one. */
     const approvedOnPhone = useCallback(
         async (approved: string) => {
-            const { error: verifyError } = await authClient.twoFactor.verifyOtp({ code: approved, trustDevice });
+            const { error: verifyError } = await authClient.twoFactor.verifyOtp({
+                code: approved,
+                trustDevice: trustDevice && canRemember
+            });
             if (verifyError) return false;
             await settleAfterSecondFactor();
             landAfterSignIn(router, target());
             return true;
         },
-        [router, trustDevice]
+        [router, trustDevice, canRemember]
     );
 
     function choose(next: TwoFactorMethod) {
@@ -149,7 +212,9 @@ export function TwoFactorView({
                     <PolarisMark className="mb-1" />
                     <CardTitle>{t("twoFactor.title")}</CardTitle>
                     {steps > 1 ? (
-                        <p className="text-xs text-muted-foreground">{t("stepUp.progress", { current: 1, total: steps })}</p>
+                        <p className="text-xs text-muted-foreground">
+                            {t("stepUp.progress", { current: 1, total: steps })}
+                        </p>
                     ) : null}
                 </CardHeader>
                 <CardBody>
@@ -237,22 +302,31 @@ export function TwoFactorView({
                                 />
                             )}
                         </label>
-                        {backup ? null : (
+                        {backup || !canRemember ? null : (
                             <label className="flex items-center gap-2 text-sm">
                                 <Checkbox
                                     checked={trustDevice}
                                     onChange={(event) => setTrustDevice(event.target.checked)}
                                 />
-                                {t("twoFactor.trustDevice")}
+                                {rememberMs % DAY_MS === 0
+                                    ? t("twoFactor.trustDeviceDays", { count: rememberMs / DAY_MS })
+                                    : t("twoFactor.trustDeviceHours", {
+                                          count: Math.max(1, Math.round(rememberMs / HOUR_MS))
+                                      })}
                             </label>
                         )}
-                        {shownError ? <p className="text-sm text-danger">{shownError}</p> : null}
-                        <Button
-                            type="submit"
-                            disabled={pending || (backup ? code.trim() === "" : !isWholeCode(code))}
-                        >
+                        {shownError ? (
+                            <p role="alert" className="text-sm text-danger">
+                                {shownError}
+                            </p>
+                        ) : null}
+                        <Button type="submit" disabled={pending} aria-disabled={incomplete}>
                             {pending ? (
-                                <SlowSubmitLabel busyLabel={t("twoFactor.verifying")} protecting={false} securing={securing} />
+                                <SlowSubmitLabel
+                                    busyLabel={t("twoFactor.verifying")}
+                                    protecting={false}
+                                    securing={securing}
+                                />
                             ) : (
                                 t("twoFactor.verify")
                             )}

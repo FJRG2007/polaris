@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-labelledby="title">
+
+  <rect width="512" height="512" rx="112" fill="#0f172a"/>
+  <g fill="#cbd5e1">
+    <path d="M32,111 H240 V161 H164 V401 H108 V161 H32 Z"/>
+    <path d="M272,111 H480 V161 H404 V401 H348 V161 H272 Z"/>
+  </g>
+</svg>

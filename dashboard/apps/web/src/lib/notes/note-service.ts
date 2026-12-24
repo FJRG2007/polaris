@@ -25,6 +25,7 @@
 import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
 import { syncNoteLinks } from "@/lib/notes/link-service";
+import { movedNoteGrants } from "@/lib/notes/moved-grants";
 
 /** A note as the list draws it: enough to choose one, not the whole text. */
 export interface NoteSummary {
@@ -157,7 +158,10 @@ export async function listNotes(shelf: Shelf): Promise<NoteSummary[]> {
 
 /** What has been put away, on every shelf this account can reach, most recently
  *  touched first. */
-export async function listArchivedNotes(userId: string, spaceIds: readonly string[]): Promise<ArchivedNote[]> {
+export async function listArchivedNotes(
+    userId: string,
+    spaceIds: readonly string[]
+): Promise<ArchivedNote[]> {
     const rows = await prisma.note.findMany({
         where: {
             archived: true,
@@ -224,7 +228,8 @@ export async function createNote(
         note = await create;
     } catch (caught) {
         // The same replay arrived twice at once and the other one made it.
-        const raced = input.id && isUniqueViolation(caught) ? await madeWithId(userId, input.id) : null;
+        const raced =
+            input.id && isUniqueViolation(caught) ? await madeWithId(userId, input.id) : null;
         if (!raced) throw caught;
         return raced;
     }
@@ -240,7 +245,11 @@ async function madeWithId(userId: string, id: string): Promise<string | null> {
 }
 
 function isUniqueViolation(caught: unknown): boolean {
-    return typeof caught === "object" && caught !== null && (caught as { code?: unknown }).code === "P2002";
+    return (
+        typeof caught === "object" &&
+        caught !== null &&
+        (caught as { code?: unknown }).code === "P2002"
+    );
 }
 
 /** Writes only what was sent. The caller has already been allowed to write it. */
@@ -254,13 +263,20 @@ export async function updateNote(input: core.NoteUpdateInput): Promise<boolean> 
             ...(input.archived !== undefined ? { archived: input.archived } : {})
         }
     });
-    if (changed.count > 0 && input.body !== undefined) await syncNoteLinks(input.noteId, input.body);
+    if (changed.count > 0 && input.body !== undefined)
+        await syncNoteLinks(input.noteId, input.body);
     return changed.count > 0;
 }
 
 export type NoteTextSaved =
     | { readonly updatedAt: Date }
-    | { readonly stale: { spaceId: string | null; folderId: string | null; parentId: string | null } }
+    | {
+          readonly stale: {
+              spaceId: string | null;
+              folderId: string | null;
+              parentId: string | null;
+          };
+      }
     | null;
 
 /**
@@ -288,7 +304,9 @@ export async function saveNoteText(
     });
     if (!note) return null;
     if (changed.count === 0)
-        return { stale: { spaceId: note.spaceId, folderId: note.folderId, parentId: note.parentId } };
+        return {
+            stale: { spaceId: note.spaceId, folderId: note.folderId, parentId: note.parentId }
+        };
     await syncNoteLinks(input.noteId, input.body);
     return { updatedAt: note.updatedAt };
 }
@@ -396,7 +414,8 @@ export async function moveNote(
         prisma.note.updateMany({
             where: { id: { in: branch.filter((id) => id !== input.noteId) } },
             data: { spaceId: input.spaceId, folderId }
-        })
+        }),
+        ...(await movedNoteGrants(branch, note.spaceId ?? null, input.spaceId ?? null))
     ]);
     return null;
 }
@@ -447,7 +466,10 @@ function depthOf(noteId: string, parents: ReadonlyMap<string, string | null>): n
 }
 
 /** Every note in the subtree under one, itself included. */
-function subtreeOf(noteId: string, rows: readonly { id: string; parentId: string | null }[]): string[] {
+function subtreeOf(
+    noteId: string,
+    rows: readonly { id: string; parentId: string | null }[]
+): string[] {
     const children = new Map<string, string[]>();
     for (const row of rows) {
         if (!row.parentId) continue;

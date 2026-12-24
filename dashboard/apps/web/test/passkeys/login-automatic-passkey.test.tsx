@@ -29,6 +29,9 @@ const actions = vi.hoisted(() => ({
     ssoOffered: vi.fn(async () => false)
 }));
 vi.mock("@/app/oauth/login/actions", () => actions);
+vi.mock("@/app/oauth/passkey-place-actions", () => ({
+    passkeyPlace: async () => ({ main: null, onMain: false, related: false })
+}));
 vi.mock("@/app/oauth/login/qr-panel", () => ({ QrSignInPanel: () => null }));
 vi.mock("@/app/oauth/login/account-chooser", () => ({ AccountChooser: () => null }));
 vi.mock("@/app/oauth/enroll/actions", () => ({ pendingEnrollmentAction: vi.fn() }));

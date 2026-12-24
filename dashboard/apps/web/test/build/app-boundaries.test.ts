@@ -14,6 +14,8 @@
 import { describe, expect, it } from "vitest";
 import { dirname, join, relative, resolve } from "node:path";
 import { readdirSync, readFileSync, existsSync, statSync } from "node:fs";
+import { CORE_MENTIONS } from "./app-names-in-core.allowlist";
+import { appTokens, coreMentions, coreNamespaceFiles } from "../helpers/app-names-in-core";
 
 const SRC = resolve(__dirname, "../../src");
 
@@ -89,5 +91,40 @@ describe("core and installable apps", () => {
             }
         }
         expect(crossings).toEqual([]);
+    });
+});
+
+/**
+ * Core never names an optional app (docs/building-apps.md#core-never-names-an-app).
+ *
+ * An app brings everything through its own manifest; the dashboard's source and
+ * every shared package must not mention an app's id, a route prefix its bundle
+ * serves, a permission its manifest checks or one of its i18n namespaces. The
+ * tokens are read from the app packages, so a new app is held the day it
+ * lands. What still names one is in `app-names-in-core.allowlist.ts`, counted
+ * exactly with its reason: a new mention fails here, and so does a removed one
+ * whose line stays, so that list only shrinks.
+ */
+describe("core names no optional app", () => {
+    it("derives its tokens from the apps' manifests", async () => {
+        const tokens = (await appTokens()).map((one) => one.token);
+        expect(tokens).toEqual(expect.arrayContaining(["id:hospitality", "route:/hospitality", "perm:hospitality.manage", "ns:hospitality"]));
+        expect(tokens.length).toBeGreaterThan(40);
+    }, 60_000);
+
+    it("finds only what the allowlist explains, at the counts it gives", async () => {
+        const found = await coreMentions();
+        const allowed = Object.fromEntries(
+            Object.entries(CORE_MENTIONS).map(([file, tokens]) => [file, Object.fromEntries(Object.entries(tokens).map(([token, [count]]) => [token, count]))])
+        );
+        expect(found).toEqual(allowed);
+    }, 120_000);
+
+    it("keeps no core message catalog under an app's namespace", async () => {
+        expect(await coreNamespaceFiles()).toEqual([]);
+    }, 60_000);
+
+    it("gives every allowance a reason", () => {
+        for (const tokens of Object.values(CORE_MENTIONS)) for (const [, reason] of Object.values(tokens)) expect(reason.length).toBeGreaterThan(30);
     });
 });

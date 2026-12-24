@@ -1,11 +1,22 @@
 {
     "network": {
+        "onNetwork": "On the network as {name}",
         "address": "IP address",
         "mac": "MAC address",
-        "failed": "Could not read the network details."
+        "failed": "Could not read the network details.",
+        "addressMovedFrom": "Address updated to {address} (it moved networks). It was {from}.",
+        "addressFoundAt": "Found at {address} by its MAC.",
+        "addressUse": "Use this address",
+        "addressMissing": "Nothing answers at this address.",
+        "addressFind": "Find it",
+        "addressFinding": "Looking...",
+        "addressFindNone": "No device with this camera's port open was found on the networks Polaris reaches.",
+        "addressFindUse": "Use",
+        "addressFindVendor": "Unknown maker",
+        "addressFindNoMac": "MAC unknown"
     },
     "camera": {
-        "batteryNoPicture": "No image. Open its settings to test it.",
+        "batteryAsleep": "Asleep or out of reach - open it to wake it",
         "batteryOpenToWatch": "On battery - open it to watch",
         "notAnswering": "Not answering",
         "notAnsweringSince": "Not answering since {since}",
@@ -15,7 +26,11 @@
         "rec": "REC",
         "recording": "Recording",
         "starting": "Starting",
-        "switchedOff": "Switched off"
+        "switchedOff": "Switched off",
+        "detectingNotRecording": "Detecting movement but not recording",
+        "keepFootage": "Record on movement",
+        "trying": "Trying {address}",
+        "findAgain": "Find camera again"
     },
     "cameras": {
         "add": "Add a camera",
@@ -196,6 +211,10 @@
         },
         "overview": {
             "description": "How this place is doing right now: what is on, what needs you, and what the cameras saw."
+        },
+        "timeline": {
+            "title": "Timeline",
+            "description": "Everything the cameras recorded, laid out along time. Press a track to watch from that moment."
         }
     },
     "placeOverview": {
@@ -356,7 +375,7 @@
         "tapo-battery": {
             "label": "TP-Link Tapo (battery, no RTSP)",
             "method": "TP-Link's own protocol",
-            "note": "For the ones with a battery in them - C400, C410, C420, C425, D230 - which publish no RTSP however they are configured. One of these is asleep almost all the time and answers nothing at all while it is: it wakes on its own movement, or when the Tapo app opens it. Polaris can watch one while it is awake and cannot wake one itself, so treat it as a camera you look in on rather than one that is always there."
+            "note": "For the ones with a battery in them - C400, C410, C420, C425, D230 - which publish no RTSP however they are configured. One of these is asleep almost all the time and answers nothing at all while it is: it wakes on its own movement, or when somebody opens it. Opening it in Polaris wakes it over your network, with no hub, when this server reaches it directly, so treat it as a camera you look in on rather than one that is always there."
         },
         "tapo-cloud": {
             "label": "TP-Link Tapo (Tapo password)",
@@ -370,6 +389,7 @@
         }
     },
     "viewer": {
+        "asleep": "The camera did not wake. Check its battery and Wi-Fi signal, and that its address has not changed, then try again.",
         "fullscreen": "Fullscreen",
         "leaveFullscreen": "Leave fullscreen",
         "mute": "Mute",
@@ -377,7 +397,9 @@
         "pause": "Pause",
         "picturesOnly": "Still images only - the live stream would not start<retry>Try again</retry>",
         "play": "Play",
+        "tryAgain": "Try again",
         "unmute": "Turn the sound on",
+        "waking": "Waking the camera...",
         "zoomIn": "Zoom in",
         "zoomOut": "Zoom out",
         "zoomReset": "{scale}x - reset"
@@ -408,6 +430,7 @@
             "keep": "What to keep"
         },
         "namePlaceholder": "Front door",
+        "waking": "Waking the camera...",
         "zone": "Where it points",
         "zoneHint": "Groups the wall. Leave it blank if you only have a few.",
         "zonePlaceholder": "Outside",
@@ -454,7 +477,8 @@
         "keep": {
             "off": "Nothing",
             "motion": "When something happens",
-            "continuous": "Everything"
+            "continuous": "Everything",
+            "noDetector": "Nothing will be recorded: this camera is not set to detect movement. Choose a detection option above."
         },
         "storeOn": "Store on",
         "storeOnHint": "Footage already written stays where it is; this decides where the next of it goes.",
@@ -487,6 +511,14 @@
         "justNow": "just now"
     },
     "refusals": {
+        "lightGroupGone": "Light group not found",
+        "chooseLights": "Choose lights at this place",
+        "chooseOneLight": "Choose at least one light",
+        "groupEmpty": "This group has no lights yet",
+        "groupNone": "None of the lights could do that",
+        "replaceSelf": "Choose another device to replace",
+        "replaceKind": "A device can only replace one of the same kind",
+        "replacePlaces": "Those devices are at different places",
         "linkClosed": "This link does not open anything right now",
         "linkTooMany": "Too many presses. Wait a minute and try again",
         "linkNotThat": "This link does not allow that",
@@ -561,7 +593,7 @@
         "mideaGone": "That dehumidifier is no longer on the MSmartHome account.",
         "mideaCloudPassword": "MSmartHome refused that email or password.",
         "mideaCloudEnded": "MSmartHome ended the sign-in. Sign in again.",
-        "mideaCloudLocked": "MSmartHome locked the account for about five minutes after too many tries. Try again then.",
+        "mideaCloudLocked": "MSmartHome locked the account for about five minutes after too many tries. Polaris waits that out before it signs in again.",
         "mideaCloudCrowded": "Too many phones and apps are signed in to that MSmartHome account. Sign out of one and try again.",
         "mideaCloudOtherAccount": "That appliance belongs to another MSmartHome account.",
         "mideaCloudUnreachable": "MSmartHome could not be reached. Try again in a moment.",
@@ -578,6 +610,7 @@
         "tuyaKeys": "Tuya refused the keys. They may have been revoked, or the project may not cover these devices.",
         "tuyaRefused": "Tuya refused the request.",
         "reconnect": "{name} has to be connected again",
+        "signInTaken": "That sign-in is already connected here as {name}. Remove one of the two first.",
         "kindCannot": "A {kind, select, lock {lock} opener {door opener} switch {switch} outlet {socket} light {light} climate {air conditioner} air {air purifier} appliance {kitchen appliance} other {sensor}} cannot be told to {action, select, lock {lock} unlock {unlock} unlatch {open} turnOn {turn on} turnOff {turn off} setMode {change mode} setTemperature {change temperature} setFan {change fan speed} setOption {change a setting} setHumidity {change humidity} setBrightness {change brightness} setColorTemp {change color temperature} setColor {change color} stop {stop} other {do that}}",
         "watchOnly": "{name} is set to be watched, not operated",
         "notConnected": "{name} is not connected to anything",
@@ -780,6 +813,20 @@
         "matterNotCertified": "The camera could not prove it is a certified Matter device",
         "matterNotCamera": "That pairing code belongs to a Matter device that is not a camera",
         "matterAddFailed": "The camera could not be added. Share it again from its app and try once more",
+        "matterDeviceMissing": "Type the pairing code the device shows",
+        "matterDeviceInvalid": "That pairing code is not one a Matter device gives",
+        "matterDeviceRefused": "The device refused that pairing code. Share it again from its app",
+        "matterDeviceThread": "That device needs a Thread border router on this network and none answered. Set one up, then add the device again",
+        "matterDeviceNoAnswer": "The device did not answer. If it is a Thread device, a Thread border router has to be on this network. Share its code again and add it within a few minutes",
+        "matterDeviceNotCertified": "The device could not prove it is a certified Matter device",
+        "matterDeviceAddFailed": "The device could not be added. Share its code again from its app and try once more",
+        "matterDeviceNeverAdded": "This Matter device was never added. Remove it and add it with its pairing code.",
+        "matterBridgeGone": "The Matter bridge is not running. Remove this device and add it again.",
+        "matterBridgeNoDevice": "The Matter bridge did not answer for this device",
+        "matterBridgeNoAnswer": "The Matter bridge did not answer",
+        "matterDeviceNoTake": "The device did not take that",
+        "matterRemoteNoAct": "A Matter remote cannot be told to do that",
+        "matterDeviceNoAct": "A Matter device cannot be told to do that",
         "relayNotAnswering": "The camera relay is not answering",
         "relayNoVoice": "The camera relay would not take a voice",
         "relayUpdating": "The camera relay is updating so it can carry your voice. Try again in a minute",
@@ -789,10 +836,56 @@
         "labelTaken": "A label with that name is already here",
         "labelsFull": "This place has all the labels it can",
         "labelElsewhere": "That label is at another place",
-        "tuyaLapsed": "Tuya stopped the cloud project's IoT Core subscription, so it refuses every command. Extend it in the Tuya developer platform under Cloud, Cloud Services, IoT Core, My Subscriptions, Extend Trial Period, and Polaris picks it up once Tuya approves it. The free trial is limited, so it has to be extended again each time it ends - or connect the Smart Life app instead, which needs no subscription.",
+        "tuyaLapsed": "Tuya ended the developer project's IoT Core trial, so its cloud refuses every command. Devices Polaris reaches on this network keep working. Switch to the Smart Life app sign-in to stop depending on that trial: it needs no developer project, and every device keeps its name, room and automations.",
         "upsGone": "UPS not found",
         "nasGone": "NAS not found",
-        "deviceDisconnected": "That device is no longer connected"
+        "deviceDisconnected": "That device is no longer connected",
+        "thinqCountry": "LG ThinQ does not serve that country. Pick the country your LG account was made in.",
+        "thinqCountryMismatch": "LG says the token's account is not in the country picked. Pick the country your LG account was made in, which can differ from where you are now, and connect again.",
+        "thinqToken": "LG refused the access token. It may have expired or been deleted. Make a new one and connect again.",
+        "thinqScope": "The access token is missing a permission Polaris needs. Make a new one with every permission checked.",
+        "thinqControl": "The access token is not allowed to control devices. Make a new one with device control checked.",
+        "thinqTerms": "LG needs you to accept its terms in the LG ThinQ app before Polaris can connect.",
+        "thinqRate": "LG is limiting requests from this account. Try again in a few minutes.",
+        "thinqOffline": "The appliance is not connected to LG ThinQ right now.",
+        "thinqGone": "LG ThinQ no longer lists that appliance.",
+        "thinqRemoteOff": "Remote control is switched off on the appliance. Turn it on at the appliance, then try again.",
+        "thinqState": "The appliance cannot do that in the state it is in now.",
+        "thinqError": "The appliance is reporting an error. Check it, then try again.",
+        "thinqPowerOff": "The appliance is switched off. Switch it on first.",
+        "thinqMode": "The appliance cannot do that in the mode it is in now.",
+        "thinqBusy": "LG ThinQ is busy. Try again in a moment.",
+        "thinqRefused": "LG ThinQ refused the request.",
+        "thinqUnreachable": "LG ThinQ could not be reached. Try again in a moment.",
+        "thinqOdd": "LG ThinQ answered with something unexpected.",
+        "thinqCannot": "An LG appliance cannot be told to do that",
+        "profileValue": "That value is not one this device accepts",
+        "badStretch": "That is not a stretch of time",
+        "longStretch": "That is too long a stretch",
+        "tvChoose": "Choose the TV to connect.",
+        "tvSayKeyOrApp": "Say which key to press or which app to open.",
+        "tvCannot": "A TV cannot be told to do that.",
+        "tvNotPairedYet": "This TV has not been paired yet.",
+        "tvNotPaired": "This TV is not paired. Connect it again.",
+        "tvOwnNetwork": "A TV is always on your own network.",
+        "tvPairAgain": "The TV does not accept this connection any more. Pair it again.",
+        "tvNoAnswer": "The TV did not answer.",
+        "tvNotRoku": "That is not a Roku.",
+        "tvNoKey": "This TV has no such key.",
+        "tvNoApp": "This TV does not have that app.",
+        "tvAppNotOpened": "The TV did not open that app.",
+        "tvNoPairing": "The TV did not start pairing. Check that it is on and on the same network (port 6467).",
+        "tvPairingRanOut": "Pairing ran out of time. Start again.",
+        "tvCodeMismatch": "That code does not match the one on the TV.",
+        "tvCodeRefused": "The TV did not accept that code. Start again.",
+        "tvStayedOff": "The TV did not come on. On the TV, turn on the setting that keeps it on the network in standby (often called Network standby, Quick start or Wake on LAN; on a Roku TV, Fast TV start), then switch it on once with its own remote.",
+        "tvNoApps": "That TV has not said which apps it has yet",
+        "tvNotThatApp": "That TV does not have that app",
+        "tvPowerUnknown": "The TV did not say whether it is on.",
+        "tvNotThatKey": "That TV has no such key",
+        "tvNoTyping": "That TV cannot be typed into",
+        "tvUpdateToType": "Update Polaris to type on a TV.",
+        "tvRokuRestricted": "This Roku refuses remote control. On the TV: Settings, System, Advanced system settings, Control by mobile apps, Network access."
     },
     "connections": {
         "nuki-web": {
@@ -895,7 +988,7 @@
         "tuya-cloud": {
             "label": "Tuya cloud project",
             "summary": "Everything on the Smart Life or Tuya app account, whatever brand is printed on it: switches, sockets and lights.",
-            "note": "Tuya is what is inside a few thousand makes, so a plug with somebody else's name on the box is usually this. The keys come from their developer console, which is free, and the app account has to be linked to the project there - keys that work while the account is not linked are the one way this goes wrong quietly, so Polaris says so rather than showing an empty list. The free IoT Core trial that comes with the project is limited and has to be extended by hand each time it ends (Cloud, Cloud Services, IoT Core, Extend Trial Period), or Tuya stops answering; the Smart Life app way in has no such limit.",
+            "note": "Tuya is what is inside a few thousand makes, so a plug with somebody else's name on the box is usually this. The keys come from their developer console, which is free, and the app account has to be linked to the project there - keys that work while the account is not linked are the one way this goes wrong quietly, so Polaris says so rather than showing an empty list. The free IoT Core trial that comes with the project ends after a while and Tuya then refuses every command; the Smart Life app way in has no such limit, and switching to it later keeps every device as it is.",
             "steps": {
                 "s0": "Open the Tuya IoT console and create a cloud project, choosing the data center your app account is in.",
                 "s1": "On the project's Devices tab, link the Smart Life or Tuya app account your devices are on.",
@@ -940,6 +1033,11 @@
                     "label": "TP-Link password"
                 }
             }
+        },
+        "tapo-camera": {
+            "label": "Tapo camera",
+            "summary": "A Tapo camera or doorbell, watched and recorded with the password of your Tapo account.",
+            "note": "Cameras are added on the Cameras screen, which this opens with Tapo already picked. Tapo plugs, switches and bulbs are under TP-Link."
         },
         "kasa-local": {
             "label": "Kasa on your own network",
@@ -1006,6 +1104,28 @@
                 "appKey": {
                     "label": "Application key",
                     "hint": "Leave it empty and Polaris makes one when you press the bridge's button."
+                }
+            }
+        },
+        "matter": {
+            "label": "Matter light, plug, switch or remote",
+            "summary": "Lights, plugs, switches and remotes that work with Matter, added with the code or QR their own app shows. Nothing goes through the cloud.",
+            "note": "Polaris joins the device as one more app, so its own app keeps working. Lights and plugs switch on and off, dim and change color where the device can. A remote's button presses show in its history and can start automations. A Thread device needs a Thread border router on your network.",
+            "steps": {
+                "s0": "In the device's own app, choose to share it with another app (Matter). Set up a new device in its maker's app first, so it is on your network.",
+                "s1": "Copy the 11-digit code, or the text under the QR that starts with MT:.",
+                "s2": "Paste it here and select Connect within a few minutes."
+            },
+            "fields": {
+                "code": {
+                    "label": "Pairing code",
+                    "hint": "The 11-digit code, or the QR text starting with MT:.",
+                    "placeholder": "3497-0112-332"
+                },
+                "host": {
+                    "label": "Device address",
+                    "hint": "Only if Polaris cannot find it by itself.",
+                    "placeholder": "192.0.2.10"
                 }
             }
         },
@@ -1099,6 +1219,28 @@
                 "secret": {
                     "label": "Secret key",
                     "placeholder": "Shown under the token"
+                }
+            }
+        },
+        "lg-thinq": {
+            "label": "LG ThinQ account",
+            "summary": "Every LG appliance on your ThinQ account - air conditioners, washers, dryers, fridges, ovens and more - reachable from anywhere.",
+            "note": "Each appliance's controls come from what LG reports it can do. LG's ThinQ Connect API covers home appliances only: speakers, soundbars and the LG Sound Suite are not available through it, so they do not appear here.",
+            "steps": {
+                "s0": "Open LG's token page and sign in with the account you use in the LG ThinQ app.",
+                "s1": "Tap Add new token, name it Polaris and select all six permissions: Permission to view all devices, Permission to view all device statuses, All device control rights, All device event subscription rights, All device push notification permissions, and Permission to inquiry device energy consumption. Then tap Create token.",
+                "s2": "Copy the token here and pick the country your LG account was made in."
+            },
+            "empty": "LG listed no appliances on this account. Check that they show in the LG ThinQ app under the same account, and that the token has all six permissions and the right country; if not, make a new one and reconnect.",
+            "link": "Get a token from LG",
+            "fields": {
+                "token": {
+                    "label": "Personal access token",
+                    "placeholder": "Paste the token LG made"
+                },
+                "country": {
+                    "label": "Country",
+                    "hint": "The country your LG ThinQ account was made in, which can differ from where you are now. LG refuses any other."
                 }
             }
         },
@@ -1226,6 +1368,8 @@
         "notEmail": "Type a whole email address, like name@example.com.",
         "notPort": "Type a port number from 1 to 65535.",
         "notAreas": "Type area numbers from 1 to 255, separated by commas, up to 64 of them.",
+        "matterCodeFormat": "Type the 11-digit code, or the one starting with MT:",
+        "matterCodeCheck": "A digit is wrong. Check the code against the one the device shows",
         "macShort": "A MAC address has 12 digits.",
         "macReserved": "That is not a device's MAC address.",
         "chooseFile": "Choose file",
@@ -1278,6 +1422,41 @@
                     "label": "Addresses",
                     "hint": "Only for a dehumidifier the network scan misses. Separate several with commas.",
                     "placeholder": "192.168.1.40, 192.168.1.41"
+                }
+            }
+        },
+        "androidtv": {
+            "label": "Google TV and Android TV",
+            "summary": "Control a TCL, Sony, Philips or any Google TV or Android TV from Places: power, volume, apps and the remote.",
+            "note": "Works like the Google TV phone app, straight over your network. The TV has to be on and on the same network as Polaris. Polaris cannot switch on a TV that is fully off, only turn it off, press its keys and open its apps.",
+            "steps": {
+                "s0": "Turn the TV on and connect it to the same network as Polaris.",
+                "s1": "Pick it from the list or type its address, then select Pair. A six-character code appears on the TV."
+            },
+            "fields": {
+                "host": {
+                    "label": "TV address",
+                    "hint": "Leave the address of the TV that Polaris found, or type it.",
+                    "placeholder": "192.168.1.50"
+                }
+            },
+            "pairing": {
+                "prompt": "Type the code shown on the TV screen."
+            }
+        },
+        "roku": {
+            "label": "Roku and Roku TV",
+            "summary": "Control a Roku, or a TCL, Hisense or Onn Roku TV, from Places: power, apps and the remote.",
+            "note": "Roku answers on your network with nothing to pair. In the TV's settings, Network, Control by mobile apps must not be set to Disabled.",
+            "steps": {
+                "s0": "Turn the TV on and connect it to the same network as Polaris.",
+                "s1": "Pick it from the list or type its address."
+            },
+            "fields": {
+                "host": {
+                    "label": "TV address",
+                    "hint": "Leave the address of the Roku that Polaris found, or type it.",
+                    "placeholder": "192.168.1.50"
                 }
             }
         }
@@ -1415,7 +1594,42 @@
         "deleteAllTitle": "Delete the detections on screen?",
         "deleteAllBody": "Everything the current filters match is removed, along with its images. Footage is not touched.",
         "deleteThem": "Delete them",
-        "see": "See {camera} at {at}"
+        "see": "See {camera} at {at}",
+        "favorites": "Favorites",
+        "favorite": "Keep this one",
+        "unfavorite": "Stop keeping this one",
+        "watch": "Watch the footage",
+        "close": "Close",
+        "linkCopied": "Link copied. It opens for people signed in to this Polaris.",
+        "linkNotCopied": "Could not copy the link.",
+        "recordingOn": "{camera} now records when it detects movement.",
+        "downloadImage": "Download the image",
+        "downloadClip": "Download the clip",
+        "copyLink": "Copy link",
+        "askManager": "Ask someone who manages this place to change it.",
+        "viewer": {
+            "zoomIn": "Zoom in",
+            "zoomOut": "Zoom out",
+            "more": "More for this event",
+            "close": "Close",
+            "previous": "Previous event",
+            "next": "Next event",
+            "position": "{index} of {count}"
+        },
+        "reasons": {
+            "recordingOff": "Recording is off for {camera}, so nothing was kept when this happened.",
+            "privacy": "Privacy was on for {camera}, and nothing is recorded while it is.",
+            "disabled": "{camera} is switched off in Polaris, so it is not recording.",
+            "unreachable": "{camera} was not answering when this happened, so there was no video to keep.",
+            "expired": "The footage was removed after {camera}'s retention period ran out. Marking an event as a favorite keeps it.",
+            "saving": "This just happened and the clip is still being saved. Try again in a minute.",
+            "notSaved": "{camera} was set to record and answering, but nothing was saved. Check where its footage is stored.",
+            "notVideo": "This is a camera problem, not a moment of video."
+        },
+        "fix": {
+            "turnOnRecording": "Turn on recording on movement",
+            "openSettings": "Open camera settings"
+        }
     },
     "zones": {
         "corner": "Corner {number}",
@@ -1541,12 +1755,16 @@
             "switch": "Switch",
             "outlet": "Socket",
             "light": "Light",
+            "remote": "Remote",
             "sensor": "Sensor",
             "climate": "Air conditioner",
             "air": "Air purifier",
             "dehumidifier": "Dehumidifier",
             "appliance": "Kitchen appliance",
-            "litter": "Litter box"
+            "litter": "Litter box",
+            "machine": "Home appliance",
+            "equipment": "Home appliance",
+            "tv": "Television"
         },
         "groups": {
             "lock": "Doors",
@@ -1554,12 +1772,16 @@
             "switch": "Switches and sockets",
             "outlet": "Switches and sockets",
             "light": "Lights",
+            "remote": "Remotes",
             "sensor": "Sensors",
             "climate": "Climate",
             "air": "Air",
             "dehumidifier": "Air",
             "appliance": "Kitchen",
-            "litter": "Cats"
+            "litter": "Cats",
+            "machine": "Home appliances",
+            "equipment": "Home appliances",
+            "tv": "Televisions"
         },
         "states": {
             "locked": "Locked",
@@ -1596,7 +1818,9 @@
             "pause": "Pause",
             "resume": "Resume",
             "dump": "Empty litter",
-            "reset-deodorizer": "Reset deodorizer"
+            "reset-deodorizer": "Reset deodorizer",
+            "press": "Press a key",
+            "launch": "Open an app"
         },
         "via": {
             "polaris": "from Polaris",
@@ -1651,6 +1875,12 @@
         "failedBecause": "{line} - {note}",
         "withNote": "{line} - {note}",
         "failed": "{line} - it did not finish",
+        "presses": {
+            "short": "Button {button} pressed",
+            "double": "Button {button} pressed twice",
+            "triple": "Button {button} pressed three times",
+            "long": "Button {button} held"
+        },
         "readings": {
             "open": "Open",
             "closed": "Closed",
@@ -1870,7 +2100,117 @@
                 "hours": "{hours} h",
                 "hoursMinutes": "{hours} h {minutes} min"
             }
+        },
+        "profile": {
+            "notRead": "Not reported",
+            "yes": "Yes",
+            "no": "No",
+            "running": "Running",
+            "words": {
+                "POWER_ON": "On",
+                "POWER_OFF": "Off",
+                "START": "Start",
+                "STOP": "Stop",
+                "PAUSE": "Pause",
+                "RESUME": "Resume",
+                "COOL": "Cool",
+                "HEAT": "Heat",
+                "AUTO": "Auto",
+                "AIR_DRY": "Dry",
+                "AIR_CLEAN": "Purify",
+                "FAN": "Fan only",
+                "LOW": "Low",
+                "MID": "Medium",
+                "HIGH": "High",
+                "SET": "Set",
+                "UNSET": "Not set",
+                "RUNNING": "Running",
+                "END": "Finished",
+                "INITIAL": "Ready",
+                "RINSING": "Rinsing",
+                "SPINNING": "Spin cycle",
+                "DRYING": "Drying",
+                "ERROR": "Error",
+                "RESERVED": "Scheduled",
+                "DETECTING": "Detecting load",
+                "OPEN": "Open",
+                "CLOSE": "Closed",
+                "FRIDGE": "Fridge",
+                "FREEZER": "Freezer",
+                "MAIN": "Main unit",
+                "washer": "Washer",
+                "dryer": "Dryer",
+                "operation": "Operation",
+                "airConOperationMode": "Power",
+                "airPurifierOperationMode": "Power",
+                "dehumidifierOperationMode": "Power",
+                "currentJobMode": "Mode",
+                "windStrength": "Fan speed",
+                "targetTemperature": "Target temperature",
+                "currentTemperature": "Temperature",
+                "coolTargetTemperature": "Cooling target",
+                "heatTargetTemperature": "Heating target",
+                "currentState": "Status",
+                "remainHour": "Hours remaining",
+                "remainMinute": "Minutes remaining",
+                "totalHour": "Total hours",
+                "totalMinute": "Total minutes",
+                "humidity": "Humidity",
+                "targetHumidity": "Target humidity",
+                "powerSaveEnabled": "Power saving",
+                "remoteControlEnabled": "Remote control",
+                "rotateUpDown": "Swing up and down",
+                "rotateLeftRight": "Swing left and right",
+                "filterLifetime": "Filter life",
+                "usedTime": "Filter used",
+                "cycleCount": "Cycles",
+                "doorState": "Door",
+                "expressMode": "Express mode",
+                "rapidFreeze": "Rapid freeze",
+                "washerOperationMode": "Operation",
+                "dryerOperationMode": "Operation",
+                "dishWasherOperationMode": "Operation",
+                "relativeHourToStart": "Start in hours",
+                "relativeMinuteToStart": "Start in minutes",
+                "relativeHourToStop": "Stop in hours",
+                "relativeMinuteToStop": "Stop in minutes",
+                "totalPollution": "Pollution",
+                "totalPollutionLevel": "Air quality level",
+                "GOOD": "Good",
+                "NORMAL": "Normal",
+                "BAD": "Poor",
+                "VERY_BAD": "Very poor",
+                "monitoringEnabled": "Air monitoring",
+                "ON_WORKING": "While running",
+                "ALWAYS": "Always",
+                "volume": "Volume",
+                "muted": "Muted",
+                "app": "App",
+                "playing": "Now playing",
+                "youtube": "YouTube",
+                "netflix": "Netflix",
+                "prime_video": "Prime Video",
+                "disney_plus": "Disney Plus",
+                "spotify": "Spotify",
+                "plex": "Plex",
+                "settings": "Settings"
+            }
         }
+    },
+    "deviceCards": {
+        "favorites": "Favorites",
+        "unassigned": "Unassigned",
+        "addFavorite": "Add to favorites",
+        "removeFavorite": "Remove from favorites",
+        "tabs": "Rooms",
+        "pick": "Pick a room",
+        "emptyFavorites": "No favorites yet",
+        "emptyFavoritesBody": "Add a device from its menu.",
+        "emptyRoom": "Nothing in this room",
+        "emptyRoomBody": "Move a device here from its menu.",
+        "backlight": "Backlight",
+        "allName": "Turn all of {name} on or off",
+        "channelName": "Turn {channel} of {name} on or off"
     },
     "devicesView": {
         "accounts": "Accounts",
@@ -1894,6 +2234,7 @@
         "nothingTitle": "The account answered with nothing.",
         "nothingBody": "Check that this is the account the devices are on, and that what it was connected with may see them.",
         "nothingRead": "Nothing read yet",
+        "nothingPressed": "Not pressed yet",
         "notPlaced": "Not placed",
         "disconnectBody": "Its devices go with it, and so does everything they have done. Polaris keeps no copy of a building it has been told it has no business with.",
         "disconnect": "Disconnect",
@@ -1903,9 +2244,9 @@
         "tankFullHint": "Empty the water tank to start it again",
         "accountSettings": "Settings for {name}",
         "batteryLowTitle": "Battery at or under {percent}%",
-        "lapsed": "{name} stopped working because its plan with the maker ran out, so its devices do not respond.",
+        "lapsed": "{name} stopped answering through the cloud because its plan with the maker ran out.",
         "openWhere": "Open {where}",
-        "connectInstead": "Connect {label} instead",
+        "switchTo": "Switch to {label}",
         "movedIn": "{count, plural, one {# device moved} other {# devices moved}} from {from} to {to}, with their names, rooms, automations and history.",
         "movedOut": "{from} has no devices left: they moved to {to}, with everything they had.",
         "removeEmpty": "Remove {name}",
@@ -1950,6 +2291,8 @@
         "statusOk": "Connected",
         "statusUnauthorized": "Needs reconnecting",
         "statusLapsed": "Plan ran out",
+        "statusReplaced": "Replaced",
+        "replacedBy": "Its devices moved to {to}. Nothing is lost by removing it.",
         "statusUnreachable": "Not answering",
         "noAccountMatch": "No account matches",
         "noAccountMatchBody": "Try another search or filter.",
@@ -2061,6 +2404,87 @@
             "countdownWhenOn": "Turns off in",
             "countdownWhenOff": "Turns on in",
             "left": "{time} left"
+        },
+        "profile": {
+            "title": "Settings",
+            "readings": "Reported",
+            "none": "This appliance reports nothing it can be set to from here.",
+            "apply": "Set",
+            "number": "New value for {name}"
+        },
+        "tv": {
+            "ok": "OK",
+            "input": "Input",
+            "app": "App",
+            "appPlaceholder": "Open...",
+            "keys": {
+                "back": "Back",
+                "up": "Move up",
+                "home": "Home",
+                "left": "Move left",
+                "ok": "OK",
+                "right": "Move right",
+                "menu": "Menu",
+                "down": "Move down",
+                "play_pause": "Play or pause",
+                "volume_down": "Turn volume down",
+                "mute": "Mute sound",
+                "volume_up": "Turn volume up",
+                "rewind": "Rewind video",
+                "forward": "Fast forward",
+                "channel_up": "Channel up",
+                "channel_down": "Channel down",
+                "input_tv": "TV tuner",
+                "input_hdmi1": "HDMI 1",
+                "input_hdmi2": "HDMI 2",
+                "input_hdmi3": "HDMI 3",
+                "input_hdmi4": "HDMI 4",
+                "input_pick": "Source",
+                "stop": "Stop",
+                "next": "Next",
+                "previous": "Previous",
+                "replay": "Instant replay",
+                "search": "Search",
+                "enter": "Enter",
+                "backspace": "Delete",
+                "info": "Info",
+                "guide": "Guide",
+                "captions": "Captions",
+                "settings": "Settings",
+                "last_channel": "Last channel",
+                "find_remote": "Find remote",
+                "red": "Red",
+                "green": "Green",
+                "yellow": "Yellow",
+                "blue": "Blue",
+                "num_0": "0",
+                "num_1": "1",
+                "num_2": "2",
+                "num_3": "3",
+                "num_4": "4",
+                "num_5": "5",
+                "num_6": "6",
+                "num_7": "7",
+                "num_8": "8",
+                "num_9": "9"
+            },
+            "openRemote": "Open remote",
+            "back": "Back to devices",
+            "power": "Power",
+            "dpad": "Buttons",
+            "offHint": "To switch it on from here, the TV needs network standby turned on in its settings.",
+            "touchpad": "Touchpad",
+            "touchHint": "Swipe to move, tap for OK",
+            "keyboard": "Keyboard",
+            "numbers": "Numbers",
+            "colors": "Color keys",
+            "apps": "Apps",
+            "textLabel": "Text to type on the TV",
+            "textHint": "Select a text field on the TV, then type here.",
+            "send": "Send",
+            "volume": "Volume",
+            "channel": "Channel",
+            "shortcuts": "Keyboard: arrows, Enter, Backspace goes back, Space plays or pauses, M mutes, + and - change volume."
         }
     },
     "roomsDialog": {
@@ -2096,6 +2520,13 @@
         "shareName": "Share {name}"
     },
     "deviceDialog": {
+        "replaces": "Replaces",
+        "replacesNone": "Nothing",
+        "replacesHint": "Pick the old entry of a lamp you reset or swapped. Its name, room, groups, automations, shared access and history move here, and the old entry is removed.",
+        "replaceConfirm": "Replace it",
+        "replacing": "Replacing",
+        "sourceName": "Its maker's app calls it \"{name}\".",
+        "useSourceName": "Use that name",
         "connected": "Connected through the account it is on.",
         "readBack": "Everything else about it is read back from that account.",
         "optional": "optional",
@@ -2136,9 +2567,26 @@
         "confirmDeleteLabel": "Delete everywhere",
         "deleteLabelUsed": "{count, plural, one {# automation names it and will stop acting on it.} other {# automations name it and will stop acting on it.}}"
     },
+    "matterScan": {
+        "scan": "Scan QR code",
+        "typeInstead": "Type the code instead",
+        "title": "Scan the QR code",
+        "intro": "Point the camera at the Matter QR code on the device or in its app, or choose a photo of it.",
+        "start": "Open camera",
+        "stop": "Stop camera",
+        "upload": "Choose a photo",
+        "noCamera": "No camera could be opened here. Choose a photo of the QR code, or type the code.",
+        "denied": "Camera access was blocked. Allow it for this site in the browser, choose a photo of the code, or type the code.",
+        "notFound": "No QR code was found in that photo. Try a sharper one, or type the code.",
+        "notPicture": "That file could not be read as a photo.",
+        "notMatter": "That QR code is not a Matter code. Use the one on the device or in its app.",
+        "longCode": "My code is longer, or starts with MT:",
+        "shortCode": "My code has 11 digits"
+    },
     "connect": {
         "reconnectTitle": "Reconnect {name}",
         "recommended": "Recommended",
+        "advanced": "Advanced",
         "unavailable": "Not available",
         "title": "Connect devices",
         "reconnectIntro": "The devices keep their names, their places and everything they have done. Only what Polaris opens them with changes.",
@@ -2152,10 +2600,13 @@
         "label": "Name for this connection",
         "checking": "Checking",
         "connect": "Connect",
+        "cameras": "cameras",
+        "addCamera": "Add camera",
         "pair": {
             "showCode": "Show code",
             "start": "Start",
-            "waiting": "Waiting for the scan",
+            "waiting": "Waiting for the scan and the confirmation in the app",
+            "confirming": "Signed in. Moving your devices over...",
             "waitingPress": "Waiting for the button",
             "expired": "This code has expired.",
             "newCode": "New code",
@@ -2169,7 +2620,10 @@
             "fileLarge": "That file is larger than an app file can be.",
             "fileFailed": "The file could not be sent. Try again.",
             "fileReading": "Reading the app file",
-            "fileSend": "Upload"
+            "fileSend": "Upload",
+            "screenCode": "Code on the TV screen",
+            "screenShow": "Show the code on the TV",
+            "screenResend": "Show a new code"
         },
         "unsupported": "Connected. {count, plural, one {This model is} other {These models are}} not supported yet ({models}): listed with power and what {count, plural, one {it reports} other {they report}}, but modes cannot be set from Polaris yet.",
         "done": "Done",
@@ -2189,6 +2643,7 @@
             "again": "Search again",
             "use": "Use {name}",
             "noMac": "MAC unknown",
+            "vlan": "VLAN {vlan}",
             "copyMac": "Copy MAC {mac}"
         }
     },
@@ -2372,8 +2827,8 @@
         "reasons": {
             "conditions": "Its conditions did not hold, so nothing ran.",
             "owner": "Whoever saved it no longer has the rights it needs here. Somebody who does has to open it and save it again.",
-            "loop": "Stopped: automations were starting each other in a loop.",
-            "limited": "Held back: it fired too many times in a few minutes. It runs again once that settles.",
+            "loop": "Stopped: loop detected. It kept being set off by its own changes or by other automations, so it was cut short.",
+            "limited": "Stopped: it fired too many times in a few minutes, which looks like a loop. It runs again once that settles.",
             "disabled": "Stopped because it was switched off.",
             "edited": "Stopped because its steps were changed while it ran.",
             "timedOut": "Stopped: the device did not get there in time.",
@@ -2384,7 +2839,7 @@
         "notes": {
             "deviceGone": "That device is no longer here.",
             "owner": "Whoever saved it can no longer operate devices here.",
-            "loop": "Not started: automations were starting each other in a loop.",
+            "loop": "Not started: loop detected. Automations kept setting each other off.",
             "failed": "The device did not answer. Nothing was changed.",
             "notifyFailed": "The notification could not be sent.",
             "privacyFailed": "A camera did not switch privacy.",
@@ -2440,7 +2895,9 @@
             "sunEdge": "Choose after, before or both.",
             "noTriggerPicked": "Choose at least one trigger.",
             "triggerGone": "A trigger it names is gone. Uncheck it.",
-            "allExcluded": "Everything there is left out."
+            "allExcluded": "Everything there is left out.",
+            "mirrorNeedsTwo": "Choose at least two devices to keep the same.",
+            "noTemperatureOff": "Pick a temperature and a number for it."
         },
         "notice": {
             "title": "Automation: {name}"
@@ -2448,7 +2905,7 @@
         "list": {
             "intro": "What this place does by itself. Each one acts as whoever last saved it.",
             "unmovedTitle": "Not moved yet",
-            "unmovedHint": "These run as before here. They move to the list above once they can.",
+            "unmovedHint": "These could not be moved to the automations list yet, so they keep running here. You can switch them off, run them or remove them.",
             "new": "New automation",
             "blank": "Start empty",
             "emptyTitle": "No automations yet",
@@ -2678,10 +3135,16 @@
                 "switch": "{count, plural, one {# switch} other {# switches}}",
                 "outlet": "{count, plural, one {# socket} other {# sockets}}",
                 "light": "{count, plural, one {# light} other {# lights}}",
+                "remote": "{count, plural, one {# remote} other {# remotes}}",
                 "sensor": "{count, plural, one {# sensor} other {# sensors}}",
                 "appliance": "{count, plural, one {# kitchen appliance} other {# kitchen appliances}}",
-                "litter": "{count, plural, one {# litter box} other {# litter boxes}}"
-            }
+                "litter": "{count, plural, one {# litter box} other {# litter boxes}}",
+                "machine": "{count, plural, one {# home appliance} other {# home appliances}}",
+                "equipment": "{count, plural, one {# home appliance} other {# home appliances}}",
+                "tv": "{count, plural, one {# television} other {# televisions}}"
+            },
+            "key": "Remote key",
+            "app": "App"
         },
         "log": {
             "title": "What it did",
@@ -2700,7 +3163,13 @@
             "lockAfter": "Once it has been unlocked for",
             "minutes": "How long",
             "add": "Add",
-            "made": "Added as {name}. <open>Open it</open> to change it."
+            "made": "Added as {name}. <open>Open it</open> to change it.",
+            "orWhen": "Or when",
+            "source": "Which temperature",
+            "direction": "Which way",
+            "above": "goes above",
+            "below": "goes below",
+            "value": "Temperature"
         },
         "templates": {
             "autoOff": {
@@ -2713,6 +3182,14 @@
             },
             "follow": {
                 "title": "When one device changes, set another"
+            },
+            "mirror": {
+                "title": "Keep devices in sync",
+                "name": "Keep {names} in sync"
+            },
+            "temperatureOff": {
+                "aboveName": "Turn off {device} when {source} goes above {value}°",
+                "belowName": "Turn off {device} when {source} goes below {value}°"
             }
         },
         "settingOn": "{option} on",
@@ -2914,6 +3391,18 @@
             "title": "Start an automation",
             "hint": "Name it, then build it with every trigger and step: devices, web requests, webhooks and more. Nothing runs until you publish it.",
             "create": "Create"
+        },
+        "mirror": {
+            "action": "Match the one that changed",
+            "note": "Every device here is switched on or off to match whichever of them just changed. One already there is left alone.",
+            "devices": "Devices to keep the same",
+            "device": "Device {number}",
+            "hint": "When any of these is switched on or off, the others follow. It does not loop back.",
+            "noDevices": "Add at least two devices that switch on and off to use this."
+        },
+        "loops": {
+            "self": "This automation can set itself off again and keep running. Add a condition, or change what it switches.",
+            "ring": "This automation and {names} could keep setting each other off in a loop. Add a condition to one of them."
         }
     },
     "overview": {
@@ -3334,5 +3823,104 @@
         "nextDays": "Next days",
         "pick": "Choose a location",
         "settings": "Weather settings"
+    },
+    "cameraRoutes": {
+        "title": "Routes",
+        "hint": "Polaris watches through the steadiest route and switches on its own when one fails.",
+        "direct": "Direct",
+        "server": "Through {name}",
+        "serverUnnamed": "Through a Polaris server",
+        "cloud": {
+            "tapo": "TP-Link cloud",
+            "other": "Maker's cloud"
+        },
+        "preferred": "Preferred",
+        "switched": "Switched to {route}",
+        "latency": "{ms} ms",
+        "bitrate": "{kbps} kbps",
+        "dropped": "{percent}% dropped",
+        "resolution": "{height}p",
+        "states": {
+            "active": "In use",
+            "standby": "Ready",
+            "down": "Not reaching it",
+            "untested": "Not measured yet",
+            "unavailable": "Unavailable"
+        },
+        "unavailable": {
+            "noPermittedApi": "TP-Link offers no permitted way for other apps to stream through its cloud. To watch from anywhere, connect a Polaris server on the camera's network under Servers."
+        },
+        "failed": "Could not read the routes. They refresh on their own in a few seconds.",
+        "loading": "Measuring routes"
+    },
+    "lightGroups": {
+        "title": "Light groups",
+        "new": "New group",
+        "edit": "Edit group",
+        "controls": "Controls",
+        "name": "Group name",
+        "namePlaceholder": "Living room",
+        "members": "Lights",
+        "noLights": "There are no lights at this place yet.",
+        "sync": "Keep in sync",
+        "synced": "In sync",
+        "syncHint": "Switch, dim or color one light and the others follow, in either direction.",
+        "count": "{count, plural, one {# light} other {# lights}}",
+        "lit": "{lit} of {total} on",
+        "switchName": "Switch {name}",
+        "delete": "Delete group",
+        "deleteHint": "The lights stay as they are, without this group.",
+        "notDone": "Did not follow: {names}",
+        "unreachable": "No light in this group can be reached right now."
+    },
+    "timeline": {
+        "everyCamera": "All cameras",
+        "day": "Day",
+        "goTo": "Go to a moment",
+        "find": "Find a moment",
+        "today": "Today",
+        "earlier": "Earlier",
+        "later": "Later",
+        "zoomIn": "Zoom in",
+        "zoomOut": "Zoom out",
+        "scale": "How much time the tracks show",
+        "hours": "{count} h",
+        "minutes": "{count} min",
+        "pressATrack": "Press a track below to watch from that moment.",
+        "previousEvent": "Previous event",
+        "nextEvent": "Next event",
+        "export": "Export",
+        "tracks": "Recordings by camera",
+        "recordingOff": "Recording is off for this camera.",
+        "nothingHere": "Nothing recorded in this stretch.",
+        "nothingThen": "Nothing was recorded at that moment. Playing from the next recording.",
+        "nothingAfter": "Nothing was recorded after that moment.",
+        "noNextEvent": "No later event.",
+        "noPreviousEvent": "No earlier event.",
+        "noCamerasTitle": "No cameras yet",
+        "noCamerasBody": "Add a camera and what it records shows up here.",
+        "legendContinuous": "Recorded all the time",
+        "legendMotion": "Recorded on movement",
+        "legendEvents": "Something detected",
+        "findTitle": "Find a moment",
+        "findNone": "Nothing matches.",
+        "exportTitle": "Export a range",
+        "exportBody": "Saves the recordings that cover this range, whole, as they were kept. Each is up to five minutes long.",
+        "exportRange": "Choose a start before the end.",
+        "exportNone": "Nothing was recorded in that range.",
+        "exportDone": "{count, plural, one {# recording saved.} other {# recordings saved.}}",
+        "exportStart": "Save recordings",
+        "close": "Close",
+        "views": "Cameras on screen",
+        "viewsOf": "{count, plural, one {# camera at a time} other {# cameras at a time}}",
+        "nothingHereNow": "Nothing was recorded at this moment.",
+        "noDetector": "Set to record on movement, but nothing detects movement here. Choose a detection option in the camera's settings.",
+        "startedBy": "Started by {what} at {time}",
+        "previewNothing": "{time} - nothing recorded",
+        "why": {
+            "continuous": "Recorded all the time",
+            "motion": "Recorded on movement",
+            "manual": "Recorded by hand"
+        }
     }
 }

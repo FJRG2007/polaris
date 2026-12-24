@@ -11,6 +11,7 @@
 
 import Link from "next/link";
 import { useCloudT } from "./i18n";
+import { ProviderMark } from "./provider-marks";
 import { CONNECT_HREF } from "../lib/cloud-routes";
 import * as actions from "../actions/cloud";
 import type { Overview } from "../actions/cloud";
@@ -645,9 +646,14 @@ export function ConnectDialog({
                 <div className="flex flex-col gap-3">
                     <Field label={t("accounts.provider")}>
                         <Select
+                            searchable
                             value={provider}
                             aria-label={t("accounts.provider")}
-                            options={PROVIDERS.map((p) => ({ value: p, label: PROVIDER_NAMES[p] }))}
+                            options={PROVIDERS.map((p) => ({
+                                value: p,
+                                label: PROVIDER_NAMES[p],
+                                icon: <ProviderMark provider={p} />
+                            }))}
                             onValueChange={(value) => {
                                 setProvider(value as ProviderId);
                                 setValues({});
@@ -1074,7 +1080,12 @@ function DestroyDialog({
                     <DialogTitle>{t("destroy.title", { name: server.name })}</DialogTitle>
                     <DialogDescription>{t("destroy.body")}</DialogDescription>
                 </DialogHeader>
-                <Field label={withConfirmName((shown) => t("destroy.typeName", { name: shown }), server.name)}>
+                <Field
+                    label={withConfirmName(
+                        (shown) => t("destroy.typeName", { name: shown }),
+                        server.name
+                    )}
+                >
                     <Input
                         value={typed}
                         autoComplete="off"

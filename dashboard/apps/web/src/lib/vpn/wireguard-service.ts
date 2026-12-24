@@ -7,8 +7,7 @@
 
 import { lookup } from "node:dns/promises";
 import { createHash } from "node:crypto";
-import { resolveGeo } from "@/lib/geo-service";
-import { dymoPlace } from "@/lib/dymo-service";
+import { locate } from "@/lib/ip-location";
 import { deployBase } from "@/lib/domain-service";
 import { proxyNameFor } from "./proxy-name";
 import * as wg from "./wireguard";
@@ -41,6 +40,19 @@ import { decryptSecret, encryptSecret } from "@polaris/storage";
 import { execCommand, openSshClient } from "@polaris/ssh";
 import { getSetting, setSetting } from "@/lib/setting-store";
 import { getHostConnectionUnscoped, type HostConnection } from "@/lib/host-service";
+import { listEntryKey } from "@/lib/list-entry";
+import type { Prisma } from "@polaris/db";
+import { like } from "@/lib/db-like";
+import { after, before, decodeCursor, pageOf, pageSize, type Page } from "@/lib/pagination/cursor";
+import {
+    ONLINE_MS,
+    type AccessListParams,
+    type DeviceListParams,
+    type NodeListParams
+} from "./list-query";
+
+/** Rows in one page of a VPN table, before somebody asks for fewer or more. */
+const VPN_PAGE = 50;
 
 export type WireGuardRefusalCode =
     | "noRoot"
@@ -54,6 +66,7 @@ export type WireGuardRefusalCode =
     | "noSuchPerson"
     | "noVpnPermission"
     | "tooManyNodes"
+    | "endpointTaken"
     | "invalid";
 
 /** A reason a screen can say in the reader's words. */
@@ -436,31 +449,74 @@ export async function browserLogin(
     return { ...login, host: node.proxyHost, port: 443 };
 }
 
-export async function listNodes() {
+const NODE_SELECT = {
+    id: true,
+    hostId: true,
+    name: true,
+    endpoint: true,
+    port: true,
+    exit: true,
+    publicKey: true,
+    proxyHost: true,
+    proxyIssue: true,
+    country: true,
+    city: true,
+    latitude: true,
+    longitude: true,
+    placedBy: true,
+    reachVerdict: true,
+    reachCheckedAt: true,
+    host: { select: { name: true, address: true } },
+    _count: { select: { peers: true } }
+} as const;
+
+export type NodeRowView = Prisma.VpnNodeGetPayload<{ select: typeof NODE_SELECT }>;
+
+export async function listNodes(): Promise<NodeRowView[]> {
     return prisma.vpnNode.findMany({
         orderBy: { createdAt: "asc" },
         take: wg.MAX_NODES,
-        select: {
-            id: true,
-            hostId: true,
-            name: true,
-            endpoint: true,
-            port: true,
-            exit: true,
-            publicKey: true,
-            proxyHost: true,
-            proxyIssue: true,
-            country: true,
-            city: true,
-            latitude: true,
-            longitude: true,
-            placedBy: true,
-            reachVerdict: true,
-            reachCheckedAt: true,
-            host: { select: { name: true, address: true } },
-            _count: { select: { peers: true } }
-        }
+        select: NODE_SELECT
     });
+}
+
+/**
+ * One page of the nodes for the administrator's table, oldest first like the
+ * list it replaces, narrowed in the database by a search over the name, the
+ * address devices reach, the town and the machine, and by how traffic comes out.
+ */
+export async function listNodesPage(
+    params: NodeListParams,
+    cursor: string | null,
+    limit?: number
+): Promise<Page<NodeRowView>> {
+    const size = pageSize(limit, VPN_PAGE);
+    const where: Prisma.VpnNodeWhereInput[] = [];
+    if (params.filter !== "all") where.push({ exit: params.filter });
+    if (params.query) {
+        const contains = like(params.query);
+        where.push({
+            OR: [
+                { name: contains },
+                { endpoint: contains },
+                { city: contains },
+                { host: { name: contains } }
+            ]
+        });
+    }
+    const keyset = decodeCursor(cursor);
+    if (keyset) where.push(after("createdAt", keyset));
+    const rows = await prisma.vpnNode.findMany({
+        where: where.length === 0 ? {} : { AND: where },
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+        take: size + 1,
+        select: { ...NODE_SELECT, createdAt: true }
+    });
+    const page = pageOf(rows, size, (row) => ({ at: row.createdAt, id: row.id }));
+    return {
+        next: page.next,
+        items: page.items.map(({ createdAt: _createdAt, ...node }) => node)
+    };
 }
 
 /** Every number below the highest in use is reused before a new one is taken. */
@@ -481,9 +537,30 @@ export async function ownsNode(nodeId: string, userId: string): Promise<boolean>
     return node !== null;
 }
 
+/**
+ * Refuses an endpoint and port another node is already reached at: devices would
+ * be sent to one machine for both. Nodes are capped (`MAX_NODES`), so reading the
+ * ones on that port is bounded; endpoints compare as the dialog compares them.
+ */
+async function refuseTakenEndpoint(
+    endpoint: string,
+    port: number,
+    except: string | null
+): Promise<void> {
+    const wanted = listEntryKey(endpoint);
+    const rows = await prisma.vpnNode.findMany({
+        where: { port, ...(except ? { id: { not: except } } : {}) },
+        select: { endpoint: true },
+        take: wg.MAX_NODES
+    });
+    if (rows.some((row) => listEntryKey(row.endpoint) === wanted))
+        throw new WireGuardRefusal("endpointTaken");
+}
+
 export async function addNode(input: wg.NodeInput): Promise<void> {
     const taken = await prisma.vpnNode.findMany({ select: { subnetIndex: true } });
     if (taken.length >= wg.MAX_NODES) throw new WireGuardRefusal("tooManyNodes");
+    await refuseTakenEndpoint(input.endpoint, input.port, null);
     const node = await prisma.vpnNode.create({
         data: { ...input, subnetIndex: freeIndex(taken.map((row) => row.subnetIndex)) }
     });
@@ -499,6 +576,14 @@ export async function updateNode(
     id: string,
     change: Pick<wg.NodeInput, "name" | "endpoint" | "port" | "exit">
 ): Promise<void> {
+    const current = await prisma.vpnNode.findUnique({
+        where: { id },
+        select: { endpoint: true, port: true }
+    });
+    const keepsEndpoint =
+        current?.port === change.port &&
+        listEntryKey(current.endpoint) === listEntryKey(change.endpoint);
+    if (!keepsEndpoint) await refuseTakenEndpoint(change.endpoint, change.port, id);
     const node = await prisma.vpnNode.update({ where: { id }, data: change });
     await deployNode(node);
 }
@@ -562,10 +647,29 @@ async function syncNodesOf(userId: string): Promise<void> {
     );
 }
 
-export async function listAccess() {
+/**
+ * One page of the people with VPN limits, newest first, narrowed by a search over
+ * their name and email and by whether they are suspended - in the database, on
+ * the `VpnAccess` keyset indexes.
+ */
+export async function listAccessPage(
+    params: AccessListParams,
+    cursor: string | null,
+    limit?: number
+): Promise<Page<AccessRowView>> {
+    const size = pageSize(limit, VPN_PAGE);
+    const where: Prisma.VpnAccessWhereInput[] = [];
+    if (params.filter === "suspended") where.push({ suspended: true });
+    if (params.query) {
+        const contains = like(params.query);
+        where.push({ user: { OR: [{ name: contains }, { email: contains }] } });
+    }
+    const keyset = decodeCursor(cursor);
+    if (keyset) where.push(before("createdAt", keyset, "userId"));
     const rows = await prisma.vpnAccess.findMany({
-        orderBy: { createdAt: "desc" },
-        take: 500,
+        where: where.length === 0 ? {} : { AND: where },
+        orderBy: [{ createdAt: "desc" }, { userId: "desc" }],
+        take: size + 1,
         select: {
             userId: true,
             nodes: true,
@@ -574,19 +678,36 @@ export async function listAccess() {
             expiresAt: true,
             suspended: true,
             usedBytes: true,
+            createdAt: true,
             user: { select: { name: true, email: true, isAdmin: true } }
         }
     });
+    const page = pageOf(rows, size, (row) => ({ at: row.createdAt, id: row.userId }));
     // A row is limits only: whether its person has the VPN at all is `vpn.use`.
     const granted = await vpnPermissionsAmong(
-        rows.filter((row) => !row.user.isAdmin).map((row) => row.userId)
+        page.items.filter((row) => !row.user.isAdmin).map((row) => row.userId)
     );
-    return rows.map(({ usedBytes, user, ...row }) => ({
-        ...row,
-        user: { name: user.name, email: user.email },
-        holdsVpn: user.isAdmin || granted.get(row.userId) === "allow",
-        usedBytes: usedBytes.toString()
-    }));
+    return {
+        next: page.next,
+        items: page.items.map(({ usedBytes, user, createdAt: _createdAt, ...row }) => ({
+            ...row,
+            user: { name: user.name, email: user.email },
+            holdsVpn: user.isAdmin || granted.get(row.userId) === "allow",
+            usedBytes: usedBytes.toString()
+        }))
+    };
+}
+
+export interface AccessRowView {
+    readonly userId: string;
+    readonly nodes: string[];
+    readonly deviceLimit: number;
+    readonly dataLimitGb: number | null;
+    readonly expiresAt: Date | null;
+    readonly suspended: boolean;
+    readonly usedBytes: string;
+    readonly user: { readonly name: string; readonly email: string };
+    readonly holdsVpn: boolean;
 }
 
 /** The nodes a person may pick from. */
@@ -627,24 +748,79 @@ export async function nodesFor(user: { id: string; isAdmin: boolean }) {
         }));
 }
 
-export async function devicesOf(userId: string) {
-    return peersWhere({ userId });
+export async function devicesOf(userId: string, take = 1000) {
+    return peersWhere({ userId }, take);
 }
 
 /**
- * The devices on the VPN's own servers a viewer sees: their own, or every one for
- * an administrator, each with who it belongs to. Newest first, at most a
- * thousand, like `devicesOf`.
+ * One page of the devices on the VPN's own servers a viewer sees: their own, or
+ * every one for an administrator, each with who it belongs to. Newest first,
+ * narrowed in the database by a search (the device, its server, and for an
+ * administrator its owner) and by whether it is online.
  */
-export async function devicesFor(viewer: { id: string; isAdmin: boolean }) {
-    return peersWhere(viewer.isAdmin ? {} : { userId: viewer.id });
+export async function devicesPage(
+    viewer: { id: string; isAdmin: boolean },
+    params: DeviceListParams,
+    cursor: string | null,
+    limit?: number
+): Promise<Page<DeviceRowView>> {
+    const size = pageSize(limit, VPN_PAGE);
+    const where: Prisma.VpnPeerWhereInput[] = viewer.isAdmin ? [] : [{ userId: viewer.id }];
+    const since = new Date(Date.now() - ONLINE_MS);
+    if (params.filter === "online") where.push({ lastHandshake: { gte: since } });
+    if (params.filter === "offline")
+        where.push({ OR: [{ lastHandshake: null }, { lastHandshake: { lt: since } }] });
+    if (params.query) {
+        const contains = like(params.query);
+        where.push({
+            OR: [
+                { name: contains },
+                { node: { name: contains } },
+                ...(viewer.isAdmin
+                    ? [{ user: { OR: [{ name: contains }, { email: contains }] } }]
+                    : [])
+            ]
+        });
+    }
+    const keyset = decodeCursor(cursor);
+    if (keyset) where.push(before("createdAt", keyset));
+    const rows = await prisma.vpnPeer.findMany({
+        where: where.length === 0 ? {} : { AND: where },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        take: size + 1,
+        select: PEER_SELECT
+    });
+    const page = pageOf(rows, size, (row) => ({ at: row.createdAt, id: row.id }));
+    return { next: page.next, items: page.items.map(peerView) };
 }
 
-async function peersWhere(where: { userId?: string }) {
+const PEER_SELECT = {
+    id: true,
+    name: true,
+    lastHandshake: true,
+    received: true,
+    sent: true,
+    createdAt: true,
+    node: { select: { name: true, exit: true } },
+    user: { select: { id: true, name: true, email: true } }
+} as const;
+
+type PeerRow = Prisma.VpnPeerGetPayload<{ select: typeof PEER_SELECT }>;
+
+export type DeviceRowView = Omit<PeerRow, "received" | "sent" | "createdAt"> & {
+    readonly received: string;
+    readonly sent: string;
+};
+
+function peerView({ received, sent, createdAt: _createdAt, ...peer }: PeerRow): DeviceRowView {
+    return { ...peer, received: received.toString(), sent: sent.toString() };
+}
+
+async function peersWhere(where: { userId?: string }, take: number) {
     const peers = await prisma.vpnPeer.findMany({
         where,
         orderBy: { createdAt: "desc" },
-        take: 1000,
+        take,
         select: {
             id: true,
             name: true,
@@ -925,7 +1101,7 @@ function monthPassed(start: Date, now: Date): boolean {
  */
 /** Nodes this process already asked Dymo about, so an answer with no place in it
  *  is not bought again every five minutes. */
-const preciseTried = new Set<string>();
+const dymoTried = new Set<string>();
 
 /**
  * Where a server's traffic comes out, for the map. Asked of its own address, so
@@ -936,31 +1112,30 @@ const preciseTried = new Set<string>();
  */
 async function placeNode(node: NodeRow): Promise<void> {
     if (node.exit === "tor" || node.placedBy === "manual" || node.placedBy === "dymo") return;
-    if (node.country && preciseTried.has(node.id)) return;
+    // Already placed from the address: only Dymo's spot is worth asking again, and the
+    // shared lookup remembers its answer, so this costs a read.
+    if (node.country && node.placedBy === "ip" && dymoTried.has(node.id)) return;
     const ip = isIP(node.endpoint) ? node.endpoint : (await lookup(node.endpoint)).address;
-    if (!preciseTried.has(node.id)) {
-        preciseTried.add(node.id);
-        const precise = await dymoPlace(ip);
-        if (precise) {
-            await prisma.vpnNode.update({
-                where: { id: node.id },
-                data: {
-                    country: precise.countryCode,
-                    city: precise.city,
-                    latitude: precise.latitude,
-                    longitude: precise.longitude,
-                    placedBy: "dymo"
-                }
-            });
-            return;
-        }
+    dymoTried.add(node.id);
+    const place = await locate(ip);
+    if (!place.countryCode) return;
+    if (place.source === "dymo") {
+        await prisma.vpnNode.update({
+            where: { id: node.id },
+            data: {
+                country: place.countryCode,
+                city: place.city,
+                latitude: place.latitude,
+                longitude: place.longitude,
+                placedBy: "dymo"
+            }
+        });
+        return;
     }
     if (node.country) return;
-    const { countryCode, city } = await resolveGeo(ip);
-    if (!countryCode) return;
     await prisma.vpnNode.update({
         where: { id: node.id },
-        data: { country: countryCode, city, latitude: null, longitude: null, placedBy: "ip" }
+        data: { country: place.countryCode, city: place.city, latitude: null, longitude: null, placedBy: "ip" }
     });
 }
 
@@ -979,7 +1154,7 @@ export async function placeNodeByHand(nodeId: string, place: wg.NodePlace | null
         where: { id: nodeId },
         data: { country: null, city: null, latitude: null, longitude: null, placedBy: null }
     });
-    preciseTried.delete(nodeId);
+    dymoTried.delete(nodeId);
     await placeNode(cleared).catch(() => undefined);
 }
 

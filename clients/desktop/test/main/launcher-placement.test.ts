@@ -6,7 +6,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { fitWithin, launcherBounds, launcherDisplay, samePlace, type PlacementDisplay } from "../../src/main/launcher-placement";
+import { fitWithin, launcherBounds, launcherDisplay, nextAsk, samePlace, viewportOff, type PlacementDisplay } from "../../src/main/launcher-placement";
 
 /** A 1920x1080 primary display at 1x with a 40 px taskbar at the bottom. */
 const primary: PlacementDisplay = { id: 1, bounds: { x: 0, y: 0, width: 1920, height: 1080 }, workArea: { x: 0, y: 0, width: 1920, height: 1040 } };
@@ -86,5 +86,44 @@ describe("samePlace", () => {
     it("tolerates the pixel a scale factor rounds away, not a window on the wrong display", () => {
         expect(samePlace({ x: 1, y: 0, width: 1919, height: 1040 }, primary.workArea)).toBe(true);
         expect(samePlace({ x: 200, y: -1440, width: 3840, height: 2100 }, above.workArea)).toBe(false);
+    });
+});
+
+describe("viewportOff", () => {
+    it("catches a window drawn by another display's scale while getBounds reports the asked bounds", () => {
+        expect(viewportOff({ width: 1920, height: 1040 }, primary.workArea, 1)).toBe(false);
+        expect(viewportOff({ width: 1921, height: 1039 }, primary.workArea, 1)).toBe(false);
+        expect(viewportOff({ width: 2880, height: 1560 }, primary.workArea, 1)).toBe(true);
+    });
+
+    it("undoes the page's zoom before comparing, and treats a bad zoom as none", () => {
+        expect(viewportOff({ width: 1536, height: 832 }, primary.workArea, 1.25)).toBe(false);
+        expect(viewportOff({ width: 1920, height: 1040 }, primary.workArea, Number.NaN)).toBe(false);
+    });
+});
+
+describe("nextAsk", () => {
+    const wanted = primary.workArea;
+
+    it("asks for the wanted bounds on the first correction", () => {
+        expect(nextAsk(wanted, wanted, { width: 2880, height: 1560 }, 1, 0)).toEqual(wanted);
+    });
+
+    it("asks for the size that comes out as the wanted one when the window keeps coming out 1.5 times as large", () => {
+        expect(nextAsk(wanted, wanted, { width: 2880, height: 1560 }, 1, 1)).toEqual({ x: 0, y: 0, width: 1280, height: 693 });
+    });
+
+    it("is relative to the last ask, so a second correction converges instead of oscillating", () => {
+        const asked = { x: 0, y: 0, width: 1280, height: 693 };
+        // Asked 1280 wide, the page now reports 1920: right. Reported 1600 would be a step further.
+        expect(nextAsk(asked, wanted, { width: 1920, height: 1040 }, 1, 2)).toEqual({ x: 0, y: 0, width: 1280, height: 693 });
+        expect(nextAsk(asked, wanted, { width: 1600, height: 900 }, 1, 2)).toEqual({ x: 0, y: 0, width: 1536, height: 801 });
+    });
+
+    it("undoes the page's zoom, keeps the wanted corner on another display, and bounds nonsense", () => {
+        const second = { x: 1920, y: -72, width: 2048, height: 1104 };
+        expect(nextAsk(second, second, { width: 1638.4, height: 883.2 }, 1.25, 1)).toEqual(second);
+        expect(nextAsk(second, second, { width: 1, height: 1 }, 1, 1)).toMatchObject({ x: 1920, y: -72, width: 8192, height: 4416 });
+        expect(nextAsk(second, second, { width: Number.NaN, height: 0 }, Number.NaN, 1)).toEqual(second);
     });
 });

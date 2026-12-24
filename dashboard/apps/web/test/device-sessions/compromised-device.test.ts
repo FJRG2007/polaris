@@ -14,7 +14,8 @@ const HERE_UA = "Mozilla/5.0 (Macintosh) Safari/18.0";
 const calls: string[] = [];
 let required = false;
 let group: { here: boolean; deviceKeys: string[] } | null = { here: false, deviceKeys: [] };
-let passkeys: { id: string; credentialID: string; userAgent: string }[] = [];
+let passkeys: { id: string; credentialID: string; userAgent: string; disabledAt?: Date | null }[] =
+    [];
 const retired: string[] = [];
 const deletedLocks: string[][] = [];
 
@@ -28,8 +29,13 @@ vi.mock("@polaris/db", () => ({
         },
         passkey: {
             findMany: async ({ where }: { where: { userAgent: { in: string[] } } }) =>
-                passkeys.filter((row) => where.userAgent.in.includes(row.userAgent)),
-            count: async () => passkeys.length,
+                passkeys
+                    .filter((row) => where.userAgent.in.includes(row.userAgent))
+                    .map((row) => ({ ...row, disabledAt: row.disabledAt ?? null })),
+            count: async ({ where }: { where: { disabledAt?: null } }) =>
+                passkeys.filter(
+                    (row) => !("disabledAt" in where) || (row.disabledAt ?? null) === null
+                ).length,
             deleteMany: ({ where }: { where: { id: { in: string[] } } }) => ({
                 count: where.id.in.length
             })
@@ -271,6 +277,21 @@ describe("reportCompromisedDevice", () => {
     it("keeps the last passkey an instance requires", async () => {
         required = true;
         passkeys = [{ id: "p1", credentialID: "cred-lost", userAgent: LOST_UA }];
+        const outcome = await reportCompromisedDevice({
+            ...base,
+            target: { sessionId: "lone" },
+            keepSealedDevice: "here"
+        });
+        expect(outcome).toMatchObject({ passkeysRemoved: 0, passkeysKept: 1 });
+        expect(deletedLocks).toEqual([]);
+    });
+
+    it("keeps an enabled passkey when the only other one is turned off", async () => {
+        required = true;
+        passkeys = [
+            { id: "p1", credentialID: "cred-lost", userAgent: LOST_UA },
+            { id: "p2", credentialID: "cred-off", userAgent: HERE_UA, disabledAt: new Date() }
+        ];
         const outcome = await reportCompromisedDevice({
             ...base,
             target: { sessionId: "lone" },

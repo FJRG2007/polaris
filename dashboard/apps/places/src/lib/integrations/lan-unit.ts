@@ -1,6 +1,7 @@
 /**
  * Where a unit on the local network is: an address somebody typed, or every
- * address on this server's own subnet to look through.
+ * address on this server's own subnet and on every network it holds a leg on
+ * to look through.
  *
  * Shared by the drivers that speak UDP to units on the LAN (Gree, Philips). A
  * subnet is looked through one address at a time because a broadcast from the
@@ -17,7 +18,7 @@ import { isLocalAddress } from "@polaris/core";
 import { HomeError } from "../home-error";
 import { lookup } from "node:dns/promises";
 import { hostsInCidr } from "../discovery";
-import { DriverError } from "../drivers/contract";
+import { DriverError, type UnitNetwork } from "../drivers/contract";
 import { forbiddenAddress, forbiddenError } from "./lan-address";
 
 /** A typed address, as the IPv4 address it is, refused when it is one no unit
@@ -37,11 +38,67 @@ export async function unitAddressOf(typed: string): Promise<string> {
     return address;
 }
 
-/** Every other address on this server's own /24, or none when the server's
- *  address on the LAN is not known. */
+type Leg = { network: string; address: string; vlan: number; name: string | null };
+
+/** The networks the host holds a leg on (`host.networkLegs`), none where there
+ *  is no daemon, no leg, or a dashboard that predates the call. */
+async function legNetworks(): Promise<Leg[]> {
+    try {
+        return (await host.networkLegs.legNetworks()) ?? [];
+    } catch {
+        return [];
+    }
+}
+
+/** The part of a leg a scan looks through: the whole network when it is a /24
+ *  or narrower, else the /24 around the host's own address on it, so a leg
+ *  costs a scan no more than this server's own network does. */
+function scannedPart(leg: Pick<Leg, "network" | "address">): string | null {
+    const prefix = Number.parseInt(leg.network.split("/")[1] ?? "", 10);
+    return prefix >= 24 ? leg.network : networkOf(leg.address);
+}
+
+/** Every other address on this server's own /24 and on every network it holds
+ *  a leg on, or none where neither is known. A leg is reached the same way the
+ *  LAN is - a datagram to one address goes out through the host - so a unit on
+ *  another Wi-Fi or VLAN is found by the scan that finds one on this network. */
 export async function subnetTargets(): Promise<string[]> {
-    const own = await host.hostAddress.getHostLanIp().catch(() => null);
-    return own ? hostsInCidr(`${own}/24`).filter((address) => address !== own) : [];
+    const [own, legs] = await Promise.all([
+        host.hostAddress.getHostLanIp().catch(() => null),
+        legNetworks()
+    ]);
+    const targets = new Set<string>();
+    if (own)
+        for (const address of hostsInCidr(`${own}/24`)) if (address !== own) targets.add(address);
+    for (const leg of legs) {
+        const part = scannedPart(leg);
+        if (!part) continue;
+        for (const address of hostsInCidr(part)) if (address !== leg.address) targets.add(address);
+    }
+    return [...targets];
+}
+
+/** Whether an IPv4 address is inside a CIDR. */
+function inCidr(address: string, cidr: string): boolean {
+    const [base, bits] = cidr.split("/");
+    const prefix = Number.parseInt(bits ?? "", 10);
+    if (!base || isIP(address) !== 4 || isIP(base) !== 4 || !(prefix >= 1 && prefix <= 32))
+        return false;
+    const number = (text: string) =>
+        text.split(".").reduce((total, part) => total * 256 + Number.parseInt(part, 10), 0);
+    const size = 2 ** (32 - prefix);
+    return Math.floor(number(address) / size) === Math.floor(number(base) / size);
+}
+
+/** A lookup from an address to the leg network it is on, or null where it is
+ *  on this server's own network: what a scan result says about where a unit
+ *  is, only when that is somewhere else. Reads the legs once. */
+export async function legNetworkLookup(): Promise<(address: string) => UnitNetwork | null> {
+    const legs = await legNetworks();
+    return (address) => {
+        const leg = legs.find((one) => inCidr(address, one.network));
+        return leg ? { cidr: leg.network, vlan: leg.vlan, name: leg.name } : null;
+    };
 }
 
 /** The /24 an IPv4 address is on, written as a network ("192.168.1.0/24"), or

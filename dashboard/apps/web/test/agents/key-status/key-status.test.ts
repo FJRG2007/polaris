@@ -30,6 +30,8 @@ describe("keyStatus", () => {
         expect(at("credit")).toBe("no_credit");
         expect(at("paid")).toBe("no_credit");
         expect(at("busy")).toBe("cooling");
+        // A stored subscription login the issuer refused for good.
+        expect(at("signin")).toBe("refused");
     });
 
     it("lets a running cool-down win over a reached limit", () => {

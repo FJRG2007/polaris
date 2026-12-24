@@ -22,6 +22,8 @@ import { findPeople } from "@/lib/people-search";
 import { normalizeRelPath } from "@polaris/core";
 import { recordAudit } from "@/lib/audit-service";
 import * as transfers from "@/lib/drive-transfer-service";
+import { SharingBlockedError } from "@/lib/external-sharing";
+import { sharingRefusal } from "@/lib/external-sharing-message";
 import { listMyOrgs, orgCan, resolveOrgAccess } from "@/lib/orgs/org-service";
 
 /** What a person is allowed to say. A note is a sentence beside the offer, not a
@@ -121,6 +123,8 @@ export async function sendTransferAction(
         revalidatePath("/drive");
         return { sent: made.length };
     } catch (caught) {
+        const blocked = await sharingRefusal(caught);
+        if (blocked) return { error: blocked };
         return await refusal(caught);
     }
 }
@@ -160,13 +164,17 @@ export async function acceptTransferAction(
         revalidatePath("/drive");
         return { path: landed.path };
     } catch (caught) {
+        if (caught instanceof SharingBlockedError) {
+            return { error: (await getTranslations("drive"))("sharedItems.blockedTitle") };
+        }
         return await refusal(caught);
     }
 }
 
 export async function declineTransferAction(transferId: string): Promise<{ error?: string }> {
     const user = await requireUser();
-    if (!z.string().uuid().safeParse(transferId).success) return { error: (await getTranslations("drive"))("errors.notAnOffer") };
+    if (!z.string().uuid().safeParse(transferId).success)
+        return { error: (await getTranslations("drive"))("errors.notAnOffer") };
     try {
         await transfers.declineTransfer(transferId, user.id);
         revalidatePath("/drive");
@@ -178,7 +186,8 @@ export async function declineTransferAction(transferId: string): Promise<{ error
 
 export async function cancelTransferAction(transferId: string): Promise<{ error?: string }> {
     const user = await requireUser();
-    if (!z.string().uuid().safeParse(transferId).success) return { error: (await getTranslations("drive"))("errors.notAnOffer") };
+    if (!z.string().uuid().safeParse(transferId).success)
+        return { error: (await getTranslations("drive"))("errors.notAnOffer") };
     try {
         await transfers.cancelTransfer(transferId, user.id);
         revalidatePath("/drive");
@@ -192,7 +201,8 @@ export async function cancelTransferAction(transferId: string): Promise<{ error?
  *  it. Only the notice goes; what happened already happened. */
 export async function dismissTransferNoticeAction(transferId: string): Promise<{ error?: string }> {
     const user = await requireUser();
-    if (!z.string().uuid().safeParse(transferId).success) return { error: (await getTranslations("drive"))("errors.notAnOffer") };
+    if (!z.string().uuid().safeParse(transferId).success)
+        return { error: (await getTranslations("drive"))("errors.notAnOffer") };
     try {
         await transfers.dismissTransferNotice(transferId, user.id);
         revalidatePath("/drive");

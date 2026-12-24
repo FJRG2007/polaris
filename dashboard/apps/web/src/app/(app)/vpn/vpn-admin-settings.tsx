@@ -5,21 +5,48 @@
 
 import Link from "next/link";
 import * as ui from "@polaris/ui";
-import { NodePlaceDialog } from "./node-place-dialog";
-import { NodeReachStatus } from "./node-reach-status";
-import { countryName } from "@/components/map/country-name";
-import { dropServerOptions, ServerPicker } from "@/components/server-picker";
 import { useVpnRead } from "./use-vpn-read";
 import * as actions from "./connect-actions";
 import { setVpnMeshAction } from "./actions";
 import { VpnOverviewSection } from "./overview";
+import { findListed, listEntryKey } from "@/lib/list-entry";
 import { useState, useTransition } from "react";
+import {
+    AlreadyListed,
+    LISTED_ROW_FOCUS,
+    listedRowId,
+    useRevealListed
+} from "@/components/already-listed";
+import { NodePlaceDialog } from "./node-place-dialog";
+import { NodeReachStatus } from "./node-reach-status";
+import { countryName } from "@/components/map/country-name";
 import { MapPin, Pencil, Plus, Trash2 } from "lucide-react";
+import { ADD_SERVER_HREF } from "@/components/add-server";
+import { dropServerOptions, ServerPicker } from "@/components/server-picker";
 import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
 import { DEFAULT_DEVICE_LIMIT, DEFAULT_PORT, isPublicEndpoint } from "@/lib/vpn/wireguard";
+import type * as service from "@/lib/vpn/wireguard-service";
+import {
+    ACCESS_FILTERS,
+    NODE_FILTERS,
+    type AccessFilter,
+    type NodeFilter
+} from "@/lib/vpn/list-query";
+import {
+    ACTIONS_CELL,
+    ACTIONS_ROW,
+    CELL,
+    useVpnTable,
+    VpnTable,
+    VpnTableToolbar
+} from "./vpn-table";
 
 type NodeRow = actions.NodesAnswer["nodes"][number];
-type AccessRow = actions.NodesAnswer["access"][number];
+type AccessRow = service.AccessRowView;
+
+/** Rows' heights before they are measured: two lines of text. */
+const NODE_ROW_ESTIMATE = 61;
+const ACCESS_ROW_ESTIMATE = 53;
 
 const GIB = 1024 ** 3;
 
@@ -44,13 +71,30 @@ export function VpnAdminSettings() {
     const [pending, startTransition] = useTransition();
     const [error, setError] = useState<string | null>(null);
     const data = read.data;
+    const nodeTable = useVpnTable<NodeRow, NodeFilter>({
+        cacheKey: "vpn-admin-nodes",
+        load: actions.listVpnNodesAction,
+        filter: "all"
+    });
+    const accessTable = useVpnTable<AccessRow, AccessFilter>({
+        cacheKey: "vpn-admin-access",
+        load: actions.listVpnAccessAction,
+        filter: "all"
+    });
+
+    /** Read the settings and both tables again, after a change. */
+    function reload(): void {
+        read.reload();
+        void nodeTable.list.refresh();
+        void accessTable.list.refresh();
+    }
 
     function run(work: () => Promise<{ error?: string }>): void {
         setError(null);
         startTransition(async () => {
             const result = await work();
             if (result.error !== undefined) setError(result.error);
-            read.reload();
+            reload();
         });
     }
 
@@ -67,7 +111,7 @@ export function VpnAdminSettings() {
             if (result.error === undefined) {
                 dropServerOptions();
                 closeRemoval();
-                read.reload();
+                reload();
                 return;
             }
             setRemoveError(result.error);
@@ -78,12 +122,11 @@ export function VpnAdminSettings() {
     function done(close: () => void): () => void {
         return () => {
             close();
-            read.reload();
+            reload();
         };
     }
 
     const mine = new Set(data?.mine);
-    const canAdd = data?.canAdd ?? false;
 
     return (
         <div className="flex min-w-0 flex-col gap-6">
@@ -99,47 +142,100 @@ export function VpnAdminSettings() {
                         <h2 className="text-sm font-medium">{t("nodes.title")}</h2>
                         <p className="text-xs text-muted-foreground">{t("nodes.hint")}</p>
                     </div>
-                    <ui.Button
-                        size="sm"
-                        variant="secondary"
-                        disabled={!canAdd}
-                        title={!canAdd ? t("nodes.noMachines") : undefined}
-                        onClick={() => setNodeDialog("new")}
-                    >
-                        <Plus />
-                        {t("nodes.add")}
-                    </ui.Button>
-                </div>
-                {data === null ? (
-                    <ui.Skeleton className="h-12 w-full" />
-                ) : data.nodes.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">{t("nodes.empty")}</p>
-                ) : (
-                    <ul className="flex flex-col gap-2">
-                        {data.nodes.map((node) => (
-                            <li
-                                key={node.id}
-                                className="flex min-w-0 flex-wrap items-center gap-2 text-sm"
+                    {data?.canAdd !== false ? (
+                        <ui.Button
+                            size="sm"
+                            variant="secondary"
+                            disabled={!data}
+                            onClick={() => setNodeDialog("new")}
+                        >
+                            <Plus />
+                            {t("nodes.add")}
+                        </ui.Button>
+                    ) : (
+                        // Every machine that could be one already is: the next one
+                        // has to be added to Polaris first, so this leads there.
+                        <ui.Button asChild size="sm" variant="secondary">
+                            <Link
+                                href={ADD_SERVER_HREF}
+                                prefetch={false}
+                                title={t("nodes.noMachines")}
                             >
-                                <span className="min-w-0 truncate font-medium" title={node.name}>
+                                <Plus />
+                                {t("nodes.add")}
+                            </Link>
+                        </ui.Button>
+                    )}
+                </div>
+                <VpnTableToolbar
+                    state={nodeTable}
+                    searchLabel={t("table.nodes.search")}
+                    filterLabel={t("table.filter")}
+                    filters={NODE_FILTERS.map((value) => ({
+                        value,
+                        label: t(`table.nodes.filters.${value}`)
+                    }))}
+                />
+                <VpnTable
+                    state={nodeTable}
+                    columns={[
+                        {
+                            label: t("table.nodes.columns.server"),
+                            className: "min-w-36 sm:min-w-48"
+                        },
+                        { label: t("table.nodes.columns.exit"), className: "hidden sm:table-cell" },
+                        {
+                            label: t("table.nodes.columns.devices"),
+                            className: "hidden md:table-cell"
+                        },
+                        { label: t("table.nodes.columns.place") },
+                        { label: t("table.nodes.columns.status"), className: "sm:min-w-64" },
+                        { label: t("table.actions"), className: "sr-only" }
+                    ]}
+                    estimate={NODE_ROW_ESTIMATE}
+                    getKey={(node) => node.id}
+                    noMatch={t("table.noMatch")}
+                    empty={<p className="text-sm text-muted-foreground">{t("nodes.empty")}</p>}
+                    renderRow={(node, row) => (
+                        <tr
+                            key={node.id}
+                            {...row}
+                            id={listedRowId("vpn-node", node.id)}
+                            tabIndex={-1}
+                            className={`border-t border-border ${LISTED_ROW_FOCUS}`}
+                        >
+                            <td className={ui.cn(CELL, "max-w-64")}>
+                                <span className="block truncate font-medium" title={node.name}>
                                     {node.name}
                                 </span>
-                                <span className="min-w-0 truncate font-mono text-xs text-muted-foreground">
+                                <span
+                                    className="block truncate font-mono text-xs text-muted-foreground"
+                                    title={`${node.endpoint}:${node.port}`}
+                                >
                                     {node.endpoint}:{node.port}
                                 </span>
+                            </td>
+                            <td className={ui.cn(CELL, "hidden whitespace-nowrap sm:table-cell")}>
                                 <ui.Badge variant="neutral">
                                     {node.exit === "tor"
                                         ? t("nodes.exits.tor")
                                         : t("nodes.exits.direct")}
                                 </ui.Badge>
-                                <span className="text-xs text-muted-foreground">
-                                    {t("nodes.devices", { count: node._count.peers })}
-                                </span>
+                            </td>
+                            <td
+                                className={ui.cn(
+                                    CELL,
+                                    "hidden whitespace-nowrap text-xs text-muted-foreground md:table-cell"
+                                )}
+                            >
+                                {t("nodes.devices", { count: node._count.peers })}
+                            </td>
+                            <td className={ui.cn(CELL, "max-w-56")}>
                                 {node.exit === "tor" ? null : (
                                     <ui.Button
                                         size="sm"
                                         variant="ghost"
-                                        className="min-w-0"
+                                        className="min-w-0 max-w-full"
                                         title={
                                             mine.has(node.hostId)
                                                 ? t("place.set")
@@ -148,7 +244,11 @@ export function VpnAdminSettings() {
                                         disabled={!mine.has(node.hostId)}
                                         onClick={() => setPlacing(node)}
                                     >
-                                        <MapPin />
+                                        {node.country ? (
+                                            <ui.CountryFlag code={node.country} />
+                                        ) : (
+                                            <MapPin />
+                                        )}
                                         <span className="min-w-0 truncate">
                                             {node.country
                                                 ? [node.city, countryName(node.country, locale)]
@@ -158,52 +258,60 @@ export function VpnAdminSettings() {
                                         </span>
                                     </ui.Button>
                                 )}
-                                <ui.Button
-                                    size="icon"
-                                    variant="ghost"
-                                    aria-label={t("nodes.edit")}
-                                    title={
-                                        mine.has(node.hostId)
-                                            ? t("nodes.edit")
-                                            : t("nodes.notYours")
-                                    }
-                                    disabled={!mine.has(node.hostId)}
-                                    onClick={() => setNodeDialog(node)}
-                                >
-                                    <Pencil />
-                                </ui.Button>
-                                <ui.Button
-                                    size="icon"
-                                    variant="ghost"
-                                    aria-label={t("nodes.remove")}
-                                    title={
-                                        mine.has(node.hostId)
-                                            ? t("nodes.remove")
-                                            : t("nodes.notYours")
-                                    }
-                                    disabled={!mine.has(node.hostId)}
-                                    onClick={() => setRemoving(node)}
-                                >
-                                    <Trash2 />
-                                </ui.Button>
-                                {node.publicKey && !node.proxyHost ? (
-                                    <BrowserRouteIssue
-                                        node={node}
-                                        owned={mine.has(node.hostId)}
-                                        pending={pending}
-                                        onEdit={() => setNodeDialog(node)}
-                                        onRetry={() =>
-                                            run(() =>
-                                                actions.retryVpnBrowserAction({ id: node.id })
-                                            )
+                            </td>
+                            <td className={ui.cn(CELL, "text-xs")}>
+                                <div className="flex min-w-0 flex-col gap-2">
+                                    <NodeReachStatus node={node} />
+                                    {node.publicKey && !node.proxyHost ? (
+                                        <BrowserRouteIssue
+                                            node={node}
+                                            owned={mine.has(node.hostId)}
+                                            pending={pending}
+                                            onEdit={() => setNodeDialog(node)}
+                                            onRetry={() =>
+                                                run(() =>
+                                                    actions.retryVpnBrowserAction({ id: node.id })
+                                                )
+                                            }
+                                        />
+                                    ) : null}
+                                </div>
+                            </td>
+                            <td className={ACTIONS_CELL}>
+                                <div className={ACTIONS_ROW}>
+                                    <ui.Button
+                                        size="icon"
+                                        variant="ghost"
+                                        aria-label={t("nodes.edit")}
+                                        title={
+                                            mine.has(node.hostId)
+                                                ? t("nodes.edit")
+                                                : t("nodes.notYours")
                                         }
-                                    />
-                                ) : null}
-                                <NodeReachStatus node={node} />
-                            </li>
-                        ))}
-                    </ul>
-                )}
+                                        disabled={!mine.has(node.hostId)}
+                                        onClick={() => setNodeDialog(node)}
+                                    >
+                                        <Pencil />
+                                    </ui.Button>
+                                    <ui.Button
+                                        size="icon"
+                                        variant="ghost"
+                                        aria-label={t("nodes.remove")}
+                                        title={
+                                            mine.has(node.hostId)
+                                                ? t("nodes.remove")
+                                                : t("nodes.notYours")
+                                        }
+                                        disabled={!mine.has(node.hostId)}
+                                        onClick={() => setRemoving(node)}
+                                    >
+                                        <Trash2 />
+                                    </ui.Button>
+                                </div>
+                            </td>
+                        </tr>
+                    )}
+                />
             </section>
             <section className="flex min-w-0 flex-col gap-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -225,64 +333,111 @@ export function VpnAdminSettings() {
                         </ui.Button>
                     </div>
                 </div>
-                {data?.access.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">
-                        {t("people.empty", { count: DEFAULT_DEVICE_LIMIT })}
-                    </p>
-                ) : null}
-                <ul className="flex flex-col gap-2">
-                    {data?.access.map((row) => (
-                        <li
-                            key={row.userId}
-                            className="flex min-w-0 flex-wrap items-center gap-2 text-sm"
-                        >
-                            <span className="min-w-0 truncate font-medium" title={row.user.email}>
-                                {row.user.name}
-                            </span>
-                            <span className="min-w-0 truncate text-xs text-muted-foreground">
-                                {row.user.email}
-                            </span>
-                            <span className="text-xs text-muted-foreground">
+                <VpnTableToolbar
+                    state={accessTable}
+                    searchLabel={t("table.people.search")}
+                    filterLabel={t("table.filter")}
+                    filters={ACCESS_FILTERS.map((value) => ({
+                        value,
+                        label: t(`table.people.filters.${value}`)
+                    }))}
+                />
+                <VpnTable
+                    state={accessTable}
+                    columns={[
+                        { label: t("table.people.columns.person"), className: "w-full max-w-0" },
+                        {
+                            label: t("table.people.columns.devices"),
+                            className: "hidden sm:table-cell"
+                        },
+                        {
+                            label: t("table.people.columns.data"),
+                            className: "hidden md:table-cell"
+                        },
+                        { label: t("table.people.columns.status") },
+                        { label: t("table.actions"), className: "sr-only" }
+                    ]}
+                    estimate={ACCESS_ROW_ESTIMATE}
+                    getKey={(row) => row.userId}
+                    noMatch={t("table.noMatch")}
+                    empty={
+                        <p className="text-sm text-muted-foreground">
+                            {t("people.empty", { count: DEFAULT_DEVICE_LIMIT })}
+                        </p>
+                    }
+                    renderRow={(row, virtual) => (
+                        <tr key={row.userId} {...virtual} className="border-t border-border">
+                            <td className={ui.cn(CELL, "w-full max-w-0")}>
+                                <span className="block truncate font-medium" title={row.user.email}>
+                                    {row.user.name}
+                                </span>
+                                <span className="block truncate text-xs text-muted-foreground">
+                                    {row.user.email}
+                                </span>
+                            </td>
+                            <td
+                                className={ui.cn(
+                                    CELL,
+                                    "hidden whitespace-nowrap text-xs text-muted-foreground sm:table-cell"
+                                )}
+                            >
                                 {t("nodes.devices", { count: row.deviceLimit })}
-                            </span>
-                            <span className="text-xs text-muted-foreground">
+                            </td>
+                            <td
+                                className={ui.cn(
+                                    CELL,
+                                    "hidden whitespace-nowrap text-xs text-muted-foreground md:table-cell"
+                                )}
+                            >
                                 {row.dataLimitGb !== null
                                     ? t("people.gb", {
                                           used: gib(row.usedBytes),
                                           count: row.dataLimitGb
                                       })
                                     : t("people.used", { used: gib(row.usedBytes) })}
-                            </span>
-                            {row.suspended ? (
-                                <ui.Badge variant="warning">{t("people.suspended")}</ui.Badge>
-                            ) : null}
-                            {row.holdsVpn ? null : (
-                                <ui.Badge variant="neutral" title={t("people.noVpnHint")}>
-                                    {t("people.noVpn")}
-                                </ui.Badge>
-                            )}
-                            <ui.Button
-                                size="icon"
-                                variant="ghost"
-                                aria-label={t("people.edit")}
-                                title={t("people.edit")}
-                                onClick={() => setAccessDialog(row)}
-                            >
-                                <Pencil />
-                            </ui.Button>
-                            <ui.Button
-                                size="icon"
-                                variant="ghost"
-                                aria-label={t("people.remove")}
-                                title={t("people.remove")}
-                                disabled={pending}
-                                onClick={() => run(() => actions.revokeVpnAccessAction(row.userId))}
-                            >
-                                <Trash2 />
-                            </ui.Button>
-                        </li>
-                    ))}
-                </ul>
+                            </td>
+                            <td className={ui.cn(CELL, "whitespace-nowrap")}>
+                                <span className="flex flex-nowrap items-center gap-1">
+                                    {row.suspended ? (
+                                        <ui.Badge variant="warning">
+                                            {t("people.suspended")}
+                                        </ui.Badge>
+                                    ) : null}
+                                    {row.holdsVpn ? null : (
+                                        <ui.Badge variant="neutral" title={t("people.noVpnHint")}>
+                                            {t("people.noVpn")}
+                                        </ui.Badge>
+                                    )}
+                                </span>
+                            </td>
+                            <td className={ACTIONS_CELL}>
+                                <div className={ACTIONS_ROW}>
+                                    <ui.Button
+                                        size="icon"
+                                        variant="ghost"
+                                        aria-label={t("people.edit")}
+                                        title={t("people.edit")}
+                                        onClick={() => setAccessDialog(row)}
+                                    >
+                                        <Pencil />
+                                    </ui.Button>
+                                    <ui.Button
+                                        size="icon"
+                                        variant="ghost"
+                                        aria-label={t("people.remove")}
+                                        title={t("people.remove")}
+                                        disabled={pending}
+                                        onClick={() =>
+                                            run(() => actions.revokeVpnAccessAction(row.userId))
+                                        }
+                                    >
+                                        <Trash2 />
+                                    </ui.Button>
+                                </div>
+                            </td>
+                        </tr>
+                    )}
+                />
             </section>
             <section className="flex min-w-0 flex-col gap-2">
                 <div className="flex min-w-0 items-center justify-between gap-3">
@@ -301,6 +456,7 @@ export function VpnAdminSettings() {
             </section>
             {nodeDialog ? (
                 <NodeDialog
+                    nodes={data?.nodes ?? []}
                     node={nodeDialog === "new" ? null : nodeDialog}
                     onClose={() => setNodeDialog(null)}
                     onDone={done(() => setNodeDialog(null))}
@@ -391,10 +547,13 @@ function BrowserRouteIssue({
 const NODE_SERVERS = { root: true, withoutVpnNode: true } as const;
 
 function NodeDialog({
+    nodes,
     node,
     onClose,
     onDone
 }: {
+    /** The nodes already listed: one reached at the same address and port is refused as it is typed. */
+    nodes: readonly NodeRow[];
     node: NodeRow | null;
     onClose: () => void;
     onDone: () => void;
@@ -407,11 +566,25 @@ function NodeDialog({
     const [exit, setExit] = useState(node?.exit === "tor" ? "tor" : "direct");
     const [error, setError] = useState<string | null>(null);
     const [pending, startTransition] = useTransition();
+    const { reveal, onCloseAutoFocus } = useRevealListed();
+    // The server refuses the same endpoint and port too (`refuseTakenEndpoint`).
+    const keepsEndpoint =
+        node !== null &&
+        String(node.port) === port &&
+        listEntryKey(node.endpoint) === listEntryKey(endpoint);
+    const listed = keepsEndpoint
+        ? null
+        : findListed(
+              nodes.filter((other) => other.id !== node?.id && String(other.port) === port),
+              endpoint,
+              (other) => other.endpoint
+          );
     const ready =
         (node !== null || hostId !== null) &&
         name.trim() !== "" &&
         endpoint.trim() !== "" &&
-        port !== "";
+        port !== "" &&
+        listed === null;
 
     function save(): void {
         if (!ready || pending) return;
@@ -434,7 +607,7 @@ function NodeDialog({
 
     return (
         <ui.Dialog open onOpenChange={(open) => !open && !pending && onClose()}>
-            <ui.DialogContent>
+            <ui.DialogContent onCloseAutoFocus={onCloseAutoFocus}>
                 <ui.DialogHeader>
                     <ui.DialogTitle>{node ? t("nodes.edit") : t("nodes.add")}</ui.DialogTitle>
                     <ui.DialogDescription>
@@ -483,7 +656,15 @@ function NodeDialog({
                             />
                         </label>
                     </div>
-                    {endpoint.trim() !== "" && !isPublicEndpoint(endpoint.trim()) ? (
+                    {listed ? (
+                        <AlreadyListed
+                            name={listed.name}
+                            onShow={() => {
+                                reveal(listedRowId("vpn-node", listed.id));
+                                onClose();
+                            }}
+                        />
+                    ) : endpoint.trim() !== "" && !isPublicEndpoint(endpoint.trim()) ? (
                         <p className="text-xs text-warning">
                             {t("nodes.privateEndpoint", { port })}
                         </p>

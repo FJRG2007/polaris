@@ -12,7 +12,7 @@ import { Printer } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { useDisplayFormat } from "@/components/display-format";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { rowLabel } from "@/app/(app)/analytics/analytics-sections";
+import { RowLabel } from "@/app/(app)/analytics/analytics-sections";
 import { duration, grouped, percent } from "@/app/(app)/analytics/analytics-format";
 
 /** A moment for the page to lay out before the dialog opens over it. */
@@ -196,7 +196,7 @@ export function ReportView(props: ReportViewProps) {
                                             {rows.map((row) => (
                                                 <tr key={row.key} className="border-b border-[#eeeeee]">
                                                     <td className="truncate py-1 pe-2" title={row.key}>
-                                                        {rowLabel(dimension, row.key)}
+                                                        <RowLabel dimension={dimension} value={row.key} eager />
                                                     </td>
                                                     <td className="py-1 text-end tabular-nums">
                                                         {grouped(row.visitors)}

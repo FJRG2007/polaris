@@ -54,7 +54,7 @@ export function securityRecommendations(input: RecommendationInput): Recommendat
     }
     if (!input.hasSuccessor) list.push({ kind: "successor", href: "/account/security/recovery" });
     if (!input.advancedEnrolled && input.passkeys >= input.advancedMinPasskeys) {
-        list.push({ kind: "advanced", href: "/account/security#advanced" });
+        list.push({ kind: "advanced", href: "/account/security#security-profile" });
     }
     return list;
 }

@@ -60,6 +60,15 @@ const PeopleShareDialog = dynamic(
     { ssr: false }
 );
 
+/** The share sheet, loaded with the dialog: it reaches Chat's server actions,
+ *  which nothing that only draws a task should pull in. */
+const ShareTargets = dynamic(
+    () => import("./task-share-sheet").then((module) => module.ShareTargets),
+    {
+        ssr: false
+    }
+);
+
 /** A link in a box with the copy control, the same shape in both blocks. */
 function LinkRow({ url, label }: { url: string; label: string }) {
     return (
@@ -103,6 +112,7 @@ export function ShareDialog({
     taskId,
     taskName,
     people,
+    assignees = [],
     currentUserId,
     open,
     onOpenChange
@@ -110,6 +120,8 @@ export function ShareDialog({
     taskId: string;
     taskName: string;
     people: readonly PersonRef[];
+    /** The people on the task, offered right after the recent conversations. */
+    assignees?: readonly PersonRef[];
     currentUserId: string;
     open: boolean;
     onOpenChange: (open: boolean) => void;
@@ -265,6 +277,14 @@ export function ShareDialog({
                     <DialogTitle>{t("share.title")}</DialogTitle>
                     <DialogDescription className="truncate">{taskName}</DialogDescription>
                 </DialogHeader>
+
+                <ShareTargets
+                    taskId={taskId}
+                    taskName={taskName}
+                    privateUrl={privateUrl}
+                    assignees={assignees}
+                    currentUserId={currentUserId}
+                />
 
                 {loading ? (
                     <div aria-busy="true" className="flex flex-col gap-6">

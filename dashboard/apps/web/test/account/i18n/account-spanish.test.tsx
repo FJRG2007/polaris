@@ -49,6 +49,9 @@ vi.mock("@/app/(app)/account/privacy/actions", () => ({
     deletePrivacyListAction: async () => ({}),
     searchPeopleAction: async () => ({ results: [] })
 }));
+vi.mock("@/app/(app)/account/list-actions", () => ({
+    listTrustedDevicesPageAction: async () => ({ items: [], next: null })
+}));
 vi.mock("@/lib/auth-client", () => ({ signOut: async () => undefined }));
 vi.mock("@/app/(app)/account/security/two-factor-actions", () => ({
     regenerateBackupCodesAction: async () => ({ codes: [] })
@@ -79,7 +82,10 @@ function device(overrides: Partial<TrustedDeviceRow> = {}): TrustedDeviceRow {
 describe("the remembered devices in Spanish", () => {
     const markup = renderToStaticMarkup(
         withMessages(
-            <TrustedDevicesCard devices={[device(), device({ id: "two", current: true })]} />,
+            <TrustedDevicesCard
+                first={{ items: [device(), device({ id: "two", current: true })], next: null }}
+                total={2}
+            />,
             "es-ES"
         )
     );

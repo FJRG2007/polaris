@@ -17,21 +17,48 @@ const PROVIDERS: ModelSelectorProvider[] = [
         provider: "openrouter",
         name: "OpenRouter",
         models: [
-            { provider: "openrouter", model: "amazon/ergo-1.0", name: "Amazon: Ergo 1.0", reasoning: false },
-            { provider: "openrouter", model: "anthropic/claude-opus-5-5", name: "Claude Opus 5.5", reasoning: true }
+            {
+                provider: "openrouter",
+                model: "amazon/ergo-1.0",
+                name: "Amazon: Ergo 1.0",
+                reasoning: false
+            },
+            {
+                provider: "openrouter",
+                model: "anthropic/claude-opus-5-5",
+                name: "Claude Opus 5.5",
+                reasoning: true
+            }
         ]
     },
     {
         provider: "anthropic",
         name: "Anthropic",
-        models: [{ provider: "anthropic", model: "claude-opus-5-5", name: "Claude Opus 5.5", reasoning: true }]
+        models: [
+            {
+                provider: "anthropic",
+                model: "claude-opus-5-5",
+                name: "Claude Opus 5.5",
+                reasoning: true
+            }
+        ]
     },
     {
         provider: "amazon-bedrock",
         name: "Amazon Bedrock",
         models: [
-            { provider: "amazon-bedrock", model: "eu.anthropic.claude-opus-5-5", name: "Claude Opus 5.5 (EU)", reasoning: true },
-            { provider: "amazon-bedrock", model: "global.amazon.ergo-1.0", name: "Ergo 1.0 (Global)", reasoning: false }
+            {
+                provider: "amazon-bedrock",
+                model: "eu.anthropic.claude-opus-5-5",
+                name: "Claude Opus 5.5 (EU)",
+                reasoning: true
+            },
+            {
+                provider: "amazon-bedrock",
+                model: "global.amazon.ergo-1.0",
+                name: "Ergo 1.0 (Global)",
+                reasoning: false
+            }
         ]
     }
 ];
@@ -78,14 +105,26 @@ describe("model search", () => {
                 provider: "kitani",
                 name: "Kitani",
                 models: [
-                    { provider: "kitani", model: "qwen/qwen4-35b-a3b-uncensored", name: "Qwen4 35B A3B Uncensored", reasoning: false },
-                    { provider: "kitani", model: "qwen/qwen4-35b-a3b", name: "Qwen4 35B A3B", reasoning: false }
+                    {
+                        provider: "kitani",
+                        model: "qwen/qwen4-35b-a3b-uncensored",
+                        name: "Qwen4 35B A3B Uncensored",
+                        reasoning: false
+                    },
+                    {
+                        provider: "kitani",
+                        model: "qwen/qwen4-35b-a3b",
+                        name: "Qwen4 35B A3B",
+                        reasoning: false
+                    }
                 ]
             }
         ];
         const found = searchModels(providers, modelIndex(providers), "kitani unce");
         expect(found.map((entry) => entry.provider)).toEqual(["kitani"]);
-        expect(found[0]?.models.map((model) => model.model)).toEqual(["qwen/qwen4-35b-a3b-uncensored"]);
+        expect(found[0]?.models.map((model) => model.model)).toEqual([
+            "qwen/qwen4-35b-a3b-uncensored"
+        ]);
     });
 
     it("finds a provider's models by the provider's name", () => {

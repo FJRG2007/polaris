@@ -13,6 +13,8 @@
 import { sessionForToken } from "@/lib/agents/session-service";
 import { readerWords } from "@/lib/i18n/reader-words";
 import { isSessionOver } from "@polaris/core";
+import { guardToolCall } from "@/lib/rules/session";
+import { ruleDenial } from "@/lib/agents/session-hooks";
 import { decidePermissionHook } from "@/lib/agents/session-hook-ingest";
 
 export const runtime = "nodejs";
@@ -21,6 +23,8 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 150;
 
 const MAX_BODY = 256 * 1024;
+/** A written file travels in the call the rules check. */
+const MAX_GUARDED_BODY = 16 * 1024 * 1024;
 
 function bearer(request: Request): string {
     const header = request.headers.get("authorization") ?? "";
@@ -43,6 +47,14 @@ export async function POST(
             { error: (await readerWords("api"))("errors.unauthorized") },
             { status: 401 }
         );
+    // The rules check, before a tool runs: only `{}` lets the call through.
+    if (new URL(request.url).searchParams.has("guard")) {
+        const call = await request.text();
+        if (call.length > MAX_GUARDED_BODY)
+            // i18n-ignore read by the agent, not shown to a person
+            return Response.json(ruleDenial("The call is too large to check."));
+        return Response.json(await guardToolCall(id, call));
+    }
     if (isSessionOver(session.state)) return noDecision();
 
     const body = await request.text();

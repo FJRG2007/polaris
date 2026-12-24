@@ -103,7 +103,7 @@ export function StepUpDialog({
                     <DialogTitle>{title}</DialogTitle>
                     <DialogDescription>{description}</DialogDescription>
                 </DialogHeader>
-                <StepUpFields open={open} purpose={purpose} onChange={setProof} />
+                <StepUpFields open={open} purpose={purpose} onChange={setProof} askAtOnce />
                 {error ? (
                     <p role="alert" className="text-sm text-danger">
                         {error}

@@ -19,7 +19,13 @@
 import { taxInside } from "./pricing";
 import type { Channel } from "./availability";
 import { splitTips, type TipShare } from "./tenders";
-import { cashAndCard, splitPool, type PoolMember, type TipPool, type TipPoolMode } from "./tip-pool";
+import {
+    cashAndCard,
+    splitPool,
+    type PoolMember,
+    type TipPool,
+    type TipPoolMode
+} from "./tip-pool";
 
 /** Whether what a payment or refund with this method moves sits in the drawer. */
 export type DrawerTest = (method: string) => boolean;
@@ -64,14 +70,20 @@ export interface ShiftSettlement {
     readonly amount: number;
 }
 
-/** Money given back during the shift (a refund, or a check reopened), per method. */
+/** Money given back during the shift (a refund, a check reopened, a payment voided on an open check), per method. */
 export interface ShiftRefund {
+    /** "refund", "reopen" or "void" (a payment taken back before its check was paid); missing reads as a refund. */
+    readonly kind?: string;
     readonly method: string;
     readonly amount: number;
     /** "unconfirmed": taken offline, and the manager's say-so did not check out when it arrived. */
     readonly confirmation?: string;
     /** The tip given back with it. */
     readonly tip?: number;
+    /** On a void: the voided payment's cash rounding, who its tip was for, and the driver who collected it. */
+    readonly rounding?: number;
+    readonly staff?: string;
+    readonly driver?: string;
 }
 
 /** Change handed back in cash on a payment: what was tendered beyond the amount and its tip. */
@@ -89,11 +101,19 @@ export function expectedCash(
 ): number {
     // In the drawer: what it paid and its tip (any change already went back out of what was handed over).
     // Not in the drawer but handed over for more (a voucher worth more than the bill): the change left the drawer.
-    const sales = payments.reduce((sum, p) => sum + (drawer(p.method) ? p.amount + p.tip : -changeOf(p)), 0)
-        + settlements.filter((s) => drawer(s.method)).reduce((sum, s) => sum + s.amount, 0);
-    const moved = moves.reduce((sum, m) => sum + (m.kind === "in" ? m.amount : m.kind === "out" || m.kind === "drop" ? -m.amount : 0), 0);
+    const sales =
+        payments.reduce((sum, p) => sum + (drawer(p.method) ? p.amount + p.tip : -changeOf(p)), 0) +
+        settlements.filter((s) => drawer(s.method)).reduce((sum, s) => sum + s.amount, 0);
+    const moved = moves.reduce(
+        (sum, m) =>
+            sum +
+            (m.kind === "in" ? m.amount : m.kind === "out" || m.kind === "drop" ? -m.amount : 0),
+        0
+    );
     // Cash given back left the drawer, with any tip given back.
-    const back = refunds.filter((r) => drawer(r.method)).reduce((sum, r) => sum + r.amount + (r.tip ?? 0), 0);
+    const back = refunds
+        .filter((r) => drawer(r.method))
+        .reduce((sum, r) => sum + r.amount + (r.tip ?? 0), 0);
     return float + sales + moved - back;
 }
 
@@ -103,7 +123,9 @@ export function countDifference(counted: number, expected: number): number {
 }
 
 /** Euro notes and coins, largest first, for counting the drawer by piece. */
-export const EUR_DENOMINATIONS = [50_000, 20_000, 10_000, 5000, 2000, 1000, 500, 200, 100, 50, 20, 10, 5, 2, 1] as const;
+export const EUR_DENOMINATIONS = [
+    50_000, 20_000, 10_000, 5000, 2000, 1000, 500, 200, 100, 50, 20, 10, 5, 2, 1
+] as const;
 
 /** The value of a count given as `{ denomination: pieces }`. */
 export function countValue(pieces: Readonly<Record<string, number>>): number {
@@ -125,7 +147,12 @@ export interface ReportOrder {
     readonly status: string;
     /** What was paid on it (a walk-out: the part collected before they left). */
     readonly paid?: number;
-    readonly lines: ReadonlyArray<{ name: string; quantity: number; total: number; taxRateBp: number }>;
+    readonly lines: ReadonlyArray<{
+        name: string;
+        quantity: number;
+        total: number;
+        taxRateBp: number;
+    }>;
     /** The order's own tax rows (as its ticket shows them): summed as they are, so the Z adds up to its tickets. */
     readonly taxes?: ReadonlyArray<{ rateBp: number; base: number; amount: number }>;
     /** Where it was eaten; absent reads as dine-in. */
@@ -189,6 +216,12 @@ export interface ShiftReport {
     /** Money given back this shift, per method (also for checks paid in an earlier shift). */
     readonly refunds: ReadonlyArray<{ method: string; amount: number; count: number }>;
     readonly refunded: number;
+    /**
+     * Payments voided on a check still open: the money went back the way it came and
+     * the check was charged again, so the sales are untouched; the drawer and each
+     * method's expected total count it. Missing on an older report.
+     */
+    readonly voidedPayments?: { readonly count: number; readonly amount: number };
     /** Sales less what was given back. */
     readonly net: number;
     /** Tables that left without paying: how many, and what was not collected. */
@@ -214,7 +247,12 @@ export interface ShiftReport {
      */
     readonly methodsExpected?: readonly MethodExpected[];
     /** The shift's voids, refunds, comps and discounts per kind (model/void-log). Missing on an older report. */
-    readonly voids?: ReadonlyArray<{ readonly kind: string; readonly count: number; readonly amount: number; readonly unknown: number }>;
+    readonly voids?: ReadonlyArray<{
+        readonly kind: string;
+        readonly count: number;
+        readonly amount: number;
+        readonly unknown: number;
+    }>;
 }
 
 /** One way to pay outside the drawer, with what it took this shift. */
@@ -253,7 +291,9 @@ export function methodTakings(input: {
     for (const s of input.settlements ?? []) add(s.method, s.amount);
     for (const s of input.giftSales ?? []) add(s.method, s.amount);
     for (const r of input.refunds ?? []) add(r.method, -(r.amount + (r.tip ?? 0)));
-    return [...sums.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([method, expected]) => ({ method, expected }));
+    return [...sums.entries()]
+        .sort((a, b) => a[0].localeCompare(b[0]))
+        .map(([method, expected]) => ({ method, expected }));
 }
 
 /** One method's count at the close: what it should be, what was counted, and the difference (counted - expected). */
@@ -269,9 +309,14 @@ export interface MethodCount {
  * one nobody expected (a payment taken on the terminal and never entered).
  * A method left uncounted is not in `counted` and is not compared.
  */
-export function methodCounts(expected: readonly MethodExpected[], counted: Readonly<Record<string, number>>): MethodCount[] {
+export function methodCounts(
+    expected: readonly MethodExpected[],
+    counted: Readonly<Record<string, number>>
+): MethodCount[] {
     const want = new Map(expected.map((m) => [m.method, m.expected]));
-    const methods = [...new Set([...want.keys(), ...Object.keys(counted)])].filter((m) => counted[m] !== undefined).sort();
+    const methods = [...new Set([...want.keys(), ...Object.keys(counted)])]
+        .filter((m) => counted[m] !== undefined)
+        .sort();
     return methods.map((method) => {
         const e = want.get(method) ?? 0;
         const c = counted[method]!;
@@ -282,7 +327,11 @@ export function methodCounts(expected: readonly MethodExpected[], counted: Reado
 /** Stored per-method counts read total: only whole cents under a method name. */
 export function readCounts(raw: unknown): Record<string, number> {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
-    return Object.fromEntries(Object.entries(raw).filter((e): e is [string, number] => Number.isSafeInteger(e[1]) && e[0].length <= 60));
+    return Object.fromEntries(
+        Object.entries(raw).filter(
+            (e): e is [string, number] => Number.isSafeInteger(e[1]) && e[0].length <= 60
+        )
+    );
 }
 
 const CHANNEL_ORDER: readonly Channel[] = ["dineIn", "takeaway", "delivery"];
@@ -298,22 +347,36 @@ export function channelSales(orders: readonly ReportOrder[]): ShiftReport["chann
         row.sales += o.total;
         by.set(channel, row);
     }
-    return CHANNEL_ORDER.flatMap((channel) => (by.has(channel) ? [{ channel, ...by.get(channel)! }] : []));
+    return CHANNEL_ORDER.flatMap((channel) =>
+        by.has(channel) ? [{ channel, ...by.get(channel)! }] : []
+    );
 }
 
 /** What each driver collected, largest cash first: the cash expected from each at the close. */
-export function driverTakings(payments: readonly ShiftPayment[], drawer: DrawerTest = cashOnly): DriverTakings[] {
+export function driverTakings(
+    payments: readonly ShiftPayment[],
+    drawer: DrawerTest = cashOnly,
+    voids: readonly ShiftRefund[] = []
+): DriverTakings[] {
     const by = new Map<string, { deliveries: number; cash: number; card: number }>();
-    for (const p of payments) {
+    const take = (
+        p: { driver?: string; method: string; amount: number; tip?: number },
+        n: number
+    ) => {
         const name = p.driver?.trim();
-        if (!name) continue;
+        if (!name) return;
         const row = by.get(name) ?? { deliveries: 0, cash: 0, card: 0 };
-        row.deliveries += 1;
-        if (drawer(p.method)) row.cash += p.amount + p.tip;
-        else row.card += p.amount + p.tip;
+        row.deliveries += n;
+        if (drawer(p.method)) row.cash += n * (p.amount + (p.tip ?? 0));
+        else row.card += n * (p.amount + (p.tip ?? 0));
         by.set(name, row);
-    }
-    return [...by.entries()].map(([name, row]) => ({ name, ...row })).sort((a, b) => b.cash - a.cash || a.name.localeCompare(b.name));
+    };
+    for (const p of payments) take(p, 1);
+    for (const v of voids) take(v, -1);
+    return [...by.entries()]
+        .filter(([, row]) => row.deliveries > 0 || row.cash !== 0 || row.card !== 0)
+        .map(([name, row]) => ({ name, ...row }))
+        .sort((a, b) => b.cash - a.cash || a.name.localeCompare(b.name));
 }
 
 /**
@@ -335,13 +398,18 @@ export interface TipSplit {
  * One shift's report. The same function draws the X (any time, nothing
  * closes) and the Z (at close, with the count beside it).
  */
-function mergeTaxes(exact: Map<number, { base: number; amount: number }>, estimated: ReadonlyArray<{ rateBp: number; base: number; amount: number }>) {
+function mergeTaxes(
+    exact: Map<number, { base: number; amount: number }>,
+    estimated: ReadonlyArray<{ rateBp: number; base: number; amount: number }>
+) {
     const all = new Map(exact);
     for (const x of estimated) {
         const row = all.get(x.rateBp) ?? { base: 0, amount: 0 };
         all.set(x.rateBp, { base: row.base + x.base, amount: row.amount + x.amount });
     }
-    return [...all.entries()].sort((a, b) => b[0] - a[0]).map(([rateBp, row]) => ({ rateBp, ...row }));
+    return [...all.entries()]
+        .sort((a, b) => b[0] - a[0])
+        .map(([rateBp, row]) => ({ rateBp, ...row }));
 }
 
 export function shiftReport(input: {
@@ -365,7 +433,10 @@ export function shiftReport(input: {
     pool?: { rule: TipPool; members: readonly PoolMember[] };
 }): ShiftReport {
     const settlements = input.settlements ?? [];
-    const refunds = input.refunds ?? [];
+    const every = input.refunds ?? [];
+    // A void takes a payment back before its check was paid: it is not money given back on a sale.
+    const voids = every.filter((r) => r.kind === "void");
+    const refunds = every.filter((r) => r.kind !== "void");
     const back = new Map<string, { amount: number; count: number }>();
     for (const r of refunds) {
         const row = back.get(r.method) ?? { amount: 0, count: 0 };
@@ -385,6 +456,13 @@ export function shiftReport(input: {
         row.count += 1;
         methods.set(p.method, row);
     }
+    // Taken that way, net of what was voided that way.
+    for (const v of voids) {
+        const row = methods.get(v.method) ?? { amount: 0, count: 0 };
+        row.amount -= v.amount;
+        row.count = Math.max(0, row.count - 1);
+        methods.set(v.method, row);
+    }
     const rates = new Map<number, number>();
     const exact = new Map<number, { base: number; amount: number }>();
     const products = new Map<string, { quantity: number; total: number }>();
@@ -398,7 +476,8 @@ export function shiftReport(input: {
             exact.set(tax.rateBp, { base: row.base + tax.base, amount: row.amount + tax.amount });
         }
         for (const line of order.lines) {
-            if (!order.taxes) rates.set(line.taxRateBp, (rates.get(line.taxRateBp) ?? 0) + line.total * factor);
+            if (!order.taxes)
+                rates.set(line.taxRateBp, (rates.get(line.taxRateBp) ?? 0) + line.total * factor);
             const row = products.get(line.name) ?? { quantity: 0, total: 0 };
             row.quantity += line.quantity;
             row.total += line.total;
@@ -408,32 +487,66 @@ export function shiftReport(input: {
     const cashIn = input.moves.filter((m) => m.kind === "in").reduce((s, m) => s + m.amount, 0);
     const cashOut = input.moves.filter((m) => m.kind === "out").reduce((s, m) => s + m.amount, 0);
     const sales = paid.reduce((s, o) => s + o.total, 0);
+    // Every payment taken, and each one voided taken back out (n = -1).
+    const signed = [
+        ...input.payments.map((p) => ({
+            method: p.method,
+            tip: p.tip,
+            rounding: p.rounding ?? 0,
+            staff: p.staff,
+            n: 1
+        })),
+        ...voids.map((v) => ({
+            method: v.method,
+            tip: v.tip ?? 0,
+            rounding: v.rounding ?? 0,
+            staff: v.staff,
+            n: -1
+        }))
+    ];
     const tipped = new Map<string, { amount: number; count: number }>();
-    for (const p of input.payments) {
+    for (const p of signed) {
         if (p.tip <= 0) continue;
         const name = p.staff?.trim() ?? "";
         const row = tipped.get(name) ?? { amount: 0, count: 0 };
-        row.amount += p.tip;
-        row.count += 1;
+        row.amount += p.n * p.tip;
+        row.count += p.n;
         tipped.set(name, row);
     }
     const dropped = input.moves.filter((m) => m.kind === "drop");
-    const tips = input.payments.reduce((s, p) => s + p.tip, 0);
+    const tips = signed.reduce((s, p) => s + p.n * p.tip, 0);
     const tipsRefunded = refunds.reduce((s, r) => s + (r.tip ?? 0), 0);
     const tipMethods = new Map<string, number>();
-    for (const p of input.payments) if (p.tip > 0) tipMethods.set(p.method, (tipMethods.get(p.method) ?? 0) + p.tip);
-    const named = [...new Set(input.payments.map((p) => p.staff?.trim() ?? "").filter((n) => n !== ""))].map((name) => ({ name }));
+    for (const p of signed)
+        if (p.tip > 0) tipMethods.set(p.method, (tipMethods.get(p.method) ?? 0) + p.n * p.tip);
+    const named = [
+        ...new Set(input.payments.map((p) => p.staff?.trim() ?? "").filter((n) => n !== ""))
+    ].map((name) => ({ name }));
     const people = (input.staff ?? named).filter((p) => p.name.trim() !== "");
     const tipPool = Math.max(0, tips - tipsRefunded);
     const tipSplit = ((): TipSplit => {
         const rule = input.pool?.rule;
-        if (!rule || rule.mode === "none") return { amount: tipPool, rule: "none", ...splitTips(tipPool, [...people].sort((a, b) => a.name.localeCompare(b.name))) };
+        if (!rule || rule.mode === "none")
+            return {
+                amount: tipPool,
+                rule: "none",
+                ...splitTips(
+                    tipPool,
+                    [...people].sort((a, b) => a.name.localeCompare(b.name))
+                )
+            };
         // Nobody matched a profile: the people named on the payments share it, by the same rule.
         const members = input.pool!.members.length > 0 ? input.pool!.members : people;
         const split = splitPool(tipPool, members, rule);
-        return { amount: tipPool, mode: split.basis, rule: rule.mode, fellBack: split.fellBack, shares: split.shares };
+        return {
+            amount: tipPool,
+            mode: split.basis,
+            rule: rule.mode,
+            fellBack: split.fellBack,
+            shares: split.shares
+        };
     })();
-    const tipKinds = cashAndCard(input.payments.map((p) => ({ method: p.method, tip: p.tip })));
+    const tipKinds = cashAndCard(signed.map((p) => ({ method: p.method, tip: p.n * p.tip })));
     const covers = paid.reduce((s, o) => s + o.covers, 0);
     return {
         orders: paid.length,
@@ -444,19 +557,27 @@ export function shiftReport(input: {
         promotions: paid.reduce((s, o) => s + (o.promotions ?? 0), 0),
         service: paid.reduce((s, o) => s + (o.service ?? 0), 0),
         tips,
-        tipsByMethod: [...tipMethods.entries()].map(([method, amount]) => ({ method, amount })),
+        tipsByMethod: [...tipMethods.entries()]
+            .filter(([, amount]) => amount !== 0)
+            .map(([method, amount]) => ({ method, amount })),
         tipsRefunded,
         tipsCash: tipKinds.cash,
         tipsCard: tipKinds.card,
         tipSplit,
         averageCheck: paid.length > 0 ? Math.round(sales / paid.length) : 0,
         averageCover: covers > 0 ? Math.round(sales / covers) : 0,
-        tipsBy: [...tipped.entries()].map(([name, row]) => ({ name, ...row })).sort((a, b) => b.amount - a.amount || a.name.localeCompare(b.name)),
-        rounding: input.payments.reduce((s, p) => s + (p.rounding ?? 0), 0),
+        tipsBy: [...tipped.entries()]
+            .filter(([, row]) => row.count > 0 || row.amount !== 0)
+            .map(([name, row]) => ({ name, ...row }))
+            .sort((a, b) => b.amount - a.amount || a.name.localeCompare(b.name)),
+        rounding: signed.reduce((s, p) => s + p.n * p.rounding, 0),
         byMethod: [...methods.entries()].map(([method, row]) => ({ method, ...row })),
         taxes: mergeTaxes(
             exact,
-            [...rates.entries()].map(([rateBp, amount]) => ({ rateBp, ...taxInside(Math.round(amount), rateBp) }))
+            [...rates.entries()].map(([rateBp, amount]) => ({
+                rateBp,
+                ...taxInside(Math.round(amount), rateBp)
+            }))
         ),
         products: [...products.entries()]
             .map(([name, row]) => ({ name, ...row }))
@@ -468,19 +589,44 @@ export function shiftReport(input: {
         giftSales: input.giftSales ?? [],
         refunds: [...back.entries()].map(([method, row]) => ({ method, ...row })),
         refunded,
+        voidedPayments: {
+            count: voids.length,
+            amount: voids.reduce((s, v) => s + v.amount + (v.tip ?? 0), 0)
+        },
         net: sales - refunded,
-        unconfirmed: refunds.filter((r) => r.confirmation === "unconfirmed").reduce((u, r) => ({ count: u.count + 1, amount: u.amount + r.amount }), { count: 0, amount: 0 }),
+        unconfirmed: refunds
+            .filter((r) => r.confirmation === "unconfirmed")
+            .reduce((u, r) => ({ count: u.count + 1, amount: u.amount + r.amount }), {
+                count: 0,
+                amount: 0
+            }),
         offlineRefused: input.offlineRefused ?? 0,
-        walkouts: { count: walkouts.length, lost: walkouts.reduce((s, o) => s + Math.max(0, o.total - (o.paid ?? 0)), 0) },
-        expected: expectedCash(input.float, input.payments, input.moves, [...settlements, ...(input.giftSales ?? [])], refunds, input.drawer),
+        walkouts: {
+            count: walkouts.length,
+            lost: walkouts.reduce((s, o) => s + Math.max(0, o.total - (o.paid ?? 0)), 0)
+        },
+        expected: expectedCash(
+            input.float,
+            input.payments,
+            input.moves,
+            [...settlements, ...(input.giftSales ?? [])],
+            every,
+            input.drawer
+        ),
         channels: channelSales(input.orders),
         deliveryFees: paid.reduce((s, o) => s + (o.deliveryFee ?? 0), 0),
-        drivers: driverTakings(input.payments, input.drawer)
+        drivers: driverTakings(input.payments, input.drawer, voids)
     };
 }
 
 /** The message that says how a split was worked out (a `till.*` key). */
-export function splitBasisKey(split: Pick<TipSplit, "mode" | "fellBack">): "till.tipSplitHours" | "till.tipSplitEqual" | "till.tipSplitPoints" | "till.tipSplitFellBack" {
+export function splitBasisKey(
+    split: Pick<TipSplit, "mode" | "fellBack">
+): "till.tipSplitHours" | "till.tipSplitEqual" | "till.tipSplitPoints" | "till.tipSplitFellBack" {
     if (split.fellBack) return "till.tipSplitFellBack";
-    return split.mode === "hours" ? "till.tipSplitHours" : split.mode === "points" ? "till.tipSplitPoints" : "till.tipSplitEqual";
+    return split.mode === "hours"
+        ? "till.tipSplitHours"
+        : split.mode === "points"
+          ? "till.tipSplitPoints"
+          : "till.tipSplitEqual";
 }

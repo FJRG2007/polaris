@@ -9,6 +9,7 @@
  */
 
 import { z } from "zod";
+import { listEntryKey } from "@/lib/list-entry";
 
 /**
  * A name that is always blocked, so Polaris can ask the blocker for it and tell
@@ -623,6 +624,29 @@ export type DnsCustomList = z.infer<typeof dnsCustomListSchema>;
 export type DnsAlias = z.infer<typeof dnsAliasSchema>;
 export type DnsClientGroup = z.infer<typeof dnsClientGroupSchema>;
 export type DnsDevice = z.infer<typeof dnsDeviceSchema>;
+
+/**
+ * Whether the new device list names an address more often than the stored one
+ * did: a device added twice, which the Add dialog refuses as it is typed. A list
+ * that already held a repeat before this check existed still saves as it is.
+ */
+export function addsRepeatedDevice(
+    next: readonly { address: string }[],
+    before: readonly { address: string }[]
+): boolean {
+    const count = (list: readonly { address: string }[]) => {
+        const seen = new Map<string, number>();
+        for (const device of list) {
+            const key = listEntryKey(device.address);
+            seen.set(key, (seen.get(key) ?? 0) + 1);
+        }
+        return seen;
+    };
+    const was = count(before);
+    return [...count(next)].some(
+        ([address, times]) => times > 1 && times > (was.get(address) ?? 0)
+    );
+}
 export type DnsForward = z.infer<typeof dnsForwardSchema>;
 export type DnsSchedule = z.infer<typeof dnsScheduleSchema>;
 

@@ -1,0 +1,3 @@
+-- AlterTable
+ALTER TABLE "Camera" ADD COLUMN IF NOT EXISTS "activeRoute" TEXT;
+ALTER TABLE "Camera" ADD COLUMN IF NOT EXISTS "routeChangedAt" TIMESTAMP(3);

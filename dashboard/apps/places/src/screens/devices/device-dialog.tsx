@@ -31,6 +31,7 @@ import {
     makerFlagsBattery
 } from "../../lib/automation-kinds";
 import { floorNames } from "../../lib/room-kinds";
+import { replaceable } from "../../lib/device-replace-kinds";
 import type { PlaceView } from "../../lib/place-kinds";
 import type { DeviceView } from "../../lib/device-kinds";
 import {
@@ -61,12 +62,18 @@ const NEW_ROOM = "new";
 export function DeviceDialog({
     device,
     places,
+    others = [],
     onClose,
     onSaved,
+    onReplaced,
     onTracked
 }: {
     device: DeviceView | null;
     places: readonly PlaceView[];
+    /** Every device the screen holds, for the ones this one may replace. */
+    others?: readonly DeviceView[];
+    /** The device took the place of another, which is gone. */
+    onReplaced?: (device: DeviceView) => void;
     onClose: () => void;
     onSaved: (device: DeviceView) => void;
     /** Which measures' history is kept changed; the dialog stays open. */
@@ -88,6 +95,8 @@ export function DeviceDialog({
     const [floor, setFloor] = useState("");
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState("");
+    const [replacesId, setReplacesId] = useState("");
+    const candidates = device ? replaceable(device, others) : [];
 
     useEffect(() => {
         if (!device) return;
@@ -101,6 +110,7 @@ export function DeviceDialog({
         setRoomName("");
         setFloor("");
         setError("");
+        setReplacesId("");
     }, [device]);
 
     const issue = name.trim()
@@ -214,6 +224,23 @@ export function DeviceDialog({
         if (result.device) onSaved(result.device);
     };
 
+    const replace = async () => {
+        if (!device || !replacesId || saving) return;
+        setSaving(true);
+        setError("");
+        const result = await runAction(
+            () => actions.replaceDeviceAction(device.id, replacesId),
+            setError
+        );
+        setSaving(false);
+        if (!result) return;
+        if (result.error) {
+            setError(result.error);
+            return;
+        }
+        if (result.device) onReplaced?.(result.device);
+    };
+
     return (
         <Dialog open={device !== null} onOpenChange={(next) => (next ? undefined : onClose())}>
             <DialogContent className="max-w-lg">
@@ -238,6 +265,24 @@ export function DeviceDialog({
                         />
                         {nameIssue && <span className="text-xs text-danger">{nameIssue}</span>}
                     </label>
+                    {/* A device imported before its maker's name was kept cannot tell a
+                        rename made here from one made in the app: it is offered, never
+                        applied behind anyone's back. Taking it follows the app from then on. */}
+                    {device?.sourceName && name !== device.sourceName ? (
+                        <div className="-mt-2 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                            <span className="min-w-0 break-words">
+                                {t("deviceDialog.sourceName", { name: device.sourceName })}
+                            </span>
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => setName(device.sourceName ?? name)}
+                            >
+                                {t("deviceDialog.useSourceName")}
+                            </Button>
+                        </div>
+                    ) : null}
 
                     <label className="flex flex-col gap-1.5">
                         <span className="text-xs text-muted-foreground">
@@ -363,6 +408,46 @@ export function DeviceDialog({
                                     ))}
                                 </div>
                             )}
+                        </div>
+                    )}
+
+                    {candidates.length > 0 && (
+                        <div className="flex min-w-0 flex-col gap-1.5">
+                            <span className="text-xs text-muted-foreground">
+                                {t("deviceDialog.replaces")}{" "}
+                                <span className="text-foreground-subtle">
+                                    {t("deviceDialog.optional")}
+                                </span>
+                            </span>
+                            <div className="flex min-w-0 flex-wrap items-center gap-2">
+                                <div className="min-w-0 flex-[1_1_12rem]">
+                                    <Select
+                                        value={replacesId}
+                                        onValueChange={setReplacesId}
+                                        disabled={saving}
+                                        aria-label={t("deviceDialog.replaces")}
+                                        options={[
+                                            { value: "", label: t("deviceDialog.replacesNone") },
+                                            ...candidates.map((old) => ({
+                                                value: old.id,
+                                                label: old.name
+                                            }))
+                                        ]}
+                                    />
+                                </div>
+                                <Button
+                                    variant="outline"
+                                    disabled={!replacesId || saving}
+                                    onClick={() => void replace()}
+                                >
+                                    {saving && replacesId
+                                        ? t("deviceDialog.replacing")
+                                        : t("deviceDialog.replaceConfirm")}
+                                </Button>
+                            </div>
+                            <span className="text-xs text-foreground-subtle">
+                                {t("deviceDialog.replacesHint")}
+                            </span>
                         </div>
                     )}
 

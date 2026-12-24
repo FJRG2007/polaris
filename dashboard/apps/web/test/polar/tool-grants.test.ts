@@ -63,6 +63,12 @@ beforeEach(() => {
     rows.length = 0;
 });
 
+describe("a tool asked every time", () => {
+    it("has no grant to give or match, so a stored one covers nothing", () => {
+        expect(grantScope({ ...(RENAME as object), askEveryTime: true } as never, null)).toBeNull();
+    });
+});
+
 describe("saveGrant", () => {
     it("refuses to allow a destructive tool whole when its target could not be read", async () => {
         expect(grantScope(DOOR, null)).toBeNull();

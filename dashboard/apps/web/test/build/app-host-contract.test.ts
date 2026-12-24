@@ -193,6 +193,9 @@ const EAGER_UI = [
     // The address Polaris hands out: a hook over a context the app layout
     // already provides.
     "appUrl.useAppUrl",
+    // Host API 1.22: whether this account may use Polar - a hook over a
+    // context Polar's provider in the app layout already sets.
+    "polar.usePolarAllowed",
     // How loud Polaris' sounds are: a number the frame's own chime and toasts
     // already read, so its module is in the shell's chunk anyway.
     "notificationSound.soundGain",

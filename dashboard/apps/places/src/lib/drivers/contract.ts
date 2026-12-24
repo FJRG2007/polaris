@@ -23,6 +23,7 @@ import type {
     DeviceReach,
     DeviceState,
     DoorState,
+    ProfileView,
     SwitchSettings
 } from "../device-kinds";
 
@@ -43,14 +44,31 @@ export type Credentials = Readonly<Record<string, string>>;
  * paid or trial plan the connection runs on has run out. Like a refused key it
  * stops every device on the account until somebody acts, but the fix is in the
  * maker's console, not a new credential typed here.
+ *
+ * `reached` is what a list still read another way while the account itself was
+ * refused - devices answering on this network when the maker's cloud is not -
+ * so they keep their state and keep being operated while the account says what
+ * is wrong with it.
  */
 export class DriverError extends Error {
     readonly kind: "unauthorized" | "lapsed" | "unreachable" | "refused";
+    readonly reached: readonly DeviceSnapshot[] | null;
 
-    constructor(message: string, kind: DriverError["kind"]) {
+    /** When the other side will take a sign-in again (epoch ms), where it said
+     *  to wait: the account is read again then, and not signed in to sooner. */
+    readonly retryAt: number | null;
+
+    constructor(
+        message: string,
+        kind: DriverError["kind"],
+        reached: readonly DeviceSnapshot[] | null = null,
+        retryAt: number | null = null
+    ) {
         super(message);
         this.name = "DriverError";
         this.kind = kind;
+        this.reached = reached;
+        this.retryAt = retryAt;
     }
 }
 
@@ -91,6 +109,9 @@ export interface DeviceSnapshot {
     /** A switch's or a socket's settings beside on and off, as far as it
      *  reports them: power-on state, indicator, child lock, timer. */
     readonly switchSettings?: SwitchSettings | null;
+    /** Every property an appliance that describes itself reports and accepts,
+     *  for a `machine` or `equipment` (`profile-kinds`). */
+    readonly profile?: ProfileView | null;
     /** Whether it was read on this network or through the maker's cloud, for
      *  a make that can be reached both ways. Absent for every other make. */
     readonly reach?: DeviceReach | null;
@@ -213,6 +234,12 @@ export interface DevicePairing {
     file?(path: string): Promise<Readonly<Record<string, string>>>;
 }
 
+/** A hardware address to wake, and the IP it was last at ("" when unknown). */
+export interface WakeTarget {
+    readonly mac: string;
+    readonly address: string;
+}
+
 /**
  * One way of reaching one make's devices.
  *
@@ -240,7 +267,19 @@ export interface DeviceDriver {
      * lives here, inside the driver, so the form stays a list of fields.
      */
     verify(credentials: Credentials): Promise<Credentials | void>;
+    /**
+     * Which account at the maker these credentials sign in to - a Tuya uid, a
+     * Philips user id - for a connection made by signing in to one. The same
+     * account connected again (a QR code scanned twice, a poll retried while the
+     * first answer was still being written) is then the connection already here,
+     * given the new sign-in, rather than a second one listing the same devices.
+     * Null where the credentials do not say.
+     */
+    identity?(credentials: Credentials): string | null;
     list(credentials: Credentials): Promise<DeviceSnapshot[]>;
+    /** Whether its devices stop answering when they are switched off, so one
+     *  that stays silent is written as off rather than left as last read. */
+    readonly silentWhenOff?: boolean;
     history?(credentials: Credentials, limit: number): Promise<DeviceHistoryEntry[]>;
     /**
      * Ask the devices to report where they are, rather than reading what was last
@@ -251,6 +290,13 @@ export interface DeviceDriver {
      * let a timer do this would flatten a door in a month.
      */
     probe?(credentials: Credentials, externalIds: readonly string[]): Promise<void>;
+    /**
+     * Switching on a device that did not answer, for one that can be woken over
+     * the network. `targets` are the hardware addresses it is known by; `retry`
+     * sends the switch-on again. Throws what the person should do when it stays
+     * off.
+     */
+    wake?(targets: readonly WakeTarget[], retry: () => Promise<void>): Promise<void>;
     act(
         credentials: Credentials,
         device: { readonly externalId: string; readonly kind: string },
@@ -283,6 +329,15 @@ export interface DeviceDriver {
      * account layer stores what comes back, so a driver never writes anything.
      */
     renew?(credentials: Credentials): Promise<Credentials | null>;
+    /**
+     * Where a reconnect puts the same devices under new ids - a Matter device
+     * paired again is a new node - as a map from an old external id to its new
+     * one (null to leave it). Absent, or null back, where the ids do not move.
+     */
+    carryIds?(
+        previous: Credentials,
+        next: Credentials
+    ): ((externalId: string) => string | null) | null;
     /** Tell the other side this connection is gone, where it keeps a sign-in of
      *  its own. Best effort: the account is removed whether or not it answers. */
     forget?(credentials: Credentials): Promise<void>;
@@ -306,4 +361,15 @@ export interface DiscoveredUnit {
      *  neighbor table said. */
     readonly mac: string | null;
     readonly address: string;
+    /** The network the unit is on when that is one Polaris joins as a leg;
+     *  absent on Polaris's own network. */
+    readonly network?: UnitNetwork;
+}
+
+/** A network Polaris joins as a leg, as a found unit names it: its CIDR
+ *  ("10.20.0.0/24"), its VLAN, and the name the router's screen gave it. */
+export interface UnitNetwork {
+    readonly cidr: string;
+    readonly vlan: number;
+    readonly name: string | null;
 }

@@ -18,6 +18,7 @@
  * map in tests.
  */
 
+import { AuthError, ERROR_CODES } from "./errors.js";
 import {
     authCookie,
     parseCookieHeader,
@@ -123,6 +124,54 @@ function heldSessionData(
     return [...parseCookieHeader(header).keys()].some((cookie) => isChunkOf(cookie, name));
 }
 
+/**
+ * The store failed partway through a read. Carries the Set-Cookie lines queued
+ * before the failure, which still go out: a database hiccup answers 500 and
+ * never ends the session cookie on its own.
+ */
+export class SessionStoreFailure extends Error {
+    constructor(
+        readonly setCookies: string[],
+        cause: unknown
+    ) {
+        super("The session store failed", { cause });
+        this.name = "SessionStoreFailure";
+    }
+}
+
+/**
+ * A session read as an endpoint answers it: a store failure is 500
+ * `FAILED_TO_GET_SESSION` with the cookies already queued, and a session lost
+ * to a concurrent end while it was being renewed is 401 `FAILED_TO_GET_SESSION`
+ * with the session cookies ended.
+ */
+export async function readSessionOrFail<S extends StoredSession, U>(
+    input: SessionReadInput<S, U>
+): Promise<SessionReadResult<S, U> & { readonly status: "none" | "active" }> {
+    let result: SessionReadResult<S, U>;
+    try {
+        result = await readSession(input);
+    } catch (error) {
+        if (!(error instanceof SessionStoreFailure)) throw error;
+        throw withCookies(
+            AuthError.of("INTERNAL_SERVER_ERROR", ERROR_CODES.FAILED_TO_GET_SESSION, error.cause),
+            error.setCookies
+        );
+    }
+    if (result.status === "lost") {
+        throw withCookies(
+            AuthError.of("UNAUTHORIZED", ERROR_CODES.FAILED_TO_GET_SESSION),
+            result.setCookies
+        );
+    }
+    return result;
+}
+
+function withCookies(error: AuthError, lines: readonly string[]): AuthError {
+    for (const line of lines) error.headers.append("set-cookie", line);
+    return error;
+}
+
 export async function readSession<S extends StoredSession, U>(
     input: SessionReadInput<S, U>
 ): Promise<SessionReadResult<S, U>> {
@@ -143,16 +192,24 @@ export async function readSession<S extends StoredSession, U>(
         out.expire(names.dontRemember);
     };
 
+    const guarded = async <T>(work: () => Promise<T>): Promise<T> => {
+        try {
+            return await work();
+        } catch (error) {
+            throw new SessionStoreFailure([...out.lines], error);
+        }
+    };
+
     const token = readSignedCookie(request, names.sessionToken.name, input.secret);
     if (heldSessionData(header, request, names.sessionData.name)) endSessionData();
     if (token.status !== "valid") return { status: "none", setCookies: out.lines };
 
     const dontRemember =
         readSignedCookie(request, names.dontRemember.name, input.secret).status === "valid";
-    const found = await input.store.find(token.value);
+    const found = await guarded(() => input.store.find(token.value));
     if (!found || sessionEnded(found.session.expiresAt, now())) {
         endSession();
-        if (found) await input.store.remove(found.session.token);
+        if (found) await guarded(() => input.store.remove(found.session.token));
         return { status: "none", setCookies: out.lines };
     }
 
@@ -171,10 +228,12 @@ export async function readSession<S extends StoredSession, U>(
     }
 
     const at = now();
-    const renewed = await input.store.renew(found.session.token, {
-        expiresAt: new Date(at.valueOf() + input.policy.expiresIn * 1000),
-        updatedAt: at
-    });
+    const renewed = await guarded(() =>
+        input.store.renew(found.session.token, {
+            expiresAt: new Date(at.valueOf() + input.policy.expiresIn * 1000),
+            updatedAt: at
+        })
+    );
     if (!renewed) {
         endSession();
         return { status: "lost", setCookies: out.lines };

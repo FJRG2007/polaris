@@ -41,16 +41,22 @@ export default async function ApiKeysPage() {
         // Wider than the rest of the account screens, because this one is a
         // table: nine columns squeezed into a reading column is nine columns
         // nobody can compare.
-        <div className="mx-auto flex max-w-6xl flex-col gap-4">
+        <div className="mx-auto flex w-full max-w-6xl flex-col gap-4">
             <div>
                 <h1 className="text-[1.0625rem] font-semibold tracking-tight">
                     {t("apiKeys.page.title")}
                 </h1>
-                <p className={cn(settingType.body, "text-muted-foreground")}>{t("apiKeys.page.intro")}</p>
+                <p className={cn(settingType.body, "text-muted-foreground")}>
+                    {t("apiKeys.page.intro")}
+                </p>
             </div>
             <ApiKeysView keys={keys} />
             {polar ? (
-                <PolarKeyAccess initial={polar.view} models={polar.models} readOnly={Boolean(user.viewingAs)} />
+                <PolarKeyAccess
+                    initial={polar.view}
+                    models={polar.models}
+                    readOnly={Boolean(user.viewingAs)}
+                />
             ) : null}
         </div>
     );

@@ -14,7 +14,8 @@ const db = vi.hoisted(() => ({
         create: vi.fn(),
         findFirst: vi.fn(),
         findUnique: vi.fn(),
-        findMany: vi.fn(),
+        // No other node holds the endpoint unless a test says so.
+        findMany: vi.fn(async () => []),
         delete: vi.fn(),
         update: vi.fn()
     },
@@ -37,13 +38,15 @@ const script = vi.hoisted(() => ({
 const HOLDS_VPN = [{ effect: "allow", actions: ["vpn.use"], resources: ["*"] }];
 
 vi.mock("@polaris/db", () => ({ prisma: db }));
-vi.mock("@/lib/vpn/own-addresses", () => ({ polarisAddresses: async () => ({ hosts: [], addresses: [] }) }));
+vi.mock("@/lib/vpn/own-addresses", () => ({
+    polarisAddresses: async () => ({ hosts: [], addresses: [] })
+}));
 vi.mock("@polaris/auth", () => ({ resolveGlobalStatements: script.statements }));
 vi.mock("@/lib/vpn/access-carry", () => ({ ensureVpnAccessCarried: async () => {} }));
 vi.mock("@/lib/setting-store", () => ({ getSetting: script.setting, setSetting: vi.fn() }));
 vi.mock("@/lib/deploy/server-edge", () => ({ edgeLauncher: () => "sh" }));
 vi.mock("@/lib/app-edge", () => ({ edgeHostnameTaken: script.taken }));
-vi.mock("@/lib/dymo-service", () => ({ dymoPlace: async () => null }));
+vi.mock("@/lib/ip-location", () => ({ locate: async () => ({ countryCode: null, city: null, source: null }) }));
 vi.mock("@/lib/domain-service", () => ({ deployBase: async () => "sslip.io" }));
 vi.mock("@polaris/config", () => ({ loadEnv: () => ({ POLARIS_MASTER_KEY: "k" }) }));
 vi.mock("@polaris/storage", () => ({
@@ -355,7 +358,10 @@ describe("an app connecting", () => {
         expect(db.vpnPeer.create).not.toHaveBeenCalled();
         // The connect is stamped, so the session guard knows the tunnel is this
         // account's before the node's next handshake is read.
-        expect(db.vpnPeer.update).toHaveBeenCalledWith({ where: { id: "peer" }, data: { connectedAt: expect.any(Date) } });
+        expect(db.vpnPeer.update).toHaveBeenCalledWith({
+            where: { id: "peer" },
+            data: { connectedAt: expect.any(Date) }
+        });
     });
 
     it("will not hand over somebody else's device", async () => {

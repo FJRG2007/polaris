@@ -284,6 +284,20 @@ describe("local first, cloud when it cannot", () => {
         await local.settleTuyaLocal("a");
     });
 
+    it("finds devices from the stored keys after a restart, with the cloud refusing, and tells them directly", async () => {
+        await local.tuyaLocalRead("a", { uid: "u" }, [cloudShape], source, 1);
+        const renewed = local.tuyaLocalRenewal("a", { uid: "u" })!;
+        local.forgetTuyaLocal();
+        announced();
+        // No list to read without the cloud, but the look still runs.
+        expect(await local.tuyaLocalRead("a", renewed, null, source, 1)).toBeNull();
+        await local.settleTuyaLocal("a");
+        expect(
+            await local.tuyaLocalAct("a", renewed, ID, [{ code: "switch_1", value: true }])
+        ).toBe(true);
+        expect(device.dps["1"]).toBe(true);
+    });
+
     it("reads data point numbers from either API's answer", () => {
         expect(local.dpMapOf({ status: [{ code: "switch_1", dp_id: 1 }], functions: [] })).toEqual({
             switch_1: 1

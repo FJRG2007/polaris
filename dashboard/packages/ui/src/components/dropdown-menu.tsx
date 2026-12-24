@@ -40,53 +40,61 @@ export const DropdownMenuContent = forwardRef<
     }
 >(
     (
-        { className, sideOffset = 6, collisionPadding = MENU_GUTTER, onFocus, onKeyDown, container, ...props },
+        {
+            className,
+            sideOffset = 6,
+            collisionPadding = MENU_GUTTER,
+            onFocus,
+            onKeyDown,
+            container,
+            ...props
+        },
         ref
     ) => {
         useOverflowMarquee();
         return (
-        <RadixMenu.Portal container={container ?? undefined}>
-            <RadixMenu.Content
-                ref={ref}
-                sideOffset={sideOffset}
-                // Kept off the screen's edge, and never taller or wider than what is
-                // left of it: the app switcher lists every app with a line of
-                // description under each, which is taller than a phone, and a surface
-                // that clipped its overflow left the bottom half of it unreachable.
-                collisionPadding={clearOfWindowControls(collisionPadding)}
-                className={cn(
-                    "z-50 max-h-[--radix-dropdown-menu-content-available-height] min-w-[min(12rem,calc(100vw-2rem))] max-w-[--radix-dropdown-menu-content-available-width] overflow-y-auto overflow-x-hidden overscroll-contain rounded-lg border border-border-strong bg-elevated p-1 text-foreground shadow-popover",
-                    FLOATING_MOTION,
-                    className
-                )}
-                {...props}
-                // A menu with a field at the top of it hands that field the focus
-                // the surface was given - see `redirectMenuFocus`. On the surface's
-                // own focus rather than on the way open, because the menu focuses
-                // itself and this has to be the answer to that rather than a race
-                // with it.
-                onFocus={(event) => {
-                    onFocus?.(event);
-                    redirectMenuFocus(event);
-                }}
-                // Tab walks the options instead of being refused - see `tabThroughMenu`.
-                onKeyDown={(event) => {
-                    onKeyDown?.(event);
-                    tabThroughMenu(event);
-                }}
-                // After the spread: the menu must never commit an option on the
-                // release of the press that opened it.
-                onPointerUpCapture={ignoreOpeningPress}
-                // And once it has it, the pointer does not take it back off it -
-                // see `keepSearchFocus`. Nor does a menu that is fading out take
-                // it from wherever its option sent it - see
-                // `ignorePointerWhileClosing`.
-                onPointerMoveCapture={(event) => {
-                    ignorePointerWhileClosing(event);
-                    keepSearchFocus(event);
-                }}
-            />
-        </RadixMenu.Portal>
+            <RadixMenu.Portal container={container ?? undefined}>
+                <RadixMenu.Content
+                    ref={ref}
+                    sideOffset={sideOffset}
+                    // Kept off the screen's edge, and never taller or wider than what is
+                    // left of it: the app switcher lists every app with a line of
+                    // description under each, which is taller than a phone, and a surface
+                    // that clipped its overflow left the bottom half of it unreachable.
+                    collisionPadding={clearOfWindowControls(collisionPadding)}
+                    className={cn(
+                        "z-50 max-h-[--radix-dropdown-menu-content-available-height] min-w-[min(12rem,calc(100vw-2rem))] max-w-[--radix-dropdown-menu-content-available-width] overflow-y-auto overflow-x-hidden overscroll-contain rounded-lg border border-border-strong bg-elevated p-1 text-foreground shadow-popover",
+                        FLOATING_MOTION,
+                        className
+                    )}
+                    {...props}
+                    // A menu with a field at the top of it hands that field the focus
+                    // the surface was given - see `redirectMenuFocus`. On the surface's
+                    // own focus rather than on the way open, because the menu focuses
+                    // itself and this has to be the answer to that rather than a race
+                    // with it.
+                    onFocus={(event) => {
+                        onFocus?.(event);
+                        redirectMenuFocus(event);
+                    }}
+                    // Tab walks the options instead of being refused - see `tabThroughMenu`.
+                    onKeyDown={(event) => {
+                        onKeyDown?.(event);
+                        tabThroughMenu(event);
+                    }}
+                    // After the spread: the menu must never commit an option on the
+                    // release of the press that opened it.
+                    onPointerUpCapture={ignoreOpeningPress}
+                    // And once it has it, the pointer does not take it back off it -
+                    // see `keepSearchFocus`. Nor does a menu that is fading out take
+                    // it from wherever its option sent it - see
+                    // `ignorePointerWhileClosing`.
+                    onPointerMoveCapture={(event) => {
+                        ignorePointerWhileClosing(event);
+                        keepSearchFocus(event);
+                    }}
+                />
+            </RadixMenu.Portal>
         );
     }
 );
@@ -159,43 +167,56 @@ export function DropdownMenuSub({
 export const DropdownMenuSubTrigger = forwardRef<
     ElementRef<typeof RadixMenu.SubTrigger>,
     ComponentPropsWithoutRef<typeof RadixMenu.SubTrigger> & { variant?: "default" | "danger" }
->(({ className, children, variant = "default", onClick, onPointerMove, onPointerLeave, ...props }, ref) => {
-    const toggle = fit.useOverlapToggle();
-    const settled = useSettledHover();
-    const measured = fit.useSubmenuTriggerRef(ref);
-    return (
-        <RadixMenu.SubTrigger
-            ref={measured}
-            className={cn(
-                "relative flex cursor-pointer select-none items-center gap-2 rounded px-2 py-1.5 text-[0.8125rem] outline-none [&_svg:not([class*=size-])]:size-4 [&_svg]:shrink-0 transition-colors duration-fast focus:bg-option-hover data-[state=open]:bg-option-hover data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
-                // A submenu whose options all do the same heavy thing is that
-                // thing, and the trigger is the only part of it anybody reads
-                // before deciding. Same red as an item, for the same reason.
-                variant === "danger" &&
-                    "text-danger focus:bg-danger-soft data-[state=open]:bg-danger-soft",
-                className
-            )}
-            {...props}
-            // After the spread, so nothing a caller passes loses the nudge.
-            onClick={(event) => {
-                onClick?.(event);
-                if (!event.defaultPrevented) toggle(event);
-            }}
-            onPointerMove={(event) => {
-                onPointerMove?.(event);
-                settled.onPointerMove(event);
-            }}
-            onPointerLeave={(event) => {
-                onPointerLeave?.(event);
-                ignorePointerWhileClosing(event);
-                settled.onPointerLeave();
-            }}
-        >
-            {children}
-            <ChevronRight className="ms-auto size-4" />
-        </RadixMenu.SubTrigger>
-    );
-});
+>(
+    (
+        {
+            className,
+            children,
+            variant = "default",
+            onClick,
+            onPointerMove,
+            onPointerLeave,
+            ...props
+        },
+        ref
+    ) => {
+        const toggle = fit.useOverlapToggle();
+        const settled = useSettledHover();
+        const measured = fit.useSubmenuTriggerRef(ref);
+        return (
+            <RadixMenu.SubTrigger
+                ref={measured}
+                className={cn(
+                    "relative flex cursor-pointer select-none items-center gap-2 rounded px-2 py-1.5 text-[0.8125rem] outline-none [&_svg:not([class*=size-])]:size-4 [&_svg]:shrink-0 transition-colors duration-fast focus:bg-option-hover data-[state=open]:bg-option-hover data-[disabled]:pointer-events-none data-[disabled]:opacity-50", // enigma:allow-arbitrary-text-size - the app-wide 13px menu row size, shared by every menu
+                    // A submenu whose options all do the same heavy thing is that
+                    // thing, and the trigger is the only part of it anybody reads
+                    // before deciding. Same red as an item, for the same reason.
+                    variant === "danger" &&
+                        "text-danger focus:bg-danger-soft data-[state=open]:bg-danger-soft",
+                    className
+                )}
+                {...props}
+                // After the spread, so nothing a caller passes loses the nudge.
+                onClick={(event) => {
+                    onClick?.(event);
+                    if (!event.defaultPrevented) toggle(event);
+                }}
+                onPointerMove={(event) => {
+                    onPointerMove?.(event);
+                    settled.onPointerMove(event);
+                }}
+                onPointerLeave={(event) => {
+                    onPointerLeave?.(event);
+                    ignorePointerWhileClosing(event);
+                    settled.onPointerLeave();
+                }}
+            >
+                {children}
+                <ChevronRight className="ms-auto size-4" />
+            </RadixMenu.SubTrigger>
+        );
+    }
+);
 DropdownMenuSubTrigger.displayName = "DropdownMenuSubTrigger";
 
 /** Radix's submenu content, laid over its menu when it cannot fit beside it. */

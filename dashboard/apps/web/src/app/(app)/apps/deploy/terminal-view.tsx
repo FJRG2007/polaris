@@ -50,7 +50,9 @@ import * as keys from "@/lib/terminal-keys";
 
 /** What a transport gets from the terminal it feeds. */
 export interface TerminalSink {
-    write: (data: string | Uint8Array) => void;
+    /** `drawn` is called once xterm has parsed this chunk: what a transport
+     *  paces its far end by. */
+    write: (data: string | Uint8Array, drawn?: () => void) => void;
     /** The size now; later ones arrive through `onResize`. */
     size: () => { cols: number; rows: number };
     onResize: (listener: (size: { cols: number; rows: number }) => void) => () => void;
@@ -58,6 +60,25 @@ export interface TerminalSink {
     refit: () => void;
     /** Where typed input goes from now on; null drops it. */
     input: (send: ((data: string) => void) | null) => void;
+}
+
+/**
+ * Draw on the GPU where the browser offers it. The DOM renderer rebuilds the
+ * elements of every row that changes, and an agent's screen changes every row
+ * several times a second; WebGL draws the same frame from a texture atlas for
+ * a fraction of the main thread. As VS Code, ttyd and Wave do it: a browser
+ * without WebGL2 keeps the DOM renderer, and a context the GPU takes away
+ * later (a driver reset, too many tabs) falls back to it rather than leaving
+ * the terminal blank.
+ */
+function drawOnGpu(term: Terminal, Webgl: typeof import("@xterm/addon-webgl").WebglAddon): void {
+    try {
+        const gpu = new Webgl();
+        gpu.onContextLoss(() => gpu.dispose());
+        term.loadAddon(gpu);
+    } catch {
+        // No WebGL2 here: the DOM renderer it already has is the fallback.
+    }
 }
 
 /** Connects a terminal to whatever it shows; returns the teardown. */
@@ -188,10 +209,11 @@ export function TerminalView({
         const undo: (() => void)[] = [];
 
         async function start(): Promise<void> {
-            const [{ Terminal: XTerm }, { FitAddon }, { SearchAddon }] = await Promise.all([
+            const [{ Terminal: XTerm }, { FitAddon }, { SearchAddon }, { WebglAddon }] = await Promise.all([
                 import("@xterm/xterm"),
                 import("@xterm/addon-fit"),
-                import("@xterm/addon-search")
+                import("@xterm/addon-search"),
+                import("@xterm/addon-webgl")
             ]);
             const mount = mountRef.current;
             if (disposed || !mount) return;
@@ -201,6 +223,10 @@ export function TerminalView({
                 cursorBlink: !readOnly,
                 disableStdin: readOnly,
                 scrollback: 5000,
+                // A program that asked for the mouse - tmux, in an agent's
+                // terminal - takes the drag as well, so text is selected with
+                // Shift held; on a Mac that key is Option, as in its terminals.
+                macOptionClickForcesSelection: true,
                 theme: { background: "#0b0e14" },
                 // The search addon draws its match highlights as decorations,
                 // which xterm only offers behind this flag.
@@ -214,6 +240,7 @@ export function TerminalView({
             setSearch(finder);
             undo.push(() => setSearch(null));
             term.open(mount);
+            drawOnGpu(term, WebglAddon);
             const refit = (): void => {
                 try {
                     fit.fit();
@@ -275,7 +302,7 @@ export function TerminalView({
             });
 
             const stop = transportRef.current({
-                write: (data) => term.write(data),
+                write: (data, drawn) => term.write(data, drawn),
                 size: () => ({ cols: term.cols, rows: term.rows }),
                 onResize: (listener) => {
                     const subscription = term.onResize(listener);

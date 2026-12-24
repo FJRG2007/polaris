@@ -1,11 +1,12 @@
 /**
  * How somebody who is not a friend or a colleague can find an account.
  *
- * The operator's half of the discovery rule. Friends and the people an account
- * already works with are found by part of their name or handle whatever this
- * says; this decides which identifiers find everybody else. Each account's own
- * "who can find me" setting and every block still apply on top - this can only
- * widen what a search may match, never what a person has refused.
+ * The operator's half of the discovery rule. Friends, the people an account
+ * already works with, and anybody this account gave a nickname of its own are
+ * found by part of their name, handle or nickname whatever this says; this
+ * decides which identifiers find everybody else. Each account's own "who can
+ * find me" setting and every block still apply on top - this can only widen
+ * what a search may match, never what a person has refused.
  *
  * Pure, so the admin screen and the server read the same shape and the same
  * defaults. The defaults are the behavior before the setting existed - the whole

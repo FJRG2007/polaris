@@ -46,26 +46,9 @@
         "volume": "Elige un volumen entre 0 y 100.",
         "checkChoice": "Revisa la opción.",
         "destinationGone": "Uno de esos destinos ya no existe.",
+        "destinationTaken": "Ya está en tu lista como {name}.",
         "checkForm": "Revisa el formulario.",
         "tooManyTests": "Demasiadas pruebas. Espera un momento antes de enviar otra."
-    },
-    "inGame": {
-        "title": "Mensajes en Minecraft",
-        "description": "Mientras juegas en un servidor de aquí, tus mensajes de Chat también aparecen en el chat del juego. Solo los ves tú.",
-        "descriptionWith": "Mientras juegas en un servidor de aquí, tus mensajes de Chat también aparecen en el chat del juego. Solo los ves tú. {hint}.",
-        "label": "Qué mensajes de Chat mostrar en Minecraft mientras juego",
-        "choices": {
-            "auto": "Directos",
-            "all": "Todos",
-            "off": "No"
-        },
-        "hints": {
-            "auto": "Mensajes directos y grupos de hasta {size} personas",
-            "all": "Todas las conversaciones, incluidos los canales y los grupos grandes",
-            "off": "Ninguno"
-        },
-        "notReady": "Ningún servidor sabe todavía qué jugador eres. Añade tu nombre de usuario de Minecraft en Cuentas conectadas, o pide a quien gestiona el servidor que vincule tu jugador a tu cuenta.",
-        "connectedAccounts": "Cuentas conectadas"
     },
     "browser": {
         "title": "{clientKind, select, desktop {Avisos del sistema} phone {Notificaciones} other {Avisos del navegador}}",
@@ -131,6 +114,16 @@
                 "label": "Nada",
                 "hint": "El icono normal, haya lo que haya pendiente."
             }
+        }
+    },
+    "messageRows": {
+        "direct": {
+            "title": "Mensajes directos",
+            "hint": "Mensajes para ti y grupos de hasta 10 personas."
+        },
+        "rooms": {
+            "title": "Canales y grupos grandes",
+            "hint": "Mensajes en canales y grupos de más de 10."
         }
     },
     "rules": {
@@ -478,6 +471,38 @@
             "label": "La velocidad se recupera",
             "description": "Las pruebas de velocidad vuelven a lo habitual en la línea."
         },
+        "networkRouterLineDown": {
+            "label": "Una línea de internet del router se cae",
+            "description": "Una línea siguió caída durante varias comprobaciones seguidas."
+        },
+        "networkRouterLineUp": {
+            "label": "Una línea de internet del router vuelve",
+            "description": "La línea funciona de nuevo, con el tiempo que estuvo caída."
+        },
+        "networkRouterApOffline": {
+            "label": "Un punto de acceso se desconecta",
+            "description": "Un punto de acceso dejó de responder durante varias comprobaciones seguidas."
+        },
+        "networkRouterApOnline": {
+            "label": "Un punto de acceso vuelve",
+            "description": "El punto de acceso responde de nuevo, con el tiempo que estuvo desconectado."
+        },
+        "networkRouterNewDevice": {
+            "label": "Un dispositivo nuevo en una red",
+            "description": "Se conecta un dispositivo que nunca se había visto en una red. Se elige por red en Router; activado en redes de confianza, desactivado en invitados e IoT."
+        },
+        "networkRouterApplyFailed": {
+            "label": "Un router rechaza un cambio",
+            "description": "Un cambio guardado desde Router no se aplicó, con el motivo que dio el router."
+        },
+        "networkRouterLinesFound": {
+            "label": "Un router tiene una segunda línea de internet",
+            "description": "Se encontró una segunda línea y Polaris configuró el respaldo por su cuenta: qué línea es la principal y cuál toma el relevo."
+        },
+        "networkRouterUnreachable": {
+            "label": "Un router deja de responder",
+            "description": "Polaris no puede llegar a un router o controlador que gestiona."
+        },
         "integrationAttention": {
             "label": "Una integración necesita atención",
             "description": "Un servicio en el que alguien intentó conectar una cuenta ha rechazado la autorización."
@@ -676,8 +701,8 @@
         "places": "Lugares",
         "mail": "Correo",
         "network": "Red",
+        "chat": "Chat",
         "people": "Personas",
-        "agents": "Agentes",
         "polar": "Polar",
         "system": "Polaris",
         "apps": "De tus apps",
@@ -788,6 +813,7 @@
             "notFound": "Ese destino ya no existe.",
             "invalid": "Revisa el formulario: un nombre, una URL completa y al menos un evento.",
             "notSaved": "No se guardó. Vuelve a probar.",
+            "taken": "Esa URL ya está en tu lista.",
             "missingSecret": "Escribe el secreto: aún no hay uno guardado."
         },
         "request": {

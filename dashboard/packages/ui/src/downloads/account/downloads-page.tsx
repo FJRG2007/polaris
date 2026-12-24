@@ -8,7 +8,7 @@
  */
 
 import { Badge } from "../../index";
-import type { ReactNode } from "react";
+import { Suspense, use, type ReactNode } from "react";
 import { CliSection } from "./cli-section";
 import { AntivirusHelpLink } from "./antivirus-help";
 import { SystemMark } from "./client-marks";
@@ -38,8 +38,12 @@ export function DownloadsPage({
     thisDevice
 }: {
     repo: string;
-    /** The address the CLI signs in to, or null for the one the page is on. */
-    serverUrl: string | null;
+    /**
+     * The address the CLI signs in to, or null for the one the page is on. A
+     * promise draws the cards at once with the page's own address and swaps in
+     * the answer when it arrives, so the page never waits on the lookup.
+     */
+    serverUrl: string | null | Promise<string | null>;
     /**
      * The browser's install offer, drawn as a row of the desktop card. Without
      * one, the row names where the browser keeps its own install entry.
@@ -66,6 +70,12 @@ export function DownloadsPage({
     const t = useTranslations("account");
     const tc = useTranslations("components");
     const compat = useTranslations("tvCompat");
+    const terminal = (url: string | null) => (
+        <>
+            <TerminalCard serverUrl={url} files={terminalFiles} />
+            <CliSection repo={repo} serverUrl={url} />
+        </>
+    );
     return (
         <div className="mx-auto flex w-full max-w-5xl flex-col gap-6">
             <div className="flex flex-col items-center gap-1 text-center">
@@ -184,12 +194,27 @@ export function DownloadsPage({
 
                 {/* Wide, like the desktop app, and right above the command
                     line: both are for working from a terminal. */}
-                <TerminalCard serverUrl={serverUrl} files={terminalFiles} />
-
-                <CliSection repo={repo} serverUrl={serverUrl} />
+                {typeof serverUrl === "string" || serverUrl === null ? (
+                    terminal(serverUrl)
+                ) : (
+                    <Suspense fallback={terminal(null)}>
+                        <Resolved value={serverUrl}>{terminal}</Resolved>
+                    </Suspense>
+                )}
 
                 <AssistantsCard />
             </div>
         </div>
     );
+}
+
+/** Draws its children with a value once the promise for it has settled. */
+function Resolved<T>({
+    value,
+    children
+}: {
+    value: Promise<T>;
+    children: (value: T) => ReactNode;
+}) {
+    return children(use(value));
 }

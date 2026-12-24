@@ -53,19 +53,22 @@ export const TWO_FACTOR_METHOD_INFO: Record<TwoFactorMethod, TwoFactorMethodInfo
         id: "whatsapp",
         label: "WhatsApp code",
         description: "A code sent to your confirmed number as a WhatsApp message.",
-        requirement: "A confirmed phone number, and WhatsApp codes set up under Integrations > Messaging."
+        requirement:
+            "A confirmed phone number, and WhatsApp codes set up under Integrations > Messaging."
     },
     sms: {
         id: "sms",
         label: "Text message code",
         description: "A code sent to your confirmed number as a text message.",
-        requirement: "A confirmed phone number, and SMS codes turned on under Integrations > Messaging."
+        requirement:
+            "A confirmed phone number, and SMS codes turned on under Integrations > Messaging."
     },
     telegram: {
         id: "telegram",
         label: "Telegram code",
         description: "A code sent to your linked Telegram account by the Polaris bot.",
-        requirement: "Your Telegram account linked, and Telegram codes set up under Integrations > Messaging."
+        requirement:
+            "Your Telegram account linked, and Telegram codes set up under Integrations > Messaging."
     }
 };
 
@@ -102,7 +105,9 @@ export const twoFactorPreferencesSchema = z
         preferred: twoFactorMethodField
     })
     .refine(
-        (value) => value.preferred === "totp" || value.methods.includes(value.preferred as TwoFactorDeliveryMethod),
+        (value) =>
+            value.preferred === "totp" ||
+            value.methods.includes(value.preferred as TwoFactorDeliveryMethod),
         { message: "Turn the method on before making it the default", path: ["preferred"] }
     );
 
@@ -152,20 +157,58 @@ export const otpCodeField = z
  * The ways an already signed-in account can be asked to prove itself again
  * before something irreversible happens.
  *
- * The three second factors, plus the password for an account that armed none of
- * them. The password is last for a reason: it is what the open session already
+ * A passkey first - it is bound to this address and cannot be phished - then the
+ * second factors, plus the password for an account that armed none of them. The password is last for a reason: it is what the open session already
  * rests on, so it proves the least. It is offered anyway because the alternative
  * is an account with no second factor being unable to delete anything it owns,
  * and a gate nobody can pass is a gate people route around.
  */
-export const STEP_UP_PROOFS = ["totp", "email", "whatsapp", "sms", "telegram", "password"] as const;
+export const STEP_UP_PROOFS = [
+    "passkey",
+    "totp",
+    "email",
+    "whatsapp",
+    "sms",
+    "telegram",
+    "password"
+] as const;
 
 export type StepUpProof = (typeof STEP_UP_PROOFS)[number];
+
+/** One base64url field of a WebAuthn assertion. Bounded well past what any
+ *  authenticator sends, so a hand-made body cannot be made arbitrarily large. */
+const base64UrlField = z
+    .string()
+    .min(1)
+    .max(16384)
+    .regex(/^[A-Za-z0-9_-]+$/, "Not base64url");
+
+/**
+ * A WebAuthn assertion in its JSON form, as the browser produced it for a
+ * step-up challenge. Only the shape is checked here; the signature, the
+ * challenge, the origin and the credential are the server's to verify.
+ */
+export const passkeyAssertionSchema = z.object({
+    id: base64UrlField.max(1366),
+    rawId: base64UrlField.max(1366),
+    type: z.literal("public-key"),
+    authenticatorAttachment: z.enum(["platform", "cross-platform"]).optional(),
+    clientExtensionResults: z.object({}).passthrough().optional(),
+    response: z.object({
+        clientDataJSON: base64UrlField,
+        authenticatorData: base64UrlField,
+        signature: base64UrlField,
+        userHandle: base64UrlField.max(1366).optional()
+    })
+});
+
+export type PasskeyAssertion = z.infer<typeof passkeyAssertionSchema>;
 
 /** What the person actually typed, tagged with which proof it answers. Every
  *  variant carries its own body, so a password can never arrive where a code is
  *  expected and be checked as one. */
 export const stepUpProofSchema = z.discriminatedUnion("proof", [
+    z.object({ proof: z.literal("passkey"), response: passkeyAssertionSchema }),
     z.object({ proof: z.literal("totp"), code: otpCodeField }),
     z.object({ proof: z.literal("email"), code: otpCodeField }),
     z.object({ proof: z.literal("whatsapp"), code: otpCodeField }),
@@ -178,6 +221,7 @@ export type StepUpProofInput = z.infer<typeof stepUpProofSchema>;
 
 /** How a proof asks for itself, wherever the confirmation is drawn. */
 export const STEP_UP_PROOF_LABELS: Record<StepUpProof, string> = {
+    passkey: "Passkey or security key",
     totp: "Authenticator code",
     email: "Emailed code",
     whatsapp: "WhatsApp code",

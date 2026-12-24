@@ -22,6 +22,7 @@
  * the resolved ids, so there is one place that answers "may they".
  */
 
+import { MEMBER_GRANT_SELECT, orgMemberGrants } from "@/lib/orgs/member-grants";
 import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
 import { scopeOrgIdFor } from "@/lib/workspace-scope";
@@ -48,32 +49,6 @@ export class NoteAccessError extends Error {
 
 function atLeast(role: NoteAccess, minimum: core.SpaceRole): boolean {
     return role === "owner" || core.spaceRoleAtLeast(role, minimum);
-}
-
-/**
- * Whether the role this actor holds in an organization carries a permission,
- * answered from what the space query already fetched rather than from a second
- * round trip per row.
- *
- * Read off the role's grants and never off its name: an organization names its
- * own roles, and matching on "admin" lists a shelf to somebody the roster says
- * runs the work and then refuses them when they open it.
- */
-function orgRoleGrants(
-    org: { members: { role: string }[]; roles: { slug: string; permissions: string }[] },
-    permission: core.OrgPermission
-): boolean {
-    const slug = org.members[0]?.role;
-    if (!slug) return false;
-    const row = org.roles.find((role) => role.slug === slug);
-    if (!row)
-        return core.hasOrgPermission(core.ORG_SYSTEM_ROLES[slug]?.permissions ?? [], permission);
-    try {
-        return core.hasOrgPermission(JSON.parse(row.permissions) as string[], permission);
-    } catch {
-        // A row nobody can read grants nothing, rather than everything.
-        return false;
-    }
 }
 
 /**
@@ -104,7 +79,7 @@ export async function resolveSpaceRole(
                     ownerId: true,
                     members: {
                         where: { userId: actor.id },
-                        select: { role: true, restricted: true }
+                        select: MEMBER_GRANT_SELECT
                     },
                     roles: { select: { slug: true, permissions: true } }
                 }
@@ -115,7 +90,7 @@ export async function resolveSpaceRole(
     if (space.ownerId === actor.id || actor.isAdmin) return "owner";
     if (space.org) {
         if (space.org.ownerId === actor.id) return "owner";
-        if (orgRoleGrants(space.org, "spaces.manage")) return "admin";
+        if (orgMemberGrants(space.org, "spaces.manage")) return "admin";
     }
 
     let role: core.SpaceRole | null =

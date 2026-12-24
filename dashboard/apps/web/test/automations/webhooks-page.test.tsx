@@ -53,9 +53,11 @@ const redeliver = vi.fn(async (_id: unknown) => ({
     }
 }));
 
+const taken = vi.fn(async (_url: unknown): Promise<{ id: string; name: string } | null> => null);
 const saveRequest = vi.fn(async (_id: unknown, _input: unknown) => ({}));
 vi.mock("@/app/(app)/automations/webhooks/actions", () => ({
     setOutboundHookRequestAction: (id: unknown, input: unknown) => saveRequest(id, input),
+    outboundHookTakenAction: (url: unknown) => taken(url),
     createOutboundHookAction: (input: unknown) => create(input),
     deleteOutboundHookAction: (id: unknown) => remove(id),
     listOutboundDeliveriesAction: (id: unknown, cursor: unknown) => list(id, cursor),
@@ -152,6 +154,25 @@ describe("the webhooks page", () => {
             })
         );
         expect(await screen.findByText("whsec_fixture")).toBeTruthy();
+    });
+
+    it("names an endpoint already posting to the URL as it is typed, and holds Add", async () => {
+        taken.mockResolvedValue({ id: HOOK.id, name: HOOK.name });
+        render(<WebhooksView hooks={[HOOK]} events={EVENTS} />, { wrapper: MessagesWrapper });
+        fireEvent.click(screen.getByRole("button", { name: "Add endpoint" }));
+        const buttons = screen.getAllByRole("button", { name: "Add endpoint" });
+        const submit = buttons[buttons.length - 1] as HTMLButtonElement;
+        fireEvent.change(screen.getByPlaceholderText("Deploy bot"), { target: { value: "Ops 2" } });
+        fireEvent.change(screen.getByPlaceholderText("https://example.com/hooks/polaris"), {
+            target: { value: "https://HOOKS.example.test/in/" }
+        });
+        fireEvent.click(screen.getByLabelText("Deploy failed"));
+        expect(await screen.findByText("Already on your list as Ops bot.")).toBeTruthy();
+        expect(taken).toHaveBeenCalledWith("https://HOOKS.example.test/in/");
+        expect(submit.disabled).toBe(true);
+        fireEvent.click(screen.getByRole("button", { name: "Show it" }));
+        await waitFor(() => expect(document.activeElement?.id).toBe(`webhook-${HOOK.id}`));
+        expect(create).not.toHaveBeenCalled();
     });
 
     it("removes an endpoint only after the dialog is confirmed", async () => {

@@ -14,12 +14,17 @@ import { prisma } from "@polaris/db";
 import { hashPassword, verifyPassword as verifyHash } from "better-auth/crypto";
 import type { Auth } from "./auth.js";
 import { repairCredentialAccounts } from "./provision.js";
+import { securityProfileFor } from "./security-profile.js";
 import {
     parseStringList,
+    profileWindowMs,
+    securityProfileForSession,
+    securityProfileRules,
     stringifyList,
     TWO_FACTOR_DELIVERY_METHODS,
     TWO_FACTOR_METHODS,
     type AccessRulesInput,
+    type ActiveSecurityProfile,
     type AddressPinScope,
     type TwoFactorDeliveryMethod,
     type TwoFactorMethod,
@@ -317,16 +322,20 @@ export async function emailLinkSignInAllowed(email: string): Promise<boolean> {
 }
 
 /**
- * Whether the account enrolled itself in advanced protection: every session
- * opened with a passkey or a security key, and no way in that a phished
- * password, mailbox or connected account could stand in for.
+ * Whether advanced protection holds this account: every session opened with a
+ * passkey or a security key, and no way in that a phished password, mailbox or
+ * connected account could stand in for. The account enrolled itself (Lockdown, or
+ * Custom with it ticked, and accounts that enrolled before it was part of the
+ * profile), or the profile it is held to - the instance's Lockdown - turns it on.
  */
 export async function advancedProtectionEnrolled(userId: string): Promise<boolean> {
     const row = await prisma.userSecurity.findUnique({
         where: { userId },
         select: { advancedProtectionAt: true }
     });
-    return Boolean(row?.advancedProtectionAt);
+    if (row?.advancedProtectionAt) return true;
+    const profile = await securityProfileFor(userId);
+    return profile !== null && securityProfileRules(profile).advancedProtection;
 }
 
 /**
@@ -353,17 +362,68 @@ export async function advancedProtectionOwesKey(
     return true;
 }
 
-/** Whether this session's sign-in was recorded as a passkey or a security key. */
-export async function sessionOpenedWithPasskey(sessionId: string): Promise<boolean> {
-    const state = await prisma.sessionState.findUnique({
-        where: { sessionId },
-        select: { signInMethod: true }
+/**
+ * Whether the security profile this account is held to asks this session for a
+ * passkey sign-in: the profile is Maximum, the session was opened after it was
+ * chosen, and some other way than a passkey. Like advanced protection, a session
+ * already open when the profile was chosen keeps working - choosing it is never
+ * what signs anybody out.
+ *
+ * `known` is the profile when the caller already read it this request.
+ */
+export async function securityProfileOwesKey(
+    userId: string,
+    sessionId: string,
+    known?: ActiveSecurityProfile | null
+): Promise<boolean> {
+    const profile = known === undefined ? await securityProfileFor(userId) : known;
+    if (!profile || !securityProfileRules(profile).phishingResistant) return false;
+    const session = await prisma.session.findUnique({
+        where: { id: sessionId },
+        select: { createdAt: true }
     });
-    return state?.signInMethod === "passkey";
+    if (!session) return false;
+    const bound = securityProfileForSession(profile, session.createdAt);
+    if (!bound || !securityProfileRules(bound).phishingResistant) return false;
+    return !(await sessionOpenedWithPasskey(sessionId));
 }
 
-/** The passkeys an account enrolled in advanced protection must always keep. */
-export const ADVANCED_PROTECTION_MIN_PASSKEYS = 2;
+/** Whether the profile this account is held to asks it for passkey sign-ins at all. */
+export async function securityProfileRequiresKey(userId: string): Promise<boolean> {
+    const profile = await securityProfileFor(userId);
+    return profile !== null && securityProfileRules(profile).phishingResistant;
+}
+
+/** Whether this session's sign-in was recorded as a passkey or a security key. */
+export async function sessionOpenedWithPasskey(sessionId: string): Promise<boolean> {
+    // A session carried to another address of this Polaris (the desktop app
+    // moving to its LAN address, `/api/instance/handoff/redeem`) is the same
+    // client continuing, so it was opened the way the session it came from was.
+    // Without this the move lands on the passkey gate at an address the
+    // passkey is not registered for, where the key cannot answer at all.
+    // Only that method is followed: a QR or approval sign-in is another device
+    // and still has to prove itself.
+    let current: string | null = sessionId;
+    let owner: string | null = null;
+    for (let hop = 0; current && hop < HANDOFF_HOPS; hop += 1) {
+        const state: { userId: string; signInMethod: string | null; authorizedBySessionId: string | null } | null =
+            await prisma.sessionState.findUnique({
+                where: { sessionId: current },
+                select: { userId: true, signInMethod: true, authorizedBySessionId: true }
+            });
+        if (!state || (owner !== null && state.userId !== owner)) return false;
+        owner = state.userId;
+        if (state.signInMethod === "passkey") return true;
+        if (state.signInMethod !== "address-handoff") return false;
+        current = state.authorizedBySessionId;
+    }
+    return false;
+}
+
+/** How many address moves are followed back to the sign-in they continue. */
+const HANDOFF_HOPS = 4;
+
+export { ADVANCED_PROTECTION_MIN_PASSKEYS } from "@polaris/core";
 
 /** What became of a passkey removal held to a floor. */
 export type FlooredPasskeyRemoval = "removed" | "floor" | "gone" | "retry";
@@ -385,10 +445,16 @@ export async function removePasskeyAboveFloor(
             async (tx) => {
                 const passkey = await tx.passkey.findFirst({
                     where: { id: passkeyId, userId },
-                    select: { credentialID: true }
+                    select: { credentialID: true, disabledAt: true }
                 });
                 if (!passkey) return "gone" as const;
-                if ((await tx.passkey.count({ where: { userId } })) <= floor)
+                // A turned-off passkey signs nobody in, so only the ones that
+                // still can count toward the floor, and removing a turned-off
+                // one never takes the account under it.
+                if (
+                    !passkey.disabledAt &&
+                    (await tx.passkey.count({ where: { userId, disabledAt: null } })) <= floor
+                )
                     return "floor" as const;
                 const removed = await tx.passkey.deleteMany({ where: { id: passkeyId, userId } });
                 if (removed.count === 0) return "gone" as const;
@@ -396,6 +462,47 @@ export async function removePasskeyAboveFloor(
                     where: { userId, credentialId: passkey.credentialID }
                 });
                 return "removed" as const;
+            },
+            { isolationLevel: "Serializable" }
+        )
+        .catch(() => "retry" as const);
+}
+
+/** What became of turning a passkey off or on. `same`: it already was. */
+export type PasskeyToggle = "changed" | "same" | "floor" | "gone" | "retry";
+
+/**
+ * Turn one of an account's passkeys off, or back on. Turning one off is held to
+ * the same floor as removing it - a turned-off passkey signs nobody in - and in
+ * the same serializable step, so two changes racing over the last enabled ones
+ * cannot both see a spare. Turning one on is never held.
+ */
+export async function setPasskeyDisabled(
+    userId: string,
+    passkeyId: string,
+    disabled: boolean,
+    floor: number
+): Promise<PasskeyToggle> {
+    return prisma
+        .$transaction(
+            async (tx) => {
+                const passkey = await tx.passkey.findFirst({
+                    where: { id: passkeyId, userId },
+                    select: { disabledAt: true }
+                });
+                if (!passkey) return "gone" as const;
+                if (Boolean(passkey.disabledAt) === disabled) return "same" as const;
+                if (
+                    disabled &&
+                    floor > 0 &&
+                    (await tx.passkey.count({ where: { userId, disabledAt: null } })) <= floor
+                )
+                    return "floor" as const;
+                const changed = await tx.passkey.updateMany({
+                    where: { id: passkeyId, userId, disabledAt: disabled ? null : { not: null } },
+                    data: { disabledAt: disabled ? new Date() : null }
+                });
+                return changed.count === 0 ? ("gone" as const) : ("changed" as const);
             },
             { isolationLevel: "Serializable" }
         )
@@ -549,8 +656,10 @@ export async function confirmAccountPassword(
     password: string
 ): Promise<boolean> {
     if (!(await verifyPassword(auth, userId, password))) return false;
+    // A security profile can only shorten the window, never lengthen it.
+    const window = profileWindowMs(await securityProfileFor(userId), "reauthMs", REAUTH_MS);
     await upsertSecurity(userId, {
-        reauthUntil: new Date(Date.now() + REAUTH_MS),
+        reauthUntil: new Date(Date.now() + window),
         reauthSessionId: sessionId
     });
     return true;

@@ -48,7 +48,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: "22"
-      - run: node --test clients/device-plugins/scripts/device-plugins.test.mjs clients/device-plugins/scripts/stream-control.test.mjs clients/device-plugins/scripts/discord.test.mjs
+      - run: node --test clients/device-plugins/scripts/device-plugins.test.mjs clients/device-plugins/scripts/stream-control.test.mjs clients/device-plugins/scripts/discord.test.mjs clients/device-plugins/scripts/steps.test.mjs
       - name: Every changed plugin has a new version
         env:
           GH_TOKEN: ${{ github.token }}
@@ -87,7 +87,7 @@ jobs:
             file: libpolaris_stream100_node.so
           # Both macOS modules on one runner: a second macOS job sat queued
           # until it was cancelled and the whole catalog was never published
-          # (docs/bugs/BUG-0286).
+          # (docs/bugs/ci-and-releases/BUG-0286).
           - platform: darwin-arm64
             os: macos-latest
             target: aarch64-apple-darwin
@@ -141,7 +141,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: "22"
-      - run: node --test clients/device-plugins/scripts/device-plugins.test.mjs clients/device-plugins/scripts/stream-control.test.mjs clients/device-plugins/scripts/discord.test.mjs
+      - run: node --test clients/device-plugins/scripts/device-plugins.test.mjs clients/device-plugins/scripts/stream-control.test.mjs clients/device-plugins/scripts/discord.test.mjs clients/device-plugins/scripts/steps.test.mjs
       # A package that changed under a version already published never reaches
       # an app holding that version: refuse it before anything is uploaded.
       - name: Every changed plugin has a new version

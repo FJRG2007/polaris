@@ -13,7 +13,6 @@
  * write - see `notify`, which resolves once the record exists.
  */
 
-import { createHash } from "node:crypto";
 import { prisma } from "@polaris/db";
 import { isViewing } from "./presence";
 import { sendSms } from "./sms-service";
@@ -44,8 +43,48 @@ import {
     type WebhookFormat
 } from "@polaris/core";
 import { recipientShelf } from "@/lib/workspace-scope";
+import { PERSONAL_SHELF } from "@/lib/shelf";
+import { REPEAT_WINDOW_MS, derivedDedupKey as alertIdentity } from "./alert-identity";
 import { deliveryText } from "./delivery-words";
 import { pushToUser, type PushPayload } from "./web-push";
+import { issueReceipt, receiptLine } from "@/lib/receipts/stamp";
+import { destinationRecipient, type ReceiptChannel, type ReceiptKind } from "@/lib/receipts/seal";
+
+/** The receipt channel each webhook format is. */
+const WEBHOOK_CHANNELS: Record<string, ReceiptChannel> = {
+    discord: "discord",
+    slack: "slack",
+    teams: "teams",
+    telegram: "telegram"
+};
+
+/** A receipt for one of the account's own destinations, known by its id. */
+async function webhookReceipt(
+    userId: string,
+    kind: ReceiptKind,
+    destination: { id: string; format?: string | null },
+    ref?: string
+): Promise<{ token: string; line: string } | undefined> {
+    const channel = WEBHOOK_CHANNELS[destination.format ?? ""] ?? "webhook";
+    const token = await issueReceipt({
+        accountId: userId,
+        channel,
+        kind,
+        recipient: destinationRecipient(destination.id),
+        ref
+    });
+    return token ? { token, line: await receiptLine(userId, channel, token) } : undefined;
+}
+
+/**
+ * Whether Polaris can vouch for an alert's words with a receipt: only when the
+ * caller said so with `vouch`, and never for one marked as carrying what a
+ * person wrote (a `null` dedupKey), because a receipt on it would say "sent by
+ * Polaris" about somebody else's link or request.
+ */
+function vouches(input: NotifyInput): boolean {
+    return input.vouch === true && input.dedupKey !== null;
+}
 
 /** One thing worth telling somebody about. */
 export interface NotifyInput {
@@ -101,6 +140,14 @@ export interface NotifyInput {
      */
     dedupKey?: string | null;
     /**
+     * Seal a receipt onto the mail, text and webhook copies, so the reader can
+     * check it under Account > Security. Only for an alert whose every word is
+     * Polaris's own: catalog text and values Polaris worked out, never a name,
+     * a message, a user agent or anything else somebody else typed. Left out,
+     * no receipt.
+     */
+    vouch?: boolean;
+    /**
      * Also send it to the account's subscribed devices (Web Push), drawn with
      * these extras. Only while the bell rule is on and nothing holds it back -
      * a mute, the event's schedule, quiet hours - and never to somebody who has
@@ -117,7 +164,7 @@ export interface NotifyInput {
  * group_interval. A critical event is folded on exact repeats like any other
  * but never held by the ceiling: a break-in is not throttled.
  */
-export const REPEAT_WINDOW_MS = 60 * 60 * 1000;
+export { REPEAT_WINDOW_MS };
 export const BURST_LIMIT = 10;
 export const BURST_WINDOW_MS = 10 * 60 * 1000;
 
@@ -132,12 +179,13 @@ export const HELD_BURST = "Held back: too many of these at once, so they are cou
 export function derivedDedupKey(
     input: Pick<NotifyInput, "event" | "title" | "body" | "href" | "shelf">
 ): string {
-    const words = [input.event, input.title, input.body ?? null, input.href ?? null];
-    const digest = createHash("sha256")
-        .update(JSON.stringify(input.shelf ? [...words, input.shelf.orgId] : words))
-        .digest("hex")
-        .slice(0, 32);
-    return `auto:${digest}`;
+    return alertIdentity({
+        type: input.event,
+        title: input.title,
+        body: input.body,
+        href: input.href,
+        shelf: input.shelf ? (input.shelf.orgId ?? PERSONAL_SHELF) : undefined
+    });
 }
 
 /** How a repeat of this alert is folded. No burst ceiling for a critical
@@ -268,12 +316,10 @@ async function deliverEmail(
     const link = await absoluteHref(input.href);
     const { text, html } = emailBody(input, link);
     const prefix = level === "danger" ? "[Alert] " : "";
-    const result = await sendAuthEmail({
-        to: address,
-        subject: `${prefix}${input.title}`,
-        text,
-        html
-    });
+    const result = await sendAuthEmail(
+        { to: address, subject: `${prefix}${input.title}`, text, html },
+        vouches(input) ? { accountId: input.userId, kind: "notification", ref: input.event } : null
+    );
     const outcome: DeliveryOutcome = {
         status: result.error ? "failed" : "sent",
         detail: result.error ?? null
@@ -324,7 +370,15 @@ async function deliverDestination(
             ? await sendSms(
                   input.userId,
                   destination.target,
-                  input.body ? `${input.title}\n${input.body}` : input.title
+                  input.body ? `${input.title}\n${input.body}` : input.title,
+                  vouches(input)
+                      ? {
+                            accountId: input.userId,
+                            kind: "notification",
+                            ref: input.event,
+                            recipient: destinationRecipient(destination.id)
+                        }
+                      : null
               )
             : await sendWebhook(
                   destination.target,
@@ -338,7 +392,15 @@ async function deliverDestination(
                       title: input.title,
                       body: input.body ?? null,
                       url: await absoluteHref(input.href),
-                      at: new Date().toISOString()
+                      at: new Date().toISOString(),
+                      receipt: vouches(input)
+                          ? await webhookReceipt(
+                                input.userId,
+                                "notification",
+                                destination,
+                                input.event
+                            )
+                          : undefined
                   }
               );
 
@@ -538,7 +600,7 @@ export async function notify(input: NotifyInput): Promise<NotifyReport> {
         } else {
             const outcome = await createNotification(
                 input.dedupKey === null
-                    ? row
+                    ? { ...row, dedupKey: null }
                     : {
                           ...row,
                           dedupKey: input.dedupKey ?? derivedDedupKey(input),
@@ -613,7 +675,13 @@ export async function notify(input: NotifyInput): Promise<NotifyReport> {
     const handedOff: Array<"email" | "destination"> = [];
     if (extras.email) handedOff.push("email");
     if (extras.destinations.length > 0) handedOff.push("destination");
-    const inapp = !rule.inapp ? "off" : unwritten ? "refused" : watching || silenced ? "read" : "sent";
+    const inapp = !rule.inapp
+        ? "off"
+        : unwritten
+          ? "refused"
+          : watching || silenced
+            ? "read"
+            : "sent";
     return handedOff.length > 0 ? { inapp, handedOff } : { inapp };
 }
 
@@ -713,7 +781,11 @@ export async function testDestination(
     const body = t("test.body");
     const result =
         destination.kind === "sms"
-            ? await sendSms(userId, destination.target, `${title}: ${body}`)
+            ? await sendSms(userId, destination.target, `${title}: ${body}`, {
+                  accountId: userId,
+                  kind: "test",
+                  recipient: destinationRecipient(destination.id)
+              })
             : await sendWebhook(
                   destination.target,
                   (destination.format ?? "generic") as WebhookFormat,
@@ -724,7 +796,8 @@ export async function testDestination(
                       title,
                       body,
                       url: await absoluteHref("/account/notifications"),
-                      at: new Date().toISOString()
+                      at: new Date().toISOString(),
+                      receipt: await webhookReceipt(userId, "test", destination)
                   }
               );
 

@@ -18,12 +18,18 @@
  * anything able to list processes can read.
  */
 
+import { repoRules } from "@/lib/rules/enforce";
 import { cliPolicyFile, POLICY_PATHS } from "@/lib/polar/agents/cli-policies";
 import * as toolsMcp from "@/lib/agents/session-tools-mcp";
 import * as browserMcp from "@/lib/agents/session-browser-mcp";
 import * as browserProtocol from "@/lib/agents/session-browser-protocol";
 import { browserKey } from "@/lib/agents/session-browser-link";
-import { claudePermissionSettings, configFromRules, rulesOf, type PermissionRule } from "@/lib/polar/agents/permissions";
+import {
+    claudePermissionSettings,
+    configFromRules,
+    rulesOf,
+    type PermissionRule
+} from "@/lib/polar/agents/permissions";
 import { repoAgentFiles, sessionAgentFiles } from "@/lib/polar/agents/repo-agents";
 import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
@@ -37,7 +43,7 @@ import * as acpProviders from "./acp/providers";
 import * as acpDrivers from "./acp/session-drivers";
 import * as handoff from "./acp/handoff";
 import { AcpRefusal } from "./acp/session-driver";
-import { CodexAppServerMissing } from "./codex/session-driver";
+import { CodexAppServerMissing, CodexNotInstalled } from "./codex/session-driver";
 import { touchSession } from "./session-live";
 import { borrowSsh } from "@/lib/connection-pool";
 import { appBaseUrl } from "@/lib/domain-service";
@@ -46,7 +52,7 @@ import { runStaged } from "./session-exec";
 import { getHostConnectionUnscoped } from "@/lib/host-service";
 import { randomBytes } from "node:crypto";
 import { Readable } from "node:stream";
-import { sessionCredentials } from "@/lib/agents/agent-readiness";
+import { keepPlanLoginFresh, sessionCredentials } from "@/lib/agents/agent-readiness";
 import { ANTHROPIC_HEADERS_ENV } from "@/lib/agents/agent-providers";
 import { chatCredentialFor, secretForAccount, sessionSecretsFor } from "@/lib/agents/model-keys";
 import { machineLoginChosen } from "@/lib/agents/machine-logins";
@@ -54,11 +60,8 @@ import { opencodeModelEnv } from "@/lib/agents/opencode-model";
 import { nativeLaunchEnv, nativeModelId } from "@/lib/agents/native-launch";
 import { readerWords } from "@/lib/i18n/reader-words";
 import * as attachments from "@/lib/agents/session-attachments";
-import {
-    GitHubStatusError,
-    cloneAuthHeader,
-    githubAppInstallationToken
-} from "@/lib/github-service";
+import { cloneAuthHeader } from "@/lib/github-service";
+import { repositoryToken, RepositoryTokenRefusal } from "@/lib/agents/repository-token";
 import * as scoping from "@/lib/github-installation-scope";
 import {
     claudeHookSettings,
@@ -111,7 +114,6 @@ import {
     sessionViewById,
     type SessionView
 } from "./session-service";
-
 
 /** Where a `local` session's worktree used to live inside its own container,
  *  for every repository alike. Still what a repository name Polaris cannot key
@@ -180,6 +182,8 @@ interface Bootstrap {
     readonly workflowSize: string;
     readonly maxAgents: string;
     readonly concurrencyEnv: Record<string, string>;
+    /** How the tool draws its screen. See `agentScreenEnv`. */
+    readonly screenEnv: Record<string, string>;
     /** How the tool reopens a conversation, or empty. See `agentResumeStyle`. */
     readonly agentResume: string;
     /** The flags that run one turn without the tool's interface, or empty for a
@@ -200,7 +204,11 @@ interface Bootstrap {
     /** A hook configuration of the session's own, written into the state
      *  directory at boot, and the variable that points the tool at it. Null
      *  for every tool but the ones that read one. See `sessionHookConfig`. */
-    readonly agentHookConfig: { readonly path: string; readonly env: string; readonly contents: string } | null;
+    readonly agentHookConfig: {
+        readonly path: string;
+        readonly env: string;
+        readonly contents: string;
+    } | null;
     /** The whole of what installing Enigma means, base64 so it survives the
      *  daemon's rule about control characters. Empty when Enigma is off. */
     readonly enigmaSetup: string;
@@ -354,7 +362,14 @@ function agentCommandFor(
     return {
         cli,
         binary,
-        command: [binary, ...launchArgs, ...args, ...modelArgs, ...effortArgs, ...concurrencyArgs].join(" "),
+        command: [
+            binary,
+            ...launchArgs,
+            ...args,
+            ...modelArgs,
+            ...effortArgs,
+            ...concurrencyArgs
+        ].join(" "),
         install: cli.install ?? "",
         launcher
     };
@@ -375,7 +390,9 @@ function workdirFor(session: SessionView): string {
         return session.repoFullName ? hostWorkdir(session.id) : "$HOME/.polaris/workspace";
     }
     if (!session.repoFullName) return CONTAINER_WORKSPACE;
-    return memory.memoryKey(session.repoFullName) ? memory.repoCheckoutDir(session.repoFullName) : CONTAINER_WORKDIR;
+    return memory.memoryKey(session.repoFullName)
+        ? memory.repoCheckoutDir(session.repoFullName)
+        : CONTAINER_WORKDIR;
 }
 
 /**
@@ -386,7 +403,13 @@ function workdirFor(session: SessionView): string {
  * with `sessionMemoryScope`, which is what the endpoint authorizes by.
  */
 function memoryDirFor(session: SessionView): string {
-    if (session.place !== "local" || session.sharedHome || !session.ownerId || !session.repoFullName) return "";
+    if (
+        session.place !== "local" ||
+        session.sharedHome ||
+        !session.ownerId ||
+        !session.repoFullName
+    )
+        return "";
     return memory.memoryKey(session.repoFullName) ? memory.repoMemoryDir(session.repoFullName) : "";
 }
 
@@ -424,6 +447,16 @@ async function bootstrapFor(session: SessionView, token: string): Promise<Bootst
     // GitHub would be refusing over a repository nobody named.
     const githubToken = session.repoFullName ? await cloneToken(session.repoFullName) : "";
     const setup = session.repoId ? await repoSetupFor(session.repoId) : null;
+    // Whether the repository has rules to hold this session to. A list that
+    // does not read stops the start rather than running without them.
+    const rules = session.repoFullName ? await repoRules(session.repoFullName) : null;
+    // Only the Claude Code hook can refuse a call. A tool that cannot be held
+    // to a command or tool rule is not started under one.
+    if (session.cli !== "claude" && rules?.some((rule) => core.SESSION_ONLY_KINDS.includes(rule.kind)))
+        throw new SessionRefusal(
+            "This repository has rules on commands or tools, and only Claude Code can be held to them. Start the session with Claude Code."
+        );
+    const guarded = session.cli === "claude" && rules !== null;
     const enigma = await resolveSessionEnigma(session.id);
     // Per-role subagent models (Claude Code's `model` frontmatter), unless
     // Enigma already routes subagents for this session.
@@ -431,7 +464,12 @@ async function bootstrapFor(session: SessionView, token: string): Promise<Bootst
     const agentFiles = await repoAgentFilesFor(
         session,
         githubToken,
-        routing.definitions ? core.subagentDefinitionFiles(enigma.subagentModels, session.modelChoice?.model ?? null) : {}
+        routing.definitions
+            ? core.subagentDefinitionFiles(
+                  enigma.subagentModels,
+                  session.modelChoice?.model ?? null
+              )
+            : {}
     );
 
     const base = (await appBaseUrl()).replace(/\/+$/, "");
@@ -439,14 +477,18 @@ async function bootstrapFor(session: SessionView, token: string): Promise<Bootst
     const mcp = `${base}/api/mcp`;
     const credential = `${base}/api/agents/sessions/${session.id}/git-credential`;
     // The person's subagent sizing; unreadable is every default.
-    const sizing = session.ownerId ? await polarPreferences(session.ownerId).catch(() => null) : null;
+    const sizing = session.ownerId
+        ? await polarPreferences(session.ownerId).catch(() => null)
+        : null;
     const maxAgents = sizing?.maxConcurrentAgents ?? null;
     const agent = agentCommandFor(session, enigma.enabled, maxAgents);
     // The person's own hooks, handed to Claude Code in the settings file it
     // already reads; unreadable is none, never a session that does not start.
     const userHooks =
         agent.cli.id === "claude" && session.ownerId
-            ? await hookSourcesFor(session.ownerId, { repository: session.repoFullName || null }).catch((error: unknown) => {
+            ? await hookSourcesFor(session.ownerId, {
+                  repository: session.repoFullName || null
+              }).catch((error: unknown) => {
                   console.error(`[agent-session] ${session.id}: hooks not read:`, error);
                   return [];
               })
@@ -472,12 +514,18 @@ async function bootstrapFor(session: SessionView, token: string): Promise<Bootst
         // own files never have to be written into the repository.
         // The native agent takes Claude Code's flags, and reads the MCP
         // registration from the state directory by itself.
-        agentConfig: agent.cli.id === "claude" ? "claude" : agent.cli.id === core.NATIVE_AGENT_CLI ? "native" : "",
+        agentConfig:
+            agent.cli.id === "claude"
+                ? "claude"
+                : agent.cli.id === core.NATIVE_AGENT_CLI
+                  ? "native"
+                  : "",
         agentBinary: agent.binary,
         agentCommand: agent.command,
         agentInstall: agent.install,
         agentLauncher: agent.launcher,
         ...sizingBoot(agent.cli.id, sizing),
+        screenEnv: core.agentScreenEnv(agent.cli.id),
         agentResume: core.agentResumeStyle(agent.cli.id),
         agentHeadless: headless,
         agentFork: await forkTranscriptFor(session, agent.cli.id),
@@ -513,7 +561,12 @@ async function bootstrapFor(session: SessionView, token: string): Promise<Bootst
                 ? ""
                 : asFile(
                       commands.firstRunScript(
-                          accountFolders.sessionFirstRun(agent.cli, agent.cli.firstRun, credentials, commands.AGENT_HOME)
+                          accountFolders.sessionFirstRun(
+                              agent.cli,
+                              agent.cli.firstRun,
+                              credentials,
+                              commands.AGENT_HOME
+                          )
                       )
                   ),
         credentialFiles: agent.cli.credentials
@@ -527,7 +580,10 @@ async function bootstrapFor(session: SessionView, token: string): Promise<Bootst
             ingest,
             token,
             agent.cli.id === "claude" ? `${base}/api/agents/sessions/${session.id}/permission` : undefined,
-            { memorySync: memoryDir !== "" }
+            {
+                memorySync: memoryDir !== "",
+                guardUrl: guarded ? `${base}/api/agents/sessions/${session.id}/permission?guard=1` : ""
+            }
         ),
         hookSettings: JSON.stringify(
             claudeHookSettings(`${stateDirFor(session)}/hook.sh`, {
@@ -536,7 +592,9 @@ async function bootstrapFor(session: SessionView, token: string): Promise<Bootst
                 workflowSize: sizing?.workflowSize ?? null,
                 userHooks: userHooks.map((source) => source.config),
                 permissions:
-                    agent.cli.id === "claude" ? claudePermissionSettings(await agentRulesFor(session.id)) : null
+                    agent.cli.id === "claude"
+                        ? claudePermissionSettings(await agentRulesFor(session.id))
+                        : null
             })
         ),
         // The script that restores the repository's memory before the agent
@@ -555,20 +613,28 @@ async function bootstrapFor(session: SessionView, token: string): Promise<Bootst
         // agree with the endpoint, which authorizes by the same rule.
         skillsSync:
             session.place === "local" && !session.sharedHome && session.ownerId
-                ? skillsSyncScript({ url: `${base}/api/agents/sessions/${session.id}/skills`, token })
+                ? skillsSyncScript({
+                      url: `${base}/api/agents/sessions/${session.id}/skills`,
+                      token
+                  })
                 : "",
         mcpConfig: JSON.stringify(mcpConfig(mcp, token)),
         mcpToolsConfig: JSON.stringify(
-            mcpConfig(mcp, token, {
-                script: `${toolsMcp.STATE_DIR_MARK}/${toolsMcp.TOOLS_SERVER_FILE}`,
-                url: `${base}/api/agents/sessions/${session.id}/tools`
-            }, session.place === "local"
-                ? {
-                      script: `${toolsMcp.STATE_DIR_MARK}/${browserProtocol.BROWSER_SERVER_FILE}`,
-                      key: browserKey(session.id),
-                      install: true
-                  }
-                : undefined)
+            mcpConfig(
+                mcp,
+                token,
+                {
+                    script: `${toolsMcp.STATE_DIR_MARK}/${toolsMcp.TOOLS_SERVER_FILE}`,
+                    url: `${base}/api/agents/sessions/${session.id}/tools`
+                },
+                session.place === "local"
+                    ? {
+                          script: `${toolsMcp.STATE_DIR_MARK}/${browserProtocol.BROWSER_SERVER_FILE}`,
+                          key: browserKey(session.id),
+                          install: true
+                      }
+                    : undefined
+            )
         ),
         toolsServer: toolsMcp.toolsMcpScript(),
         // Only a container: the live view dials it on its private network
@@ -583,7 +649,8 @@ async function bootstrapFor(session: SessionView, token: string): Promise<Bootst
         // Resolved on every start, so a session made before this existed gets
         // it the next time it starts.
         gitIdentity: await gitIdentity,
-        gitIdentityScope: session.place === "host" ? "missing" : session.sharedHome ? "repo" : "global",
+        gitIdentityScope:
+            session.place === "host" ? "missing" : session.sharedHome ? "repo" : "global",
         repoSetup: setup?.setupScript.trim() ? asFile(setup.setupScript) : "",
         repoSetupRequired: setup?.setupRequired ?? false,
         environment,
@@ -593,7 +660,10 @@ async function bootstrapFor(session: SessionView, token: string): Promise<Bootst
         repoAgents: agentFiles,
         // Only into a home Polaris made, as with the first run: a server's
         // home is the person's own, and its policies are theirs.
-        ...agentPolicyFor(session.place === "host" ? null : agent.cli.id, await agentRulesFor(session.id)),
+        ...agentPolicyFor(
+            session.place === "host" ? null : agent.cli.id,
+            await agentRulesFor(session.id)
+        ),
         previewBase: session.place === "local" ? previewBase(session.id) : "",
         // The account the person picked wins over whatever would have resolved.
         // Somebody holding three subscriptions chose one of them on the form,
@@ -607,10 +677,11 @@ async function bootstrapFor(session: SessionView, token: string): Promise<Bootst
         credentials,
         // The same decision, for the tools that take a variable rather than a
         // flag. Held to the same rule so the two halves cannot disagree.
-        autonomyEnv: core.permissionModeArgs(agent.cli.id, session.permissionMode) === null &&
+        autonomyEnv:
+            core.permissionModeArgs(agent.cli.id, session.permissionMode) === null &&
             core.polarisAppliesAutonomy(session.place, session.unattended, enigma.enabled)
-            ? { ...agent.cli.autonomyEnv }
-            : {},
+                ? { ...agent.cli.autonomyEnv }
+                : {},
         runAs: session.place === "host" ? "" : commands.CONTAINER_USER,
         home: session.place === "host" ? "" : commands.AGENT_HOME,
         nativeEnv:
@@ -623,7 +694,9 @@ async function bootstrapFor(session: SessionView, token: string): Promise<Bootst
                       effort: session.effort,
                       place: session.place,
                       repoFullName: session.repoFullName,
-                      ...(core.enigmaRoutesSubagents(enigma) ? {} : { subagentModels: enigma.subagentModels })
+                      ...(core.enigmaRoutesSubagents(enigma)
+                          ? {}
+                          : { subagentModels: enigma.subagentModels })
                   })
                 : {},
         subagentEnv: routing.env ? core.subagentEnv(enigma.subagentModels) : {}
@@ -644,10 +717,14 @@ async function credentialEnvFor(
     // order (`machine-logins.ts`), is handed nothing, exactly as a session
     // started on the machine's login is.
     const machineLogin =
-        session.useMachineLogin || (await machineLoginChosen(session.ownerId, cli.id, session.accountId));
-    const chosen = session.accountId && !machineLogin
-        ? await secretForAccount(session.ownerId, session.accountId)
-        : null;
+        session.useMachineLogin ||
+        (await machineLoginChosen(session.ownerId, cli.id, session.accountId));
+    if (!machineLogin && session.ownerId)
+        await keepPlanLoginFresh(session.ownerId, cli, session.accountId ?? undefined);
+    const chosen =
+        session.accountId && !machineLogin
+            ? await secretForAccount(session.ownerId, session.accountId)
+            : null;
     // Null is the store failing to answer, and it is not the same as an account
     // holding nothing. A session started on a blank environment because the
     // store blinked would come up at a login prompt and look, from every screen,
@@ -665,7 +742,8 @@ async function credentialEnvFor(
     }
     // A login kept in an account folder (`account-folders.ts`) is that folder,
     // which is only there in a container on this person's own home.
-    const folderHome = session.place === "local" && !session.sharedHome ? commands.AGENT_HOME : null;
+    const folderHome =
+        session.place === "local" && !session.sharedHome ? commands.AGENT_HOME : null;
     return {
         ...accountFolders.withAccountFolders(
             cli,
@@ -673,7 +751,11 @@ async function credentialEnvFor(
             folderHome
         ),
         // The provider and model picked on the form, last, so they win.
-        ...withOpencodePermission(cli.id, await modelEnvFor(session), await agentRulesFor(session.id))
+        ...withOpencodePermission(
+            cli.id,
+            await modelEnvFor(session),
+            await agentRulesFor(session.id)
+        )
     };
 }
 
@@ -708,11 +790,15 @@ export function withOpencodePermission(
     if (cli !== "opencode" || rules.length === 0) return env;
     let config: Record<string, unknown> = { $schema: "https://opencode.ai/config.json" };
     try {
-        if (env.OPENCODE_CONFIG_CONTENT) config = JSON.parse(env.OPENCODE_CONFIG_CONTENT) as Record<string, unknown>;
+        if (env.OPENCODE_CONFIG_CONTENT)
+            config = JSON.parse(env.OPENCODE_CONFIG_CONTENT) as Record<string, unknown>;
     } catch {
         // Ours, and always JSON; a broken one is replaced whole.
     }
-    return { ...env, OPENCODE_CONFIG_CONTENT: JSON.stringify({ ...config, permission: configFromRules(rules) }) };
+    return {
+        ...env,
+        OPENCODE_CONFIG_CONTENT: JSON.stringify({ ...config, permission: configFromRules(rules) })
+    };
 }
 
 /**
@@ -741,7 +827,13 @@ export async function refreshCredentials(sessionId: string): Promise<void> {
             sessionPlacement(sessionId)
         ]);
         // A computer's tools use that machine's own sign-ins: nothing is sent.
-        if (!session || !placement || placement.place === "computer" || core.isSessionOver(placement.state)) return;
+        if (
+            !session ||
+            !placement ||
+            placement.place === "computer" ||
+            core.isSessionOver(placement.state)
+        )
+            return;
         const cli = agentCommandFor(session, false).cli;
         const fresh = await credentialEnvFor(session, cli);
         const files = new Set(
@@ -756,12 +848,18 @@ export async function refreshCredentials(sessionId: string): Promise<void> {
         // rotation reaches the next launch. Only in a container: on somebody's
         // own server the tool's home is theirs and is never touched.
         const home = placement.place === "host" ? null : accountHomes.accountHomeFor(cli.id);
-        const signin = home ? cli.credentials.find((entry) => entry.file && fresh[entry.env]) : undefined;
+        const signin = home
+            ? cli.credentials.find((entry) => entry.file && fresh[entry.env])
+            : undefined;
         const pinned =
             home && signin && session.accountId && !session.useMachineLogin
                 ? {
                       bytes: Buffer.from(fresh[signin.env]!, "base64"),
-                      dir: accountHomes.accountHomeDir(commands.AGENT_HOME, cli.id, session.accountId)
+                      dir: accountHomes.accountHomeDir(
+                          commands.AGENT_HOME,
+                          cli.id,
+                          session.accountId
+                      )
                   }
                 : null;
         if (pinned && home) env[home.env] = pinned.dir;
@@ -845,7 +943,8 @@ async function modelEnvFor(session: SessionView): Promise<Record<string, string>
     if (session.cli === core.NATIVE_AGENT_CLI) return {};
     // A tool that signs in its own way and only needs to be told the model:
     // the variable its documentation names, and nothing about keys.
-    if (core.agentCliById(session.cli)?.model?.env) return core.agentModelEnv(session.cli, choice.model);
+    if (core.agentCliById(session.cli)?.model?.env)
+        return core.agentModelEnv(session.cli, choice.model);
     if (!core.MODEL_CHOICE_AGENT_CLIS.includes(session.cli)) return {};
     const credential = session.ownerId
         ? await chatCredentialFor(session.ownerId, choice.provider, choice.payer)
@@ -894,31 +993,12 @@ export async function placeAttachments(
  * worth trying again rather than reconfiguring.
  */
 async function cloneToken(repoFullName: string): Promise<string> {
-    const scoped = scoping.repositoryScope(repoFullName, scoping.CLONE_PERMISSIONS);
-    if (!scoped)
-        throw new SessionRefusal(
-            `Polaris cannot read ${repoFullName} as a GitHub repository name.`
-        );
-    let token: string | null;
     try {
-        token = await githubAppInstallationToken(scoped.owner, scoped.scope);
+        return await repositoryToken(repoFullName, scoping.CLONE_PERMISSIONS);
     } catch (error) {
-        console.error(`[agent-session] scoped token for ${repoFullName}:`, error);
-        if (error instanceof GitHubStatusError && error.status === 422) {
-            throw new SessionRefusal(
-                `The GitHub App installed on ${scoped.owner} does not reach ${repoFullName}. The administrators have to add it to the installation.`
-            );
-        }
-        throw new SessionRefusal(
-            `GitHub did not hand Polaris a token for ${repoFullName}. Try again in a moment.`
-        );
+        if (error instanceof RepositoryTokenRefusal) throw new SessionRefusal(error.sentence);
+        throw error;
     }
-    if (!token) {
-        throw new SessionRefusal(
-            `Polaris has no GitHub App installation for ${scoped.owner}. An administrator connects one under Integrations.`
-        );
-    }
-    return token;
 }
 
 /** The repository's setup script and whether it may fail. Null for a repository
@@ -936,9 +1016,11 @@ export async function repoAgentFilesFor(
 ): Promise<string> {
     const [owner, name] = session.repoFullName.split("/");
     if (!owner || !name) return "";
-    const files = await repoAgentFiles({ owner, name, token: token || null }, session.baseRef || null, [
-        ".polaris/agents"
-    ]).catch(() => []);
+    const files = await repoAgentFiles(
+        { owner, name, token: token || null },
+        session.baseRef || null,
+        [".polaris/agents"]
+    ).catch(() => []);
     // Polaris's own role definitions first: the repository's win on a clash.
     const rendered = { ...defaults, ...sessionAgentFiles(files) };
     return Object.keys(rendered).length > 0 ? asFile(JSON.stringify(rendered)) : "";
@@ -981,8 +1063,12 @@ async function environmentOf(session: SessionView) {
  * limits its network never starts where the limit cannot be applied - on a
  * pool server, or beside a host daemon too old to make a sealed network.
  */
-export function egressRefusal(hostId: string | null, capabilities: { privateNetworks: boolean; sealedNetworks?: boolean }): string | null {
-    if (hostId) return "This session's environment limits its network, which only this Polaris's own machine can enforce.";
+export function egressRefusal(
+    hostId: string | null,
+    capabilities: { privateNetworks: boolean; sealedNetworks?: boolean }
+): string | null {
+    if (hostId)
+        return "This session's environment limits its network, which only this Polaris's own machine can enforce.";
     if (!capabilities.privateNetworks || !capabilities.sealedNetworks)
         return "This session's environment limits its network, and this Polaris cannot enforce that yet. Install the latest update from Settings, or pick an environment with full network access.";
     return null;
@@ -1102,6 +1188,7 @@ function bootEnv(boot: Bootstrap): Record<string, string> {
         // started under it (see PREVIEW_PROMPT).
         POLARIS_PREVIEW_BASE: boot.previewBase,
         ...sizingEnv(boot),
+        ...boot.screenEnv,
         ...boot.nativeEnv,
         ...boot.subagentEnv,
         ...boot.autonomyEnv,
@@ -1178,7 +1265,9 @@ export function sessionHookConfig(
             : cliId === "codewhale"
               ? core.codewhaleSessionConfig(`${stateDir}/codewhale-lifecycle.jsonl`, webhook)
               : null;
-    return config ? { path: `${stateDir}/${config.name}`, env: config.env, contents: config.contents } : null;
+    return config
+        ? { path: `${stateDir}/${config.name}`, env: config.env, contents: config.contents }
+        : null;
 }
 
 /**
@@ -1303,7 +1392,10 @@ async function startPlaced(session: SessionView, boot: Bootstrap): Promise<void>
         await startLocally({ ...session, hostId }, boot);
     } catch (error) {
         if (!hostId || error instanceof SessionRefusal) throw error;
-        console.error(`[agent-session] ${session.id}: server ${hostId} refused it, placing again:`, error);
+        console.error(
+            `[agent-session] ${session.id}: server ${hostId} refused it, placing again:`,
+            error
+        );
         // Whatever it got as far as starting there - a spare, half a container -
         // goes, so nothing is left running under a name the session no longer
         // points at. Best effort: a server that refused may not answer this either.
@@ -1335,8 +1427,13 @@ async function startLocally(session: SessionView, boot: Bootstrap): Promise<void
             // Fail closed, in a sentence: the session never starts without the
             // proxy its environment needs. What the engine said is logged.
             if (error instanceof SessionRefusal) throw error;
-            console.error(`[agent-session] ${session.id}: not started with its egress proxy:`, error);
-            throw new SessionRefusal((await readerWords("polar"))("environments.refusal.proxyFailed"));
+            console.error(
+                `[agent-session] ${session.id}: not started with its egress proxy:`,
+                error
+            );
+            throw new SessionRefusal(
+                (await readerWords("polar"))("environments.refusal.proxyFailed")
+            );
         }
         return;
     }
@@ -1439,7 +1536,8 @@ export async function runInSession(
         throw new Error("That session has ended.");
     // A computer's runner takes protocol frames, not shell commands. Callers
     // that reach here for one treat it like any machine that did not answer.
-    if (placement.place === "computer") throw new Error("That session runs on a computer, which takes no commands.");
+    if (placement.place === "computer")
+        throw new Error("That session runs on a computer, which takes no commands.");
 
     if (placement.place === "host") {
         if (!placement.hostId) throw new Error("That session names no server to run on.");
@@ -1469,7 +1567,9 @@ export async function runInSession(
     if (!placement.containerId)
         throw new Error("That session never got as far as having a container.");
     const containerId = placement.containerId;
-    const result = await withContainerPorts(placement.hostId, (ports) => runStaged(ports, containerId, command));
+    const result = await withContainerPorts(placement.hostId, (ports) =>
+        runStaged(ports, containerId, command)
+    );
     return { code: result.code, output: result.output };
 }
 
@@ -1486,7 +1586,9 @@ export async function toolsServerSkipped(
     const placement = await sessionPlacement(sessionId);
     if (!placement || placement.place === "computer") return false;
     const marker = `${stateDirFor({ id: sessionId, place: placement.place })}/${toolsMcp.TOOLS_NO_NODE_FILE}`;
-    const result = await run(sessionId, `if [ -f "${marker}" ]; then echo skipped; fi`).catch(() => null);
+    const result = await run(sessionId, `if [ -f "${marker}" ]; then echo skipped; fi`).catch(
+        () => null
+    );
     return (result?.output ?? "").split("\n").some((line) => line.trim() === "skipped");
 }
 
@@ -1579,11 +1681,20 @@ async function captureTurn(
 ): Promise<snapshots.CaptureResult | null> {
     const capture = (async () => {
         if (placement.place !== "computer")
-            return snapshots.parseCapture((await runInSession(sessionId, snapshots.captureScript({ workdir: placement.workdir, prompt: text }))).output);
+            return snapshots.parseCapture(
+                (
+                    await runInSession(
+                        sessionId,
+                        snapshots.captureScript({ workdir: placement.workdir, prompt: text })
+                    )
+                ).output
+            );
         const runnerId = await computerSessionRunner(sessionId);
         if (!runnerId) return null;
         const label = text.replace(/\s+/g, " ").trim().slice(0, core.SNAPSHOT_LIMITS.labelChars);
-        return computerCapture(await runComputerSnapshot({ id: sessionId, runnerId }, { kind: "capture", label }));
+        return computerCapture(
+            await runComputerSnapshot({ id: sessionId, runnerId }, { kind: "capture", label })
+        );
     })().catch((error: unknown) => {
         console.error(`polaris: could not snapshot session ${sessionId} before a turn:`, error);
         return null;
@@ -1608,9 +1719,11 @@ async function snapshotBeforeTurn(
     text: string
 ): Promise<string> {
     const said = await captureTurn(sessionId, placement, text);
-    return said?.kind === "kept" ? `${snapshots.undoneNote(said.undoneLabel)}
+    return said?.kind === "kept"
+        ? `${snapshots.undoneNote(said.undoneLabel)}
 
-${text}` : text;
+${text}`
+        : text;
 }
 
 /**
@@ -1657,7 +1770,10 @@ export async function promptSession(
     if (!stored) throw new Error("That session no longer exists.");
     const placement = await reconcileTerminalBack(sessionId, stored);
     if (placement.place === "computer")
-        return computer.promptOnComputer(sessionId, await snapshotBeforeTurn(sessionId, placement, text));
+        return computer.promptOnComputer(
+            sessionId,
+            await snapshotBeforeTurn(sessionId, placement, text)
+        );
     const sent = await snapshotBeforeTurn(sessionId, placement, text);
     const viaChat = options.fromChat || (options.chatFallback && placement.surface === "chat");
     if (viaChat && (await remoteTurn(sessionId, placement, sent))) return;
@@ -1672,11 +1788,23 @@ export async function promptSession(
         queued?.code === commands.NOT_QUEUED.interfaceOpen
             ? `${commands.TMUX_SESSION}:${commands.INTERFACE_WINDOW}`
             : commands.TMUX_SESSION;
-    if (queued && queued.code !== commands.NOT_QUEUED.interactive && target === commands.TMUX_SESSION)
+    if (
+        queued &&
+        queued.code !== commands.NOT_QUEUED.interactive &&
+        target === commands.TMUX_SESSION
+    )
         throw new Error("The agent's machine did not take the prompt");
-    await steer(sessionId, commands.pastePromptCommand(sent, target), "The agent's terminal did not take the prompt");
+    await steer(
+        sessionId,
+        commands.pastePromptCommand(sent, target),
+        "The agent's terminal did not take the prompt"
+    );
     await new Promise((resolve) => setTimeout(resolve, commands.submitDelayMs(sent)));
-    await steer(sessionId, commands.submitCommand(target), "The prompt was pasted but not submitted");
+    await steer(
+        sessionId,
+        commands.submitCommand(target),
+        "The prompt was pasted but not submitted"
+    );
 }
 
 /**
@@ -1688,7 +1816,10 @@ export async function promptSession(
  * open; the turn then waits for the person.
  */
 export async function queueTurnAgain(sessionId: string, text: string): Promise<boolean> {
-    const [, placement] = await Promise.all([refreshCredentials(sessionId), sessionPlacement(sessionId)]);
+    const [, placement] = await Promise.all([
+        refreshCredentials(sessionId),
+        sessionPlacement(sessionId)
+    ]);
     if (!placement) return false;
     const queued = await runInSession(
         sessionId,
@@ -1725,7 +1856,9 @@ export async function deliverFirstPrompt(
         // A session held in Chat from its start (Polar Code holds Claude and
         // Codex there) whose Chat will not start falls back to its terminal
         // rather than losing the first prompt, as a later message does.
-        await promptSession(sessionId, withCues(await repoCuesFor(sessionId), text), { chatFallback: true });
+        await promptSession(sessionId, withCues(await repoCuesFor(sessionId), text), {
+            chatFallback: true
+        });
     } catch (error) {
         await addSessionMessage(
             sessionId,
@@ -1756,11 +1889,16 @@ export async function deliverHandoff(
         try {
             const workdir = (await sessionPlacement(session.id))?.workdir || workdirFor(session);
             const bytes = new TextEncoder().encode(file.text);
-            for (const command of attachments.attachmentCommands(workdir, [{ path: file.path, bytes }])) {
+            for (const command of attachments.attachmentCommands(workdir, [
+                { path: file.path, bytes }
+            ])) {
                 await steer(session.id, command, "The conversation file did not reach the session");
             }
         } catch (error) {
-            console.error(`[agent-session] ${session.id}: conversation file not written:`, error instanceof Error ? error.message : "unknown");
+            console.error(
+                `[agent-session] ${session.id}: conversation file not written:`,
+                error instanceof Error ? error.message : "unknown"
+            );
             await addSessionMessage(
                 session.id,
                 "system",
@@ -1790,7 +1928,8 @@ export async function changeSessionMode(
 ): Promise<void> {
     const args = core.permissionModeArgs(cliId, to);
     const placement = await reconcileTerminalBack(sessionId, await sessionPlacement(sessionId));
-    if (placement?.place === "computer") return computer.settingsOnComputer(sessionId, { permissionMode: to });
+    if (placement?.place === "computer")
+        return computer.settingsOnComputer(sessionId, { permissionMode: to });
     if (placement && acpProviders.usesAcp(placement))
         return acpCall(() => acpDrivers.acpDriver(sessionId, placement.cli).setMode(to));
     if (!args || !placement) throw new Error("That session no longer exists.");
@@ -1800,7 +1939,11 @@ export async function changeSessionMode(
         // Claude Code's Shift+Tab cycle.
         placement.cli === core.NATIVE_AGENT_CLI
             ? commands.nativeModeCommand(stateDirFor(placement), args[1]!)
-            : commands.permissionModeCommand(stateDirFor(placement), args[1]!, commands.modePresses(from, to)),
+            : commands.permissionModeCommand(
+                  stateDirFor(placement),
+                  args[1]!,
+                  commands.modePresses(from, to)
+              ),
         "The agent's terminal did not take the mode"
     );
 }
@@ -1816,9 +1959,13 @@ export async function changeSessionModel(sessionId: string, model: string): Prom
     // provider the session was started on; "default" is Polar's Automatic.
     const named =
         placement.cli === core.NATIVE_AGENT_CLI
-            ? nativeModelId({ provider: (await sessionViewById(sessionId))?.modelChoice?.provider ?? "", model })
+            ? nativeModelId({
+                  provider: (await sessionViewById(sessionId))?.modelChoice?.provider ?? "",
+                  model
+              })
             : model;
-    if (placement.place === "computer") return computer.settingsOnComputer(sessionId, { model: named });
+    if (placement.place === "computer")
+        return computer.settingsOnComputer(sessionId, { model: named });
     await steer(
         sessionId,
         commands.modelCommand(stateDirFor(placement), named),
@@ -1836,10 +1983,12 @@ export async function changeSessionEffort(
     level: core.AgentEffortLevel
 ): Promise<void> {
     const support = core.agentCliById(cliId)?.effort;
-    if (!support || !support.levels.includes(level)) throw new Error("That tool takes no effort level.");
+    if (!support || !support.levels.includes(level))
+        throw new Error("That tool takes no effort level.");
     const placement = await sessionPlacement(sessionId);
     if (!placement) throw new Error("That session no longer exists.");
-    if (placement.place === "computer") return computer.settingsOnComputer(sessionId, { effort: level });
+    if (placement.place === "computer")
+        return computer.settingsOnComputer(sessionId, { effort: level });
     await steer(
         sessionId,
         commands.effortCommand(stateDirFor(placement), support.command, level),
@@ -1872,19 +2021,26 @@ export async function steerTurn(sessionId: string, text: string): Promise<boolea
     const placement = await sessionPlacement(sessionId).catch(() => null);
     if (!placement || !steerable(placement)) return false;
     if (!acpProviders.usesAcp(placement)) {
-        const handed = await runInSession(sessionId, commands.steerPromptCommand(stateDirFor(placement), text)).catch(
-            (error: unknown) => {
-                console.error(`[agent-session] ${sessionId}: the message did not reach the running turn`, error);
-                return null;
-            }
-        );
+        const handed = await runInSession(
+            sessionId,
+            commands.steerPromptCommand(stateDirFor(placement), text)
+        ).catch((error: unknown) => {
+            console.error(
+                `[agent-session] ${sessionId}: the message did not reach the running turn`,
+                error
+            );
+            return null;
+        });
         return handed?.code === 0;
     }
     return acpDrivers
         .acpDriver(sessionId, placement.cli)
         .steer(text)
         .catch((error: unknown) => {
-            console.error(`[agent-session] ${sessionId}: the message did not reach the running turn`, error);
+            console.error(
+                `[agent-session] ${sessionId}: the message did not reach the running turn`,
+                error
+            );
             return false;
         });
 }
@@ -1900,15 +2056,18 @@ export async function interruptSession(sessionId: string): Promise<void> {
     let stopped = false;
     let chatFailed = false;
     if (placement && acpProviders.usesAcp(placement))
-        stopped = await acpCall(() => acpDrivers.acpDriver(sessionId, placement.cli).cancel()).catch(
-            (error: unknown) => {
-                console.error(`[agent-session] ${sessionId}: Chat did not take the stop`, error);
-                chatFailed = true;
-                return false;
-            }
-        );
+        stopped = await acpCall(() =>
+            acpDrivers.acpDriver(sessionId, placement.cli).cancel()
+        ).catch((error: unknown) => {
+            console.error(`[agent-session] ${sessionId}: Chat did not take the stop`, error);
+            chatFailed = true;
+            return false;
+        });
     const runner = placement
-        ? await runInSession(sessionId, commands.interruptTurnCommand(stateDirFor(placement))).catch(() => null)
+        ? await runInSession(
+              sessionId,
+              commands.interruptTurnCommand(stateDirFor(placement))
+          ).catch(() => null)
         : null;
     if (runner?.code === 0) return;
     // No turn anywhere: the runner has told the session its turn ended, so a
@@ -1931,7 +2090,8 @@ export async function interruptSession(sessionId: string): Promise<void> {
         );
         if (typed) return;
     }
-    if (!stopped) throw new SessionRefusal("The agent is not running a turn that can be stopped from here.");
+    if (!stopped)
+        throw new SessionRefusal("The agent is not running a turn that can be stopped from here.");
 }
 
 /**
@@ -1961,7 +2121,10 @@ export async function openAgentInterface(
     const placement = await sessionPlacement(sessionId);
     if (!placement) throw new Error("That session no longer exists.");
     await refreshCredentials(sessionId);
-    const result = await runInSession(sessionId, commands.openInterfaceCommand(stateDirFor(placement)));
+    const result = await runInSession(
+        sessionId,
+        commands.openInterfaceCommand(stateDirFor(placement))
+    );
     if (result.code === 0) return "opened";
     if (result.code === commands.NOT_OPENED.interactive) return "interactive";
     if (result.code === commands.NOT_OPENED.turnRunning) return "busy";
@@ -1985,7 +2148,12 @@ export async function startAcpAgent(sessionId: string, argv: readonly string[]):
     // then the agent there is the person's, and nothing starts.
     const launched = await runInSession(
         sessionId,
-        acpPipe.acpLaunchCommand(stateDir, argv, commands.TMUX_SESSION, acpPipe.terminalAgentStopCommand(stateDir))
+        acpPipe.acpLaunchCommand(
+            stateDir,
+            argv,
+            commands.TMUX_SESSION,
+            acpPipe.terminalAgentStopCommand(stateDir)
+        )
     );
     if (launched.code === acpPipe.ACP_TERMINAL_BACK) throw new AcpRefusal(TERMINAL_HAS_IT);
     if (launched.code === 0) return;
@@ -2018,14 +2186,25 @@ export async function reconcileTerminalBack<T extends TerminalBackPlacement | nu
     sessionId: string,
     placement: T
 ): Promise<T> {
-    if (!placement || placement.surface !== "chat" || !handoff.handsOff(placement.cli, placement.place))
+    if (
+        !placement ||
+        placement.surface !== "chat" ||
+        !handoff.handsOff(placement.cli, placement.place)
+    )
         return placement;
-    const back = await runInSession(sessionId, handoff.terminalBackCommand(stateDirFor(placement))).catch(() => null);
+    const back = await runInSession(
+        sessionId,
+        handoff.terminalBackCommand(stateDirFor(placement))
+    ).catch(() => null);
     if (back?.output.trim() !== handoff.TERMINAL_BACK) return placement;
     // The waiting script already stopped Chat's agent and resumed the
     // conversation in the terminal; only the record is behind.
     acpDrivers.closeAcpDriver(sessionId);
-    await prisma.agentSession.update({ where: { id: sessionId }, data: { surface: "terminal" }, select: { id: true } });
+    await prisma.agentSession.update({
+        where: { id: sessionId },
+        data: { surface: "terminal" },
+        select: { id: true }
+    });
     touchSession(sessionId);
     return { ...placement, surface: "terminal" } as T;
 }
@@ -2039,8 +2218,14 @@ async function acpPrompt(sessionId: string, cli: string, text: string): Promise<
     try {
         return await acpCall(() => acpDrivers.acpDriver(sessionId, cli).prompt(text));
     } catch (error) {
+        if (error instanceof CodexNotInstalled) {
+            const placement = await sessionPlacement(sessionId);
+            return refuseUninstalled(sessionId, placement ?? { place: "local", containerId: null });
+        }
         if (!(error instanceof CodexAppServerMissing)) throw error;
-        console.error(`[agent-session] ${sessionId}: this Codex has no app-server, back to the terminal`);
+        console.error(
+            `[agent-session] ${sessionId}: this Codex has no app-server, back to the terminal`
+        );
         await switchSessionSurface(sessionId, "terminal");
         return promptSession(sessionId, text);
     }
@@ -2065,7 +2250,10 @@ async function remoteTurn(
 ): Promise<boolean> {
     if (!handoff.handsOff(placement.cli, placement.place)) return false;
     const surface = placement.surface;
-    const row = await prisma.agentSession.findUnique({ where: { id: sessionId }, select: { vendorSessionId: true } });
+    const row = await prisma.agentSession.findUnique({
+        where: { id: sessionId },
+        select: { vendorSessionId: true }
+    });
     const failedAt = chatFailures.get(sessionId);
     const route = handoff.remoteTurnRoute({
         cli: placement.cli,
@@ -2080,7 +2268,10 @@ async function remoteTurn(
         try {
             await switchSessionSurface(sessionId, "chat");
         } catch (error) {
-            console.error(`[agent-session] ${sessionId}: the terminal did not hand over to Chat`, error);
+            console.error(
+                `[agent-session] ${sessionId}: the terminal did not hand over to Chat`,
+                error
+            );
             return false;
         }
     }
@@ -2089,17 +2280,29 @@ async function remoteTurn(
         chatFailures.delete(sessionId);
         return true;
     } catch (error) {
+        // No Codex on the machine: the terminal has nothing to run either.
+        if (error instanceof CodexNotInstalled) return refuseUninstalled(sessionId, placement);
         // A turn still running in Chat is the person's to wait for or stop.
-        if (route === "chat" && error instanceof AcpRefusal && acpDrivers.acpDriver(sessionId, placement.cli).busy)
+        if (
+            route === "chat" &&
+            error instanceof AcpRefusal &&
+            acpDrivers.acpDriver(sessionId, placement.cli).busy
+        )
             throw new SessionRefusal(error.message);
         // A key in the terminal between the check and the launch: nothing is
         // wrong with Chat, the terminal simply has the session.
         if (!(error instanceof AcpRefusal && error.message === TERMINAL_HAS_IT)) {
-            console.error(`[agent-session] ${sessionId}: Chat did not start here, the terminal answers instead`, error);
+            console.error(
+                `[agent-session] ${sessionId}: Chat did not start here, the terminal answers instead`,
+                error
+            );
             chatFailures.set(sessionId, Date.now());
         }
         await switchSessionSurface(sessionId, "terminal").catch((caught: unknown) =>
-            console.error(`[agent-session] ${sessionId}: the terminal did not take the session back`, caught)
+            console.error(
+                `[agent-session] ${sessionId}: the terminal did not take the session back`,
+                caught
+            )
         );
         // The terminal is resuming the conversation; the message waits for it.
         if (await promptMovedAgent(sessionId, text)) return true;
@@ -2113,7 +2316,9 @@ async function acpCall<T>(work: () => Promise<T>): Promise<T> {
     try {
         return await work();
     } catch (error) {
-        if (error instanceof AcpRefusal) throw new SessionRefusal(error.message);
+        // Not Codex's missing install: the caller ends the start for that one.
+        if (error instanceof AcpRefusal && !(error instanceof CodexNotInstalled))
+            throw new SessionRefusal(error.message);
         throw error;
     }
 }
@@ -2149,10 +2354,15 @@ export async function switchSessionSurface(
         await holdTerminal(sessionId, stateDir);
     if (surface === "terminal") {
         acpDrivers.closeAcpDriver(sessionId);
-        if (moving) await runInSession(sessionId, handoff.chatHoldStopCommand()).catch(() => undefined);
+        if (moving)
+            await runInSession(sessionId, handoff.chatHoldStopCommand()).catch(() => undefined);
         await runInSession(sessionId, acpPipe.acpStopCommand(stateDir)).catch(() => undefined);
     }
-    await prisma.agentSession.update({ where: { id: sessionId }, data: { surface }, select: { id: true } });
+    await prisma.agentSession.update({
+        where: { id: sessionId },
+        data: { surface },
+        select: { id: true }
+    });
     touchSession(sessionId);
     if (surface === "terminal" && moving) await handConversationBack(sessionId, stateDir);
 }
@@ -2163,24 +2373,38 @@ export async function switchSessionSurface(
  * shell, as a switch always left it, and Terminal is one click away.
  */
 async function holdTerminal(sessionId: string, stateDir: string): Promise<void> {
-    const row = await prisma.agentSession.findUnique({ where: { id: sessionId }, select: { vendorSessionId: true } });
+    const row = await prisma.agentSession.findUnique({
+        where: { id: sessionId },
+        select: { vendorSessionId: true }
+    });
     const id = row?.vendorSessionId;
     if (!id || !core.isVendorSessionId(id)) return;
     try {
-        await steer(sessionId, handoff.chatHoldCommand(stateDir, id), "The terminal did not wait for Chat");
+        await steer(
+            sessionId,
+            handoff.chatHoldCommand(stateDir, id),
+            "The terminal did not wait for Chat"
+        );
     } catch (error) {
-        console.error(`[agent-session] ${sessionId}: the terminal will not take the conversation back by itself`, error);
+        console.error(
+            `[agent-session] ${sessionId}: the terminal will not take the conversation back by itself`,
+            error
+        );
     }
 }
 
 /** Record the conversation Chat is on where the terminal's waiting script
  *  reads it. Best effort, like the script. */
-export async function noteChatConversation(sessionId: string, vendorSessionId: string): Promise<void> {
+export async function noteChatConversation(
+    sessionId: string,
+    vendorSessionId: string
+): Promise<void> {
     const placement = await sessionPlacement(sessionId);
     if (!placement || !handoff.handsOff(placement.cli, placement.place)) return;
-    await runInSession(sessionId, handoff.chatConversationCommand(stateDirFor(placement), vendorSessionId)).catch(
-        () => undefined
-    );
+    await runInSession(
+        sessionId,
+        handoff.chatConversationCommand(stateDirFor(placement), vendorSessionId)
+    ).catch(() => undefined);
 }
 
 /**
@@ -2190,15 +2414,24 @@ export async function noteChatConversation(sessionId: string, vendorSessionId: s
  * switch has happened either way, and Resume is still there.
  */
 async function handConversationBack(sessionId: string, stateDir: string): Promise<void> {
-    const row = await prisma.agentSession.findUnique({ where: { id: sessionId }, select: { vendorSessionId: true } });
+    const row = await prisma.agentSession.findUnique({
+        where: { id: sessionId },
+        select: { vendorSessionId: true }
+    });
     const id = row?.vendorSessionId;
     if (!id || !core.isVendorSessionId(id)) return;
     try {
-        const handed = await runInSession(sessionId, acpPipe.conversationHandBackCommand(stateDir, id));
+        const handed = await runInSession(
+            sessionId,
+            acpPipe.conversationHandBackCommand(stateDir, id)
+        );
         if (handed.code !== acpPipe.HAND_BACK_INTERACTIVE) return;
         if (await agentHasExited(sessionId)) await resumeAgent(sessionId, id);
     } catch (error) {
-        console.error(`[agent-session] ${sessionId}: the terminal did not take the conversation back`, error);
+        console.error(
+            `[agent-session] ${sessionId}: the terminal did not take the conversation back`,
+            error
+        );
     }
 }
 
@@ -2206,7 +2439,9 @@ async function handConversationBack(sessionId: string, stateDir: string): Promis
 export async function sessionAcpPipe(sessionId: string): Promise<acpTransport.PipeIo> {
     const placement = await sessionPlacement(sessionId);
     if (!placement) throw new Error("That session no longer exists.");
-    return acpTransport.shellPipe(stateDirFor(placement), (command) => runInSession(sessionId, command));
+    return acpTransport.shellPipe(stateDirFor(placement), (command) =>
+        runInSession(sessionId, command)
+    );
 }
 
 /** Bring the agent back on its conversation, typed into the shell it left. */
@@ -2239,21 +2474,37 @@ export async function moveAgentToAccount(sessionId: string): Promise<AgentMove> 
     const [, placement, row] = await Promise.all([
         refreshCredentials(sessionId),
         sessionPlacement(sessionId),
-        prisma.agentSession.findUnique({ where: { id: sessionId }, select: { cli: true, vendorSessionId: true } })
+        prisma.agentSession.findUnique({
+            where: { id: sessionId },
+            select: { cli: true, vendorSessionId: true }
+        })
     ]);
     if (!placement || !row) return "stays";
     const conversation =
-        core.agentResumeStyle(row.cli) !== "" && row.vendorSessionId && core.isVendorSessionId(row.vendorSessionId)
+        core.agentResumeStyle(row.cli) !== "" &&
+        row.vendorSessionId &&
+        core.isVendorSessionId(row.vendorSessionId)
             ? row.vendorSessionId
             : null;
     if (!conversation) return "stays";
     if (await agentHasExited(sessionId)) {
-        await steer(sessionId, commands.clearReadyCommand(), "The session's terminal did not take the resume");
-        await steer(sessionId, commands.resumeCommand(conversation), "The session's terminal did not take the resume");
+        await steer(
+            sessionId,
+            commands.clearReadyCommand(),
+            "The session's terminal did not take the resume"
+        );
+        await steer(
+            sessionId,
+            commands.resumeCommand(conversation),
+            "The session's terminal did not take the resume"
+        );
         await steer(sessionId, commands.submitCommand(), "The resume was typed but not submitted");
         return "resumed";
     }
-    const result = await runInSession(sessionId, commands.relaunchAgentCommand(stateDirFor(placement), conversation));
+    const result = await runInSession(
+        sessionId,
+        commands.relaunchAgentCommand(stateDirFor(placement), conversation)
+    );
     if (result.code === commands.NOT_RELAUNCHED.nextTurn) return "next-turn";
     if (result.code !== 0) throw new Error("The session's terminal did not restart the agent");
     return "relaunched";
@@ -2502,22 +2753,58 @@ export async function sweepStalledStarts(now = new Date()): Promise<number> {
             console.error(`[agent-session] ${session.id}: could not ask a stalled start:`, error);
         }
         if (ready) {
-            await prisma.agentSession.update({ where: { id: session.id }, data: { lastProbedAt: now } });
+            await prisma.agentSession.update({
+                where: { id: session.id },
+                data: { lastProbedAt: now }
+            });
             continue;
         }
         if (!(await failStart(session.id, startDeadline.bootStalled(screen)))) continue;
         failed += 1;
-        // The same teardown as Stop's, for the place it was on.
-        if (session.place === "host")
-            await runInSession(session.id, `tmux kill-session -t ${shellQuote(commands.TMUX_SESSION)} || true`, {
-                evenIfFinished: true
-            }).catch(() => undefined);
-        else if (session.containerId)
-            await endContainerSession(session.id).catch((error) => {
-                console.error(`polaris: could not end the container of session ${session.id}:`, error);
-            });
+        await tearDownFailedStart(session);
     }
     return failed;
+}
+
+/** The same teardown as Stop's, for the place a failed start was on. */
+async function tearDownFailedStart(session: {
+    id: string;
+    place: string;
+    containerId: string | null;
+}): Promise<void> {
+    if (session.place === "host")
+        await runInSession(
+            session.id,
+            `tmux kill-session -t ${shellQuote(commands.TMUX_SESSION)} || true`,
+            {
+                evenIfFinished: true
+            }
+        ).catch(() => undefined);
+    else if (session.containerId)
+        await endContainerSession(session.id).catch((error) => {
+            console.error(`polaris: could not end the container of session ${session.id}:`, error);
+        });
+}
+
+/**
+ * A message for a Codex session whose machine has no Codex: say why on the
+ * session, leave "Starting" and take the machine down, and refuse the
+ * message with the same sentence. The terminal is no way out - its boot
+ * ended at the same missing binary - so nothing falls back to it.
+ *
+ * Only a session still starting is failed; one that ran before keeps its
+ * state and just refuses this message.
+ */
+async function refuseUninstalled(
+    sessionId: string,
+    placement: { place: string; containerId: string | null }
+): Promise<never> {
+    const screen = await captureSession(sessionId).catch(() => "");
+    const step = startDeadline.lastBootLine(screen);
+    const reason = `${new CodexNotInstalled().message}${step ? ` Last step: ${step}` : ""} Send a message to try again.`;
+    if (await failStart(sessionId, reason))
+        await tearDownFailedStart({ id: sessionId, ...placement });
+    throw new SessionRefusal(reason);
 }
 
 /** Fail a session that is still starting, for the reason given. False when it
@@ -2527,7 +2814,13 @@ async function failStart(sessionId: string, reason: string): Promise<boolean> {
         where: { id: sessionId, state: "starting" },
         // Both columns, as `finishSession` writes a refusal: the list shows
         // `detail`, the Code thread shows `error`.
-        data: { state: "failed", error: reason, detail: reason, tokenHash: null, finishedAt: new Date() }
+        data: {
+            state: "failed",
+            error: reason,
+            detail: reason,
+            tokenHash: null,
+            finishedAt: new Date()
+        }
     });
     if (count === 0) return false;
     await clearSessionWaiting(sessionId);

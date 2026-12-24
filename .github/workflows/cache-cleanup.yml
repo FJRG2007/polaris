@@ -43,6 +43,7 @@ jobs:
       # Only runs of this pull request's own branch, in the repository it came
       # from, and never main. The two-browser chat E2EE run is left alone: it is
       # push-only on purpose and its result is read after the merge.
+      # This run is on that branch too: canceling itself left the caches behind.
       - name: Cancel the pull request's remaining runs
         env:
           GH_TOKEN: ${{ github.token }}
@@ -52,7 +53,7 @@ jobs:
           if [ -z "$BRANCH" ] || [ "$BRANCH" = main ]; then exit 0; fi
           for status in queued in_progress waiting pending requested; do
             gh api -X GET "repos/$GITHUB_REPOSITORY/actions/runs" -f branch="$BRANCH" -f status="$status" -f per_page=100 \
-              --jq ".workflow_runs[] | select(.head_repository.full_name == \"$HEAD_REPO\" and .name != \"Chat E2EE in two browsers\") | .id" \
+              --jq ".workflow_runs[] | select(.head_repository.full_name == \"$HEAD_REPO\" and .name != \"Chat E2EE in two browsers\" and .id != $GITHUB_RUN_ID) | .id" \
               || echo "::warning::Could not list the $status runs of $BRANCH." >&2
           done | sort -u | while read -r id; do
             gh api -X POST "repos/$GITHUB_REPOSITORY/actions/runs/$id/cancel" >/dev/null \

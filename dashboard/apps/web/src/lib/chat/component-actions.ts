@@ -131,7 +131,7 @@ export async function pressComponent(
         throw new ChatAccessError({ key: "errors.componentGone" });
     }
     const component = readComponents(message.components)[press.index];
-    if (!component || component.type === "link" || component.disabled) {
+    if (!component || component.type === "link" || component.type === "wifi" || component.disabled) {
         throw new ChatAccessError({ key: "errors.componentGone" });
     }
     if (component.for && component.for !== user.id) throw new ChatAccessError({ key: "errors.componentNotYours" });

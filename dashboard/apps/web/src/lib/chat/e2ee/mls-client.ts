@@ -22,15 +22,20 @@
  * back.
  *
  * History keys (docs/chat-e2ee-proposal.md 4.2 item 4): the device that moves
- * the group to a new epoch makes that epoch's history key `HK`, sends it to the
- * group as an MLS application message, and seals it to its own account and to
- * each account it just added (`sealHistoryKey`, the public keys from
- * `account-keys`). Every device that reads it seals it to its own account too
- * (the first envelope written wins), so the account's next new device - which
- * MLS cannot give the past - opens the history from those envelopes. The
+ * the group to a new epoch makes that epoch's history key `HK` - the group's
+ * MLS exporter at that epoch, so every member of the epoch can check it - sends
+ * it to the group as an MLS application message, and seals it to its own
+ * account and to each account it just added (`sealHistoryKey`, the public keys
+ * from `account-keys`). Every device that reads it seals it to its own account
+ * too (the first envelope written wins), so the account's next new device -
+ * which MLS cannot give the past - opens the history from those envelopes. The
  * committer also seals it to every other member with an account key
  * (`member-account-keys`), so a member with no device in the group yet - a
- * dormant one - finds it too.
+ * dormant one - finds it too. Every envelope is signed by the device that
+ * sealed it. A key is sealed under only once this device has checked it
+ * against its own copy of the group (its own commit, the committer's message
+ * in the group, or the exporter); one opened from an envelope it cannot check
+ * opens what was sealed under it and nothing more.
  * Before sealing a message a device brings the group's leaves in line with the
  * conversation (`reconcile`): the devices of anybody who left are taken out,
  * and those of anybody in it with no leaf are added, so a message is never
@@ -43,7 +48,7 @@
 
 import { MAX_STUCK_ROWS, MAX_TREE_PARTS, TREE_PART_BYTES, type MlsBody } from "./schemas";
 import type { ViewOnceChoice } from "@/lib/chat/view-once-choice";
-import { LEGACY_EPOCH, type MlsHistoryKeyStore } from "./mls-history-keys";
+import { LEGACY_EPOCH, SWEEP_EPOCH_FLOOR, type MlsHistoryKeyStore } from "./mls-history-keys";
 import * as content from "@polaris/chat-crypto/message-content";
 
 /** The hybrid ML-KEM-768 + X25519 suite (polaris_core::mls). */
@@ -58,6 +63,16 @@ const CONTENT_KIND = 0;
 const HISTORY_KEY_KIND = 1;
 /** Envelopes per `put-history-keys` request. */
 const ENVELOPES_PER_PUT = 100;
+/**
+ * The MLS exporter label an epoch's history key is derived under (RFC 9420
+ * section 8.5), with the conversation as its context: every member of the
+ * epoch derives the same key, and checks a key it is handed against it.
+ */
+const HISTORY_KEY_EXPORT_LABEL = "polaris/chat-e2ee/history-key/v2";
+/** How long a conversation whose group could not be rejoined waits before the next try: doubling from the first to the last. */
+const REJOIN_BACKOFF_MS = { first: 5_000, last: 10 * 60_000 } as const;
+/** Times a send is sealed again when the group moved on between sealing it and storing it. */
+const SEND_ATTEMPTS = 3;
 /** Member pages a committer reads (100 members each): a conversation's first 10,000 people. */
 const MEMBER_PAGES = 100;
 /** How often one run asks whether a conversation's migrated history still has members to be sealed to. */
@@ -327,6 +342,8 @@ interface RosterAnswer {
     readonly departed: Set<string>;
     readonly joinable: Set<string>;
     readonly retired: Set<string>;
+    /** Somebody who left with no leaf still holds the current epoch's key: the epoch has to move. */
+    readonly rekey: boolean;
 }
 
 function accountIds(value: unknown): string[] {
@@ -411,6 +428,28 @@ export class MlsDevice {
     private readonly fillDue = new Map<string, number>();
     /** History keys whose envelope for this account was checked this run, by `${channelId}/${epoch}` (BUG-0232). */
     private readonly ownChecked = new Set<string>();
+    /**
+     * History keys checked against this device's own MLS state this run, by
+     * `${channelId}/${epoch}`: made by its own commit, sent by the epoch's
+     * committer inside the group, or equal to the epoch's exporter-derived
+     * key. Only these, or a key equal to the exporter's, seal anything new.
+     */
+    private readonly verifiedKeys = new Set<string>();
+    /**
+     * History keys opened from an envelope this device could not check (an
+     * unsigned one, or one whose signer holds no leaf here), by
+     * `${channelId}/${epoch}`: they open what was sealed under them, and are
+     * never sealed under, kept, or passed on.
+     */
+    private readonly readOnlyKeys = new Map<string, Uint8Array>();
+    /** Who committed each epoch this run saw a commit for, by `${channelId}/${epoch}` (the latest one is also noted). */
+    private readonly committers = new Map<string, string>();
+    /**
+     * How a read that is not holding the device's cross-tab lock catches the
+     * group up for a key (`useLockedCatchUp`): through the lock, on whichever
+     * copy of the device holds it. Unset, it catches up directly.
+     */
+    private lockedCatchUp: ((channelId: string, epoch: bigint) => Promise<Uint8Array | null>) | null = null;
 
     private constructor(
         private readonly options: MlsDeviceOptions,
@@ -655,12 +694,14 @@ export class MlsDevice {
         const departed = new Set<string>();
         const joinable = new Set<string>();
         const retired = new Set<string>();
+        let rekey = false;
         for (const { page, answer } of answers) {
+            if (answer.rekey === true) rekey = true;
             for (const id of accountIds(answer.departed)) departed.add(id);
             for (const id of accountIds(answer.joinable)) joinable.add(id);
             for (const address of deviceAddresses(answer.retired)) if (page.has(address.slice(0, address.indexOf("/")))) retired.add(address);
         }
-        return { departed, joinable, retired };
+        return { departed, joinable, retired, rekey };
     }
 
     /**
@@ -676,10 +717,14 @@ export class MlsDevice {
         const { departed, joinable, retired } = found;
         departed.delete(this.options.userId);
         retired.delete(this.address);
+        let removed: string[] = [];
         if (departed.size || retired.size) {
             const prefixes = [...departed].map((id) => `${id}/`);
-            await this.removeLeaves(channelId, (identity) => identity !== this.address && (retired.has(identity) || prefixes.some((prefix) => identity.startsWith(prefix))));
+            removed = await this.removeLeaves(channelId, (identity) => identity !== this.address && (retired.has(identity) || prefixes.some((prefix) => identity.startsWith(prefix))));
         }
+        // Somebody who left holds the current epoch's key but no leaf, so no removal moved the epoch: an update
+        // commit does, and its key is sealed to the people in the conversation now. Not sealed past it either way.
+        if (found.rekey && !removed.length) await this.moveOn(channelId);
         const present = new Set(this.rosterAccounts(this.requireGroup(channelId)));
         // A newcomer past the tree's headroom is left to join by its own external
         // commit when it opens the conversation, which fills its path: added
@@ -873,7 +918,15 @@ export class MlsDevice {
                 this.settled.delete(channelId);
             }
         }
-        return String((await store(await this.sealCurrent(channelId, plaintext, clientKey))).id);
+        // The server takes a seal only under the group's current epoch: one that moved on between the catch-up and
+        // the store is sealed again over the newer group, never stored under the key of an epoch the group has left.
+        for (let attempt = 1; ; attempt++) {
+            try {
+                return String((await store(await this.sealCurrent(channelId, plaintext, clientKey))).id);
+            } catch (caught) {
+                if (attempt >= SEND_ATTEMPTS || !movedOn(caught)) throw caught;
+            }
+        }
     }
 
     /** This copy's roster as `send-sealed` checks it; null when it is past one `roster` page (asked the long way then). */
@@ -895,22 +948,31 @@ export class MlsDevice {
         plaintext: Uint8Array | PromiseLike<Uint8Array>,
         options: { clientKey?: string; parentId?: string | null; replyToId?: string | null; uploads?: readonly string[]; sendAt: string }
     ): Promise<string> {
-        const seal = await this.sealCurrent(channelId, plaintext, options.clientKey ?? crypto.randomUUID());
-        const answer = await this.send({
-            op: "schedule-sealed",
-            channelId,
-            device: this.options.device,
-            clientKey: seal.clientKey,
-            parentId: options.parentId ?? null,
-            replyToId: options.replyToId ?? null,
-            ...(options.uploads?.length ? { uploads: [...options.uploads] } : {}),
-            sendAt: options.sendAt,
-            epoch: seal.epoch,
-            senderLeaf: seal.senderLeaf,
-            ciphertext: seal.ciphertext,
-            signature: seal.signature
-        });
-        return String(answer.id);
+        const clientKey = options.clientKey ?? crypto.randomUUID();
+        const schedule = async () => {
+            const seal = await this.sealCurrent(channelId, plaintext, clientKey);
+            return this.send({
+                op: "schedule-sealed",
+                channelId,
+                device: this.options.device,
+                clientKey: seal.clientKey,
+                parentId: options.parentId ?? null,
+                replyToId: options.replyToId ?? null,
+                ...(options.uploads?.length ? { uploads: [...options.uploads] } : {}),
+                sendAt: options.sendAt,
+                epoch: seal.epoch,
+                senderLeaf: seal.senderLeaf,
+                ciphertext: seal.ciphertext,
+                signature: seal.signature
+            });
+        };
+        for (let attempt = 1; ; attempt++) {
+            try {
+                return String((await schedule()).id);
+            } catch (caught) {
+                if (attempt >= SEND_ATTEMPTS || !movedOn(caught)) throw caught;
+            }
+        }
     }
 
     /**
@@ -1051,7 +1113,7 @@ export class MlsDevice {
                 const revision = row.revision ?? 0;
                 // A version below one this device has seen is the server handing back an earlier one: not shown as the message.
                 const current = revision >= this.revisionFloor(channelId, row.id);
-                return current && this.firstRowFor(channelId, row) ? this.openStoredState(channelId, row) : Promise.resolve({ opened: null, waiting: false });
+                return current && this.firstRowFor(channelId, row) ? this.openStoredState(channelId, row, true) : Promise.resolve({ opened: null, waiting: false });
             })
         );
         for (const [at, row] of rows.entries()) {
@@ -1088,7 +1150,7 @@ export class MlsDevice {
     async openVersions(channelId: string, messageId: string, versions: readonly SealedStored[]): Promise<(Uint8Array | null)[]> {
         const out: (Uint8Array | null)[] = [];
         for (const version of versions) {
-            const opened = await this.openStored(channelId, version);
+            const opened = await this.openStored(channelId, version, true);
             // A replaced version its device signed means the message is past it.
             if (opened) this.raiseRevisionFloor(channelId, messageId, (version.revision ?? 0) + 1);
             out.push(opened);
@@ -1143,15 +1205,17 @@ export class MlsDevice {
         if (!row || !(await this.openStored(channelId, row))) return null;
         const binding = { conversationId: channelId, epoch: BigInt(row.epoch), messageId: row.clientKey, senderLeaf: row.senderLeaf, revision: row.revision ?? 0 };
         const key = await this.historyKey(channelId, binding.epoch).catch(() => null);
-        return key ? toText(await content.messageDisclosure(key, binding)) : null;
+        // The seal's own salt is part of its key and nonce: the disclosure opens this one seal.
+        return key ? toText(await content.messageDisclosure(key, binding, fromText(row.ciphertext))) : null;
     }
 
-    private async openStored(channelId: string, row: SealedStored): Promise<Uint8Array | null> {
-        return (await this.openStoredState(channelId, row)).opened;
+    /** `unlocked`: called outside the cross-tab lock (`readSealed`, `openVersions`), so any catch-up goes through it. */
+    private async openStored(channelId: string, row: SealedStored, unlocked = false): Promise<Uint8Array | null> {
+        return (await this.openStoredState(channelId, row, unlocked)).opened;
     }
 
     /** As `openStored`, and whether it failed only for want of its epoch's key (`MlsSealedMessage.waiting`). */
-    private async openStoredState(channelId: string, row: SealedStored): Promise<{ opened: Uint8Array | null; waiting: boolean }> {
+    private async openStoredState(channelId: string, row: SealedStored, unlocked = false): Promise<{ opened: Uint8Array | null; waiting: boolean }> {
         const none = { opened: null, waiting: false };
         const epoch = BigInt(row.epoch);
         const revision = row.revision ?? 0;
@@ -1161,7 +1225,7 @@ export class MlsDevice {
         // The key is fetched while the signature is checked: in a row, a new epoch's first message waited on both.
         const [signed, key] = await Promise.all([
             content.verifyMessageSignature(fromText(row.signatureKey), binding, ciphertext, fromText(row.signature)),
-            this.historyKey(channelId, epoch).catch(() => null)
+            this.historyKey(channelId, epoch, unlocked).catch(() => null)
         ]);
         if (!signed) return none;
         if (!key) return { opened: null, waiting: true };
@@ -1184,7 +1248,7 @@ export class MlsDevice {
             try {
                 return await this.editSealedOnce(channelId, messageId, plaintext);
             } catch (caught) {
-                if (attempt >= EDIT_ATTEMPTS || !(caught instanceof MlsRequestError) || caught.reason !== "staleRevision") throw caught;
+                if (attempt >= EDIT_ATTEMPTS || !(movedOn(caught) || (caught instanceof MlsRequestError && caught.reason === "staleRevision"))) throw caught;
             }
         }
     }
@@ -1301,28 +1365,41 @@ export class MlsDevice {
             const groupId = this.requireGroup(channelId);
             const epoch = this.member.epoch(groupId);
             const key = await this.historyKey(channelId, epoch);
-            if (key) return { groupId, epoch, key };
+            // Only a key checked against this device's own copy of the group seals anything new.
+            if (key && this.writable(channelId, epoch, key)) return { groupId, epoch, key };
             if (attempt === 0) {
                 await this.pull(channelId);
                 continue;
             }
-            const out = this.member.selfUpdate(groupId);
-            if (!out.groupInfo) throw new Error("an MLS update commit came back without its GroupInfo");
-            const body: CommitBody = {
-                op: "commit",
-                channelId,
-                device: this.options.device,
-                epoch: epoch.toString(),
-                commit: toText(out.commit),
-                groupInfo: toText(out.groupInfo),
-                welcomes: [],
-                ...(out.ratchetTree ? { ratchetTree: toText(out.ratchetTree) } : {})
-            };
             // A lost race brings the winner's commit, and maybe its key, on the next read.
-            if (await this.settleCommit(body, groupId)) await this.distributeHistoryKey(channelId, []);
-            else await this.pull(channelId);
+            if (!(await this.moveOn(channelId))) await this.pull(channelId);
         }
         throw new Error("this device holds no history key for the conversation's current epoch");
+    }
+
+    /**
+     * Move the group to a new epoch with an update commit of this device's own
+     * leaf, and give the new epoch its key. False when another commit won the
+     * epoch (read on the next catch-up).
+     */
+    private async moveOn(channelId: string): Promise<boolean> {
+        const groupId = this.requireGroup(channelId);
+        const epoch = this.member.epoch(groupId);
+        const out = this.member.selfUpdate(groupId);
+        if (!out.groupInfo) throw new Error("an MLS update commit came back without its GroupInfo");
+        const body: CommitBody = {
+            op: "commit",
+            channelId,
+            device: this.options.device,
+            epoch: epoch.toString(),
+            commit: toText(out.commit),
+            groupInfo: toText(out.groupInfo),
+            welcomes: [],
+            ...(out.ratchetTree ? { ratchetTree: toText(out.ratchetTree) } : {})
+        };
+        if (!(await this.settleCommit(body, groupId))) return false;
+        await this.distributeHistoryKey(channelId, []);
+        return true;
     }
 
     private async pull(channelId: string): Promise<void> {
@@ -1346,11 +1423,44 @@ export class MlsDevice {
     }
 
     /**
+     * `work` (an external join) for a conversation whose last join failed only
+     * once its wait is over: doubling from `REJOIN_BACKOFF_MS.first` to `.last`,
+     * kept across restarts, so a group this device cannot follow - a commit
+     * nobody can apply, a GroupInfo that does not join - is not tried again on
+     * every read and send. Until then it is refused at once (`groupUnavailable`).
+     */
+    private async afterRejoinWait<T>(channelId: string, work: () => Promise<T>): Promise<T> {
+        const noted = this.note(`rejoin-wait/${channelId}`);
+        const [failures = 0, until = 0] = (this.options.notes.getItem(noted) ?? "").split(" ").map(Number);
+        const now = Date.now();
+        if (Number.isFinite(until) && now < until) throw new MlsRequestError(503, "groupUnavailable");
+        let done: T;
+        try {
+            done = await work();
+        } catch (caught) {
+            const failed = (Number.isFinite(failures) ? failures : 0) + 1;
+            const wait = Math.min(REJOIN_BACKOFF_MS.first * 2 ** Math.min(failed - 1, 16), REJOIN_BACKOFF_MS.last);
+            try {
+                this.options.notes.setItem(noted, `${failed} ${now + wait}`);
+            } catch {
+                // A full store only loses the wait: the next read tries again.
+            }
+            throw caught;
+        }
+        if (failures) this.options.notes.setItem(noted, "");
+        return done;
+    }
+
+    /**
      * `rejoin`'s external commit. With `wanted`, the join is checked against
      * the tree it would join before it is sent, and dropped (null) when the
      * check says no - nothing reaches the server then.
      */
     private async externalJoin(channelId: string, wanted?: (groupId: Uint8Array) => boolean): Promise<Uint8Array | null> {
+        return this.afterRejoinWait(channelId, () => this.externalJoinNow(channelId, wanted));
+    }
+
+    private async externalJoinNow(channelId: string, wanted?: (groupId: Uint8Array) => boolean): Promise<Uint8Array | null> {
         for (let attempt = 0; attempt < COMMIT_ATTEMPTS; attempt++) {
             const answer = await this.send({ op: "group", channelId });
             const group = answer.group as { groupId: string; epoch: string; groupInfo: string | null; treeParts?: number | null } | null;
@@ -1361,7 +1471,12 @@ export class MlsDevice {
             if (group.treeParts && !tree) continue;
             // A copy of the group held from before (a fork, a device too far
             // behind, or the previous attempt's refused join) would refuse the join.
-            this.forget(fromText(group.groupId));
+            const served = fromText(group.groupId);
+            this.forget(served);
+            // Forgotten by the member, so by the device too: a join that fails below leaves it out of the
+            // group (rejoined on its next send or opening), never pointing at a copy it no longer holds.
+            const known = this.groupOf(channelId);
+            if (known && sameBytes(known, served)) this.setGroup(channelId, null);
             const joined = this.member.joinByExternalCommit(fromText(group.groupInfo), tree);
             if (wanted && !wanted(joined.groupId)) {
                 this.forget(joined.groupId);
@@ -1385,6 +1500,7 @@ export class MlsDevice {
                 throw caught;
             }
             this.setGroup(channelId, joined.groupId);
+            this.noteCommitter(channelId, BigInt(group.epoch) + 1n, this.address);
             // Everything up to this commit is behind the new state.
             await this.skipLogTo(channelId, BigInt(group.epoch));
             // A leaf of this address under another key is this device before it
@@ -1462,56 +1578,92 @@ export class MlsDevice {
      * this account, else - for an epoch past the one this device is at - the
      * group's log read up to it. Null when none of them exists.
      */
-    async historyKey(channelId: string, epoch: bigint): Promise<Uint8Array | null> {
-        const held = this.historyKeys.get(`${channelId}/${epoch}`);
+    async historyKey(channelId: string, epoch: bigint, unlocked = false): Promise<Uint8Array | null> {
+        const slot = `${channelId}/${epoch}`;
+        const held = this.historyKeys.get(slot);
         if (held) {
             this.sealOwnCopy(channelId, epoch, held);
             return held;
         }
-        // A page of rows of one epoch asks for its key once, not once per row (BUG-0104).
-        const slot = `${channelId}/${epoch}`;
-        const asking = this.askingKeys.get(slot);
-        if (asking) return asking;
-        const asked = this.findHistoryKey(channelId, epoch).finally(() => this.askingKeys.delete(slot));
-        this.askingKeys.set(slot, asked);
+        const readOnly = this.readOnlyKeys.get(slot);
+        if (readOnly) return readOnly;
+        // A page of rows of one epoch asks for its key once, not once per row (BUG-0104). A lookup outside the
+        // cross-tab lock never shares one made under it: the one outside may wait for the lock the other holds.
+        const asking = `${slot}/${unlocked ? "unlocked" : "held"}`;
+        const inFlight = this.askingKeys.get(asking);
+        if (inFlight) return inFlight;
+        const asked = this.findHistoryKey(channelId, epoch, unlocked).finally(() => this.askingKeys.delete(asking));
+        this.askingKeys.set(asking, asked);
         return asked;
     }
 
-    /** In-flight `historyKey` lookups, by `${channel}/${epoch}`. */
+    /** In-flight `historyKey` lookups, by `${channel}/${epoch}/${mode}`. */
     private readonly askingKeys = new Map<string, Promise<Uint8Array | null>>();
 
-    private async findHistoryKey(channelId: string, epoch: bigint): Promise<Uint8Array | null> {
+    /**
+     * Have a read made outside the device's cross-tab lock (`readSealed`,
+     * `openVersions`) catch the group up through `catchUp` instead of directly:
+     * catching up applies commits and may rejoin, which only a holder of the
+     * lock may do (`device-across-tabs.ts`).
+     */
+    useLockedCatchUp(catchUp: (channelId: string, epoch: bigint) => Promise<Uint8Array | null>): void {
+        this.lockedCatchUp = catchUp;
+    }
+
+    /**
+     * The group caught up for the key of `epoch`, on this copy of the device
+     * (the caller holds the cross-tab lock): the key the log brought, or null.
+     */
+    async keyFromLogHeld(channelId: string, epoch: bigint): Promise<Uint8Array | null> {
+        return this.keyFromLog(channelId, epoch, false);
+    }
+
+    private async findHistoryKey(channelId: string, epoch: bigint, unlocked: boolean): Promise<Uint8Array | null> {
+        const slot = `${channelId}/${epoch}`;
         const kept = await this.options.historyKeys?.get(channelId, epoch).catch((caught: unknown) => {
             console.warn("polaris: the device's kept history keys could not be read:", caught);
             return null;
         });
         if (kept) {
-            this.historyKeys.set(`${channelId}/${epoch}`, kept);
+            this.historyKeys.set(slot, kept);
             this.sealOwnCopy(channelId, epoch, kept);
             return kept;
         }
         const account = this.options.account;
         if (!account) {
-            const fromLog = await this.keyFromLog(channelId, epoch);
+            const fromLog = await this.keyFromLog(channelId, epoch, unlocked);
             // The account key arrived while the log was read (a hand-over answered as the chat
             // opened): every row waiting on this lookup opens with the account's envelope instead.
-            return fromLog ?? (this.options.account ? this.findHistoryKey(channelId, epoch) : null);
+            return fromLog ?? (this.options.account ? this.findHistoryKey(channelId, epoch, unlocked) : null);
         }
         const answer = await this.send({ op: "history-keys", channelId, from: epoch.toString() });
         const found = (answer.historyKeys as { epoch: string; envelope: string }[]).find((k) => k.epoch === epoch.toString());
-        if (!found) return this.keyFromLog(channelId, epoch);
+        if (!found) return this.keyFromLog(channelId, epoch, unlocked);
         const binding = { recipient: this.options.userId, conversationId: channelId, epoch };
         const envelope = fromText(found.envelope);
-        let key: Uint8Array | null = null;
+        let opened: content.OpenedHistoryKey | null = null;
         // Sealed before a rotation of the account key (VULN-0058): the generation it was sealed to opens it.
         for (const privateKey of [account.hpkePrivateKey, ...(account.previousPrivateKeys ?? [])]) {
-            key = await content.openHistoryKey(privateKey, envelope, binding).catch(() => null);
-            if (key) break;
+            opened = await content.openHistoryKeyEnvelope(privateKey, envelope, binding).catch(() => null);
+            if (opened) break;
         }
-        if (!key) throw new Error("a history key sealed to this account opened with none of its key generations");
+        if (!opened) throw new Error("a history key sealed to this account opened with none of its key generations");
+        const { key } = opened;
+        const exported = this.exportedKeyMatches(channelId, epoch, key);
+        // Trusted when this device can check it: the epoch's exporter, or a signer holding a leaf in this device's
+        // copy of the group under the key that signed it. The keys the server sealed (migrated history, sweeps) are
+        // the server's own by design. Anything else opens what was sealed under it, and nothing more.
+        const trusted = epoch >= SWEEP_EPOCH_FLOOR || exported || this.signerHoldsLeaf(channelId, opened.signer);
+        if (!trusted) {
+            // Read again through the log when the epoch is ahead of this copy: the committer's own copy is checked there.
+            const fromLog = await this.keyFromLog(channelId, epoch, unlocked);
+            if (fromLog) return fromLog;
+            this.readOnlyKeys.set(slot, key);
+            return key;
+        }
         // Opened from the account's own envelope: there is nothing to seal back.
-        this.ownChecked.add(`${channelId}/${epoch}`);
-        await this.keepHistoryKey(channelId, epoch, key);
+        this.ownChecked.add(slot);
+        await this.keepHistoryKey(channelId, epoch, key, exported);
         return key;
     }
 
@@ -1524,18 +1676,89 @@ export class MlsDevice {
      * log here before the row is opened. A device without the account key had
      * no other way to the key, and waited for good. Null for an epoch this
      * device is already at or past, or a group it is not in: the log holds no
-     * key for those that it has not read already.
+     * key for those that it has not read already. `unlocked`: the caller does
+     * not hold the cross-tab lock, so the catch-up goes through it.
      */
-    private async keyFromLog(channelId: string, epoch: bigint): Promise<Uint8Array | null> {
+    private async keyFromLog(channelId: string, epoch: bigint, unlocked: boolean): Promise<Uint8Array | null> {
         const groupId = this.groupOf(channelId);
         if (!groupId || epoch <= this.member.epoch(groupId)) return null;
+        const slot = `${channelId}/${epoch}`;
         try {
+            if (unlocked && this.lockedCatchUp) {
+                const key = await this.lockedCatchUp(channelId, epoch);
+                // Caught up by the copy holding the lock (maybe another one): this copy only reads with it.
+                if (key && !this.historyKeys.has(slot)) this.historyKeys.set(slot, key);
+                return this.historyKeys.get(slot) ?? null;
+            }
             await this.pull(channelId);
         } catch (caught) {
             console.warn("polaris: the conversation's log could not be read for a history key:", caught);
             return null;
         }
-        return this.historyKeys.get(`${channelId}/${epoch}`) ?? null;
+        return this.historyKeys.get(slot) ?? null;
+    }
+
+    /** The epoch's exporter-derived history key, while this device's copy of the group is at that epoch; null otherwise. */
+    private exportedKey(channelId: string, epoch: bigint): Uint8Array | null {
+        const groupId = this.groupOf(channelId);
+        if (!groupId || !this.member.exportSecret) return null;
+        try {
+            if (this.member.epoch(groupId) !== epoch) return null;
+            return this.member.exportSecret(groupId, HISTORY_KEY_EXPORT_LABEL, encoder.encode(channelId), content.HISTORY_KEY_BYTES);
+        } catch {
+            return null;
+        }
+    }
+
+    /** Whether `key` is the epoch's exporter-derived key, as this device's copy of the group derives it now. */
+    private exportedKeyMatches(channelId: string, epoch: bigint, key: Uint8Array): boolean {
+        const exported = this.exportedKey(channelId, epoch);
+        return exported !== null && sameBytes(exported, key);
+    }
+
+    /** Whether an envelope's signer holds a leaf in this device's copy of the group, under the key that signed it. */
+    private signerHoldsLeaf(channelId: string, signer: content.HistoryKeySigner | null): boolean {
+        if (!signer) return false;
+        const known = this.memberSignatureKey(channelId, signer.address);
+        return known instanceof Uint8Array && sameBytes(known, signer.signatureKey);
+    }
+
+    /**
+     * Whether `key` may seal something new in this epoch: checked against this
+     * device's own MLS state - verified this run, or the epoch's exporter-derived
+     * key. A member that cannot export (a test double) takes the keys it holds
+     * outside the read-only ones, as before exporting existed.
+     */
+    private writable(channelId: string, epoch: bigint, key: Uint8Array): boolean {
+        const slot = `${channelId}/${epoch}`;
+        const held = this.historyKeys.get(slot);
+        if (!held || !sameBytes(held, key)) return false;
+        if (this.verifiedKeys.has(slot) || this.exportedKeyMatches(channelId, epoch, key)) return true;
+        return !this.member.exportSecret;
+    }
+
+    /** The committer of an epoch, as this device saw it commit; null when it did not see that commit. */
+    private committerOf(channelId: string, epoch: bigint): string | null {
+        const seen = this.committers.get(`${channelId}/${epoch}`);
+        if (seen) return seen;
+        const noted = this.options.notes.getItem(this.note(`committer/${channelId}`));
+        const space = noted?.indexOf(" ") ?? -1;
+        return noted && space > 0 && noted.slice(0, space) === epoch.toString() ? noted.slice(space + 1) : null;
+    }
+
+    /** Remember who moved the group into `epoch` (the latest one is kept across restarts). */
+    private noteCommitter(channelId: string, epoch: bigint, address: string): void {
+        this.committers.set(`${channelId}/${epoch}`, address);
+        try {
+            this.options.notes.setItem(this.note(`committer/${channelId}`), `${epoch} ${address}`);
+        } catch {
+            // A full store only forgets it across a restart; the epoch's exporter still checks its key.
+        }
+    }
+
+    /** This device as the signer of the history-key envelopes it seals. */
+    private envelopeSigner(): content.HistoryKeySigning {
+        return { address: this.address, signatureKey: this.member.signaturePublicKey(), sign: (payload) => this.member.signContent(payload) };
     }
 
     /**
@@ -1562,9 +1785,17 @@ export class MlsDevice {
         });
     }
 
-    /** Hold a history key for this run and keep it for the next. */
-    private async keepHistoryKey(channelId: string, epoch: bigint, key: Uint8Array): Promise<void> {
-        this.historyKeys.set(`${channelId}/${epoch}`, key);
+    /**
+     * Hold a history key for this run and keep it for the next. `verified`:
+     * checked against this device's own MLS state, so it may seal new content.
+     * The first verified key of an epoch stays: a later one is dropped.
+     */
+    private async keepHistoryKey(channelId: string, epoch: bigint, key: Uint8Array, verified = true): Promise<void> {
+        const slot = `${channelId}/${epoch}`;
+        if (this.verifiedKeys.has(slot) && this.historyKeys.has(slot)) return;
+        this.historyKeys.set(slot, key);
+        this.readOnlyKeys.delete(slot);
+        if (verified) this.verifiedKeys.add(slot);
         await this.options.historyKeys?.put(channelId, epoch, key).catch((caught: unknown) => {
             // The account envelopes still hold it for a device whose account key is unlocked.
             console.warn("polaris: a history key could not be kept on this device:", caught);
@@ -1581,7 +1812,9 @@ export class MlsDevice {
         try {
             const groupId = this.requireGroup(channelId);
             const epoch = this.member.epoch(groupId);
-            const key = content.newHistoryKey();
+            // The epoch's exporter-derived key, which every member of the epoch checks it against; a member that
+            // cannot export makes a random one.
+            const key = this.exportedKey(channelId, epoch) ?? content.newHistoryKey();
             // Kept before it is sent: a restart after the send still holds it.
             await this.keepHistoryKey(channelId, epoch, key);
             const payload = this.member.encrypt(groupId, framed(HISTORY_KEY_KIND, key));
@@ -1604,7 +1837,8 @@ export class MlsDevice {
         const seal = async (recipient: string, publicKey: Uint8Array) => {
             if (sealed.has(recipient)) return;
             sealed.add(recipient);
-            envelopes.push({ recipient, envelope: toText(await content.sealHistoryKey(publicKey, key, { recipient, conversationId: channelId, epoch })) });
+            const binding = { recipient, conversationId: channelId, epoch };
+            envelopes.push({ recipient, envelope: toText(await content.sealSignedHistoryKey(publicKey, key, binding, this.envelopeSigner())) });
         };
         const own = this.options.userId;
         if (this.options.account) {
@@ -1681,11 +1915,12 @@ export class MlsDevice {
         const others = gaps.filter((gap) => gap.userId !== this.options.userId);
         if (!others.length) return 0;
         const key = await this.historyKey(channelId, epoch);
-        if (!key) return 0;
+        // Only a key this device trusts is passed on: one it could not check opens for it alone.
+        if (!key || this.historyKeys.get(`${channelId}/${epoch}`) !== key) return 0;
         const envelopes: { recipient: string; envelope: string }[] = [];
         for (const gap of others) {
             const binding = { recipient: gap.userId, conversationId: channelId, epoch };
-            envelopes.push({ recipient: gap.userId, envelope: toText(await content.sealHistoryKey(fromText(gap.hpkePublicKey), key, binding)) });
+            envelopes.push({ recipient: gap.userId, envelope: toText(await content.sealSignedHistoryKey(fromText(gap.hpkePublicKey), key, binding, this.envelopeSigner())) });
         }
         for (let at = 0; at < envelopes.length; at += ENVELOPES_PER_PUT)
             await this.send({ op: "put-history-keys", channelId, epoch: epoch.toString(), envelopes: envelopes.slice(at, at + ENVELOPES_PER_PUT) });
@@ -1802,6 +2037,8 @@ export class MlsDevice {
             }
             await this.options.store.commit(this.member.storeChanges());
             this.setGroup(channelId, groupId);
+            // The device that added this one moved the group into this epoch, and sends its key next.
+            this.noteCommitter(channelId, this.member.epoch(groupId), event.sender);
             return null;
         }
         // Before its Welcome a device cannot read the group; after a commit it already applied (its own) there is nothing to do.
@@ -1836,12 +2073,27 @@ export class MlsDevice {
             this.setGroup(channelId, null);
             return null;
         }
+        if (processed.kind === "commit") {
+            const committer = decoder.decode(processed.senderIdentity);
+            this.noteCommitter(channelId, processed.epoch, DEVICE_ADDRESS.test(committer) ? committer : event.sender);
+            return null;
+        }
         if (processed.kind !== "application") return null;
         const [kind, body] = [processed.plaintext[0], processed.plaintext.subarray(1)];
         if (kind === HISTORY_KEY_KIND) {
             if (body.length !== content.HISTORY_KEY_BYTES) return null;
-            await this.keepHistoryKey(channelId, processed.epoch, new Uint8Array(body));
-            await this.sealHistoryKey(channelId, processed.epoch, body, []).catch((caught: unknown) => {
+            const key = new Uint8Array(body);
+            const sender = decoder.decode(processed.senderIdentity);
+            // An epoch's key is taken from the member that moved the group into it, or when it is the epoch's
+            // exporter-derived key; from any other member it is dropped. The first one taken stays.
+            if (!this.exportedKeyMatches(channelId, processed.epoch, key) && sender !== this.committerOf(channelId, processed.epoch)) {
+                console.warn("polaris: an epoch key from a member that did not move the group into that epoch was dropped");
+                return null;
+            }
+            const slot = `${channelId}/${processed.epoch}`;
+            if (this.verifiedKeys.has(slot) && this.historyKeys.has(slot)) return null;
+            await this.keepHistoryKey(channelId, processed.epoch, key);
+            await this.sealHistoryKey(channelId, processed.epoch, key, []).catch((caught: unknown) => {
                 console.warn("polaris: a history key could not be sealed to this account:", caught);
             });
             return null;
@@ -1957,6 +2209,7 @@ export class MlsDevice {
         }
         this.member.mergePendingCommit(groupId);
         await this.options.store.commit(this.member.storeChanges());
+        this.noteCommitter(body.channelId, this.member.epoch(groupId), this.address);
         return true;
     }
 
@@ -2007,6 +2260,11 @@ export class MlsDevice {
     private send(body: MlsBody): Promise<Record<string, unknown>> {
         return this.options.transport(body);
     }
+}
+
+/** Whether a refusal says the group moved on between sealing and storing: sealed again over the newer group. */
+function movedOn(caught: unknown): boolean {
+    return caught instanceof MlsRequestError && (caught.reason === "olderEpoch" || caught.reason === "staleEpoch");
 }
 
 /** A row's open, kept only while it is still the first row of its message id this device has drawn. */

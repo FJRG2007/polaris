@@ -50,6 +50,7 @@ export const SCOPE_LABELS: Readonly<Record<Permission, string>> = {
     "terminal.control": "Control your terminals",
     "deploy.read": "Read deployments",
     "deploy.manage": "Manage deployments",
+    "analytics.write": "Send analytics events",
     "games.read": "Read game servers",
     "games.moderate": "Moderate players",
     "games.console": "Use the console",
@@ -116,6 +117,7 @@ export const SCOPE_HINTS: Readonly<Record<Permission, string>> = {
     "chat.meetings": "Create meetings anybody holding the link can join, and host them.",
     "deploy.read": "Inspect apps, deployments, and logs.",
     "deploy.manage": "Deploy, restart, and remove apps.",
+    "analytics.write": "Send visitors and events into Analytics from a server.",
     "games.read": "See game servers, their addresses, and who is playing.",
     "games.moderate": "Op, kick, ban, and whitelist players.",
     "games.console": "Send commands to a running server, which is every other verb here and more.",
@@ -200,6 +202,12 @@ export const SCOPE_GROUPS: readonly ScopeGroup[] = [
         title: "Deployments",
         scopes: ["deploy.read", "deploy.manage"],
         levels: { read: ["deploy.read"], write: ["deploy.read", "deploy.manage"] }
+    },
+    {
+        // i18n-ignore said in the reader's words by account/api-keys/scope-picker
+        title: "Analytics",
+        scopes: ["analytics.write"],
+        app: "analytics"
     },
     {
         // i18n-ignore said in the reader's words by account/api-keys/scope-picker

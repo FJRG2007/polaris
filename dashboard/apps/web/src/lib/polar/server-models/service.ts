@@ -389,6 +389,25 @@ async function removeModel(engine: EngineRow, tag: string): Promise<boolean> {
     return removed;
 }
 
+/**
+ * Restart a model server that exists but has stopped answering, the way
+ * Deploy restarts any service: its models and settings are kept. "absent"
+ * when the server has none.
+ */
+export async function restartEngine(serverId: string): Promise<ServerModelsRefusal | null> {
+    const engine = await engineOn(serverId);
+    if (!engine) return "absent";
+    const install = await prisma.installedApp.findUnique({
+        where: { id: engine.id },
+        select: { applicationId: true }
+    });
+    if (!install?.applicationId) return "absent";
+    forgetTags(engine.id);
+    const { restartApplication } = await import("@/lib/deploy-service");
+    await restartApplication(install.applicationId, engine.ownerId);
+    return null;
+}
+
 /** One step on a server's models, for an administrator. The runtime steps
  *  create and remove the model server itself. */
 export async function serverModelAction(

@@ -188,10 +188,11 @@ describe("the targets Watch alarms used", () => {
             }
         });
         expect(result.delivered).toEqual(["messaging"]);
-        expect(channels.sendThroughChannel).toHaveBeenCalledWith(CHANNEL, {
-            peerId: "12345",
-            text: `${BASE.title}\n${BASE.body}`
-        });
+        expect(channels.sendThroughChannel).toHaveBeenCalledWith(
+            CHANNEL,
+            { peerId: "12345", text: `${BASE.title}\n${BASE.body}` },
+            { accountId: "user-1", kind: "notification", ref: "places.automation" }
+        );
     });
 
     it("never sends through a channel somebody else owns", async () => {

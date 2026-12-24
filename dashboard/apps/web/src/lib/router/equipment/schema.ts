@@ -7,6 +7,7 @@
 
 import { z } from "zod";
 import { isPrivateIp } from "@polaris/core";
+import { providerOf } from "./providers";
 
 export const EQUIPMENT_KINDS = ["routeros", "unifi"] as const;
 export type EquipmentKind = (typeof EQUIPMENT_KINDS)[number];
@@ -14,8 +15,8 @@ export type EquipmentKind = (typeof EQUIPMENT_KINDS)[number];
 export const SCHEMES = ["https", "http"] as const;
 export type Scheme = (typeof SCHEMES)[number];
 
-/** The most pieces of equipment kept: a home or an office, not a fleet. */
-export const MAX_EQUIPMENT = 16;
+/** Bound on one stored list, sized for a campus of routers, switches and controllers; memory is the real limit. */
+export const MAX_EQUIPMENT = 4096;
 
 /** A DNS name or an IP literal, nothing that could carry a path or a port. */
 const HOSTNAME =
@@ -64,10 +65,9 @@ export function plainAllowed(host: string): boolean {
     return ipVersion(host) !== 0 && isPrivateIp(host);
 }
 
-/** The port each kind answers on when none is given. */
+/** The port each kind answers on when none is given (its row in `providers.ts`). */
 export function defaultPort(kind: EquipmentKind, scheme: Scheme): number {
-    if (kind === "unifi") return scheme === "https" ? 8443 : 8080;
-    return scheme === "https" ? 443 : 80;
+    return providerOf(kind).ports[scheme];
 }
 
 const host = z
@@ -75,7 +75,7 @@ const host = z
     .transform(normalizeHost)
     .refine((value) => value !== "", "required")
     .refine(isHost, "badHost");
-const secretText = z.string().min(1, "required").max(256, "tooLong").regex(NO_CONTROL, "badText");
+const secretText = z.string().max(256, "tooLong").regex(NO_CONTROL, "badText");
 
 export const equipmentInputSchema = z
     .object({
@@ -106,6 +106,11 @@ export const equipmentInputSchema = z
     .refine((value) => value.scheme === "https" || plainAllowed(value.host), {
         message: "plainPublic",
         path: ["scheme"]
+    })
+    // RouterOS ships its admin account with no password; a controller always has one.
+    .refine((value) => value.kind === "routeros" || value.password !== "", {
+        message: "required",
+        path: ["password"]
     });
 export type EquipmentInput = z.input<typeof equipmentInputSchema>;
 

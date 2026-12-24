@@ -13,6 +13,7 @@
  * one by one when the turn ends - stopping a turn keeps them.
  */
 
+import { readProblems, type SourceProblem } from "@/lib/polar/source-problems";
 import { CHAT_MODEL_PARAM, modelFromAddress } from "@/lib/polar/chat-link";
 import * as serverCommand from "@/lib/polar/server-command";
 import * as codeSteps from "@/lib/polar/code-steps";
@@ -145,7 +146,12 @@ import { Reasoning } from "@/components/polar/elements/reasoning";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { UsageDialog } from "@/components/polar/polar-usage";
 import { useConfirm } from "@/components/confirm-dialog";
-import { ContextBar, ContextDialog, CompactionDivider } from "@/components/polar/polar-context";
+import {
+    ContextBar,
+    ContextRing,
+    ContextDialog,
+    CompactionDivider
+} from "@/components/polar/polar-context";
 import {
     AnswerSpendLine,
     answerSpendOf,
@@ -193,9 +199,15 @@ import {
     noBrowserIn,
     browserStepOf,
     isBrowserTool,
-    ALWAYS_SITE_REASON
+    ALWAYS_SITE_REASON,
+    ALWAYS_SUBDOMAINS_REASON
 } from "@/lib/polar/browser-steps";
 import { GithubAppGapNotice, gapIdentity, gapsOf } from "@/components/github-app-gap";
+import { READ_TOOL } from "@/lib/polar/web-sources";
+import { SiteBatchConfirmation } from "@/components/polar/elements/site-batch-confirmation";
+import { useTrustAllowed } from "@/components/polar/permission-mode-switch";
+import { approvalSiteOf, failureOf, siteBatchOf } from "@/lib/polar/approval-site";
+import { normalizeDomainPattern } from "@/lib/polar/permission-mode";
 import { Queue, QueueItem, QueueSection } from "@/components/polar/elements/queue";
 import { learnPath, pathThrough, versionsOf, type VersionTree } from "@/lib/polar/versions";
 import { AttachmentList, type AttachmentData } from "@/components/polar/elements/attachments";
@@ -247,7 +259,12 @@ import { choiceAfterAnswer } from "@/lib/polar/turn-fallback";
 import { titleWithBadge } from "@/lib/favicon-style";
 import { isUiPart, isVisualPart, visualOf, visualPartMarkdown } from "@/lib/polar/visuals";
 import { UiTreeView } from "@/components/polar/visuals/ui-tree-view";
-import { drewWeather, isWeatherResult, listTreeOf, weatherVisualOf } from "@/lib/polar/tool-results";
+import {
+    drewWeather,
+    isWeatherResult,
+    listTreeOf,
+    weatherVisualOf
+} from "@/lib/polar/tool-results";
 import { PolarVisualView, VisualDrawing } from "@/components/polar/visuals/visual-view";
 import { NO_VOICE, type VoiceAvailability } from "@/lib/polar/voice-call";
 import { PolarShareDialog } from "@/components/polar/polar-sharing";
@@ -269,10 +286,17 @@ import { useViewSubject } from "@/components/notifications/presence-reporter";
 import { sessionViewSubject } from "@/lib/notifications/view-subject";
 import { PickedChips } from "@/components/preview/picked-chips";
 import { PreviewPickContext } from "@/components/preview/use-preview-picker";
+import {
+    tryChoice,
+    tryKeyOwnerOf,
+    tryPayerOf,
+    tryProviderOf,
+    withoutTry
+} from "@/lib/polar/try-provider";
 import { pickedContext, PICKS_MAX, type PickedElement } from "@/lib/agents/preview-picker";
 import {
     PolarContext,
-    onPolarPage,
+    onPolarChat,
     reloaded,
     takePanelCameBack,
     type ExtraContext,
@@ -282,7 +306,7 @@ import {
 // The shell's side of Polar lives in `./polar-state`, so a page never loads the
 // chat to draw a closed panel. Re-exported for the callers that import it here.
 export {
-    onPolarPage,
+    onPolarChat,
     PolarAside,
     PolarProvider,
     PolarRecord,
@@ -444,6 +468,8 @@ type ToolDescription = {
     title: string;
     writes: boolean;
     destructive: boolean;
+    /** False for a tool asked on every call: no "Always allow" on its card. */
+    grantable?: boolean;
     connector?: string;
     /** The app it belongs to (`lib/mcp/scope-table.ts`). */
     category?: string;
@@ -613,6 +639,7 @@ export function PolarChat({
     // opened empty until a second click found its id already in place.
     const [opening, setOpening] = useState<UIMessage[]>([]);
     const [providers, setProviders] = useState<ModelSelectorProvider[] | null>(null);
+    const [problems, setProblems] = useState<SourceProblem[]>([]);
     // The routing aliases offered under Automatic (`auto:fast`, a profile's own).
     const [routes, setRoutes] = useState<RouteAliasEntry[]>([]);
     const [tools, setTools] = useState<Record<string, ToolDescription>>({});
@@ -697,6 +724,19 @@ export function PolarChat({
     const [collapsed, setCollapsed] = useState(false);
     const [drawer, setDrawer] = useState(false);
     const [modelOpen, setModelOpen] = useState(false);
+    // A providers table's Test (`try-provider.ts`): the provider the address
+    // asked for, read once, and the provider the picker is narrowed to.
+    const [tryAsked] = useState(() =>
+        fullPage && typeof window !== "undefined" ? tryProviderOf(window.location.search) : null
+    );
+    const [tryPayer] = useState(() =>
+        fullPage && typeof window !== "undefined" ? tryPayerOf(window.location.search) : null
+    );
+    const [tryKeyOwner] = useState(() =>
+        fullPage && typeof window !== "undefined" ? tryKeyOwnerOf(window.location.search) : null
+    );
+    const tryDone = useRef(false);
+    const [tryFocus, setTryFocus] = useState<string | null>(null);
     /** The microphone's needs, shared by Chat's composer and Code's. */
     const voiceKit = useMemo<PolarVoiceKit>(
         () => ({
@@ -800,13 +840,13 @@ export function PolarChat({
 
     // The page this person is on, sent as background context and never shown
     // in the composer: whether it goes is the "Share the page you're on"
-    // switch in Polar's settings. Polar's own screens are not a page to ask
+    // switch in Polar's settings. Polar's own chat is not a page to ask
     // about - "/polar" under Polar is the chat quoting itself.
     const context = useMemo(
         () =>
             site !== undefined
                 ? site && { route: pathname, title: site.title, site }
-                : onPolarPage(pathname)
+                : onPolarChat(pathname)
                   ? null
                   : pageContextFrom(
                         pathname,
@@ -1040,6 +1080,7 @@ export function PolarChat({
                 (
                     data: {
                         providers: ModelSelectorProvider[];
+                        problems?: unknown;
                         routes?: RouteAliasEntry[];
                         tools?: Record<string, ToolDescription>;
                         isAdmin: boolean;
@@ -1051,6 +1092,7 @@ export function PolarChat({
                 ) => {
                     if (!data) return setProviders([]);
                     setProviders(data.providers);
+                    setProblems(readProblems(data.problems));
                     setRoutes(Array.isArray(data.routes) ? data.routes : []);
                     setTools(data.tools ?? {});
                     setIsAdmin(data.isAdmin);
@@ -1089,6 +1131,21 @@ export function PolarChat({
         const remembered = recallEffort(readEffortMemory(readStored(EFFORT_KEY)), next);
         setChoice(remembered ? { ...next, intelligence: remembered } : next);
     }, []);
+    // Test from a providers table: once the models are in, its first model is
+    // picked and the picker opens on that provider alone. The request leaves
+    // the address so a reload does not open the picker again.
+    useEffect(() => {
+        if (!providers || !tryAsked || tryDone.current) return;
+        tryDone.current = true;
+        const { pathname, search, hash } = window.location;
+        window.history.replaceState(window.history.state, "", withoutTry(pathname, search, hash));
+        const picked = tryChoice(providers, tryAsked, "balanced", tryPayer, tryKeyOwner);
+        if (picked) {
+            pickModel(picked);
+            setTryFocus(tryAsked);
+        } else toast.show({ title: t("picker.tryUnavailable") });
+        setModelOpen(true);
+    }, [providers, tryAsked, tryPayer, tryKeyOwner, pickModel, toast, t]);
     const pickEffort = useCallback(
         (level: Intelligence) => {
             if (!choice) return;
@@ -1106,7 +1163,7 @@ export function PolarChat({
         [choice]
     );
     useEffect(() => {
-        if (choice) writeStored(CHOICE_KEY, JSON.stringify(choice));
+        if (choice) writeStored(CHOICE_KEY, JSON.stringify(polarShared.withoutKeyOwner(choice)));
     }, [choice]);
 
     // A finished turn moves its conversation to the top of the list, or puts a
@@ -1227,7 +1284,7 @@ export function PolarChat({
         refine.current = options.refine ?? null;
         turnChoice.current = options.model
             ? {
-                  ...live.current.choice,
+                  ...polarShared.withoutKeyOwner(live.current.choice),
                   provider: options.model.provider,
                   model: options.model.model,
                   payer: null
@@ -1703,7 +1760,7 @@ export function PolarChat({
     const tryWith = (model: { provider: string; model: string }) => {
         if (!choice) return;
         const next: ModelChoice = {
-            ...choice,
+            ...polarShared.withoutKeyOwner(choice),
             provider: model.provider,
             model: model.model,
             payer: null
@@ -2176,6 +2233,9 @@ export function PolarChat({
     }, [threadId, composerLayout, noKeys]);
     const lastMessage = chat.messages.at(-1);
     const canCompact = !busy && !compacting && !!lastMessage && !compactionOf(lastMessage);
+    // Counted once a render, for the ring, the bar and the dialog.
+    const contextNow = contextUsed(chat.messages);
+    const draftTokens = estimateTokens(input);
     const commandsFull = commands.commands.length >= polarShared.POLAR_COMMAND_MOST;
     const slashFound = slashMatches(input, commands.commands, commands.enigma.chat);
     const slashItems: SuggestionListItem[] = [
@@ -2405,6 +2465,7 @@ export function PolarChat({
             }}
             hide={hide}
             newLabel={chatMode ? undefined : t("code.newTask")}
+            codeReview={code.access !== null && code.access !== "none"}
             code={
                 !listsCodeSessions(code.mode, code.access)
                     ? null
@@ -2609,6 +2670,7 @@ export function PolarChat({
                 onRemove={(index) => setPicks((list) => list.filter((_, at) => at !== index))}
             />
             <PolarComposer
+                permissionMode
                 kit={voiceKit}
                 notice={voiceNotice}
                 onNotice={setVoiceNotice}
@@ -2707,15 +2769,32 @@ export function PolarChat({
                         </>
                     ) : null
                 }
+                meter={
+                    <ContextRing
+                        used={contextNow}
+                        draft={draftTokens}
+                        window={windowOf(providers, choice)}
+                        threadId={temporary ? null : threadId}
+                        canCompact={canCompact}
+                        onCompact={() => void compact(null, false)}
+                        onMonth={() => setShowUsage(true)}
+                    />
+                }
                 picker={
                     <>
                         <ModelSelector
                             providers={providers ?? []}
+                            problems={problems}
                             routes={routes}
                             choice={choice}
                             onChoice={pickModel}
                             open={modelOpen}
-                            onOpenChange={setModelOpen}
+                            onOpenChange={(open) => {
+                                setModelOpen(open);
+                                if (!open) setTryFocus(null);
+                            }}
+                            focus={tryFocus}
+                            onFocusClear={() => setTryFocus(null)}
                             effort={
                                 choice && effort.kind !== "none"
                                     ? {
@@ -3034,8 +3113,8 @@ export function PolarChat({
                                 <>
                                     {queueView}
                                     <ContextBar
-                                        used={contextUsed(chat.messages)}
-                                        draft={estimateTokens(input)}
+                                        used={contextNow}
+                                        draft={draftTokens}
                                         window={windowOf(providers, choice)}
                                         canCompact={canCompact}
                                         onCompact={() => void compact(null, false)}
@@ -3244,7 +3323,7 @@ export function PolarChat({
             {showUsage ? <UsageDialog onClose={() => setShowUsage(false)} /> : null}
             {showContext ? (
                 <ContextDialog
-                    used={contextUsed(chat.messages)}
+                    used={contextNow}
                     window={windowOf(providers, choice)}
                     threadId={temporary ? null : threadId}
                     canCompact={canCompact}
@@ -3433,6 +3512,7 @@ function MessageView({
     const t = useTranslations("polar");
     // The server the chat is bound to, for a command card to name it.
     const polarState = useContext(PolarContext);
+    const trustAllowed = useTrustAllowed();
     const mine = message.role === "user";
     const from = mine ? "user" : "assistant";
     const meta = (message.metadata ?? {}) as {
@@ -3539,7 +3619,8 @@ function MessageView({
     // A view Polar drew is part of the answer, not of the work; one the model
     // got wrong is a failed step like any other and folds with them.
     const drawn = (part: UIMessage["parts"][number]) =>
-        (isVisualPart(part) || isUiPart(part)) && (part as unknown as ToolPart).state !== "output-error";
+        (isVisualPart(part) || isUiPart(part)) &&
+        (part as unknown as ToolPart).state !== "output-error";
     // A result the chat draws as it is (`tool-results.ts`): the forecast, or a
     // list of records. Drawn under its folded step; the model only adds a line.
     const weatherDrawn = drewWeather(message.parts as never);
@@ -3585,6 +3666,8 @@ function MessageView({
             ? stepTitle(lastTool.name, lastTool.tool.input, lastTool.tool.state)
             : null;
     const workIndex = message.parts.findIndex(folded);
+    // Two or more page reads waiting at once: one question for all of them.
+    const siteBatch = mine ? null : siteBatchOf(message.parts as never);
     // A call as one step of the shared action display, in the chat's own
     // words for it, timed from when this tab first saw it run.
     const actionOfPart = (
@@ -3605,7 +3688,10 @@ function MessageView({
             output: tool.output,
             error: tool.errorText ?? null,
             state,
-            title: stepTitle(name, tool.input, tool.state),
+            // A described command is said by its description, beside the command.
+            title: serverCommand.serverCommandOf(name, tool.input)?.description
+                ? null
+                : stepTitle(name, tool.input, tool.state),
             verb: kind.verb,
             fields: kind.fields,
             startedAt: times.startedAt,
@@ -3713,6 +3799,23 @@ function MessageView({
                 }))}
             />
             {message.parts.map((part, index) => {
+                if (siteBatch?.indexes.includes(index)) {
+                    if (index !== siteBatch.first) return null;
+                    const answerAll = (approved: boolean, reason?: string) => {
+                        for (const id of siteBatch.approvals) onApprove(id, approved, reason);
+                    };
+                    return (
+                        <SiteBatchConfirmation
+                            key={`batch-${index}`}
+                            sites={siteBatch.sites}
+                            onAll={() => answerAll(true)}
+                            onAlways={
+                                trustAllowed ? () => answerAll(true, ALWAYS_SITE_REASON) : undefined
+                            }
+                            onDeny={() => answerAll(false)}
+                        />
+                    );
+                }
                 if (index === workIndex) {
                     return (
                         <Work
@@ -3741,7 +3844,11 @@ function MessageView({
                                 .groupRuns(work, (entry) => {
                                     const found = toolOf(entry);
                                     return found && found.tool.state === "output-available"
-                                        ? chatStepGroup(found.name, found.tool.input)
+                                        ? chatStepGroup(
+                                              found.name,
+                                              found.tool.input,
+                                              found.tool.output
+                                          )
                                         : null;
                                 })
                                 .map((run) => {
@@ -3861,20 +3968,36 @@ function MessageView({
                     const tool = part as unknown as ToolPart;
                     if (isUiPart(part)) {
                         // Drawn as it streams: whatever of the tree is complete so far.
-                        const tree = <UiTreeView key={index} input={tool.input} onAction={busy ? undefined : onAsk} />;
-                        return tool.state === "input-streaming" && !tool.input ? <VisualDrawing key={index} /> : tree;
+                        const tree = (
+                            <UiTreeView
+                                key={index}
+                                input={tool.input}
+                                onAction={busy ? undefined : onAsk}
+                            />
+                        );
+                        return tool.state === "input-streaming" && !tool.input ? (
+                            <VisualDrawing key={index} />
+                        ) : (
+                            tree
+                        );
                     }
                     if (tool.state === "input-streaming") return <VisualDrawing key={index} />;
                     const visual = visualOf(tool.input);
                     return visual ? (
-                        <PolarVisualView key={index} visual={visual} onAsk={busy ? undefined : onAsk} />
+                        <PolarVisualView
+                            key={index}
+                            visual={visual}
+                            onAsk={busy ? undefined : onAsk}
+                        />
                     ) : null;
                 }
                 const found = toolOf(part);
                 if (found) {
                     const { tool, name } = found;
                     const described = tools[name];
-                    if (tool.approval) {
+                    // An approval the gate gave by itself (a grant, the mode, a trusted
+                    // site) is no question: the step reads as any other.
+                    if (tool.approval && !tool.approval.isAutomatic) {
                         return (
                             <Confirmation
                                 key={index}
@@ -3898,10 +4021,16 @@ function MessageView({
                                         !isBrowserTool(name))
                                 }
                                 input={tool.input}
-                                tool={described?.writes ? name : undefined}
+                                tool={
+                                    described?.writes && described.grantable !== false
+                                        ? name
+                                        : undefined
+                                }
                                 onApprove={() => tool.approval && onApprove(tool.approval.id, true)}
                                 onReject={() => tool.approval && onApprove(tool.approval.id, false)}
-                                site={browserStepOf(name, tool.input)?.site || undefined}
+                                site={approvalSiteOf(name, tool.input) || undefined}
+                                siteRead={name === READ_TOOL}
+                                failure={failureOf(tool)}
                                 command={commandCardOf(
                                     name,
                                     tool.input,
@@ -3915,9 +4044,26 @@ function MessageView({
                                         serverCommand.ALWAYS_SERVER_REASON
                                     )
                                 }
-                                onAlwaysSite={() =>
-                                    tool.approval &&
-                                    onApprove(tool.approval.id, true, ALWAYS_SITE_REASON)
+                                onAlwaysSite={
+                                    trustAllowed
+                                        ? () =>
+                                              tool.approval &&
+                                              onApprove(tool.approval.id, true, ALWAYS_SITE_REASON)
+                                        : undefined
+                                }
+                                onAlwaysSubdomains={
+                                    // Only where "*.site" is a pattern Polar can store
+                                    // (not an address, not a single label).
+                                    trustAllowed &&
+                                    normalizeDomainPattern(`*.${approvalSiteOf(name, tool.input)}`)
+                                        ? () =>
+                                              tool.approval &&
+                                              onApprove(
+                                                  tool.approval.id,
+                                                  true,
+                                                  ALWAYS_SUBDOMAINS_REASON
+                                              )
+                                        : undefined
                                 }
                             />
                         );

@@ -59,6 +59,12 @@ vi.mock("@xterm/xterm", () => ({ Terminal: FakeTerminal }));
 vi.mock("@xterm/xterm/css/xterm.css", () => ({}));
 vi.mock("@xterm/addon-fit", () => ({ FitAddon: class { fit() {} } }));
 vi.mock("@xterm/addon-search", () => ({ SearchAddon: class {} }));
+vi.mock("@xterm/addon-webgl", () => ({
+    WebglAddon: class {
+        onContextLoss() {}
+        dispose() {}
+    }
+}));
 vi.mock("@/components/polar/polar-state", () => ({ usePolarOptional: () => null }));
 vi.mock("@/lib/use-terminal-layout", () => ({ useTerminalLayout: () => ({ layout: {}, change: vi.fn() }) }));
 vi.mock("@/components/i18n/i18n-provider", () => ({

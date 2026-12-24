@@ -48,6 +48,23 @@ beforeEach(() => {
     state.held.clear();
 });
 
+describe("a turn of one Claude account", () => {
+    it("runs on the server and spends that account", async () => {
+        state.events = [{ kind: "finish", reason: "stop" }];
+        const { stream } = await model.subscriptionLanguageModel("u1", "sonnet", undefined, "home-row").doStream({ prompt: PROMPT } as never);
+        await parts(stream as never);
+        expect(state.runnerInputs).toHaveLength(0);
+        expect(state.serverInputs[0]).toMatchObject({ account: "home-row" });
+    });
+
+    it("sends no account for a turn that names none", async () => {
+        state.events = [{ kind: "finish", reason: "stop" }];
+        const { stream } = await model.subscriptionLanguageModel("u1", "sonnet").doStream({ prompt: PROMPT } as never);
+        await parts(stream as never);
+        expect(state.serverInputs[0]).not.toHaveProperty("account");
+    });
+});
+
 describe("a subscription turn with no computer online", () => {
     it("runs on the server through the same stream, with this turn's MCP token", async () => {
         state.events = [

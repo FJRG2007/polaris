@@ -218,6 +218,33 @@ describe("fetching one sound", () => {
         expect(calls.at(-1)!.url).toBe("https://www.myinstants.com/media/sounds/faaah.mp3");
     });
 
+    it("stops asking the API once it refuses keyless requests, and reads the pages instead", async () => {
+        handler = (url) => {
+            if (url.pathname.startsWith("/api/")) return json({ detail: "Authentication credentials were not provided." }, 401);
+            if (url.pathname.startsWith("/en/instant/")) return html(INSTANT_HTML);
+            return mp3();
+        };
+        const keyless = client();
+        expect(await keyless.sound({ slug: "faaah-63455" })).toMatchObject({ title: "FAAAH" });
+        calls = [];
+        await keyless.sound({ slug: "other-1" });
+        expect(calls.some((call) => call.url.includes("/api/"))).toBe(false);
+        expect(calls.map((call) => new URL(call.url).pathname)).toEqual(["/en/instant/other-1/", "/media/sounds/faaah.mp3"]);
+    });
+
+    it("keeps asking the API with a key even after a keyless refusal", async () => {
+        handler = (url) => {
+            if (url.pathname.startsWith("/api/")) return json({}, 401);
+            if (url.pathname.startsWith("/en/instant/")) return html(INSTANT_HTML);
+            return mp3();
+        };
+        const keyed = client({ key: "k" });
+        await keyed.sound({ slug: "faaah-63455" });
+        calls = [];
+        await keyed.sound({ slug: "other-1" });
+        expect(calls[0]!.url).toContain("/api/v1/instants/other-1/");
+    });
+
     it("fetches a pasted sound file directly, credited to that file", async () => {
         handler = () => mp3();
         const sound = await client().sound({ link: "https://myinstants.com/media/sounds/vine_boom.mp3" });

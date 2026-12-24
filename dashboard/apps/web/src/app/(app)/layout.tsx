@@ -8,17 +8,20 @@
  * session, or with one that has not cleared its gate, is a redirect.
  */
 
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
 import { requireUser } from "@/lib/session";
 import { AppChrome } from "@/components/app-chrome";
 import { ProvideAppHostUi } from "@/components/app-host/client";
 import { SessionKeeper } from "@/components/session-keeper";
+import { SessionRiskKeeper } from "@/components/session-risk/session-risk-keeper";
 import { AccountWatcher } from "@/components/account-watcher";
 import { OfflineWrites } from "@/components/offline-writes";
+import { DesktopStaleBanner } from "@/components/desktop-stale-banner";
 import { DeviceKeyHandover } from "@/components/device-key-handover";
 import { ComputerAutoPair } from "@/components/polar/computers/computer-auto-pair";
 import { ComputersDialogHost } from "@/components/polar/computers/computers-dialog";
 import { Messages } from "@/components/i18n/messages";
+import { OwnTracker } from "@/components/analytics/own-tracker";
 import { PageTiming } from "@/components/telemetry/page-timing";
 import { PhonePerf } from "@/components/telemetry/phone-perf";
 import { getLocale } from "@/lib/i18n/request";
@@ -36,15 +39,30 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
             <ProvideAppHostUi />
             {/* Apps published after this image: what the held catalog lists, never waiting on it. */}
             {/* And how each installed app plugs into the shared surfaces (`polaris.integrations`). */}
-            <RuntimeAppsRegistrar apps={heldRuntimeAppViews(locale)} integrations={integrationViewsOf(loadedBundles(), locale)} />
+            <RuntimeAppsRegistrar
+                apps={heldRuntimeAppViews(locale)}
+                integrations={integrationViewsOf(loadedBundles(), locale)}
+            />
             <SessionKeeper />
+            {/* The session's device proof and rotating token (lib/session-risk). */}
+            {user.viewingAs ? null : <SessionRiskKeeper />}
             {/* How long this screen took to load, into Polaris' own Telemetry. */}
             <PageTiming />
             {/* Inside the phone apps only: what makes a screen lag, kept until sent from This app. */}
             <PhonePerf />
+            {/* Polaris' own visits, as the Analytics project named Polaris (first-party, stays here). */}
+            {user.viewingAs ? null : (
+                <Suspense fallback={null}>
+                    <OwnTracker />
+                </Suspense>
+            )}
             {/* The real account behind the session: an administrator looking at
                 Polaris as somebody else is still signed in as themselves. */}
             <AccountWatcher userId={user.viewingAs?.actorId ?? user.id} />
+            {/* A Windows desktop app several releases behind, which could not update itself. */}
+            <Messages namespaces={["appSettings"]}>
+                <DesktopStaleBanner />
+            </Messages>
             {/* What this device wrote while Polaris could not be reached. */}
             <OfflineWrites userId={user.id} />
             {/* A new device of this account gets its end-to-end keys from the others, and they hand them over.

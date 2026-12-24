@@ -1,8 +1,11 @@
 "use client";
 
 /**
- * "Build with Polar" where an automation or a node is added: the person says
- * what they want in words, and Polar builds it with the automations tools.
+ * "Build with Polar" where an automation or a node is added (`PolarAssist`):
+ * the person says what they want in words, and Polar builds it with the
+ * automations tools. "Ask Polar about this automation" on an existing one's
+ * editor (`PolarAutomationMenu`) sends a ready-made improve-or-fix request
+ * instead of free text.
  *
  * Nothing is built here. The words go to Polar's side panel with what it needs
  * to know - the automation, the connection a step goes on, the shelf - and are
@@ -14,7 +17,15 @@
  */
 
 import { useRouter } from "next/navigation";
-import { AppLogo, Button, Textarea } from "@polaris/ui";
+import {
+    AppLogo,
+    Button,
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuTrigger,
+    Textarea
+} from "@polaris/ui";
 import { usePolarReach } from "@/components/polar/polar-reach";
 import { openNextCreated } from "@/lib/polar/tool-changes";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -167,5 +178,66 @@ export function PolarAssist({
                 </Button>
             </div>
         </form>
+    );
+}
+
+/**
+ * Polar on an automation that already exists: improve it, or find and fix what
+ * went wrong with it. The editor's pending changes are saved first
+ * (`AssistPrepare`), so Polar reads what is on screen. Nothing shows where the
+ * person cannot use Polar.
+ */
+export function PolarAutomationMenu({
+    automationId,
+    disabled = false
+}: {
+    automationId: string;
+    disabled?: boolean;
+}) {
+    const t = useTranslations("automations");
+    const polar = usePolarReach();
+    const prepare = useContext(PrepareContext);
+    const [sending, setSending] = useState(false);
+    if (!polar?.allowed) return null;
+
+    const ask = async (draft: string) => {
+        if (sending) return;
+        setSending(true);
+        try {
+            if (!(await prepare())) return;
+            polar.ask("", draft, true);
+        } finally {
+            setSending(false);
+        }
+    };
+
+    return (
+        <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+                <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    aria-label={t("polarAssist.menu")}
+                    title={t("polarAssist.menu")}
+                    disabled={disabled || sending}
+                    data-polar-assist
+                >
+                    <AppLogo appId="polar" size={18} />
+                </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+                <DropdownMenuItem
+                    onSelect={() => void ask(t("polarAssist.draftImprove", { id: automationId }))}
+                >
+                    {t("polarAssist.improve")}
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                    onSelect={() => void ask(t("polarAssist.draftFix", { id: automationId }))}
+                >
+                    {t("polarAssist.fix")}
+                </DropdownMenuItem>
+            </DropdownMenuContent>
+        </DropdownMenu>
     );
 }

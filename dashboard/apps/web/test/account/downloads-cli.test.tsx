@@ -67,7 +67,9 @@ describe("the CLI card", () => {
         expect(lines[0]).toBe(own.command);
         expect(screen.getByText(new RegExp(`Paste it into ${own.shell}`))).toBeTruthy();
         // The picker that reaches the other systems' line.
-        expect(screen.getByRole("combobox", { name: "Which system you are installing on" })).toBeTruthy();
+        expect(
+            screen.getByRole("combobox", { name: "Which system you are installing on" })
+        ).toBeTruthy();
         expect(screen.getByText("Install")).toBeTruthy();
         expect(screen.getByText("Sign in")).toBeTruthy();
         expect(screen.getByText("Try")).toBeTruthy();
@@ -113,7 +115,7 @@ describe("the CLI card", () => {
                     "utf8"
                 )
             ]).then((parts) => parts.join(" "));
-        expect(page).toContain("<CliSection repo={repo} serverUrl={serverUrl} />");
+        expect(page).toContain("<CliSection repo={repo} serverUrl={url} />");
         expect(page).not.toContain("downloads.later.cli");
     });
 });

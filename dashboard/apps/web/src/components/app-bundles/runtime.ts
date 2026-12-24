@@ -19,6 +19,7 @@ import * as nextLink from "next/link";
 import * as nextImage from "next/image";
 import * as zoom from "@polaris/ui/zoom";
 import * as useZoomPan from "@polaris/ui/use-zoom-pan";
+import * as imageViewer from "@polaris/ui/image-viewer";
 import * as automation from "@polaris/ui/automation";
 import * as automationRules from "@polaris/ui/automation-rules";
 import * as automationAdd from "@polaris/ui/automation-add";
@@ -28,11 +29,19 @@ import * as automationHistory from "@polaris/ui/automation-history";
 import * as automationCanvas from "@polaris/ui/automation-canvas";
 import * as automationClipboard from "@polaris/ui/automation-clipboard";
 import * as clipboard from "@polaris/ui/clipboard";
+import * as modelMarks from "@polaris/ui/account-downloads/model-marks";
+import * as brandIcons from "@polaris/ui/account-downloads/brand-icons";
+import * as serviceMarks from "@polaris/ui/account-downloads/service-marks";
 import * as jsxRuntime from "react/jsx-runtime";
 import * as nextNavigation from "next/navigation";
 import * as hostClient from "@polaris/app-host/client";
 import { fromWire, toWire } from "@/lib/app-bundles/wire";
-import { probe, retryAddress, withRetry, reportPartFailure } from "@/components/app-bundles/part-retry";
+import {
+    probe,
+    retryAddress,
+    withRetry,
+    reportPartFailure
+} from "@/components/app-bundles/part-retry";
 import * as receiptPrint from "@polaris/core/receipt-print";
 import * as documentReader from "@polaris/core/document-reader";
 import * as catalogSearch from "@polaris/core/catalog-search";
@@ -52,6 +61,9 @@ const MODULES: Record<string, object> = {
     "@polaris/ui": ui,
     "@polaris/ui/zoom": zoom,
     "@polaris/ui/use-zoom-pan": useZoomPan,
+    // The picture viewer Chat and Drive open pictures in; Places opens an
+    // event's picture in the same one.
+    "@polaris/ui/image-viewer": imageViewer,
     // The automation editor Places draws its automations with, and the
     // dashboard draws Mail's filters with: one copy, the page's.
     "@polaris/ui/automation": automation,
@@ -64,6 +76,9 @@ const MODULES: Record<string, object> = {
     "@polaris/ui/automation-canvas": automationCanvas,
     // The page's own copy, so an app's refused copy opens the page's by-hand dialog.
     "@polaris/ui/clipboard": clipboard,
+    "@polaris/ui/account-downloads/brand-icons": brandIcons,
+    "@polaris/ui/account-downloads/model-marks": modelMarks,
+    "@polaris/ui/account-downloads/service-marks": serviceMarks,
     "next/image": nextImage,
     "next/link": nextLink,
     "next/navigation": nextNavigation,

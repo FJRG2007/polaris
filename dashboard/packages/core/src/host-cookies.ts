@@ -39,6 +39,26 @@ export const SECURE_PREFIX = "__Secure-";
  *  @polaris/auth and better-auth's own `trustDeviceMaxAge`, both thirty days. */
 const REMEMBERED_SECONDS = 60 * 60 * 24 * 30;
 
+/** The browser's mark (apps/web `lib/device-sessions/browser-mark`). */
+export const BROWSER_MARK_COOKIE = "polaris.browser_mark";
+/** The session token's rotating half (apps/web `lib/session-risk/cookies`). */
+export const ROTOR_COOKIE = "polaris.session_rotor";
+/** The Device Bound Session Credentials cookie (apps/web `lib/session-risk/cookies`). */
+export const DBSC_COOKIE = "polaris.dbsc";
+
+/**
+ * Stems the server believes only under a name this host alone can have set on
+ * the transport (`heldOwnCookie` in the web app): over HTTPS, `__Host-` and
+ * nothing else. The middleware hands these on exactly as the browser sent them,
+ * never under the stem: a stemmed copy has lost its prefix, so it reads as a
+ * cookie anybody could have planted, and the cookie as missing.
+ */
+export const HELD_AS_SENT: ReadonlySet<string> = new Set([
+    BROWSER_MARK_COOKIE,
+    ROTOR_COOKIE,
+    DBSC_COOKIE
+]);
+
 /** The cookies Polaris writes that are not under its prefix. */
 const UNPREFIXED_OWNED: ReadonlySet<string> = new Set(["gh_manifest_state"]);
 

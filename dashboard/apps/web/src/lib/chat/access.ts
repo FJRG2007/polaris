@@ -198,7 +198,7 @@ export async function spaceStandings(
     const memberships = () =>
         (held ??= prisma.organizationMember.findMany({
             where: { userId: { in: ids } },
-            select: { userId: true, orgId: true, role: true, restricted: true }
+            select: { userId: true, orgId: true, role: true, restricted: true, suspendedAt: true }
         }));
     const needsOrg = space.visibility === "internal" && Boolean(space.orgId);
     const inOrg = new Set<string>();

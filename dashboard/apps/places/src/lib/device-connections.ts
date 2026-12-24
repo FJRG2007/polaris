@@ -63,6 +63,8 @@ import type { DeviceKind } from "./device-kinds";
 import { macIssue, parseMac } from "@polaris/core";
 import { TUYA_REGIONS } from "./integrations/tuya-regions";
 import * as philipsRegions from "./integrations/philips-regions";
+import { matterCodeIssue, normalizeMatterCode } from "./matter-code";
+import { THINQ_COUNTRIES } from "./integrations/thinq-regions";
 import { englishPlaces as en, type PlacesKey } from "../../messages";
 import type { PairingAsked, PairingFoundIn, PairingLookup } from "./drivers/contract";
 
@@ -86,7 +88,7 @@ export interface ConnectionField {
     readonly optional?: boolean;
     /** A shape the value has to have, checked as it is typed: an email
      *  address, a TCP port, or a list of Dynalite area numbers. */
-    readonly format?: "email" | "port" | "areas";
+    readonly format?: "email" | "port" | "areas" | "matter";
     /**
      * Where the device is: an IP address or a name - or its hardware (MAC)
      * address instead, for a device whose app shows only that.
@@ -154,6 +156,9 @@ export interface ConnectionPairing {
      * typed rides in the state of the one `poll` that answers it.
      */
     readonly kind: "qr" | "press" | "code";
+    /** For a `code` pairing whose code has a known shape, shown by the device
+     *  on its own screen rather than emailed: drawn as one box a character. */
+    readonly screenCode?: { readonly length: number; readonly alphabet: "digits" | "hex" };
     /** How often the dialog asks whether it has happened. */
     readonly pollMs: number;
     /** How long one attempt is waited on before the dialog stops asking and
@@ -210,6 +215,9 @@ export interface DeviceConnection {
     /** The one of its brand the picker starts on and labels, and lists first:
      *  quickest to set up and the least to look after. One per brand. */
     readonly recommended?: boolean;
+    /** Marked as the way in for somebody who already runs the maker's developer
+     *  tooling: offered, never the one a make starts on. */
+    readonly advanced?: boolean;
     /** One sentence in the picker: what it is and what it costs. */
     readonly summary: string;
     /** What its owner has to know before choosing it, where that is more than a
@@ -240,6 +248,14 @@ export interface DeviceConnection {
      * and the server refuses it like any other unbuilt one.
      */
     readonly unavailable?: string;
+    /**
+     * This way in is a camera, added on the cameras screen with this vendor
+     * profile (`vendors.ts`) rather than by a driver here: the connect dialog
+     * hands over to that form, prefilled, instead of drawing fields. Listed so a
+     * make whose cameras somebody looks for under "Connect devices" is found
+     * there. A connection with it has no fields and no driver.
+     */
+    readonly camera?: string;
 }
 
 /** The TCP port a Dynalite Ethernet gateway listens on unless it was changed. */
@@ -248,6 +264,9 @@ export const DEFAULT_DYNALITE_PORT = 12345;
 const NUKI_TOKEN_PAGE = "https://web.nuki.io/#/admin/web-api";
 const TUYA_CONSOLE = "https://iot.tuya.com/";
 const SWITCHBOT_API_DOCS = "https://github.com/OpenWonderLabs/SwitchBotAPI";
+/** Where LG issue ThinQ Connect Personal Access Tokens, signed in with the
+ *  ThinQ account (LG's ThinQ Connect developer documentation, "PAT"). */
+const THINQ_TOKEN_PAGE = "https://connect-pat.lgthinq.com";
 
 /**
  * Every way in, best first within each brand.
@@ -440,7 +459,7 @@ export const DEVICE_CONNECTIONS: readonly DeviceConnection[] = [
         // is not confirmed answers the same as one that lapsed. Two minutes is
         // Polaris' own bound: long enough to find the phone, short enough that
         // a code left on a screen is not waited on for ever.
-        pairing: { kind: "qr", pollMs: 3_000, lifetimeMs: 120_000 },
+        pairing: { kind: "qr", pollMs: 2_000, lifetimeMs: 120_000 },
         kinds: ["switch", "outlet", "light", "climate", "dehumidifier"],
         search: [
             "smart life",
@@ -466,6 +485,9 @@ export const DEVICE_CONNECTIONS: readonly DeviceConnection[] = [
         apps: ["Smart Life", "Tuya Smart"],
         label: en("connections.tuya-cloud.label"),
         reach: "anywhere",
+        // A developer project whose free plan ends; the app sign-in above needs
+        // none, and a lapsed project is offered the switch to it.
+        advanced: true,
         summary: en("connections.tuya-cloud.summary"),
         note: en("connections.tuya-cloud.note"),
         steps: [
@@ -568,6 +590,37 @@ export const DEVICE_CONNECTIONS: readonly DeviceConnection[] = [
             "p300",
             "l530",
             "local"
+        ]
+    },
+    // Tapo cameras are watched, not switched, so they live on the cameras
+    // screen; this card is where somebody looking for "Tapo" under Connect
+    // devices finds them, and it opens that screen's form on the Tapo profile.
+    {
+        id: "tapo-camera",
+        brand: "Tapo",
+        recommended: true,
+        logo: "tapo",
+        label: en("connections.tapo-camera.label"),
+        reach: "same-network",
+        summary: en("connections.tapo-camera.summary"),
+        note: en("connections.tapo-camera.note"),
+        camera: "tapo-cloud",
+        fields: [],
+        kinds: [],
+        search: [
+            "tapo",
+            "tplink",
+            "camera",
+            "cctv",
+            "doorbell",
+            "c100",
+            "c200",
+            "c210",
+            "c310",
+            "c500",
+            "c520",
+            "tc70",
+            "d230"
         ]
     },
     {
@@ -713,6 +766,87 @@ export const DEVICE_CONNECTIONS: readonly DeviceConnection[] = [
             "heat pump",
             "local"
         ]
+    },
+    // Televisions. A Google TV or Android TV (TCL, Sony, Philips, Xiaomi, Hisense
+    // and the rest) speaks the Android TV remote protocol: the TV shows a code
+    // once, and Polaris keeps the certificate it then knows it by. A Roku TV
+    // answers plain HTTP and asks for nothing. Both are found on the network.
+    {
+        id: "androidtv",
+        brand: "Google TV",
+        recommended: true,
+        logo: "googletv",
+        soldAs: [
+            "Android TV",
+            "TCL",
+            "Sony Bravia",
+            "Philips TV",
+            "Xiaomi TV",
+            "Hisense",
+            "Nvidia Shield"
+        ],
+        apps: ["Android TV Remote"],
+        label: en("connections.androidtv.label"),
+        reach: "same-network",
+        summary: en("connections.androidtv.summary"),
+        note: en("connections.androidtv.note"),
+        steps: [en("connections.androidtv.steps.s0"), en("connections.androidtv.steps.s1")],
+        fields: [
+            {
+                key: "host",
+                address: true,
+                label: en("connections.androidtv.fields.host.label"),
+                hint: en("connections.androidtv.fields.host.hint"),
+                placeholder: en("connections.androidtv.fields.host.placeholder"),
+                maxLength: 200
+            }
+        ],
+        // The code is on the TV's screen from the moment the attempt starts and
+        // is typed once; nothing is polled before it is.
+        pairing: {
+            kind: "code",
+            screenCode: { length: 6, alphabet: "hex" },
+            pollMs: 3_000,
+            lifetimeMs: 300_000
+        },
+        kinds: ["tv"],
+        discovery: true,
+        search: [
+            "tv",
+            "television",
+            "tcl",
+            "google tv",
+            "android tv",
+            "remote",
+            "smart tv",
+            "chromecast"
+        ]
+    },
+    {
+        id: "roku",
+        brand: "Roku",
+        recommended: true,
+        logo: "roku",
+        soldAs: ["TCL Roku TV", "Hisense Roku TV", "Onn Roku TV", "Philips Roku TV"],
+        apps: ["Roku Mobile App"],
+        label: en("connections.roku.label"),
+        reach: "same-network",
+        summary: en("connections.roku.summary"),
+        note: en("connections.roku.note"),
+        steps: [en("connections.roku.steps.s0"), en("connections.roku.steps.s1")],
+        fields: [
+            {
+                key: "host",
+                address: true,
+                label: en("connections.roku.fields.host.label"),
+                hint: en("connections.roku.fields.host.hint"),
+                placeholder: en("connections.roku.fields.host.placeholder"),
+                maxLength: 200
+            }
+        ],
+        kinds: ["tv"],
+        discovery: true,
+        search: ["tv", "television", "tcl", "roku tv", "remote", "smart tv", "streaming"]
     },
     // Philips air purifiers and humidifiers. Local stays the recommended way in:
     // it covers every model Home Assistant's Philips integration lists, needs no
@@ -882,6 +1016,58 @@ export const DEVICE_CONNECTIONS: readonly DeviceConnection[] = [
             "light",
             "smart plug",
             "zigbee",
+            "local"
+        ]
+    },
+    // Matter lights, plugs, switches and remotes, added with the code or QR their
+    // own app or box shows. Joined through the Matter bridge the cameras use.
+    {
+        id: "matter",
+        brand: "Matter",
+        logo: "matter",
+        recommended: true,
+        label: en("connections.matter.label"),
+        reach: "same-network",
+        summary: en("connections.matter.summary"),
+        note: en("connections.matter.note"),
+        steps: [
+            en("connections.matter.steps.s0"),
+            en("connections.matter.steps.s1"),
+            en("connections.matter.steps.s2")
+        ],
+        fields: [
+            {
+                key: "code",
+                label: en("connections.matter.fields.code.label"),
+                hint: en("connections.matter.fields.code.hint"),
+                placeholder: en("connections.matter.fields.code.placeholder"),
+                format: "matter",
+                maxLength: 60
+            },
+            {
+                key: "host",
+                address: true,
+                optional: true,
+                label: en("connections.matter.fields.host.label"),
+                hint: en("connections.matter.fields.host.hint"),
+                placeholder: en("connections.matter.fields.host.placeholder"),
+                maxLength: 200
+            }
+        ],
+        kinds: ["light", "outlet", "switch", "remote"],
+        search: [
+            "matter",
+            "thread",
+            "light",
+            "lamp",
+            "bulb",
+            "plug",
+            "socket",
+            "switch",
+            "remote",
+            "button",
+            "qr",
+            "pairing code",
             "local"
         ]
     },
@@ -1216,6 +1402,62 @@ export const DEVICE_CONNECTIONS: readonly DeviceConnection[] = [
             "contact sensor",
             "curtain"
         ]
+    },
+    // LG: ThinQ Connect is LG's published API for its appliances - one
+    // Personal Access Token for every appliance on the account, from anywhere.
+    // What it lists is LG's choice, and no audio product is among it.
+    {
+        id: "lg-thinq",
+        brand: "LG",
+        recommended: true,
+        logo: "lg",
+        apps: ["LG ThinQ"],
+        label: en("connections.lg-thinq.label"),
+        reach: "anywhere",
+        summary: en("connections.lg-thinq.summary"),
+        note: en("connections.lg-thinq.note"),
+        steps: [
+            en("connections.lg-thinq.steps.s0"),
+            en("connections.lg-thinq.steps.s1"),
+            en("connections.lg-thinq.steps.s2")
+        ],
+        link: { label: en("connections.lg-thinq.link"), href: THINQ_TOKEN_PAGE },
+        fields: [
+            {
+                key: "token",
+                label: en("connections.lg-thinq.fields.token.label"),
+                placeholder: en("connections.lg-thinq.fields.token.placeholder"),
+                secret: true,
+                minLength: 16,
+                maxLength: 500
+            },
+            {
+                key: "country",
+                label: en("connections.lg-thinq.fields.country.label"),
+                hint: en("connections.lg-thinq.fields.country.hint"),
+                countries: true,
+                choices: THINQ_COUNTRIES.map((code) => ({
+                    value: code,
+                    label: philipsRegions.philipsCountryName(code, "en")
+                }))
+            }
+        ],
+        kinds: ["machine", "equipment"],
+        search: [
+            "lg",
+            "thinq",
+            "lg thinq",
+            "thinq connect",
+            "washer",
+            "dryer",
+            "fridge",
+            "refrigerator",
+            "air conditioner",
+            "dishwasher",
+            "oven",
+            "air purifier",
+            "dehumidifier"
+        ]
     }
 ];
 
@@ -1229,6 +1471,8 @@ export interface DeviceBrand {
     readonly brand: string;
     readonly logo: string;
     readonly count: number;
+    /** Whether one of its ways in is a camera (`DeviceConnection.camera`). */
+    readonly cameras: boolean;
     /** What it can bring in, across all its ways in, so a row can say "switches
      *  and sockets" before anything is typed. */
     readonly kinds: readonly DeviceKind[];
@@ -1251,6 +1495,7 @@ export function deviceBrands(): readonly DeviceBrand[] {
             brand: string;
             logo: string;
             count: number;
+            cameras: boolean;
             kinds: DeviceKind[];
             soldAs: string[];
             apps: string[];
@@ -1260,6 +1505,7 @@ export function deviceBrands(): readonly DeviceBrand[] {
         const held = brands.get(connection.brand);
         if (held) {
             held.count += 1;
+            if (connection.camera) held.cameras = true;
             for (const kind of connection.kinds)
                 if (!held.kinds.includes(kind)) held.kinds.push(kind);
             addMissing(held.soldAs, connection.soldAs);
@@ -1270,6 +1516,7 @@ export function deviceBrands(): readonly DeviceBrand[] {
             brand: connection.brand,
             logo: connection.logo,
             count: 1,
+            cameras: Boolean(connection.camera),
             kinds: [...connection.kinds],
             soldAs: [...(connection.soldAs ?? [])],
             apps: [...(connection.apps ?? [])]
@@ -1362,6 +1609,11 @@ export function fieldIssue(
     if (field.format === "areas" && dynaliteAreas(trimmed) === null) {
         return t("connections.notAreas");
     }
+    if (field.format === "matter") {
+        const issue = matterCodeIssue(trimmed);
+        if (issue === "check") return t("connections.matterCodeCheck");
+        if (issue !== null && issue !== "incomplete") return t("connections.matterCodeFormat");
+    }
     return null;
 }
 
@@ -1403,10 +1655,12 @@ export function fieldsComplete(
      *  one is half typed. A whole MAC is recognized without it. */
     macKeys: readonly string[] = []
 ): boolean {
-    if (connection.unavailable) return false;
+    if (connection.unavailable || connection.camera) return false;
     return connection.fields.every((field) => {
         const value = (fields[field.key] ?? field.defaultValue ?? "").trim();
         if (!value) return field.optional === true;
+        // A code still being typed is no complaint on the field, and no code yet.
+        if (field.format === "matter" && matterCodeIssue(value) !== null) return false;
         return fieldIssue(field, value, en, field.label, macKeys.includes(field.key)) === null;
     });
 }
@@ -1416,6 +1670,7 @@ export function fieldsComplete(
  *  both run a value through this. */
 export function normalizeField(field: ConnectionField, raw: unknown): string {
     const typed = (typeof raw === "string" ? raw : "").trim();
+    if (field.format === "matter") return normalizeMatterCode(typed);
     return field.format === "email" ? typed.toLowerCase() : typed;
 }
 

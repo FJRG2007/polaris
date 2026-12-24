@@ -259,7 +259,9 @@
         "linesBody": "Conecta cada línea al router y deja que elija él. En OpenWrt, usa el paquete mwan3. Polaris sigue llegando a la red."
     },
     "connect": {
-        "devices": "Tus equipos",
+        "allDevices": "Todos tus equipos",
+        "devices": "Equipos con acceso a la VPN",
+        "devicesHint": "Cada ordenador o móvil que se ha conectado tiene su propia clave. Quita uno para cortarle el acceso; tendrá que volver a conectarse.",
         "empty": "Aún no hay dispositivos. Cada uno aparece aquí al conectarse por primera vez.",
         "noNodes": "Aún no tienes servidores disponibles.",
         "setUp": "Añadir nodos",
@@ -286,6 +288,7 @@
             "notFound": "Eso ya no está aquí.",
             "noSuchPerson": "Nadie tiene ese correo aquí.",
             "noVpnPermission": "No tiene la VPN. Dásela primero en Administración > Usuarios.",
+            "endpointTaken": "Ya se llega a otro servidor por esa dirección y ese puerto.",
             "tooManyNodes": "Este Polaris ha llegado a su límite de servidores.",
             "invalid": "Revisa los campos y reinténtalo."
         },
@@ -342,7 +345,7 @@
         "saving": "Guardando...",
         "adding": "Preparando...",
         "empty": "Aún no hay servidores. Nadie puede conectarse hasta que añadas uno.",
-        "noMachines": "Todas las máquinas con root ya son servidores. Añade otra en Servidores.",
+        "noMachines": "Todas las máquinas con root ya son servidores. Añade otra a Polaris antes.",
         "machine": "Máquina",
         "name": "Nombre",
         "endpoint": "Dirección pública",
@@ -482,5 +485,59 @@
         "emptyTitle": "Sin dispositivos",
         "emptyBody": "Conéctate desde la app de Polaris en tu ordenador o desde la extensión de Polaris.",
         "removeBody": "Se desconecta y la próxima vez se conecta como un dispositivo nuevo."
+    },
+    "table": {
+        "loadingMore": "Cargando más...",
+        "noMatch": "No hay coincidencias.",
+        "filter": "Mostrar",
+        "actions": "Acciones",
+        "devices": {
+            "search": "Buscar equipos",
+            "filters": {
+                "all": "Todos",
+                "online": "Conectados",
+                "offline": "Sin conectar"
+            },
+            "columns": {
+                "device": "Equipo",
+                "status": "Estado",
+                "server": "Servidor",
+                "owner": "Dueño"
+            }
+        },
+        "nodes": {
+            "search": "Buscar servidores",
+            "filters": {
+                "all": "Todos",
+                "direct": "Salida aquí",
+                "tor": "Salida por Tor"
+            },
+            "columns": {
+                "server": "Servidor",
+                "address": "Dirección",
+                "exit": "Salida",
+                "devices": "Equipos",
+                "place": "Ubicación",
+                "status": "Estado"
+            }
+        },
+        "people": {
+            "search": "Buscar personas",
+            "filters": {
+                "all": "Todos",
+                "suspended": "Suspendidos"
+            },
+            "columns": {
+                "person": "Persona",
+                "devices": "Equipos",
+                "data": "Datos",
+                "status": "Estado"
+            }
+        }
+    },
+    "map": {
+        "search": "Buscar ubicaciones",
+        "noMatch": "Ninguna ubicación coincide.",
+        "panel": "Ubicaciones"
     }
 }

@@ -220,6 +220,7 @@ const SERVICE_MARKS: Record<string, ComponentType<{ className?: string }>> = {
     ikea: brand.IkeaMark,
     homeassistant: brand.HomeAssistantMark,
     mqtt: brand.MqttMark,
+    matter: brand.MatterMark,
     // Not a brand: the imagery may come from several providers, so a plain satellite.
     "satellite-imagery": Satellite,
     // MyInstants publishes no brand kit, so a plain sound mark rather than a made-up logo.
@@ -263,6 +264,14 @@ const SERVICE_IMAGES: Record<string, string> = {
     // SwitchBot's own wordmark, as their site serves it (switch-bot.com). Not in
     // any vector registry; their single brand red reads on both surfaces.
     switchbot: "/logos/switchbot.svg",
+    // LG's mark as a CC0 vector, in the brand color LG's own brand pages give
+    // for it (A50034). LG's trademark, shown only to name the make.
+    lg: "/logos/lg.svg",
+    // Tapo's own wordmark, the file tapo.com's header draws
+    // (static.tapo.com/res/new-home/tapo.svg), with only its layer ids taken
+    // out. Not in any vector registry. One flat brand blue (0069BF) that reads
+    // on both surfaces. TP-Link's trademark, shown only to name the make.
+    tapo: "/logos/tapo.svg",
     // The GREE+ app's own icon, the mark a Gree owner sees on their phone and the
     // one they look for in the list: Gree's corporate emblem is a different
     // shape. Taken from the app's Google Play listing (com.gree.greeplus,
@@ -281,7 +290,12 @@ const SERVICE_IMAGES: Record<string, string> = {
     // the two wordmark paths that file draws - its unused symbols and editor
     // metadata stripped. Not in any icon registry. Their single sky blue reads on
     // both surfaces. Also the mark of the Comfee units Midea makes.
-    midea: "/logos/midea.svg"
+    midea: "/logos/midea.svg",
+    // Google TV and Roku from Simple Icons (CC0 vectors), each filled with the
+    // brand color that registry records. Their owners' trademarks, shown only to
+    // name the make.
+    googletv: "/logos/googletv.svg",
+    roku: "/logos/roku.svg"
 };
 
 /**
@@ -348,6 +362,12 @@ const PROVIDER_FILES: Record<string, { src: string; ink: "mask" | "image" | "chi
     llm7: { src: "/logos/providers/llm7.webp", ink: "image" },
     // aihorde.net/apple-touch-icon.png.
     aihorde: { src: "/logos/providers/aihorde.webp", ink: "image" },
+    // free.ai/static/img/icon-192.png, its touch icon.
+    "free-ai": { src: "/logos/providers/free-ai.webp", ink: "image" },
+    // platform.experientiallabs.ai/icon.svg, its own favicon.
+    experiential: { src: "/logos/providers/experiential.svg", ink: "image" },
+    // cantrustai.xyz/apple-touch-icon.png.
+    cantrustai: { src: "/logos/providers/cantrustai.webp", ink: "image" },
     // routeway.ai/favicon.ico (its 400 px frame).
     routeway: { src: "/logos/providers/routeway.webp", ink: "image" },
     // api.navy's favicon. The site answers automated requests 403, so it was
@@ -363,12 +383,21 @@ const PROVIDER_FILES: Record<string, { src: string; ink: "mask" | "image" | "chi
     gmicloud: { src: "/logos/providers/gmicloud.webp", ink: "image" },
     // The Spark icon xinghuo.xfyun.cn serves (spark-icon.ico, 32 px: the
     // largest it publishes).
-    xfyun: { src: "/logos/providers/xfyun.webp", ink: "image" }
+    xfyun: { src: "/logos/providers/xfyun.webp", ink: "image" },
+    // oneaiapikey.com/favicon.svg, on its own dark tile.
+    oneaiapikey: { src: "/logos/providers/oneaiapikey.svg", ink: "image" }
 };
 
 /** Index slugs that are a coding agent's own vendor, drawn as that agent. */
 const PROVIDER_AGENTS: Record<string, string> = {
     commandcode: "command-code",
+    // Makers whose agent wears the maker's own mark: Droid's file is Factory's
+    // favicon, Prime Intellect's and Oh My Pi's agents carry the company's mark,
+    // and Hermes's portrait is Nous Research's favicon.
+    factory: "droid",
+    primeintellect: "prime-agent",
+    ohmypi: "omp",
+    nousresearch: "hermes",
     prime: "prime-agent",
     "kimi-code-plan-cn": "kimi",
     "kimi-code-plan-global": "kimi"
@@ -424,12 +453,54 @@ function ProviderMonogram({
     );
 }
 
+/** The name a router files a maker's models under (`zai-org/glm-5`,
+ *  `deepseek-ai/...`) when it is not the maker's slug here: the same company,
+ *  so the same mark. */
+const MAKER_ALIASES: Record<string, string> = {
+    "zai-org": "zai",
+    "z-ai": "zai",
+    "deepseek-ai": "deepseek",
+    "meta-llama": "meta",
+    "meta-models": "meta",
+    mistralai: "mistral",
+    minimaxai: "minimax",
+    "x-ai": "xai",
+    xiaomimimo: "xiaomi",
+    fireworks: "fireworks-ai",
+    "together-ai": "togetherai",
+    "google-ai-studio": "google-ai",
+    "aws-bedrock": "amazon-bedrock",
+    coherelabs: "cohere",
+    novita: "novita-ai",
+    nanogpt: "nano-gpt",
+    "aion-labs": "aion",
+    rekaai: "reka",
+    "reka-ai": "reka",
+    "fal-ai": "fal",
+    bfl: "black-forest-labs",
+    abacusai: "abacus",
+    liquidai: "liquid",
+    regolo: "regolo-ai",
+    "meganova-ai": "meganova",
+    "primalabs-ai": "primalabs",
+    "inference-net": "inference",
+    "inference.net": "inference"
+};
+
+/** The key a slug is looked up by: every map is lowercase, and a router's
+ *  maker prefix is not always (`Qwen/...`, `MiniMaxAI/...`, `~google/...`). */
+function logoKey(slug: string): string {
+    const key = slug.toLowerCase().replace(/^~/, "");
+    return MAKER_ALIASES[key] ?? key;
+}
+
 /** Whether this slug has a logo of its own, which is what the catalog test
  *  asks so a new integration cannot ship drawing the generic block. A model
  *  provider from the catalog is drawn as its own monogram from its name,
  *  which the caller passes (`IntegrationLogo`'s `name`), so the browser is never
  *  shipped the catalog to look it up. */
-export function hasIntegrationLogo(slug: string, name?: string): boolean {
+export function hasIntegrationLogo(given: string, name?: string): boolean {
+    const slug = logoKey(given);
     return (
         Boolean(name) ||
         slug === "virustotal" ||
@@ -446,7 +517,7 @@ export function hasIntegrationLogo(slug: string, name?: string): boolean {
 /** The logo for a marketplace integration slug: its own mark, a monogram from
  *  `name` for a catalog provider without one, a neutral block otherwise. */
 export function IntegrationLogo({
-    slug,
+    slug: given,
     name,
     className
 }: {
@@ -454,6 +525,7 @@ export function IntegrationLogo({
     name?: string;
     className?: string;
 }) {
+    const slug = logoKey(given);
     if (slug === "virustotal") return <VirusTotalLogo className={className} brand />;
     // An agent sign-in listed in the keys table. Drawn as the tool it signs in,
     // which is the thing anybody scanning the column recognizes - the credential's
@@ -471,7 +543,8 @@ export function IntegrationLogo({
     const file = PROVIDER_FILES[slug] ?? PROVIDER_LOGO_FILES[slug];
     if (file?.ink === "mask") return <MaskMark src={file.src} className={className} />;
     if (file?.ink === "chip") return <ChipMark src={file.src} className={className} />;
-    if (file) return <img src={file.src} alt="" className={cn("shrink-0 object-contain", className)} />;
+    if (file)
+        return <img src={file.src} alt="" className={cn("shrink-0 object-contain", className)} />;
     // A coding agent named by its catalog id: a login it keeps on the
     // sessions' machine has no credential of its own to be looked up by.
     const agentId = PROVIDER_AGENTS[slug] ?? slug;
@@ -559,7 +632,13 @@ export function AgentLogo({
     if (Mark) return <Mark className={className} />;
     const image = AGENT_IMAGES[id];
     if (image)
-        return <img src={image} alt="" className={cn("shrink-0 rounded-sm object-contain", className)} />;
+        return (
+            <img
+                src={image}
+                alt=""
+                className={cn("shrink-0 rounded-sm object-contain", className)}
+            />
+        );
     if (AGENT_THEMED_IMAGES.includes(id))
         return (
             <>
@@ -587,7 +666,9 @@ export function AgentLogo({
  * is what the table has.
  */
 /** Each coding agent's name, by catalog id. */
-const AGENT_CLI_LABELS: Record<string, string> = Object.fromEntries(AGENT_CLIS.map((cli) => [cli.id, cli.label]));
+const AGENT_CLI_LABELS: Record<string, string> = Object.fromEntries(
+    AGENT_CLIS.map((cli) => [cli.id, cli.label])
+);
 
 const AGENT_SIGNIN_MARKS: Record<string, { id: string; label: string }> = Object.fromEntries(
     AGENT_CLIS.flatMap((cli) =>

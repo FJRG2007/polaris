@@ -1208,20 +1208,20 @@ turned off in Settings stays off.
 - **The Settings button opens Android TV Settings, not the TV's own menu** (Sony BRAVIA VU3, Google TV 14,
   `BRAVIA_VU3`; the report records no build, #2131):
   the Quick Settings ribbon that button used to open (Picture mode, Picture settings, Brightness) is Sony's
-  own app, and the helper takes `KEYCODE_SETTINGS` before any app is asked, so the press opens the standard
+  own app, and the helper takes `KEYCODE_SETTINGS` unless `app_keys` names it, so the press opens the standard
   settings action - on this set `com.android.tv.settings/.MainSettings`, or the launcher's own panel with
   `settings_key_panel`. With the helper off the press arrives and nothing opens: `WindowManager` logs
   `mShortPressOnSettingsBehavior=SHORT_PRESS_SETTINGS_NOTHING`. The ribbon is still installed and opens when
   it is asked directly: `tools/tv.py 'am start -n com.sony.dtv.smartui/.settings.SmartSettingsActivity'`.
   `settings_key_keycodes` and `settings_key_scancodes` do not bring the ribbon back on their own: both end in
   `Settings.ACTION_SETTINGS`, and `settings_fallback_components` is read only when that action resolves to
-  nothing, which it does not on this set. If the remote reports a scancode for that button, an `app_keys`
-  entry should put it back (read from the launcher's code, not yet tried on a set), because a `scan:` entry is
-  answered before the settings branch in
+  nothing, which it does not on this set. An `app_keys` entry should put it back (read from the launcher's
+  code, not yet tried on a set), because an entry with a tap target is answered before the settings branch in
   `HomeKeyService.onKeyEvent`: `"scan:<scancode>:com.sony.dtv.smartui/.settings.SmartSettingsActivity"` in
   `config.xml`, or in a theme's `app_keys` (find `<scancode>` with `getevent -lt` while pressing the button,
-  as the `scan:` bullet above does for a Sony remote). A keycode entry cannot: `"176:..."` is
-  `KEYCODE_SETTINGS`, which the helper takes itself before it looks at any app key.
+  as the `scan:` bullet above does for a Sony remote). If the remote reports no scancode, the keycode entry
+  `"176:com.sony.dtv.smartui/.settings.SmartSettingsActivity"` (`KEYCODE_SETTINGS`) does the same, unless the
+  button is also listed in `settings_key_scancodes`, which wins over a keycode entry.
 - **The gear does nothing after the stock launcher is disabled** (onn 4K Streaming Box, `YOC`, Google TV 14,
   `URO4.260304.011.B1.15051976`, and Hisense SmartTV 4K, `lushan` / `his9603`, Google TV 12,
   `STT2.230929.001.092`). The app buttons and the mic can keep working while this one does not: on the onn
@@ -1242,9 +1242,11 @@ turned off in Settings stays off.
   #1047) a reboot left
   `enabled_accessibility_services` naming `app.polaris.tv/app.polaris.tv.HomeKeyService` while
   `accessibility_enabled` read `0`, `dumpsys accessibility` showed `Bound services:{}` and the Home
-  button opened Google TV. `restore_key_services` does not repair this state: `ServiceRepair` writes
-  `accessibility_enabled 1` only on the path that also puts a missing helper back on the list, and here
-  the list was complete. Write the flag back, then read the dump again; toggling the service off and on
+  button opened Google TV. With `restore_key_services` on and `WRITE_SECURE_SETTINGS` granted (above),
+  `ServiceRepair` now covers this state the next time Home starts: when the flag reads `0` it takes the
+  helpers that were running off the list, puts them back and writes `accessibility_enabled 1`, even if the
+  list was complete (read from the launcher's code, not tried on this set). Without it, write the flag
+  back, then read the dump again; toggling the service off and on
   in Accessibility, which is what the owner did, brought the redirect back for that session. Whether
   that manual flag change survived the next reboot was not retested; the cold-boot follow-up below
   tests the fork's separate opt-in startup repair. In one cold-boot test of that repair, TCL had reset

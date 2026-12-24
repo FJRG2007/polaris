@@ -11,12 +11,26 @@
  * hides the button it used to draw for itself.
  */
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+    createContext,
+    useCallback,
+    useContext,
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
+    type ReactNode
+} from "react";
 
 /** What a connection is made with, which is which existing dialog opens: a
  *  provider key, a subscription sign-in, a cloud account, a credential an agent
- *  signs in with, or an agent's own login kept on the machine. */
-export type ConnectionMethod = "key" | "login" | "cloud" | "account" | "home";
+ *  signs in with, an agent's own login kept on the machine, or a provider
+ *  Polaris does not know yet, added by its address. */
+export type ConnectionMethod = "key" | "login" | "cloud" | "account" | "home" | "custom";
+
+/** A flow the hub can open: one of the ways to connect, or "edit", which opens
+ *  an existing key's editor by id and lists nothing in Add connection. */
+export type HubFlow = ConnectionMethod | "edit";
 
 /** One thing that can be connected, one way. */
 export interface ConnectionOption {
@@ -40,10 +54,14 @@ export interface ConnectionOption {
 export type ConnectionOpener = (slug?: string, row?: unknown) => void;
 
 interface Hub {
-    register(method: ConnectionMethod, opener: ConnectionOpener, options: readonly ConnectionOption[]): () => void;
-    open(method: ConnectionMethod, slug?: string, row?: unknown): void;
+    register(
+        method: HubFlow,
+        opener: ConnectionOpener,
+        options: readonly ConnectionOption[]
+    ): () => void;
+    open(method: HubFlow, slug?: string, row?: unknown): void;
     options: readonly ConnectionOption[];
-    methods: ReadonlySet<ConnectionMethod>;
+    methods: ReadonlySet<HubFlow>;
 }
 
 const HubContext = createContext<Hub | null>(null);
@@ -54,11 +72,13 @@ export function useConnectionHub(): Hub | null {
 }
 
 export function ConnectionHub({ children }: { children: ReactNode }) {
-    const openers = useRef(new Map<ConnectionMethod, ConnectionOpener>());
-    const [registered, setRegistered] = useState<Map<ConnectionMethod, readonly ConnectionOption[]>>(new Map());
+    const openers = useRef(new Map<HubFlow, ConnectionOpener>());
+    const [registered, setRegistered] = useState<Map<HubFlow, readonly ConnectionOption[]>>(
+        new Map()
+    );
 
     const register = useCallback(
-        (method: ConnectionMethod, opener: ConnectionOpener, options: readonly ConnectionOption[]) => {
+        (method: HubFlow, opener: ConnectionOpener, options: readonly ConnectionOption[]) => {
             openers.current.set(method, opener);
             setRegistered((current) => new Map(current).set(method, options));
             return () => {
@@ -73,7 +93,7 @@ export function ConnectionHub({ children }: { children: ReactNode }) {
         []
     );
 
-    const open = useCallback((method: ConnectionMethod, slug?: string, row?: unknown) => {
+    const open = useCallback((method: HubFlow, slug?: string, row?: unknown) => {
         openers.current.get(method)?.(slug, row);
     }, []);
 
@@ -96,7 +116,7 @@ export function ConnectionHub({ children }: { children: ReactNode }) {
  * through a ref so a re-render does not re-register it.
  */
 export function useHubFlow(
-    method: ConnectionMethod,
+    method: HubFlow,
     opener: ConnectionOpener,
     options: readonly ConnectionOption[]
 ): boolean {
@@ -108,7 +128,11 @@ export function useHubFlow(
     const signature = JSON.stringify(options);
     useEffect(() => {
         if (!register) return;
-        return register(method, (slug, row) => latest.current(slug, row), JSON.parse(signature) as ConnectionOption[]);
+        return register(
+            method,
+            (slug, row) => latest.current(slug, row),
+            JSON.parse(signature) as ConnectionOption[]
+        );
     }, [register, method, signature]);
     return hub !== null;
 }

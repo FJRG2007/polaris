@@ -57,7 +57,14 @@ const agents = new Map<string, Agent>();
 function pinnedAgent(fingerprint: string, fresh = false): Agent {
     const known = fresh ? undefined : agents.get(fingerprint);
     if (known) return known;
-    const base = buildConnector({ rejectUnauthorized: false, timeout: HANDSHAKE_TIMEOUT_MS });
+    // No session resumption: a resumed TLS session presents no certificate, so the
+    // pin check refused every connection after the first and a device that was up
+    // read as unreachable (the UniFi controller sat in "Starting" for good).
+    const base = buildConnector({
+        rejectUnauthorized: false,
+        timeout: HANDSHAKE_TIMEOUT_MS,
+        maxCachedSessions: 0
+    });
     const agent = new Agent({
         keepAliveTimeout: 10_000,
         connect: (options, callback) =>

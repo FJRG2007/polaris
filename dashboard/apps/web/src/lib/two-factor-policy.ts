@@ -57,7 +57,8 @@ export type TwoFactorPolicyInput = z.infer<typeof twoFactorPolicySchema>;
 
 /** The stored row, read total: anything unreadable falls back to the default. */
 export function parsePolicy(
-    row: { twoFactorRefused?: string | null; twoFactorStrictness?: string | null } | null | undefined
+    row:
+        { twoFactorRefused?: string | null; twoFactorStrictness?: string | null } | null | undefined
 ): TwoFactorPolicy {
     if (!row) return DEFAULT_POLICY;
     let refused: TwoFactorMethod[] = [];
@@ -101,7 +102,8 @@ export function requiredFactors(input: {
     hasQuestions: boolean;
 }): Requirement {
     const { strictness, unusual, accepted, hasQuestions } = input;
-    if (strictness === "all") return { factors: Math.max(1, accepted), question: unusual && hasQuestions };
+    if (strictness === "all")
+        return { factors: Math.max(1, accepted), question: unusual && hasQuestions };
     if (strictness === "unusual" && unusual) return { factors: 2, question: hasQuestions };
     return { factors: 1, question: false };
 }
@@ -115,14 +117,20 @@ export function requiredFactors(input: {
  * outage of everybody's sign-in. Nor is anything unusual for an account with no
  * history yet: its first sign-in is what starts the history.
  */
-export function isUnusualCountry(country: string | null | undefined, usual: readonly string[]): boolean {
+export function isUnusualCountry(
+    country: string | null | undefined,
+    usual: readonly string[]
+): boolean {
     if (!country) return false;
     if (usual.length === 0) return false;
     return !usual.includes(country.toUpperCase());
 }
 
 /** The usual countries after a finished sign-in: most recent first, bounded. */
-export function rememberCountry(usual: readonly string[], country: string | null | undefined): string[] {
+export function rememberCountry(
+    usual: readonly string[],
+    country: string | null | undefined
+): string[] {
     if (!country) return [...usual];
     const code = country.toUpperCase();
     return [code, ...usual.filter((entry) => entry !== code)].slice(0, USUAL_COUNTRY_LIMIT);
@@ -137,7 +145,14 @@ const FACTOR_METHOD: Partial<Record<SecondFactor, TwoFactorMethod>> = {
 };
 
 /** Why a sign-in was asked for more, for the screen that asks. */
-export type StepUpReason = "unusual-country" | "all-methods" | "not-accepted" | "new-device" | "impossible-travel" | "datacenter";
+export type StepUpReason =
+    | "unusual-country"
+    | "all-methods"
+    | "not-accepted"
+    | "new-device"
+    | "impossible-travel"
+    | "datacenter"
+    | "device-key-lost";
 
 /** What a sign-in still owes, as stored against its session. */
 export interface StepUpState {
@@ -158,7 +173,11 @@ export interface StepUpState {
 }
 
 const stepUpStateSchema = z.object({
-    need: z.number().int().min(0).max(TWO_FACTOR_METHODS.length + 1),
+    need: z
+        .number()
+        .int()
+        .min(0)
+        .max(TWO_FACTOR_METHODS.length + 1),
     accepted: z.array(methodField),
     done: z.array(z.string().max(32)).max(TWO_FACTOR_METHODS.length + 1),
     question: z.boolean(),
@@ -166,7 +185,15 @@ const stepUpStateSchema = z.object({
     phoneConfirmed: z.boolean(),
     // Rows written before the address was asked for read as not confirmed yet.
     emailConfirmed: z.boolean().default(false),
-    reason: z.enum(["unusual-country", "all-methods", "not-accepted", "new-device", "impossible-travel", "datacenter"])
+    reason: z.enum([
+        "unusual-country",
+        "all-methods",
+        "not-accepted",
+        "new-device",
+        "impossible-travel",
+        "datacenter",
+        "device-key-lost"
+    ])
 });
 
 /**
@@ -253,7 +280,8 @@ export function planStepUp(input: {
  */
 export function planRiskCheck(input: {
     available: readonly TwoFactorMethod[];
-    reason: "unusual-country" | "new-device" | "impossible-travel" | "datacenter";
+    reason:
+        "unusual-country" | "new-device" | "impossible-travel" | "datacenter" | "device-key-lost";
     hasQuestions?: boolean;
 }): StepUpState | null {
     if (input.available.length === 0) return null;
@@ -278,7 +306,8 @@ export function stepUpRemaining(state: StepUpState): {
     const factorsLeft = Math.max(0, state.need - state.done.length);
     return {
         factorsLeft,
-        methods: factorsLeft > 0 ? state.accepted.filter((method) => !state.done.includes(method)) : [],
+        methods:
+            factorsLeft > 0 ? state.accepted.filter((method) => !state.done.includes(method)) : [],
         questionLeft: state.question && !state.questionDone
     };
 }
@@ -297,7 +326,8 @@ export function recordFactor(state: StepUpState, method: TwoFactorMethod): StepU
 /** Steps done and in total, for "Step 2 of 3". */
 export function stepUpProgress(state: StepUpState): { done: number; total: number } {
     const total = state.need + (state.question ? 1 : 0);
-    const done = Math.min(state.need, state.done.length) + (state.question && state.questionDone ? 1 : 0);
+    const done =
+        Math.min(state.need, state.done.length) + (state.question && state.questionDone ? 1 : 0);
     return { done, total };
 }
 

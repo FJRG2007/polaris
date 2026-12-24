@@ -19,13 +19,14 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import type { Page } from "@/lib/pagination/cursor";
 import { PasskeysCard } from "./passkeys-card";
 import { AutoPasskeyCard } from "./auto-passkey-card";
 import { EmailLinkCard } from "./email-link-card";
 import { UsernameSignInCard } from "./username-sign-in-card";
 import { ShieldAlert, Trash2 } from "lucide-react";
 import { BackupCodesCard } from "./backup-codes-card";
-import type { PasskeyView } from "@/lib/passkey-directory";
+import type { PasskeySummary, PasskeyView } from "@/lib/passkey-directory";
 import { Button, Card, CardBody, cn, Select, settingType } from "@polaris/ui";
 import { RemovePinDialog, SetPinDialog } from "./pin-dialogs";
 import { TwoFactorMethodsCard } from "./two-factor-methods-card";
@@ -41,6 +42,7 @@ import { ChatRecoveryCard } from "./chat-recovery-card";
 import { KeyRotationCard } from "./key-rotation-card";
 import { DeviceTrustCard } from "./device-trust-card";
 import { SessionBindingCard } from "./session-binding-card";
+import { ReceiptCard } from "./receipt-card";
 import type { AccountStanding } from "@/lib/account-lifecycle";
 import { setNewDeviceGraceAction, updateSessionLimitsAction } from "./actions";
 import { ChangePasswordDialog, RecoverPasswordDialog } from "./password-dialogs";
@@ -64,6 +66,9 @@ import {
 type Translate = NamespaceTranslator<"accountSecurity">;
 
 /** The Security pages: /account/security and its three neighbors under it. */
+/** No page yet: the passkeys table asks for its own after the first paint. */
+const EMPTY_PAGE: Page<PasskeyView> = { items: [], next: null };
+
 export type SecurityPart = "sign-in" | "two-factor" | "passkeys" | "recovery";
 
 /** Human label for a minute count used by both limit dropdowns. */
@@ -103,6 +108,8 @@ export function SecurityView({
     backupCodesRemaining,
     questions,
     passkeys,
+    passkeyFloor = 0,
+    passkeysFirst,
     twoFactorMethods,
     twoFactorPreferred,
     twoFactorPolicy,
@@ -152,7 +159,12 @@ export function SecurityView({
     /** Backup codes still unspent, or null when there is no readable set. */
     backupCodesRemaining: number | null;
     questions: string[];
-    passkeys: PasskeyView[];
+    /** The account's passkeys counted, never listed: the table pages its own. */
+    passkeys: PasskeySummary;
+    /** How many passkeys must stay able to sign in (`lib/passkey-floor`). */
+    passkeyFloor?: number;
+    /** The passkeys table's first page, read only for the passkeys page. */
+    passkeysFirst?: Page<PasskeyView>;
     twoFactorMethods: TwoFactorMethodStatus[];
     twoFactorPreferred: TwoFactorMethod;
     twoFactorPolicy: TwoFactorPolicy;
@@ -166,13 +178,9 @@ export function SecurityView({
     connectionChallenge: ConnectionChallenge;
     /** Open sessions other than this one, which is what a sign-in is approved from. */
     otherSessions: number;
-    /** Advanced protection and Polar's lockdown mode, both the owner's own choice. */
+    /** Polar's lockdown mode, the owner's own choice, and what the account could still do. */
     advanced: {
-        enrolled: boolean;
         polarLockdown: boolean;
-        /** This session was opened with a passkey, which leaving advanced protection needs. */
-        passkeySession: boolean;
-        minPasskeys: number;
         recommendations: Recommendation[];
     };
     /** The account named to close this one's organizations if its owner dies. */
@@ -541,7 +549,12 @@ export function SecurityView({
 
             {part === "passkeys" ? (
                 <>
-                    <PasskeysCard passkeys={passkeys} lock={lock} />
+                    <PasskeysCard
+                        summary={passkeys}
+                        first={passkeysFirst ?? EMPTY_PAGE}
+                        lock={lock}
+                        floor={passkeyFloor}
+                    />
                     <AutoPasskeyCard enabled={autoPasskey} lock={lock} />
                 </>
             ) : null}
@@ -551,17 +564,11 @@ export function SecurityView({
             {signIn ? <ChatRecoveryCard username={username} /> : null}
             {signIn ? <KeyRotationCard /> : null}
             {signIn ? <DeviceTrustCard /> : null}
+            {signIn ? <ReceiptCard /> : null}
 
             {signIn ? (
                 <div id="advanced" className="scroll-mt-20">
-                    <AdvancedCard
-                        enrolled={advanced.enrolled}
-                        passkeys={passkeys.length}
-                        minPasskeys={advanced.minPasskeys}
-                        polarLockdown={advanced.polarLockdown}
-                        passkeySession={advanced.passkeySession}
-                        lock={lock}
-                    />
+                    <AdvancedCard polarLockdown={advanced.polarLockdown} lock={lock} />
                 </div>
             ) : null}
             {signIn ? <LockdownCard standing={standing} lock={lock} /> : null}

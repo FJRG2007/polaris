@@ -65,13 +65,23 @@ const ORG_PREFIX = "org:";
 const PERSON_DELAY_MS = 450;
 const MIN_PERSON = 2;
 
-type Choice = DestinationChoice | { readonly type: typeof PERSON; readonly id: string; readonly name: string };
+type Choice =
+    | DestinationChoice
+    | { readonly type: typeof PERSON; readonly id: string; readonly name: string };
 
 function hasError(value: unknown): value is { error: string; code?: string } {
     return typeof value === "object" && value !== null && "error" in value;
 }
 
-export function TransferDialog({ open, onOpenChange, kind, id, ids, name, onDone }: TransferDialogProps) {
+export function TransferDialog({
+    open,
+    onOpenChange,
+    kind,
+    id,
+    ids,
+    name,
+    onDone
+}: TransferDialogProps) {
     const t = useTranslations("ownership");
     const toast = useToast();
     const gate = useStepUpGate("ownership-transfer");
@@ -106,8 +116,12 @@ export function TransferDialog({ open, onOpenChange, kind, id, ids, name, onDone
 
     const target = useMemo<TransferTarget | null>(() => {
         if (choice === SELF) return { type: "self" };
-        if (choice === PERSON) return person.trim().length >= MIN_PERSON ? { type: "person", identifier: person.trim() } : null;
-        if (choice?.startsWith(ORG_PREFIX)) return { type: "org", orgId: choice.slice(ORG_PREFIX.length) };
+        if (choice === PERSON)
+            return person.trim().length >= MIN_PERSON
+                ? { type: "person", identifier: person.trim() }
+                : null;
+        if (choice?.startsWith(ORG_PREFIX))
+            return { type: "org", orgId: choice.slice(ORG_PREFIX.length) };
         return null;
     }, [choice, person]);
 
@@ -127,7 +141,8 @@ export function TransferDialog({ open, onOpenChange, kind, id, ids, name, onDone
                 )
                     .then((answer) => {
                         if (!live) return;
-                        if (hasError(answer)) setProblem({ message: answer.error, code: answer.code });
+                        if (hasError(answer))
+                            setProblem({ message: answer.error, code: answer.code });
                         else setPreview(answer);
                     })
                     .finally(() => live && setChecking(false));
@@ -167,14 +182,21 @@ export function TransferDialog({ open, onOpenChange, kind, id, ids, name, onDone
         if (!target || !ready) return;
         setPending(true);
         // A move gives the thing away, so the server asks for a fresh proof first (`ownership-transfer`).
-        const answer = await gate.run(() => (ids && target.type !== "person" ? bulkTransferAction({ kind, ids, target }) : transferAction({ kind, id, target, newName: newName.trim() || null })));
+        const answer = await gate.run(() =>
+            ids && target.type !== "person"
+                ? bulkTransferAction({ kind, ids, target })
+                : transferAction({ kind, id, target, newName: newName.trim() || null })
+        );
         setPending(false);
         if (answer === null) return;
         if (hasError(answer)) {
             setProblem({ message: answer.error, code: answer.code });
             return;
         }
-        toast.show({ title: answer.status === "offered" ? t("doneOffer", { to: answer.to ?? "" }) : t("doneNow") });
+        toast.show({
+            title:
+                answer.status === "offered" ? t("doneOffer", { to: answer.to ?? "" }) : t("doneNow")
+        });
         onOpenChange(false);
         onDone?.();
         router.refresh();
@@ -190,7 +212,9 @@ export function TransferDialog({ open, onOpenChange, kind, id, ids, name, onDone
         >
             <DialogContent className="max-w-md">
                 <DialogHeader>
-                    <DialogTitle className="min-w-0 break-words">{t("title", { name })}</DialogTitle>
+                    <DialogTitle className="min-w-0 break-words">
+                        {t("title", { name })}
+                    </DialogTitle>
                     <DialogDescription>{t("description")}</DialogDescription>
                 </DialogHeader>
                 {gate.pending ? gate.panel : null}
@@ -199,8 +223,19 @@ export function TransferDialog({ open, onOpenChange, kind, id, ids, name, onDone
                         <span className="text-sm font-medium">{t("destination")}</span>
                         <AsyncSelect<DestinationChoice>
                             value={choice}
-                            selectedLabel={choice ? (fixed.find((option) => option.value === choice)?.label ?? labels.current.get(choice)) : undefined}
-                            onValueChange={(value) => setChoice(value === SELF || value === PERSON ? value : `${ORG_PREFIX}${value}`)}
+                            selectedLabel={
+                                choice
+                                    ? (fixed.find((option) => option.value === choice)?.label ??
+                                      labels.current.get(choice))
+                                    : undefined
+                            }
+                            onValueChange={(value) =>
+                                setChoice(
+                                    value === SELF || value === PERSON
+                                        ? value
+                                        : `${ORG_PREFIX}${value}`
+                                )
+                            }
                             load={load}
                             cacheKey={`transfer-${kind}-${id}`}
                             itemValue={(item) => item.id}
@@ -218,7 +253,12 @@ export function TransferDialog({ open, onOpenChange, kind, id, ids, name, onDone
                             <label htmlFor="transfer-person" className="text-sm font-medium">
                                 {t("personLabel")}
                             </label>
-                            <Input id="transfer-person" value={person} onChange={(event) => setPerson(event.target.value)} autoComplete="off" />
+                            <Input
+                                id="transfer-person"
+                                value={person}
+                                onChange={(event) => setPerson(event.target.value)}
+                                autoComplete="off"
+                            />
                             <p className="text-xs text-muted-foreground">{t("personHint")}</p>
                         </div>
                     ) : null}
@@ -238,17 +278,33 @@ export function TransferDialog({ open, onOpenChange, kind, id, ids, name, onDone
                             <label htmlFor="transfer-name" className="text-sm font-medium">
                                 {t("newName")}
                             </label>
-                            <Input id="transfer-name" value={newName} onChange={(event) => setNewName(event.target.value)} maxLength={120} />
+                            <Input
+                                id="transfer-name"
+                                value={newName}
+                                onChange={(event) => setNewName(event.target.value)}
+                                maxLength={120}
+                            />
                             <p className="text-xs text-muted-foreground">{t("newNameHint")}</p>
                         </div>
                     ) : null}
                     {preview ? <Impact preview={preview} /> : null}
                     {preview ? (
                         <div className="flex flex-col gap-1.5">
-                            <label htmlFor="transfer-confirm" className="min-w-0 break-words text-sm">
-                                {withConfirmName((shown) => t("confirmLabel", { name: shown }), name)}
+                            <label
+                                htmlFor="transfer-confirm"
+                                className="min-w-0 break-words text-sm"
+                            >
+                                {withConfirmName(
+                                    (shown) => t("confirmLabel", { name: shown }),
+                                    name
+                                )}
                             </label>
-                            <Input id="transfer-confirm" value={typed} onChange={(event) => setTyped(event.target.value)} autoComplete="off" />
+                            <Input
+                                id="transfer-confirm"
+                                value={typed}
+                                onChange={(event) => setTyped(event.target.value)}
+                                autoComplete="off"
+                            />
                         </div>
                     ) : null}
                     <div className="flex flex-wrap justify-end gap-2">
@@ -282,7 +338,9 @@ function Impact({ preview }: { preview: TransferPreview }) {
                         {moves.map((line) => (
                             <li key={line.key} className="flex min-w-0 justify-between gap-3">
                                 <span className="min-w-0 truncate">{word(line.key)}</span>
-                                <span className="shrink-0 tabular-nums text-muted-foreground">{line.count}</span>
+                                <span className="shrink-0 tabular-nums text-muted-foreground">
+                                    {line.count}
+                                </span>
                             </li>
                         ))}
                     </ul>
@@ -295,7 +353,9 @@ function Impact({ preview }: { preview: TransferPreview }) {
                         {drops.map((line) => (
                             <li key={line.key} className="flex min-w-0 justify-between gap-3">
                                 <span className="min-w-0 truncate">{word(line.key)}</span>
-                                <span className="shrink-0 tabular-nums text-muted-foreground">{line.count}</span>
+                                <span className="shrink-0 tabular-nums text-muted-foreground">
+                                    {line.count}
+                                </span>
                             </li>
                         ))}
                     </ul>

@@ -95,8 +95,15 @@ describe("waiting on GitHub", () => {
         ]) {
             expect(source).toContain(lookup);
         }
-        expect(source).not.toContain("<Suspense");
-        expect(source).not.toContain("Skeleton");
+        // Only the Stream Deck list - which reads what keys are on this
+        // account, not GitHub or a store - waits behind a boundary of its own.
+        // The command line's own boundary never hides real content: its
+        // fallback is the same card, drawn with the page's own address.
+        expect(source.match(/<Suspense/g)).toHaveLength(2);
+        expect(source).toContain(
+            '<Suspense fallback={<Skeleton className="h-64 w-full" aria-busy="true" />}> <Decks'
+        );
+        expect(source).toContain("<Suspense fallback={terminal(null)}>");
     });
 });
 

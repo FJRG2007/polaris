@@ -20,8 +20,13 @@ export interface MarketRow {
     outputs: string;
     kind: MarketKind;
     contextTokens: number | null;
+    /** Only as published; absent from a source that never says (left as stored). */
+    maxOutputTokens?: number | null;
+    maxInputTokens?: number | null;
     priceIn: number | null;
     priceOut: number | null;
+    /** USD per million prompt tokens read from the provider's cache. */
+    priceCachedIn?: number | null;
     tokensPerSec: number | null;
     speedSource: string;
     openWeights: boolean;
@@ -60,6 +65,17 @@ function num(value: unknown): number | null {
     return typeof parsed === "number" && Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
 }
 
+/** A token count: a positive whole number that fits the column, else unknown. */
+function tokens(value: unknown): number | null {
+    const parsed = num(value);
+    return parsed !== null && parsed > 0 && parsed <= 2_147_483_647 ? Math.floor(parsed) : null;
+}
+
+/** What the same model offered by several providers has in common: its id after the last "/", lower-cased. Pure. */
+export function modelKeyOf(modelId: string): string {
+    return modelId.slice(modelId.lastIndexOf("/") + 1).toLowerCase();
+}
+
 function date(value: unknown): Date | null {
     if (typeof value === "number" && Number.isFinite(value)) {
         const parsed = new Date(value * 1000);
@@ -85,9 +101,20 @@ const devModel = z.object({
     name: z.string().optional(),
     release_date: z.string().optional(),
     open_weights: z.boolean().optional(),
-    limit: z.object({ context: z.number().optional() }).partial().optional(),
+    limit: z
+        .object({
+            context: z.number().optional(),
+            output: z.number().optional(),
+            input: z.number().optional()
+        })
+        .partial()
+        .optional(),
     cost: z
-        .object({ input: z.number().optional(), output: z.number().optional() })
+        .object({
+            input: z.number().optional(),
+            output: z.number().optional(),
+            cache_read: z.number().optional()
+        })
         .partial()
         .optional(),
     modalities: z
@@ -125,8 +152,11 @@ export function normalizeModelsDev(payload: unknown): MarketRow[] {
                 outputs: wrapList(outputs),
                 kind: kindOf(inputs, outputs),
                 contextTokens: num(model.data.limit?.context),
+                maxOutputTokens: tokens(model.data.limit?.output),
+                maxInputTokens: tokens(model.data.limit?.input),
                 priceIn: num(model.data.cost?.input),
                 priceOut: num(model.data.cost?.output),
+                priceCachedIn: num(model.data.cost?.cache_read),
                 tokensPerSec: null,
                 speedSource: "",
                 openWeights: model.data.open_weights === true,
@@ -146,7 +176,9 @@ export function normalizeModelsDev(payload: unknown): MarketRow[] {
 }
 
 // OpenRouter: { data: [ { id, name, created, description, context_length,
-//   architecture: { input_modalities, output_modalities }, pricing: { prompt, completion } } ] }
+//   architecture: { input_modalities, output_modalities },
+//   pricing: { prompt, completion, input_cache_read },
+//   top_provider: { max_completion_tokens } } ] }
 // Prices are USD per token as strings; the card shows per million.
 const routerModel = z.object({
     id: z.string(),
@@ -162,7 +194,11 @@ const routerModel = z.object({
         })
         .partial()
         .nullish(),
-    pricing: z.object({ prompt: z.unknown(), completion: z.unknown() }).partial().nullish()
+    pricing: z
+        .object({ prompt: z.unknown(), completion: z.unknown(), input_cache_read: z.unknown() })
+        .partial()
+        .nullish(),
+    top_provider: z.object({ max_completion_tokens: z.unknown() }).partial().nullish()
 });
 
 function perMillion(perToken: unknown): number | null {
@@ -191,8 +227,11 @@ export function normalizeOpenRouter(payload: unknown): MarketRow[] {
             outputs: wrapList(outputs),
             kind: kindOf(inputs, outputs),
             contextTokens: num(model.data.context_length),
+            maxOutputTokens: tokens(model.data.top_provider?.max_completion_tokens),
+            maxInputTokens: null,
             priceIn: perMillion(model.data.pricing?.prompt),
             priceOut: perMillion(model.data.pricing?.completion),
+            priceCachedIn: perMillion(model.data.pricing?.input_cache_read),
             tokensPerSec: null,
             speedSource: "",
             openWeights: model.data.is_open_weight === true,
@@ -261,8 +300,11 @@ export function normalizeHub(payload: unknown, served = false): MarketRow[] {
             outputs: "",
             kind,
             contextTokens: null,
+            maxOutputTokens: null,
+            maxInputTokens: null,
             priceIn: null,
             priceOut: null,
+            priceCachedIn: null,
             tokensPerSec: null,
             speedSource: "",
             openWeights: true,

@@ -14,7 +14,7 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Button, CountryFlag, Input, Select, cn, isDirty, settingType } from "@polaris/ui";
+import { Button, CountryFlag, Input, Select, TimeZoneSelect, cn, isDirty, settingType } from "@polaris/ui";
 import { FlaskConical, Globe, ShieldAlert, Smartphone, TriangleAlert } from "lucide-react";
 import {
     ACCOUNT_RULE_BROWSERS,
@@ -70,18 +70,6 @@ function browserTimeZone(): string {
     } catch {
         return "UTC";
     }
-}
-
-/** Every zone the browser knows, with UTC and the rule's own always present. */
-function timeZones(current: string): string[] {
-    const supported = (Intl as { supportedValuesOf?: (key: string) => string[] }).supportedValuesOf;
-    let zones: string[] = [];
-    try {
-        zones = supported ? supported("timeZone") : [];
-    } catch {
-        zones = [];
-    }
-    return [...new Set(["UTC", current, ...zones])];
 }
 
 /** One value as the reader reads it. */
@@ -427,11 +415,10 @@ function RuleEditor({
 
             {readsClock ? (
                 <Section title={t("access.rules.editor.timeZone")} hint={t("access.rules.editor.timeZoneHint")}>
-                    <Select
+                    <TimeZoneSelect
                         value={rule.timeZone}
                         aria-label={t("access.rules.editor.timeZone")}
                         className="max-w-sm"
-                        options={timeZones(rule.timeZone).map((zone) => ({ value: zone, label: zone }))}
                         onValueChange={(value) => setRule({ ...rule, timeZone: value })}
                     />
                 </Section>

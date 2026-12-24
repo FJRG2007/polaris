@@ -374,7 +374,7 @@ export function ImportSiteButton({ allowed = true }: { allowed?: boolean }) {
                                     </ul>
                                 </div>
                             )}
-                            <div className="flex justify-end gap-2">
+                            <div className="flex flex-wrap justify-end gap-2">
                                 <Button
                                     variant="ghost"
                                     onClick={() => {
@@ -456,7 +456,7 @@ export function ImportSiteButton({ allowed = true }: { allowed?: boolean }) {
                                 </p>
                             )}
 
-                            <div className="flex justify-end gap-2">
+                            <div className="flex flex-wrap justify-end gap-2">
                                 <Button
                                     variant="ghost"
                                     disabled={busy}

@@ -11,11 +11,14 @@
  */
 
 import { Plus } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { QuickEnroll } from "./quick-enroll";
 import { createHostAction } from "./actions";
 import { dropServerOptions } from "@/components/server-picker";
-import { useState, type FormEvent } from "react";
+import type { ServerRow } from "./types";
+import { findListed } from "@/lib/list-entry";
+import { useEffect, useState, type FormEvent } from "react";
+import { AlreadyListed, listedRowId, useRevealListed } from "@/components/already-listed";
 import { ENVIRONMENT_CHOICES, environmentWords } from "./environment-meta";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import {
@@ -43,7 +46,19 @@ import {
  *  that does not ask anybody to paste a private key into a browser. */
 type AddMode = "quick" | "manual";
 
-export function HostDialog() {
+/** The servers already listed that the address field is checked against: the ones a Host backs. */
+export function listedServer(
+    servers: readonly ServerRow[],
+    address: string,
+    port: number
+): ServerRow | null {
+    const hosts = servers.filter(
+        (server) => server.hostId !== null && (server.port ?? 22) === port
+    );
+    return findListed(hosts, address, (server) => server.address);
+}
+
+export function HostDialog({ servers }: { servers: readonly ServerRow[] }) {
     const t = useTranslations("servers");
     const tc = useTranslations("components");
     const tcommon = useTranslations("common");
@@ -56,12 +71,30 @@ export function HostDialog() {
     ];
     const router = useRouter();
     const [open, setOpen] = useState(false);
+    // Arriving from a picker's "Add a server" opens the form at once; the address
+    // is put back so a reload or a step back does not open it again.
+    const query = useSearchParams();
+    const arriving = query.get("add") === "server";
+    useEffect(() => {
+        if (!arriving) return;
+        const url = new URL(window.location.href);
+        url.searchParams.delete("add");
+        window.history.replaceState(null, "", url);
+        setOpen(true);
+    }, [arriving]);
     const [mode, setMode] = useState<AddMode>("quick");
     const [authMethod, setAuthMethod] = useState<SshAuthMethod>("password");
     const [environment, setEnvironment] = useState<ServerEnvironment>("unknown");
     const [environmentPicked, setEnvironmentPicked] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const [address, setAddress] = useState("");
+    const [port, setPort] = useState("22");
+    const { reveal, onCloseAutoFocus } = useRevealListed();
+    // The server refuses the same address and port too (`createHostAction`); this says so as it is typed.
+    const listed = listedServer(servers, address, Number(port || 22));
     useResetOnOpen(open, () => {
+        setAddress("");
+        setPort("22");
         setAuthMethod("password");
         setEnvironment("unknown");
         setEnvironmentPicked(false);
@@ -71,6 +104,7 @@ export function HostDialog() {
 
     async function onSubmit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
+        if (listed) return;
         setPending(true);
         setError(null);
         const form = new FormData(event.currentTarget);
@@ -123,7 +157,7 @@ export function HostDialog() {
                     {t("host.add")}
                 </Button>
             </DialogTrigger>
-            <DialogContent>
+            <DialogContent onCloseAutoFocus={onCloseAutoFocus}>
                 <DialogHeader>
                     <DialogTitle>{t("host.title")}</DialogTitle>
                     <DialogDescription>{t("host.intro")}</DialogDescription>
@@ -152,16 +186,33 @@ export function HostDialog() {
                                 name="address"
                                 required
                                 placeholder="192.168.1.10"
+                                value={address}
+                                aria-invalid={listed !== null || undefined}
                                 onChange={(event) => {
+                                    setAddress(event.target.value);
                                     if (environmentPicked) return;
                                     setEnvironment(environmentFromAddress(event.target.value));
                                 }}
                             />
+                            {listed ? (
+                                <AlreadyListed
+                                    name={listed.name}
+                                    onShow={() => {
+                                        reveal(listedRowId("server", listed.id));
+                                        setOpen(false);
+                                    }}
+                                />
+                            ) : null}
                         </label>
                         <div className="grid grid-cols-2 gap-2">
                             <label className="flex flex-col gap-1 text-sm">
                                 {t("host.port")}
-                                <Input name="port" type="number" defaultValue="22" />
+                                <Input
+                                    name="port"
+                                    type="number"
+                                    value={port}
+                                    onChange={(event) => setPort(event.target.value)}
+                                />
                             </label>
                             <label className="flex flex-col gap-1 text-sm">
                                 {t("host.username")}
@@ -221,13 +272,13 @@ export function HostDialog() {
                         )}
 
                         {error ? <p className="text-sm text-danger">{error}</p> : null}
-                        <div className="mt-2 flex justify-end gap-2">
+                        <div className="mt-2 flex flex-wrap justify-end gap-2">
                             <DialogClose asChild>
                                 <Button type="button" variant="ghost">
                                     {tcommon("actions.cancel")}
                                 </Button>
                             </DialogClose>
-                            <Button type="submit" disabled={pending}>
+                            <Button type="submit" disabled={pending || listed !== null}>
                                 {pending ? t("host.connecting") : t("host.add")}
                             </Button>
                         </div>

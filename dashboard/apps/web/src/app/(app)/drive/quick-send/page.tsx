@@ -7,7 +7,8 @@
 import { QuickSendView } from "./quick-send-view";
 import { getTranslations } from "@/lib/i18n/request";
 import { requirePermission, sessionCan } from "@/lib/session";
-import { listTransfers, MAX_TRANSFER_BYTES } from "@/lib/disposable-transfer-service";
+import { listTransfers } from "@/lib/disposable-transfer-service";
+import { transferCapFor } from "@/lib/drive/limits-service";
 
 export const dynamic = "force-dynamic";
 
@@ -26,7 +27,7 @@ export default async function QuickSendPage() {
             <QuickSendView
                 initial={await listTransfers(user.id)}
                 canSend={await sessionCan(user, "drive.write")}
-                maxBytes={MAX_TRANSFER_BYTES}
+                maxBytes={await transferCapFor(user.id)}
             />
         </div>
     );

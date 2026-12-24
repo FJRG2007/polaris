@@ -29,9 +29,10 @@ import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
 import { isOnline } from "@/lib/computers/computer-service";
 import { sendToRunner } from "@/lib/computers/computer-commands";
+import { CLAUDE_PLAN_PROVIDER } from "@/lib/polar/chatgpt-plan/accounts";
 import { onRunnerLive, publishRunnerLive, type LiveNotice } from "@/lib/computers/computer-bus";
 
-export const CLAUDE_SUBSCRIPTION_PROVIDER = "claude-subscription";
+export const CLAUDE_SUBSCRIPTION_PROVIDER = CLAUDE_PLAN_PROVIDER;
 /** Silence after which a turn is given up on. */
 export const TURN_IDLE_MS = 120_000;
 /** Most events held for a turn that arrived ahead of a gap. */

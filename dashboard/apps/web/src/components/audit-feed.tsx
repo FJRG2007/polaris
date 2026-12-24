@@ -23,6 +23,7 @@
 
 import * as core from "@polaris/core";
 import type { AuditEntry } from "@/lib/audit-query";
+import { mergeAdjacent } from "@/lib/audit-collapse";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useLiveResource } from "@/components/use-live-resource";
 import { Download, Loader2, RefreshCw, Search, X } from "lucide-react";
@@ -98,6 +99,7 @@ export function AuditFeed({
     context,
     detail,
     showActor = true,
+    technical = false,
     extra,
     ownFilter,
     onPage
@@ -117,6 +119,9 @@ export function AuditFeed({
     detail?: (entry: AuditEntry) => string;
     /** Whether "who did it" is a question here. Not on somebody's own history. */
     showActor?: boolean;
+    /** Whether the reader is the deployment's administrator, who may unfold the
+     *  document behind each sentence. */
+    technical?: boolean;
     /** This screen's own parameter, sent with every request and export. */
     extra?: { key: string; value: string | null };
     /** This screen's own filter control, drawn first in the toolbar. */
@@ -242,7 +247,9 @@ export function AuditFeed({
     }, [phrase, params, setFilter]);
 
     const facets = data?.facets;
-    const entries = [...(data?.items ?? []), ...older];
+    // A run of the same event that a page boundary split is joined back into
+    // one row where the pages meet.
+    const entries = mergeAdjacent([...(data?.items ?? []), ...older]);
     const rows: ActivityRow[] | null = data
         ? entries.map((entry) => ({
               id: entry.id,
@@ -250,7 +257,11 @@ export function AuditFeed({
               context: context(entry),
               action: entry.action,
               detail: detail?.(entry),
-              metadata: entry.metadata
+              metadata: entry.metadata,
+              summary: entry.summary,
+              count: entry.count,
+              firstAt: entry.firstAt,
+              occurrences: entry.occurrences
           }))
         : null;
 
@@ -392,6 +403,7 @@ export function AuditFeed({
                 error={error}
                 contextLabel={contextLabel}
                 emptyLabel={narrowed ? t("auditFeed.noMatch") : emptyLabel}
+                technical={technical}
             />
 
             {nextCursor ? (

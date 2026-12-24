@@ -380,6 +380,16 @@ button.primary {
     font-weight: 500;
 }
 
+button.danger {
+    border-color: color-mix(in srgb, var(--danger) 45%, var(--line));
+    color: var(--danger);
+}
+
+button.danger:not(:disabled, [aria-disabled="true"]):hover {
+    border-color: var(--danger);
+    background: color-mix(in srgb, var(--danger) 10%, var(--surface));
+}
+
 button.link {
     border: none;
     background: none;
@@ -1102,4 +1112,72 @@ button.with-icon {
 
 .choice:checked::before {
     transform: scale(1);
+}
+
+/* Get help: the code to read aloud, who is asking, and the indicator bar. */
+.support-code {
+    font-size: 2.25rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+    user-select: all;
+}
+
+.support-helper {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+}
+
+.support-helper > div {
+    min-width: 0;
+}
+
+.support-name {
+    font-size: var(--text-heading);
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.support-picture {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    object-fit: cover;
+}
+
+label.support-mode {
+    flex-direction: row;
+    align-items: center;
+}
+
+body.support-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 100vh; /* enigma:allow-viewport-height (desktop-only window) */
+    padding: 0 10px;
+    overflow: hidden;
+    background: var(--surface);
+    border: 2px solid var(--danger);
+    user-select: none;
+}
+
+.support-dot {
+    width: 10px;
+    height: 10px;
+    flex: none;
+    border-radius: 50%;
+    background: var(--danger);
+}
+
+.support-who {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 600;
 }

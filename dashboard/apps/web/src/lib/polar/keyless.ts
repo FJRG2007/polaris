@@ -2,9 +2,9 @@
  * The providers Polar can call with no key at all, and which of them the
  * administrator switched on.
  *
- * Each one documents anonymous access:
- * LLM7's basic models, AI Horde's documented anonymous key, Kilo's free
- * routes and OVHcloud's anonymous AI Endpoints. Anonymous means shared - a
+ * Each one documents anonymous access: LLM7's basic models, AI Horde's
+ * documented anonymous key, Kilo's free routes, OVHcloud's anonymous AI
+ * Endpoints and Free.ai's anonymous free pool. Anonymous means shared - a
  * per-address allowance every account of this Polaris draws from, and prompts
  * some of them log - so none is on until an administrator turns it on in
  * Polar's AI providers screen. The list is written here, so a deployment that
@@ -32,7 +32,8 @@ export const KEYLESS_PROVIDERS: readonly KeylessProvider[] = [
     { slug: "llm7", secret: "" },
     { slug: "aihorde", secret: "0000000000" },
     { slug: "kilo", secret: "" },
-    { slug: "ovhcloud", secret: "" }
+    { slug: "ovhcloud", secret: "" },
+    { slug: "free-ai", secret: "" }
 ];
 
 const KEYLESS_SLUGS = new Set(KEYLESS_PROVIDERS.map((provider) => provider.slug));
@@ -53,7 +54,11 @@ export function keylessListOf(value: string | null | undefined): Set<string> {
     try {
         const parsed: unknown = JSON.parse(value);
         if (!Array.isArray(parsed)) return new Set();
-        return new Set(parsed.filter((slug): slug is string => typeof slug === "string" && KEYLESS_SLUGS.has(slug)));
+        return new Set(
+            parsed.filter(
+                (slug): slug is string => typeof slug === "string" && KEYLESS_SLUGS.has(slug)
+            )
+        );
     } catch {
         return new Set();
     }

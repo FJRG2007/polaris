@@ -93,3 +93,57 @@ describe("the message menu over a picture", () => {
         expect(screen.queryByText("Copy image")).toBeNull();
     });
 });
+
+describe("the message menu over a file sent to be seen once", () => {
+    /** A message whose one file is a document, either plain or seen once. */
+    function withFile(viewOnce: boolean) {
+        const message = {
+            ...MESSAGE,
+            attachments: [
+                {
+                    id: "f1",
+                    name: "plan.pdf",
+                    contentType: "application/pdf",
+                    size: 10,
+                    ...(viewOnce ? { viewOnce: { opened: false, gone: false, openedCount: 0, seconds: null, captured: null } } : {})
+                }
+            ]
+        } as unknown as ChatMessageView;
+        return render(
+            <ToastProvider>
+                <MessageMenu
+                    actions={{
+                        message,
+                        mine: false,
+                        canPost: true,
+                        canModerate: false,
+                        onReply: () => {},
+                        onForward: () => {},
+                        onReport: () => {},
+                        onExplain: () => {}
+                    }}
+                >
+                    <ul>
+                        <li data-attachment="f1" data-testid="file">
+                            plan.pdf
+                        </li>
+                    </ul>
+                </MessageMenu>
+            </ToastProvider>,
+            { wrapper: MessagesWrapper }
+        );
+    }
+
+    it("offers a plain file's download when the press was on it", async () => {
+        withFile(false);
+        await userEvent.pointer({ keys: "[MouseRight]", target: screen.getByTestId("file") });
+        expect(await screen.findByText("Download")).toBeTruthy();
+    });
+
+    it("offers no download for one sent to be seen once", async () => {
+        withFile(true);
+        await userEvent.pointer({ keys: "[MouseRight]", target: screen.getByTestId("file") });
+        expect(await screen.findByText(/Reply/)).toBeTruthy();
+        expect(screen.queryByText("Download")).toBeNull();
+    });
+});

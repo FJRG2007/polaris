@@ -15,12 +15,13 @@
 import {
     HOST_PREFIX,
     SECURE_PREFIX,
+    BROWSER_MARK_COOKIE,
     cookieStem,
     type CookieTransport
 } from "@polaris/core/host-cookies";
 
 /** The cookie's stem (`@polaris/core/host-cookies` puts it on the wire). */
-export const BROWSER_MARK_COOKIE = "polaris.browser_mark";
+export { BROWSER_MARK_COOKIE };
 
 /** 32 random bytes, base64url without padding. */
 export const BROWSER_MARK_PATTERN = /^[A-Za-z0-9_-]{43}$/;
@@ -49,25 +50,39 @@ function prefixRank(name: string): number {
 }
 
 /**
+ * The value a raw Cookie header carries for one of this host's own cookies,
+ * under a name only this host can have set on this transport, or null. Over
+ * HTTPS that is the `__Host-` name alone: a sibling host can plant any other.
+ * The strongest name wins; `read` says which values count.
+ */
+export function heldOwnCookie(
+    header: string | null | undefined,
+    stem: string,
+    transport: CookieTransport,
+    read: (value: string) => string | null
+): string | null {
+    const required = transport.https ? 3 : transport.secureFallback ? 2 : 1;
+    let best: { rank: number; value: string } | null = null;
+    for (const part of (header ?? "").split(";")) {
+        const eq = part.indexOf("=");
+        if (eq <= 0) continue;
+        const name = part.slice(0, eq).trim();
+        if (cookieStem(name) !== stem) continue;
+        const rank = prefixRank(name);
+        const value = read(part.slice(eq + 1).trim());
+        if (value && rank >= required && (!best || rank > best.rank)) best = { rank, value };
+    }
+    return best?.value ?? null;
+}
+
+/**
  * The mark a raw Cookie header carries under a name only this host can have set
- * on this transport, or null. Over HTTPS that is the `__Host-` name alone: a
- * sibling host can plant any other, and the mark is new, so there is no old name
- * to carry over. The strongest name wins.
+ * on this transport, or null. The mark is new, so there is no old name to carry
+ * over.
  */
 export function heldBrowserMark(
     header: string | null | undefined,
     transport: CookieTransport
 ): string | null {
-    const required = transport.https ? 3 : transport.secureFallback ? 2 : 1;
-    let best: { rank: number; mark: string } | null = null;
-    for (const part of (header ?? "").split(";")) {
-        const eq = part.indexOf("=");
-        if (eq <= 0) continue;
-        const name = part.slice(0, eq).trim();
-        if (cookieStem(name) !== BROWSER_MARK_COOKIE) continue;
-        const rank = prefixRank(name);
-        const mark = readBrowserMark(part.slice(eq + 1).trim());
-        if (mark && rank >= required && (!best || rank > best.rank)) best = { rank, mark };
-    }
-    return best?.mark ?? null;
+    return heldOwnCookie(header, BROWSER_MARK_COOKIE, transport, readBrowserMark);
 }

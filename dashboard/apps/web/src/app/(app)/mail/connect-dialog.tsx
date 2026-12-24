@@ -30,6 +30,7 @@
  */
 
 import Link from "next/link";
+import { AlreadyListed, useRevealListed } from "@/components/already-listed";
 import { MAIL_PALETTE, swatchName } from "./palette";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
 import { mailRefusalText } from "@/lib/mailbox/refusal-text";
@@ -42,11 +43,7 @@ import type { MailAccountView } from "@/lib/mailbox/accounts";
 import { addressState } from "@/app/(app)/mail/address-state";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useBusy } from "./use-busy";
-import {
-    addAccountAction,
-    discoverAction,
-    updateAccountAction
-} from "@/app/(app)/mail/actions";
+import { addAccountAction, discoverAction, updateAccountAction } from "@/app/(app)/mail/actions";
 import {
     Button,
     Dialog,
@@ -144,6 +141,7 @@ export function ConnectMailboxDialog({
     microsoftReady,
     allowOauth = true,
     taken = [],
+    takenRowId,
     title: givenTitle,
     done = "",
     lead,
@@ -165,6 +163,8 @@ export function ConnectMailboxDialog({
      * only answers it before the rest of the form is filled in.
      */
     taken?: readonly string[];
+    /** The DOM id of the row a taken address is listed on, for "Show it". */
+    takenRowId?: (address: string) => string | null;
     /** Whether this dashboard has an address a provider could return somebody
      *  to. Without one the authorize button is a dead end, so it is not drawn. */
     publicAddress: boolean;
@@ -290,6 +290,8 @@ export function ConnectMailboxDialog({
     /** Already here. Nothing else on this dialog applies: there are no servers
      *  worth looking up for a mailbox that is already connected. */
     const already = state === "taken";
+    const { reveal, onCloseAutoFocus } = useRevealListed();
+    const takenRow = already ? (takenRowId?.(address.trim()) ?? null) : null;
 
     useEffect(() => {
         // Its servers are the ones it has, not the ones a lookup would guess.
@@ -417,7 +419,10 @@ export function ConnectMailboxDialog({
     const issue = (name: string): string =>
         checked.success
             ? ""
-            : mailRefusalText(t, checked.error.issues.find((one) => one.path[0] === name)?.message ?? "");
+            : mailRefusalText(
+                  t,
+                  checked.error.issues.find((one) => one.path[0] === name)?.message ?? ""
+              );
 
     /**
      * Whether anything would change. Compared with what was loaded rather than
@@ -559,7 +564,7 @@ export function ConnectMailboxDialog({
 
     return (
         <Dialog open onOpenChange={(next) => (next ? undefined : onClose())}>
-            <DialogContent className="max-w-lg">
+            <DialogContent className="max-w-lg" onCloseAutoFocus={onCloseAutoFocus}>
                 <DialogHeader>
                     <DialogTitle>{title}</DialogTitle>
                 </DialogHeader>
@@ -615,9 +620,22 @@ export function ConnectMailboxDialog({
                                     already ? "text-danger" : "text-foreground-subtle"
                                 )}
                             >
-                                {already
-                                    ? t("connect.already")
-                                    : lookupSentence(t, address, valid, looking, discovery)}
+                                {already ? (
+                                    <AlreadyListed
+                                        name={address.trim()}
+                                        message={t("connect.already")}
+                                        onShow={
+                                            takenRow
+                                                ? () => {
+                                                      reveal(takenRow);
+                                                      onClose();
+                                                  }
+                                                : undefined
+                                        }
+                                    />
+                                ) : (
+                                    lookupSentence(t, address, valid, looking, discovery)
+                                )}
                             </span>
                         </label>
                     )}
@@ -647,7 +665,10 @@ export function ConnectMailboxDialog({
                                     {otherAccount ? (
                                         <p className="rounded-md border border-warning-edge bg-warning-soft px-3 py-2 text-[12px]">
                                             {forAddress
-                                                ? t("connect.otherAccount", { provider, address: forAddress })
+                                                ? t("connect.otherAccount", {
+                                                      provider,
+                                                      address: forAddress
+                                                  })
                                                 : t("connect.otherAccountThis", { provider })}
                                         </p>
                                     ) : null}
@@ -676,7 +697,9 @@ export function ConnectMailboxDialog({
                                             <p className="text-[13px] text-muted-foreground">
                                                 {editing
                                                     ? t("connect.noLongerLets", { provider })
-                                                    : t("connect.canAuthorize", { service: discovery.serviceName })}
+                                                    : t("connect.canAuthorize", {
+                                                          service: discovery.serviceName
+                                                      })}
                                             </p>
                                             <Button asChild className="w-full">
                                                 <a
@@ -685,7 +708,9 @@ export function ConnectMailboxDialog({
                                                 >
                                                     {editing
                                                         ? t("connect.reconnectWith", { provider })
-                                                        : t("connect.authorize", { service: discovery.serviceName })}
+                                                        : t("connect.authorize", {
+                                                              service: discovery.serviceName
+                                                          })}
                                                 </a>
                                             </Button>
                                         </>
@@ -696,7 +721,10 @@ export function ConnectMailboxDialog({
                                         that stopped working is this one's. */}
                                     {editing && usable.length > 0 ? (
                                         <Button asChild variant="outline" className="w-full">
-                                            <a href={authorizeHref} onClick={() => keepResume(forAddress)}>
+                                            <a
+                                                href={authorizeHref}
+                                                onClick={() => keepResume(forAddress)}
+                                            >
                                                 {t("connect.reconnectWith", { provider })}
                                             </a>
                                         </Button>
@@ -717,12 +745,16 @@ export function ConnectMailboxDialog({
                                         Polaris cannot be returned to. */}
                                     {discovery.oauth && !allowOauth ? (
                                         <span className="mb-2 block rounded-md border border-border bg-card px-3 py-2 text-[12px] text-muted-foreground">
-                                            {t("connect.onlyHolder", { service: discovery.serviceName })}
+                                            {t("connect.onlyHolder", {
+                                                service: discovery.serviceName
+                                            })}
                                         </span>
                                     ) : null}
                                     {allowOauth && discovery.oauth && !publicAddress ? (
                                         <span className="mb-2 block rounded-md border border-border bg-card px-3 py-2 text-[12px] text-muted-foreground">
-                                            {t("connect.nowhereBack", { service: discovery.serviceName })}{" "}
+                                            {t("connect.nowhereBack", {
+                                                service: discovery.serviceName
+                                            })}{" "}
                                             {canSetDomain ? (
                                                 <Link href="/admin/domains" className="underline">
                                                     {t("connect.givePublic")}
@@ -734,7 +766,9 @@ export function ConnectMailboxDialog({
                                         </span>
                                     ) : null}
                                     <span className="mb-1 block text-[12px] text-muted-foreground">
-                                        {keepsPassword ? t("connect.newPassword") : t("connect.password")}{" "}
+                                        {keepsPassword
+                                            ? t("connect.newPassword")
+                                            : t("connect.password")}{" "}
                                         {keepsPassword ? null : <span aria-hidden>*</span>}
                                     </span>
                                     <Input
@@ -780,7 +814,12 @@ export function ConnectMailboxDialog({
                                     ) : null}
                                     {discovery.passwordHelp ? (
                                         <span className="mt-1 block text-[12px] text-foreground-subtle">
-                                            {providerWords(t, discovery.service, "passwordHelp", discovery.passwordHelp)}{" "}
+                                            {providerWords(
+                                                t,
+                                                discovery.service,
+                                                "passwordHelp",
+                                                discovery.passwordHelp
+                                            )}{" "}
                                             {discovery.passwordUrl ? (
                                                 <a
                                                     className="underline"
@@ -857,7 +896,8 @@ export function ConnectMailboxDialog({
                                                     onClick={() => setColor(swatch.hex)}
                                                     className={cn(
                                                         "size-6 shrink-0 rounded-full ring-offset-2 ring-offset-background",
-                                                        color === swatch.hex && "ring-2 ring-foreground"
+                                                        color === swatch.hex &&
+                                                            "ring-2 ring-foreground"
                                                     )}
                                                     style={{ backgroundColor: swatch.hex }}
                                                 />
@@ -1050,9 +1090,17 @@ function providerWords(
  * What is wrong with one server's host and port, read with the schemas the
  * server will read them with. Null when both would be accepted.
  */
-export function serverProblem(host: string, port: string, t: NamespaceTranslator<"mail">): string | null {
+export function serverProblem(
+    host: string,
+    port: string,
+    t: NamespaceTranslator<"mail">
+): string | null {
     const hostCheck = mailHost.safeParse(host);
-    if (!hostCheck.success) return mailRefusalText(t, hostCheck.error.issues[0]?.message ?? "That is not a server name");
+    if (!hostCheck.success)
+        return mailRefusalText(
+            t,
+            hostCheck.error.issues[0]?.message ?? "That is not a server name"
+        );
     if (!mailPort.safeParse(port).success) return t("connect.portRange");
     return null;
 }

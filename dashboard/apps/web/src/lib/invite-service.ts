@@ -149,7 +149,10 @@ export interface InviteOrg {
  * escapes them - an organization called `<a href=...>` must not become a link in
  * somebody's inbox.
  */
-function orgInviteMessage(url: string, org: InviteOrg): { subject: string; text: string; html: string } {
+function orgInviteMessage(
+    url: string,
+    org: InviteOrg
+): { subject: string; text: string; html: string } {
     const subject = `${org.inviter} invited you to ${org.name} on Polaris`;
     const text = [
         `${org.inviter} invited you to join ${org.name} on Polaris.`,
@@ -200,7 +203,8 @@ async function inviteRefusal(email: string): Promise<string | null> {
         where: { email, acceptedAt: null, expiresAt: { gt: new Date() } },
         select: { id: true }
     });
-    if (open) return "There is already an open invite for that address. Revoke it before sending another.";
+    if (open)
+        return "There is already an open invite for that address. Revoke it before sending another.";
     return null;
 }
 
@@ -216,7 +220,10 @@ export async function createInvite(
 
     // Roles are rows an operator can add to, so an unknown name is a mistake to
     // report rather than an invite that quietly hands out nothing.
-    const role = await prisma.role.findUnique({ where: { name: input.role }, select: { id: true } });
+    const role = await prisma.role.findUnique({
+        where: { name: input.role },
+        select: { id: true }
+    });
     if (!role) return { id: "", error: (await readerWords("api"))("refusals.invites.roleGone") };
     const token = generateToken();
     // Only the groups the inviting administrator owns; a foreign id is dropped
@@ -232,7 +239,9 @@ export async function createInvite(
             email,
             tokenHash: hashToken(token),
             codeHash: code ? hashToken(code) : null,
-            passwordHash: input.oneTimePassword ? await hashLinkPassword(input.oneTimePassword) : null,
+            passwordHash: input.oneTimePassword
+                ? await hashLinkPassword(input.oneTimePassword)
+                : null,
             method: input.method,
             roleId: role.id,
             invitedById,
@@ -256,7 +265,10 @@ export async function createInvite(
         const message = options.org
             ? orgInviteMessage(url, options.org)
             : { subject: "You have been invited to Polaris", ...inviteMessage(url) };
-        const sent = await sendAuthEmail({ to: email, ...message });
+        const sent = await sendAuthEmail(
+            { to: email, ...message },
+            options.org ? null : { kind: "invitation", ref: invite.id }
+        );
         if (sent.error) return { id: invite.id, url, sendError: sent.error };
         await prisma.invite.update({ where: { id: invite.id }, data: { sentAt: new Date() } });
         return { id: invite.id, url };
@@ -271,14 +283,23 @@ function inviteRules(invite: InviteRow): EffectiveAccessRules {
 }
 
 /** Look an invite up by whichever credential the recipient presented. */
-async function findInvite(credential: { token?: string; code?: string }): Promise<InviteRow | null> {
+async function findInvite(credential: {
+    token?: string;
+    code?: string;
+}): Promise<InviteRow | null> {
     if (credential.token) {
-        return prisma.invite.findUnique({ where: { tokenHash: hashToken(credential.token) }, select: INVITE_FIELDS });
+        return prisma.invite.findUnique({
+            where: { tokenHash: hashToken(credential.token) },
+            select: INVITE_FIELDS
+        });
     }
     if (credential.code) {
         const normalized = normalizeInviteCode(credential.code);
         if (normalized.length !== INVITE_CODE_LENGTH) return null;
-        return prisma.invite.findUnique({ where: { codeHash: hashToken(normalized) }, select: INVITE_FIELDS });
+        return prisma.invite.findUnique({
+            where: { codeHash: hashToken(normalized) },
+            select: INVITE_FIELDS
+        });
     }
     return null;
 }
@@ -324,7 +345,10 @@ export async function resolveInvite(
     const decision = await evaluateNetworkRules(inviteRules(invite), ip);
     if (!decision.allowed) return { refusal: "location" };
     const org = invite.orgId
-        ? await prisma.organization.findUnique({ where: { id: invite.orgId }, select: { name: true } })
+        ? await prisma.organization.findUnique({
+              where: { id: invite.orgId },
+              select: { name: true }
+          })
         : null;
     return {
         invite: {
@@ -460,7 +484,9 @@ export interface ClaimInput {
  * submitting it the invite may have been revoked, expired, claimed by somebody
  * else, or carried to another network.
  */
-export async function claimInvite(input: ClaimInput): Promise<{ email?: string; refusal?: InviteRefusal; error?: string }> {
+export async function claimInvite(
+    input: ClaimInput
+): Promise<{ email?: string; refusal?: InviteRefusal; error?: string }> {
     if (!(await claimAttemptAllowed(input.ip))) return { refusal: "throttled" };
 
     const invite = await findInvite({ token: input.token, code: input.code });
@@ -485,11 +511,19 @@ export async function claimInvite(input: ClaimInput): Promise<{ email?: string; 
             password: input.password
         });
     } catch (caught) {
-        return { error: caught instanceof Error ? caught.message : (await readerWords("auth"))("invite.errors.failed") };
+        return {
+            error:
+                caught instanceof Error
+                    ? caught.message
+                    : (await readerWords("auth"))("invite.errors.failed")
+        };
     }
 
     if (invite.roleId) {
-        const role = await prisma.role.findUnique({ where: { id: invite.roleId }, select: { name: true } });
+        const role = await prisma.role.findUnique({
+            where: { id: invite.roleId },
+            select: { name: true }
+        });
         if (role) await assignRole(user.id, role.name);
     }
 
@@ -551,15 +585,32 @@ export interface InviteListItem {
     sentAt: string | null;
     expiresAt: string;
     createdAt: string;
+    /** An organization's invitation: its role is that organization's to change. */
+    fromOrg: boolean;
 }
 
 /** The most pending invitations the people screen lists - the newest. One
  *  that is older than this many others has long expired. */
 export const INVITES_LISTED = 200;
 
-export async function listInvites(): Promise<InviteListItem[]> {
+/** How many invitations nobody has claimed (`waiting`), and of those how many
+ *  still work (`live`) - counted in the database, past what the screen holds. */
+export async function countInvites(now = new Date()): Promise<{ waiting: number; live: number }> {
+    const [waiting, live] = await Promise.all([
+        prisma.invite.count({ where: { acceptedAt: null } }),
+        prisma.invite.count({ where: { acceptedAt: null, expiresAt: { gt: now } } })
+    ]);
+    return { waiting, live };
+}
+
+/** The newest pending invitations, narrowed to an email containing `search` when one is given. */
+export async function listInvites(search = ""): Promise<InviteListItem[]> {
+    const needle = search.trim();
     const rows = await prisma.invite.findMany({
-        where: { acceptedAt: null },
+        where: {
+            acceptedAt: null,
+            ...(needle ? { email: { contains: needle, mode: "insensitive" } } : {})
+        },
         take: INVITES_LISTED,
         select: {
             id: true,
@@ -573,14 +624,17 @@ export async function listInvites(): Promise<InviteListItem[]> {
             allowedCidrs: true,
             allowedCountries: true,
             allowedContinents: true,
-            accessGroupIds: true
+            accessGroupIds: true,
+            orgId: true
         },
         orderBy: { createdAt: "desc" }
     });
     // The invite keeps only the role id (the row it points at is not its own), so
     // the names are resolved in one query rather than one per invite.
     const roles = await prisma.role.findMany({
-        where: { id: { in: rows.map((row) => row.roleId).filter((id): id is string => id !== null) } },
+        where: {
+            id: { in: rows.map((row) => row.roleId).filter((id): id is string => id !== null) }
+        },
         select: { id: true, name: true }
     });
     const roleName = new Map(roles.map((role) => [role.id, role.name]));
@@ -598,8 +652,43 @@ export async function listInvites(): Promise<InviteListItem[]> {
             parseStringList(row.accessGroupIds).length > 0,
         sentAt: row.sentAt?.toISOString() ?? null,
         expiresAt: row.expiresAt.toISOString(),
-        createdAt: row.createdAt.toISOString()
+        createdAt: row.createdAt.toISOString(),
+        fromOrg: row.orgId !== null
     }));
+}
+
+/**
+ * Change what a pending invitation gives, or give it another week. The link or
+ * code already handed over keeps working: only the role it joins at and when it
+ * stops change. Instance invitations only - an organization's carries its own
+ * role and is changed on that organization's People screen.
+ */
+export async function updateInvite(
+    id: string,
+    change: { role?: string; extend?: boolean }
+): Promise<{ error?: string }> {
+    const invite = await prisma.invite.findFirst({
+        where: { id, acceptedAt: null, orgId: null },
+        select: { id: true }
+    });
+    if (!invite) return { error: (await readerWords("api"))("refusals.invites.notWaiting") };
+    let roleId: string | undefined;
+    if (change.role !== undefined) {
+        const role = await prisma.role.findUnique({
+            where: { name: change.role },
+            select: { id: true }
+        });
+        if (!role) return { error: (await readerWords("api"))("refusals.invites.roleGone") };
+        roleId = role.id;
+    }
+    await prisma.invite.update({
+        where: { id: invite.id },
+        data: {
+            ...(roleId ? { roleId } : {}),
+            ...(change.extend ? { expiresAt: new Date(Date.now() + INVITE_TTL_MS) } : {})
+        }
+    });
+    return {};
 }
 
 export async function revokeInvite(id: string): Promise<void> {
@@ -627,7 +716,7 @@ export async function resendInvite(
             id,
             acceptedAt: null,
             method: "magic",
-            ...(options.orgId ? { orgId: options.orgId } : {})
+            orgId: options.orgId ?? null
         },
         select: { id: true, email: true }
     });
@@ -646,7 +735,10 @@ export async function resendInvite(
     const message = options.org
         ? orgInviteMessage(url, options.org)
         : { subject: "You have been invited to Polaris", ...inviteMessage(url) };
-    const sent = await sendAuthEmail({ to: invite.email, ...message });
+    const sent = await sendAuthEmail(
+        { to: invite.email, ...message },
+        options.org ? null : { kind: "invitation", ref: invite.id }
+    );
     if (sent.error) return { url, sendError: sent.error };
     await prisma.invite.update({ where: { id: invite.id }, data: { sentAt: new Date() } });
     return { url };

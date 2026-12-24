@@ -61,7 +61,10 @@ PIN de desbloqueo rápido, dispositivos de confianza, inicio de sesión con una
 cuenta conectada, bloqueo por inactividad y límites de sesión, y un sucesor
 para tus organizaciones. La cuenta también tiene su perfil, las insignias
 ganadas por la actividad en las aplicaciones, privacidad, notificaciones,
-sesiones, claves de API y los asistentes de IA que pueden actuar por ti.
+sesiones, claves de API, los asistentes de IA que pueden actuar por ti, una
+forma de pegar el recibo de un mensaje que dice venir de Polaris y saber si
+es cierto, y un resumen del año en `/year`, que se puede compartir en un chat
+y trae su propia decoración de perfil.
 
 Las reglas de acceso deciden desde dónde y en qué se puede usar la cuenta: un
 país, una lista de direcciones guardada, un navegador, una hora del día. Una
@@ -91,4 +94,6 @@ límites de un administrador siguen aplicándose.
 El chat tiene [reglas para toda la instancia](chat.es.md#reglas-para-toda-la-instancia),
 [ajustes por canal](chat.es.md#ajustes-del-canal) y
 [tu privacidad](chat.es.md#tu-privacidad); el correo tiene
-[sus propios ajustes](mail.es.md#ajustes).
+[sus propios ajustes](mail.es.md#ajustes); Drive tiene
+[límites de almacenamiento](drive.es.md#limites-de-almacenamiento) y
+[hasta dónde llega lo compartido](drive.es.md#hasta-donde-llega-lo-compartido).

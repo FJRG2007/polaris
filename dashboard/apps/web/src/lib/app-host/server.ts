@@ -40,6 +40,11 @@ import type {
     AppAutomationsFilter,
     AppDeckAction,
     AppExtension,
+    OutsideWeather,
+    AppLanDevice,
+    AppTvs,
+    AppTelevision,
+    LanAddress,
     AppJob,
     AppWidgetDefinition,
     AppStepHandler,
@@ -113,6 +118,7 @@ function once<M>(load: () => Promise<M>): () => Promise<M> {
 
 const load = {
     accessGrants: once(() => import("@/lib/access/grants")),
+    orgResources: once(() => import("@/lib/access/org-resources")),
     accessHolders: once(() => import("@/lib/access/holders")),
     receiptPrinters: once(() => import("@/lib/receipt-print/printers")),
     receiptDeviceJobs: once(() => import("@/lib/receipt-print/device-jobs")),
@@ -157,6 +163,7 @@ const load = {
     cronPass: once(() => import("@/lib/cron/job-context")),
     deckLive: once(() => import("@/lib/deck/live")),
     deployDial: once(() => import("@/lib/deploy/dial")),
+    deployHostNetwork: once(() => import("@/lib/deploy/host-network")),
     deployReleases: once(() => import("@/lib/deploy/releases")),
     deployRuntime: once(() => import("@/lib/deploy/runtime")),
     sidecarSwitch: once(() => import("@/lib/sidecar-switch")),
@@ -169,8 +176,11 @@ const load = {
     envVarService: once(() => import("@/lib/env-var-service")),
     footageStorage: once(() => import("@/lib/footage-storage")),
     hostService: once(() => import("@/lib/host-service")),
+    networkLegs: once(() => import("@/lib/router/equipment/leg-service")),
+    tvControl: once(() => import("@/lib/cast/tv-control")),
     serverOptions: once(() => import("@/lib/server-options")),
-    neighbours: once(() => import("@/lib/storage-whereabouts/neighbours")),
+    neighbors: once(() => import("@/lib/storage-whereabouts/neighbors")),
+    lanTable: once(() => import("@/lib/router/equipment/clients/table")),
     i18nLocaleService: once(() => import("@/lib/i18n/locale-service")),
     i18nRequest: once(() => import("@/lib/i18n/request")),
     mcpActingUser: once(() => import("@/lib/mcp/acting-user")),
@@ -192,7 +202,7 @@ const load = {
     requestContext: once(() => import("@/lib/request-context")),
     safeFetch: once(() => import("@/lib/safe-fetch")),
     seasonalService: once(() => import("@/lib/seasonal-service")),
-    geoip: once(() => import("@/lib/analytics-geoip")),
+    geoip: once(() => import("@/lib/ip-location")),
     serverMetricsService: once(() => import("@/lib/server-metrics-service")),
     peopleSearch: once(() => import("@/lib/people-search")),
     session: once(() => import("@/lib/session")),
@@ -239,7 +249,11 @@ export const serverHost = {
         recordGrantUse: later(load.accessGrants, "recordGrantUse"),
         liveGrants: later(load.accessGrants, "liveGrants"),
         reachesAnySubject: later(load.accessGrants, "reachesAnySubject"),
-        spendGrant: later(load.accessGrants, "spendGrant")
+        spendGrant: later(load.accessGrants, "spendGrant"),
+        // An organization's thing reached by role or by a grant of that one
+        // thing, members and outside collaborators alike (`org-resources.ts`).
+        orgResourceAccess: later(load.orgResources, "orgResourceAccess"),
+        outsideGrantedIds: later(load.orgResources, "outsideGrantedIds")
     },
     // Somebody's presence card changed because of something an app saw - a
     // player arriving on a server - so the screens drawing them ask again.
@@ -456,7 +470,11 @@ export const serverHost = {
         startTailnetPath: later(load.remoteDesktopsHost, "startTailnetPath"),
         tailnetPathStatus: later(load.remoteDesktopsHost, "tailnetPathStatus"),
         removeTailnetPath: later(load.remoteDesktopsHost, "removeTailnetPath"),
-        sealTailnetKey: later(load.remoteDesktopsHost, "sealTailnetKey")
+        sealTailnetKey: later(load.remoteDesktopsHost, "sealTailnetKey"),
+        // Host API 1.21: remote support - the ticket that admits one end of a
+        // session to the relay, and the stored form of a code's rendezvous.
+        mintSupportTicket: later(load.remoteDesktopsHost, "mintSupportTicket"),
+        hashSupportRendezvous: later(load.remoteDesktopsHost, "hashSupportRendezvous")
     },
     cloudServersHost: {
         cloudConnectionOrgs: later(load.cloudServersHost, "cloudConnectionOrgs"),
@@ -528,6 +546,10 @@ export const serverHost = {
     deployDial: {
         localDialHost: later(load.deployDial, "localDialHost")
     },
+    deployHostNetwork: {
+        reconcileHostNetwork: later(load.deployHostNetwork, "reconcileHostNetwork"),
+        runsOnHostNetwork: later(load.deployHostNetwork, "runsOnHostNetwork")
+    },
     deployReleases: {
         currentReleaseRef: later(load.deployReleases, "currentReleaseRef"),
         serviceRef: later(load.deployReleases, "serviceRef")
@@ -579,6 +601,23 @@ export const serverHost = {
         getHostLanIp: hostAddress.getHostLanIp,
         isLanAddress: hostAddress.isLanAddress
     },
+    // Televisions on the network: found, read, told what to do and paired.
+    tvControl: {
+        tvFound: later(load.tvControl, "tvFound"),
+        tvRead: later(load.tvControl, "tvRead"),
+        tvPress: later(load.tvControl, "tvPress"),
+        tvLaunch: later(load.tvControl, "tvLaunch"),
+        tvText: later(load.tvControl, "tvText"),
+        tvPower: later(load.tvControl, "tvPower"),
+        tvWake: later(load.tvControl, "tvWake"),
+        tvPairBegin: later(load.tvControl, "tvPairBegin"),
+        tvPairEnd: later(load.tvControl, "tvPairEnd")
+    },
+    // Discovery probes sent out of the isolated networks Polaris holds a leg on.
+    networkLegs: {
+        probeLegs: later(load.networkLegs, "probeLegs"),
+        legNetworks: later(load.networkLegs, "legNetworks")
+    },
     hostService: {
         getHostConnection: later(load.hostService, "getHostConnection"),
         listHosts: later(load.hostService, "listHosts")
@@ -592,7 +631,13 @@ export const serverHost = {
     // given a device by its MAC and has to find the address it was lent. Empty
     // where it cannot be read (no host daemon, no host-network container).
     hostNetwork: {
-        readNeighbourTable: later(load.neighbours, "readNeighbourTable")
+        // The host's table plus what the managed routers list, so a device on a
+        // network the server holds no leg on is still found by its MAC.
+        readNeighborTable: later(load.lanTable, "readLanTable"),
+        /** @deprecated The British spelling, kept for apps built before the rename. enigma:allow-british */
+        readNeighbourTable: later(load.lanTable, "readLanTable"),
+        /** The maker a hardware address belongs to, or null. */
+        vendorOf: later(load.lanTable, "vendorOfMac")
     },
     // Which language to write in. An app ships its own catalogs and formats
     // them with `defineCatalogs` from @polaris/core; what it needs from here is
@@ -715,6 +760,7 @@ export const serverHost = {
         appTriggers: later(load.automations, "appTriggers"),
         automationForLegacy: later(load.automations, "automationForLegacy"),
         automationsForLegacy: later(load.automations, "automationsForLegacy"),
+        ensureLegacyOwnerAccess: later(load.automations, "ensureLegacyOwnerAccess"),
         fireAppTrigger: later(load.automations, "fireAppTrigger"),
         importLegacyAutomation: later(load.automations, "importLegacyAutomation"),
         legacySummaries: later(load.automations, "legacySummaries"),
@@ -791,6 +837,11 @@ declare module "@polaris/app-host" {
         AppAutomationsFilter: AppAutomationsFilter;
         ApiKeyPrincipal: ApiKeyPrincipal;
         AppExtension: AppExtension;
+        OutsideWeather: OutsideWeather;
+        AppLanDevice: AppLanDevice;
+        AppTvs: AppTvs;
+        AppTelevision: AppTelevision;
+        LanAddress: LanAddress;
         AppDeckAction: AppDeckAction;
         AppJob: AppJob;
         AppWidgetDefinition: AppWidgetDefinition;

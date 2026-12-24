@@ -1,4 +1,9 @@
 {
+    "passkeyElsewhere": {
+        "browser": "{surface, select, app {This app can't use passkeys from {host} on this address.} other {This browser can't use passkeys from {host} on this address.}}",
+        "host": "Passkeys from {host} don't work on this address.",
+        "continue": "Continue on {host}"
+    },
     "polarBot": {
         "badge": "AI",
         "badgeHint": "An assistant, not a person",
@@ -42,7 +47,11 @@
     "activityTable": {
         "when": "When",
         "action": "Action",
-        "details": "Details"
+        "details": "Details",
+        "technical": "Technical details",
+        "run": "x{count}, {from}-{to}",
+        "runToggle": "Show all {count} times",
+        "runMore": "and {count} more"
     },
     "appBundles": {
         "partFailed": "Part of this page did not load.",
@@ -129,6 +138,19 @@
     "errors": {
         "unreachable": "Could not reach the server"
     },
+    "wifiShare": {
+        "name": "Network name",
+        "password": "Password",
+        "qrLabel": "QR code to join {name}",
+        "qrHint": "Point a phone camera at the code to join.",
+        "public": {
+            "title": "Wi-Fi network",
+            "gone": "This link has expired or was revoked.",
+            "busy": "Too many attempts. Try again in a minute.",
+            "oneTime": "This link works once. Show the network only when you are ready to join it.",
+            "show": "Show network"
+        }
+    },
     "publicShell": {
         "open": "Open Polaris",
         "signIn": "Sign in",
@@ -146,6 +168,8 @@
         "close": "Close",
         "showPassword": "Show password",
         "hidePassword": "Hide password",
+        "generatePassword": "Generate password",
+        "passwordGenerated": "Password generated and shown",
         "noData": "No data",
         "noDataInRange": "No data in this range",
         "seriesAverage": "avg",
@@ -424,6 +448,7 @@
                 "provider_busy": "{provider} is busy right now. Try again in a moment.",
                 "provider_down": "{provider} is having problems. Try again in a few minutes.",
                 "provider_model": "{provider} does not serve this model to your key. Pick another in Polar settings.",
+                "provider_content": "{provider} refused this question because of its content. Your key is fine. Reword it or pick another model.",
                 "subscription": "Your Claude subscription could not answer. Open Polar to see why.",
                 "local": "The model on your own computer did not answer. Check that it is running."
             },
@@ -1430,7 +1455,7 @@
         "app": "App",
         "system": "System",
         "address": "Address",
-        "domain": "Domain",
+        "domain": "Host",
         "lastActive": "Last active",
         "locked": "Locked",
         "sessionLockedHint": "This session only works from the address it was opened at",
@@ -1487,6 +1512,26 @@
             "block": "Block this device",
             "blockHere": "You are using this device, so it cannot be blocked from here",
             "blockNamed": "Block {device}"
+        },
+        "risk": {
+            "elevated": "Elevated risk",
+            "high": "High risk",
+            "flagged": "Flagged device",
+            "reasons": {
+                "private-mode": "Private window",
+                "new-device": "New device",
+                "flagged-device": "Device flagged after a takeover",
+                "geo-jump": "Different country from the last sign-in",
+                "network-jump": "Moved to another network",
+                "fingerprint-drift": "Browser looks different from when it signed in",
+                "concurrent-use": "Used from two places at once",
+                "rotor-missing": "Rotating session cookie missing",
+                "extension-attested": "{surface, select, app {Polaris extension vouched for this app} other {Polaris extension vouched for this browser}}",
+                "token-reuse": "An old copy of the session cookie was used",
+                "platform": "The operating system changed",
+                "device-key": "The device key answered wrongly",
+                "device-key-lost": "{surface, select, app {The device key was gone from this app} other {The device key was gone from this browser}}"
+            }
         }
     },
     "modelKeys": {
@@ -1514,14 +1559,16 @@
                 "login": "Use a plan you already pay for",
                 "cloud": "Use models through your cloud account",
                 "account": "An account an agent signs in with",
-                "home": "Sign the agent in on your sessions' machine"
+                "home": "Sign the agent in on your sessions' machine",
+                "custom": "Any API, added by its address"
             },
             "short": {
                 "key": "Key",
                 "login": "Plan",
                 "cloud": "Cloud",
                 "account": "Account",
-                "home": "Sign-in"
+                "home": "Sign-in",
+                "custom": "Custom"
             },
             "ways": {
                 "key": "{name} API key",
@@ -1539,6 +1586,11 @@
                 "subscriptions": "Subscriptions",
                 "clouds": "Clouds",
                 "agents": "Agents"
+            },
+            "custom": {
+                "title": "Custom provider",
+                "hint": "Any AI API Polaris does not list, added by its address.",
+                "typed": "Add {address}"
             }
         },
         "provider": "Provider",
@@ -1547,8 +1599,7 @@
         "expires": "Expires",
         "lastUsed": "Last used",
         "never": "Never",
-        "moveUp": "Move up",
-        "moveDown": "Move down",
+        "reorder": "Reorder {name} with the arrow keys",
         "editNamed": "Edit {name}",
         "more": "More",
         "moreNamed": "More for {name}",
@@ -1626,6 +1677,7 @@
         "signoutBody": "Runs {tool}'s own sign-out on the machine your sessions use. They stop being signed in until you sign in again.",
         "signoutOffer": "Removed. {tool} may still be signed in on your sessions' machine.",
         "signoutKeep": "Keep it",
+        "signInAgain": "Sign in again",
         "homeSignin": "Sign in",
         "machineLoginName": "{tool} login",
         "statusOut": "Not signed in",
@@ -1687,7 +1739,62 @@
             }
         },
         "editHintCloud": "Change how it connects, or leave a field blank to keep what is stored.",
-        "cloudRaw": "This key was saved without its method and region, so it cannot work yet. Pick its method and fill the fields below."
+        "cloudRaw": "This key was saved without its method and region, so it cannot work yet. Pick its method and fill the fields below.",
+        "audience": {
+            "action": "Available to",
+            "title": "Who can use {name}",
+            "hint": "Everyone who can reach this key, or only the people you pick.",
+            "everyone": "Everyone",
+            "only": "Only these",
+            "kinds": {
+                "groups": "Groups",
+                "roles": "Roles",
+                "teams": "Teams",
+                "orgRoles": "Organization roles"
+            },
+            "placeholder": "Pick any",
+            "search": "Search",
+            "empty": "Nothing matches",
+            "pickOne": "Pick at least one above, or choose Everyone.",
+            "restricted": "Limited",
+            "restrictedHint": "Only some people can use this key",
+            "unreadable": "The saved list could not be read, so nobody can use this key. Save a new one.",
+            "failed": "Could not save who can use this key. Try again."
+        },
+        "providersTable": {
+            "title": "Providers",
+            "hint": "One row per provider. Open a row to edit its first key.",
+            "search": "Search providers",
+            "sortBy": "Sort by",
+            "columns": {
+                "provider": "Provider",
+                "keys": "Keys",
+                "enabled": "Enabled",
+                "probe": "Health",
+                "cooling": "Cooling until",
+                "lastUsed": "Last used",
+                "spend": "This month",
+                "actions": "Actions"
+            },
+            "probe": {
+                "ready": "ready",
+                "refused": "refused",
+                "unknown": "not checked"
+            },
+            "never": "Never",
+            "empty": "No provider keys yet.",
+            "noMatch": "No provider matches that search.",
+            "failed": "Could not load the providers.",
+            "retry": "Try again",
+            "open": "Edit the keys of {name}",
+            "editNamed": "Edit {name}",
+            "addNamed": "Add a {name} key",
+            "test": "Test",
+            "testNamed": "Test {name} in Polar",
+            "testUnavailable": "Turn on a key that has not expired to test this provider.",
+            "testNotForYou": "None of these keys is available to you in Polar.",
+            "testFailed": "Could not open Polar for this organization. Try again."
+        }
     },
     "signinDialog": {
         "title": "Sign in to {tool}",
@@ -1797,7 +1904,8 @@
             "whatsapp": "WhatsApp code",
             "sms": "Text message code",
             "telegram": "Telegram code",
-            "password": "Your password"
+            "password": "Your password",
+            "passkey": "Passkey or security key"
         },
         "optionsFailed": "Could not work out how to confirm this.",
         "working": "Working out how to confirm this",
@@ -1814,21 +1922,33 @@
         "gate": {
             "deviceSecurity": {
                 "title": "Confirm it is you",
-                "description": "Signing devices out and removing passkeys needs a fresh proof, so a device left signed in cannot lock you out. It holds for two minutes."
+                "description": "Signing devices out and removing passkeys needs a fresh proof, so a device left signed in cannot lock you out. It holds for up to two minutes."
             },
             "breachResponse": {
                 "title": "Confirm it is you",
-                "description": "This ends sessions across the whole instance, so it needs a fresh proof. It holds for two minutes."
+                "description": "This ends sessions across the whole instance, so it needs a fresh proof. It holds for up to two minutes."
             },
             "ownershipTransfer": {
                 "title": "Confirm it is you",
-                "description": "Once it moves, you no longer control it, so a transfer needs a fresh proof. It holds for two minutes."
+                "description": "Once it moves, you no longer control it, so a transfer needs a fresh proof. It holds for up to two minutes."
             },
             "lowerSecurity": {
                 "title": "Confirm it is you",
-                "description": "This lowers a security default for the whole instance, so it needs a fresh proof. It holds for two minutes."
+                "description": "This lowers a security default for the whole instance, so it needs a fresh proof. It holds for up to two minutes."
+            },
+            "accountProfile": {
+                "title": "Confirm it is you",
+                "description": "This lowers the protection your account is held to, so it needs a fresh proof. It holds for up to two minutes."
+            },
+            "routerWifi": {
+                "title": "Confirm it is you",
+                "description": "This shows or shares a Wi-Fi password, so it needs a fresh proof. It holds for up to two minutes."
             }
-        }
+        },
+        "usePasskey": "Use passkey",
+        "passkeyWaiting": "Waiting for your device...",
+        "passkeyCancelled": "Canceled, or your device stopped waiting. Try again.",
+        "passkeyUnsupported": "{surface, select, app {This app cannot use passkeys here.} other {This browser cannot use passkeys here.}}"
     },
     "desktop": {
         "logsTitle": "Logs - {label}",
@@ -2177,7 +2297,12 @@
         "typeName": "Type a repository name, or paste its URL.",
         "yours": "Your repositories",
         "repositories": "Repositories",
-        "public": "Public on GitHub"
+        "public": "Public on GitHub",
+        "allAccounts": "All your accounts",
+        "account": "Account",
+        "searchAccounts": "Search accounts",
+        "noAccount": "No account matches.",
+        "recent": "Recent"
     },
     "metrics": {
         "labels": {
@@ -2363,6 +2488,16 @@
         "body": "This server's address on your network changed from {from}. Links to the old address no longer work; use one of these.",
         "copy": "Copy",
         "dismiss": "Dismiss"
+    },
+    "diskHealth": {
+        "copy": "Back up now",
+        "copying": "Copying",
+        "copied": "Polaris is copying its own data off this machine.",
+        "copiedLocal": "Polaris is copying its own data, but only to this same disk. Add a NAS in Backups to keep a copy off it.",
+        "copyFailed": "Polaris could not start the copy. Open Backups to see why.",
+        "backups": "Open Backups",
+        "details": "Details",
+        "dismiss": "Hide for now"
     },
     "diskAlert": {
         "low": "{name} is running out of disk: {free} free ({percent}% used)",
@@ -2592,7 +2727,8 @@
         "placeholder": "Choose a server",
         "placeholderMany": "Choose servers",
         "search": "Search by name or address",
-        "empty": "No server matches"
+        "empty": "No server matches",
+        "add": "Add a server"
     },
     "servicePicker": {
         "placeholder": "Choose a service",
@@ -2676,6 +2812,11 @@
         "selected": "{count} selected",
         "delete": "Delete {count}",
         "clear": "Clear the selection"
+    },
+    "timeZoneSelect": {
+        "label": "Time zone",
+        "search": "Search by city, country or offset",
+        "empty": "No time zone matches."
     },
     "phoneInput": {
         "country": "Country or region",
@@ -2776,9 +2917,280 @@
         "title": "Choose what to show",
         "open": "Change what is shown: {current}"
     },
+    "recentPlayed": "{time} played",
     "recentServers": {
         "seeAll": "See all servers",
         "hide": "Hide servers",
         "local": "Played locally"
+    },
+    "securityProfile": {
+        "levels": {
+            "off": "No profile",
+            "basic": "Basic",
+            "reinforced": "Reinforced",
+            "maximum": "Maximum",
+            "hardened": "Hardened",
+            "lockdown": "Lockdown",
+            "custom": "Custom"
+        },
+        "summaries": {
+            "basic": "Asks for a second step at every sign-in, with the usual time limits.",
+            "reinforced": "You sign in again more often, and remembered devices ask for the code sooner.",
+            "maximum": "Sign in with a passkey or security key, with the shortest time limits.",
+            "hardened": "Passkey sign-in, and remembered devices ask for the second step again after a few hours.",
+            "lockdown": "Asks for the second step at every sign-in, and only a passkey opens one, with no emailed sign-in links.",
+            "custom": "Set each rule yourself, never looser than this instance allows."
+        },
+        "rows": {
+            "newSignIns": "New sign-ins",
+            "secondFactor": "Second step at sign-in",
+            "trustedDevice": "Remembered device skips the second step for",
+            "session": "Sign in again after",
+            "stepUp": "Sensitive actions ask again after",
+            "reauth": "Password asked again after"
+        },
+        "hints": {
+            "newSignIns": "What may open a new sign-in. \"Passkey only\" means a passkey or security key instead of a password and code, so a fake sign-in page gets nowhere. The last level also stops emailed sign-in links and keeps at least two passkeys, so losing one never locks you out. Devices already signed in stay signed in, and leaving it needs a passkey sign-in.",
+            "secondFactor": "After your password, Polaris asks for a code from your phone or a security key. Someone who learns your password still cannot get in.",
+            "trustedDevice": "When you check \"Remember this device\" while signing in, that device skips the second step for this long. Other devices still ask every time.",
+            "session": "How long you stay signed in on a device before Polaris asks you to sign in again. Shorter means signing in more often, but a lost device stays open for less time.",
+            "stepUp": "Sensitive actions are things like changing your password, removing a passkey or making a transfer. After you confirm it is you for one, Polaris does not ask again for this long.",
+            "reauth": "Some actions ask you to type your password again. After you do, it counts for this long before Polaris asks for it again.",
+            "alwaysAsk": "Worth it where devices are shared or easily lost: a remembered device lets whoever holds it skip the second step with only the password."
+        },
+        "required": "Required",
+        "notRequired": "Not required",
+        "noLimit": "No limit",
+        "duration": {
+            "days": "{count, plural, one {# day} other {# days}}",
+            "hours": "{count, plural, one {# hour} other {# hours}}",
+            "minutes": "{count, plural, one {# minute} other {# minutes}}",
+            "seconds": "{count, plural, one {# second} other {# seconds}}"
+        },
+        "never": "Never",
+        "alwaysAsk": "Always ask for the second step",
+        "infoLabel": "What \"{row}\" means",
+        "custom": {
+            "title": "Your rules",
+            "hint": "Pick each rule. Anything looser than this instance allows is not offered.",
+            "atMost": "Limited to {value}. {reason}",
+            "invalid": "These rules do not fit together. Check them and try again."
+        },
+        "newSignIns": {
+            "any": "Password or passkey",
+            "passkey": "Passkey only",
+            "advanced": "Passkey only, no email links ({count} passkeys kept)"
+        },
+        "passkeyCovers": "Covered by the passkey",
+        "passkeyCoversHint": "A passkey sign-in counts as both steps, so this is always met.",
+        "details": "Details"
+    },
+    "customProvider": {
+        "title": "Add a provider",
+        "intro": "Keys for it are added like any other, and runs and Polar call it at this address.",
+        "optional": "(optional)",
+        "save": "Add provider",
+        "cancel": "Cancel",
+        "back": "Back",
+        "wireHint": "Runs send the key the way this format expects.",
+        "fields": {
+            "name": "Name",
+            "slug": "Slug",
+            "baseUrl": "Base URL",
+            "wire": "API format",
+            "envVar": "Key variable",
+            "defaultModel": "Default model",
+            "probe": "Key check URL",
+            "docsUrl": "Docs URL"
+        },
+        "wire": {
+            "openai": "OpenAI-compatible (Authorization: Bearer)",
+            "anthropic": "Anthropic-compatible (x-api-key)"
+        },
+        "find": {
+            "intro": "Type where its API lives. Polaris works out what it speaks and fills in the rest.",
+            "address": "Address",
+            "key": "Key",
+            "keyHint": "Only used to look, so a list that needs a key can be read. You save the key next.",
+            "keyHintOnly": "Only used to look, so a list that needs a key can be read. It is not saved.",
+            "look": "Find it",
+            "looking": "Looking...",
+            "byHand": "Fill in by hand",
+            "errors": {
+                "invalid": "Use a public https:// address.",
+                "limited": "Too many looks in a minute. Wait a moment and try again.",
+                "failed": "Could not look at it. Try again, or fill it in by hand."
+            }
+        },
+        "found": {
+            "title": "Found it",
+            "manualTitle": "Fill it in by hand",
+            "unknown": "It answered, but not in a format Polaris recognizes.",
+            "unreachable": "Nothing answered at this address.",
+            "refused": "This address is on a private network, so Polaris cannot reach it.",
+            "models": "{count, plural, =0 {No models listed} one {# model listed} other {# models listed}}",
+            "keyAccepted": "Your key was accepted.",
+            "keyRefused": "Your key was refused. Check it before you save it.",
+            "oauth": "Signs in with OAuth at {issuer}. Runs send a key, so add a token it accepts as this provider's key.",
+            "format": {
+                "openai": "OpenAI-compatible API",
+                "anthropic": "Anthropic API",
+                "gemini": "Gemini API, used through its OpenAI-compatible endpoint",
+                "ollama": "Ollama API, used through its OpenAI-compatible endpoint"
+            },
+            "auth": {
+                "none": "No key needed",
+                "bearer": "Key sent as a Bearer token",
+                "x-api-key": "Key sent in x-api-key",
+                "query-key": "Google API key (x-goog-api-key)",
+                "oauth": "Signs in with OAuth",
+                "unknown": "How it wants a key is not stated"
+            }
+        },
+        "errors": {
+            "taken": "A provider with this slug already exists.",
+            "invalid": "Check this value.",
+            "name": "Use 2 to 60 characters.",
+            "slug": "Use lowercase letters, digits and -, 2 to 48 characters.",
+            "publicHttps": "Use a public https:// address.",
+            "envVar": "Use capitals, digits and _, starting with a letter.",
+            "envVarReserved": "This variable is reserved by Polaris.",
+            "model": "Use the model id, with no spaces."
+        },
+        "refused": {
+            "taken": "A provider with this slug already exists.",
+            "envTaken": "Another provider already reads this variable.",
+            "invalid": "Check the values and try again.",
+            "failed": "Could not save it. Try again."
+        }
+    },
+    "sessionLimits": {
+        "title": "Sessions and devices",
+        "intro": {
+            "instance": "Limits for every account on this Polaris. Organizations and people can only make them stricter.",
+            "organization": "Limits for the members of this organization, within this Polaris's. Members can only make them stricter. They never apply to administrators.",
+            "account": "Limits for your own account, within what this Polaris and your organizations set."
+        },
+        "fields": {
+            "maxSignedIn": {
+                "label": "Signed-in sessions",
+                "hint": "How many sessions can be signed in at once. Empty means no limit."
+            },
+            "overflow": {
+                "label": "When a new sign-in goes over",
+                "hint": "What happens to a sign-in past the signed-in limit."
+            },
+            "maxActive": {
+                "label": "Devices in use at once",
+                "hint": "How many devices can be used at the same time. Others stay signed in. Empty means no limit."
+            },
+            "newDevice": {
+                "label": "Sign-ins from a new device",
+                "hint": "A device is new until a sign-in on it has gone through once."
+            },
+            "activeWindowMinutes": {
+                "label": "Counts as in use for",
+                "hint": "How long after its last action a device still counts as in use. Default 15 minutes."
+            },
+            "newDeviceSessionMinutes": {
+                "label": "Session length on a new device",
+                "hint": "A session on a new device ends after this long. Empty means the usual length."
+            }
+        },
+        "overflow": {
+            "choose": "Ask which session to sign out",
+            "end-oldest": "Sign out the least recently used"
+        },
+        "rules": {
+            "off": "Allow",
+            "notify": "Allow and alert",
+            "second-step": "Ask for the second step",
+            "passkey": "Ask for a passkey",
+            "block": "Only devices already used"
+        },
+        "sources": {
+            "instance": "this Polaris",
+            "organization": "your organization",
+            "account": "you"
+        },
+        "units": {
+            "sessions": "max",
+            "minutes": "min"
+        },
+        "noLimit": "No limit",
+        "inheritedCap": "{value} at most, set by {source}.",
+        "inheritedWindow": "At least {value} min, set by {source}.",
+        "inheritedRule": "At least \"{rule}\", set by {source}.",
+        "showAdvanced": "Advanced settings",
+        "hideAdvanced": "Hide advanced settings",
+        "saved": "Saved",
+        "errors": {
+            "range": "Enter a whole number from {min} to {max}, or leave it empty.",
+            "overCap": "Can't be more than {value}, set by {source}.",
+            "windowShorter": "Can't be shorter than {value} min, set by {source}.",
+            "looser": "Some values are looser than the limits above them.",
+            "checkForm": "Check the highlighted values.",
+            "saveFailed": "Could not save. Try again."
+        }
+    },
+    "pagedTable": {
+        "failed": "This list couldn't be loaded.",
+        "retry": "Try again",
+        "loadingMore": "Loading more..."
+    },
+    "accountLists": {
+        "noMatch": "Nothing matches this search or filter.",
+        "used": {
+            "label": "Last used",
+            "any": "Any time",
+            "week": "Past week",
+            "month": "Past month",
+            "quarter": "Past 3 months",
+            "never": "Never used",
+            "stale": "Unused 3+ months"
+        },
+        "seen": {
+            "label": "Last seen",
+            "any": "Any time",
+            "week": "Past week",
+            "month": "Past month",
+            "quarter": "Past 3 months",
+            "never": "Never seen",
+            "stale": "Not seen 3+ months"
+        },
+        "platform": {
+            "label": "System",
+            "all": "Any system",
+            "windows": "Windows",
+            "macos": "macOS",
+            "ios": "iOS",
+            "android": "Android",
+            "chromeos": "ChromeOS",
+            "linux": "Linux"
+        }
+    },
+    "player": {
+        "adjust": "Image adjustments",
+        "brightness": "Brightness",
+        "contrast": "Contrast",
+        "gain": "Exposure",
+        "saturation": "Saturation",
+        "sharpness": "Sharpness",
+        "zoomIn": "Zoom in",
+        "zoomOut": "Zoom out",
+        "reset": "Reset the image",
+        "play": "Play",
+        "pause": "Pause",
+        "mute": "Mute",
+        "unmute": "Unmute",
+        "settings": "Settings",
+        "speed": "Speed",
+        "normal": "Normal",
+        "menuBack": "Back",
+        "download": "Download",
+        "enterFullscreen": "Full screen",
+        "exitFullscreen": "Leave full screen",
+        "seek": "Seek",
+        "volume": "Volume"
     }
 }

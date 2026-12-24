@@ -5,10 +5,12 @@
  * implementations (compose/swarm drivers, the deploy pipeline) build on these.
  */
 
+export { hostNetworkPlan } from "./host-network.js";
 export { slugify, shortHash, serviceName, imageTag } from "./naming.js";
 export {
     ACCOUNT_TUNNEL_PROJECT,
     BACKUP_TUNNEL_PROJECT,
+    UNIFI_CONTROLLER_PROJECT,
     SHARE_TUNNEL_PROJECT,
     sidecarOf,
     type Sidecar,

@@ -40,6 +40,8 @@ vi.mock("@/lib/account-rules", () => ({
     listAccountRules: vi.fn(async () => []),
     evaluateAccountRequest: vi.fn(async () => ({ action: "allow", source: null, ruleName: null, country: null, vpnExcused: [], ownVpnExcused: [] }))
 }));
+// No security profile: the guard behaves as it did before profiles existed.
+vi.mock("@/lib/security-profile", () => ({ securityProfileOf: async () => null }));
 vi.mock("@/lib/instance-security", () => ({
     getInstanceSecurity: vi.fn(async () => ({ requireSecondFactor: false, requireLoginApproval: false })),
     owesPhishingResistantSignIn: vi.fn(async () => false),

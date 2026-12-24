@@ -50,7 +50,17 @@ const NOT_CHAT_TYPES = new Set([
     "rerank",
     "moderation",
     "upscale",
-    "inpaint"
+    "inpaint",
+    "image_edit",
+    "image_enhance",
+    "image_to_svg",
+    "video_upscale",
+    "ocr",
+    "3d",
+    "music",
+    "diarization",
+    "bg_removal",
+    "audio_separate"
 ]);
 
 /** Whether a listed model can hold a chat: neither its stated type nor its

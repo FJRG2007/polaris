@@ -135,7 +135,7 @@ class CloseUpStepsTest(unittest.TestCase):
         first = self.steps[1]
         for toggle in ("**USB debugging**", "**Network/ADB debugging**", "**Wireless debugging**"):
             self.assertIn(toggle, first)
-        self.assertIn("revoke the USB debugging authorisations", first)
+        self.assertIn("revoke the USB debugging authorizations", first)
 
     def test_step_one_says_why_and_where_the_port_is_listed(self):
         first = self.steps[1]

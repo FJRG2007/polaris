@@ -18,6 +18,7 @@ import { createConnection } from "@/lib/storage-service";
 import {
     locationError,
     locationInputSchema,
+    locationKey,
     normalizeLocationInput
 } from "@/lib/storage-moves/location-input";
 
@@ -60,6 +61,8 @@ export async function addLocationAction(input: unknown): Promise<{ id?: string; 
         };
     }
     const value = parsed.data;
+    const taken = await moves.locationWithKey(locationKey(value.protocol, value.host, value.path));
+    if (taken !== null) return { error: t("storage.form.taken", { name: taken }) };
     const connection = createConnectionSchema.safeParse(
         value.protocol === "smb"
             ? {

@@ -405,7 +405,10 @@ export async function spaceGrantees(spaceIds: readonly string[], limit = 2_000):
         roles.length === 0
             ? []
             : await prisma.organizationMember.findMany({
-                  where: { OR: roles.map((role) => ({ orgId: role.orgId, role: role.slug })) },
+                  where: {
+                      suspendedAt: null,
+                      OR: roles.map((role) => ({ orgId: role.orgId, role: role.slug }))
+                  },
                   take: limit,
                   select: { userId: true }
               });

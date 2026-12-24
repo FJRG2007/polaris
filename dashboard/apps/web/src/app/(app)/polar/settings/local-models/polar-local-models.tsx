@@ -4,17 +4,18 @@
  * Polar settings > Local models: the models on the deployment's own servers,
  * to LM Studio's standard. Everybody who may use them sees what is there,
  * what is loaded, how much memory it holds and how fast it answers, and picks
- * a preset of their own for each model. An administrator also discovers
- * models on Hugging Face with a fit estimate for each quantization on the
- * chosen server, downloads them with pause, resume and cancel, loads and
- * unloads them, sets each model's load settings and defaults, and the model
- * server's own settings.
+ * a preset of their own for each model. An administrator also follows the
+ * downloads with pause, resume and cancel, loads and unloads models, sets
+ * each model's load settings and defaults, and the model server's own
+ * settings. Finding and downloading new models happens in the Model
+ * marketplace (`FindModelsCard` links there, narrowed to what runs locally).
  *
  * Read through a route every few seconds while something moves and slowly
  * otherwise, only while the tab is on screen.
  */
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import * as core from "@polaris/core";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -48,6 +49,7 @@ import {
     HardDrive,
     Pause,
     Play,
+    RotateCw,
     Search,
     Settings2,
     Square,
@@ -74,11 +76,11 @@ import {
     type ModelSettingInput
 } from "@/lib/polar/local-models/params";
 import { SERVER_MODELS_PROVIDER, serverModelId } from "@/lib/polar/server-models/rows";
-import { ServerModels } from "@/app/(app)/apps/servers/server-models";
+import { ServerModels } from "./server-models";
 import { InferenceFields, LoadFields } from "./local-model-fields";
 
 type Say = ReturnType<typeof useTranslations<"polar">>;
-type Tab = "models" | "discover" | "downloads" | "server" | "presets";
+type Tab = "models" | "install" | "downloads" | "server" | "presets";
 
 const BUSY_MS = 3_000;
 const IDLE_MS = 20_000;
@@ -144,13 +146,20 @@ function busy(screen: LocalModelsScreen | null): boolean {
     );
 }
 
+const TABS: readonly Tab[] = ["models", "install", "downloads", "server", "presets"];
+
+function openingTab(value: string | null | undefined): Tab {
+    return TABS.find((entry) => entry === value) ?? "models";
+}
+
 export function PolarLocalModels() {
     const t = useTranslations("polar");
     const toast = useToast();
-    const [server, setServer] = useState<string | null>(null);
+    const params = useSearchParams();
+    const [server, setServer] = useState<string | null>(() => params?.get("server") || null);
     const [screen, setScreen] = useState<LocalModelsScreen | null>(null);
     const [failed, setFailed] = useState(false);
-    const [tab, setTab] = useState<Tab>("models");
+    const [tab, setTab] = useState<Tab>(() => openingTab(params?.get("tab")));
     const reading = useRef(0);
 
     const read = useCallback(() => {
@@ -207,7 +216,7 @@ export function PolarLocalModels() {
         { value: "models", label: t("localModels.studio.tabs.models") },
         ...(screen.admin
             ? ([
-                  { value: "discover", label: t("localModels.studio.tabs.discover") },
+                  { value: "install", label: t("localModels.studio.tabs.install") },
                   { value: "downloads", label: t("localModels.studio.tabs.downloads") },
                   { value: "server", label: t("localModels.studio.tabs.server") }
               ] as const)
@@ -280,8 +289,11 @@ export function PolarLocalModels() {
                             {shownTab === "models" ? (
                                 <ModelsTab t={t} screen={screen} act={act} onChanged={read} />
                             ) : null}
-                            {shownTab === "discover" && screen.serverId ? (
-                                <DiscoverTab t={t} serverId={screen.serverId} />
+                            {shownTab === "models" && screen.admin && screen.serverId ? (
+                                <ServerModels serverId={screen.serverId} show="pending" />
+                            ) : null}
+                            {shownTab === "install" && screen.admin && screen.serverId ? (
+                                <ServerModels serverId={screen.serverId} />
                             ) : null}
                             {shownTab === "downloads" ? (
                                 <DownloadsTab t={t} downloads={screen.downloads} act={act} />
@@ -390,7 +402,25 @@ function ModelsTab({
     const view = screen.view;
     if (!view) return <Skeleton className="h-24 w-full" />;
     if (!view.running)
-        return <p className={settingType.hint}>{t("localModels.studio.notAnswering")}</p>;
+        return (
+            <EmptyState
+                icon={<RotateCw className="size-5" />}
+                title={t("localModels.studio.notAnsweringTitle")}
+                description={t("localModels.studio.notAnswering")}
+                action={
+                    screen.admin ? (
+                        <Button
+                            size="sm"
+                            onClick={() =>
+                                void act({ kind: "restart" }, t("localModels.studio.restarting"))
+                            }
+                        >
+                            {t("localModels.studio.restart")}
+                        </Button>
+                    ) : undefined
+                }
+            />
+        );
     const loaded = view.models.filter((model) => model.loaded);
     const loadedBytes = loaded.reduce((sum, model) => sum + (model.loaded?.sizeBytes ?? 0), 0);
     const vramBytes = loaded.reduce((sum, model) => sum + (model.loaded?.vramBytes ?? 0), 0);
@@ -436,6 +466,16 @@ function ModelsTab({
                         screen.admin
                             ? t("localModels.studio.emptyAdmin")
                             : t("localModels.studio.emptyHint")
+                    }
+                    action={
+                        screen.admin ? (
+                            <Button asChild size="sm">
+                                <Link href={marketplaceHref({ runsOn: ["server"] })}>
+                                    <Search className="size-4" aria-hidden />
+                                    {t("localModels.studio.find.open")}
+                                </Link>
+                            </Button>
+                        ) : undefined
                     }
                 />
             ) : (
@@ -937,42 +977,6 @@ function ToggleRow({
     );
 }
 
-// ---- discover -----------------------------------------------------------------
-
-/**
- * Finding models: the search lives in the Model marketplace, which opens
- * narrowed to what runs on a server; the staff picks install from here as
- * before.
- */
-function DiscoverTab({ t, serverId }: { t: Say; serverId: string }) {
-    return (
-        <div className="flex min-w-0 flex-col gap-4">
-            <Card>
-                <CardBody className="flex min-w-0 flex-wrap items-center gap-3">
-                    <div className="flex min-w-0 flex-[1_1_16rem] flex-col gap-1">
-                        <p className={cn(settingType.body, "font-medium")}>
-                            {t("localModels.studio.find.title")}
-                        </p>
-                        <p className={settingType.hint}>{t("localModels.studio.find.hint")}</p>
-                    </div>
-                    <Button asChild size="sm">
-                        <Link href={marketplaceHref({ runsOn: ["computer", "server"] })}>
-                            <Search className="size-4" aria-hidden />
-                            {t("localModels.studio.find.open")}
-                        </Link>
-                    </Button>
-                </CardBody>
-            </Card>
-            <div className="flex flex-col gap-2">
-                <h3 className={cn(settingType.body, "font-medium")}>
-                    {t("localModels.studio.staffPicks")}
-                </h3>
-                <ServerModels serverId={serverId} />
-            </div>
-        </div>
-    );
-}
-
 // ---- downloads ----------------------------------------------------------------
 
 function DownloadsTab({
@@ -1201,7 +1205,7 @@ function ServerTab({
                     {numberRow("keepAliveMinutes", 0, 1440)}
                     {numberRow("parallel", 1, 16)}
                 </div>
-                <div className="flex justify-end gap-2">
+                <div className="flex flex-wrap justify-end gap-2">
                     <Button
                         type="button"
                         variant="ghost"

@@ -9,7 +9,7 @@ import { describe, expect, it, vi } from "vitest";
 // Region lookups reach a geo service; here a caller's country is read from a
 // table so the country rule can be exercised without it.
 const COUNTRY: Record<string, string> = { "198.51.100.7": "ES", "203.0.113.9": "US" };
-vi.mock("@/lib/geo-service", () => ({
+vi.mock("@/lib/ip-location", () => ({
     geoAllowedForIp: vi.fn(async (ip: string | undefined, countries: string[]) => {
         if (countries.length === 0) return true;
         return Boolean(ip && countries.includes(COUNTRY[ip] ?? ""));

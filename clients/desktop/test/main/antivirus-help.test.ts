@@ -19,6 +19,15 @@ describe("the antivirus guide", () => {
         expect(blockedByAntivirus({ ok: true })).toBe(false);
     });
 
+    it("says game detection is paused when its helper cannot start, under its own tag", () => {
+        const guide = vi.fn();
+        const notice = antivirusNotice("programs", { guide });
+        expect(notice.title).toBe("Game detection is paused");
+        expect(notice.tag).toBe("spawn-denied");
+        notice.onClick();
+        expect(guide).toHaveBeenCalledTimes(1);
+    });
+
     it("opens the guide from a click on the toolchain notice", () => {
         const guide = vi.fn();
         const notice = antivirusNotice("toolchain", { guide });

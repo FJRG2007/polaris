@@ -5,6 +5,7 @@
 
 import { z } from "zod";
 import { PREP_MODES, STATION_KINDS, STATION_PREP_MODES } from "./stations";
+import { STATION_FIRE_CHOICES } from "./fire-by-prep";
 
 const id = z.string().uuid();
 
@@ -19,7 +20,9 @@ export const stationInput = z.object({
     /** The rooms it serves; empty serves every room. */
     roomIds: z.array(id).max(50).default([]),
     /** Empty follows the venue; missing (an older client) keeps what the station has. */
-    prepMode: z.enum(STATION_PREP_MODES).optional()
+    prepMode: z.enum(STATION_PREP_MODES).optional(),
+    /** Fire by prep time here: empty follows the venue; missing (an older client) keeps what the station has. */
+    fireByPrep: z.enum(STATION_FIRE_CHOICES).optional()
 });
 export type StationInput = z.infer<typeof stationInput>;
 
@@ -29,7 +32,11 @@ export type RemoveStationInput = z.infer<typeof removeStationInput>;
 export const stationsRead = z.object({ venueId: id });
 
 /** One step switched; the others stay as they are. */
-export const stepInput = z.object({ venueId: id, step: z.enum(["prep", "pass", "cleaning"]), on: z.boolean() });
+export const stepInput = z.object({
+    venueId: id,
+    step: z.enum(["prep", "pass", "cleaning", "fire"]),
+    on: z.boolean()
+});
 export type StepInput = z.infer<typeof stepInput>;
 
 /** How the venue prepares orders (model/stations). */

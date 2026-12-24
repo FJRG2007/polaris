@@ -15,7 +15,7 @@ import { authPath, CAPTCHA_HEADER, GUARDED_AUTH_PATHS } from "@/lib/captcha/shar
 import { currentAccount } from "@/lib/account-marker";
 import { leaveAccount } from "@/lib/account-switch";
 import { passkeyClient } from "@better-auth/passkey/client";
-import { signOutAccountAction } from "@/app/device-account-actions";
+import { signOutDeviceAccount } from "@/lib/device-account-requests";
 import { magicLinkClient, twoFactorClient } from "better-auth/client/plugins";
 
 export const authClient = createAuthClient({
@@ -27,8 +27,11 @@ export const authClient = createAuthClient({
             const path = authPath(String(context.url));
             if (!GUARDED_AUTH_PATHS.has(path)) return context;
             const body = typeof context.body === "string" ? safeJson(context.body) : context.body;
-            const identifier = body && typeof body === "object" ? (body as { email?: unknown }).email : undefined;
-            const proof = await captchaProof(typeof identifier === "string" ? identifier : undefined);
+            const identifier =
+                body && typeof body === "object" ? (body as { email?: unknown }).email : undefined;
+            const proof = await captchaProof(
+                typeof identifier === "string" ? identifier : undefined
+            );
             if (proof) context.headers.set(CAPTCHA_HEADER, proof);
             return context;
         }
@@ -66,8 +69,11 @@ export async function signOut(): Promise<string | null> {
     try {
         // The chat MLS device leaves the conversations' groups while the session can still say so.
         const account = currentAccount();
-        if (account) await import("@/lib/chat/e2ee/mls-browser").then((mls) => mls.retireBrowserDevice(account)).catch(() => undefined);
-        refused = (await signOutAccountAction()).error;
+        if (account)
+            await import("@/lib/chat/e2ee/mls-browser")
+                .then((mls) => mls.retireBrowserDevice(account))
+                .catch(() => undefined);
+        refused = (await signOutDeviceAccount()).error;
     } finally {
         if (!refused) await leaveAccount("/oauth/login", "this");
     }

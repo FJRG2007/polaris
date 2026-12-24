@@ -18,12 +18,17 @@ const state = vi.hoisted(() => ({
     read: vi.fn(),
     save: vi.fn(async (_input: unknown) => ({ ok: true, id: "x" })),
     remove: vi.fn(async (_input: unknown) => ({ ok: true })),
-    step: vi.fn(async (_input: unknown): Promise<{ ok: boolean; steps?: unknown }> => ({ ok: false })),
-    prep: vi.fn(async (_input: unknown): Promise<{ ok: boolean; steps?: unknown }> => ({ ok: false }))
+    step: vi.fn(async (_input: unknown): Promise<{ ok: boolean; steps?: unknown }> => ({
+        ok: false
+    })),
+    prep: vi.fn(async (_input: unknown): Promise<{ ok: boolean; steps?: unknown }> => ({
+        ok: false
+    }))
 }));
 
 vi.mock("@polaris-app/hospitality/src/screens/i18n", () => ({
-    useHospitalityT: () => (key: string, values?: Record<string, unknown>) => (values ? `${key}:${Object.values(values).join(",")}` : key),
+    useHospitalityT: () => (key: string, values?: Record<string, unknown>) =>
+        values ? `${key}:${Object.values(values).join(",")}` : key,
     unwrap: async (call: () => Promise<{ ok: boolean }>) => {
         const answer = await call();
         if (!answer.ok) throw new Error("refused");
@@ -33,8 +38,17 @@ vi.mock("@polaris-app/hospitality/src/screens/i18n", () => ({
 // The design system's Select is a portal listbox; a native one stands in, labeled by its Field.
 vi.mock("@polaris/ui", async (load) => ({
     ...(await load<object>()),
-    Select: (props: { value: string; onValueChange: (v: string) => void; options: Array<{ value: string; label: string }>; "aria-label"?: string }) => (
-        <select value={props.value} aria-label={props["aria-label"]} onChange={(e) => props.onValueChange(e.target.value)}>
+    Select: (props: {
+        value: string;
+        onValueChange: (v: string) => void;
+        options: Array<{ value: string; label: string }>;
+        "aria-label"?: string;
+    }) => (
+        <select
+            value={props.value}
+            aria-label={props["aria-label"]}
+            onChange={(e) => props.onValueChange(e.target.value)}
+        >
             {props.options.map((o) => (
                 <option key={o.value} value={o.value}>
                     {o.label}
@@ -60,10 +74,20 @@ const view = () => ({
     ok: true,
     stations: [
         { id: "s1", key: "kitchen", name: "", kind: "kitchen", roomIds: [], position: 0 },
-        { id: "s2", key: "barra-terraza", name: "Barra terraza", kind: "bar", roomIds: [TERRAZA], position: 1 }
+        {
+            id: "s2",
+            key: "barra-terraza",
+            name: "Barra terraza",
+            kind: "bar",
+            roomIds: [TERRAZA],
+            position: 1
+        }
     ],
-    rooms: [{ id: SALON, name: "Salón" }, { id: TERRAZA, name: "Terraza" }],
-    steps: { prep: true, prepMode: "screen", pass: true, cleaning: true }
+    rooms: [
+        { id: SALON, name: "Salón" },
+        { id: TERRAZA, name: "Terraza" }
+    ],
+    steps: { prep: true, prepMode: "screen", pass: true, cleaning: true, fireByPrep: false }
 });
 
 describe("hospitality service settings", () => {
@@ -86,16 +110,63 @@ describe("hospitality service settings", () => {
 
     it("switches a step at once and puts it back when the server refuses", async () => {
         render(<ServicePanel venueId={VENUE} />);
-        const pass = (await screen.findByRole("switch", { name: "steps.pass.title" })) as HTMLButtonElement;
+        const pass = (await screen.findByRole("switch", {
+            name: "steps.pass.title"
+        })) as HTMLButtonElement;
         expect(pass.getAttribute("aria-checked")).toBe("true");
         fireEvent.click(pass);
         expect(state.step).toHaveBeenCalledWith({ venueId: VENUE, step: "pass", on: false });
         await waitFor(() => expect(pass.getAttribute("aria-checked")).toBe("true"));
     });
 
+    it("flips the fire-by-prep step and sends it under its own stored key", async () => {
+        state.step.mockImplementation(async () => ({
+            ok: true,
+            steps: { ...view().steps, fireByPrep: true }
+        }));
+        render(<ServicePanel venueId={VENUE} />);
+        const fire = (await screen.findByRole("switch", {
+            name: "steps.fire.title"
+        })) as HTMLButtonElement;
+        expect(fire.disabled).toBe(false);
+        expect(fire.getAttribute("aria-checked")).toBe("false");
+        fireEvent.click(fire);
+        expect(state.step).toHaveBeenCalledWith({ venueId: VENUE, step: "fire", on: true });
+        await waitFor(() => expect(fire.getAttribute("aria-checked")).toBe("true"));
+    });
+
+    it("holds the fire-by-prep switch idle with no screen to hold a dish on while the venue only prints", async () => {
+        state.read.mockImplementation(async () => ({
+            ...view(),
+            steps: { prep: true, prepMode: "print", pass: true, cleaning: true, fireByPrep: false }
+        }));
+        render(<ServicePanel venueId={VENUE} />);
+        const fire = (await screen.findByRole("switch", {
+            name: "steps.fire.title"
+        })) as HTMLButtonElement;
+        expect(fire.disabled).toBe(true);
+        expect(screen.getByText("steps.fire.noScreen")).toBeTruthy();
+    });
+
+    it("offers a station its own fire choice while it prepares on a screen, naming the venue's current one", async () => {
+        render(<ServicePanel venueId={VENUE} />);
+        fireEvent.click(await screen.findByRole("button", { name: "stations.edit:Barra terraza" }));
+        const fire = (await screen.findByRole("combobox", {
+            name: "stations.fire"
+        })) as HTMLSelectElement;
+        expect([...fire.options].map((o) => o.value)).toEqual(["venue", "on", "off"]);
+        expect(fire.options[0]!.textContent).toBe("stations.fireChoices.venueOff");
+        fireEvent.change(fire, { target: { value: "on" } });
+        fireEvent.click(screen.getByRole("button", { name: "actions.save" }));
+        await waitFor(() => expect(state.save).toHaveBeenCalledTimes(1));
+        expect(state.save.mock.calls[0]![0]).toMatchObject({ id: "s2", fireByPrep: "on" });
+    });
+
     it("chooses how orders are prepared from three, and goes back when the server refuses", async () => {
         render(<ServicePanel venueId={VENUE} />);
-        const prep = (await screen.findByRole("combobox", { name: "steps.prep.title" })) as HTMLSelectElement;
+        const prep = (await screen.findByRole("combobox", {
+            name: "steps.prep.title"
+        })) as HTMLSelectElement;
         expect([...prep.options].map((o) => o.value)).toEqual(["screen", "print", "none"]);
         expect(screen.getByText("steps.prep.hints.screen")).toBeTruthy();
         fireEvent.change(prep, { target: { value: "print" } });
@@ -111,10 +182,14 @@ describe("hospitality service settings", () => {
             return { ok: true, steps: print };
         });
         render(<ServicePanel venueId={VENUE} />);
-        const prep = (await screen.findByRole("combobox", { name: "steps.prep.title" })) as HTMLSelectElement;
+        const prep = (await screen.findByRole("combobox", {
+            name: "steps.prep.title"
+        })) as HTMLSelectElement;
         fireEvent.change(prep, { target: { value: "print" } });
         await waitFor(() => expect(screen.getByText("steps.prep.hints.print")).toBeTruthy());
-        expect((screen.getByRole("combobox", { name: "steps.prep.title" }) as HTMLSelectElement).value).toBe("print");
+        expect(
+            (screen.getByRole("combobox", { name: "steps.prep.title" }) as HTMLSelectElement).value
+        ).toBe("print");
     });
 
     it("lets one station print only while the venue keeps its screen, and lists it so", async () => {
@@ -123,11 +198,19 @@ describe("hospitality service settings", () => {
             return { ...v, stations: [v.stations[0]!, { ...v.stations[1]!, prepMode: "print" }] };
         });
         render(<ServicePanel venueId={VENUE} />);
-        expect(await screen.findByText("stations.kinds.bar - Terraza - stations.prepModes.print")).toBeTruthy();
+        expect(
+            await screen.findByText("stations.kinds.bar - Terraza - stations.prepModes.print")
+        ).toBeTruthy();
         fireEvent.click(screen.getByRole("button", { name: "stations.edit:Barra terraza" }));
-        const mode = screen.getByRole("combobox", { name: "stations.prepMode" }) as HTMLSelectElement;
+        const mode = screen.getByRole("combobox", {
+            name: "stations.prepMode"
+        }) as HTMLSelectElement;
         expect(mode.value).toBe("print");
-        expect([...mode.options].map((o) => o.textContent)).toEqual(["stations.prepModes.venue:steps.prep.modes.screen", "stations.prepModes.screen", "stations.prepModes.print"]);
+        expect([...mode.options].map((o) => o.textContent)).toEqual([
+            "stations.prepModes.venue:steps.prep.modes.screen",
+            "stations.prepModes.screen",
+            "stations.prepModes.print"
+        ]);
         fireEvent.change(mode, { target: { value: "venue" } });
         fireEvent.click(screen.getByRole("button", { name: "actions.save" }));
         await waitFor(() => expect(state.save).toHaveBeenCalledTimes(1));
@@ -135,7 +218,10 @@ describe("hospitality service settings", () => {
     });
 
     it("offers no station choice when the venue has no kitchen", async () => {
-        state.read.mockImplementation(async () => ({ ...view(), steps: { prep: false, prepMode: "none", pass: true, cleaning: true } }));
+        state.read.mockImplementation(async () => ({
+            ...view(),
+            steps: { prep: false, prepMode: "none", pass: true, cleaning: true }
+        }));
         render(<ServicePanel venueId={VENUE} />);
         fireEvent.click(await screen.findByRole("button", { name: "stations.edit:Barra terraza" }));
         expect(screen.queryByRole("combobox", { name: "stations.prepMode" })).toBeNull();
@@ -146,13 +232,24 @@ describe("hospitality service settings", () => {
         fireEvent.click(await screen.findByRole("button", { name: /stations.add/ }));
         fireEvent.click(screen.getByRole("checkbox", { name: "Salón" }));
         // A kitchen may stay unnamed; switched to "other", the name is required.
-        fireEvent.change(screen.getByRole("combobox", { name: /stations\.kind/ }), { target: { value: "other" } });
+        fireEvent.change(screen.getByRole("combobox", { name: /stations\.kind/ }), {
+            target: { value: "other" }
+        });
         const save = screen.getByRole("button", { name: "actions.save" });
-        expect(save.getAttribute("aria-disabled") === "true" || (save as HTMLButtonElement).disabled).toBe(true);
-        fireEvent.change(screen.getByPlaceholderText("stations.namePlaceholder"), { target: { value: "Horno" } });
+        expect(
+            save.getAttribute("aria-disabled") === "true" || (save as HTMLButtonElement).disabled
+        ).toBe(true);
+        fireEvent.change(screen.getByPlaceholderText("stations.namePlaceholder"), {
+            target: { value: "Horno" }
+        });
         fireEvent.click(screen.getByRole("button", { name: "actions.save" }));
         await waitFor(() => expect(state.save).toHaveBeenCalledTimes(1));
-        expect(state.save.mock.calls[0]![0]).toMatchObject({ venueId: VENUE, name: "Horno", kind: "other", roomIds: [SALON] });
+        expect(state.save.mock.calls[0]![0]).toMatchObject({
+            venueId: VENUE,
+            name: "Horno",
+            kind: "other",
+            roomIds: [SALON]
+        });
     });
 });
 
@@ -163,7 +260,9 @@ describe("hospitality bar tab dialog", () => {
         expect(screen.queryByRole("button", { name: "barTabs.spot:1" })).toBeNull();
         fireEvent.click(screen.getByRole("button", { name: "barTabs.spot:2" }));
         expect(done).toHaveBeenLastCalledWith("barTabs.spot:2");
-        fireEvent.change(screen.getByPlaceholderText("barTabs.namePlaceholder"), { target: { value: "  Paco  " } });
+        fireEvent.change(screen.getByPlaceholderText("barTabs.namePlaceholder"), {
+            target: { value: "  Paco  " }
+        });
         fireEvent.click(screen.getByRole("button", { name: "barTabs.open" }));
         expect(done).toHaveBeenLastCalledWith("Paco");
     });

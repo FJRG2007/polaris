@@ -132,27 +132,11 @@ async function postgresInsights(address: DataAddress): Promise<DatabaseInsights>
               LIMIT ${TOP}`
         );
 
-        let frequent: FrequentStatement[] = [];
-        let frequentUnavailable = "";
-        try {
-            const [statements] = await driver.run(
-                `SELECT query, calls, total_exec_time
-                   FROM pg_stat_statements
-                  ORDER BY calls DESC
-                  LIMIT ${TOP}`
-            );
-            frequent = (statements?.rows ?? []).map((row) => ({
-                statement: shorten(String(row[0] ?? "")),
-                calls: count(row[1]),
-                totalMs: Math.round(count(row[2]))
-            }));
-        } catch {
-            // The extension is not installed, or this role cannot read it. Either
-            // way it is a fact about the database rather than a failure, and the
-            // panel says so instead of drawing nothing.
-            frequentUnavailable =
-                "Postgres only records this with the pg_stat_statements extension installed. Ask whoever runs this database to add it.";
-        }
+        // The statements Postgres has run, and how long they took, are read by
+        // the Activity section (`analytics/statements.ts`), which also turns the
+        // recording on where Polaris can. Not asked here a second time.
+        const frequent: FrequentStatement[] = [];
+        const frequentUnavailable = "";
 
         return {
             biggest: (sized?.rows ?? []).map((row) => ({

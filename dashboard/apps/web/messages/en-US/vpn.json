@@ -259,7 +259,9 @@
         "linesBody": "Connect each line to the router and let the router choose. On OpenWrt, use the mwan3 package. Polaris keeps reaching this network either way."
     },
     "connect": {
-        "devices": "Your devices",
+        "allDevices": "See all devices",
+        "devices": "Devices with VPN access",
+        "devicesHint": "Each computer or phone that has connected gets its own key. Remove one to cut it off; it will need to connect again.",
         "empty": "No devices yet. A device appears here the first time it connects.",
         "noNodes": "No servers are available to you yet.",
         "setUp": "Add servers",
@@ -286,6 +288,7 @@
             "notFound": "That is no longer here.",
             "noSuchPerson": "Nobody here has that email.",
             "noVpnPermission": "They do not have the VPN. Give it to them in Management > Users first.",
+            "endpointTaken": "Another server is already reached at that address and port.",
             "tooManyNodes": "This Polaris has reached its limit of servers.",
             "invalid": "Check the fields and try again."
         },
@@ -342,7 +345,7 @@
         "saving": "Saving...",
         "adding": "Setting up...",
         "empty": "No servers yet. People cannot connect until you add one.",
-        "noMachines": "Every machine with root is already a server. Add another in Servers.",
+        "noMachines": "Every machine with root is already a server. Add another to Polaris first.",
         "machine": "Machine",
         "name": "Name",
         "endpoint": "Public address",
@@ -482,5 +485,59 @@
         "emptyTitle": "No devices yet",
         "emptyBody": "Connect from the Polaris app on your computer or the Polaris extension.",
         "removeBody": "It is disconnected and connects again as a new device next time."
+    },
+    "table": {
+        "loadingMore": "Loading more...",
+        "noMatch": "Nothing matches.",
+        "filter": "Show",
+        "actions": "Actions",
+        "devices": {
+            "search": "Search devices",
+            "filters": {
+                "all": "All devices",
+                "online": "Connected",
+                "offline": "Not connected"
+            },
+            "columns": {
+                "device": "Device",
+                "status": "Status",
+                "server": "Server",
+                "owner": "Owner"
+            }
+        },
+        "nodes": {
+            "search": "Search servers",
+            "filters": {
+                "all": "All servers",
+                "direct": "Exit here",
+                "tor": "Exit through Tor"
+            },
+            "columns": {
+                "server": "Server",
+                "address": "Address",
+                "exit": "Exit",
+                "devices": "Devices",
+                "place": "Location",
+                "status": "Status"
+            }
+        },
+        "people": {
+            "search": "Search people",
+            "filters": {
+                "all": "Everybody",
+                "suspended": "Suspended"
+            },
+            "columns": {
+                "person": "Person",
+                "devices": "Devices",
+                "data": "Data",
+                "status": "Status"
+            }
+        }
+    },
+    "map": {
+        "search": "Search locations",
+        "noMatch": "No location matches.",
+        "panel": "Locations"
     }
 }

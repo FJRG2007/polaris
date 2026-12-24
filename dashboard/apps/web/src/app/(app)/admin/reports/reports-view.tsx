@@ -19,6 +19,7 @@
  */
 
 import Link from "next/link";
+import { MediaPlayer } from "@/components/media-player";
 import { useState } from "react";
 import { runAction } from "@/lib/run-action";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -238,11 +239,12 @@ function ReportFiles({
                             className="h-auto max-h-72 w-auto max-w-full rounded-md border border-border object-contain"
                         />
                     ) : file.contentType.startsWith("video/") ? (
-                        <video
+                        <MediaPlayer
+                            kind="video"
                             src={href(file)}
-                            controls
-                            preload="metadata"
-                            className="max-h-72 w-auto max-w-full rounded-md border border-border"
+                            name={file.name}
+                            maxVideoHeight="18rem"
+                            className="max-w-md overflow-hidden rounded-md border border-border"
                         />
                     ) : file.contentType.startsWith("audio/") ? (
                         <VoiceNote
