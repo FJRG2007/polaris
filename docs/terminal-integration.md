@@ -127,7 +127,8 @@ vocabulary, `XWarpPointer`) carries over unchanged.
   (poll; hands the key over exactly once), `DELETE /api/terminal/session` (the
   terminal signs itself out), and the approval page `/account/terminal?code=...`.
   The key carries `polar.use` and `polar.spend`, each narrowed to what the
-  approving account holds.
+  approving account holds. An account with neither still links: Polar is what
+  answers 403 then, never the sign-in.
 - **Gap (terminal side):** replace the Firebase flow. `sign_in_url` becomes: POST
   `/api/terminal/authorize` with `deviceName` (hostname), `clientVersion`,
   `device.id` (the hashed machine id the CLI already computes), open
@@ -265,7 +266,9 @@ vocabulary, `XWarpPointer`) carries over unchanged.
   - **Checks:** the key is verified with the same network, client and device
     rules as any API call; a controller's key and the instance's owner are
     checked on every request; a held terminal whose key is revoked, switched
-    off or expired, or whose owner is banned, is closed within a minute.
+    off or expired, or whose owner is banned, is closed within a minute. A
+    terminal key without `terminal.control` is closed with code 4006, and the
+    terminal stops dialling until the next sign-in.
   - **Scope:** `terminal.control`, a new permission (area Terminal) seeded into
     the built-in `member` role and carried once into existing installs'
     `member` role; it is in `TERMINAL_SCOPES` and on the approval screen.
@@ -288,9 +291,21 @@ vocabulary, `XWarpPointer`) carries over unchanged.
     watcher on another node is one entry on the holding node (`/terminal/watch`,
     `/terminal/stream` over the same pg_notify path). The standing check ends a
     watch whose share was withdrawn.
+  - **Typing:** `input.keys` (`{ "data": <base64, at most 4096 bytes> }`,
+    pane target) writes the bytes to the pane's PTY, Enter and control chords
+    included. Only the relay runs it (local control refuses it), and only while
+    "Let Polaris control this terminal" is on; empty `data` types nothing and
+    answers whether typing is allowed. A controller sends the next one after
+    the answer, which keeps keys in order. The relay needs control access (the
+    owner or a `control` share; never a link), bounds `data`, and writes
+    `terminal.control.started` on the first accepted keys and
+    `terminal.control.ended` when the socket closes, access is withdrawn or
+    five minutes pass without keys (a node that dies records no end). The
+    terminal shows a notice when remote typing starts.
   - **Web screen:** `/account/terminals` lists the account's terminals and the
     ones shared with it (online = open relay socket), with open (live output,
-    pane picker, insert text via `input.insert` for control), rename (a `label`
+    pane picker, type into the pane via `input.keys` while control is on there,
+    or insert text via `input.insert` on a terminal too old for keys), rename (a `label`
     column the hello never overwrites), share (`terminal.instance` grant,
     `view`/`control`, people, or a watch-only link) and sign out (revokes
     the key, drops the row and its shares). It opens the relay as

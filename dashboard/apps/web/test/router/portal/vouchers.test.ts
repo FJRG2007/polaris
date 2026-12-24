@@ -11,6 +11,7 @@ import {
     attemptLimits,
     newCode,
     redeemable,
+    slotVouchers,
     voucherBatch,
     voucherStatus
 } from "@/lib/router/portal/vouchers";
@@ -110,5 +111,80 @@ describe("guessing a code", () => {
             ...attemptLimits("register", "10.99.20.50", ref)
         ].map((one) => one.key);
         expect(new Set(keys).size).toBe(4);
+    });
+});
+
+describe("a code that starts later", () => {
+    const ref = { r: "0b8f2b1e-6a31-4d1f-a0a4-5d6f9d3b7c11", n: "guest1" };
+    const batch = (extra: object = {}) =>
+        voucherBatchSchema.parse({
+            ...ref,
+            count: 2,
+            limitMinutes: null,
+            limitMegabytes: null,
+            validDays: 3,
+            ...extra
+        });
+
+    it("cannot be entered before its start, then works until its end", () => {
+        const later = row({ startsAt: new Date("2030-01-12T12:00:00Z") });
+        expect(voucherStatus(later, NOW)).toBe("scheduled");
+        expect(redeemable(later, NOW)).toBe(false);
+        const open = new Date("2030-01-13T00:00:00Z");
+        expect(voucherStatus(later, open)).toBe("unused");
+        expect(redeemable(later, open)).toBe(true);
+        expect(voucherStatus(row({ startsAt: null }), NOW)).toBe("unused");
+        expect(voucherStatus({ ...later, revokedAt: NOW }, NOW)).toBe("revoked");
+    });
+
+    it("counts its days from the start, and a start in the past is no start at all", () => {
+        const [future] = voucherBatch(batch({ startsAt: "2030-01-12T12:00:00.000Z" }), NOW);
+        expect(future!.startsAt?.toISOString()).toBe("2030-01-12T12:00:00.000Z");
+        expect(future!.expiresAt.toISOString()).toBe("2030-01-15T12:00:00.000Z");
+        const [past] = voucherBatch(batch({ startsAt: "2030-01-01T00:00:00.000Z" }), NOW);
+        expect(past!.startsAt).toBeNull();
+        expect(past!.expiresAt.toISOString()).toBe("2030-01-13T12:00:00.000Z");
+        expect(voucherBatchSchema.safeParse({ ...batch(), startsAt: "next friday" }).success).toBe(false);
+    });
+});
+
+describe("codes made from a source's time slots", () => {
+    const ref = { r: "0b8f2b1e-6a31-4d1f-a0a4-5d6f9d3b7c11", n: "guest1" };
+    const slot = (id: string, start: string, end: string) => ({ id, label: `Slot ${id}`, start, end });
+    let next = 0;
+    const make = () => `CODE${next++}`;
+
+    it("makes one per slot that has not ended, for exactly its start and end", () => {
+        const rows = slotVouchers(
+            ref,
+            "venues",
+            [
+                slot("a", "2030-01-12T14:00:00Z", "2030-01-12T16:00:00Z"),
+                slot("b", "2030-01-10T10:00:00Z", "2030-01-10T14:00:00Z"),
+                slot("c", "2030-01-01T10:00:00Z", "2030-01-02T10:00:00Z"),
+                slot("d", "2030-01-12T16:00:00Z", "2030-01-12T14:00:00Z")
+            ],
+            new Set(),
+            NOW,
+            make
+        );
+        expect(rows.map((one) => one.sourceRef)).toEqual(["venues:a", "venues:b"]);
+        expect(rows[0]!.startsAt?.toISOString()).toBe("2030-01-12T14:00:00.000Z");
+        expect(rows[0]!.expiresAt.toISOString()).toBe("2030-01-12T16:00:00.000Z");
+        // Already under way: it works now.
+        expect(rows[1]!.startsAt).toBeNull();
+        expect(new Set(rows.map((one) => one.code)).size).toBe(2);
+    });
+
+    it("makes none again for a slot it already made", () => {
+        const rows = slotVouchers(
+            ref,
+            "venues",
+            [slot("a", "2030-01-12T14:00:00Z", "2030-01-12T16:00:00Z")],
+            new Set(["venues:a"]),
+            NOW,
+            make
+        );
+        expect(rows).toEqual([]);
     });
 });

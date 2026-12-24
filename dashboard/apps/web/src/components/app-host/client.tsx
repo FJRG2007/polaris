@@ -73,6 +73,12 @@ const FilePickerDialog = dynamic(
     { ssr: false }
 );
 
+/** The QR scanner (camera or picture), drawn inside the dialog that asks for it. */
+const QrScanPanel = dynamic(
+    () => import("@/components/qr-scan-dialog").then((module) => module.QrScanPanel),
+    { ssr: false }
+);
+
 /** The crop dialog every picture upload goes through: framing, resize, WebP. */
 const ImageCropDialog = dynamic(
     () => import("@/components/image-cropper").then((module) => module.ImageCropDialog),
@@ -211,8 +217,32 @@ const Avatar = dynamic(() => import("@/components/avatar").then((module) => modu
     ssr: false
 });
 
+/** The cast button brings its own words: an app draws it where nobody handed them down. */
+const CastButton = dynamic(
+    () =>
+        Promise.all([
+            import("@/components/cast/cast-button"),
+            import("@/components/i18n/client-namespaces")
+        ]).then(([module, i18n]) => {
+            const Button = module.CastButton;
+            return function CastButtonWithWords(props: ComponentProps<typeof Button>) {
+                return (
+                    <i18n.ClientMessages namespaces={["cast"]} fallback={null}>
+                        <Button {...props} />
+                    </i18n.ClientMessages>
+                );
+            };
+        }),
+    { ssr: false }
+);
+
 const MediaPlayer = dynamic(
     () => import("@/components/media-player").then((module) => module.MediaPlayer),
+    { ssr: false }
+);
+
+const FramePreview = dynamic(
+    () => import("@/components/frame-preview").then((module) => module.FramePreview),
     { ssr: false }
 );
 
@@ -339,7 +369,8 @@ export const clientHost = {
     logViewer: { LogViewer },
     terminalView: { TerminalView },
     logos: { IntegrationLogo },
-    mediaPlayer: { MediaPlayer },
+    mediaPlayer: { FramePreview, MediaPlayer },
+    castButton: { CastButton },
     notificationSound: { soundGain },
     soundingClient: { anotherClientSounds, thisClientRings },
     offline: {
@@ -352,6 +383,7 @@ export const clientHost = {
     pagedPicker: { PagedPicker },
     polar: { usePolarAllowed },
     qrCode: { QRCodeSVG },
+    qrScan: { QrScanPanel },
     appUrl: { useAppUrl },
     metricsHistory: { CONSUMPTION_METRICS, MetricsHistory, PLAYER_METRICS },
     relativeTime: { RelativeTime, relativeTime },

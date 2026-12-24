@@ -13,6 +13,7 @@
 
 import { PERSONAL_KIND } from "@polaris/core";
 import { prisma, type Prisma } from "@polaris/db";
+import { rebuildBloatedIndexes } from "./db-index-bloat";
 import { publishMetricTick } from "./metrics-live";
 import type { DockerDriver } from "@polaris/docker";
 import { recordMachineCores } from "./machine-cores";
@@ -787,9 +788,11 @@ async function rollupRecentHours(now: Date, hours = 3): Promise<void> {
 
 /** Drop raw samples and rollups older than their retention windows. */
 async function purgeOldMetrics(now: Date): Promise<void> {
-    await prisma.metricSample.deleteMany({
+    const purged = await prisma.metricSample.deleteMany({
         where: { ts: { lt: new Date(now.getTime() - RAW_RETENTION_MS) } }
     });
+    // Rows deleted from the old end every pass leave the indexes mostly empty pages.
+    if (purged.count > 0) await rebuildBloatedIndexes("MetricSample");
     await prisma.metricRollup.deleteMany({
         where: { bucket: { lt: new Date(now.getTime() - ROLLUP_RETENTION_MS) } }
     });

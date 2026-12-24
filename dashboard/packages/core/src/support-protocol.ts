@@ -360,6 +360,79 @@ export const supportControlMessageSchema = z.discriminatedUnion("type", [
             .max(16)
     }),
     z.object({ type: z.literal("display"), id: displayId }),
+    // What the frames on the `video` channel are, sent before the first of them
+    // and again whenever it changes (another display, another size).
+    z.object({
+        type: z.literal("video-format"),
+        display: displayId,
+        codec: z.string().min(1).max(40),
+        width: z.number().int().min(1).max(16_384),
+        height: z.number().int().min(1).max(16_384)
+    }),
+    // The helped person paused or resumed the picture.
+    z.object({ type: z.literal("paused"), paused: z.boolean() }),
     z.object({ type: z.literal("end"), reason: z.enum(SUPPORT_END_REASONS) })
 ]);
 export type SupportControlMessage = z.infer<typeof supportControlMessageSchema>;
+
+// --- Messages larger than one frame, and the video channel ---------------------
+
+/** The largest plaintext one encrypted frame carries: the frame less its header and the AEAD tag. */
+export const SUPPORT_PLAINTEXT_BYTES = SUPPORT_FRAME_BYTES - SUPPORT_HEADER_BYTES - 16;
+/** The largest whole message a receiver reassembles. */
+export const SUPPORT_MESSAGE_BYTES = 8 * 1024 * 1024;
+
+export interface SupportFragment {
+    readonly flags: number;
+    readonly bytes: Uint8Array;
+}
+
+/** A message as the fragments it is sent in, FIRST to LAST; a small one is a single FIRST | LAST. */
+export function fragmentSupportMessage(
+    message: Uint8Array,
+    size: number = SUPPORT_PLAINTEXT_BYTES
+): SupportFragment[] {
+    if (message.length > SUPPORT_MESSAGE_BYTES) throw new SupportFrameError("Too large a message");
+    const out: SupportFragment[] = [];
+    let offset = 0;
+    do {
+        const bytes = message.subarray(offset, offset + size);
+        const flags =
+            (offset === 0 ? SUPPORT_FLAGS.first : 0) |
+            (offset + bytes.length >= message.length ? SUPPORT_FLAGS.last : 0);
+        out.push({ flags, bytes });
+        offset += bytes.length;
+    } while (offset < message.length);
+    return out;
+}
+
+const VIDEO_VERSION = 1;
+const VIDEO_HEADER_BYTES = 10;
+
+export interface SupportVideoChunk {
+    readonly keyframe: boolean;
+    /** Capture time, microseconds. */
+    readonly timestamp: number;
+    readonly data: Uint8Array;
+}
+
+/** One encoded video chunk as a `video` message: version(1) || keyframe(1) || timestamp(8) || data. */
+export function encodeSupportVideo(chunk: SupportVideoChunk): Uint8Array {
+    const out = new Uint8Array(VIDEO_HEADER_BYTES + chunk.data.length);
+    out[0] = VIDEO_VERSION;
+    out[1] = chunk.keyframe ? 1 : 0;
+    new DataView(out.buffer).setBigUint64(2, BigInt(Math.max(0, Math.trunc(chunk.timestamp))));
+    out.set(chunk.data, VIDEO_HEADER_BYTES);
+    return out;
+}
+
+export function decodeSupportVideo(message: Uint8Array): SupportVideoChunk {
+    if (message.length < VIDEO_HEADER_BYTES || message[0] !== VIDEO_VERSION || message[1]! > 1)
+        throw new SupportFrameError("Not a video message");
+    const view = new DataView(message.buffer, message.byteOffset, message.byteLength);
+    return {
+        keyframe: message[1] === 1,
+        timestamp: Number(view.getBigUint64(2)),
+        data: message.subarray(VIDEO_HEADER_BYTES)
+    };
+}

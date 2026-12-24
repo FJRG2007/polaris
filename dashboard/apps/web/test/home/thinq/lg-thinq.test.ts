@@ -174,6 +174,18 @@ describe("list", () => {
         });
     });
 
+    it("says the country has to be the account's when LG answers NOT_SUPPORTED_COUNTRY", async () => {
+        const mismatch =
+            "LG says the token's account is not in the country picked. Pick the country your LG account was made in, which can differ from where you are now, and connect again.";
+        answers["GET devices"] = refused(400, "1307");
+        await expect(lgThinqDriver.verify(KEYS)).rejects.toMatchObject({
+            kind: "unauthorized",
+            message: mismatch
+        });
+        answers["GET devices"] = refused(400, "NOT_SUPPORTED_COUNTRY");
+        await expect(lgThinqDriver.verify(KEYS)).rejects.toMatchObject({ message: mismatch });
+    });
+
     it("says what a limited account and an unreachable LG are", async () => {
         answers["GET devices"] = refused(429, "1306");
         await expect(lgThinqDriver.list(KEYS)).rejects.toMatchObject({ kind: "unreachable" });

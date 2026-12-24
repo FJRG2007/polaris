@@ -163,10 +163,18 @@ function figureOf(
         : device;
 }
 
+/** A remote key by name. */
+export function tvKeyText(key: kinds.TvKey, t: PlacesTranslator): string {
+    return t(`devicePanel.tv.keys.${key}`);
+}
+
 /** What a step sets a unit to: "Cool", "24\u00b0", "High", "Swing on". */
 export function settingText(setting: auto.StepSetting, t: PlacesTranslator): string {
     const switched = (option: string, on: boolean) =>
         on ? t("automations.settingOn", { option }) : t("automations.settingOff", { option });
+    if (setting.action === "press") return tvKeyText(setting.key, t);
+    if (setting.action === "launch")
+        return setting.app ? kinds.profileWord(kinds.appSlug(setting.app), t) : "?";
     // A purifier's settings first: they are told apart by what they carry.
     if (setting.action === "set-humidity")
         return Number.isFinite(setting.target) ? `${setting.target}%` : "?";
@@ -635,6 +643,22 @@ export function autoOffName(
         auto.autoOffPlan(device.kind)?.do === "lock"
             ? t("automations.templates.autoOff.lockName", { device: device.name, span })
             : t("automations.templates.autoOff.offName", { device: device.name, span });
+    return name.slice(0, auto.LIMITS.name);
+}
+
+/** "Turn off Heater when Bedroom goes above 22°". */
+export function temperatureOffName(
+    device: { readonly name: string },
+    source: { readonly name: string },
+    direction: "above" | "below",
+    value: number,
+    t: PlacesTranslator
+): string {
+    const name = t(`automations.templates.temperatureOff.${direction}Name`, {
+        device: device.name,
+        source: source.name,
+        value
+    });
     return name.slice(0, auto.LIMITS.name);
 }
 

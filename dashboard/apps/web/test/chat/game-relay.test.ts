@@ -466,3 +466,20 @@ describe("a sealed message in a channel a game shows", () => {
         expect(fake.shown).toEqual([expect.objectContaining({ text: "plain words" })]);
     });
 });
+
+describe("the channel rows an account has on", () => {
+    const members = [null, "auto", "off", "rooms", "all"].map((stored, index) => ({
+        userId: `u${index}`,
+        user: { inGameMessages: stored }
+    }));
+
+    it("relays a small group to those with direct messages on", async () => {
+        const { groupCandidates } = await import("@/lib/chat/game-relay");
+        expect(groupCandidates(members, "author", 2)).toEqual(["u0", "u1", "u4"]);
+    });
+
+    it("relays a large group to those with channels on", async () => {
+        const { groupCandidates } = await import("@/lib/chat/game-relay");
+        expect(groupCandidates(members, "author", 11)).toEqual(["u0", "u3", "u4"]);
+    });
+});

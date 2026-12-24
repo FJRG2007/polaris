@@ -79,6 +79,7 @@
         "chat_meetings": "Create meeting links",
         "deploy_read": "See apps, deployments and logs",
         "deploy_manage": "Deploy, restart and change apps",
+        "analytics_write": "Send visitors and events to Analytics",
         "databases_read": "See your databases and read their data",
         "databases_write": "Change data in your databases",
         "games_read": "See game servers",

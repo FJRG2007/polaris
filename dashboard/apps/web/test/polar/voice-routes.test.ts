@@ -85,8 +85,10 @@ vi.mock("ai", () => ({
 }));
 vi.mock("@/lib/polar/models", () => ({
     polarModelOptions: async () => [],
+    polarCatalogue: async () => [],
     withSubscription: async (_userId: string, listed: unknown[]) => listed
 }));
+vi.mock("@/lib/polar/source-problems-read", () => ({ planProblemsFor: async () => [] }));
 vi.mock("@/lib/i18n/request", () => ({ getTranslations: async () => (key: string) => key }));
 vi.mock("@/lib/polar/tools", () => ({ polarTools: async () => ({ described: {} }) }));
 vi.mock("@/lib/polar/connectors/tools", () => ({

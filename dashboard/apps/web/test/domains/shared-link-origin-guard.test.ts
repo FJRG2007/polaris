@@ -89,6 +89,10 @@ const ALLOWED: Record<string, { count: number; reason: string }> = {
         count: 1,
         reason: "the controller runs on this same host; opened from this browser, never shared"
     },
+    "apps/web/src/components/use-leave-warning.tsx": {
+        count: 1,
+        reason: "holds a click on a link to this same site, never builds one to share"
+    },
     "apps/web/src/app/(app)/vault/settings/vault-passkeys.tsx": { count: 1, reason: PASSKEY },
     "apps/web/src/app/oauth/security-key/security-key-view.tsx": { count: 1, reason: PASSKEY },
     "apps/web/src/components/app-url.tsx": {
@@ -127,6 +131,10 @@ const ALLOWED: Record<string, { count: number; reason: string }> = {
     },
     "apps/web/src/lib/chat/e2ee/account-key-client.ts": { count: 1, reason: PASSKEY },
     "apps/web/src/lib/drive/still-store.ts": { count: 1, reason: SAME_TAB },
+    "apps/web/src/lib/hard-navigation-guard.ts": {
+        count: 1,
+        reason: "matches this page's own router requests during a call"
+    },
     "apps/web/src/lib/local-address.ts": { count: 8, reason: LAN },
     "apps/web/src/lib/open-link.ts": {
         count: 1,

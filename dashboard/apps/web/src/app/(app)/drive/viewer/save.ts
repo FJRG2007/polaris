@@ -27,7 +27,14 @@ export type NameProblem = "nameEmpty" | "nameTooLong" | "nameIllegalChars" | "na
 
 /** Why a save did not happen, as a key under `driveViewer.editorActions.problems`. */
 export type SaveProblem =
-    "unavailable" | "denied" | "locked" | "nameTaken" | "fileTooLarge" | "storageFull" | "failed";
+    | "unavailable"
+    | "denied"
+    | "locked"
+    | "nameTaken"
+    | "fileTooLarge"
+    | "storageFull"
+    | "changedOnDisk"
+    | "failed";
 
 /**
  * A single file name (no path separators), validated the same way on every

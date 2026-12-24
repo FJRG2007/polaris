@@ -6,7 +6,9 @@
  * row already in hand, so it opens with nothing to wait for.
  */
 
+import Link from "next/link";
 import * as ui from "@polaris/ui";
+import { ExternalLink } from "lucide-react";
 import type { ReactNode } from "react";
 import { formatBytes } from "@polaris/core";
 import { useDisplayFormat } from "@/components/display-format";
@@ -14,6 +16,7 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import { ClientActions } from "./client-actions";
 import { DeviceIcon, deviceKindText } from "./device-icon";
 import { labelOf } from "@/lib/router/equipment/clients/label";
+import { networkLabel } from "@/lib/router/equipment/clients/network-label";
 import type { Client } from "@/lib/router/equipment/clients/merge";
 
 /** A band's own name, the same in every language. */
@@ -54,10 +57,12 @@ export function ClientSheet({
     client,
     onClose,
     onChanged,
-    onManagePolicies
+    onManagePolicies,
+    focus = null
 }: {
     routerId: string;
     client: Client | null;
+    focus?: "name" | "access" | null;
     onClose: () => void;
     onChanged: () => void;
     onManagePolicies: () => void;
@@ -72,6 +77,7 @@ export function ClientSheet({
                         client={client}
                         onChanged={onChanged}
                         onManagePolicies={onManagePolicies}
+                        focus={focus}
                     />
                 ) : null}
             </ui.SheetContent>
@@ -83,12 +89,14 @@ function Body({
     routerId,
     client,
     onChanged,
-    onManagePolicies
+    onManagePolicies,
+    focus
 }: {
     routerId: string;
     client: Client;
     onChanged: () => void;
     onManagePolicies: () => void;
+    focus: "name" | "access" | null;
 }) {
     const t = useTranslations("router");
     const format = useDisplayFormat();
@@ -100,7 +108,11 @@ function Body({
         <div className="flex min-h-0 flex-1 flex-col">
             <header className="flex min-w-0 flex-col gap-1 border-b border-border px-4 py-3 pe-12">
                 <div className="flex min-w-0 items-center gap-3">
-                    <DeviceIcon guess={client.device} title={kindText} />
+                    <DeviceIcon
+                        guess={client.device}
+                        listed={client.listed?.type}
+                        title={kindText}
+                    />
                     <ui.DialogTitle className="min-w-0 break-words">{label}</ui.DialogTitle>
                 </div>
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -131,11 +143,20 @@ function Body({
                 </div>
             </header>
             <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto overscroll-contain px-4 py-4">
+                {client.listed ? (
+                    <ui.Button size="sm" variant="outline" className="self-start" asChild>
+                        <Link href={client.listed.href}>
+                            <ExternalLink className="size-4" aria-hidden />
+                            {t("devices.menu.openIn", { app: client.listed.app })}
+                        </Link>
+                    </ui.Button>
+                ) : null}
                 <ClientActions
                     routerId={routerId}
                     client={client}
                     onChanged={onChanged}
                     onManagePolicies={onManagePolicies}
+                    focus={focus}
                 />
                 <Section title={t("devices.detail.identity")}>
                     <Row label={t("devices.detail.name")}>
@@ -161,7 +182,9 @@ function Body({
                     </Row>
                     <Row label={t("devices.detail.type")}>
                         <span className="inline-flex min-w-0 flex-wrap items-center gap-x-2">
-                            {t(`devices.kind.${client.device.kind}`)}
+                            {client.listed?.type
+                                ? kindText
+                                : t(`devices.kind.${client.device.kind}`)}
                             {client.device.model ? (
                                 <span className="text-muted-foreground">{client.device.model}</span>
                             ) : null}
@@ -171,7 +194,11 @@ function Body({
                         </span>
                         {client.device.basis ? (
                             <span className="block text-xs text-muted-foreground">
-                                {t(`devices.detail.basis.${client.device.basis}`)}
+                                {client.device.basis === "app"
+                                    ? t("devices.detail.basis.app", {
+                                          app: client.listed?.app ?? ""
+                                      })
+                                    : t(`devices.detail.basis.${client.device.basis}`)}
                             </span>
                         ) : null}
                     </Row>
@@ -198,7 +225,7 @@ function Body({
                     <Row label={t("devices.detail.networkName")}>
                         {client.network ? (
                             <>
-                                {client.network.name}
+                                {networkLabel(client.network, t("devices.ownNetwork"))}
                                 {client.network.vlan !== null ? (
                                     <span className="text-muted-foreground">
                                         {" - "}
@@ -266,6 +293,16 @@ function Body({
                                     {t("devices.detail.vlan", { id: path.vlan })}
                                 </span>
                             ) : null}
+                        </Row>
+                    ) : path?.kind === "seen" ? (
+                        <Row label={t("devices.detail.port")}>
+                            <span className="text-muted-foreground" title={path.interface}>
+                                {t("devices.detail.portUnknown", {
+                                    network: client.network
+                                        ? networkLabel(client.network, t("devices.ownNetwork"))
+                                        : path.interface
+                                })}
+                            </span>
                         </Row>
                     ) : (
                         <Row label={t("devices.detail.port")}>

@@ -1034,6 +1034,7 @@
         "nothingKeptYetTheStar": "Nothing kept yet. The star in the corner of any image puts it here - in a message, or in the GIFs beside this.",
         "searchingForGifsAndStickers": "Searching for GIFs and stickers is switched off here. An administrator can turn it on.",
         "trending": "Trending",
+        "featured": "Featured",
         "nothingCameBackForThat": "Nothing came back for that.",
         "sendAPictureOrGif": "Send an image or GIF by its address",
         "send": "Send",
@@ -2368,6 +2369,14 @@
         "tooSlow": "It took too long to start.",
         "silent": "It would not start, and said nothing about why."
     },
+    "yearRecapCard": {
+        "label": "My Polaris {year}",
+        "shared": "{name} shared their Polaris {year}",
+        "youShared": "You shared your Polaris {year}",
+        "forwarded": "A Polaris {year} recap",
+        "see": "See your {year}",
+        "unavailable": "Your {year} recap is not available."
+    },
     "inviteCard": {
         "youWereInvited": "You've been invited to join a server",
         "youSent": "You sent an invite to join a server",
@@ -2745,6 +2754,21 @@
         "callApproved": "Approved.",
         "callCancelled": "Canceled. Nothing was changed."
     },
+    "wifiCard": {
+        "label": "Wi-Fi: {name}",
+        "security": {
+            "wpa2": "WPA2",
+            "wpa2wpa3": "WPA2/WPA3",
+            "wpa3": "WPA3",
+            "open": "Open (no password)"
+        },
+        "hidden": "Hidden network",
+        "qrLabel": "QR code to join {name}",
+        "password": "Password",
+        "show": "Show password",
+        "hide": "Hide password",
+        "snapshot": "Sent {when}. The password may have changed since."
+    },
     "gameServerCard": {
         "gameServer": "Game server",
         "version": "Version {version}",
@@ -2896,11 +2920,13 @@
         "gone": "No longer available",
         "openedBy": "Opened by {count, plural, one {# person} other {# people}}",
         "phoneOnly": "This opens only once, from its message.",
+        "onPhone": "Open it on your phone, in the Polaris app.",
         "onlyMedia": "Only a photo, a video or a recording you attach can be sent to be seen once.",
         "notScheduled": "A message with a view-once file cannot be scheduled. Send it now or turn view once off.",
         "tooMany": "Too many attempts. Try again in a minute.",
         "refused": {
             "notFound": "This is no longer available.",
+            "elsewhere": "Open it on your phone, in the Polaris app.",
             "own": "You sent this one, so it is not yours to open.",
             "opened": "You already opened this.",
             "device": "This phone is not set up to open it. Update the Polaris app and try again.",

@@ -502,7 +502,8 @@ export async function polarCodeChoices(user: SessionUser): Promise<PolarCodeChoi
             return {
                 sources: [],
                 personas: [],
-                polarPolicy: { models: [], modelPolicy: "preferred" }
+                polarPolicy: { models: [], modelPolicy: "preferred" },
+                problems: [{ source: "provider-keys", reason: "failed" }]
             };
         }
     );

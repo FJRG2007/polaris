@@ -15,6 +15,7 @@
 
 import type { VoicePresence } from "@/lib/chat/meetings";
 import type { LiveCall } from "./meeting-actions";
+import { noteCallPeople } from "./call-known-roster";
 
 async function getJson<T>(url: string): Promise<T | undefined> {
     try {
@@ -34,6 +35,8 @@ export async function fetchVoicePresence(
     const body = await getJson<{ inRoom: Record<string, VoicePresence[]> }>(
         `/api/chat/voice-presence?ids=${ids.map(encodeURIComponent).join(",")}`
     );
+    // Kept for the way into one of these rooms - see `call-known-roster`.
+    if (body) for (const id of ids) noteCallPeople(id, body.inRoom[id] ?? []);
     return body?.inRoom;
 }
 
@@ -42,5 +45,6 @@ export async function fetchLiveCall(channelId: string): Promise<LiveCall | null 
     const body = await getJson<{ live: LiveCall | null }>(
         `/api/chat/channels/${encodeURIComponent(channelId)}/live-call`
     );
+    if (body) noteCallPeople(channelId, body.live?.people ?? [], body.live?.meetingId);
     return body === undefined ? undefined : body.live;
 }

@@ -656,7 +656,7 @@ export async function deleteUser(actorId: string, userId: string): Promise<{ err
     const driveLeft = await discardPersonalDrive(userId);
     if (driveLeft) leftBehind.push(driveLeft);
     await (await import("@/lib/cloud-servers-host")).handOverOrgCloudAccounts(userId);
-    await (await import("@/lib/notifications/app-settings")).forgetAppNotificationSettings(userId);
+    await (await import("@/lib/notifications/app-channels")).forgetAppNotificationSettings(userId);
     await prisma.user.delete({ where: { id: userId } });
     // What was lent to them, and what they had lent of everything that went
     // with the account by cascade: neither is a foreign key.
@@ -674,4 +674,40 @@ export async function deleteUser(actorId: string, userId: string): Promise<{ err
         metadata: { email: target.email, ...(leftBehind.length > 0 ? { leftBehind } : {}) }
     });
     return {};
+}
+
+/** The figures above the directory: how many accounts, and of what kind. */
+export interface DirectoryCounts {
+    total: number;
+    admins: number;
+    limited: number;
+    banned: number;
+    /** Accounts with a session used in the last day. */
+    activeToday: number;
+    /** Accounts made in the last 30 days. */
+    newThisMonth: number;
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Each figure is a count in the database, so it costs the same at ten accounts or ten million. */
+export async function directoryCounts(now = Date.now()): Promise<DirectoryCounts> {
+    const since = new Date(now - DAY_MS);
+    const [total, admins, limited, banned, active, newThisMonth] = await Promise.all([
+        prisma.user.count(),
+        prisma.user.count({ where: directoryWhere("admins", "") }),
+        prisma.user.count({ where: directoryWhere("limited", "") }),
+        prisma.user.count({ where: directoryWhere("banned", "") }),
+        prisma.$queryRaw<{ count: bigint }[]>`
+            SELECT COUNT(DISTINCT "userId") AS count FROM "SessionState" WHERE "lastSeenAt" >= ${since}`,
+        prisma.user.count({ where: { createdAt: { gte: new Date(now - 30 * DAY_MS) } } })
+    ]);
+    return {
+        total,
+        admins,
+        limited,
+        banned,
+        activeToday: Number(active[0]?.count ?? 0),
+        newThisMonth
+    };
 }

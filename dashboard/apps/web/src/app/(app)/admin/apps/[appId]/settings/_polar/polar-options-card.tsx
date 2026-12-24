@@ -9,6 +9,7 @@
  * Roles and Users, not here.
  */
 
+import { PERMISSION_MODES, type PermissionMode } from "@/lib/polar/permission-mode";
 import { useState } from "react";
 import { runAction } from "@/lib/run-action";
 import { setPolarOptionsAction } from "./actions";
@@ -33,7 +34,9 @@ export function PolarOptionsCard({ options }: { options: PolarPolicy }) {
         options,
         async (next: PolarPolicy) => {
             setError(null);
-            return (await runAction(() => setPolarOptionsAction(next), setError)) ?? { error: true };
+            return (
+                (await runAction(() => setPolarOptionsAction(next), setError)) ?? { error: true }
+            );
         },
         { onRefused: setError }
     );
@@ -61,10 +64,10 @@ export function PolarOptionsCard({ options }: { options: PolarPolicy }) {
             <CardBody className="space-y-4">
                 <div className="flex items-center justify-between gap-3">
                     <div className="min-w-0 space-y-1">
-                        <p className={cn(settingType.body, "font-medium")}>{t("agents.polarAccess.web.label")}</p>
-                        <p className={settingType.hint}>
-                            {t("agents.polarAccess.web.hint")}
+                        <p className={cn(settingType.body, "font-medium")}>
+                            {t("agents.polarAccess.web.label")}
                         </p>
+                        <p className={settingType.hint}>{t("agents.polarAccess.web.hint")}</p>
                     </div>
                     <Switch
                         checked={current.web}
@@ -74,7 +77,9 @@ export function PolarOptionsCard({ options }: { options: PolarPolicy }) {
                 </div>
                 <div className="flex items-center justify-between gap-3">
                     <div className="min-w-0 space-y-1">
-                        <p className={cn(settingType.body, "font-medium")}>{t("agents.polarAccess.freeModels.label")}</p>
+                        <p className={cn(settingType.body, "font-medium")}>
+                            {t("agents.polarAccess.freeModels.label")}
+                        </p>
                         <p className={settingType.hint}>
                             {t("agents.polarAccess.freeModels.hint")}
                         </p>
@@ -105,6 +110,26 @@ export function PolarOptionsCard({ options }: { options: PolarPolicy }) {
                             save((now) => ({ ...now, zenStandInEveryone }))
                         }
                         aria-label={t("agents.polarAccess.zenStandInEveryone.label")}
+                    />
+                </div>
+                <div className="space-y-2">
+                    <div className="min-w-0 space-y-1">
+                        <p className={cn(settingType.body, "font-medium")}>
+                            {t("agents.polarAccess.maxMode.label")}
+                        </p>
+                        <p className={settingType.hint}>{t("agents.polarAccess.maxMode.hint")}</p>
+                    </div>
+                    <SegmentedControl<PermissionMode>
+                        size="sm"
+                        value={current.maxPermissionMode}
+                        options={PERMISSION_MODES.map((value) => ({
+                            value,
+                            label: t(`agents.polarAccess.maxMode.modes.${value}`)
+                        }))}
+                        aria-label={t("agents.polarAccess.maxMode.label")}
+                        onValueChange={(maxPermissionMode) =>
+                            save((now) => ({ ...now, maxPermissionMode }))
+                        }
                     />
                 </div>
                 <div className="space-y-2">

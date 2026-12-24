@@ -49,6 +49,9 @@ type Breakdown = Extract<AnalyticsReportAnswer, { kind: "breakdown" }>;
 type Realtime = Extract<AnalyticsReportAnswer, { kind: "realtime" }>;
 
 /** How a dimension's key reads in a row. */
+/** Every channel a row can carry: today's, and the ones stored before channels existed. */
+const CHANNEL_SLUGS = [...core.CHANNELS, ...core.LEGACY_CHANNELS, "referral"] as const;
+
 export function rowLabel(dimension: core.VisitDimension, key: string): string {
     if (dimension === "country") return core.countryName(key);
     return key || "-";
@@ -64,6 +67,14 @@ export function RowLabel({
     value: string;
     eager?: boolean;
 }) {
+    const t = useTranslations("analytics");
+    // Channels and device kinds are stored as slugs and said in the reader's words.
+    if (dimension === "channel" && (CHANNEL_SLUGS as readonly string[]).includes(value)) {
+        return <>{t(`channels.${value as (typeof CHANNEL_SLUGS)[number]}`)}</>;
+    }
+    if (dimension === "device" && (core.DEVICE_KINDS as readonly string[]).includes(value)) {
+        return <>{t(`devices.${value as core.DeviceKind}`)}</>;
+    }
     if (dimension !== "country") return <>{rowLabel(dimension, value)}</>;
     return (
         <>

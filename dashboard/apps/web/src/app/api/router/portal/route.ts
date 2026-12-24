@@ -17,6 +17,7 @@ import {
 } from "@/lib/router/portal/pages";
 import { normalizeDestination, normalizeMac, portalSubmitSchema, refSchema } from "@/lib/router/portal/schema";
 import {
+    enterWithAccount,
     PortalRefusal,
     portalView,
     redeemVoucher,
@@ -83,6 +84,8 @@ export async function POST(request: Request): Promise<Response> {
     const view = await portalView(ref.data.r, ref.data.n);
     if (!view) return notFound();
 
+    // The second step of an account sign-in stays on its step while its code is wrong.
+    let challenge: string | undefined;
     const page = (problem: PortalProblem, status: number) =>
         new NextResponse(
             renderPortalPage({
@@ -93,27 +96,50 @@ export async function POST(request: Request): Promise<Response> {
                 mac: normalizeMac(form.mac ?? ""),
                 dst: normalizeDestination(form.dst ?? ""),
                 problem,
-                typed: { name: form.name ?? "", contact: form.contact ?? "" }
+                typed: { name: form.name ?? "", contact: form.contact ?? "", email: form.email ?? "" },
+                challenge
             }),
             { status, headers: HEADERS }
         );
 
-    const action = form.action === "register" ? "register" : "voucher";
+    const action =
+        form.action === "register"
+            ? "register"
+            : form.action === "account" || form.action === "account-code"
+              ? "account"
+              : "voucher";
     for (const limit of attemptLimits(action, source, ref.data))
         if (!(await rateLimit(limit.key, limit.limit, limit.windowMs)).ok) return page("limited", 429);
 
     const parsed = portalSubmitSchema.safeParse(form);
-    if (!parsed.success) return page(action === "voucher" ? "badCode" : "form", 400);
+    if (!parsed.success) {
+        if (action === "account") {
+            if (form.action === "account-code" && form.challenge) challenge = form.challenge;
+            return page(challenge ? "code" : "account", 400);
+        }
+        return page(action === "voucher" ? "badCode" : "form", 400);
+    }
     try {
+        const data = parsed.data;
+        if (data.action === "account" || data.action === "account-code") {
+            const entry = await enterWithAccount(data);
+            if (entry.kind === "code") {
+                challenge = entry.challenge;
+                return page(null, 200);
+            }
+            return new NextResponse(null, { status: 303, headers: { ...HEADERS, location: entry.to } });
+        }
         const to =
-            parsed.data.action === "voucher"
-                ? await redeemVoucher(parsed.data)
-                : await registerGuest(parsed.data);
+            data.action === "voucher" ? await redeemVoucher(data) : await registerGuest(data);
         return new NextResponse(null, { status: 303, headers: { ...HEADERS, location: to } });
     } catch (error) {
         if (error instanceof PortalRefusal) {
             if (error.code === "gone" || error.code === "mode") return notFound();
-            return page(error.code === "badCode" ? "badCode" : error.code, error.code === "router" ? 503 : 400);
+            if (error.code === "code" && form.challenge) challenge = form.challenge;
+            return page(
+                error.code,
+                error.code === "router" ? 503 : error.code === "limited" ? 429 : 400
+            );
         }
         console.error("polaris: the captive portal could not answer:", error);
         return page("router", 500);

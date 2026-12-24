@@ -16,6 +16,7 @@
 import { z } from "zod";
 import { prisma } from "@polaris/db";
 import { revalidatePath } from "next/cache";
+import { like } from "@/lib/db-like";
 import { requireUser } from "@/lib/session";
 import { recordAudit } from "@/lib/audit-service";
 import { rateLimit } from "@/lib/rate-limit-service";
@@ -32,7 +33,12 @@ import {
     unblockDevice
 } from "@/lib/device-sessions/device-block";
 import { pinDeviceSession, revokeDeviceSession } from "@/lib/device-sessions/sessions";
-import { reportCompromisedDevice, type CompromiseOutcome } from "@/lib/device-sessions/compromised-device";
+import { deviceNameSchema, detectedDeviceName } from "@/lib/device-sessions/device-name";
+import { joinSessionDevices, nameSessionDevice } from "@/lib/device-sessions/device-registry";
+import {
+    reportCompromisedDevice,
+    type CompromiseOutcome
+} from "@/lib/device-sessions/compromised-device";
 import { pinExtensionSession, revokeExtensionSession } from "@/lib/extension/sessions";
 import { retireDevice } from "@/lib/chat/e2ee/mls-delivery";
 import { deviceId as sealedDeviceIdSchema } from "@/lib/chat/e2ee/schemas";
@@ -73,7 +79,9 @@ async function refuse(key: SessionError): Promise<{ error: string }> {
     return { error: (await getTranslations("accountSecurity"))(key) };
 }
 
-export async function revokeSessionAction(sessionId: unknown): Promise<{ error?: string; stepUp?: boolean }> {
+export async function revokeSessionAction(
+    sessionId: unknown
+): Promise<{ error?: string; stepUp?: boolean }> {
     const user = await requireUser();
     const blocked = await newDeviceRefusal(user);
     if (blocked) return localized({ error: blocked });
@@ -129,7 +137,11 @@ export async function pinSessionAction(
     return {};
 }
 
-export async function revokeOtherSessionsAction(): Promise<{ count: number; error?: string; stepUp?: boolean }> {
+export async function revokeOtherSessionsAction(): Promise<{
+    count: number;
+    error?: string;
+    stepUp?: boolean;
+}> {
     const user = await requireUser();
     const blocked = await newDeviceRefusal(user);
     if (blocked) return localized({ count: 0, error: blocked });
@@ -175,7 +187,9 @@ export async function forgetTrustedDeviceAction(id: unknown): Promise<{ error?: 
  * move that reaches another device. The screen never offers this browser's own
  * row; sent anyway, it only costs this browser a fresh registration.
  */
-export async function removeSealedDeviceAction(device: unknown): Promise<{ error?: string; stepUp?: boolean }> {
+export async function removeSealedDeviceAction(
+    device: unknown
+): Promise<{ error?: string; stepUp?: boolean }> {
     const user = await requireUser();
     const blocked = await newDeviceRefusal(user);
     if (blocked) return localized({ error: blocked });
@@ -192,7 +206,8 @@ export async function removeSealedDeviceAction(device: unknown): Promise<{ error
     // Its session ends with it, so it cannot simply join again as a new device; a
     // device that had been handed the account key leaves a rotation to do, which
     // Security then asks for (`device-handover.ts`, `sessionsEnded`).
-    if (known.sessionId && known.sessionId !== user.sessionId) await revokeUserSession(user.id, known.sessionId);
+    if (known.sessionId && known.sessionId !== user.sessionId)
+        await revokeUserSession(user.id, known.sessionId);
     await recordAudit({
         actorId: user.id,
         action: "account.chat-device.removed",
@@ -313,7 +328,9 @@ export async function decideLoginApprovalAction(
  * What the extension holds stops working on its next request, which it makes
  * when it wakes and on a timer - and any vault it was let into goes with it.
  */
-export async function disconnectExtensionAction(id: unknown): Promise<{ error?: string; stepUp?: boolean }> {
+export async function disconnectExtensionAction(
+    id: unknown
+): Promise<{ error?: string; stepUp?: boolean }> {
     const user = await requireUser();
     const blocked = await newDeviceRefusal(user);
     if (blocked) return localized({ error: blocked });
@@ -371,7 +388,9 @@ export async function pinExtensionAction(
  * is refused and says it was signed out. The same gate as every other device
  * action here.
  */
-export async function signOutDeviceSessionAction(id: unknown): Promise<{ error?: string; stepUp?: boolean }> {
+export async function signOutDeviceSessionAction(
+    id: unknown
+): Promise<{ error?: string; stepUp?: boolean }> {
     const user = await requireUser();
     const blocked = await newDeviceRefusal(user);
     if (blocked) return localized({ error: blocked });
@@ -428,7 +447,9 @@ const deviceGroupSchema = z.object({
 
 /** Sign out every session and app on one device. The reader's own session is
  *  spared; the group is read again from the caller's own rows. */
-export async function signOutDeviceGroupAction(device: unknown): Promise<{ error?: string; stepUp?: boolean }> {
+export async function signOutDeviceGroupAction(
+    device: unknown
+): Promise<{ error?: string; stepUp?: boolean }> {
     const user = await requireUser();
     const blocked = await newDeviceRefusal(user);
     if (blocked) return localized({ error: blocked });
@@ -449,7 +470,9 @@ export async function signOutDeviceGroupAction(device: unknown): Promise<{ error
  * the press was made on and leave nothing to undo it from - and so is one with
  * no device key, which nothing could hold a block against.
  */
-export async function blockDeviceAction(device: unknown): Promise<{ error?: string; stepUp?: boolean }> {
+export async function blockDeviceAction(
+    device: unknown
+): Promise<{ error?: string; stepUp?: boolean }> {
     const user = await requireUser();
     const blocked = await newDeviceRefusal(user);
     if (blocked) return localized({ error: blocked });
@@ -519,4 +542,133 @@ export async function reportCompromisedDeviceAction(
     if (!outcome) return refuse("errors.unknownDevice");
     revalidatePath("/account/sessions");
     return { outcome };
+}
+
+/**
+ * Give one of the account's devices a name of its own, or put the detected
+ * one back with an empty name. The screen shows it marked as the account's,
+ * with what Polaris detected still beside it, so a name typed from a stolen
+ * session cannot pass for what Polaris saw. Behind the new-device gate, like
+ * every other change to how the account's devices read.
+ */
+export async function nameSessionDeviceAction(
+    device: unknown,
+    name: unknown
+): Promise<{ error?: string }> {
+    const user = await requireUser();
+    const blocked = await newDeviceRefusal(user);
+    if (blocked) return localized({ error: blocked });
+    const id = sessionIdSchema.safeParse(device);
+    const parsed = deviceNameSchema.safeParse(name);
+    if (!id.success || !parsed.success) return refuse("errors.unknownDevice");
+    if (!(await nameSessionDevice(user.id, id.data, parsed.data || null)))
+        return refuse("errors.unknownDevice");
+    await recordAudit({
+        actorId: user.id,
+        action: parsed.data ? "account.device.renamed" : "account.device.name-cleared",
+        targetType: "session-device",
+        targetId: id.data
+    });
+    revalidatePath("/account/sessions");
+    return {};
+}
+
+/**
+ * The account saying `device` is the same physical device as `into`: its
+ * sessions, apps and addresses move there, marked as moved by the account.
+ * Step-up first: folding a new device into an old one is exactly how a session
+ * that should not be here would hide among the familiar ones.
+ */
+export async function joinSessionDeviceAction(
+    device: unknown,
+    into: unknown
+): Promise<{ error?: string; stepUp?: boolean }> {
+    const user = await requireUser();
+    const blocked = await newDeviceRefusal(user);
+    if (blocked) return localized({ error: blocked });
+    const unproved = await stepUpRefusal(user, "device-security");
+    if (unproved) return unproved;
+    const source = sessionIdSchema.safeParse(device);
+    const target = sessionIdSchema.safeParse(into);
+    if (!source.success || !target.success) return refuse("errors.unknownDevice");
+    if (!(await joinSessionDevices(user.id, source.data, target.data)))
+        return refuse("errors.unknownDevice");
+    await recordAudit({
+        actorId: user.id,
+        action: "account.device.joined",
+        targetType: "session-device",
+        targetId: target.data,
+        metadata: { from: source.data }
+    });
+    revalidatePath("/account/sessions");
+    return {};
+}
+
+/** One of the account's devices as the "Same device as" picker lists it. */
+export interface DeviceChoice {
+    id: string;
+    /** The account's own name for it, when it gave one. */
+    customLabel: string | null;
+    detected: string | null;
+    lastSeenAt: string;
+}
+
+const DEVICE_PICK_PAGE = 30;
+const devicePickSchema = z.object({
+    query: z
+        .string()
+        .max(200)
+        .transform((value) => value.trim()),
+    cursor: z.coerce.number().int().min(0).max(100_000).nullable(),
+    exclude: sessionIdSchema
+});
+
+/** A page of the account's other devices, newest first, searched by name, system or browser. */
+export async function pickSessionDevicesAction(
+    input: unknown
+): Promise<{ items: DeviceChoice[]; next: string | null } | { error: string }> {
+    const user = await requireUser();
+    const parsed = devicePickSchema.safeParse(input);
+    if (!parsed.success) return refuse("errors.unknownDevice");
+    const { query, cursor, exclude } = parsed.data;
+    const offset = cursor ?? 0;
+    const found = await prisma.sessionDevice.findMany({
+        where: {
+            userId: user.id,
+            live: true,
+            id: { not: exclude },
+            ...(query
+                ? {
+                      OR: [
+                          { search: { contains: query.toLowerCase() } },
+                          { customLabel: like(query) }
+                      ]
+                  }
+                : {})
+        },
+        orderBy: [{ lastSeenAt: "desc" }, { id: "desc" }],
+        skip: offset,
+        take: DEVICE_PICK_PAGE + 1,
+        select: {
+            id: true,
+            label: true,
+            customLabel: true,
+            os: true,
+            browsers: true,
+            lastSeenAt: true
+        }
+    });
+    return {
+        items: found.slice(0, DEVICE_PICK_PAGE).map((device) => ({
+            id: device.id,
+            customLabel: device.customLabel,
+            detected: detectedDeviceName({
+                label: device.label,
+                os: device.os,
+                browsers: device.browsers.trim().split(/\s+/).filter(Boolean)
+            }),
+            lastSeenAt: device.lastSeenAt.toISOString()
+        })),
+        next: found.length > DEVICE_PICK_PAGE ? String(offset + DEVICE_PICK_PAGE) : null
+    };
 }

@@ -50,6 +50,7 @@ import {
     type PlannedStep,
     type RoutedModel
 } from "@/lib/polar/router/plan";
+import { TRANSIENT_KINDS } from "@/lib/polar/router/chain";
 import { activeProfileOf, type RouteTarget } from "@/lib/polar/routing";
 import type { RouteContext } from "@/lib/polar/router/plan";
 import { hydrateRouteStats } from "@/lib/polar/router/stats";
@@ -72,6 +73,7 @@ import {
 } from "@/lib/polar/shared";
 import { zenBaseUrl, zenFreeModels, zenProviderOption } from "@/lib/polar/zen-free";
 import { zenLastStep } from "@/lib/polar/zen-stand-in";
+import { prisma } from "@polaris/db";
 import { hydrateCooldowns, persistCooldown } from "@/lib/polar/cooldown-store";
 import {
     autoRoute,
@@ -117,6 +119,17 @@ import { TRIED_MOST, type FailureKind } from "@/lib/polar/provider-failure";
 import { CLAUDE_SUBSCRIPTION_PROVIDER } from "@/lib/polar/claude-subscription/turns";
 import { subscriptionRouteFor } from "@/lib/polar/claude-subscription/route";
 import { subscriptionLanguageModel } from "@/lib/polar/claude-subscription/model";
+import { chatgptPlanLanguageModel, chatgptPlanProvider } from "@/lib/polar/chatgpt-plan/model";
+import {
+    claudeAccountOf,
+    claudeProviderOf,
+    isChatgptPlanProvider,
+    isClaudePlanProvider,
+    planAccountOf,
+    planProviderFor
+} from "@/lib/polar/chatgpt-plan/accounts";
+import { claudeAccountsServed, type ClaudeAccount } from "@/lib/polar/claude-subscription/accounts";
+import { chatgptPlanAccountListings } from "@/lib/agents/plan-models";
 import * as localModels from "@/lib/polar/local-models/catalogue";
 import * as serverModels from "@/lib/polar/server-models/rows";
 
@@ -222,15 +235,21 @@ const SUBSCRIPTION_MODELS: readonly { model: string; name: string }[] = [
 const SUBSCRIPTION_CONTEXT_TOKENS = 200_000;
 
 /** The subscription as a provider in the picker. `name` and `note` are the
- *  reader's words, when the caller has them. Pure. */
-export function subscriptionProvider(name = "Claude", note?: string): PolarProviderOption {
+ *  reader's words, when the caller has them. With `account`, one of the
+ *  person's Claude sign-ins: its own group, named for it. Pure. */
+export function subscriptionProvider(
+    name = "Claude",
+    note?: string,
+    account?: { readonly id: string; readonly label: string }
+): PolarProviderOption {
+    const provider = account ? claudeProviderOf(account.id) : CLAUDE_SUBSCRIPTION_PROVIDER;
     return {
-        provider: CLAUDE_SUBSCRIPTION_PROVIDER,
-        name,
+        provider,
+        name: account?.label ?? name,
         payers: ["own"],
         models: SUBSCRIPTION_MODELS.map((entry) => ({
-            provider: CLAUDE_SUBSCRIPTION_PROVIDER,
-            providerName: "Claude",
+            provider,
+            providerName: account?.label ?? "Claude",
             model: entry.model,
             name: entry.name,
             reasoning: true,
@@ -254,10 +273,17 @@ export function subscriptionProvider(name = "Claude", note?: string): PolarProvi
 export async function withSubscription(
     userId: string,
     options: PolarProviderOption[],
-    words?: { name: string; note: string; local?: string; servers?: string },
+    words?: {
+        name: string;
+        note: string;
+        local?: string;
+        servers?: string;
+        plan?: string;
+        planNote?: string;
+    },
     access?: Pick<PolarAccess, "servers">
 ): Promise<PolarProviderOption[]> {
-    const [route, local, servers] = await Promise.all([
+    const [route, local, servers, plan, claude] = await Promise.all([
         subscriptionRouteFor(userId).catch(() => ({ kind: "none" }) as const),
         localModels.localModelRunners(userId).catch(() => []),
         // The models on the deployment's own servers, for whoever `polar.servers` lets in.
@@ -265,10 +291,18 @@ export async function withSubscription(
             ? import("@/lib/polar/local-models/runtime")
                   .then((runtime) => runtime.pickerEntries())
                   .catch(() => [])
-            : Promise.resolve([])
+            : Promise.resolve([]),
+        // The ChatGPT plan's models, read from the plan itself. A plan that
+        // cannot be read lists nothing here; the picker's route says why
+        // (`sourceProblemsFor`).
+        chatgptPlanAccountListings(userId).catch(() => []),
+        // The Claude sign-ins a server turn can spend, each its own account.
+        claudeAccountsServed(userId).catch((): ClaudeAccount[] => [])
     ]);
+    // An account whose token Claude refused is a problem note, not a group.
+    const claudeUsable = claude.filter((account) => !account.expired);
     // Claude Code is fetched ahead of the first turn that runs it here.
-    if (route.kind === "server") {
+    if (route.kind === "server" || claudeUsable.length > 0) {
         void import("@/lib/polar/claude-subscription/server-runtime")
             .then((runtime) => runtime.prepareServerSdk())
             .catch(() => undefined);
@@ -277,10 +311,31 @@ export async function withSubscription(
     const onServers = serverModels.serverModelsProvider(servers, words?.servers ?? "Your servers");
     return [
         ...options,
-        ...(route.kind !== "none" ? [subscriptionProvider(words?.name, words?.note)] : []),
+        // One group per Claude account; with none to spend on the server, the
+        // computer's own sign-in is the one Claude group.
+        ...claudeUsable.map((account) => subscriptionProvider(words?.name, words?.note, account)),
+        ...(claudeUsable.length === 0 && route.kind === "computer" ? [subscriptionProvider(words?.name, words?.note)] : []),
+        // One group per ChatGPT account, each with the models it lists.
+        ...plan
+            .filter((listing) => listing.models.length > 0)
+            .map((listing) => chatgptPlanProvider(listing.account, listing.models, words?.planNote)),
         ...(served ? [served] : []),
         ...(onServers ? [onServers] : [])
     ];
+}
+
+/** Every model this person can use in Polar, whatever pays for it: their
+ *  keys, then the plans and computers and servers they connected. What the
+ *  picker, Code's session start and the gateway all list, from one place. */
+export async function polarCatalogue(
+    userId: string,
+    access?: PolarAccess,
+    words?: Parameters<typeof withSubscription>[2],
+    options: { waitForWindows?: boolean } = {}
+): Promise<PolarProviderOption[]> {
+    const granted = access ?? (await polarAccessFor(userId));
+    const keyed = await polarModelOptions(userId, granted, options);
+    return withSubscription(userId, keyed, words, granted);
 }
 
 /**
@@ -316,14 +371,16 @@ export function subscriptionModelFor(
 ): PolarModelOption | null {
     const family = /opus|sonnet|haiku/i.exec(model)?.[0]?.toLowerCase();
     if (!family) return null;
-    const served = catalogue.find((entry) => entry.provider === CLAUDE_SUBSCRIPTION_PROVIDER);
+    // The first Claude account by priority (or the computer's own sign-in).
+    const served = catalogue.find((entry) => isClaudePlanProvider(entry.provider));
     return served?.models.find((entry) => entry.model === family) ?? null;
 }
 
 /** Whether a provider is answered by the person's own computer, with no key. */
-function onComputer(provider: string): boolean {
+export function onComputer(provider: string): boolean {
     return (
-        provider === CLAUDE_SUBSCRIPTION_PROVIDER ||
+        isClaudePlanProvider(provider) ||
+        isChatgptPlanProvider(provider) ||
         provider === localModels.LOCAL_MODELS_PROVIDER ||
         // Not a computer, but the same: no key, the deployment's own server answers.
         provider === serverModels.SERVER_MODELS_PROVIDER
@@ -873,12 +930,17 @@ function stepsOf(resolved: ResolvedModel): readonly PlannedStep[] {
 export function followedBy(
     userId: string,
     resolved: ResolvedModel,
-    others: readonly ResolvedModel[]
+    others: readonly ResolvedModel[],
+    /** Models that answer only once the ones before them were refused as busy
+     *  or rate limited, after retries (`RouteStep.onlyAfter`): what stands in
+     *  for a model the person picked by hand. */
+    whenBusy: readonly ResolvedModel[] = []
 ): ResolvedModel {
-    if (others.length === 0) return resolved;
+    if (others.length === 0 && whenBusy.length === 0) return resolved;
     const all: PlannedStep[] = [];
     const seen = new Set<string>();
-    for (const step of [resolved, ...others].flatMap(stepsOf)) {
+    const busyOnly = whenBusy.flatMap(stepsOf).map((step) => ({ ...step, onlyAfter: TRANSIENT_KINDS }));
+    for (const step of [...[resolved, ...others].flatMap(stepsOf), ...busyOnly]) {
         const id = `${step.keyId ?? step.provider}/${step.modelId}`;
         if (seen.has(id)) continue;
         seen.add(id);
@@ -1065,7 +1127,9 @@ export async function resolvePolarModel(
     // The subscription is planned like any model, as the first step or a
     // fallback, only while a computer that runs it is online.
     const catalogue = await withSubscription(userId, listed, undefined, granted);
-    const provider = catalogue.find((entry) => entry.provider === choice.provider);
+    // A ChatGPT plan model stored without its account is the first account that lists it.
+    const wanted = planProviderFor(catalogue, choice.provider, choice.model);
+    const provider = catalogue.find((entry) => entry.provider === wanted);
     if (!provider) return "no_key";
     if (choice.payer && !provider.payers.includes(choice.payer)) return "no_key";
     const option =
@@ -1074,8 +1138,8 @@ export async function resolvePolarModel(
     if (!option) return "unknown_model";
     const needs = options.ask?.needs ?? NO_NEEDS;
     if (!fitsNeeds(option, needs)) return needsRefusal(needs, [option]);
-    const held = onComputer(choice.provider)
-        ? [{ ...SUBSCRIPTION_CREDENTIAL, provider: choice.provider }]
+    const held = onComputer(wanted)
+        ? [await computerCredential(wanted)]
         : await polarCredentialsFor(
               userId,
               choice.provider,
@@ -1103,6 +1167,17 @@ export async function resolvePolarModel(
         entries.push(
             entryOf(userId, subscription, [SUBSCRIPTION_CREDENTIAL], catalogue, options.reasoning)
         );
+    }
+    // The same model on the person's other ChatGPT accounts, as a provider's
+    // other keys are walked: one account at its limit does not end a run.
+    if (options.planAccounts && isChatgptPlanProvider(wanted)) {
+        for (const other of catalogue) {
+            if (other.provider === wanted || !isChatgptPlanProvider(other.provider)) continue;
+            const same = other.models.find((model) => model.model === choice.model);
+            if (!same || !fitsNeeds(same, needs)) continue;
+            const credential = await computerCredential(other.provider);
+            entries.push(entryOf(userId, same, [credential], catalogue, options.reasoning));
+        }
     }
     // An exact pick is the model used and no other: nothing stands in for it
     // where the reader would not see that something did (BUG-0309).
@@ -1182,6 +1257,8 @@ export interface ResolveOptions {
      *  reader which model answered, such as a Polar Code session; a refusal
      *  then ends the call with the picked model's own reason. */
     exact?: boolean;
+    /** Also walk the same model on the person's other ChatGPT accounts. */
+    planAccounts?: boolean;
     /** What the caller knows of the call: its conversation, its task type,
      *  what it needs of a model (`router/profile-route.ts`). */
     ask?: RouteAsk;
@@ -1190,12 +1267,33 @@ export interface ResolveOptions {
     fusion?: import("@/lib/polar/quality/fusion-resolve").FusionOptions;
 }
 
+/**
+ * The stand-in credential for a model no key pays for. A ChatGPT plan account
+ * is named by its sign-in row, so a limit it hits is written there, the router
+ * passes it over until the reset, and its usage says which account paid.
+ */
+async function computerCredential(provider: string): Promise<ChatCredential> {
+    const plain = { ...SUBSCRIPTION_CREDENTIAL, provider };
+    const keyId = planAccountOf(provider);
+    if (!keyId) return plain;
+    try {
+        const row = await prisma.userModelKey.findUnique({
+            where: { id: keyId },
+            select: { coolingUntil: true, coolingReason: true }
+        });
+        return { ...plain, keyId, coolingUntil: row?.coolingUntil, coolingReason: row?.coolingReason };
+    } catch (error) {
+        console.error("polar: could not read a plan account's state", error);
+        return { ...plain, keyId };
+    }
+}
+
 /** The keys of each provider for one call, read once per provider. */
 function credentialCache(userId: string, access: PolarAccess) {
     const read = new Map<string, Promise<ChatCredential[]>>();
     return (provider: string): Promise<ChatCredential[]> => {
         if (onComputer(provider))
-            return Promise.resolve([{ ...SUBSCRIPTION_CREDENTIAL, provider }]);
+            return computerCredential(provider).then((credential) => [credential]);
         if (!read.has(provider)) {
             read.set(provider, polarCredentialsFor(userId, provider, null, access));
         }
@@ -1251,9 +1349,11 @@ function entryOf(
                         option.model,
                         localModels.readLocalModelId(option.model)
                     )
-                  : option.provider === CLAUDE_SUBSCRIPTION_PROVIDER
-                    ? subscriptionLanguageModel(userId, option.model)
-                    : languageModel(
+                  : isClaudePlanProvider(option.provider)
+                    ? subscriptionLanguageModel(userId, option.model, undefined, claudeAccountOf(option.provider) ?? undefined)
+                    : isChatgptPlanProvider(option.provider)
+                      ? chatgptPlanLanguageModel(userId, option.model, planAccountOf(option.provider) ?? undefined)
+                      : languageModel(
                           credential,
                           option.model,
                           freeVariantOf(option.provider, option.model, models),
@@ -1276,11 +1376,12 @@ async function fallbackEntries(
 ): Promise<PlanEntry[]> {
     const entries: PlanEntry[] = [];
     for (const target of targets) {
+        const provider = planProviderFor(options, target.provider, target.model);
         const option = options
-            .find((entry) => entry.provider === target.provider)
+            .find((entry) => entry.provider === provider)
             ?.models.find((model) => model.model === target.model);
         if (!option || !fitsNeeds(option, needs)) continue;
-        const keys = await keysOf(target.provider);
+        const keys = await keysOf(provider);
         const credentials = target.keyId ? keys.filter((key) => key.keyId === target.keyId) : keys;
         if (credentials.length === 0) continue;
         entries.push(entryOf(userId, option, credentials, options, target.reasoning));

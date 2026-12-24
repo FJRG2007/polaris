@@ -8,6 +8,8 @@ import * as fx from "../fixtures/replay";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const settings = new Map<string, string>();
+const fake = await vi.hoisted(async () => (await import("./known-db")).knownDb());
+vi.mock("@polaris/db", () => ({ prisma: fake.prisma }));
 const ROUTER_ID = "0b6f1c0e-5a3d-4c1e-9d7a-2f4b8c6d1e90";
 
 vi.mock("@/lib/setting-store", () => ({
@@ -27,6 +29,7 @@ vi.mock("@/lib/router/equipment/inform/service", () => ({ nativeView: async () =
 
 const service = await import("@/lib/router/equipment/service");
 const clients = await import("@/lib/router/equipment/clients/service");
+const store = await import("@/lib/router/equipment/clients/known-store");
 
 const NOW = Date.parse("2026-12-16T12:00:00.000Z");
 
@@ -104,6 +107,7 @@ async function addRouter(): Promise<void> {
 
 beforeEach(async () => {
     settings.clear();
+    fake.reset();
     view.devices = [];
     clients.forgetClients(ROUTER_ID);
     await addRouter();
@@ -240,10 +244,16 @@ describe("listClients", () => {
 
 describe("what Polaris keeps", () => {
     const kept = () =>
-        JSON.parse(settings.get(service.clientsKey(ROUTER_ID)) ?? "{}") as Record<
-            string,
-            { name: string; firstSeen: string; lastSeen: string }
-        >;
+        Object.fromEntries(
+            fake.known.map((row) => [
+                row.mac as string,
+                {
+                    name: row.name as string,
+                    firstSeen: (row.firstSeen as Date).toISOString(),
+                    lastSeen: (row.lastSeen as Date).toISOString()
+                }
+            ])
+        ) as Record<string, { name: string; firstSeen: string; lastSeen: string }>;
 
     it("remembers when an online device was first seen, and not an offline one", async () => {
         await clients.listClients(ROUTER_ID, {}, { transport: replies(), now: NOW });
@@ -317,8 +327,7 @@ describe("renameClient", () => {
             NOW
         );
         await clients.listClients(ROUTER_ID, {}, { transport: replies(), now: NOW + 120_000 });
-        const stored = JSON.parse(settings.get(service.clientsKey(ROUTER_ID))!);
-        expect(stored["AA:11:22:33:44:01"].name).toBe("Desk");
+        expect(fake.known.find((row) => row.mac === "AA:11:22:33:44:01")!.name).toBe("Desk");
     });
 
     it("clears the name with an empty one", async () => {
@@ -337,21 +346,157 @@ describe("renameClient", () => {
     });
 });
 
-describe("trimKnown", () => {
-    it("forgets the oldest unnamed devices first, past the limit", () => {
-        const known: Record<string, { name: string; firstSeen: string; lastSeen: string }> = {};
-        for (let index = 0; index < clients.MAX_KNOWN + 5; index += 1) {
-            const hex = index.toString(16).padStart(6, "0");
-            const mac = `AA:00:00:${hex.slice(0, 2)}:${hex.slice(2, 4)}:${hex.slice(4)}`;
-            known[mac] = {
-                name: index === 0 ? "Keep me" : "",
-                firstSeen: "2026-01-01T00:00:00.000Z",
-                lastSeen: new Date(Date.UTC(2026, 0, 1) + index * 1000).toISOString()
-            };
-        }
-        const trimmed = clients.trimKnown(known);
-        expect(Object.keys(trimmed)).toHaveLength(clients.MAX_KNOWN);
-        expect(trimmed["AA:00:00:00:00:00"]).toBeDefined();
-        expect(trimmed["AA:00:00:00:00:01"]).toBeUndefined();
+describe("the devices kept in the database", () => {
+    const stamp = (index: number) => new Date(Date.UTC(2026, 0, 1) + index * 1000).toISOString();
+    const macOf = (index: number) => {
+        const hex = index.toString(16).padStart(8, "0");
+        return `AA:${hex.slice(0, 2)}:${hex.slice(2, 4)}:${hex.slice(4, 6)}:${hex.slice(6)}:00`;
+    };
+
+    it("keeps far more devices than the old document did, and pages them by cursor", async () => {
+        const total = 5000;
+        await fake.prisma.routerKnownClient.createMany({
+            data: Array.from({ length: total }, (_, index) => ({
+                routerId: ROUTER_ID,
+                mac: macOf(index),
+                name: index % 2 === 0 ? `device ${index}` : "",
+                firstSeen: new Date(stamp(index)),
+                lastSeen: new Date(stamp(index))
+            }))
+        });
+        const seen: string[] = [];
+        let cursor = "";
+        let pages = 0;
+        do {
+            const page = await store.pageKnown(ROUTER_ID, { cursor, limit: 200 });
+            seen.push(...page.items.map((one) => one.mac));
+            cursor = page.next ?? "";
+            pages += 1;
+        } while (cursor !== "");
+        expect(pages).toBe(25);
+        expect(new Set(seen).size).toBe(total);
+        // Newest first.
+        expect(seen[0]).toBe(macOf(total - 1));
+    });
+
+    it("filters in the query: named devices, and a search", async () => {
+        await fake.prisma.routerKnownClient.createMany({
+            data: [
+                ["AA:00:00:00:00:01", "Desk"],
+                ["AA:00:00:00:00:02", ""],
+                ["BB:00:00:00:00:03", "Kitchen desk"]
+            ].map(([mac, name], index) => ({
+                routerId: ROUTER_ID,
+                mac,
+                name,
+                firstSeen: new Date(stamp(index)),
+                lastSeen: new Date(stamp(index))
+            }))
+        });
+        const named = await store.pageKnown(ROUTER_ID, { named: true });
+        expect(named.items.map((one) => one.mac).sort()).toEqual([
+            "AA:00:00:00:00:01",
+            "BB:00:00:00:00:03"
+        ]);
+        const found = await store.pageKnown(ROUTER_ID, { q: "desk" });
+        expect(found.items).toHaveLength(2);
+        const byMac = await store.pageKnown(ROUTER_ID, { q: "aa:00" });
+        expect(byMac.items).toHaveLength(2);
+    });
+
+    it("copies the old document in on first read, keeps every name, and then drops it", async () => {
+        settings.set(
+            service.clientsKey(ROUTER_ID),
+            JSON.stringify({
+                "AA:11:22:33:44:01": {
+                    name: "Ana's laptop",
+                    firstSeen: "2026-01-01T00:00:00.000Z",
+                    lastSeen: "2026-02-01T00:00:00.000Z"
+                },
+                "AA:11:22:33:44:09": {
+                    name: "",
+                    firstSeen: "2026-01-02T00:00:00.000Z",
+                    lastSeen: "2026-01-03T00:00:00.000Z"
+                }
+            })
+        );
+        const known = await store.readKnown(ROUTER_ID);
+        expect(known["AA:11:22:33:44:01"]).toEqual({
+            name: "Ana's laptop",
+            firstSeen: "2026-01-01T00:00:00.000Z",
+            lastSeen: "2026-02-01T00:00:00.000Z"
+        });
+        expect(Object.keys(known)).toHaveLength(2);
+        expect(settings.has(service.clientsKey(ROUTER_ID))).toBe(false);
+        // A second read finds the same, from the table.
+        expect(Object.keys(await store.readKnown(ROUTER_ID))).toHaveLength(2);
+    });
+
+    it("leaves an old document it cannot read where it is", async () => {
+        settings.set(service.clientsKey(ROUTER_ID), "{not json");
+        expect(await store.readKnown(ROUTER_ID)).toEqual({});
+        expect(settings.get(service.clientsKey(ROUTER_ID))).toBe("{not json");
+    });
+
+    it("does not let the old document override a name already in the table", async () => {
+        await store.renameKnown(ROUTER_ID, "AA:11:22:33:44:01", "Desk", NOW);
+        settings.set(
+            service.clientsKey(ROUTER_ID),
+            JSON.stringify({
+                "AA:11:22:33:44:01": {
+                    name: "Old name",
+                    firstSeen: "2026-01-01T00:00:00.000Z",
+                    lastSeen: "2026-02-01T00:00:00.000Z"
+                }
+            })
+        );
+        expect((await store.readKnown(ROUTER_ID))["AA:11:22:33:44:01"]!.name).toBe("Desk");
+    });
+
+    it("records the addresses a device held, as a history", async () => {
+        await clients.listClients(ROUTER_ID, {}, { transport: replies(), now: NOW });
+        const history = await store.addressHistory(ROUTER_ID, "B8:27:EB:00:00:01");
+        expect(history.map((one) => one.address)).toEqual(["192.0.2.20"]);
+        expect(fake.upserts.length).toBeGreaterThan(0);
+    });
+});
+
+describe("seenChanges on the internet side", () => {
+    const NOW = Date.parse("2026-12-16T12:00:00.000Z");
+    const mac = "B8:27:EB:00:00:09";
+    const was = {
+        name: "",
+        firstSeen: "2026-01-01T00:00:00.000Z",
+        lastSeen: "2026-01-02T00:00:00.000Z"
+    };
+    const seen = (line: boolean) => ({ mac, online: true, line, ips: [] }) as never;
+    const none = { fresh: [], due: [], marked: [], cleared: [] };
+
+    it("never saves a device first seen on the line", () => {
+        expect(store.seenChanges({}, [seen(true)], NOW)).toEqual(none);
+    });
+
+    it("marks a device saved before the line was told apart, so it stays hidden once gone", () => {
+        expect(store.seenChanges({ [mac]: was }, [seen(true)], NOW)).toEqual({
+            ...none,
+            marked: [mac]
+        });
+        expect(store.seenChanges({ [mac]: { ...was, line: true } }, [seen(true)], NOW)).toEqual(
+            none
+        );
+    });
+
+    it("drops the mark once it turns up inside", () => {
+        expect(store.seenChanges({ [mac]: { ...was, line: true } }, [seen(false)], NOW)).toEqual({
+            ...none,
+            cleared: [mac]
+        });
+    });
+
+    it("keeps the mark in the database and clears it with the new last-seen", async () => {
+        fake.reset();
+        const inside = { ...seen(false), mac: "B8:27:EB:00:00:0A" };
+        await store.recordSeen(ROUTER_ID, {}, [seen(true), inside], NOW);
+        expect(Object.keys(await store.readKnown(ROUTER_ID))).toEqual(["B8:27:EB:00:00:0A"]);
     });
 });

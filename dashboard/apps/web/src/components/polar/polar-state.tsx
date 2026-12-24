@@ -203,7 +203,7 @@ export function PolarProvider({
         const wasOpen = readStored(OPEN_KEY) === "1";
         // Only a panel actually on screen at that reload: /polar has none.
         panelCameBack =
-            wasOpen && allowed && !onPolarPage(window.location.pathname) && pageReloaded();
+            wasOpen && allowed && !onPolarChat(window.location.pathname) && pageReloaded();
         setOpenState(wasOpen);
     }, []);
     // A keyboard and mouse reach for Ctrl+J without pointing at the button
@@ -312,10 +312,11 @@ export function PolarProvider({
     );
 }
 
-/** Whether this address is Polar's own page, where the side panel has no place:
- *  the page is the same chat, full size. Exact, so `/polaris-...` is not it. */
-export function onPolarPage(pathname: string): boolean {
-    return pathname === "/polar" || pathname.startsWith("/polar/");
+/** Whether this address is Polar's own chat, where the side panel has no place:
+ *  the page is the same chat, full size. Only that route (`app/(app)/polar/page`):
+ *  Polar's settings, sessions, board and the rest are pages to ask from. */
+export function onPolarChat(pathname: string): boolean {
+    return pathname === "/polar";
 }
 
 /** The header button. */
@@ -327,8 +328,8 @@ export function PolarToggle() {
     const pathname = usePathname();
     // Hidden rather than offered: the administrator keeps Polar to some people,
     // and a button that only ever answers "not for you" is noise in the header.
-    // On Polar's own page it would open a second copy of the chat on screen.
-    if (!allowed || onPolarPage(pathname)) return null;
+    // On Polar's own chat it would open a second copy of the chat on screen.
+    if (!allowed || onPolarChat(pathname)) return null;
     return (
         <button
             type="button"
@@ -382,7 +383,7 @@ function PolarAsideOpen() {
         window.addEventListener("pointerup", up);
     };
     // Kept on screen while it slides away; the page itself has no side panel.
-    const presence = useExitPresence(open && !onPolarPage(pathname));
+    const presence = useExitPresence(open && !onPolarChat(pathname));
     if (!presence.mounted) return null;
     return (
         <aside

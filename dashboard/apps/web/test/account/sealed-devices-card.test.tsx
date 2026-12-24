@@ -80,8 +80,8 @@ describe("the encrypted-chat devices card", () => {
         expect(document.body.textContent).toContain("at:2026-10-02T10:00:00.000Z");
         expect(screen.getByText("This browser")).toBeTruthy();
         // This browser's own row has no Remove; the other one does.
-        expect(screen.queryByLabelText("Remove device aaaaaaaa from encrypted chats")).toBeNull();
-        expect(screen.getByLabelText("Remove device bbbbbbbb from encrypted chats")).toBeTruthy();
+        expect(screen.queryByLabelText("Remove device aaaaaaaa")).toBeNull();
+        expect(screen.getByLabelText("Remove device bbbbbbbb")).toBeTruthy();
     });
 
     it("names a device by its session, keeps its code beside it, and says when that session ended", async () => {
@@ -113,7 +113,7 @@ describe("the encrypted-chat devices card", () => {
     it("removes after a confirmation that says to end the session too", async () => {
         await show();
         await act(async () => {
-            fireEvent.click(screen.getByLabelText("Remove device bbbbbbbb from encrypted chats"));
+            fireEvent.click(screen.getByLabelText("Remove device bbbbbbbb"));
         });
         expect(calls.asked[0]?.description).toContain("end its session");
         expect(calls.removed).toEqual(["bbbbbbbb33334444"]);
@@ -124,7 +124,7 @@ describe("the encrypted-chat devices card", () => {
         calls.answer = { error: "That device is no longer listed. Reload the page." };
         await show();
         await act(async () => {
-            fireEvent.click(screen.getByLabelText("Remove device bbbbbbbb from encrypted chats"));
+            fireEvent.click(screen.getByLabelText("Remove device bbbbbbbb"));
         });
         expect(screen.getByText("Device bbbbbbbb")).toBeTruthy();
         expect(screen.getByRole("alert").textContent).toContain("no longer listed");

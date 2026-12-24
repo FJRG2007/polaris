@@ -5,6 +5,10 @@
  * containers sends the browser the page somebody is looking at rather than the
  * whole listing. Pure and client-safe: the view reuses the same words for its
  * controls and the same parameters for the request it makes.
+ *
+ * Paged by service, not by row: a container and the helpers grouped under it
+ * (see `container-groups.ts`) count once against the page, so the rows an
+ * answer carries can run past that count once their helpers are added back in.
  */
 
 import {
@@ -13,6 +17,12 @@ import {
     type ConsumptionOrder,
     type SortDirection
 } from "@/lib/watch/card-order";
+import {
+    sumRunning,
+    groupContainers,
+    type ContainerGroup,
+    type GroupableContainer
+} from "./container-groups";
 
 /** Whose containers: Polaris's own stack, everything else, or both. */
 export type OwnerFilter = "all" | "polaris" | "other";
@@ -25,9 +35,9 @@ export const OWNER_FILTERS: readonly OwnerFilter[] = ["all", "polaris", "other"]
 export const STATE_FILTERS: readonly StateFilter[] = ["all", "running", "stopped", "paused"];
 export const LIST_ORDERS: readonly ConsumptionOrder[] = ["name", "state", "cpu", "memory"];
 
-/** Rows per page, and how many more each "Show more" asks for. */
+/** Services per page, and how many more each "Show more" asks for. */
 export const PAGE_SIZE = 50;
-/** The most rows one answer carries, whatever a caller asks for. */
+/** The most services one answer carries, whatever a caller asks for. */
 export const MAX_LIMIT = 1000;
 
 export interface ContainerListQuery {
@@ -54,9 +64,7 @@ export const DEFAULT_LIST_QUERY: ContainerListQuery = {
 };
 
 /** What filtering needs of a row. */
-export interface ListedContainer {
-    readonly name: string;
-    readonly image: string;
+export interface ListedContainer extends GroupableContainer {
     readonly state: string;
     readonly polaris?: boolean | undefined;
     readonly cpuPercent: number | null;
@@ -84,32 +92,57 @@ export function matchesQuery(
 }
 
 /**
- * The rows a query selects, ordered and cut to its limit, with how many matched
- * before the cut so the screen can say there are more.
+ * Whether a service's helpers are shown without being asked for: one of them is
+ * not running, was searched for, or is the only reason the service is listed.
+ */
+export function opensByItself<T extends ListedContainer>(
+    { main, helpers }: ContainerGroup<T>,
+    query: Pick<ContainerListQuery, "q" | "owner" | "state">
+): boolean {
+    if (helpers.some((helper) => helper.state !== "running")) return true;
+    if (!query.q.trim() && matchesQuery(main, query)) return false;
+    return helpers.some((helper) => matchesQuery(helper, query));
+}
+
+/**
+ * The services a query selects, ordered and cut to its limit, with how many
+ * matched before the cut so the screen can say there are more.
+ *
+ * A container and its helpers travel together: the service is listed when any of
+ * them matches, sorts by its main container's name and state and by the CPU and
+ * memory of all of them added up, and counts once. The rows come back flat, each helper after the container it serves.
  */
 export function queryContainers<T extends ListedContainer>(
     rows: readonly T[],
     query: ContainerListQuery
 ): { rows: T[]; matched: number } {
-    const matching = rows.filter((row) => matchesQuery(row, query));
-    // The sort calls memory what every other screen does; carried beside the row
+    const matching = groupContainers(rows).filter((group) =>
+        [group.main, ...group.helpers].some((row) => matchesQuery(row, query))
+    );
+    // The sort calls memory what every other screen does; carried beside the group
     // rather than renamed, so what comes back is still the caller's own rows.
     const ordered =
         query.order === null
             ? matching
             : sortByConsumption(
-                  matching.map((row) => ({
-                      row,
-                      name: row.name,
-                      state: row.state,
-                      cpuPercent: row.cpuPercent,
-                      memUsedBytes: row.memUsage
-                  })),
+                  matching.map((group) => {
+                      const parts = [group.main, ...group.helpers];
+                      return {
+                          group,
+                          name: group.main.name,
+                          state: group.main.state,
+                          cpuPercent: sumRunning(parts, (part) => part.cpuPercent),
+                          memUsedBytes: sumRunning(parts, (part) => part.memUsage)
+                      };
+                  }),
                   query.order,
                   query.direction
-              ).map((entry) => entry.row);
+              ).map((entry) => entry.group);
     const limit = query.limit === null ? ordered.length : Math.min(query.limit, MAX_LIMIT);
-    return { rows: ordered.slice(0, limit), matched: matching.length };
+    return {
+        rows: ordered.slice(0, limit).flatMap((group) => [group.main, ...group.helpers]),
+        matched: matching.length
+    };
 }
 
 /** The query string the view sends for a query, leaving out what is default so

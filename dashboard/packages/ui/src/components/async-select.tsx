@@ -74,6 +74,8 @@ export interface AsyncSelectProps<T> extends AsyncPickerBaseProps<T> {
     onValueChange: (value: string, item: T | null) => void;
     /** The chosen value's words, when the screen already has them. */
     selectedLabel?: string;
+    /** Drawn before the chosen value on the trigger, as a row's icon is in the list. */
+    selectedIcon?: ReactNode;
     /**
      * The "New ..." entry, drawn last with the + every picker's has, whatever
      * is searched. Picking it calls `onValueChange` with its value and a null
@@ -87,6 +89,10 @@ export interface AsyncMultiSelectProps<T> extends AsyncPickerBaseProps<T> {
     onValuesChange: (values: string[]) => void;
     /** Words for chosen values the screen already has, by value. */
     selectedLabels?: Readonly<Record<string, string>>;
+    /** The "New ..." entry, as `AsyncSelect` has: picking it closes the menu and
+     *  calls `onCreate`, never `onValuesChange`. */
+    create?: NewOption;
+    onCreate?: () => void;
 }
 
 /** Labels of every row read so far, so a choice is named after the menu closes. */
@@ -210,16 +216,17 @@ function AsyncPicker<T>({
         label: string,
         item: T | null,
         detail?: string | null,
-        icon?: ReactNode
+        icon?: ReactNode,
+        checkable = multiple
     ) => (
         <DropdownMenuItem
             key={value}
             disabled={item !== null && itemDisabled?.(item)}
-            role={multiple ? "menuitemcheckbox" : "menuitem"}
-            aria-checked={multiple ? chosen.has(value) : undefined}
+            role={checkable ? "menuitemcheckbox" : "menuitem"}
+            aria-checked={checkable ? chosen.has(value) : undefined}
             onSelect={(event) => {
                 // Several can be picked without the menu closing between them.
-                if (multiple) event.preventDefault();
+                if (checkable) event.preventDefault();
                 toggle(value, item);
             }}
             className="h-8 pe-8"
@@ -347,7 +354,9 @@ function AsyncPicker<T>({
                         ) : null}
                     </div>
                 )}
-                {create ? row(create.value, create.label, null, null, <NewOptionIcon />) : null}
+                {create
+                    ? row(create.value, create.label, null, null, <NewOptionIcon />, false)
+                    : null}
             </DropdownMenuContent>
         </DropdownMenu>
     );
@@ -385,7 +394,12 @@ export function AsyncSelect<T>(props: AsyncSelectProps<T>) {
                 label === null && value && resolved.pending ? (
                     <span aria-hidden className="h-3.5 w-24 animate-pulse rounded bg-muted" />
                 ) : (
-                    <TriggerText label={label} placeholder={props.placeholder} />
+                    <span className="flex min-w-0 items-center gap-2">
+                        {label !== null && props.selectedIcon ? (
+                            <span className="flex shrink-0 items-center">{props.selectedIcon}</span>
+                        ) : null}
+                        <TriggerText label={label} placeholder={props.placeholder} />
+                    </span>
                 )
             }
         />
@@ -395,6 +409,7 @@ export function AsyncSelect<T>(props: AsyncSelectProps<T>) {
 /** Any number of values out of a server-read list. */
 export function AsyncMultiSelect<T>(props: AsyncMultiSelectProps<T>) {
     const { values, onValuesChange, selectedLabels, itemValue, itemLabel, fixed, resolve } = props;
+    const { create, onCreate } = props;
     const t = useTranslations("components");
     const [items, setItems] = useState<readonly T[]>([]);
     const seen = useSeenLabels(items, itemValue, itemLabel, fixed);
@@ -415,11 +430,15 @@ export function AsyncMultiSelect<T>(props: AsyncMultiSelectProps<T>) {
             multiple
             chosen={chosen}
             onItems={setItems}
-            toggle={(value) =>
+            toggle={(value) => {
+                if (value === create?.value) {
+                    onCreate?.();
+                    return;
+                }
                 onValuesChange(
                     chosen.has(value) ? values.filter((one) => one !== value) : [...values, value]
-                )
-            }
+                );
+            }}
             trigger={<TriggerText label={label} placeholder={props.placeholder} />}
         />
     );
