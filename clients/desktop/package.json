@@ -45,6 +45,7 @@
         "vitest": "4.1.11"
     },
     "dependencies": {
+        "@hpke/hybridkem-x-wing": "0.7.1",
         "@noble/curves": "2.4.0",
         "clsx": "2.1.1",
         "fflate": "0.8.3",
