@@ -281,7 +281,8 @@ export function runJunk(Member: MlsMemberClass, suite: number, runs = 60) {
             junk.set(real);
         } else {
             junk = real.slice();
-            junk[gen.int(junk.length)] ^= 1 << gen.int(8);
+            const at = gen.int(junk.length);
+            junk[at] = junk[at]! ^ (1 << gen.int(8));
         }
         expect(refusal(() => bob.process(groupId, junk)).code, `run ${run}`).toMatch(/^Mls/);
         expect(refusal(() => bob.joinByWelcome(junk)).code, `welcome run ${run}`).toMatch(/^Mls/);
